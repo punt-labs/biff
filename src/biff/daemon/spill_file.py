@@ -96,8 +96,10 @@ class SpillFile:
         # Do not rewrite a superseded file during repair: doing so would change
         # its identity before the next snapshot can be committed.
         if primary.supersedes_file(fallback):
+            self._entries(self._fallback, fallback, repair=True, rewrite=False)
             return primary, self._entries(self._path, primary, repair=True)
         if fallback.supersedes_file(primary):
+            self._entries(self._path, primary, repair=True, rewrite=False)
             return fallback, self._entries(self._fallback, fallback, repair=True)
         saved = self._entries(self._path, primary, repair=True)
         alternate = self._entries(self._fallback, fallback, repair=True)
@@ -268,7 +270,7 @@ class SpillFile:
             return _Snapshot()
 
     def _entries(
-        self, path: Path, snapshot: _Snapshot, *, repair: bool
+        self, path: Path, snapshot: _Snapshot, *, repair: bool, rewrite: bool = True
     ) -> list[Spilled]:
         good: list[Spilled] = []
         bad: list[object] = []
@@ -277,8 +279,11 @@ class SpillFile:
                 good.append(Spilled.model_validate(item))
             except ValidationError:
                 bad.append(item)
-        if bad and repair:
-            self._quarantine(path, snapshot, good, bad)
+        if bad and repair and self._quarantine(path, bad) and rewrite:
+            try:
+                self._replace(path, good, snapshot.seq, supersedes=snapshot.supersedes)
+            except OSError:
+                logger.critical("could not rewrite %s without the bad entries", path)
         return good
 
     @staticmethod
@@ -304,10 +309,8 @@ class SpillFile:
             supersedes if isinstance(supersedes, str) else None,
         )
 
-    def _quarantine(
-        self, path: Path, snapshot: _Snapshot, good: list[Spilled], bad: list[object]
-    ) -> None:
-        """Set the unreadable entries aside, and leave *path* with the good ones.
+    def _quarantine(self, path: Path, bad: list[object]) -> bool:
+        """Set unreadable entries aside; return whether they were saved.
 
         If they cannot be set aside they are kept in memory and written with every
         snapshot until they are, so that no write drops them.
@@ -334,11 +337,8 @@ class SpillFile:
                 path,
                 exc_info=True,
             )
-            return
-        try:
-            self._replace(path, good, snapshot.seq, supersedes=snapshot.supersedes)
-        except OSError:
-            logger.critical("could not rewrite %s without the bad entries", path)
+            return False
+        return True
 
     def _settle_carried(self) -> None:
         """Try again to set aside the entries a write must otherwise carry."""

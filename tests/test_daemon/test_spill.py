@@ -1010,6 +1010,26 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
     assert sorted(m.body for item in current.values() for m in item.messages) == ["NEW"]
 
 
+def test_superseded_snapshot_still_quarantines_malformed_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    primary, fallback = _files(tmp_path)
+    bad = {"not": "a spilled session"}
+    primary.write_text(json.dumps({"seq": 1, "spilled": [bad]}))
+    with monkeypatch.context() as patch:
+        _unreadable_by_io(patch, primary)
+        spill = SpillFile(primary, fallback)
+        assert not spill.read()
+        spill.write({("fresh", False): _spilled("fresh", "fresh")})
+
+    restarted = SpillFile(primary, fallback)
+    fresh = restarted.read()
+    assert set(fresh) == {("fresh", False)}
+    restarted.write(fresh)
+    (aside,) = restarted.asides("corrupt")
+    assert json.loads(aside.read_text()) == {"spilled": [bad]}
+
+
 def test_an_unreadable_only_snapshot_is_left_in_place_and_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
