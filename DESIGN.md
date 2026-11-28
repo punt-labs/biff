@@ -10095,11 +10095,20 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    own equal them (DES-104), so runners that hand biff its relay in the environment
    (Devin, CI, the agent containers) no longer pin `inprocess`, and `biff mcp` has
    no launch refusal for them: the daemon's admission rule is the one place that
-   refuses a conflicting value. A hook that cannot open or end its session logs why,
-   says so in the SessionStart context, and still cleans up locally; the channel
-   feed stops, with one error, when biffd refuses it, instead of retrying for ever,
-   and the server instructions tell the model to poll then; nothing falls back to
-   the in-process server.
+   refuses a conflicting value. A hook that cannot open its session logs why and
+   says so in the SessionStart context. A SessionEnd that biffd refuses (relay
+   settings that differ, an older biffd) ends nothing and removes nothing, because
+   biffd was reached and reads no sentinels: it logs at ERROR and writes the
+   refusal to stderr, and only a biffd that was not reached, or holds no such
+   session, falls back to the sentinel cleanup. The channel feed, when biffd
+   refuses it or cannot be found (not installed, a corrupt port file), logs each
+   distinct cause once, sends the model one `notice` event saying channels are not
+   live and to poll with `/biff:read 2m`, and keeps trying every 60 s, so a repair
+   (`biff daemon restart`, `biff install`) brings the events back without a new
+   session; the server instructions say to poll when a tool reports a refusal.
+   Nothing falls back to the in-process server. `--data-dir` and `--relay-url` are
+   refused by the default with a message that says the default changed and names
+   the remedy (drop the flag; set `BIFF_RELAY_*` where biffd is started).
 6. **Still hybrid.** Under the default `biff mcp` also builds the in-process state
    and opens its own relay connection for the tool descriptions, the status line and
    the display queue (the tools and the channel events come from biffd, DES-102).

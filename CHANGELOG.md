@@ -312,10 +312,13 @@
   seeded with the ones of the process that starts it and admits a client whose own
   equal them, so the Devin plugin no longer pins `inprocess`. A hook that cannot
   open or end its session through biffd logs why, tells the model in the start
-  context, and cleans up its local files. A channel feed that biffd refuses (its
-  relay settings differ, or it speaks another protocol) logs one error and stops
-  instead of retrying for ever, and the server instructions tell the model to poll
-  then.
+  context, and cleans up its local files. A channel feed that biffd refuses
+  (its relay settings differ, or it speaks another protocol) or cannot find (not
+  installed, a corrupt port file) logs each cause once, tells the model in one
+  `notice` event that channels are not live and to poll with `/biff:read 2m`, and
+  retries every 60 s. A SessionEnd that biffd refuses removes nothing and runs no
+  sentinel cleanup, and says so on stderr and in the log. `biff mcp --data-dir` and
+  `--relay-url` say that the default transport changed and how to choose the relay.
 - `biff session new`, `ls`, `use` and `end` run in biffd, which now owns the
   session records. The CLI keeps only the repo pointer and the `-s` name. biffd
   sweeps stale records once at start and every 10 minutes, for every repository

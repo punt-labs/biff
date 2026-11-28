@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
 
 from biff.session_routing import ID_RE
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 _SURFACE = Path(__file__).resolve().parent.parent / "devin-plugin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
@@ -404,3 +408,36 @@ def test_the_devin_server_names_no_transport() -> None:
     manifest = json.loads((_SURFACE / ".mcp.json").read_text())
 
     assert "BIFF_MCP_TRANSPORT" not in manifest["mcpServers"]["biff"]["env"]
+
+
+_PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+
+
+def literal_relay_tokens(manifest: Mapping[str, object]) -> list[str]:
+    """Return the servers whose ``BIFF_RELAY_TOKEN`` is not a ``${...}`` placeholder."""
+    servers = cast("dict[str, dict[str, dict[str, str]]]", manifest["mcpServers"])
+    return [
+        name
+        for name, server in servers.items()
+        if "BIFF_RELAY_TOKEN" in server.get("env", {})
+        and not _PLACEHOLDER.fullmatch(server["env"]["BIFF_RELAY_TOKEN"])
+    ]
+
+
+def test_the_devin_manifest_carries_no_literal_relay_token() -> None:
+    manifest = json.loads((_SURFACE / ".mcp.json").read_text())
+
+    assert literal_relay_tokens(manifest) == []
+
+
+@pytest.mark.parametrize("value", ["s3cret-token", "", "${", "prefix-${TOKEN}"])
+def test_a_literal_relay_token_is_caught(value: str) -> None:
+    manifest = {"mcpServers": {"biff": {"env": {"BIFF_RELAY_TOKEN": value}}}}
+
+    assert literal_relay_tokens(manifest) == ["biff"]
+
+
+def test_a_placeholder_relay_token_passes() -> None:
+    env = {"BIFF_RELAY_TOKEN": "${MCP_BIFF_RELAY_TOKEN}"}
+
+    assert literal_relay_tokens({"mcpServers": {"biff": {"env": env}}}) == []

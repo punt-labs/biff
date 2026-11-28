@@ -119,4 +119,6 @@ async def test_end_gives_up_at_its_deadline_when_biffd_does_not_answer(
     )
 
     # Not confirmed: the caller falls back to the sentinel cleanup.
-    assert await closer.end({"session_id": "sess-1", "cwd": str(tmp_path)}) is False
+    assert (
+        await closer.end({"session_id": "sess-1", "cwd": str(tmp_path)}) == "fallback"
+    )

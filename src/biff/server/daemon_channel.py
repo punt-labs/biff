@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff.client.connection import DaemonError
+from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
@@ -31,8 +32,14 @@ MAX_RETRY_SECONDS: Final = 10.0
 STABLE_SECONDS: Final = 30.0
 """How long a subscription must stay up before its loss starts the backoff afresh."""
 
+SLOW_RETRY_SECONDS: Final = 60.0
+"""How long the feed waits between tries while biffd will not serve this process."""
+
 _REFUSALS: Final = frozenset({ErrorCode.BAD_HELLO, ErrorCode.UNSUPPORTED_VERSION})
-"""What biffd answers when it will not serve this process; a retry cannot help."""
+"""What biffd answers when it will not serve this process, until that is changed."""
+
+_UNFINDABLE: Final = (DaemonNotInstalledError, DaemonPortFileError)
+"""Failures to find biffd that a quick retry cannot mend."""
 
 
 @final
@@ -54,8 +61,10 @@ class DaemonChannelFeed:
         "_link",
         "_pass",
         "_retry",
+        "_slow",
         "_stable",
         "_task",
+        "_told",
         "_up_since",
         "_wait",
     )
@@ -64,6 +73,8 @@ class DaemonChannelFeed:
     _arrivals: DaemonArrivals
     _emitter: ChannelEmitter
     _retry: float
+    _slow: float
+    _told: str
     _pass: asyncio.Event
     _task: asyncio.Task[None] | None
     _wait: float
@@ -78,6 +89,7 @@ class DaemonChannelFeed:
         retry_seconds: float = RETRY_SECONDS,
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
+        slow_retry_seconds: float = SLOW_RETRY_SECONDS,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
@@ -96,6 +108,8 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
+        self._slow = slow_retry_seconds
+        self._told = ""
         self._wait = retry_seconds
         self._stable = stable_seconds
         self._up_since = None
@@ -171,13 +185,23 @@ class DaemonChannelFeed:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                if isinstance(exc, DaemonError) and exc.code in _REFUSALS:
-                    logger.exception(
-                        "biffd refused this session: %s; channel events are off "
-                        "for it, so poll with /biff:read 2m",
-                        exc,
-                    )
-                    return
+                if self._will_not_serve(exc):
+                    # Said once per cause, to the log and to the model; the feed
+                    # keeps trying slowly, so a repair (biff daemon restart, biff
+                    # install) brings the events back without a new session.
+                    if (cause := str(exc)) != self._told:
+                        self._told = cause
+                        logger.exception(
+                            "biffd will not serve this session: %s; channel events "
+                            "are off until that is fixed, so poll with /biff:read 2m",
+                            cause,
+                        )
+                        await self._emitter.notice(
+                            f"biff: channels are not live ({cause}). "
+                            "Poll with /biff:read 2m."
+                        )
+                    await asyncio.sleep(self._slow)
+                    continue
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
@@ -187,6 +211,13 @@ class DaemonChannelFeed:
                 )
                 await asyncio.sleep(self._wait)
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)
+
+    @staticmethod
+    def _will_not_serve(exc: Exception) -> bool:
+        """Return whether *exc* is biffd's refusal, or biffd cannot be found."""
+        if isinstance(exc, DaemonError):
+            return exc.code in _REFUSALS
+        return isinstance(exc, _UNFINDABLE)
 
     def _backoff_after_loss(self) -> None:
         """Start the wait afresh if the lost subscription had stayed up long enough.
@@ -207,6 +238,7 @@ class DaemonChannelFeed:
             self._arrivals.is_whom(user, frozenset({tty, str(who["tty_name"])}))
             await client.subscribe()
             await self._refresh(client)
+            self._told = ""  # the next refusal is news again
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()

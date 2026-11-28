@@ -186,6 +186,20 @@ class ChannelEmitter:
             self._is_listening = True
             relay.add_reconnect_listener(self.reconnected)
 
+    async def notice(self, text: str) -> None:
+        """Send *text* to the client as one event of kind ``notice``, if it can take it.
+
+        Not an arrival: no rate limit and no record apply.  It tells the model
+        something about the channel itself, such as that it is not live.
+        """
+        link = self._link
+        if link is None or not link.is_open:
+            return
+        try:
+            await link.send(text, {"kind": "notice"})
+        except (TimeoutError, ChannelUnavailableError):
+            logger.warning("channel notice not sent: %s", text, exc_info=True)
+
     def owe_check(self, token: str) -> None:
         """Owe the channel check event for *token*, which biffd made and accepted."""
         self._check.owe(token)

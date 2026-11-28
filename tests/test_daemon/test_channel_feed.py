@@ -22,6 +22,7 @@ from biff.client.connection import (
     DaemonClient,
     DaemonError,
 )
+from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.frames import Event
 from biff.server.channel_check import ChannelCheck
@@ -104,6 +105,7 @@ class Rig:
             retry_seconds=0.05,
             limit=limit,
             stable_seconds=stable_seconds,
+            slow_retry_seconds=0.15,
         )
         self.opens = 0
         self.refuse_first = 0
@@ -111,7 +113,7 @@ class Rig:
         self.drop_lives = 0.0  # how long such a subscription lasts
         self.open_times: list[float] = []
         self.surprise_first = 0  # the first opens fail in a way nobody expects
-        self.refuse_with: DaemonError | None = None  # every open is refused
+        self.refuse_with: Exception | None = None  # every open fails with this
 
     async def _connect(self, identity: ClientIdentity) -> DaemonClient:
         self.opens += 1
@@ -609,7 +611,11 @@ async def test_a_move_during_a_slow_deferred_send_does_not_carry_its_record_over
         await rig.feed.close()
 
 
-async def test_a_refusal_ends_the_feed_with_one_error_and_no_retry(
+async def _errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+async def test_a_refusal_is_logged_once_and_told_to_the_model_while_it_retries_slowly(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     rig.refuse_with = DaemonError(
@@ -618,8 +624,51 @@ async def test_a_refusal_ends_the_feed_with_one_error_and_no_retry(
 
     with caplog.at_level(logging.WARNING):
         await rig.start()
-        await rig.wait_for(lambda: rig.opens >= 1)
-        await asyncio.sleep(0.5)  # the retry delay is 0.05s: it would have retried
+        await rig.wait_for(lambda: rig.opens >= 3)  # it keeps trying, slowly
+        await rig.wait_for(lambda: bool(rig.sink.sent))
 
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert (rig.opens, len(errors), "poll" in " ".join(errors)) == (1, 1, True)
+    errors = await _errors(caplog)
+    assert len(errors) == 1  # one cause, said once
+    assert "poll" in errors[0]
+    content, meta = rig.sink.sent[0]
+    assert (len(rig.sink.sent), "not live" in content, "/biff:read 2m" in content) == (
+        1,
+        True,
+        True,
+    )
+    assert meta["kind"] == "notice"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        DaemonNotInstalledError("biffd is not installed"),
+        DaemonPortFileError("the port file is corrupt"),
+    ],
+)
+async def test_a_biffd_that_cannot_be_found_is_logged_once_and_told_to_the_model(
+    rig: Rig, failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = failure
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 3)
+        await rig.wait_for(lambda: bool(rig.sink.sent))
+
+    errors = await _errors(caplog)
+    assert (len(errors), len(rig.sink.sent)) == (1, 1)
+    assert "Poll" in rig.sink.sent[0][0]
+
+
+async def test_a_refusal_that_is_fixed_lets_the_feed_resume(rig: Rig) -> None:
+    eric = await _eric(rig)
+    await rig.harness.connect("s-kai", "kai", client="mcp")
+    await eric.request("write", to="kai", message="waiting")
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 2)
+    rig.refuse_with = None  # biff daemon restart fixed it
+
+    await rig.wait_for(lambda: "mail" in rig.sink.kinds())

@@ -115,6 +115,24 @@ class TestWhereTheDaemonIsUsed:
 
         options.create_server(CliInvocation.repo_toggle())  # does not raise
 
+    def test_an_option_that_moves_the_relay_is_refused_by_the_default_with_the_remedy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The user set no transport: the message must say the default changed.
+        monkeypatch.delenv("BIFF_MCP_TRANSPORT")
+        options = McpServerOptions(user="rmh", data_dir=tmp_path, relay_url=None)
+
+        with pytest.raises(SystemExit) as caught:
+            options.create_server(CliInvocation.repo_toggle())
+
+        said = str(caught.value)
+        assert ("by default" in said, "Drop" in said, "BIFF_RELAY_*" in said) == (
+            True,
+            True,
+            True,
+        )
+        assert "mcp.transport: daemon cannot" not in said
+
     def test_the_daemon_is_refused_when_an_option_moves_the_relay(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

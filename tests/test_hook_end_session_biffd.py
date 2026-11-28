@@ -20,14 +20,14 @@ class _Recording:
     def __init__(self) -> None:
         self.ended: list[dict[str, object]] = []
 
-    async def end(self, data: dict[str, object]) -> bool:
+    async def end(self, data: dict[str, object]) -> str:
         self.ended.append(data)
-        return True
+        return "ended"
 
 
 class _Declines:
-    async def end(self, data: dict[str, object]) -> bool:
-        return False
+    async def end(self, data: dict[str, object]) -> str:
+        return "fallback"
 
 
 @pytest.fixture(autouse=True)
