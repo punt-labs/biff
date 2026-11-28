@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
+from biff._enablement_rollback import capture_locked_write
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -243,7 +245,8 @@ class ProjectPermissions:
                 msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            return self._apply(dir_fd, rules, add=add, strip=strip)
+            with capture_locked_write(self._root / ".claude" / self._settings):
+                return self._apply(dir_fd, rules, add=add, strip=strip)
         finally:
             os.close(lock)
 

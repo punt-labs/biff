@@ -14,6 +14,7 @@ the enclosing project repo.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import subprocess
 from typing import TYPE_CHECKING
@@ -458,6 +459,36 @@ class TestCheckoutScope:
         blocked = directory / "disabled"
         blocked.mkdir()
         settings = repo / ".claude/settings.local.json"
+    def test_rollback_preserves_settings_changed_before_grant_lock(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        settings = repo / ".claude/settings.local.json"
+        settings.parent.mkdir()
+        settings.write_text("{}\n")
+        blocked = repo / ".punt-labs/local/biff/disabled"
+        blocked.mkdir(parents=True)
+        lock_file = settings.with_name(f".{settings.name}.punt-import.lock")
+        edited = '{"unrelated":true}\n'
+        real_flock = fcntl.flock
+
+        with lock_file.open("a") as other_writer:
+            real_flock(other_writer, fcntl.LOCK_EX)
+
+            def finish_other_write(fd: int, operation: int) -> None:
+                if not other_writer.closed:
+                    settings.write_text(edited)
+                    other_writer.close()
+                real_flock(fd, operation)
+
+            monkeypatch.setattr(fcntl, "flock", finish_other_write)
+            with pytest.raises(IsADirectoryError):
+                RepoEnablement(
+                    repo, CliInvocation.plugin_registry(), Scope.LOCAL
+                ).enable()
+
+        assert settings.read_text() == edited
+
         host = repo / "CLAUDE.local.md"
         guide = directory / "CLAUDE.md"
         inventory = directory / "vendored-files"

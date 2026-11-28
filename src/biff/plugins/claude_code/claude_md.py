@@ -26,6 +26,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from biff._enablement_rollback import capture_locked_write
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -101,7 +103,7 @@ class ClaudeMdImport:
         Raises :class:`ValueError` instead of appending an inert line after a
         fence that never closes.
         """
-        with self._locked():
+        with self._locked(), capture_locked_write(self._host.resolve()):
             text = self._read()
             if self._present(text):
                 return False

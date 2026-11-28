@@ -7,6 +7,7 @@ import logging
 import os
 import stat
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -100,15 +101,21 @@ class ActivationWrites(ExitStack):
         self, action: Callable[[], T], *paths: Path, lock: Path | None = None
     ) -> T:
         """Run a write and register a rollback that preserves later file edits."""
+        if lock is not None:
+            token = _locked_write.set((self, dict.fromkeys(paths, lock)))
+            try:
+                return action()
+            finally:
+                _locked_write.reset(token)
         before = {path: _FileState.read(path) for path in paths}
         try:
             return action()
         finally:
             for path, original in before.items():
-                self._record(path, original, lock)
+                self.record(path, original)
 
-    def _record(
-        self, path: Path, original: _FileState | None, lock: Path | None
+    def record(
+        self, path: Path, original: _FileState | None, lock: Path | None = None
     ) -> None:
         try:
             written = _FileState.read(path)
@@ -118,3 +125,22 @@ class ActivationWrites(ExitStack):
             )
         else:
             self.callback(_UndoWrite(path, original, written, lock).restore)
+
+
+_locked_write: ContextVar[tuple[ActivationWrites, dict[Path, Path]] | None] = (
+    ContextVar("_locked_write", default=None)
+)
+
+
+@contextmanager
+def capture_locked_write(path: Path) -> Generator[None]:
+    """Journal an enrolled file while its writer holds the shared lock."""
+    active = _locked_write.get()
+    if active is None or (lock := active[1].get(path)) is None:
+        yield
+        return
+    original = _FileState.read(path)
+    try:
+        yield
+    finally:
+        active[0].record(path, original, lock)

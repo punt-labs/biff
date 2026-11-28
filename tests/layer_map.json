@@ -3,7 +3,7 @@
   "biff._cli_runtime": "cli",
   "biff._enablement_artifacts": "service",
   "biff._enablement_plugins": "service",
-  "biff._enablement_rollback": "service",
+  "biff._enablement_rollback": "kernel",
   "biff._formatting": "render",
   "biff._nats_connection": "kernel",
   "biff._stdlib": "kernel",
