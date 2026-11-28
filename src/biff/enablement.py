@@ -328,7 +328,7 @@ class RepoEnablement:
         hooks_changed = () if local else tuple(remove_git_hooks(self._root))
         ci_changed = (
             not local
-            and check_ci_workflow(self._root)
+            and check_ci_workflow(self._root, allow_stale_triggers=True)
             and remove_ci_workflow(self._root)
         )
         import_changed = self._plugins.unregister_guides()

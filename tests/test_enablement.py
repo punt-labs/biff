@@ -195,6 +195,17 @@ class TestDisable:
         ).disable()
         assert not (tmp_path / ".github" / "workflows" / "biff-notify.yml").exists()
 
+    def test_removes_owned_workflow_after_watched_names_change(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT)
+        toggle.enable()
+        workflows = repo / ".github/workflows"
+        (workflows / "added.yml").write_text("name: Added\non: push\n")
+        assert toggle.disable().ci_workflow_changed
+        assert not (workflows / "biff-notify.yml").exists()
+
     def test_removes_git_hooks(self, tmp_path: Path) -> None:
         """Disable removes exactly what enable added, including the git hooks."""
         _make_repo(tmp_path)
@@ -448,17 +459,6 @@ _REPO_IMPORT = "@.punt-labs/biff/CLAUDE.md"
 
 
 class TestCheckoutScope:
-    @pytest.mark.parametrize("existing", [False, True])
-    def test_local_enable_restores_files_after_marker_failure(
-        self, tmp_path: Path, *, existing: bool
-    ) -> None:
-        repo = _make_repo(tmp_path)
-        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
-        directory = repo / ".punt-labs/local/biff"
-        directory.mkdir(parents=True)
-        blocked = directory / "disabled"
-        blocked.mkdir()
-        settings = repo / ".claude/settings.local.json"
     def test_rollback_preserves_settings_changed_before_grant_lock(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -489,6 +489,17 @@ class TestCheckoutScope:
 
         assert settings.read_text() == edited
 
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_local_enable_restores_files_after_marker_failure(
+        self, tmp_path: Path, *, existing: bool
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        directory = repo / ".punt-labs/local/biff"
+        directory.mkdir(parents=True)
+        blocked = directory / "disabled"
+        blocked.mkdir()
+        settings = repo / ".claude/settings.local.json"
         host = repo / "CLAUDE.local.md"
         guide = directory / "CLAUDE.md"
         inventory = directory / "vendored-files"

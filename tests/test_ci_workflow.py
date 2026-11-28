@@ -301,6 +301,7 @@ class TestDeployIdempotencyAcrossNameChanges:
 
         _write_workflow(repo, "ci.yml", "Unit Tests")  # rename the workflow
         assert check_ci_workflow(repo) is False  # deposited file now stale
+        assert check_ci_workflow(repo, allow_stale_triggers=True)
         assert deploy_ci_workflow(repo) is True  # re-rendered
         target = repo / ".github" / "workflows" / _WORKFLOW_NAME
         assert 'workflows: ["Unit Tests"]' in target.read_text()
@@ -319,6 +320,20 @@ class TestDeployIdempotencyAcrossNameChanges:
         target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
         assert check_ci_workflow(repo)
         assert not deploy_ci_workflow(repo)
+
+    def test_legacy_empty_trigger_instructions_are_current(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        deploy_ci_workflow(repo)
+        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
+        original = target.read_bytes()
+        legacy = original.replace(
+            b"re-run `biff enable --scope project`", b"re-run `biff enable`"
+        )
+        assert legacy != original
+        target.write_bytes(legacy)
+        assert check_ci_workflow(repo)
 
 
 # ── deploy_ci_workflow ─────────────────────────────────────────────
