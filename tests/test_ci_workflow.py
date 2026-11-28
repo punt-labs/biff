@@ -311,6 +311,15 @@ class TestDeployIdempotencyAcrossNameChanges:
         deploy_ci_workflow(repo)
         assert check_ci_workflow(repo) is True
 
+    def test_crlf_render_is_current(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        _write_workflow(repo, "ci.yml", "Build")
+        deploy_ci_workflow(repo)
+        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
+        target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+        assert check_ci_workflow(repo)
+        assert not deploy_ci_workflow(repo)
+
 
 # ── deploy_ci_workflow ─────────────────────────────────────────────
 

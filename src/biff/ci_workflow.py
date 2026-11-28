@@ -329,4 +329,5 @@ def check_ci_workflow(repo_root: Path | None = None) -> bool:
     if not is_regular_file(target):
         return False
 
-    return target.read_bytes() == NotifyWorkflow(root).render().encode()
+    deployed = target.read_bytes().replace(b"\r\n", b"\n")
+    return deployed == NotifyWorkflow(root).render().encode()
