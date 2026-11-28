@@ -5,7 +5,6 @@ set -euo pipefail
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=plugin/hooks/repo-enabled.sh
 source "$PLUGIN_ROOT/hooks/repo-enabled.sh"
-biff_checkout_enabled || exit 0
 COMMANDS_DIR="$HOME/.claude/commands"
 
 ACTIONS=()
@@ -48,6 +47,7 @@ fi
 # line (punt-kit permissions.md §6, plugins.md).
 
 # ── Notify Claude if anything was set up ─────────────────────────────
+biff_checkout_enabled || exit 0
 if [[ ${#ACTIONS[@]} -gt 0 ]]; then
   MSG="Biff plugin first-run setup complete."
   for action in "${ACTIONS[@]}"; do
