@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -22,6 +22,7 @@ from biff.plugins.claude_code.hook import (
     _has_active_session,
     _read_hook_input,
     cc_pre_tool_use,
+    cc_session_end,
     check_plan_hint,
     check_wall_hint,
     handle_post_bash,
@@ -1533,6 +1534,33 @@ class TestZSpecSessionEndCleanup:
     These tests verify the hook layer. The lifespan layer is tested
     in the integration test suite.
     """
+
+    @pytest.mark.parametrize("handle_exists", [False, True])
+    def test_off_checkout_ends_only_known_daemon_sessions(
+        self, handle_exists: bool
+    ) -> None:
+        data = {"session_id": "old-session"}
+        with (
+            patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
+            patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
+            patch(
+                "biff.plugins.claude_code.session_lifecycle.HookDaemon.for_host"
+            ) as hook_daemon,
+            patch(
+                "biff.plugins.claude_code.session_lifecycle.DaemonSessionCloser.for_host"
+            ) as closer,
+            patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
+        ):
+            hook_daemon.return_value.handles.read.return_value = (
+                "old" if handle_exists else None
+            )
+            closer.return_value.end = AsyncMock(return_value=True)
+            cc_session_end()
+        regular_end.assert_not_called()
+        if handle_exists:
+            closer.return_value.end.assert_awaited_once_with(data)
+        else:
+            closer.assert_not_called()
 
     def test_session_end_removes_active_marker(self, tmp_path: Path) -> None:
         """Invariant 22-25: active session file is removed at end."""
