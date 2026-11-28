@@ -31,13 +31,17 @@ _WORKFLOWS_INDENT = "    "
 _WORKFLOWS_PLACEHOLDER = f"{_WORKFLOWS_INDENT}workflows: []  # BIFF_RENDER"
 _NO_WORKFLOWS = (
     f"{_WORKFLOWS_INDENT}# No sibling workflows to watch yet; "
-    "re-run `biff enable --scope project` after adding one.\n"
+    "re-run `biff enable --scope project --replace-workflow` after adding one.\n"
     f"{_WORKFLOWS_INDENT}workflows: []"
 )
-_LEGACY_NO_WORKFLOWS = _NO_WORKFLOWS.replace(" --scope project", "")
+_LEGACY_NO_WORKFLOWS = (
+    _NO_WORKFLOWS.replace(" --replace-workflow", ""),
+    _NO_WORKFLOWS.replace(" --scope project --replace-workflow", ""),
+)
 _WATCHED_WORKFLOWS = re.compile(
     rb"(?m)^(?:    # No sibling workflows to watch yet; "
-    rb"re-run `biff enable(?: --scope project)?` after adding one\.\n)?"
+    rb"re-run `biff enable(?: --scope project(?: --replace-workflow)?)?` "
+    rb"after adding one\.\n)?"
     rb"    workflows: \[.*\]$"
 )
 
@@ -338,11 +342,9 @@ def check_ci_workflow(
     if not is_regular_file(target):
         return False
 
-    deployed = (
-        target.read_bytes()
-        .replace(b"\r\n", b"\n")
-        .replace(_LEGACY_NO_WORKFLOWS.encode(), _NO_WORKFLOWS.encode(), 1)
-    )
+    deployed = target.read_bytes().replace(b"\r\n", b"\n")
+    for legacy in _LEGACY_NO_WORKFLOWS:
+        deployed = deployed.replace(legacy.encode(), _NO_WORKFLOWS.encode(), 1)
     rendered = NotifyWorkflow(root).render().encode()
     if allow_stale_triggers:
         deployed = _WATCHED_WORKFLOWS.sub(b"", deployed, count=1)

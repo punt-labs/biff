@@ -211,6 +211,7 @@ class TestNotifyWorkflowRender:
         rendered = NotifyWorkflow(repo).render()
         assert "workflows: []" in rendered
         assert "No sibling workflows" in rendered  # explanatory comment
+        assert "`biff enable --scope project --replace-workflow`" in rendered
 
     def test_empty_when_only_self_present(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
@@ -321,15 +322,19 @@ class TestDeployIdempotencyAcrossNameChanges:
         assert check_ci_workflow(repo)
         assert not deploy_ci_workflow(repo)
 
+    @pytest.mark.parametrize(
+        "legacy_command", [b"biff enable", b"biff enable --scope project"]
+    )
     def test_legacy_empty_trigger_instructions_are_current(
-        self, tmp_path: Path
+        self, tmp_path: Path, legacy_command: bytes
     ) -> None:
         repo = _make_repo(tmp_path)
         deploy_ci_workflow(repo)
         target = repo / ".github" / "workflows" / _WORKFLOW_NAME
         original = target.read_bytes()
         legacy = original.replace(
-            b"re-run `biff enable --scope project`", b"re-run `biff enable`"
+            b"`biff enable --scope project --replace-workflow`",
+            b"`" + legacy_command + b"`",
         )
         assert legacy != original
         target.write_bytes(legacy)
