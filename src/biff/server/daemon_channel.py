@@ -122,8 +122,9 @@ class DaemonChannelFeed:
         self._task.add_done_callback(self._ended)
 
     async def unbind(self) -> None:
-        """Leave the channel feed when checkout activation is withdrawn."""
+        """Detach the channel and tool connections when activation is withdrawn."""
         await self.close()
+        await self._link.close()
         await self._emitter.reset()
         self._arrivals.forget()
 

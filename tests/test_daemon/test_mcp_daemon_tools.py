@@ -264,6 +264,28 @@ async def test_binding_a_session_starts_the_channel_feed_on_biffd(
     await feed.close()
 
 
+async def test_activation_detach_closes_daemon_tool_connection(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "feed")
+    link = rig.link("kai")
+    McpAssembly.feed_channel_from(link, state)
+    await link.ask("s-tools", "who")
+    assert any(
+        s.session_id == "s-tools" and s.attached for s in rig.daemon.status().sessions
+    )
+
+    assert state.activation_detached is not None
+    await state.activation_detached()
+
+    async with asyncio.timeout(3):
+        while any(
+            s.session_id == "s-tools" and s.attached
+            for s in rig.daemon.status().sessions
+        ):
+            await asyncio.sleep(0.02)
+
+
 async def test_channel_ack_asks_biffd(rig: _Rig, tmp_path: Path) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack")
     state.bind(SessionRouting("s-ack"))
