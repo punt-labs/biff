@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast, final
 
 from pydantic import ValidationError
@@ -21,6 +22,17 @@ __all__ = ["SpillFile"]
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class _Snapshot:
+    seq: int = -1
+    items: Sequence[object] = ()
+    identity: str | None = None
+    supersedes: str | None = None
+
+    def supersedes_file(self, other: _Snapshot) -> bool:
+        return self.supersedes is not None and self.supersedes == other.identity
+
+
 @final
 class SpillFile:
     """The spill file, a second place to write it, and the shelf beside it.
@@ -28,8 +40,8 @@ class SpillFile:
     This file is the only copy of mail the relay already gave up, so reading it
     never raises, a file or an entry it cannot read is set aside under a name that
     is never reused, and a write that fails is tried at the second place.  Every
-    write is a whole snapshot with a higher sequence number, and a read takes the
-    snapshot with the highest, so an older file is never mixed with a newer one.
+    write is a whole snapshot. A replacement for an unreadable file identifies
+    that exact file; otherwise the highest sequence wins.
     """
 
     __slots__ = ("_carried", "_carried_to", "_fallback", "_path", "_seq", "_unread")
@@ -37,7 +49,7 @@ class SpillFile:
     _path: Path
     _fallback: Path
     _seq: int
-    _unread: set[Path]
+    _unread: dict[Path, tuple[str | None, int]]
     """Files that exist but could not be read for an I/O reason; never moved or
     replaced, since the mail in them is still there."""
     _carried: list[object]
@@ -50,7 +62,7 @@ class SpillFile:
         self._path = path
         self._fallback = fallback
         self._seq = 0
-        self._unread = set()
+        self._unread = {}
         self._carried = []
         self._carried_to = None
         return self
@@ -62,20 +74,15 @@ class SpillFile:
         log says what that costs.
         """
         before = len(self.asides("unreadable"))
-        self._unread = set()
-        places = (self._fallback, self._path)  # the later place, the primary, wins ties
-        found = [(self._read_one(p), rank) for rank, p in enumerate(places)]
-        (seq, items), _ = max(found, key=lambda f: (f[0][0], f[1]))
-        self._seq = max(seq, 0)
+        self._unread = {}
+        primary = self._read_snapshot(self._path)
+        fallback = self._read_snapshot(self._fallback)
+        snapshot, items = self._resolve_snapshots(primary, fallback)
+        self._seq = max(primary.seq, fallback.seq, 0)
         if self._unread:
-            # A file that could not be read has a sequence we do not know, so the
-            # next snapshot must outrank any it can have: the clock does, now and
-            # after a restart, and the counter carries on from it.  A clock that
-            # was set back is no bound, but the file was last written after its
-            # sequence was taken, so its modification time is one.
-            floor = max((self._mtime_ns(p) for p in self._unread), default=0)
+            floor = max(mtime for _, mtime in self._unread.values())
             self._seq = max(self._seq, time.time_ns(), floor + 1)
-            self._say_unread(seq, items)
+            self._say_unread(snapshot.seq, items)
         if len(self.asides("unreadable")) > before and items:
             logger.critical(
                 "a spill file could not be parsed and was set aside; the older "
@@ -83,13 +90,29 @@ class SpillFile:
             )
         return {item.key: item for item in items}
 
+    def _resolve_snapshots(
+        self, primary: _Snapshot, fallback: _Snapshot
+    ) -> tuple[_Snapshot, list[Spilled]]:
+        # Do not rewrite a superseded file during repair: doing so would change
+        # its identity before the next snapshot can be committed.
+        if primary.supersedes_file(fallback):
+            return primary, self._entries(self._path, primary, repair=True)
+        if fallback.supersedes_file(primary):
+            return fallback, self._entries(self._fallback, fallback, repair=True)
+        saved = self._entries(self._path, primary, repair=True)
+        alternate = self._entries(self._fallback, fallback, repair=True)
+        return (
+            (primary, saved) if primary.seq >= fallback.seq else (fallback, alternate)
+        )
+
     @staticmethod
-    def _mtime_ns(path: Path) -> int:
-        """Return when *path* was last modified; 0 if it cannot even be examined."""
+    def _fingerprint(path: Path) -> tuple[str | None, int]:
         try:
-            return path.stat().st_mtime_ns
+            info = path.stat()
         except OSError:
-            return 0
+            return None, 0
+        mtime = info.st_mtime_ns
+        return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{mtime}", mtime
 
     def _say_unread(self, seq: int, items: Sequence[Spilled]) -> None:
         """Say what an I/O failure reading a snapshot means for the mail."""
@@ -120,7 +143,7 @@ class SpillFile:
 
     def take_shelf(self) -> list[Spilled]:
         """Return what the shelf holds, for another try; the shelf is left as is."""
-        return self._read_one(self._shelf())[1]
+        return self._read_one(self._shelf())
 
     def clear_shelf(self) -> None:
         """Remove the shelf, whose mail is in the spill again."""
@@ -153,8 +176,15 @@ class SpillFile:
         places = [p for p in (self._path, self._fallback) if p not in self._unread]
         error = OSError("every spill file is unreadable and none is replaced")
         for place in places:
+            other = self._fallback if place == self._path else self._path
             try:
-                self._replace(place, kept, seq, self._carried)
+                self._replace(
+                    place,
+                    kept,
+                    seq,
+                    self._carried,
+                    supersedes=self._unread.get(other, (None, 0))[0],
+                )
             except OSError as exc:
                 error = exc
                 logger.critical("could not write the spill to %s", place)
@@ -165,7 +195,7 @@ class SpillFile:
     def shelve(self, item: Spilled) -> bool:
         """Keep *item* for good on the shelf beside the spill; say whether it was."""
         shelf = self._shelf()
-        held = {i.key: i for i in self._read_one(shelf)[1]}
+        held = {i.key: i for i in self._read_one(shelf)}
         earlier = held.get(item.key)
         held[item.key] = item if earlier is None else earlier.merged_with(item)
         try:
@@ -177,7 +207,7 @@ class SpillFile:
 
     def shelved(self) -> int:
         """Return how many messages are on the shelf; a read that moves nothing."""
-        held = self._read_one(self._shelf(), repair=False)[1]
+        held = self._read_one(self._shelf(), repair=False)
         return sum(len(item.held) for item in held)
 
     def _shelf(self) -> Path:
@@ -185,14 +215,22 @@ class SpillFile:
 
     @staticmethod
     def _replace(
-        path: Path, items: Sequence[Spilled], seq: int, opaque: Sequence[object] = ()
+        path: Path,
+        items: Sequence[Spilled],
+        seq: int,
+        opaque: Sequence[object] = (),
+        *,
+        supersedes: str | None = None,
     ) -> None:
         """Write *items*, then *opaque* raw entries, to *path*.
 
         A file whose directory entry is unsynced counts as written.
         """
         spilled = [*(i.model_dump(mode="json") for i in items), *opaque]
-        text = json.dumps({"seq": seq, "spilled": spilled})
+        snapshot: dict[str, object] = {"seq": seq, "spilled": spilled}
+        if supersedes is not None:
+            snapshot["supersedes"] = supersedes
+        text = json.dumps(snapshot)
         try:
             DurableFile.replace(path.parent, path.name, text)
         except UnsyncedError:
@@ -207,43 +245,45 @@ class SpillFile:
             return False
         return True
 
-    def _read_one(
-        self, path: Path, *, repair: bool = True
-    ) -> tuple[int, list[Spilled]]:
-        """Return the sequence and the readable entries of *path*; never raises.
+    def _read_one(self, path: Path, *, repair: bool = True) -> list[Spilled]:
+        """Return the readable entries of a shelf."""
+        snapshot = self._read_snapshot(path, repair=repair)
+        return self._entries(path, snapshot, repair=repair)
 
-        A file that is absent or cannot be read has sequence -1, below any snapshot.
-        A file that cannot be parsed is set aside, unless *repair* is false (a
-        status call moves nothing); one that cannot be read for an I/O reason is
-        recorded in :attr:`_unread` and left in place.
-        """
+    def _read_snapshot(self, path: Path, *, repair: bool = True) -> _Snapshot:
+        """Read raw entries, leaving I/O failures in place."""
+        identity, mtime = self._fingerprint(path)
         try:
-            seq, items = self._items(path)
+            return self._snapshot(path, identity)
         except FileNotFoundError:
-            return (-1, [])
+            return _Snapshot()
         except OSError:
             logger.exception("the spill file %s cannot be read (I/O error)", path)
-            self._unread.add(path)
-            return (-1, [])
+            self._unread[path] = (identity, mtime)
+            return _Snapshot()
         except (ValueError, KeyError, TypeError):
             logger.exception("the spill file %s cannot be parsed", path)
             if repair:
                 self._set_aside(path, "unreadable")
-            return (-1, [])
+            return _Snapshot()
+
+    def _entries(
+        self, path: Path, snapshot: _Snapshot, *, repair: bool
+    ) -> list[Spilled]:
         good: list[Spilled] = []
         bad: list[object] = []
-        for item in items:
+        for item in snapshot.items:
             try:
                 good.append(Spilled.model_validate(item))
             except ValidationError:
                 bad.append(item)
         if bad and repair:
-            self._quarantine(path, seq, good, bad)
-        return (seq, good)
+            self._quarantine(path, snapshot, good, bad)
+        return good
 
     @staticmethod
-    def _items(path: Path) -> tuple[int, list[object]]:
-        """Return the sequence and the raw entries of the file; any trouble raises."""
+    def _snapshot(path: Path, identity: str | None) -> _Snapshot:
+        """Decode the envelope without interpreting individual entries."""
         try:
             text = path.read_text()
         except FileNotFoundError:
@@ -256,10 +296,16 @@ class SpillFile:
             msg = "spilled is not a list"
             raise TypeError(msg)
         seq = data.get("seq", 0)
-        return (seq if isinstance(seq, int) else 0, list(cast("list[object]", items)))
+        supersedes = data.get("supersedes")
+        return _Snapshot(
+            seq if isinstance(seq, int) else 0,
+            cast("list[object]", items),
+            identity,
+            supersedes if isinstance(supersedes, str) else None,
+        )
 
     def _quarantine(
-        self, path: Path, seq: int, good: list[Spilled], bad: list[object]
+        self, path: Path, snapshot: _Snapshot, good: list[Spilled], bad: list[object]
     ) -> None:
         """Set the unreadable entries aside, and leave *path* with the good ones.
 
@@ -290,7 +336,7 @@ class SpillFile:
             )
             return
         try:
-            self._replace(path, good, seq)
+            self._replace(path, good, snapshot.seq, supersedes=snapshot.supersedes)
         except OSError:
             logger.critical("could not rewrite %s without the bad entries", path)
 

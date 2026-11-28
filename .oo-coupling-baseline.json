@@ -889,11 +889,11 @@
     "avg_lcom": 0.0
   },
   "src/biff/daemon/spill_file.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 3.0,
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.714,
-    "avg_lcom": 0.714
+    "max_lcom": 0.795,
+    "avg_lcom": 0.795
   },
   "src/biff/daemon/subscription.py": {
     "efferent_coupling": 2.0,

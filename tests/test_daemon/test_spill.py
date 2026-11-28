@@ -7,6 +7,7 @@ import dataclasses
 import errno
 import json
 import logging
+import os
 import pathlib
 import stat
 import time
@@ -980,6 +981,8 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
             }
         )
     )
+    before = ahead - 10**9
+    os.utime(primary, ns=(before, before))
     _unreadable_by_io(monkeypatch, primary)
     daemon = SpillFile(primary, fallback)
     behind = ahead - 3_600 * 10**9  # the host booted with its clock an hour back
@@ -992,6 +995,19 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
     got = restarted.read()
 
     assert sorted(m.body for item in got.values() for m in item.messages) == ["FRESH"]
+
+    DurableFile.replace(
+        primary.parent,
+        primary.name,
+        json.dumps(
+            {
+                "seq": ahead + 1,
+                "spilled": [_spilled("s-three", "NEW").model_dump(mode="json")],
+            }
+        ),
+    )
+    current = SpillFile(primary, fallback).read()
+    assert sorted(m.body for item in current.values() for m in item.messages) == ["NEW"]
 
 
 def test_an_unreadable_only_snapshot_is_left_in_place_and_logged(
