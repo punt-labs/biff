@@ -1535,10 +1535,14 @@ class TestZSpecSessionEndCleanup:
     in the integration test suite.
     """
 
-    @pytest.mark.parametrize("handle_exists", [False, True])
+    @pytest.mark.parametrize(
+        "handle_exists,transport",
+        [(False, "daemon"), (True, "daemon"), (True, "inprocess")],
+    )
     def test_off_checkout_ends_only_known_daemon_sessions(
-        self, handle_exists: bool
+        self, handle_exists: bool, transport: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("BIFF_MCP_TRANSPORT", transport)
         data = {"session_id": "old-session"}
         with (
             patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
@@ -1557,7 +1561,7 @@ class TestZSpecSessionEndCleanup:
             closer.return_value.end = AsyncMock(return_value=True)
             cc_session_end()
         regular_end.assert_not_called()
-        if handle_exists:
+        if handle_exists and transport == "daemon":
             closer.return_value.end.assert_awaited_once_with(data)
         else:
             closer.assert_not_called()
