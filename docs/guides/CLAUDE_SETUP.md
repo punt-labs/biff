@@ -91,15 +91,18 @@ Biff starts dormant in every repo. No NATS connection, no consumers, no status b
 > /biff enable
 ```
 
-This fully activates biff in one verb: it writes the committed `.punt-labs/biff/enabled` marker and the `.github/workflows/biff-notify.yml` CI workflow (commit both so biff is on for everyone who clones the repo) **and** deploys this clone's local git hooks. To disable (removes all three):
+This enables Biff for this checkout using ignored files. To turn it off here:
 
 ```text
 > /biff disable
 ```
 
+Use `/biff enable --scope project` to provision shared activation and commit the
+resulting changes. Use `/biff disable --scope project` to remove shared activation.
+
 ## Git Hooks
 
-`biff enable` deploys git hooks into this clone's `.git/hooks/` (they are per-clone and never committed, so each clone deploys its own):
+`biff enable --scope project` deploys git hooks into this clone's `.git/hooks/` (they are per-clone and never committed, so each clone deploys its own):
 
 - **post-checkout** --- updates your `/plan` when you switch branches
 - **post-commit** --- updates your `/plan` with the commit message

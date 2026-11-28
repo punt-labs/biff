@@ -39,7 +39,7 @@ class RepoToggle(Protocol):
         self,
         root: Path,
         *,
-        scope: Scope = Scope.PROJECT,
+        scope: Scope = Scope.LOCAL,
         refresh: bool = False,
         clear_opt_out: bool = False,
         replace_workflow: bool = False,
@@ -48,7 +48,7 @@ class RepoToggle(Protocol):
         ...
 
     def disable(
-        self, root: Path, *, scope: Scope = Scope.PROJECT, opt_out: bool = False
+        self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
     ) -> str:
         """Disable biff in *root* and return the report."""
         ...

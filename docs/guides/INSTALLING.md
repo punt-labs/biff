@@ -67,7 +67,8 @@ biff doctor
 The status bar is opt-in: run `biff install-statusline` to wrap your existing
 status line (`biff uninstall-statusline` restores it). Neither `biff install`
 nor the SessionStart hook touches it, and SessionStart grants no permissions --
-`biff enable` adds biff's allow rules to the repo's `.claude/settings.json`.
+`biff enable` grants permissions in `.claude/settings.local.json`; project scope
+uses `.claude/settings.json`.
 
 All files are deployed to `~/.claude/plugins/biff/`. The MCP server runs automatically when Claude Code starts.
 
@@ -77,22 +78,21 @@ Biff is dormant in repos without an active marker. To enable it just in your
 checkout:
 
 ```text
-> /biff enable local
+> /biff enable
 ```
 
 Or from the CLI:
 
 ```bash
-biff enable --scope local
+biff enable
 ```
 
 Local scope writes ignored checkout files only and installs no CI workflow or
 Git hooks. To enable Biff for everyone who clones the repository, use
 `biff enable --scope project` or `/biff enable project` and commit the resulting
-changes. Bare enable and disable still use project scope in this transition
-release. Use `biff status` or `biff doctor` to see which marker is in effect.
+changes. Bare enable and disable affect only this checkout. Use `biff status` or `biff doctor` to see which marker is in effect.
 
-The per-clone git hooks (deployed by `biff enable`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
+The per-clone git hooks (deployed by `biff enable --scope project`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
 
 - **post-checkout** --- updates your plan when you switch branches
 - **post-commit** --- updates your plan with the latest commit message

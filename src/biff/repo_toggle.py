@@ -34,7 +34,7 @@ class EnablementToggle:
         self,
         root: Path,
         *,
-        scope: Scope = Scope.PROJECT,
+        scope: Scope = Scope.LOCAL,
         refresh: bool = False,
         clear_opt_out: bool = False,
         replace_workflow: bool = False,
@@ -52,7 +52,7 @@ class EnablementToggle:
         return "\n".join(change.enable_report())
 
     def disable(
-        self, root: Path, *, scope: Scope = Scope.PROJECT, opt_out: bool = False
+        self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
     ) -> str:
         """Disable biff in *root* and return the report."""
         change = RepoEnablement(root, self._plugins, scope).disable(opt_out=opt_out)

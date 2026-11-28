@@ -31,7 +31,7 @@ class CheckoutArtifacts:
     """Own the ancillary guide and ignore artifacts for one checkout."""
 
     _root: Path
-    scope: Scope = Scope.PROJECT
+    scope: Scope
 
     @property
     def directory(self) -> Path:

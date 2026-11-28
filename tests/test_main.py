@@ -320,10 +320,29 @@ class TestMcpCommand:
 
 class TestEnableCommand:
     @patch("biff.__main__.find_git_root")
+    def test_bare_commands_are_local(
+        self, mock_root: MagicMock, tmp_path: Path
+    ) -> None:
+        repo = _git_init_repo(tmp_path)
+        mock_root.return_value = repo
+        local = repo / ".punt-labs" / "local" / "biff"
+        assert runner.invoke(app, ["enable"]).exit_code == 0
+        assert (local / "enabled").is_file()
+        shared = repo / ".punt-labs" / "biff" / "enabled"
+        assert not shared.exists()
+        assert not (repo / ".github" / "workflows" / "biff-notify.yml").exists()
+        shared.parent.mkdir(exist_ok=True)
+        shared.touch()
+        assert runner.invoke(app, ["disable"]).exit_code == 0
+        assert not (local / "enabled").exists()
+        assert (local / "disabled").is_file()
+        assert shared.is_file()
+
+    @patch("biff.__main__.find_git_root")
     def test_writes_marker(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
         marker = repo / ".punt-labs" / "biff" / "enabled"
         assert marker.exists()
@@ -337,7 +356,7 @@ class TestEnableCommand:
     ) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
         workflow = repo / ".github" / "workflows" / "biff-notify.yml"
         assert workflow.is_file()
@@ -349,7 +368,7 @@ class TestEnableCommand:
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
         hooks_dir = resolve_hooks_dir(repo)
         assert hooks_dir is not None
@@ -365,7 +384,7 @@ class TestEnableCommand:
         mock_root.return_value = repo
         (repo / ".claude").mkdir()
         (repo / ".claude" / "settings.json").write_text("{not json")
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 1
         assert "Permissions not changed" in result.output
         assert "biff not enabled" in result.output
@@ -379,7 +398,7 @@ class TestEnableCommand:
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
         for rule in (*BIFF_RULES["allow"], *BIFF_RULES["ask"]):
             assert f"Permission added to .claude/settings.json: {rule}\n" in (
@@ -393,7 +412,7 @@ class TestEnableCommand:
     def test_reports_enabled(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
         assert "enabled" in result.output
         # The commit instruction must name every artifact enable wrote, or a
@@ -404,7 +423,7 @@ class TestEnableCommand:
 
     @patch("biff.__main__.find_git_root", return_value=None)
     def test_not_in_repo(self, _mock: MagicMock) -> None:
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code != 0
         assert "Not in a git repository" in result.output
 
@@ -422,7 +441,7 @@ class TestEnableCommand:
         from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 
         mock_root.return_value = tmp_path
-        result = runner.invoke(app, ["enable"])
+        result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code != 0
         assert HOOKS_DIR_UNRESOLVED_NOTICE in result.output
         assert "biff enabled" not in result.output
@@ -432,8 +451,8 @@ class TestEnableCommand:
     def test_idempotent(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        runner.invoke(app, ["enable"])
-        runner.invoke(app, ["enable"])
+        runner.invoke(app, ["enable", "--scope", "project"])
+        runner.invoke(app, ["enable", "--scope", "project"])
         marker = repo / ".punt-labs" / "biff" / "enabled"
         assert marker.exists()
 
@@ -445,7 +464,7 @@ class TestDisableCommand:
         marker = tmp_path / ".punt-labs" / "biff" / "enabled"
         marker.parent.mkdir(parents=True)
         marker.touch()
-        result = runner.invoke(app, ["disable"])
+        result = runner.invoke(app, ["disable", "--scope", "project"])
         assert result.exit_code == 0
         assert "disabled" in result.output
         assert not marker.exists()
@@ -456,10 +475,10 @@ class TestDisableCommand:
     ) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        runner.invoke(app, ["enable"])
+        runner.invoke(app, ["enable", "--scope", "project"])
         workflow = repo / ".github" / "workflows" / "biff-notify.yml"
         assert workflow.is_file()
-        result = runner.invoke(app, ["disable"])
+        result = runner.invoke(app, ["disable", "--scope", "project"])
         assert result.exit_code == 0
         assert not workflow.exists()
 
@@ -470,12 +489,12 @@ class TestDisableCommand:
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
-        runner.invoke(app, ["enable"])
+        runner.invoke(app, ["enable", "--scope", "project"])
         hooks_dir = resolve_hooks_dir(repo)
         assert hooks_dir is not None
         assert (hooks_dir / "post-commit").is_file()
 
-        result = runner.invoke(app, ["disable"])
+        result = runner.invoke(app, ["disable", "--scope", "project"])
         assert result.exit_code == 0
         for name in GIT_HOOKS:
             assert not (hooks_dir / name).exists()
@@ -483,15 +502,15 @@ class TestDisableCommand:
 
     @patch("biff.__main__.find_git_root", return_value=None)
     def test_not_in_repo(self, _mock: MagicMock) -> None:
-        result = runner.invoke(app, ["disable"])
+        result = runner.invoke(app, ["disable", "--scope", "project"])
         assert result.exit_code != 0
         assert "Not in a git repository" in result.output
 
     @patch("biff.__main__.find_git_root")
     def test_idempotent(self, mock_root: MagicMock, tmp_path: Path) -> None:
         mock_root.return_value = tmp_path
-        runner.invoke(app, ["disable"])
-        runner.invoke(app, ["disable"])
+        runner.invoke(app, ["disable", "--scope", "project"])
+        runner.invoke(app, ["disable", "--scope", "project"])
         marker = tmp_path / ".punt-labs" / "biff" / "enabled"
         assert not marker.exists()
 

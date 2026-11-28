@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from biff._stdlib import Scope
 from biff.doctor import Diagnostics
 from biff.enablement import RepoEnablement
 from biff.plugins.contract import CheckResult, Installer, PluginRegistry
@@ -112,7 +113,9 @@ class TestEnableThroughRegistry:
     ) -> None:
         log: list[str] = []
         repo = _repo(tmp_path / "repo")
-        change = RepoEnablement(repo, _registry(_Tool("a", log), _Tool("b", log)))
+        change = RepoEnablement(
+            repo, _registry(_Tool("a", log), _Tool("b", log)), Scope.PROJECT
+        )
         result = change.enable()
         assert [c.changed for c in result.permissions] == [("a-rule",), ("b-rule",)]
         assert log == [
@@ -130,7 +133,7 @@ class TestEnableThroughRegistry:
         log: list[str] = []
         repo = _repo(tmp_path / "repo")
         tools = _registry(_Tool("a", log), _Tool("b", log, refuses=True))
-        result = RepoEnablement(repo, tools).enable()
+        result = RepoEnablement(repo, tools, Scope.PROJECT).enable()
         assert result.failed
         assert "a:revoke:['a-rule']" in log
         assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
@@ -138,12 +141,12 @@ class TestEnableThroughRegistry:
     def test_refusal_report_names_the_tools_fix(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path / "repo")
         tools = _registry(_Tool("a", [], refuses=True))
-        report = RepoEnablement(repo, tools).enable().enable_report()
-        assert report[-1].endswith("Fix a and rerun biff enable.")
+        report = RepoEnablement(repo, tools, Scope.PROJECT).enable().enable_report()
+        assert report[-1].endswith("Fix a and rerun the same enable command.")
 
     def test_no_registered_tool_still_writes_the_marker(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path / "repo")
-        RepoEnablement(repo, PluginRegistry()).enable()
+        RepoEnablement(repo, PluginRegistry(), Scope.PROJECT).enable()
         assert (repo / ".punt-labs" / "biff" / "enabled").is_file()
 
 
@@ -153,7 +156,9 @@ class TestDisableThroughRegistry:
     ) -> None:
         log: list[str] = []
         repo = _repo(tmp_path / "repo")
-        RepoEnablement(repo, _registry(_Tool("a", log), _Tool("b", log))).disable()
+        RepoEnablement(
+            repo, _registry(_Tool("a", log), _Tool("b", log)), Scope.PROJECT
+        ).disable()
         assert log == ["a:revoke:None", "b:revoke:None", "a:unregister", "b:unregister"]
 
 

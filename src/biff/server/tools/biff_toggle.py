@@ -24,7 +24,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
     )
     async def biff(
         action: Literal["enable", "disable"],
-        scope: Literal["project", "local"] = "project",
+        scope: Literal["project", "local"] = "local",
         *,
         refresh: bool = False,
         opt_out: bool = False,
@@ -33,8 +33,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
     ) -> str:
         """Enable or disable Biff for the current repository.
 
-        Project scope is the transition default and changes shared policy.
-        Local scope changes only ignored files and installs no CI or Git hooks.
+        Local scope is the default and changes only ignored checkout files.
+        Use project scope to change shared policy and manage CI and Git hooks.
 
         Returns:
             A change report and restart guidance. Missing repositories, unresolved

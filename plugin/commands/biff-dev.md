@@ -10,8 +10,7 @@ allowed-tools: ["ToolSearch", "mcp__plugin_biff-dev_tty__biff"]
 Arguments: $ARGUMENTS
 
 Parse `enable` or `disable` with optional `--scope project` or `--scope local`.
-Accept `project` or `local` without the flag as shorthand. Default to `project`
-during the transition release.
+Accept `project` or `local` without the flag as shorthand. Default to `local`.
 
 ## Task
 

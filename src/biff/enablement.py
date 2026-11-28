@@ -30,7 +30,7 @@ line.  The deposited guide is left dormant (§2.9).  ``enable``/``disable`` invo
 git only read-only (``git rev-parse`` to resolve the hooks directory); they never
 create commits or stage files -- the user commits the tracked marker + CI workflow via
 a PR like any repo change, while the local hooks are activated per-clone (each
-contributor runs ``biff enable`` or the superset ``biff install`` once in their
+contributor who wants them runs ``biff enable --scope project`` once in their
 clone).  Claude Code's session/tool hooks are registered globally by the
 marketplace plugin and gate on the marker at runtime, so ``enable`` never has to
 touch them.
@@ -105,7 +105,7 @@ class EnablementChange:
             fix = next(c.fix for c in self.permissions if c.error)
             return [
                 *self._lines("added to"),
-                f"biff not enabled; nothing was written. {fix} and rerun biff enable.",
+                f"biff not enabled. {fix} and rerun the same enable command.",
             ]
         return [*self._lines("added to"), self.closing or ENABLED_MESSAGE]
 
@@ -117,7 +117,7 @@ class EnablementChange:
             settings = fix.removeprefix("Fix ")
             closing = (
                 f"biff disabled, but its allow rules are still in {settings}. "
-                f"{fix} and rerun biff disable."
+                f"{fix} and rerun the same disable command."
             )
         return [*self._lines("removed from"), closing]
 
@@ -144,7 +144,7 @@ class RepoEnablement:
     _scope: Scope
 
     def __new__(
-        cls, repo_root: Path, plugins: PluginRegistry, scope: Scope = Scope.PROJECT
+        cls, repo_root: Path, plugins: PluginRegistry, scope: Scope = Scope.LOCAL
     ) -> Self:
         """Create an enablement manager; *plugins* holds each tool's installer."""
         self = super().__new__(cls)

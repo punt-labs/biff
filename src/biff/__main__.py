@@ -438,7 +438,7 @@ def enable(
     ] = None,
     scope: Annotated[
         Scope, typer.Option(help="Project or local checkout.")
-    ] = Scope.PROJECT,
+    ] = Scope.LOCAL,
     refresh: Annotated[bool, typer.Option(help="Refresh the deposited guide.")] = False,
     clear_opt_out: Annotated[
         bool, typer.Option(help="Lift a project opt-out.")
@@ -449,9 +449,8 @@ def enable(
 ) -> None:
     """Enable Biff for the project or just this checkout.
 
-    Bare enable still uses project scope in the transition release. Project
-    scope writes shared settings and deploys CI and Git hooks. Local scope
-    changes only ignored checkout files and deploys neither.
+    Bare enable changes only ignored checkout files. Use --scope project
+    to write shared settings and deploy CI and Git hooks.
     """
     repo_root = find_git_root(start)
     if repo_root is None:
@@ -480,13 +479,13 @@ def disable(
     ] = None,
     scope: Annotated[
         Scope, typer.Option(help="Project or local checkout.")
-    ] = Scope.PROJECT,
+    ] = Scope.LOCAL,
     opt_out: Annotated[bool, typer.Option(help="Record a project opt-out.")] = False,
 ) -> None:
     """Disable Biff for the project or just this checkout.
 
-    Bare disable still uses project scope in the transition release. Local
-    disable leaves project settings, hooks, and CI workflow intact.
+    Bare disable affects only this checkout, leaving project settings,
+    hooks, and CI workflow intact. Use --scope project to remove shared activation.
     """
     repo_root = find_git_root(start)
     if repo_root is None:
@@ -577,10 +576,10 @@ def uninstall_cmd() -> None:
     else:
         print("claude CLI not found; skipping plugin uninstall.")
 
-    # Per-clone git hooks (deployed by `biff install` or `biff enable`) are
+    # Per-clone git hooks (deployed by `biff enable --scope project`) are
     # local machinery, so uninstall removes them for this clone. The committed
-    # marker/CI workflow are repo policy — left untouched; `biff disable` owns
-    # those (it also removes this clone's hooks).
+    # marker/CI workflow are repo policy — left untouched. Project disable
+    # removes those as well as this clone's hooks.
     _remove_repo_git_hooks()
     plugin_failed |= MachineScope.deprovision()
 

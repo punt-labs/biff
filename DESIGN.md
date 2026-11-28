@@ -10205,8 +10205,8 @@ An opt-out takes precedence over a local disable, then the project marker,
 then the local marker. Missing ignore rules are installed in Git's local
 exclude file rather than editing a tracked file.
 
-Under TED-32, this transition release keeps bare enable and disable project
-scoped. Switching the default now would silently stop existing rollout
-commands from provisioning shared integration. Revisit the default only after
-those commands explicitly select project scope. The permission rules themselves
-are unchanged and ordinary commands continue to work without new prompts.
+Biff adopts the local default immediately, matching Ethos, Lux, Vox, and Punt
+Kit rather than staging the change over two releases as described in TED-32.
+Existing project activation stays in effect. Team provisioning and rollout
+scripts must select `--scope project` explicitly. The permission rules are
+unchanged and ordinary commands continue to work without new prompts.

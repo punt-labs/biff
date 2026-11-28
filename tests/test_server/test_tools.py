@@ -127,6 +127,21 @@ class TestBiffEnableToggleTool:
     toggle that DES-052 keeps equivalent across the CLI and MCP surfaces.
     """
 
+    async def test_omitted_scope_is_local(
+        self, config: BiffConfig, tmp_path: Path
+    ) -> None:
+        repo = _git_init(tmp_path / "repo")
+        state = create_state(config, tmp_path / "data", repo_root=repo)
+        fn = await _get_tool_fn(state, "biff")
+        local = repo / ".punt-labs" / "local" / "biff"
+
+        assert "enabled" in await fn(action="enable")
+        assert (local / "enabled").is_file()
+        assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
+        assert _deployed_hooks(repo) == set()
+        assert "disabled" in await fn(action="disable")
+        assert not (local / "enabled").exists()
+
     async def test_enable_writes_marker_ci_and_hooks(
         self, config: BiffConfig, tmp_path: Path
     ) -> None:
@@ -136,7 +151,7 @@ class TestBiffEnableToggleTool:
         state = create_state(config, tmp_path / "data", repo_root=repo)
         fn = await _get_tool_fn(state, "biff")
 
-        result = await fn(action="enable")
+        result = await fn(action="enable", scope="project")
 
         assert "enabled" in result
         assert (repo / ".punt-labs" / "biff" / "enabled").is_file()
@@ -151,8 +166,8 @@ class TestBiffEnableToggleTool:
         state = create_state(config, tmp_path / "data", repo_root=repo)
         fn = await _get_tool_fn(state, "biff")
 
-        await fn(action="enable")
-        result = await fn(action="disable")
+        await fn(action="enable", scope="project")
+        result = await fn(action="disable", scope="project")
 
         assert "disabled" in result
         assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
@@ -162,7 +177,7 @@ class TestBiffEnableToggleTool:
     async def test_no_repo(self, config: BiffConfig, tmp_path: Path) -> None:
         state = create_state(config, tmp_path / "data", repo_root=None)
         fn = await _get_tool_fn(state, "biff")
-        result = await fn(action="enable")
+        result = await fn(action="enable", scope="project")
         assert "not in a git repository" in result.lower()
 
     async def test_enable_unresolvable_hooks_returns_notice_not_success(
@@ -176,7 +191,7 @@ class TestBiffEnableToggleTool:
         state = create_state(config, tmp_path / "data", repo_root=repo)
         fn = await _get_tool_fn(state, "biff")
 
-        result = await fn(action="enable")
+        result = await fn(action="enable", scope="project")
 
         assert result == HOOKS_DIR_UNRESOLVED_NOTICE
         assert "enabled" not in result
@@ -199,10 +214,10 @@ class TestBiffEnableToggleTool:
 
         state = create_state(config, tmp_path / "data", repo_root=mcp_repo)
         fn = await _get_tool_fn(state, "biff")
-        mcp_result = await fn(action="enable")
+        mcp_result = await fn(action="enable", scope="project")
 
         with patch("biff.__main__.find_git_root", return_value=cli_repo):
-            cli_result = CliRunner().invoke(app, ["enable"])
+            cli_result = CliRunner().invoke(app, ["enable", "--scope", "project"])
 
         assert cli_result.exit_code != 0
         assert mcp_result in cli_result.output  # identical NOTICE text
@@ -224,11 +239,11 @@ class TestBiffEnableToggleTool:
         # MCP surface.
         state = create_state(config, tmp_path / "data", repo_root=mcp_repo)
         fn = await _get_tool_fn(state, "biff")
-        await fn(action="enable")
+        await fn(action="enable", scope="project")
 
         # CLI surface.
         with patch("biff.__main__.find_git_root", return_value=cli_repo):
-            result = CliRunner().invoke(app, ["enable"])
+            result = CliRunner().invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
 
         # Same committed files on both surfaces...

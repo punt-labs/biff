@@ -308,7 +308,7 @@ def _check_git_hooks() -> CheckResult:
     return CheckResult(
         "Git hooks",
         False,
-        f"missing: {', '.join(missing)} (run 'biff enable')",
+        f"missing: {', '.join(missing)} (run 'biff enable --scope project')",
         required=False,
     )
 
@@ -339,7 +339,7 @@ def _check_ci_workflow() -> CheckResult:
     return CheckResult(
         "CI workflow",
         False,
-        "missing or outdated (run 'biff enable')",
+        "missing or outdated (run 'biff enable --scope project')",
         required=False,
     )
 

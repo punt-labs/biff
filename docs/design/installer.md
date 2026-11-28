@@ -22,11 +22,12 @@ Installation has four separate actions. Each has one owner in
 | Action | Command | What it does | What it never does |
 |--------|---------|--------------|--------------------|
 | Install | `biff install` | Creates biff's home tree, then runs `claude plugin install biff@punt-labs --scope user` | Writes no repo file, no `CLAUDE.md`, no settings file, no git hook |
-| Enable (per repo) | `biff enable` | Writes the committed marker and CI workflow, deploys this clone's git hooks, adds allow rules to the repo's `.claude/settings.json`, deposits the agent guide and its `@`-import (INS-011) | Never commits; never touches user-scope files |
+| Enable (local) | `biff enable` | Writes ignored checkout activation, guide, import and permissions. Installs no Git hooks or CI workflow. | This checkout only |
+| Enable (shared) | `biff enable --scope project` | Writes the committed marker and CI workflow, deploys this clone's git hooks, adds allow rules to the repo's `.claude/settings.json`, deposits the agent guide and its `@`-import (INS-011) | Never commits; never touches user-scope files |
 | Status line (optional) | `biff install-statusline` | Stashes the current `statusLine` and replaces it with `biff statusline` (INS-004) | Is not run by `install` or `uninstall` |
 | Uninstall | `biff uninstall` | Removes the plugin, this clone's git hooks, and a legacy user-scope `@`-import if one exists (INS-008) | Does not remove the status line, repo config, the marker, the CI workflow or the CLI |
 
-`biff disable` is the inverse of `enable`: it removes the marker, the CI
+`biff disable --scope project` is the inverse of project enablement: it removes the marker, the CI
 workflow, this clone's git hooks, the allow rules, and the guide import.
 
 **Install steps.** `install_cmd` runs `provision_home()` first. It creates
@@ -102,10 +103,10 @@ display pipeline is documented in DESIGN.md.
 | `~/.punt-labs/biff/` and `active/`, `current/`, `logs/`, `sessions/`, `unread/` | `biff install` (`provision_home`), later runtime | Biff's home tree, mode `0700` (DES-091) |
 | `~/.punt-labs/biff/statusline-original.json` | `biff install-statusline` | Stashed original status line |
 | `~/.claude/settings.json` | `biff install-statusline` | `statusLine` entry only |
-| `<repo>/.punt-labs/biff/enabled`, `<repo>/.github/workflows/biff-notify.yml` | `biff enable` | Committed enablement artifacts (DES-052) |
-| `<repo>/.punt-labs/biff/CLAUDE.md`, `<repo>/CLAUDE.md` | `biff enable` | Agent guide and its `@`-import (INS-011) |
-| `<repo>/.claude/settings.json` | `biff enable` | Allow rules for biff's tools and commands |
-| The clone's hooks directory, as `git rev-parse --git-path hooks` reports it (`.git/hooks/` by default) | `biff enable` | Per-clone git hook dispatchers |
+| `<repo>/.punt-labs/biff/enabled`, `<repo>/.github/workflows/biff-notify.yml` | `biff enable --scope project` | Committed enablement artifacts (DES-052) |
+| `<repo>/.punt-labs/biff/CLAUDE.md`, `<repo>/CLAUDE.md` | `biff enable --scope project` | Agent guide and its `@`-import (INS-011) |
+| `<repo>/.claude/settings.json` | `biff enable --scope project` | Allow rules for biff's tools and commands |
+| The clone's hooks directory, as `git rev-parse --git-path hooks` reports it (`.git/hooks/` by default) | `biff enable --scope project` | Per-clone git hook dispatchers |
 | `<main checkout>/.punt-labs/local/biff/relay/` | biff at runtime | Local relay state (DES-090, DES-091) |
 | `<repo>/.punt-labs/biff/config.yaml`, `config.local.yaml` | the user | Team roster, relay settings (DES-037) |
 
@@ -114,7 +115,7 @@ display pipeline is documented in DESIGN.md.
 ## INS-001: Two-Phase Installation — pip + biff install
 
 **Date:** 2026-02-15
-**Status:** SETTLED; Phase 2 now creates the home tree and installs the plugin only — no guide (INS-011), no git hooks, which `biff enable` deploys (2026-11-26)
+**Status:** SETTLED; Phase 2 now creates the home tree and installs the plugin only — no guide (INS-011), no git hooks, which `biff enable --scope project` deploys (2026-11-26)
 **Topic:** Why installation is split into `pip install punt-biff` and `biff install`
 
 ### Design

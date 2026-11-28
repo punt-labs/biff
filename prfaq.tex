@@ -1073,9 +1073,9 @@ paid tier.
   Cross-session poll-based refresh. \\
 
   \texttt{/biff enable} | \texttt{disable} & BSD \texttt{biff} &
-  Per-project activation toggle. \texttt{/biff enable} (or \texttt{biff enable}
-  from CLI) opts in by writing the committed \texttt{.punt-labs/biff/enabled}
-  marker; \texttt{/biff disable} opts out and removes it.
+  Activation is personal by default: \texttt{/biff enable} or
+  \texttt{/biff disable} changes only this checkout. Use
+  \texttt{--scope project} to add or remove the shared activation marker.
   Dormant mode: no NATS connection, no consumers, no status line until
   opted in. Persistent NATS connection with nap mode: after 2 minutes idle,
   polling reduces to 30s but connection stays alive for KV watches and

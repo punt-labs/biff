@@ -5,7 +5,8 @@
 ### Added
 
 - `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
-  commands still mean project scope in this transition release. Local scope
+  commands default to local scope immediately; use `--scope project` for team
+  activation or deactivation. Local scope
   leaves tracked files alone, and project opt-out overrides either scope.
   Status and doctor report the deciding marker.
 

@@ -70,7 +70,7 @@ class NotifyWorkflow:
     one it was written for.  :meth:`render` substitutes the bundled template's
     placeholder line with the sorted, unique ``name:`` fields found in
     ``<root>/.github/workflows`` (excluding this workflow itself), so a repo
-    whose workflow names change re-renders on the next ``biff enable``.
+    whose workflow names change re-renders on the next ``biff enable --scope project``.
     """
 
     __slots__ = ("_root",)
@@ -179,7 +179,7 @@ class NotifyWorkflow:
         if not names:
             return (
                 f"{_WORKFLOWS_INDENT}# No sibling workflows to watch yet; "
-                "re-run `biff enable` after adding one.\n"
+                "re-run `biff enable --scope project` after adding one.\n"
                 f"{_WORKFLOWS_INDENT}workflows: []"
             )
         # json.dumps yields a JSON array of double-quoted strings, which is a
