@@ -9,6 +9,8 @@ SRC ?= src/biff/
 # cannot waive a gate; only the command line or the CI step sets these.
 OO_BASE =
 COUPLING_BASE =
+OO_UPDATE = --update
+COUPLING_UPDATE = --update
 SUPPRESSION_BASE =
 LAYERS_BASE =
 DESIGN_BASE ?= origin/main
@@ -150,13 +152,13 @@ check-oo: ## Check the OO must-improve ratchet
 	uv run oo-ratchet oo "$(SRC)" --check $(OO_BASE)
 
 update-oo: ## Update touched OO baseline entries in SRC
-	uv run oo-ratchet oo "$(SRC)" --update $(OO_BASE)
+	uv run oo-ratchet oo "$(SRC)" $(OO_UPDATE) $(OO_BASE)
 
 check-coupling: ## Check for coupling and cohesion regressions
 	uv run oo-ratchet coupling "$(SRC)" --check $(COUPLING_BASE)
 
 update-coupling: require-full-ratchet-source ## Update the coupling baseline with the full import graph
-	uv run oo-ratchet coupling "$(SRC)" --update $(COUPLING_BASE)
+	uv run oo-ratchet coupling "$(SRC)" $(COUPLING_UPDATE) $(COUPLING_BASE)
 
 check-suppressions: ## Check for new lint and type suppressions
 	uv run oo-ratchet suppressions "$(SRC)" --check $(SUPPRESSION_BASE)

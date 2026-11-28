@@ -22,8 +22,10 @@ import pytest
 
 from biff import enablement
 from biff._cli_runtime import CliInvocation
+from biff._stdlib import Scope, effective_marker
 from biff.enablement import RepoEnablement
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.personal_targets import IGNORE_RULES
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 
 if TYPE_CHECKING:
@@ -201,7 +203,18 @@ class TestCiWorkflowParameterization:
         assert "workflows: []" in text
         assert "No sibling workflows" in text
 
-    def test_reenable_rerenders_after_name_change(self, tmp_path: Path) -> None:
+    def test_preserves_unowned_workflow(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        _write_workflow(tmp_path, "biff-notify.yml", "My notifications")
+        original = _notify_text(tmp_path)
+        toggle = RepoEnablement(tmp_path, CliInvocation.plugin_registry())
+        with pytest.raises(ValueError, match=r"biff-notify\.yml"):
+            toggle.enable()
+        assert not (tmp_path / ".punt-labs").exists()
+        toggle.disable(opt_out=True)
+        assert _notify_text(tmp_path) == original
+
+    def test_reenable_requires_override_after_name_change(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         _write_workflow(tmp_path, "ci.yml", "Tests")
         first = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
@@ -209,7 +222,11 @@ class TestCiWorkflowParameterization:
         assert 'workflows: ["Tests"]' in _notify_text(tmp_path)
 
         _write_workflow(tmp_path, "ci.yml", "Unit Tests")  # rename the workflow
-        second = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        toggle = RepoEnablement(tmp_path, CliInvocation.plugin_registry())
+        with pytest.raises(ValueError, match="--replace-workflow"):
+            toggle.enable()
+        assert 'workflows: ["Tests"]' in _notify_text(tmp_path)
+        second = toggle.enable(replace_workflow=True)
         assert second.ci_workflow_changed is True  # re-rendered, not a no-op
         assert 'workflows: ["Unit Tests"]' in _notify_text(tmp_path)
 
@@ -246,8 +263,8 @@ class TestPermissions:
             *BIFF_RULES["ask"],
         )
         settings = json.loads((tmp_path / ".claude" / "settings.json").read_text())
-        assert settings["permissions"]["allow"] == list(BIFF_RULES["allow"])
-        assert settings["permissions"]["ask"] == list(BIFF_RULES["ask"])
+        assert settings["permissions"]["allow"] == sorted(BIFF_RULES["allow"])
+        assert settings["permissions"]["ask"] == sorted(BIFF_RULES["ask"])
 
     def test_disable_revokes_exactly_those_rules(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
@@ -334,7 +351,10 @@ class TestPermissions:
         (tmp_path / ".gitignore").write_text("dist/")
         RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
         RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        assert (tmp_path / ".gitignore").read_text() == "dist/\n*.punt-import.lock\n"
+        assert (tmp_path / ".gitignore").read_text().splitlines() == [
+            "dist/",
+            *IGNORE_RULES,
+        ]
 
     def test_enable_skips_symlinked_gitignore(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
@@ -346,6 +366,108 @@ class TestPermissions:
 
 
 _REPO_IMPORT = "@.punt-labs/biff/CLAUDE.md"
+
+
+class TestCheckoutScope:
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_local_enable_restores_files_after_marker_failure(
+        self, tmp_path: Path, *, existing: bool
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        directory = repo / ".punt-labs/local/biff"
+        directory.mkdir(parents=True)
+        blocked = directory / "disabled"
+        blocked.mkdir()
+        settings = repo / ".claude/settings.local.json"
+        host = repo / "CLAUDE.local.md"
+        guide = directory / "CLAUDE.md"
+        inventory = directory / "vendored-files"
+        previous = {
+            settings: b'{"permissions":{"ask":["Bash(biff -*)","Bash(other)"]}}\n',
+            host: b"# My personal notes\r\n",
+            guide: b"# Old guide\n",
+            inventory: b"CLAUDE.md\n",
+        }
+        if existing:
+            settings.parent.mkdir()
+            for path, data in previous.items():
+                path.write_bytes(data)
+
+        with pytest.raises(IsADirectoryError):
+            local.enable(refresh=existing)
+
+        assert blocked.is_dir()
+        assert not (directory / "enabled").exists()
+        for path, data in previous.items():
+            if existing:
+                assert path.read_bytes() == data
+            else:
+                assert not path.exists()
+
+    def test_personal_git_timeout_reports_operation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def timed_out(_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+            raise subprocess.TimeoutExpired(args, timeout=5)
+
+        repo = _make_repo(tmp_path)
+        monkeypatch.setattr("biff.personal_targets.git_query", timed_out)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        with pytest.raises(ValueError, match="Git ls-files timed out"):
+            local.enable()
+        assert not (repo / ".punt-labs").exists()
+
+    def test_local_uses_git_excludes_and_no_shared_artifacts(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        marker = repo / ".punt-labs/local/biff/enabled"
+        guide = marker.with_name("CLAUDE.md")
+
+        assert not local.enable().failed
+        assert effective_marker(repo) == (True, marker)
+        assert (
+            "@.punt-labs/local/biff/CLAUDE.md" in (repo / "CLAUDE.local.md").read_text()
+        )
+        assert (repo / ".claude/settings.local.json").is_file()
+        assert not (repo / ".gitignore").exists()
+        assert not (repo / ".github").exists()
+        assert not (repo / ".claude/settings.json").exists()
+        assert all(not (_hooks_dir(repo) / name).exists() for name in GIT_HOOKS)
+        exclude = repo / ".git/info/exclude"
+        assert all(rule in exclude.read_text().splitlines() for rule in IGNORE_RULES)
+
+        assert not local.disable().failed
+        assert not marker.exists()
+        assert guide.is_file()
+        assert not effective_marker(repo)[0]
+
+    def test_shared_policy_and_local_override(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        plugins = CliInvocation.plugin_registry()
+        shared = RepoEnablement(repo, plugins)
+        local = RepoEnablement(repo, plugins, Scope.LOCAL)
+        shared.enable()
+        assert "shared guide still loads" in local.disable().disable_report()[-1]
+        disabled = repo / ".punt-labs/local/biff/disabled"
+        assert effective_marker(repo) == (False, disabled)
+        assert _REPO_IMPORT in (repo / "CLAUDE.md").read_text()
+        assert (repo / ".claude/settings.json").is_file()
+        assert not local.enable().failed
+        assert not disabled.exists()
+        assert not (repo / "CLAUDE.local.md").exists()
+
+        shared.disable(opt_out=True)
+        opt_out = repo / ".punt-labs/biff/opt-out"
+        assert effective_marker(repo) == (False, opt_out)
+        with pytest.raises(ValueError, match="opt-out"):
+            local.enable()
+        assert not (repo / ".punt-labs/local/biff/enabled").exists()
+        shared.enable(clear_opt_out=True)
+        assert not opt_out.exists()
+        assert effective_marker(repo)[0]
 
 
 class TestRepoGuide:
@@ -371,6 +493,23 @@ class TestRepoGuide:
 
         assert guide.read_bytes() == first
         assert (tmp_path / "CLAUDE.md").read_text().count(_REPO_IMPORT) == 1
+
+    def test_refresh_checks_inventory_before_rewriting(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry())
+        toggle.enable()
+        guide = repo / ".punt-labs/biff/CLAUDE.md"
+        original = guide.read_bytes()
+        guide.write_text("older guide\n")
+        toggle.enable()
+        assert guide.read_text() == "older guide\n"
+        toggle.enable(refresh=True)
+        assert guide.read_bytes() == original
+        guide.write_text("user guide\n")
+        guide.with_name("vendored-files").write_text("")
+        with pytest.raises(ValueError, match="Vendored ownership conflict"):
+            toggle.enable(refresh=True)
+        assert guide.read_text() == "user guide\n"
 
     def test_enable_preserves_existing_repo_prose(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)

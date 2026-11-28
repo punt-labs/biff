@@ -457,7 +457,7 @@ make check
 | `punt repo audit --fix` | Auto-create missing mechanical files |
 | `/punt reconcile` | LLM-powered contextual reconciliation (workflows, CLAUDE.md, permissions) |
 
-@.punt-labs/vox/CLAUDE.md
+@.punt-labs/biff/CLAUDE.md
 @.punt-labs/ethos/CLAUDE.md
 @.punt-labs/punt/CLAUDE.md
-@.punt-labs/biff/CLAUDE.md
+@.punt-labs/vox/CLAUDE.md

@@ -1,25 +1,10 @@
-"""Activation toggle -- ``biff(action="enable"|"disable")``.
-
-Lets an agent turn biff on or off for the current repo from within a
-Claude Code session.  Both actions route through ``state.toggle``, which
-``cli`` builds from ``RepoEnablement``, the same definition the
-``biff enable`` / ``biff disable`` CLI verbs use, so the two front-ends
-produce an identical committed result (DES-052).
-
-``action="enable"`` fully activates this clone: it writes the committed
-marker ``.punt-labs/biff/enabled`` and CI notify workflow
-``.github/workflows/biff-notify.yml`` AND deploys this clone's local
-``.git/hooks`` biff dispatchers and allows biff's tools in the repo's
-``.claude/settings.json``; ``action="disable"`` removes all four.
-The committed files are tracked repo files the user commits via a PR like
-any other change; the git hooks are per-clone and never committed.  This
-tool invokes git only read-only (to resolve the hooks directory) and never
-creates commits.
-"""
+"""Scoped repository activation and status tools."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
+
+from biff._stdlib import Scope, enablement_status
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -37,13 +22,19 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             "Use action='enable' to activate, action='disable' to deactivate."
         ),
     )
-    async def biff(action: Literal["enable", "disable"]) -> str:
+    async def biff(
+        action: Literal["enable", "disable"],
+        scope: Literal["project", "local"] = "project",
+        *,
+        refresh: bool = False,
+        opt_out: bool = False,
+        clear_opt_out: bool = False,
+        replace_workflow: bool = False,
+    ) -> str:
         """Enable or disable Biff for the current repository.
 
-        Use action='enable' to activate this clone or 'disable' to deactivate it.
-        Update the committed marker, notify workflow, agent guide import, and
-        permissions, plus this clone's local git hooks. Commit tracked changes
-        to apply repository policy to teammates; local hooks remain per-clone.
+        Project scope is the transition default and changes shared policy.
+        Local scope changes only ignored files and installs no CI or Git hooks.
 
         Returns:
             A change report and restart guidance. Missing repositories, unresolved
@@ -58,5 +49,25 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             return "Error: not in a git repository."
 
         if action == "enable":
-            return state.toggle.enable(repo_root)
-        return state.toggle.disable(repo_root)
+            if opt_out:
+                return "Error: opt_out is only valid with disable."
+            return state.toggle.enable(
+                repo_root,
+                scope=Scope(scope),
+                refresh=refresh,
+                clear_opt_out=clear_opt_out,
+                replace_workflow=replace_workflow,
+            )
+        if refresh or clear_opt_out or replace_workflow:
+            return "Error: refresh, clear_opt_out, and replace_workflow require enable."
+        return state.toggle.disable(repo_root, scope=Scope(scope), opt_out=opt_out)
+
+    @mcp.tool(name="status")
+    async def status() -> str:
+        """Report Biff's effective activation in this checkout."""
+        root = state.repo_root
+        return (
+            enablement_status(root)
+            if root
+            else "Biff checkout: not in a git repository."
+        )

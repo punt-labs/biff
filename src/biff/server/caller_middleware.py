@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from fastmcp.tools import ToolResult
 
 from biff.server.caller_policy import CallerPolicy
+from biff.server.tools._activity import DISABLED_NOTICE
 
 if TYPE_CHECKING:
-    from fastmcp.tools import ToolResult
     from mcp.types import CallToolRequestParams
+
+    from biff.server.state import ServerState
 
 
 class CallerIdentityMiddleware(Middleware):
@@ -38,3 +41,22 @@ class CallerIdentityMiddleware(Middleware):
         caller = self._policy.resolve(context.message.arguments)
         async with self._policy.bind(caller):
             return await call_next(context)
+
+
+class CheckoutMiddleware(Middleware):
+    """Keep both MCP transports dormant without replacing their tools."""
+
+    def __init__(self, state: ServerState) -> None:
+        self._state = state
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        """Only activation and status are callable in an off checkout."""
+        if self._state.checkout_off and context.message.name not in {"biff", "status"}:
+            return ToolResult(
+                content=DISABLED_NOTICE, structured_content={"result": DISABLED_NOTICE}
+            )
+        return await call_next(context)

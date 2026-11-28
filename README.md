@@ -450,15 +450,31 @@ Put per-user relay credentials (a token, NKeys seed or credentials file path) in
 What the two setup commands change:
 
 - **`biff install`** (once per machine) installs the biff Claude Code plugin for your user account. The plugin provides the MCP server, slash commands and Claude Code hooks. It changes nothing in any repo. If Claude Code is not installed, it reports a CLI-only install and stops.
-- **`biff enable`** (once per repo, same as `/biff enable`):
+- **`biff enable --scope project`** (once per repo, same as `/biff enable project`):
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`
   - adds biff's permission rules to the repo's `.claude/settings.json`; biff commands that change settings still ask for your approval
   - installs git hooks in this clone's `.git/hooks/` that update your plan on checkout and commit; the hooks are not committed, so each clone runs `biff enable` once
 
-  `biff disable` removes all of it.
+  `biff disable --scope project` removes the shared activation, leaving the deposited guide dormant.
 
-Run `biff doctor` to check the result. [Installing](docs/guides/INSTALLING.md) has the full guide.
+- **`biff enable --scope local`** (same as `/biff enable local`) activates just
+  this checkout. It writes an ignored marker and guide in `.punt-labs/local/biff/`,
+  adds the import to `CLAUDE.local.md` and grants to `.claude/settings.local.json`.
+  It installs no Git hooks or CI workflow and changes no tracked files.
+  If necessary Biff adds the ignore rules to Git's local `info/exclude`.
+
+Bare `biff enable` and `biff disable` still mean **project** during the transition.
+Use `--scope project` explicitly in rollout scripts. Local disable leaves the
+team's settings and guide in place but turns integration off in this checkout.
+Use `biff disable --scope project --opt-out` to keep both scopes off, and
+`biff enable --scope project --clear-opt-out` to lift that policy.
+Existing guides are pinned until `enable --refresh`; an occupied notify workflow
+that differs from Biff's render is left alone unless given `--replace-workflow`.
+Biff's ordinary commands are permitted as before.
+
+Run `biff status` or `biff doctor` to see which marker decided activation.
+[Installing](docs/guides/INSTALLING.md) has the full guide.
 
 ### Devin
 

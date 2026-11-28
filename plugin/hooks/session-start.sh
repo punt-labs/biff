@@ -3,6 +3,9 @@
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=plugin/hooks/repo-enabled.sh
+source "$PLUGIN_ROOT/hooks/repo-enabled.sh"
+biff_checkout_enabled || exit 0
 COMMANDS_DIR="$HOME/.claude/commands"
 
 ACTIONS=()

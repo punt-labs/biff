@@ -236,6 +236,7 @@ class TestBiffEnableToggleTool:
         assert _committed_files(mcp_repo) == {
             ".punt-labs/biff/enabled",
             ".punt-labs/biff/CLAUDE.md",
+            ".punt-labs/biff/vendored-files",
             ".github/workflows/biff-notify.yml",
             ".claude/settings.json",
             ".gitignore",

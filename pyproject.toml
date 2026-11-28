@@ -311,11 +311,15 @@ imports = ["kernel", "wire", "engine"]
 [tool.oo-ratchet.layers.service]
 prefixes = [
     "_enablement_artifacts",
+    "_enablement_plugins",
+    "_enablement_rollback",
+    "_vendored_guide",
     "ci_workflow",
     "doctor",
     "enablement",
     "git_hooks",
     "integration",
+    "personal_targets",
     "relay_check",
     "repo_toggle",
 ]

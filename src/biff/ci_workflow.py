@@ -234,6 +234,17 @@ class NotifyWorkflow:
         return None
 
 
+def check_workflow_destination(root: Path, *, replace: bool) -> None:
+    """Refuse an occupied workflow that differs from biff's current render."""
+    target = root / ".github" / "workflows" / _WORKFLOW_NAME
+    if not target.exists(follow_symlinks=False) or replace:
+        return
+    if check_ci_workflow(root):
+        return
+    msg = f"Preserving existing {target}. Use --replace-workflow to replace it."
+    raise ValueError(msg)
+
+
 def deploy_ci_workflow(repo_root: Path | None = None) -> bool:
     """Deploy biff-notify.yml to ``.github/workflows/``.
 
@@ -313,7 +324,9 @@ def check_ci_workflow(repo_root: Path | None = None) -> bool:
     target = root / ".github" / "workflows" / _WORKFLOW_NAME
     # Regular file only: a symlinked (or otherwise non-regular) workflow path is
     # not ours — don't follow it to read an arbitrary target; report not-current.
+    if target.parent.is_symlink() or target.parent.parent.is_symlink():
+        return False
     if not is_regular_file(target):
         return False
 
-    return target.read_text(encoding="utf-8") == NotifyWorkflow(root).render()
+    return target.read_bytes() == NotifyWorkflow(root).render().encode()

@@ -39,25 +39,27 @@ class _Tool:
     checks: tuple[CheckResult, ...] = field(default_factory=tuple)
     stream: Callable[[], Iterable[CheckResult]] | None = None
 
-    def preflight(self, root: Path) -> _Report:
+    def preflight(self, root: Path, *, local: bool = False) -> _Report:
         self.log.append(f"{self.name}:preflight")
         return _Report()
 
-    def grant(self, root: Path) -> _Report:
+    def grant(self, root: Path, *, local: bool = False) -> _Report:
         self.log.append(f"{self.name}:grant")
         if self.refuses:
             return _Report(error="refused", fix=f"Fix {self.name}")
         return _Report(changed=(f"{self.name}-rule",))
 
-    def revoke(self, root: Path, rules: Iterable[str] | None = None) -> _Report:
+    def revoke(
+        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
+    ) -> _Report:
         self.log.append(f"{self.name}:revoke:{sorted(rules) if rules else rules}")
         return _Report(changed=tuple(rules or ()))
 
-    def register_guide(self, root: Path) -> bool:
+    def register_guide(self, root: Path, *, local: bool = False) -> bool:
         self.log.append(f"{self.name}:register")
         return True
 
-    def unregister_guide(self, root: Path) -> bool:
+    def unregister_guide(self, root: Path, *, local: bool = False) -> bool:
         self.log.append(f"{self.name}:unregister")
         return True
 

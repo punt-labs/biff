@@ -258,7 +258,11 @@ class TestEnableNonRevertingAcrossDependabot:
         target = _set_pin(repo, bad_line)
 
         assert check_ci_workflow(repo) is False
-        change = RepoEnablement(repo, CliInvocation.plugin_registry()).enable()
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry())
+        with pytest.raises(ValueError, match="--replace-workflow"):
+            toggle.enable()
+        assert _setup_uv_line(target.read_text()) == bad_line
+        change = toggle.enable(replace_workflow=True)
 
         assert change.ci_workflow_changed is True
         assert _setup_uv_line(target.read_text()) == template_line

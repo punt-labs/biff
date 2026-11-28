@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
 from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 
@@ -29,15 +30,30 @@ class EnablementToggle:
         self._plugins = plugins
         return self
 
-    def enable(self, root: Path) -> str:
+    def enable(
+        self,
+        root: Path,
+        *,
+        scope: Scope = Scope.PROJECT,
+        refresh: bool = False,
+        clear_opt_out: bool = False,
+        replace_workflow: bool = False,
+    ) -> str:
         """Enable biff in *root*; the notice when no hooks directory resolves."""
-        change = RepoEnablement(root, self._plugins).enable()
+        change = RepoEnablement(root, self._plugins, scope).enable(
+            refresh=refresh,
+            clear_opt_out=clear_opt_out,
+            replace_workflow=replace_workflow,
+        )
         if not change.git_hooks_resolved:
             # Fail loud, identical to the CLI `biff enable` surface: enable
             # wrote nothing (marker included), so never claim success.
             return HOOKS_DIR_UNRESOLVED_NOTICE
         return "\n".join(change.enable_report())
 
-    def disable(self, root: Path) -> str:
+    def disable(
+        self, root: Path, *, scope: Scope = Scope.PROJECT, opt_out: bool = False
+    ) -> str:
         """Disable biff in *root* and return the report."""
-        return "\n".join(RepoEnablement(root, self._plugins).disable().disable_report())
+        change = RepoEnablement(root, self._plugins, scope).disable(opt_out=opt_out)
+        return "\n".join(change.disable_report())

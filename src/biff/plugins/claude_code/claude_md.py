@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import re
 import stat
 import tempfile
 from contextlib import contextmanager
@@ -32,6 +33,7 @@ __all__ = ["UNCLOSED_FENCE", "ClaudeMdImport"]
 
 _NEW_FILE_MODE = 0o644
 UNCLOSED_FENCE = "CLAUDE.md ends inside an unclosed code fence; close it first"
+_TOOL_IMPORT = re.compile(r"@\.punt-labs/(?:local/)?[^/\s]+/CLAUDE\.md")
 
 
 @final
@@ -105,7 +107,7 @@ class ClaudeMdImport:
                 return False
             if self._scan_fences(self._physical_lines(text))[1] is not None:
                 raise ValueError(UNCLOSED_FENCE)
-            self._write(self._appended(text))
+            self._write(self._inserted(text))
             return True
 
     def prune(self) -> bool:
@@ -133,18 +135,24 @@ class ClaudeMdImport:
             for line, top in zip(lines, flags, strict=True)
         )
 
-    def _appended(self, text: str) -> str:
-        """Return *text* with the import line appended as one bare top-level line.
-
-        Ensures a separating newline first (so the import is never glued to the
-        user's last line) and uses the host file's existing EOL convention for
-        both the separator and the appended line.
-        """
+    def _inserted(self, text: str) -> str:
+        """Insert in sorted position without moving any existing host lines."""
         eol = self._detect_eol(text)
-        result = text
-        if result and not result.endswith(("\n", "\r")):
-            result += eol
-        return f"{result}{self._import_line}{eol}"
+        lines = self._physical_lines(text)
+        position = len(lines)
+        for i, (line, top) in enumerate(
+            zip(lines, self._top_level_flags(lines), strict=True)
+        ):
+            bare = line.rstrip("\r\n")
+            if top and _TOOL_IMPORT.fullmatch(bare):
+                if bare > self._import_line:
+                    position = i
+                    break
+                position = i + 1
+        prefix = "".join(lines[:position])
+        if prefix and not prefix.endswith(("\n", "\r")):
+            prefix += eol
+        return f"{prefix}{self._import_line}{eol}{''.join(lines[position:])}"
 
     def _removed(self, text: str) -> str:
         """Return *text* with every top-level occurrence of the line removed."""
@@ -279,7 +287,7 @@ class ClaudeMdImport:
     def _locked(self) -> Generator[None]:
         """Hold an exclusive lock on the sibling lock file for the whole RMW."""
         self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._lock_path.open("w", encoding="utf-8") as lock:
+        with self._lock_path.open("a", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 yield
