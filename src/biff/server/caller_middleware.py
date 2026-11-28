@@ -16,6 +16,15 @@ if TYPE_CHECKING:
     from biff.server.state import ServerState
 
 
+_DORMANT_TOOLS = {
+    "biff",
+    "status",
+    "biff_relay",
+    "get_poll_status",
+    "set_poll_interval",
+}
+
+
 class CallerIdentityMiddleware(Middleware):
     """Remove ``_caller`` before schema validation, then run the call inside *bind*.
 
@@ -54,8 +63,8 @@ class CheckoutMiddleware(Middleware):
         context: MiddlewareContext[CallToolRequestParams],
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
-        """Only activation and status are callable in an off checkout."""
-        if self._state.checkout_off and context.message.name not in {"biff", "status"}:
+        """Let users configure or activate Biff without enabling messaging."""
+        if self._state.checkout_off and context.message.name not in _DORMANT_TOOLS:
             return ToolResult(
                 content=DISABLED_NOTICE, structured_content={"result": DISABLED_NOTICE}
             )

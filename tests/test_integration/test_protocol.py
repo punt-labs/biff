@@ -58,6 +58,13 @@ async def test_mcp_tracks_checkout_markers_after_startup(
 
     async with StampedClient(FastMCPTransport(server)) as client:
         assert "disabled in this repo" in _text(await client.call_tool("who", {}))
+        assert "Polling:" in _text(await client.call_tool("get_poll_status", {}))
+        assert "Poll interval set" in _text(
+            await client.call_tool("set_poll_interval", {"interval": "5s"})
+        )
+        assert "disabled in this repo" not in _text(
+            await client.call_tool("biff_relay", {"relay_type": "local", "local": True})
+        )
         assert not state.is_bound
         (local / "enabled").touch()
         await wait_for_binding(bound=True)
