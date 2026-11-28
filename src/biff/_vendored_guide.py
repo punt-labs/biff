@@ -21,6 +21,7 @@ class VendoredGuide:
 
     root: Path
     directory: Path
+    legacy_ownership: bool
 
     @property
     def paths(self) -> tuple[Path, Path]:
@@ -33,6 +34,14 @@ class VendoredGuide:
         occupied = guide.exists(follow_symlinks=False)
         if occupied and not guide.is_file(follow_symlinks=False):
             msg = f"Expected a regular vendored guide: {guide}"
+            raise ValueError(msg)
+        if (
+            refresh
+            and occupied
+            and not self.legacy_ownership
+            and not inventory.exists(follow_symlinks=False)
+        ):
+            msg = f"Vendored ownership conflict: {guide} has no inventory"
             raise ValueError(msg)
         if refresh and inventory.exists(follow_symlinks=False):
             self._validate_inventory(guide, inventory, occupied=occupied)

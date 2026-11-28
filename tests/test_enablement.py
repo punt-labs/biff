@@ -578,6 +578,20 @@ class TestRepoGuide:
         assert guide.read_bytes() == first
         assert (tmp_path / "CLAUDE.md").read_text().count(_REPO_IMPORT) == 1
 
+    def test_local_refresh_preserves_guide_without_inventory(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        guide = repo / ".punt-labs/local/biff/CLAUDE.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("personal guide\n")
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry())
+        toggle.enable()
+        with pytest.raises(ValueError, match="Vendored ownership conflict"):
+            toggle.enable(refresh=True)
+        assert guide.read_text() == "personal guide\n"
+        assert not guide.with_name("vendored-files").exists()
+
     def test_refresh_checks_inventory_before_rewriting(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         toggle = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT)

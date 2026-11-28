@@ -91,7 +91,7 @@ class CheckoutArtifacts:
     @property
     def guide(self) -> VendoredGuide:
         """Return the guide owned by this scope."""
-        return VendoredGuide(self._root, self.directory)
+        return VendoredGuide(self._root, self.directory, self.scope == Scope.PROJECT)
 
     @staticmethod
     def report(operation: str, changes: dict[str, bool]) -> None:
