@@ -1400,18 +1400,18 @@
     "avg_lcom": 0.0
   },
   "src/biff/plugins/claude_code/claude_md.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.848,
-    "avg_lcom": 0.848
+    "max_lcom": 0.788,
+    "avg_lcom": 0.788
   },
   "src/biff/plugins/claude_code/claude_permissions.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.381,
-    "avg_lcom": 0.381
+    "max_lcom": 0.286,
+    "avg_lcom": 0.286
   },
   "src/biff/plugins/claude_code/daemon_session.py": {
     "efferent_coupling": 6.0,
