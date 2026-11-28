@@ -418,6 +418,21 @@ async def test_mail_is_confirmed_once_the_process_has_outlived_the_reply(
     assert again == "No new messages."
 
 
+async def test_activation_detach_preserves_a_pending_read_ack(rig: _Rig) -> None:
+    writer = await rig.client("eric")
+    link = rig.link("kai", settle=1.0)
+    reader = await rig.client("kai", link=link)
+    feed = McpAssembly.feed_channel_from(link, rig.states["kai"])
+    await reader.call("tty", name="kaitty")
+    await writer.call("write", to="kai:kaitty", message="hello")
+    assert "hello" in await reader.call("read_messages")
+
+    await feed.unbind()
+
+    again = await (await rig.client("kai")).call("read_messages")
+    assert again == "No new messages."
+
+
 async def test_a_malformed_finger_address_fails_as_it_does_in_process(
     rig: _Rig, tmp_path: Path
 ) -> None:

@@ -124,7 +124,7 @@ class DaemonChannelFeed:
     async def unbind(self) -> None:
         """Detach the channel and tool connections when activation is withdrawn."""
         await self.close()
-        await self._link.close()
+        await self._link.close(settle_reads=True)
         await self._emitter.reset()
         self._arrivals.forget()
 
