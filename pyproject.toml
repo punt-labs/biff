@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff"
-version = "1.25.0"
+version = "1.26.0"
 description = "The dog that barked when messages arrived. A modern CLI communication tool for software engineers."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -65,6 +65,7 @@ handoff-runtime = ["uv_build==0.13.9"]
 
 [project.scripts]
 biff = "biff.__main__:app"
+biffd = "biff.daemon.app:DaemonApps.biffd"
 biff-hook = "biff.plugins.claude_code._hook_runtime:main"
 
 [project.urls]
@@ -134,6 +135,8 @@ ignore = [
 "src/biff/cli_session.py" = ["T20"]
 "src/biff/installer.py" = ["T20", "FBT", "S603", "PLC0415"]
 "src/biff/doctor.py" = ["T20", "FBT", "S603", "PLC0415"]
+"src/biff/supervision/runner.py" = ["S603"]
+"tests/test_supervision/test_container_path.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602", "T20"]
@@ -208,15 +211,18 @@ reportPrivateUsage = false
 # listed in `imports`.
 [tool.oo-ratchet.layers.kernel]
 prefixes = [
+    "_enablement_rollback",
     "_nats_connection",
     "_stdlib",
     "caller_identity",
     "chunking",
+    "config_failure",
     "data",
     "failure_log",
     "log_hint",
     "logging_config",
     "markers",
+    "mcp_transport",
     "nostr_attest",
     "nostr_bech32",
     "nostr_crypto",
@@ -225,13 +231,14 @@ prefixes = [
     "run_dir",
     "session_id",
     "session_lock",
+    "supervision",
     "usage",
     "user_scope",
 ]
 imports = []
 
 [tool.oo-ratchet.layers.wire]
-prefixes = ["check_stamp", "frame_ack", "frame_base", "frame_client", "frame_proof", "frame_reply", "frames", "models", "session_routing", "talk_types", "unread"]
+prefixes = ["check_stamp", "frame_ack", "frame_base", "frame_client", "frame_proof", "frame_reply", "frames", "models", "relay_gate", "relay_seed", "session_routing", "talk_reading", "talk_types", "talk_wire", "unread"]
 imports = ["kernel"]
 
 [tool.oo-ratchet.layers.engine]
@@ -250,19 +257,28 @@ prefixes = [
     "keychain_vault",
     "owner_records",
     "passphrase_vault",
+    "plan_marker",
+    "mailbox_line",
     "key_wiring",
+    "local_tty_names",
     "local_watch",
     "nats_connection",
+    "nats_session_rows",
+    "nats_inbox_fetch",
     "presence_liveness",
+    "nats_missing",
     "nats_relay",
     "nostr_directory",
     "relay_errors",
+    "repo_transport",
     "changed_file",
+    "channel_check_pending",
     "channel_check_wire",
     "check_stamp_file",
     "relay",
     "relay_config",
     "relay_select",
+    "session_edit",
     "session_handle",
     "session_open",
     "session_registry",
@@ -283,7 +299,7 @@ imports = ["kernel", "wire", "engine", "render"]
 
 [tool.oo-ratchet.layers.server]
 prefixes = ["server"]
-imports = ["kernel", "wire", "engine", "render", "commands"]
+imports = ["kernel", "wire", "engine", "render", "commands", "client"]
 
 # Test helpers: no production layer may import them.
 [tool.oo-ratchet.layers.testing]
@@ -297,11 +313,14 @@ imports = ["kernel", "wire", "engine"]
 [tool.oo-ratchet.layers.service]
 prefixes = [
     "_enablement_artifacts",
+    "_enablement_plugins",
+    "_vendored_guide",
     "ci_workflow",
     "doctor",
     "enablement",
     "git_hooks",
     "integration",
+    "personal_targets",
     "relay_check",
     "repo_toggle",
 ]
@@ -309,7 +328,7 @@ imports = ["kernel", "wire", "engine", "render", "plugins"]
 
 [tool.oo-ratchet.layers.claude_code]
 prefixes = ["plugins.claude_code"]
-imports = ["kernel", "wire", "engine", "render", "commands", "plugins", "service"]
+imports = ["kernel", "wire", "engine", "render", "commands", "plugins", "service", "client"]
 
 # The client side of the biffd protocol: it imports no engine, so no client
 # can hold a relay connection.
@@ -326,14 +345,22 @@ prefixes = [
     "__main__",
     "_cli_runtime",
     "cli_app",
+    "cli_daemon_doctor",
+    "cli_daemon_wire",
+    "cli_direct_wall",
+    "cli_console",
+    "cli_events",
+    "cli_install",
+    "cli_daemon",
     "cli_key",
+    "cli_link",
+    "cli_plan",
+    "cli_repl",
     "cli_session",
-    "cli_session_drain",
-    "cli_session_host",
-    "cli_session_lock",
-    "cli_session_pointer",
-    "cli_session_select",
-    "cli_session_store",
+    "cli_watch",
+    "cli_talk",
+    "cli_talk_view",
+    "cli_talk_outcome",
     "dispatch",
     "repl_display",
     "repl_notify",
@@ -355,7 +382,7 @@ imports = [
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not cli_multi_user and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not stress and not quarantine'"
+addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not cli_multi_user and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
@@ -378,6 +405,7 @@ markers = [
     "nats_hosted: marks tests that require a hosted NATS account (run with -m nats_hosted)",
     "claude_channels: marks tests that drive a real interactive claude in tmux (run with -m claude_channels)",
     "keychain: marks tests that use the real macOS keychain and raise a dialog (run by hand with -m keychain)",
+    "systemd_user: marks tests that register a real unit with the systemd user manager (run with -m systemd_user)",
     "stress: marks scale stress tests against hosted NATS (run with -m stress)",
     "transcript: marks tests that generate demo transcripts (run with -m transcript)",
     "vox: marks tests that manage vox mocking themselves (opts out of _silence_vox)",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
 from biff.commands._result import CommandResult
@@ -15,6 +16,17 @@ from biff.formatting import (
 )
 from biff.models import WallPost
 from biff.server.tools.wall import broadcast_wall_to_repos
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+
+def _undelivered(failed: Mapping[str, BaseException]) -> CommandResult:
+    """Return the error naming each repository the relay refused, and why."""
+    text = "wall not delivered: " + "; ".join(
+        f"{repo}: {error}" for repo, error in sorted(failed.items())
+    )
+    return CommandResult(text=text, json_data={"error": text}, error=True)
 
 
 async def _show(ctx: CliContext) -> CommandResult:
@@ -30,13 +42,19 @@ async def _show(ctx: CliContext) -> CommandResult:
 
 
 async def wall(
-    ctx: CliContext, message: str, duration: str, *, clear: bool
+    ctx: CliContext, message: str, duration: str, *, clear: bool, repo: str = ""
 ) -> CommandResult:
-    """Post, read, or clear a team broadcast."""
+    """Post, read, or clear a team broadcast, to every visible repo or to *repo*."""
+    if repo and repo not in ctx.visible_repos:
+        text = f"Repo {repo!r} is not in your visible repos."
+        return CommandResult(text=text, json_data={"error": text}, error=True)
+    target = repo or None
     if clear:
-        await broadcast_wall_to_repos(
-            ctx.relay, ctx.visible_repos, wall=None, target_repo=None
+        failed = await broadcast_wall_to_repos(
+            ctx.relay, ctx.visible_repos, wall=None, target_repo=target
         )
+        if failed:
+            return _undelivered(failed)
         return CommandResult(text="Wall cleared.", json_data={"status": "cleared"})
 
     message = sanitize_wall_message(message)
@@ -54,16 +72,18 @@ async def wall(
         post = WallPost(
             text=message[:512],
             from_user=ctx.user,
-            from_tty="cli",
+            from_tty=ctx.tty_name or "cli",
             posted_at=datetime.now(UTC),
             expires_at=datetime.now(UTC) + parse_duration(duration),
         )
     except ValueError as exc:  # includes pydantic's ValidationError
         return CommandResult(text=str(exc), json_data={"error": str(exc)}, error=True)
 
-    await broadcast_wall_to_repos(
-        ctx.relay, ctx.visible_repos, wall=post, target_repo=None
+    failed = await broadcast_wall_to_repos(
+        ctx.relay, ctx.visible_repos, wall=post, target_repo=target
     )
+    if failed:
+        return _undelivered(failed)
     return CommandResult(
         text=format_wall_confirmation(post),
         json_data=post.model_dump(mode="json"),

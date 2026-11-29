@@ -20,8 +20,10 @@ from biff.models import UnreadSummary, UserSession
 from biff.relay import LocalRelay
 from biff.session_id import CLI_ROLE
 from biff.session_routing import SessionRouting
+from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from pathlib import Path
 
     from tests.test_daemon.conftest import Harness
@@ -57,11 +59,11 @@ class FlakyRelay(LocalRelay):
         self._check()
         return await super().get_unread_summary(session_key)
 
-    async def heartbeat(self, session_key: str) -> None:
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
         if self.heartbeat_bug:
             msg = "heartbeat bug"
             raise RuntimeError(msg)
-        await super().heartbeat(session_key)
+        await super().heartbeat(session_key, at)
 
     async def get_session(self, session_key: str) -> UserSession | None:
         await asyncio.sleep(self.slow_session)
@@ -323,11 +325,11 @@ async def test_an_unserialisable_payload_fails_loudly_not_as_a_string(
 async def test_a_resolver_bug_is_an_internal_hello_refusal_not_a_dead_socket(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def boom(_hello: object) -> object:
+    async def boom(_resolver: object, _hello: object) -> object:
         msg = "resolver bug"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(harness.daemon._core.resolver, "resolve", boom)
+    monkeypatch.setattr(FakeResolver, "resolve", boom)
     with pytest.raises(DaemonError, match=r"biff\.log") as caught:
         await harness.connect("s-kai", "kai")
     assert caught.value.code is ErrorCode.INTERNAL

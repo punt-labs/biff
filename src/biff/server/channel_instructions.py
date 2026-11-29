@@ -9,5 +9,8 @@ INSTRUCTIONS = (
     " names (`read_messages`, `wall`, `talk_read`). Events arrive on their own;"
     " do not poll. Only if a biff startup note says channels are not live or"
     " may not be live, poll with `/biff:read 2m` (`/biff-dev:read-dev 2m` in"
-    " the development plugin)."
+    " the development plugin). If a biff tool answers that biffd refused this"
+    " session, polling cannot help, because it uses the same connection: tell"
+    " the user the cause the answer names and that `biff doctor` shows the"
+    " repair."
 )

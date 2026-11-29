@@ -14,6 +14,7 @@ the enclosing project repo.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import subprocess
 from typing import TYPE_CHECKING
@@ -22,8 +23,10 @@ import pytest
 
 from biff import enablement
 from biff._cli_runtime import CliInvocation
+from biff._stdlib import Scope, effective_marker
 from biff.enablement import RepoEnablement
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.personal_targets import IGNORE_RULES
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 
 if TYPE_CHECKING:
@@ -62,26 +65,36 @@ def _notify_text(root: Path) -> str:
 class TestEnable:
     def test_writes_marker(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert (tmp_path / ".punt-labs" / "biff" / "enabled").is_file()
 
     def test_writes_ci_workflow(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert (tmp_path / ".github" / "workflows" / "biff-notify.yml").is_file()
 
     def test_deploys_git_hooks(self, tmp_path: Path) -> None:
         """Enable fully activates the clone: the local git hooks land too."""
         _make_repo(tmp_path)
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert set(change.git_hooks_changed) == set(GIT_HOOKS)
         for name in GIT_HOOKS:
             assert (_hooks_dir(tmp_path) / name).is_file()
 
     def test_idempotent(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert (tmp_path / ".punt-labs" / "biff" / "enabled").is_file()
         assert (tmp_path / ".github" / "workflows" / "biff-notify.yml").is_file()
         for name in GIT_HOOKS:
@@ -89,10 +102,14 @@ class TestEnable:
 
     def test_reports_changes(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        first = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        first = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert first.ci_workflow_changed is True
         assert set(first.git_hooks_changed) == set(GIT_HOOKS)
-        second = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        second = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert second.ci_workflow_changed is False  # already up to date
         assert second.git_hooks_changed == ()  # hooks already deployed
 
@@ -113,7 +130,9 @@ class TestEnable:
         monkeypatch.setattr("biff.enablement.deploy_ci_workflow", boom)
 
         with pytest.raises(OSError, match="disk full"):
-            RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+            RepoEnablement(
+                tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+            ).enable()
 
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
 
@@ -129,7 +148,9 @@ class TestEnable:
         monkeypatch.setattr("biff.enablement.deploy_git_hooks", boom)
 
         with pytest.raises(OSError, match="hooks unwritable"):
-            RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+            RepoEnablement(
+                tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+            ).enable()
 
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
 
@@ -141,7 +162,9 @@ class TestEnable:
         Enable must write nothing and report ``git_hooks_resolved=False`` rather
         than silently succeeding with zero hooks deployed.
         """
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         assert change.git_hooks_resolved is False
         assert change.git_hooks_changed == ()
@@ -154,29 +177,56 @@ class TestEnable:
 class TestDisable:
     def test_removes_marker(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
 
     def test_removes_ci_workflow(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert not (tmp_path / ".github" / "workflows" / "biff-notify.yml").exists()
+
+    def test_removes_owned_workflow_after_watched_names_change(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT)
+        toggle.enable()
+        workflows = repo / ".github/workflows"
+        (workflows / "added.yml").write_text("name: Added\non: push\n")
+        assert toggle.disable().ci_workflow_changed
+        assert not (workflows / "biff-notify.yml").exists()
 
     def test_removes_git_hooks(self, tmp_path: Path) -> None:
         """Disable removes exactly what enable added, including the git hooks."""
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert set(change.git_hooks_changed) == set(GIT_HOOKS)
         for name in GIT_HOOKS:
             assert not (_hooks_dir(tmp_path) / name).exists()
 
     def test_idempotent(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
 
 
@@ -191,25 +241,50 @@ class TestCiWorkflowParameterization:
         _make_repo(tmp_path)
         _write_workflow(tmp_path, "build.yml", "Build")
         _write_workflow(tmp_path, "docs.yml", "Docs")
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert 'workflows: ["Build", "Docs"]' in _notify_text(tmp_path)
 
     def test_empty_list_when_no_sibling_workflows(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         text = _notify_text(tmp_path)
         assert "workflows: []" in text
         assert "No sibling workflows" in text
 
-    def test_reenable_rerenders_after_name_change(self, tmp_path: Path) -> None:
+    def test_preserves_unowned_workflow(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        _write_workflow(tmp_path, "biff-notify.yml", "My notifications")
+        original = _notify_text(tmp_path)
+        toggle = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        )
+        with pytest.raises(ValueError, match=r"biff-notify\.yml"):
+            toggle.enable()
+        assert not (tmp_path / ".punt-labs").exists()
+        toggle.disable(opt_out=True)
+        assert _notify_text(tmp_path) == original
+
+    def test_reenable_requires_override_after_name_change(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         _write_workflow(tmp_path, "ci.yml", "Tests")
-        first = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        first = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert first.ci_workflow_changed is True
         assert 'workflows: ["Tests"]' in _notify_text(tmp_path)
 
         _write_workflow(tmp_path, "ci.yml", "Unit Tests")  # rename the workflow
-        second = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        toggle = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        )
+        with pytest.raises(ValueError, match="--replace-workflow"):
+            toggle.enable()
+        assert 'workflows: ["Tests"]' in _notify_text(tmp_path)
+        second = toggle.enable(replace_workflow=True)
         assert second.ci_workflow_changed is True  # re-rendered, not a no-op
         assert 'workflows: ["Unit Tests"]' in _notify_text(tmp_path)
 
@@ -222,8 +297,12 @@ class TestSurfaceEquivalence:
         mcp_repo = _make_repo(tmp_path / "mcp")
 
         # Both surfaces call the same RepoEnablement definition.
-        RepoEnablement(cli_repo, CliInvocation.plugin_registry()).enable()
-        RepoEnablement(mcp_repo, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            cli_repo, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        RepoEnablement(
+            mcp_repo, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         def state(root: Path) -> tuple[bool, bool, frozenset[str]]:
             marker = (root / ".punt-labs" / "biff" / "enabled").is_file()
@@ -240,19 +319,25 @@ class TestSurfaceEquivalence:
 class TestPermissions:
     def test_enable_grants_repo_level_rules(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert change.permissions[0].changed == (
             *BIFF_RULES["allow"],
             *BIFF_RULES["ask"],
         )
         settings = json.loads((tmp_path / ".claude" / "settings.json").read_text())
-        assert settings["permissions"]["allow"] == list(BIFF_RULES["allow"])
-        assert settings["permissions"]["ask"] == list(BIFF_RULES["ask"])
+        assert settings["permissions"]["allow"] == sorted(BIFF_RULES["allow"])
+        assert settings["permissions"]["ask"] == sorted(BIFF_RULES["ask"])
 
     def test_disable_revokes_exactly_those_rules(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert change.permissions[0].changed == (
             *BIFF_RULES["allow"],
             *BIFF_RULES["ask"],
@@ -261,7 +346,9 @@ class TestPermissions:
         assert settings["permissions"] == {"allow": [], "ask": []}
 
     def test_unresolvable_hooks_grants_nothing(self, tmp_path: Path) -> None:
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert change.permissions == ()
         assert not (tmp_path / ".claude").exists()
 
@@ -269,7 +356,9 @@ class TestPermissions:
         _make_repo(tmp_path)
         (tmp_path / ".claude").mkdir()
         (tmp_path / ".claude" / "settings.json").write_text("{not json")
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert change.failed
         assert "biff not enabled" in change.enable_report()[-1]
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
@@ -279,7 +368,9 @@ class TestPermissions:
     def test_unclosed_fence_refuses_before_granting(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         (tmp_path / "CLAUDE.md").write_text("```text\nnever closed\n")
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert change.failed
         assert "unclosed code fence" in change.permissions[0].error
         assert "Close the code fence in CLAUDE.md" in change.enable_report()[-1]
@@ -302,7 +393,9 @@ class TestPermissions:
 
         monkeypatch.setattr("biff._enablement_artifacts.write_enabled_marker", boom)
         with pytest.raises(OSError, match="No space"):
-            RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+            RepoEnablement(
+                tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+            ).enable()
         allow = json.loads(settings.read_text())["permissions"]["allow"]
         assert allow == ["Skill(biff:plan)"]
 
@@ -310,42 +403,191 @@ class TestPermissions:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         def boom(_root: Path) -> list[str]:
             raise OSError(13, "Permission denied")
 
         monkeypatch.setattr(enablement, "remove_git_hooks", boom)
         with pytest.raises(OSError, match="Permission denied"):
-            RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+            RepoEnablement(
+                tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+            ).disable()
         settings = json.loads((tmp_path / ".claude" / "settings.json").read_text())
         assert settings["permissions"]["allow"] == []
 
     def test_refused_revoke_reports_failure(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         (tmp_path / ".claude" / "settings.json").write_text("[]")
-        change = RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        change = RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
         assert change.failed
         assert "still in .claude/settings.json" in change.disable_report()[-1]
 
     def test_enable_ignores_punt_locks_once(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("dist/")
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
-        assert (tmp_path / ".gitignore").read_text() == "dist/\n*.punt-import.lock\n"
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
+        assert (tmp_path / ".gitignore").read_text().splitlines() == [
+            "dist/",
+            *IGNORE_RULES,
+        ]
 
     def test_enable_skips_symlinked_gitignore(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         outside = tmp_path.parent / f"{tmp_path.name}-ignore"
         outside.write_text("keep\n")
         (tmp_path / ".gitignore").symlink_to(outside)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         assert outside.read_text() == "keep\n"
 
 
 _REPO_IMPORT = "@.punt-labs/biff/CLAUDE.md"
+
+
+class TestCheckoutScope:
+    def test_rollback_preserves_settings_changed_before_grant_lock(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        settings = repo / ".claude/settings.local.json"
+        settings.parent.mkdir()
+        settings.write_text("{}\n")
+        blocked = repo / ".punt-labs/local/biff/disabled"
+        blocked.mkdir(parents=True)
+        lock_file = settings.with_name(f".{settings.name}.punt-import.lock")
+        edited = '{"unrelated":true}\n'
+        real_flock = fcntl.flock
+
+        with lock_file.open("a") as other_writer:
+            real_flock(other_writer, fcntl.LOCK_EX)
+
+            def finish_other_write(fd: int, operation: int) -> None:
+                if not other_writer.closed:
+                    settings.write_text(edited)
+                    other_writer.close()
+                real_flock(fd, operation)
+
+            monkeypatch.setattr(fcntl, "flock", finish_other_write)
+            with pytest.raises(IsADirectoryError):
+                RepoEnablement(
+                    repo, CliInvocation.plugin_registry(), Scope.LOCAL
+                ).enable()
+
+        assert settings.read_text() == edited
+
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_local_enable_restores_files_after_marker_failure(
+        self, tmp_path: Path, *, existing: bool
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        directory = repo / ".punt-labs/local/biff"
+        directory.mkdir(parents=True)
+        blocked = directory / "disabled"
+        blocked.mkdir()
+        settings = repo / ".claude/settings.local.json"
+        host = repo / "CLAUDE.local.md"
+        guide = directory / "CLAUDE.md"
+        inventory = directory / "vendored-files"
+        previous = {
+            settings: b'{"permissions":{"ask":["Bash(biff -*)","Bash(other)"]}}\n',
+            host: b"# My personal notes\r\n",
+            guide: b"# Old guide\n",
+            inventory: b"CLAUDE.md\n",
+        }
+        if existing:
+            settings.parent.mkdir()
+            for path, data in previous.items():
+                path.write_bytes(data)
+
+        with pytest.raises(IsADirectoryError):
+            local.enable(refresh=existing)
+
+        assert blocked.is_dir()
+        assert not (directory / "enabled").exists()
+        for path, data in previous.items():
+            if existing:
+                assert path.read_bytes() == data
+            else:
+                assert not path.exists()
+
+    def test_personal_git_timeout_reports_operation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def timed_out(_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+            raise subprocess.TimeoutExpired(args, timeout=5)
+
+        repo = _make_repo(tmp_path)
+        monkeypatch.setattr("biff.personal_targets.git_query", timed_out)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
+        with pytest.raises(ValueError, match="Git ls-files timed out"):
+            local.enable()
+        assert not (repo / ".punt-labs").exists()
+
+    def test_local_uses_git_excludes_and_no_shared_artifacts(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        local = RepoEnablement(repo, CliInvocation.plugin_registry())
+        marker = repo / ".punt-labs/local/biff/enabled"
+        guide = marker.with_name("CLAUDE.md")
+
+        assert not local.enable().failed
+        assert effective_marker(repo) == (True, marker)
+        assert (
+            "@.punt-labs/local/biff/CLAUDE.md" in (repo / "CLAUDE.local.md").read_text()
+        )
+        assert (repo / ".claude/settings.local.json").is_file()
+        assert not (repo / ".gitignore").exists()
+        assert not (repo / ".github").exists()
+        assert not (repo / ".claude/settings.json").exists()
+        assert all(not (_hooks_dir(repo) / name).exists() for name in GIT_HOOKS)
+        exclude = repo / ".git/info/exclude"
+        assert all(rule in exclude.read_text().splitlines() for rule in IGNORE_RULES)
+
+        assert not local.disable().failed
+        assert not marker.exists()
+        assert guide.is_file()
+        assert not effective_marker(repo)[0]
+
+    def test_shared_policy_and_local_override(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        plugins = CliInvocation.plugin_registry()
+        shared = RepoEnablement(repo, plugins, Scope.PROJECT)
+        local = RepoEnablement(repo, plugins, Scope.LOCAL)
+        shared.enable()
+        assert "shared guide still loads" in local.disable().disable_report()[-1]
+        disabled = repo / ".punt-labs/local/biff/disabled"
+        assert effective_marker(repo) == (False, disabled)
+        assert _REPO_IMPORT in (repo / "CLAUDE.md").read_text()
+        assert (repo / ".claude/settings.json").is_file()
+        assert not local.enable().failed
+        assert not disabled.exists()
+        assert not (repo / "CLAUDE.local.md").exists()
+
+        shared.disable(opt_out=True)
+        opt_out = repo / ".punt-labs/biff/opt-out"
+        assert effective_marker(repo) == (False, opt_out)
+        with pytest.raises(ValueError, match="opt-out"):
+            local.enable()
+        assert not (repo / ".punt-labs/local/biff/enabled").exists()
+        shared.enable(clear_opt_out=True)
+        assert not opt_out.exists()
+        assert effective_marker(repo)[0]
 
 
 class TestRepoGuide:
@@ -354,7 +596,9 @@ class TestRepoGuide:
     def test_enable_deposits_guide_and_registers_import(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
 
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         guide = tmp_path / ".punt-labs" / "biff" / "CLAUDE.md"
         assert "Biff (team messaging)" in guide.read_text()
@@ -363,20 +607,57 @@ class TestRepoGuide:
 
     def test_enable_is_idempotent(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
         guide = tmp_path / ".punt-labs" / "biff" / "CLAUDE.md"
         first = guide.read_bytes()
 
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         assert guide.read_bytes() == first
         assert (tmp_path / "CLAUDE.md").read_text().count(_REPO_IMPORT) == 1
+
+    def test_local_refresh_preserves_guide_without_inventory(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        guide = repo / ".punt-labs/local/biff/CLAUDE.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("personal guide\n")
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry())
+        toggle.enable()
+        with pytest.raises(ValueError, match="Vendored ownership conflict"):
+            toggle.enable(refresh=True)
+        assert guide.read_text() == "personal guide\n"
+        assert not guide.with_name("vendored-files").exists()
+
+    def test_refresh_checks_inventory_before_rewriting(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        toggle = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT)
+        toggle.enable()
+        guide = repo / ".punt-labs/biff/CLAUDE.md"
+        original = guide.read_bytes()
+        guide.write_text("older guide\n")
+        toggle.enable()
+        assert guide.read_text() == "older guide\n"
+        toggle.enable(refresh=True)
+        assert guide.read_bytes() == original
+        guide.write_text("user guide\n")
+        guide.with_name("vendored-files").write_text("")
+        with pytest.raises(ValueError, match="Vendored ownership conflict"):
+            toggle.enable(refresh=True)
+        assert guide.read_text() == "user guide\n"
 
     def test_enable_preserves_existing_repo_prose(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
         (tmp_path / "CLAUDE.md").write_text("# Repo rules\n\nUse uv.\n")
 
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         text = (tmp_path / "CLAUDE.md").read_text()
         assert text.startswith("# Repo rules\n\nUse uv.\n")
@@ -384,9 +665,13 @@ class TestRepoGuide:
 
     def test_disable_removes_import_and_leaves_guide(self, tmp_path: Path) -> None:
         _make_repo(tmp_path)
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).disable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).disable()
 
         assert _REPO_IMPORT not in (tmp_path / "CLAUDE.md").read_text()
         # Dormant: the deposited guide survives disable (§2.9).
@@ -394,7 +679,9 @@ class TestRepoGuide:
 
     def test_unresolvable_hooks_dir_writes_no_guide(self, tmp_path: Path) -> None:
         # Not a git repo: enable writes nothing, guide included.
-        RepoEnablement(tmp_path, CliInvocation.plugin_registry()).enable()
+        RepoEnablement(
+            tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
+        ).enable()
 
         assert not (tmp_path / ".punt-labs" / "biff" / "CLAUDE.md").exists()
         assert not (tmp_path / "CLAUDE.md").exists()

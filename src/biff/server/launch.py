@@ -17,8 +17,12 @@ class McpLaunch:
     _resolved: ResolvedConfig
     toggle: RepoToggle
 
-    def state(self) -> ServerState:
-        """Create initially unbound resources; the lifespan establishes presence."""
+    def state(self, *, served_by_biffd: bool = False) -> ServerState:
+        """Create initially unbound resources; the lifespan establishes presence.
+
+        With *served_by_biffd* biffd holds the session's presence, so the state
+        is made for a process that registers nothing itself.
+        """
         resolved = self._resolved
         return StateBlueprint(
             resolved.config,
@@ -26,6 +30,8 @@ class McpLaunch:
             self.toggle,
             unread_dir=UNREAD_DIR,
             dormant=not is_enabled(resolved.repo_root),
+            served_by_biffd=served_by_biffd,
+            follow_enablement=True,
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,
         ).build()

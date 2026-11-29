@@ -61,28 +61,28 @@ class CheckResult:
 class Installer(Protocol):
     """Install, uninstall and check what one AI tool needs from a repo."""
 
-    def preflight(self, root: Path) -> PermissionReport:
+    def preflight(self, root: Path, *, local: bool = False) -> PermissionReport:
         """Return an ``error`` when install would be refused; write nothing."""
         ...
 
-    def grant(self, root: Path) -> PermissionReport:
+    def grant(self, root: Path, *, local: bool = False) -> PermissionReport:
         """Allow biff's tools and commands in the tool's permission file."""
         ...
 
     def revoke(
-        self, root: Path, rules: Iterable[str] | None = None
+        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
     ) -> PermissionReport:
         """Remove *rules* (default: every rule biff owns) from that file."""
         ...
 
-    def register_guide(self, root: Path) -> bool:
+    def register_guide(self, root: Path, *, local: bool = False) -> bool:
         """Import biff's agent guide in the tool's instruction file.
 
         Returns ``True`` when the file changed.
         """
         ...
 
-    def unregister_guide(self, root: Path) -> bool:
+    def unregister_guide(self, root: Path, *, local: bool = False) -> bool:
         """Remove that import.  Returns ``True`` when the file changed."""
         ...
 
