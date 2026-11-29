@@ -202,6 +202,28 @@
 
 ### Fixed
 
+- A `biff mcp` process that biffd holds opens no relay connection until biffd has
+  accepted its hello. The gate closes again when biffd refuses a hello, when the
+  connection is lost, and when a new session starts (`/clear`), and reopens at the
+  next accepted hello. One call that times out leaves it open, so unread counts keep
+  updating. A closed gate refuses with "biffd has not accepted this process" and
+  names `biff daemon status`.
+- A spilled message's relay is recorded as a keyed digest of the whole server list,
+  the credential (a token, or the file a path names by device and inode) and the
+  repository, so mail spilled under private credentials is never filed on the public
+  demo relay that shares its host. The spill file and the log hold nothing of the URL
+  or a credential. A relay URL with no scheme or no host never matches any relay.
+  Spill files written by an earlier biff hold only a host and port: on the next start
+  biffd shelves their mail once and logs it once. The shelf is
+  `handback-spill.undeliverable` beside `handback-spill.json` under
+  `~/.punt-labs/biff/`; there is no command for it, so read the messages in that
+  file and delete it to discard them.
+- An unexpected failure while biffd reads a repository's configuration is logged at
+  ERROR with its class and the file and line where it was raised, never its text.
+- A checkout's enablement is followed live: a two-second watcher starts or releases
+  presence when the activation marker changes, and the disabled notice no longer
+  tells the user to restart the session. A reconcile that keeps failing is logged once
+  per cause.
 - Biff's Lux nudges honor the main checkout's personal display preference
   before reading the legacy tracked setting (PL-1786).
 
