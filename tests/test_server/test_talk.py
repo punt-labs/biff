@@ -53,7 +53,7 @@ class TestFormatAgentDrain:
 
         assert "talk jfreeman:tty6" in rendered
         assert "75abc665" not in rendered
-        assert "jfreeman wants to talk — talk jfreeman:tty6 to accept" in rendered
+        assert '"jfreeman" wants to talk — talk jfreeman:tty6 to accept' in rendered
         assert_no_trust_phrase(rendered)
 
     def test_control_only_tty_and_body_collapse(self) -> None:

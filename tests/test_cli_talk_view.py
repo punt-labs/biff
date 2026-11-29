@@ -170,6 +170,26 @@ class TestBanners:
         view.banners(_reading())  # answered or withdrawn: no longer pending
         assert len(view.banners(_reading(invites=(_invite(),)))) == 1
 
+    def test_invites_with_no_acceptable_address_are_each_announced_without_a_blank(
+        self,
+    ) -> None:
+        """Two senders `talk` cannot address: neither hides the other."""
+        view = _view()
+        first = WireInvite.model_validate(
+            {"from": "J F", "tty": "tty1", "label": "J F:tty1"}
+        )
+        second = WireInvite.model_validate(
+            {"from": "a@b", "tty": "tty2", "label": "a@b:tty2"}
+        )
+
+        lines = view.banners(_reading(invites=(first, second)))
+        text = _strip_ansi("\n".join(lines))
+
+        assert len(lines) == 2
+        assert ("J F" in text, "a@b" in text) == (True, True)
+        assert "run who" in text
+        assert " to accept" not in text.replace("accepts", "")
+
     def test_message_shows_sender_prefix(self) -> None:
         lines = _view().banners(_reading((_message("message", body="hi there"),)))
         assert len(lines) == 1

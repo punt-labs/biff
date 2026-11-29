@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import final
 
 from biff.formatting import terminal_safe
-from biff.tty import is_talk_address
 
 __all__ = ["SenderText"]
 
@@ -37,8 +36,3 @@ class SenderText:
     def body(raw: str) -> str:
         """Return a wall's text, quoted and bounded for a description."""
         return SenderText.quoted(raw, _BODY_WIDTH)
-
-    @staticmethod
-    def is_address(user: str, tty: str = "") -> bool:
-        """Return whether ``user[:tty]`` is an address the ``talk`` tool resolves."""
-        return is_talk_address(user, tty)

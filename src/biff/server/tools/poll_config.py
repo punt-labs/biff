@@ -27,7 +27,7 @@ def _parse_interval(value: str) -> float | None:
     value = value.strip().lower()
     if value == "n":
         return None
-    m = _INTERVAL_RE.match(value)
+    m = _INTERVAL_RE.fullmatch(value)
     if m is None:
         return _INVALID
     amount = float(m.group(1))

@@ -29,11 +29,12 @@ class McpLooks:
     close what they leave.
     """
 
-    __slots__ = ("_clients", "_generation", "_lock", "_open")
+    __slots__ = ("_clients", "_closed", "_generation", "_lock", "_open")
 
     _open: Callable[[str], Awaitable[DaemonClient]]
     _clients: dict[str, DaemonClient]
     _generation: int
+    _closed: bool
     _lock: asyncio.Lock
 
     def __new__(cls, open_session: Callable[[str], Awaitable[DaemonClient]]) -> Self:
@@ -42,6 +43,7 @@ class McpLooks:
         self._open = open_session
         self._clients = {}
         self._generation = 0
+        self._closed = False
         self._lock = asyncio.Lock()
         return self
 
@@ -56,6 +58,9 @@ class McpLooks:
             DaemonError: biffd refused the request.
         """
         async with self._lock:
+            if self._closed:  # closed while this look waited for its turn
+                msg = "the link to biffd was closed"
+                raise ConnectionError(msg)
             await self._close_all_but(session_id)
             client = self._clients.get(session_id)
             if client is None:
@@ -75,13 +80,18 @@ class McpLooks:
             raise
 
     async def release(self, *, keep: str) -> None:
-        """Close the connections of every session but *keep*."""
+        """Open to looks again, and close the connections of every session but *keep*.
+
+        A session that begins is what reopens a closed link to looking.
+        """
         async with self._lock:
+            self._closed = False
             await self._close_all_but(keep)
 
     async def close(self) -> None:
         """Close every connection, and any that is still opening."""
         self._generation += 1
+        self._closed = True
         clients, self._clients = list(self._clients.values()), {}
         await asyncio.gather(*(c.close() for c in clients), return_exceptions=True)
 

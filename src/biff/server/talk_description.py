@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.server.sender_text import SenderText
+from biff.sender_text import SenderText
 from biff.talk_types import TalkPhase
-from biff.tty import format_address
+from biff.tty import format_address, is_talk_address
 
 if TYPE_CHECKING:
     from biff.server.arrivals_snapshot import ArrivalsSnapshot
@@ -87,7 +87,7 @@ class TalkDescription:
             # by talk_read; talk_end is a no-op with nothing to close here.
             noun = "message" if lines == 1 else "messages"
             return f"[TALK] {lines} new {noun} — call talk_read to see them."
-        if partner and SenderText.is_address(partner, tty):
+        if partner and is_talk_address(partner, tty):
             address = format_address(partner, tty or None)
             return (
                 f"[TALK] connected to {partner} — talk {address} <message> "

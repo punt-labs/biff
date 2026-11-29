@@ -109,7 +109,7 @@ def _wall(args: list[str]) -> Call | CommandResult:
     # If the last token looks like a duration (e.g., 30m, 2h, 1d),
     # treat it as the duration and join the rest as the message.
     duration = ""
-    if len(args) > 1 and _DURATION_RE.match(args[-1]):
+    if len(args) > 1 and _DURATION_RE.fullmatch(args[-1]):
         duration = args[-1]
         args = args[:-1]
     return Call(

@@ -31,4 +31,4 @@ class WireInvite(Wire):
     sender: str = Field(alias="from")
     tty: str
     label: str
-    accept: str
+    accept: str | None = Field(default=None, min_length=1)

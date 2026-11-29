@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from contextvars import Context
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -18,11 +19,11 @@ from biff.formatting import (
     terminal_safe,
 )
 from biff.models import UnreadSummary
+from biff.sender_text import SenderText
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
-from biff.server.sender_text import SenderText
 from biff.server.talk_description import TalkDescription
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
@@ -334,13 +335,16 @@ class DaemonDescriptions:
         if self._deadline is not None:
             self._deadline.cancel()
             self._deadline = None
-        waits = [self._invites.wait()]
         wall = snapshot.wall
-        if wall is not None and not wall.is_expired:
-            waits.append((wall.expires_at - datetime.now(UTC)).total_seconds())
-        if waits:
+        wall_wait = (
+            math.inf
+            if wall is None or wall.is_expired
+            else (wall.expires_at - datetime.now(UTC)).total_seconds()
+        )
+        soonest = min(self._invites.wait(), wall_wait)
+        if soonest < math.inf:  # nothing to wait for: nothing is scheduled
             self._deadline = asyncio.get_running_loop().call_later(
-                max(min(waits), _MIN_WAIT), self._expired
+                max(soonest, _MIN_WAIT), self._expired
             )
 
     def _expired(self) -> None:

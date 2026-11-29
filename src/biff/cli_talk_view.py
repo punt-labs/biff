@@ -35,7 +35,7 @@ class TalkView:
     __slots__ = ("_announced", "_display")
 
     _display: ReplDisplay
-    _announced: set[str]
+    _announced: set[tuple[str, str]]
 
     def __new__(cls, display: ReplDisplay) -> Self:
         """Create a view that stamps lines as *display* says."""
@@ -65,13 +65,18 @@ class TalkView:
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
-        self._announced &= {invite.accept for invite in reading.invites}
+        self._announced &= {(i.sender, i.tty) for i in reading.invites}
         lines: list[str] = []
         for invite in reading.invites:
-            if invite.accept in self._announced:
+            if (invite.sender, invite.tty) in self._announced:
                 continue
-            self._announced.add(invite.accept)
-            body = f"wants to talk — {terminal_safe(invite.accept)} to accept"
+            self._announced.add((invite.sender, invite.tty))
+            how = (
+                f"{terminal_safe(invite.accept)} to accept"
+                if invite.accept
+                else "its address is not one `talk` accepts: run who"
+            )
+            body = f"wants to talk — {how}"
             shown = format_talk_line(invite.label, body, stamp=self._stamp())
             lines.extend(f"{_YELLOW}{line}{_RESET}" for line in shown)
         return lines

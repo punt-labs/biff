@@ -10347,6 +10347,16 @@ name or routing id as `biff.tty` validates them); otherwise the hint says a part
 is connected and quotes the label. The description of an unreadable wall logs the
 field names and error kinds, never the text, once per cause.
 
+The accept command is built once, in `PendingInvite.accept_command`, from the user
+handle and the tty or routing id after `biff.tty.is_talk_address`, and is empty when
+either fails; the description, `talk_read` and the terminal banner print it only when
+it is not empty, and key their once-only announcement on the sender and tty, never on
+the command. `SenderText` (render layer) quotes names in the descriptions and in the
+`talk_read` header. The `who`, `finger`, `last`, `read_messages` and wall-read
+renderers still print sender names bare in their tables; quoting them is a separate
+change. Every identifier regex of the package is applied with `fullmatch`, because
+`$` also matches before a final newline.
+
 **Invalidation.** biffd's arrival poll says `unread` (the count now), with no notice
 or voice, when the count falls with the mark unchanged (mail read elsewhere) or an
 active wall goes. It reuses the existing kind because an older client's event model

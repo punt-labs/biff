@@ -112,3 +112,31 @@ async def test_a_look_opening_as_the_link_closes_is_closed_not_kept() -> None:
         await looking
 
     assert looker.closed
+
+
+async def test_a_look_queued_behind_an_opening_one_does_not_reopen_after_a_close() -> (
+    None
+):
+    gate = asyncio.Event()
+    open_gate = asyncio.Event()
+    open_gate.set()
+    looker = _Looker([open_gate, open_gate], fails=False)
+    opened: list[str] = []
+
+    async def slow_connect(identity: ClientIdentity) -> DaemonClient:
+        opened.append(identity.session_id)
+        await gate.wait()
+        return cast("DaemonClient", looker)
+
+    link = McpLink(user="kai", cwd="/w", connect=slow_connect)
+    first = asyncio.create_task(link.look("s1", "arrivals"))
+    second = asyncio.create_task(link.look("s1", "arrivals"))
+    await asyncio.sleep(0.05)  # the first is opening; the second waits its turn
+
+    closing = asyncio.create_task(link.close())
+    gate.set()
+    await closing
+    outcomes = await asyncio.gather(first, second, return_exceptions=True)
+
+    assert (len(opened), looker.closed) == (1, True)
+    assert all(isinstance(o, ConnectionError) for o in outcomes)

@@ -32,10 +32,10 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 from biff.formatting import sanitized_sender, terminal_safe
 from biff.plugins.claude_code.unread_file import write_unread_file
 from biff.relay_errors import RelayLog
+from biff.sender_text import SenderText
 from biff.server.channel_check_sub import ChannelCheckSub
 from biff.server.display_queue import DisplayItem
 from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.sender_text import SenderText
 from biff.server.talk_description import TalkDescription
 from biff.talk_latch import LatchMessages, TalkNotifyLatch
 from biff.talk_types import TalkNotification

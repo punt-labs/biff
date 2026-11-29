@@ -13,6 +13,7 @@ from biff.formatting import (
     terminal_safe,
     visible_text,
 )
+from biff.sender_text import SenderText
 from biff.talk_reading import TalkReading, TalkStanding
 from biff.talk_types import TalkPhase
 from biff.talk_wire import WireInvite, WireMessage
@@ -104,7 +105,7 @@ class TalkReadout:
         something arrived.
         """
         lines: list[str] = [
-            f"{HEADER_PREFIX}{terminal_safe(invite.user)} wants to talk — "
+            f"{HEADER_PREFIX}{SenderText.quoted(invite.user)} wants to talk — "
             + (
                 f"{invite.accept_command} to accept"
                 if invite.accept_command
@@ -130,7 +131,7 @@ class TalkReadout:
         if notif is not None and notif.nfrom_tty:
             partner = f"{notif.nfrom}:{notif.nfrom_tty}"
         warning = (
-            f"⚠ Couldn't confirm {terminal_safe(partner)} joined the talk — they "
+            f"⚠ Couldn't confirm {SenderText.quoted(partner)} joined the talk — they "
             "may not have connected; send a message or talk_end and retry."
         )
         return f"{shown}\n{warning}"
@@ -170,7 +171,7 @@ class TalkReadout:
                 "from": invite.user,
                 "tty": invite.tty,
                 "label": self._label(invite),
-                "accept": invite.accept_command,
+                "accept": invite.accept_command or None,
             }
         )
 
