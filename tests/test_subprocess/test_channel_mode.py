@@ -57,6 +57,7 @@ class _Server:
         repo: Path,
         *,
         channel_mode: bool,
+        relay_url: str = "",
         session_id: str = "",
     ) -> None:
         self.user = f"chan-{repo.parent.parent.name}".lower()
@@ -64,6 +65,8 @@ class _Server:
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
         env["HOME"] = str(home)
         env.pop("BIFF_CHANNEL_MODE", None)
+        if relay_url:  # biffd admits only a client whose relay settings equal its own
+            env["BIFF_RELAY_URL"] = relay_url
         if session_id:  # the session an unstamped call binds, as Claude Code sets it
             env["CLAUDE_CODE_SESSION_ID"] = session_id
         if channel_mode:

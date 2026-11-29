@@ -77,7 +77,7 @@ def test_doctor_reports_channel_live_for_a_session_that_acknowledges(
     biffd: Biffd, repo: Path, nats_server: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _ask_over(nats_server, repo, monkeypatch)
-    server = _Server(biffd, repo, channel_mode=True)
+    server = _Server(biffd, repo, channel_mode=True, relay_url=nats_server)
     try:
         server.initialize()
         server.request("tools/call", {"name": "who", "arguments": {}})
@@ -120,7 +120,7 @@ def test_doctor_reports_not_confirmed_when_channels_are_off(
 ) -> None:
     """A server without channel mode cannot send the event: doctor says so."""
     _ask_over(nats_server, repo, monkeypatch)
-    server = _Server(biffd, repo, channel_mode=False)
+    server = _Server(biffd, repo, channel_mode=False, relay_url=nats_server)
     try:
         server.initialize()
         server.request("tools/call", {"name": "who", "arguments": {}})

@@ -89,10 +89,12 @@ async def _request_until_heard(
 
 
 async def test_a_request_makes_one_channel_event_and_the_ack_passes_the_policy(
-    biffd: Biffd, repo: Path, doctor: NatsRelay
+    biffd: Biffd, repo: Path, nats_server: str, doctor: NatsRelay
 ) -> None:
     session_id = str(uuid.uuid4())
-    server = _Server(biffd, repo, channel_mode=True, session_id=session_id)
+    server = _Server(
+        biffd, repo, channel_mode=True, relay_url=nats_server, session_id=session_id
+    )
     try:
         server.initialize()
         # An identified call binds the session, which registers its presence.
