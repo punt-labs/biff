@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
+    from biff.testing import NotificationTracker
     from tests._state import StateFields
 
 __all__ = [
@@ -240,6 +241,7 @@ class DaemonRig:
         session_id: str | None = None,
         config: BiffConfig | None = None,
         bound: bool = True,
+        tracker: NotificationTracker | None = None,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
@@ -253,7 +255,8 @@ class DaemonRig:
         puts the client in that repository (``rig.repo(name)``); one that names a
         repository other than *repo* is refused.  *bound* false leaves the state
         unbound until the first call, as a server's is, for a test that installs
-        something on it first.  *fields*
+        something on it first.  A *tracker* makes the client one of the legacy
+        handshake, whose notifications the tracker counts.  *fields*
         are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
@@ -281,7 +284,12 @@ class DaemonRig:
         elif link not in self.links:
             self.links.append(link)
         McpAssembly.answer_from(link, server, state)
-        stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session))
+        legacy: dict[str, object] = (
+            {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
+        )
+        stamped = StampedClient(
+            FastMCPTransport(server), caller=caller_for(session), **legacy
+        )
         await self.stack.enter_async_context(stamped)
         recording = SessionRecordingClient(
             client=stamped, transcript=self.transcript, user=user, session=session

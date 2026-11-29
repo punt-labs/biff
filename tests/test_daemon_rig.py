@@ -13,7 +13,7 @@ from biff.daemon.server import BiffDaemon
 from biff.models import BiffConfig
 from biff.server.mcp_link import McpLink
 from biff.session_routing import SessionRouting
-from biff.testing import RecordingClient
+from biff.testing import NotificationTracker, RecordingClient
 from biff.testing.caller import StampedClient, caller_for
 from tests._daemon_rig import (
     REPO,
@@ -507,3 +507,21 @@ async def test_a_parametrized_marked_test_saves_under_its_underscored_name(
     saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller, flavour: str
 ) -> None:
     await kai.call("plan", message=flavour)
+
+
+async def test_a_tracked_client_is_a_legacy_client_whose_notifications_are_counted(
+    rig: DaemonRig,
+) -> None:
+    tracker = NotificationTracker()
+    kai = await rig.client("kai", tracker=tracker, served_by_biffd=True)
+    eric = await rig.client("eric")
+    await kai.call("who")
+    before = tracker.tool_list_changed_count
+
+    await eric.call("write", to="kai", message="hello")
+    await kai.call("who")  # the call is what shows what has arrived
+
+    assert (kai.client.mode, tracker.tool_list_changed_count > before) == (
+        "legacy",
+        True,
+    )

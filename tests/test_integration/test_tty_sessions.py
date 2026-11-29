@@ -12,7 +12,6 @@ protocol path:
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +27,8 @@ from tests._state import create_state
 
 if TYPE_CHECKING:
     from fastmcp import Client
+
+    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 _TEST_REPO = "_test-integration"
 
@@ -58,19 +59,6 @@ def kai_tty1_state(shared_dir: Path) -> ServerState:
 
 
 @pytest.fixture
-def kai_tty2_state(shared_dir: Path) -> ServerState:
-    return bound_to(
-        create_state(
-            BiffConfig(user="kai", repo_name=_TEST_REPO),
-            shared_dir,
-            hostname="host-a",
-            pwd="/project/b",
-        ),
-        "kai-2",
-    )
-
-
-@pytest.fixture
 def eric_state(shared_dir: Path) -> ServerState:
     return bound_to(
         create_state(
@@ -84,36 +72,39 @@ def eric_state(shared_dir: Path) -> ServerState:
 
 
 @pytest.fixture
-async def kai_tty1(
-    kai_tty1_state: ServerState,
-) -> AsyncIterator[Client[Any]]:
-    mcp = create_server(kai_tty1_state)
-    async with StampedClient(
-        FastMCPTransport(mcp), caller=caller_for("kai-1")
-    ) as client:
-        yield client
+async def kai_session_1(rig: DaemonRig) -> DaemonCaller:
+    return await rig.client(
+        "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
+    )
 
 
 @pytest.fixture
-async def kai_tty2(
-    kai_tty2_state: ServerState,
-) -> AsyncIterator[Client[Any]]:
-    mcp = create_server(kai_tty2_state)
-    async with StampedClient(
-        FastMCPTransport(mcp), caller=caller_for("kai-2")
-    ) as client:
-        yield client
+async def kai_session_2(rig: DaemonRig) -> DaemonCaller:
+    return await rig.client(
+        "kai", session_id="kai-2", hostname="host-a", pwd="/project/b"
+    )
 
 
 @pytest.fixture
-async def eric_client(
-    eric_state: ServerState,
-) -> AsyncIterator[Client[Any]]:
-    mcp = create_server(eric_state)
-    async with StampedClient(
-        FastMCPTransport(mcp), caller=caller_for("eric-1")
-    ) as client:
-        yield client
+async def eric_session(rig: DaemonRig) -> DaemonCaller:
+    return await rig.client(
+        "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
+    )
+
+
+@pytest.fixture
+def kai_tty1(kai_session_1: DaemonCaller) -> Client[Any]:
+    return kai_session_1.client
+
+
+@pytest.fixture
+def kai_tty2(kai_session_2: DaemonCaller) -> Client[Any]:
+    return kai_session_2.client
+
+
+@pytest.fixture
+def eric_client(eric_session: DaemonCaller) -> Client[Any]:
+    return eric_session.client
 
 
 class TestTTYSessionCoexistence:
@@ -215,6 +206,8 @@ class TestMulticastDelivery:
         # First reader gets the message
         r1 = await kai_tty1.call_tool("read_messages", {})
         assert "PR ready" in _text(r1)
+        # biffd counts the read at the session's next request
+        await kai_tty1.call_tool("who", {})
         # Second reader sees nothing — POP semantics
         r2 = await kai_tty2.call_tool("read_messages", {})
         assert "No new messages" in _text(r2)
@@ -271,36 +264,18 @@ class TestPerTTYIsolation:
 class TestOfflineDelivery:
     """Broadcast persists when user has no active sessions."""
 
-    async def test_broadcast_persists_offline(
-        self,
-        shared_dir: Path,
-    ) -> None:
+    async def test_broadcast_persists_offline(self, rig: DaemonRig) -> None:
         # Eric sends to @kai — kai has NO active session (offline delivery)
-        eric_state = create_state(
-            BiffConfig(user="eric", repo_name=_TEST_REPO),
-            shared_dir,
-            hostname="host-b",
-            pwd="/project/c",
+        eric = await rig.client(
+            "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
         )
-        eric_mcp = create_server(eric_state)
-        async with StampedClient(
-            FastMCPTransport(eric_mcp), caller=caller_for("eric-1")
-        ) as eric:
-            await eric.call_tool("write", {"to": "@kai", "message": "offline msg"})
+        await eric.call("write", to="@kai", message="offline msg")
 
         # Kai comes online later and reads the message
-        kai_state = create_state(
-            BiffConfig(user="kai", repo_name=_TEST_REPO),
-            shared_dir,
-            hostname="host-a",
-            pwd="/project/a",
+        kai = await rig.client(
+            "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
         )
-        kai_mcp = create_server(kai_state)
-        async with StampedClient(
-            FastMCPTransport(kai_mcp), caller=caller_for("kai-1")
-        ) as kai:
-            r = await kai.call_tool("read_messages", {})
-            assert "offline msg" in _text(r)
+        assert "offline msg" in await kai.call("read_messages")
 
 
 class TestDualInboxMerge:
