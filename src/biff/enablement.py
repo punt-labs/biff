@@ -60,6 +60,7 @@ if TYPE_CHECKING:
 
     from biff.plugins.contract import PermissionReport, PluginRegistry
 
+
 __all__ = ["DISABLED_MESSAGE", "ENABLED_MESSAGE", "EnablementChange", "RepoEnablement"]
 
 ENABLED_MESSAGE = (
@@ -228,16 +229,10 @@ class RepoEnablement:
         except BaseException as exc:
             if writes.incomplete:
                 exc.add_note(writes.incomplete.summary())
+            if note := artifacts.ignore_stray_locks():
+                exc.add_note(note)
             raise
-        finally:
-            self._ignore_stray_locks(artifacts)
         return replace(result, incomplete=writes.incomplete)
-
-    def _ignore_stray_locks(self, artifacts: CheckoutArtifacts) -> None:
-        """Keep a settings lock file out of ``git status`` even if the run failed."""
-        claude = self._root / ".claude"
-        if self._scope == Scope.PROJECT and any(claude.glob(".*.punt-import.lock")):
-            artifacts.ignore_locks()
 
     def _apply_activation(
         self,

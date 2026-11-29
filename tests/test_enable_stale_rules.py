@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -350,6 +351,49 @@ class TestFailureEndState:
         ).stdout
         assert "punt-import.lock" not in status
         assert ".claude" not in status
+
+    def test_an_unwritable_gitignore_does_not_mask_the_activation_failure(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        (bare / ".gitignore").write_text("")
+        (bare / ".gitignore").chmod(0o444)
+        with (
+            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch.object(
+                FileState, "restore", side_effect=PermissionError(13, "denied")
+            ),
+        ):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(bare)]
+            )
+        assert result.exit_code != 0
+        assert "boom" in result.output
+        assert "rollback incomplete:" in result.output
+        assert "settings lock file is not ignored by git" in result.output
+
+    def test_a_failing_gitignore_step_is_reported_with_its_note(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        (bare / ".gitignore").write_text("")
+        (bare / ".gitignore").chmod(0o444)
+        result = runner.invoke(
+            app, ["enable", "--scope", "project", "--start", str(bare)]
+        )
+        assert result.exit_code != 0
+        assert ".gitignore" in result.output
+        assert "settings lock file is not ignored by git" in result.output
 
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch

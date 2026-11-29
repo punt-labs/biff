@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -51,7 +52,7 @@ class LegacyCleanup:
             if not (self.root / _LOCAL).exists(follow_symlinks=False):
                 return change
             tracked = git_query(
-                self.root, "ls-files", "--", f":(icase,literal){_LOCAL}"
+                self.root, "ls-files", "-z", "--", f":(icase,literal){_LOCAL}"
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             why = f"cannot check whether git tracks it ({type(exc).__name__}: {exc})"
@@ -61,12 +62,35 @@ class LegacyCleanup:
             code = tracked.returncode
             why = f"cannot check whether git tracks it (git exit {code}: {stderr})"
             return self._skipped(change, _LOCAL, why)
-        if tracked.stdout:
+        try:
+            is_tracked = self._names_local_file(tracked.stdout)
+        except OSError as exc:
+            why = f"cannot tell whether a differently spelled index entry is it ({exc})"
+            return self._skipped(change, _LOCAL, why)
+        if is_tracked:
             return self._left_tracked(change, local)
         cleaned = local.strip_legacy()
         if cleaned.error:
             return self._skipped(change, _LOCAL, cleaned.error)
         return replace(change, stripped=(*change.stripped, *cleaned.stripped))
+
+    def _names_local_file(self, listing: bytes) -> bool:
+        """Return whether an index entry in *listing* is ``settings.local.json``.
+
+        git matched case-insensitively. An entry spelled another way names the
+        file only where the filesystem folds the two spellings into one file; on
+        a case-sensitive checkout it is a different file and ours is untracked.
+
+        Raises:
+            OSError: The filesystem cannot say whether the two paths are one file.
+        """
+        local = self.root / _LOCAL
+        for raw in filter(None, listing.split(b"\0")):
+            entry = os.fsdecode(raw)
+            alias = self.root / entry
+            if entry == _LOCAL or (alias.exists() and alias.samefile(local)):
+                return True
+        return False
 
     def _left_tracked(
         self, change: PermissionChange, local: ProjectPermissions

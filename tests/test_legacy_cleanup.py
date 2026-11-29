@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from typing import TYPE_CHECKING
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -12,9 +12,6 @@ import pytest
 from biff.plugins.claude_code.legacy_cleanup import LegacyCleanup
 from biff.plugins.claude_code.permission_change import PermissionChange
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _STALE = ("Bash(biff serve)", "Bash(biff serve:*)")
 _GIT = "biff.plugins.claude_code.legacy_cleanup.git_query"
@@ -92,22 +89,51 @@ class TestProjectGrant:
         assert len(result.notes) == 1
         assert "git tracks it and it cannot be read" in result.notes[0]
 
-    def test_an_index_entry_spelled_in_another_case_counts_as_tracked(
+    def test_a_tracked_file_in_another_case_is_a_different_file_here(
         self, tmp_path: Path
     ) -> None:
+        # A case-sensitive checkout: Settings.local.json is tracked and distinct.
         repo = _make_repo(tmp_path)
         (repo / ".claude").mkdir()
         other = repo / ".claude" / "Settings.local.json"
         other.write_text("{}")
         _git(repo, "add", "-f", ".claude/Settings.local.json")
-        other.unlink()
         _seed(repo, "settings.local.json")
+        result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)
+        assert result.stripped == tuple(("settings.local.json", r) for r in _STALE)
+        assert other.read_text() == "{}"
+
+    def test_an_alias_of_the_local_file_in_the_index_counts_as_tracked(
+        self, tmp_path: Path
+    ) -> None:
+        # What a case-insensitive filesystem does: both spellings are one file.
+        repo = _make_repo(tmp_path)
+        _seed(repo, "settings.local.json")
+        alias = repo / ".claude" / "Settings.local.json"
+        alias.symlink_to("settings.local.json")
+        _git(repo, "add", "-f", ".claude/Settings.local.json")
         before = (repo / ".claude" / "settings.local.json").read_bytes()
         result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)
         assert (repo / ".claude" / "settings.local.json").read_bytes() == before
         assert result.stripped == ()
-        assert len(result.notes) == 2
         assert "git tracks this file, so biff did not edit it" in result.notes[0]
+
+    def test_when_the_filesystem_cannot_say_it_fails_closed(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        _seed(repo, "settings.local.json")
+        (repo / ".claude" / "Settings.local.json").symlink_to("settings.local.json")
+        _git(repo, "add", "-f", ".claude/Settings.local.json")
+        before = (repo / ".claude" / "settings.local.json").read_bytes()
+        with patch.object(Path, "samefile", side_effect=PermissionError(13, "denied")):
+            result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)
+        assert (repo / ".claude" / "settings.local.json").read_bytes() == before
+        assert len(result.notes) == 1
+        assert (
+            "cannot tell whether a differently spelled index entry is it"
+            in (result.notes[0])
+        )
 
     def test_notes_are_appended_to_the_ones_already_there(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)

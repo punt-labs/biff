@@ -67,6 +67,22 @@ class CheckoutArtifacts:
         remove_enabled_marker(self._root)
         return changed
 
+    def ignore_stray_locks(self) -> str:
+        """Keep a lock file a failed project run left out of ``git status``.
+
+        Returns:
+            Why it could not, or an empty string. It never raises: it runs while
+            a failure is in flight, and its own error must not replace that one.
+        """
+        claude = self._root / ".claude"
+        try:
+            if self.scope == Scope.PROJECT and any(claude.glob(".*.punt-import.lock")):
+                self.ignore_locks()
+        except (OSError, ValueError) as exc:
+            _logger.warning("Could not ignore the settings lock file: %s", exc)
+            return f"the settings lock file is not ignored by git ({exc})"
+        return ""
+
     def ignore_locks(self) -> bool:
         """Append the local lock glob once, without following symlinks."""
         flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC

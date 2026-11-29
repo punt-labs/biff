@@ -1067,8 +1067,8 @@
     "efferent_coupling": 8.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.267,
-    "avg_lcom": 0.267
+    "max_lcom": 0.306,
+    "avg_lcom": 0.306
   },
   "src/biff/ethos_team.py": {
     "efferent_coupling": 1.0,
