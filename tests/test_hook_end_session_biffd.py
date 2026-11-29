@@ -101,5 +101,26 @@ def test_a_malformed_transport_setting_surfaces(
         handle_session_end({"session_id": "sess-1"})
 
 
-def test_a_payload_with_no_session_id_cleans_nothing() -> None:
-    assert handle_session_end({"cwd": "/work/repo"}) == 0
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"session_id": ""}, {"session_id": "bad id!"}, {"session_id": 7}],
+    ids=["missing", "empty", "malformed", "not-a-string"],
+)
+def test_a_payload_naming_no_session_reaps_no_marker_even_with_biffd_down(
+    payload: dict[str, object], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With no session to name, every window of the checkout is a live sibling."""
+    repo = _repo(tmp_path, monkeypatch)
+    keys = [SessionRouting(s).session_key("kai") for s in ("sess-1", "sess-2")]
+    for key in keys:
+        write_active_session("repo", key, worktree_root=str(repo))
+    monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: _Declines())
+
+    handled = handle_session_end({**payload, "cwd": str(repo)})
+
+    kept = sorted(p.name for p in active_dir().iterdir())
+    assert (handled, kept, sentinel_dir("repo").exists()) == (
+        0,
+        sorted(k.replace(":", "-") for k in keys),
+        False,
+    )
