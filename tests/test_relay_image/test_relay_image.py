@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.relays import RelayPool
 from biff.models import BiffConfig, Message, RelayAuth
 from biff.nats_relay import NatsRelay
+from tests._daemon_relays import DaemonRelays
 from tests._daemon_rig import running
 
 if TYPE_CHECKING:
@@ -42,21 +42,43 @@ def _client_config(container: RelayContainer, user: str) -> BiffConfig:
 
 
 @pytest.fixture
+def daemon_relays() -> DaemonRelays:
+    """The relays biffd's pool opens, to prove which one a test used."""
+    return DaemonRelays()
+
+
+@pytest.fixture
 async def rig(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon_relays: DaemonRelays
 ) -> AsyncIterator[DaemonRig]:
     """A daemon whose relays are the ``NatsRelay`` each client's config selects."""
     async with running(
-        tmp_path, monkeypatch, RelayPool.selecting(), repo_name=_TEST_REPO
+        tmp_path, monkeypatch, daemon_relays, repo_name=_TEST_REPO
     ) as env:
         yield env
+
+
+async def _assert_served_by_container(
+    daemon_relays: DaemonRelays, container: RelayContainer
+) -> None:
+    """Fail unless biffd's relay is a ``NatsRelay`` connected to *container*.
+
+    Both users share the daemon's one data directory, so a fall back to a local
+    relay would still pass a presence or a read-once check.
+    """
+    nc = await daemon_relays.nats(_TEST_REPO).get_nc()
+    assert nc.connected_url is not None
+    assert nc.connected_url.netloc in container.url
 
 
 class TestPresenceAndMessaging:
     """/who and write/read against the real Docker image, not a mock."""
 
     async def test_who_round_trip(
-        self, relay_container: RelayContainer, rig: DaemonRig
+        self,
+        relay_container: RelayContainer,
+        rig: DaemonRig,
+        daemon_relays: DaemonRelays,
     ) -> None:
         """kai sets a plan; eric sees it via /who -- through the real image."""
         kai = await rig.client(
@@ -76,9 +98,13 @@ class TestPresenceAndMessaging:
         result = await eric.call("who")
 
         assert "kai" in result
+        await _assert_served_by_container(daemon_relays, relay_container)
 
     async def test_message_write_read_pop_semantics(
-        self, relay_container: RelayContainer, rig: DaemonRig
+        self,
+        relay_container: RelayContainer,
+        rig: DaemonRig,
+        daemon_relays: DaemonRelays,
     ) -> None:
         """A written message is delivered once -- WORK_QUEUE POP, not PubSub."""
         kai = await rig.client(
@@ -100,6 +126,7 @@ class TestPresenceAndMessaging:
 
         assert "relay image works" in first_read
         assert "No new messages" in second_read
+        await _assert_served_by_container(daemon_relays, relay_container)
 
 
 class TestJetStreamPersistence:

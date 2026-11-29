@@ -49,8 +49,7 @@ class TestWtmpLoginEvent:
     ) -> None:
         """Starting a server (via fixture) creates a login event."""
         # The fixture creates a server with kai's session.
-        # biffd appends the login event when the session's first call arrives.
-        await kai.call("who")
+        # biffd appends the login event when kai's fixture attaches the session.
         relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
         try:
             events = await relay.get_wtmp(user="kai")
@@ -66,8 +65,6 @@ class TestWtmpLoginEvent:
         self, kai: DaemonCaller, eric: DaemonCaller, nats_server: str
     ) -> None:
         """Both servers create login events."""
-        await kai.call("who")  # biffd registers a session at its first call
-        await eric.call("who")
         relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
         try:
             events = await relay.get_wtmp()
@@ -179,7 +176,6 @@ class TestLastTool:
         self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users' login events appear in /last."""
-        await eric.call("who")  # biffd registers a session at its first call
         await asyncio.sleep(0.5)
         result = await kai.call("last")
         assert "kai" in result
@@ -190,12 +186,16 @@ class TestLastTool:
     ) -> None:
         """User filter restricts results to that user."""
         await asyncio.sleep(0.5)
+        everyone = await kai.call("last")
+        assert "kai" in everyone
+        assert "eric" in everyone  # eric has a login, so the filter has work to do
         result = await kai.call("last", user="@kai")
         assert "kai" in result
         # eric should not appear when filtering for kai
         lines = result.strip().split("\n")
         data_lines = [ln for ln in lines[1:] if ln.strip()]
-        assert all("kai" in ln for ln in data_lines)
+        assert data_lines
+        assert all("kai" in ln and "eric" not in ln for ln in data_lines)
 
     async def test_last_shows_still_logged_in(self, kai: DaemonCaller) -> None:
         """Active sessions show 'still logged in'."""

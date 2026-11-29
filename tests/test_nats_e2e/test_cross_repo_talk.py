@@ -34,6 +34,7 @@ from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
+    from tests._daemon_relays import DaemonRelays
     from tests._daemon_rig import DaemonCaller, DaemonRig
 
 pytestmark = pytest.mark.nats_local
@@ -204,7 +205,7 @@ class TestVisibilityGate:
     """You cannot talk to a session you cannot see — the only gate."""
 
     async def test_invisible_peer_raises_and_sends_nothing(
-        self, rig: DaemonRig, nats_server: str
+        self, rig: DaemonRig, nats_server: str, daemon_relays: DaemonRelays
     ) -> None:
         """An unseen target raises 'not online' and publishes no frame.
 
@@ -218,6 +219,7 @@ class TestVisibilityGate:
         eric_cfg = BiffConfig(user="eric", repo_name=_ERIC_REPO, relay_url=nats_server)
         eric_r = await rig.client("eric", config=eric_cfg, hostname="h", pwd="/w")
         eric_state = eric_r.state
+        await eric_r.call("plan", message="on vox")
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         received: list[bytes] = []
@@ -225,13 +227,11 @@ class TestVisibilityGate:
         async def _capture(msg: object) -> None:
             received.append(msg.data)  # type: ignore[attr-defined]
 
-        assert isinstance(eric_state.relay, NatsRelay)
         eric_key = eric_state.session_key
-        subject = eric_state.relay.talk_notify_subject(eric_key)
+        subject = daemon_relays.nats(_ERIC_REPO).talk_notify_subject(eric_key)
         sub = await nc.subscribe(subject, cb=_capture)  # pyright: ignore[reportUnknownMemberType]
 
         try:
-            await eric_r.call("plan", message="on vox")
             result = await kai_r.call("talk", to=f"@{eric_key}", message="hi")
             assert "not online" in result
 

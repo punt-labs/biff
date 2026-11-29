@@ -17,9 +17,12 @@ from biff.models import Message
 from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
+    from tests._daemon_relays import DaemonRelays
     from tests._daemon_rig import DaemonCaller
 
 pytestmark = pytest.mark.nats_local
+
+_TEST_REPO = "_test-nats-e2e"
 
 
 class TestCrossUserVisibility:
@@ -228,7 +231,6 @@ class TestTtyNameAutoAssign:
         self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Lifespan auto-assigns ttyN; /who shows it instead of hex."""
-        await eric.call("who")  # biffd registers a session at its first call
         result = await kai.call("who")
         assert "kai:tty1" in result, f"Expected 'kai:tty1' in /who: {result}"
         assert "eric:tty1" in result, f"Expected 'eric:tty1' in /who: {result}"
@@ -238,53 +240,56 @@ class TestTtyNameAutoAssign:
             )
 
     async def test_tty_name_survives_disconnect_reconnect(
-        self, kai: DaemonCaller
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
-        """tty_name persists across disconnect/reconnect (nap cycle)."""
+        """tty_name persists across disconnect/reconnect (nap cycle).
 
-        await kai.call("who")
-        # Verify tty_name is set after registration
-        session = await kai.state.relay.get_session(kai.state.session_key)
+        The relay is the one biffd holds, the one every tool call goes through.
+        """
+        relay = daemon_relays.nats(_TEST_REPO)
+        # Verify tty_name is set after registration (the fixture attached kai)
+        session = await relay.get_session(kai.state.session_key)
         assert session is not None
         assert session.tty_name != "", f"Pre-disconnect: {session}"
 
-        # Simulate nap: disconnect from NATS
-        relay = kai.state.relay
-        assert isinstance(relay, NatsRelay)
+        # Simulate nap: biffd's relay drops its NATS connection
         await relay.disconnect()
 
-        # Simulate wake: reconnect by calling a tool
-        await kai.call("plan", message="back from nap")
+        # Simulate wake: a tool call makes biffd's relay reconnect
+        result = await kai.call("plan", message="back from nap")
+        assert "back from nap" in result
 
         # Verify tty_name survived the cycle
-        session = await kai.state.relay.get_session(kai.state.session_key)
+        session = await relay.get_session(kai.state.session_key)
         assert session is not None
         assert session.tty_name != "", (
             f"Post-reconnect: tty_name lost! Session: {session}"
         )
 
-    async def test_tty_name_survives_heartbeat(self, kai: DaemonCaller) -> None:
+    async def test_tty_name_survives_heartbeat(
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
+    ) -> None:
         """tty_name persists after heartbeat updates last_active."""
+        relay = daemon_relays.nats(_TEST_REPO)
         await kai.call("plan", message="testing")
 
         # Simulate heartbeat
-        await kai.state.relay.heartbeat(kai.state.session_key)
+        await relay.heartbeat(kai.state.session_key)
 
-        session = await kai.state.relay.get_session(kai.state.session_key)
+        session = await relay.get_session(kai.state.session_key)
         assert session is not None
         assert session.tty_name != "", (
             f"Post-heartbeat: tty_name lost! Session: {session}"
         )
 
     async def test_tty_name_survives_disconnect_then_heartbeat(
-        self, kai: DaemonCaller
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
         """tty_name persists after disconnect + heartbeat (POP cycle)."""
+        relay = daemon_relays.nats(_TEST_REPO)
         await kai.call("plan", message="testing")
 
         # Simulate full nap → POP cycle
-        relay = kai.state.relay
-        assert isinstance(relay, NatsRelay)
         await relay.disconnect()
 
         # POP cycle: reconnect via heartbeat
@@ -296,14 +301,17 @@ class TestTtyNameAutoAssign:
 
         await relay.disconnect()
 
-    async def test_kv_session_has_tty_name(self, kai: DaemonCaller) -> None:
+    async def test_kv_session_has_tty_name(
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
+    ) -> None:
         """Direct KV read confirms tty_name is persisted."""
 
+        relay = daemon_relays.nats(_TEST_REPO)
         # Call any tool to ensure session is active
         await kai.call("plan", message="testing")
 
-        # Read session directly from KV via the relay
-        session = await kai.state.relay.get_session(kai.state.session_key)
+        # Read session directly from KV via biffd's relay
+        session = await relay.get_session(kai.state.session_key)
         assert session is not None, "Session not found in KV"
         assert session.tty_name != "", f"tty_name is empty in KV! Session: {session}"
         assert session.tty_name.startswith("tty"), (

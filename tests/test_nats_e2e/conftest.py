@@ -14,15 +14,14 @@ from typing import TYPE_CHECKING, cast
 import nats
 import pytest
 
-from biff.daemon.relays import RelayPool
 from biff.models import BiffConfig
+from tests._daemon_relays import DaemonRelays
 from tests._daemon_rig import (
     DaemonCaller,
     DaemonRig,
     biff_client,
     eric_client,
     eric_state,
-    kai,
     kai_client,
     kai_state,
     recorder,
@@ -41,6 +40,7 @@ if TYPE_CHECKING:
 __all__ = [
     "biff_client",
     "config",
+    "daemon_relays",
     "eric",
     "eric_client",
     "eric_state",
@@ -91,22 +91,46 @@ def config(nats_server: str) -> BiffConfig:
     return BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
 
 
+@pytest.fixture(name="daemon_relays")
+def daemon_relays() -> DaemonRelays:
+    """The relays biffd's pool opens, for a test that reads biffd's own connection."""
+    return DaemonRelays()
+
+
 @pytest.fixture(name="rig")
 async def rig(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
     config: BiffConfig,
+    daemon_relays: DaemonRelays,
 ) -> AsyncIterator[DaemonRig]:
     """A daemon whose relays are the ``NatsRelay`` each client's config selects."""
     async with running(
-        tmp_path, monkeypatch, RelayPool.selecting(), repo_name=config.repo_name
+        tmp_path, monkeypatch, daemon_relays, repo_name=config.repo_name
     ) as env:
         yield env
     save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
 
+async def _attach(rig: DaemonRig, user: str, config: BiffConfig) -> DaemonCaller:
+    """Return *user*'s client after biffd has registered its session.
+
+    The state is unbound until the first call, so the MCP server writes no presence
+    of its own: the session's row and its login event are biffd's.
+    """
+    caller = await rig.client(user, config=config, bound=False)
+    await caller.call("who")
+    return caller
+
+
+@pytest.fixture(name="kai")
+async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of user kai, attached through biffd."""
+    return await _attach(rig, "kai", config)
+
+
 @pytest.fixture(name="eric")
 async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
-    """The MCP client of user eric, in kai's repository, over the same NATS server."""
-    return await rig.client("eric", config=config.model_copy(update={"user": "eric"}))
+    """The MCP client of user eric, in kai's repository, attached through biffd."""
+    return await _attach(rig, "eric", config.model_copy(update={"user": "eric"}))
