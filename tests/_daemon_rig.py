@@ -7,17 +7,21 @@ relay (or any relay the test's *relay_factory* builds, a ``NatsRelay`` included)
 
 Import the fixtures into a ``conftest.py`` to use them::
 
-    from tests._daemon_rig import eric, kai, rig, state
+    from tests._daemon_rig import (
+        biff_client, config, eric, eric_client, eric_state, kai, kai_client,
+        kai_state, recorder, rig, shared_data_dir, state, transcript,
+    )
 
-    __all__ = ["eric", "kai", "rig", "state"]
+    __all__ = [...]  # the same names
 """
 
 from __future__ import annotations
 
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Unpack, final
+from typing import TYPE_CHECKING, Protocol, Unpack, cast, final
+from weakref import WeakKeyDictionary
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -35,12 +39,12 @@ from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient, caller_for
+from biff.testing.caller import StampedClient, bound_to, caller_for
 from tests._mcp_golden import isolate_machine
 from tests._state import create_state
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Callable
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator
 
     from pydantic import JsonValue
 
@@ -54,16 +58,30 @@ __all__ = [
     "DaemonCaller",
     "DaemonRig",
     "RigRepo",
+    "biff_client",
+    "config",
     "eric",
+    "eric_client",
+    "eric_state",
     "kai",
+    "kai_client",
+    "kai_state",
     "local_relay",
+    "recorder",
     "rig",
     "running",
+    "save_if_marked",
+    "save_transcript",
+    "shared_data_dir",
     "state",
+    "transcript",
 ]
 
 REPO = "_test-integration"
+TRANSCRIPT_DIR = Path(__file__).parent / "transcripts"
 _MAIN_CWD = "/work/repo"
+# One machine per test: the first rig isolates HOME, the rest reuse it.
+_MACHINES: WeakKeyDictionary[pytest.MonkeyPatch, int] = WeakKeyDictionary()
 
 
 @final
@@ -116,14 +134,54 @@ def local_relay(resolved: ResolvedSession) -> Relay:
     return LocalRelay(resolved.data_dir)
 
 
+def save_transcript(transcript: Transcript, test_name: str, directory: Path) -> Path:
+    """Write *transcript* under *directory*, named for the test, and return the path."""
+    directory.mkdir(exist_ok=True)
+    path = directory / f"{test_name.replace('[', '_').replace(']', '')}.txt"
+    path.write_text(transcript.render())
+    return path
+
+
+class _Test(Protocol):
+    """What the saved-transcript rule reads of a pytest item."""
+
+    @property
+    def name(self) -> str:
+        """The test's name, parameters included."""
+        ...
+
+    def get_closest_marker(self, name: str) -> object | None:
+        """Return the marker called *name* on the test, or ``None``."""
+        ...
+
+
+def save_if_marked(
+    transcript: Transcript, test: _Test, directory: Path = TRANSCRIPT_DIR
+) -> Path | None:
+    """Save *transcript* when *test* is marked ``transcript`` and made calls.
+
+    ``None`` is the answer for an unmarked test or an empty transcript: nothing
+    was due.
+    """
+    if test.get_closest_marker("transcript") and transcript.entries:
+        return save_transcript(transcript, test.name, directory)
+    return None
+
+
 @final
 @dataclass(frozen=True)
 class DaemonCaller:
-    """One user's MCP client, whose every call names that user's own session."""
+    """One user's MCP client, whose every call names that user's own session.
+
+    ``client`` and ``transcript`` are what a ``RecordingClient`` carries, so a
+    test that read ``kai.client`` or ``kai.transcript`` reads them here.
+    """
 
     user: str
+    client: StampedClient
     recording: RecordingClient
     state: ServerState
+    session_id: str
 
     @property
     def transcript(self) -> Transcript:
@@ -133,11 +191,12 @@ class DaemonCaller:
     async def call(self, tool: str, **args: object) -> str:
         """Call *tool* as this user's session and return its text.
 
-        ``_caller=...`` acts as another caller and ``_caller=None`` sends none,
-        as with a ``RecordingClient``.
+        ``_caller=...`` acts as another caller.  ``_caller=None`` is not "no
+        caller": the stamped client behind it fills in its default
+        (``test-session``), as it does for every in-process fixture.
         """
         if CALLER_KEY not in args:
-            args = {**args, CALLER_KEY: caller_for(f"{self.user}-session")}
+            args = {**args, CALLER_KEY: caller_for(self.session_id)}
         return await self.recording.call(tool, **args)
 
 
@@ -149,10 +208,12 @@ class DaemonRig:
     daemon: BiffDaemon
     run_dir: RunDir
     resolver: _Repos
+    session_suffix: str = ""
     asked: list[str] = field(default_factory=list[str])
     stack: AsyncExitStack = field(default_factory=AsyncExitStack)
     states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
     connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
+    links: list[McpLink] = field(default_factory=list[McpLink])
     transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
 
     def repo(self, name: str) -> RigRepo:
@@ -164,7 +225,10 @@ class DaemonRig:
     def link(
         self, user: str, settle: float = 5.0, *, repo: RigRepo | None = None
     ) -> McpLink:
-        """Return *user*'s link to the daemon, from *repo*'s directory."""
+        """Return *user*'s link to the daemon, from *repo*'s directory.
+
+        The rig closes every link it hands out when it stops.
+        """
         cwd = (repo or self.resolver.main).cwd
 
         async def connect(identity: ClientIdentity) -> DaemonClient:
@@ -174,7 +238,9 @@ class DaemonRig:
             self.connected.append(client)
             return client
 
-        return McpLink(user=user, cwd=cwd, connect=connect, settle_seconds=settle)
+        link = McpLink(user=user, cwd=cwd, connect=connect, settle_seconds=settle)
+        self.links.append(link)
+        return link
 
     async def client(
         self,
@@ -182,29 +248,71 @@ class DaemonRig:
         link: McpLink | None = None,
         *,
         repo: RigRepo | None = None,
+        session_id: str | None = None,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
 
-        *fields* are the optional fields of the server's state (``relay``,
-        ``dormant``, ``repo_root``, ``unread_path`` ...), as ``create_state`` takes.
+        The server's state is bound to the client's session, so
+        ``state.session_key`` reads before the first call.  *session_id* names
+        that session (``<user>-session`` by default, with the rig's suffix when
+        rigs share a relay).  *fields* are the optional fields of the state
+        (``relay``, ``dormant``, ``repo_root``, ``unread_path`` ...), as
+        ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
+        each user's sessions ``tty1``, ``tty2`` in the order they first call.
         """
         where = repo or self.resolver.main
+        session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
-        state = create_state(
-            BiffConfig(user=user, repo_name=where.name), where.data_dir, **fields
+        state = bound_to(
+            create_state(
+                BiffConfig(user=user, repo_name=where.name), where.data_dir, **fields
+            ),
+            session,
         )
         key = user if where is self.resolver.main else f"{user}@{where.name}"
         self.states[key] = state
         server = create_server(state)
-        McpAssembly.answer_from(link or self.link(user, repo=where), server, state)
+        if link is None:
+            link = self.link(user, repo=where)
+        elif link not in self.links:
+            self.links.append(link)
+        McpAssembly.answer_from(link, server, state)
         stamped = StampedClient(FastMCPTransport(server))
         await self.stack.enter_async_context(stamped)
         recording = RecordingClient(
             client=stamped, transcript=self.transcript, user=user
         )
-        return DaemonCaller(user, recording, state)
+        return DaemonCaller(user, stamped, recording, state, session)
+
+    async def close(self) -> None:
+        """Stop the clients, the links and their settle timers, then the daemon."""
+        await self.stack.aclose()
+        for link in self.links:
+            await link.close()
+        for client in self.connected:
+            await client.close()
+        await self.daemon.stop()
+
+
+@contextmanager
+def _private_machine(monkeypatch: pytest.MonkeyPatch, root: Path) -> Generator[None]:
+    """Keep the run off the machine it is on, once per test, undone on exit."""
+    depth = _MACHINES.get(monkeypatch, 0)
+    _MACHINES[monkeypatch] = depth + 1
+    try:
+        if depth:
+            yield
+        else:
+            with monkeypatch.context() as patch:
+                isolate_machine(patch, root)
+                yield
+    finally:
+        if depth:
+            _MACHINES[monkeypatch] = depth
+        else:
+            del _MACHINES[monkeypatch]
 
 
 @asynccontextmanager
@@ -218,56 +326,69 @@ async def running(
     """A daemon over the relays *relay_factory* builds, counting what clients ask.
 
     *relay_dir* is the main repository's relay data; two rigs given one share a
-    repository and see each other's sessions.  Each needs a *tmp_path* of its own.
+    repository and see each other's sessions.  Each needs a *tmp_path* of its own,
+    and its clients' default session ids carry that directory's name so the same
+    user in two rigs is two sessions.
     """
-    isolate_machine(monkeypatch, tmp_path / "machine")
-    run_dir = RunDir(tmp_path / "run")
-    resolver = _Repos(RigRepo(REPO, _MAIN_CWD, relay_dir or tmp_path / "relay"))
-    daemon = BiffDaemon(
-        run_dir=run_dir,
-        port=0,
-        sessions=CliSessionStore(tmp_path / "home" / "sessions"),
-        resolver=resolver,
-        relay_factory=relay_factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.5,
-        request_timeout=2.0,
-        read_budget=4000,
-        org_refresh_interval=0.05,
-    )
-    await daemon.start()
-    env = DaemonRig(
-        base=resolver.main.data_dir,
-        daemon=daemon,
-        run_dir=run_dir,
-        resolver=resolver,
-    )
-    original = DaemonClient.request_held
+    with _private_machine(monkeypatch, tmp_path / "machine"):
+        run_dir = RunDir(tmp_path / "run")
+        resolver = _Repos(RigRepo(REPO, _MAIN_CWD, relay_dir or tmp_path / "relay"))
+        daemon = BiffDaemon(
+            run_dir=run_dir,
+            port=0,
+            sessions=CliSessionStore(tmp_path / "home" / "sessions"),
+            resolver=resolver,
+            relay_factory=relay_factory,
+            heartbeat_interval=0.05,
+            poll_interval=0.02,
+            attach_timeout=0.5,
+            request_timeout=2.0,
+            read_budget=4000,
+            org_refresh_interval=0.05,
+        )
+        await daemon.start()
+        env = DaemonRig(
+            base=resolver.main.data_dir,
+            daemon=daemon,
+            run_dir=run_dir,
+            resolver=resolver,
+            session_suffix=f"-{tmp_path.name}" if relay_dir else "",
+        )
+        original = DaemonClient.request_held
 
-    async def counted(
-        self: DaemonClient, method: str, **params: JsonValue
-    ) -> HeldReply:
-        # Several rigs may wrap one method; each counts only its own clients.
-        if any(self is c for c in env.connected):
-            env.asked.append(method)
-        return await original(self, method, **params)
+        async def counted(
+            self: DaemonClient, method: str, **params: JsonValue
+        ) -> HeldReply:
+            # Several rigs may wrap one method; each counts only its own clients.
+            if any(self is c for c in env.connected):
+                env.asked.append(method)
+            return await original(self, method, **params)
 
-    monkeypatch.setattr(DaemonClient, "request_held", counted)
-    try:
-        yield env
-    finally:
-        await env.stack.aclose()
-        await daemon.stop()
+        monkeypatch.setattr(DaemonClient, "request_held", counted)
+        try:
+            yield env
+        finally:
+            await env.close()
 
 
 @pytest.fixture(name="rig")
 async def rig(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> AsyncIterator[DaemonRig]:
-    """A daemon over local relays, with no client on it yet."""
+    """A daemon over local relays, with no client on it yet.
+
+    Its transcript is saved under ``tests/transcripts`` when the test is marked
+    ``transcript``, as the in-process fixtures saved theirs.
+    """
     async with running(tmp_path, monkeypatch, local_relay) as env:
         yield env
+    save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
+
+
+@pytest.fixture(name="transcript")
+def transcript(rig: DaemonRig) -> Transcript:
+    """The transcript every client of the rig records into."""
+    return rig.transcript
 
 
 @pytest.fixture(name="kai")
@@ -284,5 +405,53 @@ async def eric(rig: DaemonRig) -> DaemonCaller:
 
 @pytest.fixture(name="state")
 def state(kai: DaemonCaller) -> ServerState:
+    """The server state behind kai's client, bound to kai's session."""
+    return kai.state
+
+
+@pytest.fixture(name="kai_state")
+def kai_state(kai: DaemonCaller) -> ServerState:
     """The server state behind kai's client."""
     return kai.state
+
+
+@pytest.fixture(name="eric_state")
+def eric_state(eric: DaemonCaller) -> ServerState:
+    """The server state behind eric's client."""
+    return eric.state
+
+
+@pytest.fixture(name="kai_client")
+def kai_client(kai: DaemonCaller) -> StampedClient:
+    """The bare MCP client of kai, as ``Client.call_tool`` takes it."""
+    return kai.client
+
+
+@pytest.fixture(name="eric_client")
+def eric_client(eric: DaemonCaller) -> StampedClient:
+    """The bare MCP client of eric."""
+    return eric.client
+
+
+@pytest.fixture(name="biff_client")
+def biff_client(kai: DaemonCaller) -> StampedClient:
+    """The bare MCP client of the one user a single-user test has: kai."""
+    return kai.client
+
+
+@pytest.fixture(name="recorder")
+def recorder(kai: DaemonCaller) -> RecordingClient:
+    """A recording client for the one user a single-user test has: kai."""
+    return kai.recording
+
+
+@pytest.fixture(name="shared_data_dir")
+def shared_data_dir(rig: DaemonRig) -> Path:
+    """The relay data directory both users share."""
+    return rig.base
+
+
+@pytest.fixture(name="config")
+def config() -> BiffConfig:
+    """The configuration of user kai in the rig's main repository."""
+    return BiffConfig(user="kai", repo_name=REPO)

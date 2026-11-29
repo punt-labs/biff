@@ -497,7 +497,7 @@ async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
     stamped = StampedClient(FastMCPTransport(create_server(state)))
     await stack.enter_async_context(stamped)
     recording = RecordingClient(client=stamped, transcript=Transcript(title=""))
-    return DaemonCaller("kai", recording, state)
+    return DaemonCaller("kai", stamped, recording, state, "kai-session")
 
 
 async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(
@@ -745,7 +745,8 @@ async def test_a_wall_that_landed_but_failed_is_shown_as_the_relay_holds_it(
         with pytest.raises(ToolError, match="relay answered too late"):
             await kai.call("wall", message="second", duration="1h")
 
-    assert read_wall_marker(root) == "second"
+        # The marker lives in the rig's private home, which the rig restores on exit.
+        assert read_wall_marker(root) == "second"
 
 
 async def test_a_clear_that_landed_here_but_failed_elsewhere_clears_the_marker(
@@ -772,7 +773,7 @@ async def test_a_clear_that_landed_here_but_failed_elsewhere_clears_the_marker(
         with pytest.raises(ToolError, match="a peer repo refused"):
             await kai.call("wall", clear=True)
 
-    assert read_wall_marker(root) is None
+        assert read_wall_marker(root) is None
 
 
 async def test_a_write_that_never_left_does_not_claim_it_may_have_been_delivered(
