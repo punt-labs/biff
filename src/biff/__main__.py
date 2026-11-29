@@ -8,7 +8,7 @@ Two modes, one session lifecycle::
 Product commands (``biff who``, ``biff finger``, ``biff write``,
 ``biff read``, ``biff plan``, ``biff last``, ``biff wall``, ``biff mesg``,
 ``biff tty``, ``biff status``, ``biff talk``), admin commands
-(``biff serve``, ``biff enable``, ``biff disable``, ``biff install``,
+(``biff enable``, ``biff disable``, ``biff install``,
 ``biff doctor``, ``biff uninstall``), and status line management.
 
 Every product command is also available as an MCP tool — the CLI is the
@@ -467,7 +467,7 @@ def enable(
             replace_workflow=replace_workflow,
         )
     except (OSError, ValueError) as exc:
-        raise SystemExit(str(exc)) from None
+        raise SystemExit(CliInvocation.exit_message(exc)) from None
     CliInvocation.report_enablement(repo_root, change, enabling=True)
 
 
@@ -498,7 +498,7 @@ def disable(
             repo_root, CliInvocation.plugin_registry(), scope
         ).disable(opt_out=opt_out)
     except (OSError, ValueError) as exc:
-        raise SystemExit(str(exc)) from None
+        raise SystemExit(CliInvocation.exit_message(exc)) from None
     CliInvocation.report_enablement(repo_root, change, enabling=False)
 
 

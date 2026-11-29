@@ -36,17 +36,16 @@ class McpAssembly:
 
     resolved: ResolvedConfig
     user: str | None
-    transport: str
     toggle: RepoToggle
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        # Always True: biffd holds the session.  The state's in-process
-        # branches (served_by_biffd=False) are reached only by tests.
+        # Always True: biffd holds the session.  The state's in-process branches
+        # (served_by_biffd=False) are reached only by tests.
         state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=True)
         link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
-        caller = CallerPolicy.for_launch(self.user, self.transport)
+        caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)
         self.answer_from(link, server, state)
         return server

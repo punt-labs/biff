@@ -20,9 +20,8 @@ class CliApp:
 
     @staticmethod
     def build() -> typer.Typer:
-        """Return the root app with the server commands and ``daemon`` group."""
+        """Return the root app with the ``mcp`` command and ``daemon`` group."""
         app = HookAwareCli.create_app()
-        app.command()(McpServerOptions.serve)
         app.command()(McpServerOptions.mcp)
         app.add_typer(DaemonApps.group(), name="daemon")
         return app

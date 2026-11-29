@@ -41,7 +41,7 @@ class CheckoutPlugins:
         return grants, ()
 
     def rollback(self, grants: Grants) -> None:
-        """Revoke only the rules added by this operation."""
+        """Revoke the rules added by this operation, whatever the adapter."""
         for installer, granted in grants:
             installer.revoke(self.root, granted.changed, local=self.local)
 

@@ -19,7 +19,6 @@ from biff.plugins.claude_code.statusline import UNREAD_DIR
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
 from biff.server.entrypoints import McpServerOptions
-from biff.server.transport_runtime import McpLifecycleHandler
 from biff.testing.caller import StampedClient
 from tests._state import create_state
 
@@ -44,7 +43,7 @@ def test_factory_hands_the_cli_toggle_to_the_server_state(tmp_path: Path) -> Non
 
 def test_removed_pin_flags_are_rejected() -> None:
     for flag in ("--ethos-session", "--ethos-agent-id"):
-        result = CliRunner().invoke(app, ["serve", flag, "ses_1"])
+        result = CliRunner().invoke(app, ["mcp", flag, "ses_1"])
         assert result.exit_code != 0
         assert "No such option" in result.output
 
@@ -75,22 +74,9 @@ def test_default_caller_has_no_new_flag() -> None:
         result = runner.invoke(app, ["mcp", "--user", "devin"])
     assert result.exit_code == 0
     observed.return_value.run_stdio.assert_called_once_with(channel=False)
-    result = runner.invoke(app, ["serve", "--default-caller"])
+    result = runner.invoke(app, ["mcp", "--default-caller"])
     assert result.exit_code != 0
     assert "No such option" in result.output
-
-
-@pytest.mark.parametrize("transport", ["stdio", "http"])
-def test_only_explicit_stdio_user_enables_default_caller(
-    tmp_path: Path, transport: str
-) -> None:
-    with patch("biff.server.mcp_assembly.create_server") as server:
-        options = McpServerOptions(
-            user=None if transport == "stdio" else "devin",
-            transport="stdio" if transport == "stdio" else "http",
-        )
-        options.create_server(CliInvocation.repo_toggle())
-    assert server.call_args.kwargs["default_caller"] is None
 
 
 def test_explicit_user_gets_fresh_session_without_environment(tmp_path: Path) -> None:
@@ -116,12 +102,11 @@ def test_inferred_default_user_does_not_enable_unstamped_calls(tmp_path: Path) -
 @pytest.mark.parametrize("user", ["", "../invalid", "a" * 129])
 def test_default_caller_rejects_invalid_explicit_users(user: str) -> None:
     with pytest.raises(typer.BadParameter, match="user handle"):
-        CallerPolicy.for_launch(user, "stdio")
+        CallerPolicy.for_launch(user)
 
 
-@pytest.mark.parametrize("mode", ["mcp", "serve"])
 def test_session_setup_logs_no_identity(
-    mode: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     state = create_state(
         BiffConfig(
@@ -144,17 +129,8 @@ def test_session_setup_logs_no_identity(
         patch.object(server, "run", side_effect=run_session) as run,
     ):
         ctx = typer.Context(typer.main.get_command(app))
-        if mode == "mcp":
-            McpServerOptions.mcp(ctx)
-            run.assert_called_once_with(transport="stdio")
-        else:
-            McpServerOptions.serve(ctx)
-            run.assert_called_once_with(
-                transport="http",
-                host="127.0.0.1",
-                port=8419,
-                uvicorn_config={"log_config": McpLifecycleHandler.configuration()},
-            )
+        McpServerOptions.mcp(ctx)
+        run.assert_called_once_with(transport="stdio")
 
     messages = [r.getMessage() for r in caplog.records if r.name.startswith("biff")]
     assert any(m.startswith(f"Session ready: {state.tty} (") for m in messages)

@@ -9,11 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code.claude_permissions import (
-    BIFF_RULES,
-    PermissionChange,
-    ProjectPermissions,
-)
+from biff.plugins.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
+from biff.plugins.claude_code.permission_change import PermissionChange
 
 
 def _settings(root: Path) -> Path:
@@ -46,7 +43,6 @@ _VERBS = (
     "uninstall-statusline",
     "enable",
     "disable",
-    "serve",
     "mcp",
     "hook",
 )
@@ -249,6 +245,96 @@ class TestLegacyAskRule:
         assert "Bash(biff -*)" in _tier(tmp_path, "ask")
 
 
+class TestStaleServeRules:
+    """A repo enabled when ``biff serve`` existed holds its ask rules, which we own."""
+
+    _STALE = ("Bash(biff serve)", "Bash(biff serve:*)")
+
+    def _seed(self, root: Path) -> None:
+        _write(
+            root,
+            {"permissions": {"ask": ["Bash(ls:*)", *self._STALE, *_ASK]}},
+        )
+
+    def test_grant_removes_them(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).grant()
+        assert not set(self._STALE) & set(_tier(tmp_path, "ask"))
+
+    def test_grant_keeps_unrelated_rules(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).grant()
+        assert "Bash(ls:*)" in _tier(tmp_path, "ask")
+
+    def test_revoke_removes_them(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).revoke()
+        assert _tier(tmp_path, "ask") == ["Bash(ls:*)"]
+
+    def test_grant_reports_each_rule_it_removed(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        change = ProjectPermissions(tmp_path).grant()
+        assert change.stripped == tuple(("settings.json", r) for r in self._STALE)
+
+    def test_grant_keeps_and_does_not_report_a_user_serve_rule(
+        self, tmp_path: Path
+    ) -> None:
+        mine = "Bash(biff serve --port 9000)"
+        _write(tmp_path, {"permissions": {"ask": [mine, *self._STALE]}})
+        change = ProjectPermissions(tmp_path).grant()
+        assert mine in _tier(tmp_path, "ask")
+        assert mine not in [rule for _, rule in change.stripped]
+
+    def test_removal_only_upgrade_rewrites_the_file(self, tmp_path: Path) -> None:
+        # Every current rule is present, so the stale rules are the only change.
+        _write(
+            tmp_path,
+            {
+                "permissions": {
+                    "allow": [*_ALLOW],
+                    "ask": ["Bash(ls:*)", *self._STALE, *_ASK],
+                }
+            },
+        )
+        change = ProjectPermissions(tmp_path).grant()
+        assert change.changed == ()
+        assert _tier(tmp_path, "ask") == ["Bash(ls:*)", *_ASK]
+
+    def test_second_grant_after_a_removal_only_upgrade_is_a_noop(
+        self, tmp_path: Path
+    ) -> None:
+        _write(
+            tmp_path,
+            {"permissions": {"allow": [*_ALLOW], "ask": [*self._STALE, *_ASK]}},
+        )
+        ProjectPermissions(tmp_path).grant()
+        before = _settings(tmp_path).read_bytes()
+        again = ProjectPermissions(tmp_path).grant()
+        assert (again, _settings(tmp_path).read_bytes()) == (PermissionChange(), before)
+
+    def test_a_duplicated_stale_rule_is_reported_once(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"permissions": {"ask": [*self._STALE, self._STALE[0]]}})
+        change = ProjectPermissions(tmp_path).grant()
+        assert [r for _, r in change.stripped].count(self._STALE[0]) == 1
+        assert not set(self._STALE) & set(_tier(tmp_path, "ask"))
+
+    def test_strip_legacy_adds_nothing_and_creates_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        change = ProjectPermissions(tmp_path, local=True).strip_legacy()
+        assert (change.changed, change.stripped, change.error) == ((), (), "")
+        assert not (tmp_path / ".claude").exists()
+
+    def test_legacy_rules_reads_without_writing(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        before = _settings(tmp_path).read_bytes()
+        found = ProjectPermissions(tmp_path).legacy_rules()
+        assert (found, _settings(tmp_path).read_bytes()) == (self._STALE, before)
+
+    def test_the_rule_set_no_longer_asks_for_serve(self) -> None:
+        assert not set(self._STALE) & set(_ASK)
+
+
 class TestRevoke:
     def test_removes_exactly_biff_rules(self, tmp_path: Path) -> None:
         _write(
@@ -361,3 +447,30 @@ class TestHardening:
         assert list(outside.iterdir()) == []
         allow = json.loads((moved / "settings.json").read_text())["permissions"]
         assert allow["allow"] == sorted(_ALLOW)
+
+
+def _open_fds() -> int:
+    return sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+
+class TestLegacyRulesLookup:
+    @pytest.mark.parametrize("has_claude_dir", [False, True])
+    def test_repeated_lookups_leak_no_descriptor(
+        self, tmp_path: Path, has_claude_dir: bool
+    ) -> None:
+        # No settings file, with and without a .claude directory.
+        if has_claude_dir:
+            (tmp_path / ".claude").mkdir()
+        permissions = ProjectPermissions(tmp_path)
+        permissions.legacy_rules()
+        before = _open_fds()
+        for _ in range(50):
+            assert permissions.legacy_rules() == ()
+        assert _open_fds() == before
+
+    def test_a_malformed_tier_is_an_error_not_an_empty_answer(
+        self, tmp_path: Path
+    ) -> None:
+        _write(tmp_path, {"permissions": {"ask": "not a list"}})
+        with pytest.raises(ValueError, match="not a list"):
+            ProjectPermissions(tmp_path).legacy_rules()

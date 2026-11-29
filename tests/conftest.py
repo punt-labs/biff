@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 def _restore_logging() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
     """Undo what a test's in-process ``biff`` command did to the logging tree.
 
-    ``biff mcp`` and ``biff serve`` configure the ``biff`` logger (level and
+    ``biff mcp`` configures the ``biff`` logger (level and
     handlers) through ``configure_logging``; run in-process by ``CliRunner`` that
     left INFO enabled on ``biff.*`` for every later test, so a test that expected
     INFO to be dropped passed or failed by file order.
