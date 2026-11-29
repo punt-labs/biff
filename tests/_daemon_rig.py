@@ -58,6 +58,7 @@ __all__ = [
     "DaemonCaller",
     "DaemonRig",
     "RigRepo",
+    "SessionRecordingClient",
     "biff_client",
     "config",
     "eric",
@@ -142,6 +143,23 @@ def save_transcript(transcript: Transcript, test_name: str, directory: Path) -> 
     return path
 
 
+@final
+@dataclass
+class SessionRecordingClient(RecordingClient):
+    """A recording client whose calls name one session, not ``test-session``.
+
+    ``RecordingClient`` declares the default caller itself, ahead of the stamped
+    client under it, so the session has to be declared here.
+    """
+
+    session: str = ""
+
+    async def call(self, tool_name: str, **kwargs: object) -> str:
+        """Call *tool_name* as this client's session unless the call names another."""
+        kwargs.setdefault(CALLER_KEY, caller_for(self.session))
+        return await super().call(tool_name, **kwargs)
+
+
 class _Test(Protocol):
     """What the saved-transcript rule reads of a pytest item."""
 
@@ -179,7 +197,7 @@ class DaemonCaller:
 
     user: str
     client: StampedClient
-    recording: RecordingClient
+    recording: SessionRecordingClient
     state: ServerState
     session_id: str
 
@@ -191,12 +209,11 @@ class DaemonCaller:
     async def call(self, tool: str, **args: object) -> str:
         """Call *tool* as this user's session and return its text.
 
-        ``_caller=...`` acts as another caller.  ``_caller=None`` is not "no
-        caller": the stamped client behind it fills in its default
-        (``test-session``), as it does for every in-process fixture.
+        ``call``, ``recording`` and ``client`` all name the user's session, so the
+        three act as the same session.  ``_caller=...`` acts as another caller.
+        ``_caller=None`` is not "no caller": the stamped client fills in the user's
+        session, as it fills in its default for every in-process fixture.
         """
-        if CALLER_KEY not in args:
-            args = {**args, CALLER_KEY: caller_for(self.session_id)}
         return await self.recording.call(tool, **args)
 
 
@@ -249,6 +266,7 @@ class DaemonRig:
         *,
         repo: RigRepo | None = None,
         session_id: str | None = None,
+        config: BiffConfig | None = None,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
@@ -256,8 +274,10 @@ class DaemonRig:
         The server's state is bound to the client's session, so
         ``state.session_key`` reads before the first call.  *session_id* names
         that session (``<user>-session`` by default, with the rig's suffix when
-        rigs share a relay).  *fields* are the optional fields of the state
-        (``relay``, ``dormant``, ``repo_root``, ``unread_path`` ...), as
+        rigs share a relay).  *config* is the user's configuration (``kind``,
+        ``launched_by``, ``poll_interval`` ...) for the server's state.  *fields*
+        are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
+        ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
         each user's sessions ``tty1``, ``tty2`` in the order they first call.
         """
@@ -267,7 +287,11 @@ class DaemonRig:
         fields.setdefault("pwd", "/test")
         state = bound_to(
             create_state(
-                BiffConfig(user=user, repo_name=where.name), where.data_dir, **fields
+                (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
+                    update={"repo_name": where.name}
+                ),
+                where.data_dir,
+                **fields,
             ),
             session,
         )
@@ -279,10 +303,10 @@ class DaemonRig:
         elif link not in self.links:
             self.links.append(link)
         McpAssembly.answer_from(link, server, state)
-        stamped = StampedClient(FastMCPTransport(server))
+        stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session))
         await self.stack.enter_async_context(stamped)
-        recording = RecordingClient(
-            client=stamped, transcript=self.transcript, user=user
+        recording = SessionRecordingClient(
+            client=stamped, transcript=self.transcript, user=user, session=session
         )
         return DaemonCaller(user, stamped, recording, state, session)
 

@@ -92,7 +92,7 @@ async def test_a_call_names_the_session_the_caller_names(
     assert held == {"named-session"}
 
 
-async def test_a_call_with_no_caller_gets_the_stamped_clients_default(
+async def test_a_call_with_no_caller_gets_the_stamped_clients_session(
     rig: DaemonRig, kai: DaemonCaller
 ) -> None:
     """``_caller=None`` is filled in by the stamped client, as in-process."""
@@ -100,7 +100,18 @@ async def test_a_call_with_no_caller_gets_the_stamped_clients_default(
 
     held = {s.session_id for s in rig.daemon.status().sessions}
 
-    assert held == {"test-session"}
+    assert held == {"kai-session"}
+
+
+async def test_the_bare_and_recording_clients_act_as_the_same_session(
+    rig: DaemonRig, kai: DaemonCaller, recorder: RecordingClient
+) -> None:
+    await recorder.call("who")
+    await kai.client.call_tool("who", {})
+
+    held = {s.session_id for s in rig.daemon.status().sessions}
+
+    assert held == {"kai-session"}
 
 
 async def test_an_ordinary_call_names_the_users_own_session(
@@ -343,3 +354,13 @@ async def test_state_fields_reach_the_server_behind_the_client(rig: DaemonRig) -
     client = await rig.client("kai", hostname="another-host", dormant=True)
 
     assert (client.state.hostname, client.state.dormant) == ("another-host", True)
+
+
+async def test_a_config_given_to_a_client_is_the_one_its_state_has(
+    rig: DaemonRig,
+) -> None:
+    given = BiffConfig(user="claude", kind="agent", repo_name="x", launched_by="jim")
+
+    client = await rig.client("claude", config=given)
+
+    assert client.state.config == given.model_copy(update={"repo_name": REPO})
