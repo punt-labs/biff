@@ -12,8 +12,17 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Measured: the job runs 7 to 10 minutes and 2,000 tests are added in a
+    # night, so 10 minutes cancelled runs with no test failing. 20 minutes
+    # leaves the observed maximum at half the limit. The coverage step runs the
+    # suite under `timeout` with the time left in the job less a reserve for the
+    # upload and report, so the suite's deadline always precedes the job's and
+    # exit status 124 means the deadline stopped it, not a failing test. Keep
+    # JOB_LIMIT_MIN in both steps in step with timeout-minutes.
+    timeout-minutes: 20
     steps:
+      - name: Record the job start time
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -26,7 +35,23 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src/ tests/
       - run: uv run pyright
-      - run: make coverage-ci
+      - name: Run the suite under coverage with a deadline
+        id: coverage
+        env:
+          JOB_LIMIT_MIN: "20"
+          RESERVE_S: "120"
+        run: |
+          used=$(( $(date +%s) - JOB_START ))
+          budget=$(( JOB_LIMIT_MIN * 60 - used - RESERVE_S ))
+          if (( budget < 1 )); then budget=1; fi
+          rc=0
+          timeout --kill-after=30 "${budget}" make coverage-ci || rc=$?
+          if (( rc == 124 || rc == 137 )); then
+            msg="TIMEOUT: job pytest, 'make coverage-ci' was stopped at its ${budget}s deadline (job limit ${JOB_LIMIT_MIN} minutes, ${used}s used before it started). Any failures it had already printed are in the log above."
+            echo "::error title=pytest time limit::${msg}"
+            echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "${rc}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ github.sha }}
@@ -34,6 +59,26 @@ jobs:
           if-no-files-found: error
           # A rerun of the same SHA replaces its own artifact.
           overwrite: true
+      # The coverage step reports its own deadline, whose cause it knows (exit
+      # status 124). This step covers the job being cancelled, whose cause the
+      # clock cannot tell: a limit kill and a manual cancel look the same. Near
+      # the limit (setup runs before the clock starts, so within a minute of it)
+      # it reports the stop and says both causes are possible; earlier, it is a
+      # cancel.
+      - name: Report a cancelled job
+        if: ${{ cancelled() }}
+        env:
+          JOB_LIMIT_MIN: "20"
+        run: |
+          elapsed=$(( $(date +%s) - JOB_START ))
+          limit=$(( JOB_LIMIT_MIN * 60 ))
+          if (( elapsed >= limit - 60 )); then
+            msg="STOPPED: job pytest stopped at ${elapsed}s of ${limit}s (${JOB_LIMIT_MIN} minutes); a time-limit stop is likely, and a manual cancel looks identical."
+          else
+            msg="CANCELLED: job pytest was cancelled at ${elapsed}s, before its ${JOB_LIMIT_MIN} minute limit (${limit}s): a newer push or a manual cancel, not a time limit."
+          fi
+          echo "::error title=pytest job cancelled::${msg}"
+          echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
 
   # Run the installed CLI and MCP round-trip on both supported platforms.
   test-wheel:
