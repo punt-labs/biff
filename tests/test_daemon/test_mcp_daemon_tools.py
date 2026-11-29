@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -27,8 +26,6 @@ from biff.client.connection import (
     DaemonUnreachableError,
 )
 from biff.daemon.relays import ResolvedSession
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
 from biff.frame_reply import ErrorCode
 from biff.markers import (
     clear_plan_marker,
@@ -38,181 +35,37 @@ from biff.markers import (
 )
 from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
-from biff.run_dir import RunDir
 from biff.server.app import create_server
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
-from biff.server.state import ServerState
 from biff.server.tools._activity import DISABLED_NOTICE
 from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
-from tests._mcp_golden import (
-    STEPS,
-    HistoryRelay,
-    differences,
-    isolate_machine,
-    last_table,
-)
+from tests._daemon_rig import REPO, DaemonCaller, DaemonRig, rig, running
+from tests._mcp_golden import STEPS, HistoryRelay, differences, last_table
 from tests._state import create_state
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncGenerator, Sequence
 
     from fastmcp.tools import Tool
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.frame_client import Hello
     from biff.relay import Relay
 
-REPO = "_test-integration"
+__all__ = ["rig"]
+
 READS = frozenset({"who", "finger", "last", "read"})
 
 
-@final
-class _OneRepo:
-    """Seats every hello in the one repository, on the relay under *base*."""
-
-    def __init__(self, base: Path) -> None:
-        self._base = base
-        self.moved = False
-
-    async def resolve(self, hello: Hello) -> ResolvedSession:
-        config = BiffConfig(user=hello.user or "kai", repo_name=REPO)
-        data_dir = self._base.parent / "moved" if self.moved else self._base
-        return ResolvedSession(config=config, data_dir=data_dir, repo_root=None)
-
-
-def _local(resolved: ResolvedSession) -> Relay:
-    return LocalRelay(resolved.data_dir)
-
-
-@dataclass(frozen=True)
-class _Caller:
-    """One user's MCP client, whose every call names that user's own session."""
-
-    user: str
-    recording: RecordingClient
-
-    async def call(self, tool: str, **args: object) -> str:
-        """Call *tool* as this user's session and return its text."""
-        caller = caller_for(f"{self.user}-session")
-        return await self.recording.call(tool, _caller=caller, **args)
-
-
-@dataclass
-class _Rig:
-    """A daemon, and the MCP servers of two users that reach it."""
-
-    base: Path
-    daemon: BiffDaemon
-    run_dir: RunDir
-    resolver: _OneRepo
-    asked: list[str] = field(default_factory=list[str])
-    stack: AsyncExitStack = field(default_factory=AsyncExitStack)
-    states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
-    connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
-
-    def link(self, user: str, settle: float = 5.0) -> McpLink:
-        async def connect(identity: ClientIdentity) -> DaemonClient:
-            client = await DaemonClient.connect(
-                run_dir=self.run_dir, port=self.daemon.port, identity=identity
-            )
-            self.connected.append(client)
-            return client
-
-        return McpLink(
-            user=user, cwd="/work/repo", connect=connect, settle_seconds=settle
-        )
-
-    async def client(
-        self,
-        user: str,
-        link: McpLink | None = None,
-        relay: Relay | None = None,
-        *,
-        dormant: bool = False,
-    ) -> _Caller:
-        """Return *user*'s MCP client, over a server that asks biffd for reads."""
-        state = create_state(
-            BiffConfig(user=user, repo_name=REPO),
-            self.base,
-            relay=relay,
-            hostname="test-host",
-            pwd="/test",
-            dormant=dormant,
-        )
-        self.states[user] = state
-        server = create_server(state)
-        McpAssembly.answer_from(link or self.link(user), server, state)
-        stamped = StampedClient(FastMCPTransport(server))
-        await self.stack.enter_async_context(stamped)
-        recording = RecordingClient(
-            client=stamped, transcript=Transcript(title=""), user=user
-        )
-        return _Caller(user, recording)
-
-
-@asynccontextmanager
-async def _running(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    relay_factory: Callable[[ResolvedSession], Relay],
-) -> AsyncGenerator[_Rig]:
-    """A daemon over the relays *relay_factory* builds, counting what clients ask."""
-    run_dir = RunDir(tmp_path / "run")
-    resolver = _OneRepo(tmp_path / "relay")
-    daemon = BiffDaemon(
-        run_dir=run_dir,
-        port=0,
-        sessions=CliSessionStore(tmp_path / "home" / "sessions"),
-        resolver=resolver,
-        relay_factory=relay_factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.5,
-        request_timeout=2.0,
-        read_budget=4000,
-        org_refresh_interval=0.05,
-    )
-    await daemon.start()
-    env = _Rig(
-        base=tmp_path / "relay", daemon=daemon, run_dir=run_dir, resolver=resolver
-    )
-    original = DaemonClient.request_held
-
-    async def counted(
-        self: DaemonClient, method: str, **params: JsonValue
-    ) -> HeldReply:
-        env.asked.append(method)
-        return await original(self, method, **params)
-
-    monkeypatch.setattr(DaemonClient, "request_held", counted)
-    try:
-        yield env
-    finally:
-        await env.stack.aclose()
-        await daemon.stop()
-
-
-@pytest.fixture(autouse=True)
-def _private_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    isolate_machine(monkeypatch, tmp_path / "machine")
-
-
-@pytest.fixture
-async def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_Rig]:
-    async with _running(tmp_path, monkeypatch, _local) as env:
-        yield env
-
-
 async def test_every_tool_returns_its_golden_text_with_reads_served_by_biffd(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     clients = {user: await rig.client(user) for user in ("kai", "eric")}
 
@@ -221,7 +74,7 @@ async def test_every_tool_returns_its_golden_text_with_reads_served_by_biffd(
     assert differences(STEPS, actual) == []
 
 
-async def test_the_reads_went_to_biffd(rig: _Rig) -> None:
+async def test_the_reads_went_to_biffd(rig: DaemonRig) -> None:
     kai = await rig.client("kai")
     for tool, args in (
         ("who", {}),
@@ -235,7 +88,7 @@ async def test_the_reads_went_to_biffd(rig: _Rig) -> None:
 
 
 async def test_the_tools_a_daemon_server_lists_are_the_ones_the_in_process_server_lists(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     config = BiffConfig(user="kai", repo_name=REPO)
     plain = create_server(create_state(config, tmp_path / "plain"))
@@ -252,7 +105,7 @@ async def test_the_tools_a_daemon_server_lists_are_the_ones_the_in_process_serve
 
 
 async def test_binding_a_session_starts_the_channel_feed_on_biffd(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "feed")
     in_process = state.emitter
@@ -269,7 +122,7 @@ async def test_binding_a_session_starts_the_channel_feed_on_biffd(
 
 
 async def test_activation_detach_closes_daemon_tool_connection(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "feed")
     link = rig.link("kai")
@@ -290,7 +143,7 @@ async def test_activation_detach_closes_daemon_tool_connection(
             await asyncio.sleep(0.02)
 
 
-async def test_channel_ack_asks_biffd(rig: _Rig, tmp_path: Path) -> None:
+async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack")
     state.bind(SessionRouting("s-ack"))
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
@@ -302,7 +155,7 @@ async def test_channel_ack_asks_biffd(rig: _Rig, tmp_path: Path) -> None:
 
 
 async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack", dormant=True
@@ -316,7 +169,7 @@ async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
 
 
 async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     """The status line and the tool descriptions use biffd's name, not an empty one."""
     unread = tmp_path / "unread"
@@ -370,7 +223,7 @@ async def _down(identity: ClientIdentity) -> DaemonClient:
 
 @pytest.mark.parametrize("how", ["refused", "down", "accepted"])
 async def test_a_daemon_held_server_never_reaches_the_relay(
-    rig: _Rig, tmp_path: Path, how: str
+    rig: DaemonRig, tmp_path: Path, how: str
 ) -> None:
     """Credentials go only to the relay biffd was seeded with: this opens none."""
     wire = _Tripwire()
@@ -400,7 +253,7 @@ async def test_a_daemon_held_server_never_reaches_the_relay(
 
 
 async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     poster = await rig.client("eric")
     await poster.call("wall", message="release at noon", duration="1h")
@@ -429,7 +282,7 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
             await asyncio.sleep(0.02)
 
 
-async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: _Rig) -> None:
+async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: DaemonRig) -> None:
     sender = await rig.client("eric")
     reader = await rig.client("kai")
     await reader.call("tty", name="kaitty")
@@ -442,7 +295,7 @@ async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: _Rig) -> No
 
 
 async def test_a_confirmation_biffd_never_gets_leaves_the_mail_for_the_next_read(
-    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+    rig: DaemonRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sender = await rig.client("eric")
     reader = await rig.client("kai")
@@ -464,7 +317,7 @@ async def test_a_confirmation_biffd_never_gets_leaves_the_mail_for_the_next_read
 
 
 async def test_a_lost_connection_is_opened_again_and_the_read_repeated(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai")
     await kai.call("who")
@@ -475,7 +328,7 @@ async def test_a_lost_connection_is_opened_again_and_the_read_repeated(
 
 
 async def test_with_no_daemon_a_read_is_a_tool_error_that_names_the_cause(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     async def refused(_identity: ClientIdentity) -> DaemonClient:
         msg = "biffd is not installed. Run: biff install"
@@ -510,7 +363,7 @@ async def test_last_prints_the_table_the_in_process_server_prints(
     """Session history through biffd, over a relay that keeps it, under two clocks."""
     key = SessionRouting("kai-session").session_key("kai")
     history = HistoryRelay(tmp_path / "relay", own_key=key, clock=now)
-    async with _running(tmp_path, monkeypatch, lambda _resolved: history) as rig:
+    async with running(tmp_path, monkeypatch, lambda _resolved: history) as rig:
         kai = await rig.client("kai", relay=history)
         await kai.call("who")
         await history.seed_other_sessions()
@@ -520,7 +373,9 @@ async def test_last_prints_the_table_the_in_process_server_prints(
     assert text == last_table(login, rank)
 
 
-async def test_mail_in_a_reply_that_never_got_out_is_served_again(rig: _Rig) -> None:
+async def test_mail_in_a_reply_that_never_got_out_is_served_again(
+    rig: DaemonRig,
+) -> None:
     """The process died after the tool returned and before the client had the text."""
     writer = await rig.client("eric")
     link = rig.link("kai")
@@ -536,7 +391,7 @@ async def test_mail_in_a_reply_that_never_got_out_is_served_again(rig: _Rig) -> 
 
 
 async def test_mail_is_confirmed_once_the_process_has_outlived_the_reply(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     writer = await rig.client("eric")
     reader = await rig.client("kai", link=rig.link("kai", settle=0.05))
@@ -550,7 +405,7 @@ async def test_mail_is_confirmed_once_the_process_has_outlived_the_reply(
     assert again == "No new messages."
 
 
-async def test_activation_detach_preserves_a_pending_read_ack(rig: _Rig) -> None:
+async def test_activation_detach_preserves_a_pending_read_ack(rig: DaemonRig) -> None:
     writer = await rig.client("eric")
     link = rig.link("kai", settle=1.0)
     reader = await rig.client("kai", link=link)
@@ -566,10 +421,10 @@ async def test_activation_detach_preserves_a_pending_read_ack(rig: _Rig) -> None
 
 
 async def test_a_malformed_finger_address_fails_as_it_does_in_process(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     served = await rig.client("kai")
-    plain = _Caller("kai", await _plain(tmp_path, rig.stack))
+    plain = await _plain(tmp_path, rig.stack)
     with pytest.raises(ToolError) as want:
         await plain.call("finger", user="kai:")
 
@@ -580,7 +435,7 @@ async def test_a_malformed_finger_address_fails_as_it_does_in_process(
 
 
 async def test_reading_mail_counts_as_activity_and_an_empty_read_does_not(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     key = SessionRouting("kai-session").session_key("kai")
     relay = LocalRelay(rig.base)
@@ -605,7 +460,9 @@ async def test_reading_mail_counts_as_activity_and_an_empty_read_does_not(
     assert (after_empty == start, after_mail > start) == (True, True)
 
 
-async def test_moving_to_another_session_drops_the_old_connection(rig: _Rig) -> None:
+async def test_moving_to_another_session_drops_the_old_connection(
+    rig: DaemonRig,
+) -> None:
     link = rig.link("kai")
     await link.ask("old-session", "who")
 
@@ -616,7 +473,7 @@ async def test_moving_to_another_session_drops_the_old_connection(rig: _Rig) -> 
 
 
 async def test_a_session_biffd_holds_on_another_relay_says_how_to_let_it_go(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     link = rig.link("kai")
     first = await rig.client("kai", link=link)
@@ -629,7 +486,7 @@ async def test_a_session_biffd_holds_on_another_relay_says_how_to_let_it_go(
         await resumed.call("who")
 
 
-async def _plain(tmp_path: Path, stack: AsyncExitStack) -> RecordingClient:
+async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
     """An in-process server's client, over a relay of its own."""
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
@@ -639,11 +496,12 @@ async def _plain(tmp_path: Path, stack: AsyncExitStack) -> RecordingClient:
     )
     stamped = StampedClient(FastMCPTransport(create_server(state)))
     await stack.enter_async_context(stamped)
-    return RecordingClient(client=stamped, transcript=Transcript(title=""))
+    recording = RecordingClient(client=stamped, transcript=Transcript(title=""))
+    return DaemonCaller("kai", recording, state)
 
 
 async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai")
 
@@ -657,7 +515,9 @@ async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(
     )
 
 
-async def test_a_plan_goes_to_biffd_and_its_marker_is_written_here(rig: _Rig) -> None:
+async def test_a_plan_goes_to_biffd_and_its_marker_is_written_here(
+    rig: DaemonRig,
+) -> None:
     kai = await rig.client("kai")
     root = get_repo_common_root()
 
@@ -670,7 +530,7 @@ async def test_a_plan_goes_to_biffd_and_its_marker_is_written_here(rig: _Rig) ->
 
 
 async def test_an_auto_plan_that_keeps_the_manual_one_rewrites_the_marker(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai")
     root = get_repo_common_root()
@@ -686,7 +546,7 @@ async def test_an_auto_plan_that_keeps_the_manual_one_rewrites_the_marker(
 
 
 async def test_a_tty_name_is_claimed_by_biffd_and_kept_here_for_the_hints(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai")
 
@@ -699,7 +559,7 @@ async def test_a_tty_name_is_claimed_by_biffd_and_kept_here_for_the_hints(
     )
 
 
-async def test_mesg_goes_to_biffd(rig: _Rig) -> None:
+async def test_mesg_goes_to_biffd(rig: DaemonRig) -> None:
     kai = await rig.client("kai")
 
     off = await kai.call("mesg", enabled=False)
@@ -708,7 +568,7 @@ async def test_mesg_goes_to_biffd(rig: _Rig) -> None:
     assert (off, on, rig.asked.count("mesg")) == ("is n", "is y", 2)
 
 
-async def test_a_wall_goes_to_biffd_and_its_marker_is_kept_here(rig: _Rig) -> None:
+async def test_a_wall_goes_to_biffd_and_its_marker_is_kept_here(rig: DaemonRig) -> None:
     kai = await rig.client("kai")
     root = str(Path())  # the server state's common root, as built here
 
@@ -723,7 +583,7 @@ async def test_a_wall_goes_to_biffd_and_its_marker_is_kept_here(rig: _Rig) -> No
     )
 
 
-async def test_a_wall_aimed_at_one_visible_repository_is_posted(rig: _Rig) -> None:
+async def test_a_wall_aimed_at_one_visible_repository_is_posted(rig: DaemonRig) -> None:
     kai = await rig.client("kai")
 
     text = await kai.call("wall", message="freeze", duration="1h", repo=REPO)
@@ -732,7 +592,7 @@ async def test_a_wall_aimed_at_one_visible_repository_is_posted(rig: _Rig) -> No
 
 
 async def test_a_relay_set_only_in_this_process_is_refused_by_name(
-    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+    rig: DaemonRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BIFF_RELAY_URL", "nats://elsewhere:4222")
     kai = await rig.client("kai")
@@ -758,7 +618,7 @@ async def test_the_poll_status_carries_the_counters_of_the_relay_biffd_holds(
     def counting(resolved: ResolvedSession) -> Relay:
         return _CountingRelay(resolved.data_dir)
 
-    async with _running(tmp_path, monkeypatch, counting) as rig:
+    async with running(tmp_path, monkeypatch, counting) as rig:
         kai = await rig.client("kai")
 
         text = await kai.call("get_poll_status")
@@ -769,7 +629,7 @@ async def test_the_poll_status_carries_the_counters_of_the_relay_biffd_holds(
     )
 
 
-async def test_the_poll_status_says_when_biffd_cannot_be_asked(rig: _Rig) -> None:
+async def test_the_poll_status_says_when_biffd_cannot_be_asked(rig: DaemonRig) -> None:
     async def refused(_identity: ClientIdentity) -> DaemonClient:
         msg = "biffd is not installed. Run: biff install"
         raise DaemonUnreachableError(msg)
@@ -789,14 +649,14 @@ async def test_the_poll_status_says_when_biffd_cannot_be_asked(rig: _Rig) -> Non
 @asynccontextmanager
 async def _talking(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[tuple[_Rig, _Caller, _Caller]]:
+) -> AsyncGenerator[tuple[DaemonRig, DaemonCaller, DaemonCaller]]:
     """A daemon whose relay carries talk, and two named users on it."""
     bus = TalkBus()
 
     def build(resolved: ResolvedSession) -> Relay:
         return TalkBusRelay(resolved.data_dir, bus)
 
-    async with _running(tmp_path, monkeypatch, build) as rig:
+    async with running(tmp_path, monkeypatch, build) as rig:
         kai, eric = await rig.client("kai"), await rig.client("eric")
         await kai.call("tty", name="kaitty")
         await eric.call("tty", name="erictty")
@@ -851,7 +711,7 @@ async def test_a_presence_stamp_biffd_cannot_make_does_not_stop_the_request(
     def build(resolved: ResolvedSession) -> Relay:
         return _HeartbeatDown(resolved.data_dir)
 
-    async with _running(tmp_path, monkeypatch, build) as rig:
+    async with running(tmp_path, monkeypatch, build) as rig:
         kai = await rig.client("kai")
         await kai.call("who")
         _HeartbeatDown.down = True
@@ -876,7 +736,7 @@ async def test_a_wall_that_landed_but_failed_is_shown_as_the_relay_holds_it(
     def build(resolved: ResolvedSession) -> Relay:
         return _WallRefused(resolved.data_dir)
 
-    async with _running(tmp_path, monkeypatch, build) as rig:
+    async with running(tmp_path, monkeypatch, build) as rig:
         kai = await rig.client("kai")
         root = str(Path())
         await kai.call("wall", message="first", duration="1h")
@@ -903,7 +763,7 @@ async def test_a_clear_that_landed_here_but_failed_elsewhere_clears_the_marker(
     def build(resolved: ResolvedSession) -> Relay:
         return _ClearRefused(resolved.data_dir)
 
-    async with _running(tmp_path, monkeypatch, build) as rig:
+    async with running(tmp_path, monkeypatch, build) as rig:
         kai = await rig.client("kai")
         root = str(Path())
         await kai.call("wall", message="first", duration="1h")
@@ -916,7 +776,7 @@ async def test_a_clear_that_landed_here_but_failed_elsewhere_clears_the_marker(
 
 
 async def test_a_write_that_never_left_does_not_claim_it_may_have_been_delivered(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     async def hello_refused(_identity: ClientIdentity) -> DaemonClient:
         msg = "biffd closed the connection during the hello"
@@ -933,7 +793,7 @@ async def test_a_write_that_never_left_does_not_claim_it_may_have_been_delivered
     assert "may have been carried out" not in str(refused.value)
 
 
-def _first_hello_dropped(rig: _Rig) -> tuple[McpLink, list[int]]:
+def _first_hello_dropped(rig: DaemonRig) -> tuple[McpLink, list[int]]:
     """A link whose first handshake fails and whose later ones succeed."""
     attempts: list[int] = []
 
@@ -951,7 +811,9 @@ def _first_hello_dropped(rig: _Rig) -> tuple[McpLink, list[int]]:
     return McpLink(user="kai", cwd="/work/repo", connect=connect), attempts
 
 
-async def test_a_read_is_asked_again_after_a_handshake_that_dropped(rig: _Rig) -> None:
+async def test_a_read_is_asked_again_after_a_handshake_that_dropped(
+    rig: DaemonRig,
+) -> None:
     link, attempts = _first_hello_dropped(rig)
     kai = await rig.client("kai", link)
 
@@ -962,7 +824,7 @@ async def test_a_read_is_asked_again_after_a_handshake_that_dropped(rig: _Rig) -
 
 
 async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     link, attempts = _first_hello_dropped(rig)
     kai = await rig.client("kai", link)
@@ -974,7 +836,7 @@ async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(
 
 
 async def test_a_write_whose_reply_was_lost_is_not_sent_again(
-    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+    rig: DaemonRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """biffd may have delivered it; repeating it would be a second message."""
     delivered = DaemonClient.request_held
@@ -1001,7 +863,7 @@ async def test_a_write_whose_reply_was_lost_is_not_sent_again(
 
 
 async def test_a_disabled_repository_is_not_announced_by_the_poll_status(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai", dormant=True)
 
@@ -1029,7 +891,7 @@ async def test_a_bare_acceptance_ends_the_wait_of_the_one_who_invited(
 
 
 async def test_a_wall_refused_before_it_reached_a_repo_keeps_the_marker_for_the_rest(
-    rig: _Rig,
+    rig: DaemonRig,
 ) -> None:
     kai = await rig.client("kai")
     root = str(Path())
