@@ -95,6 +95,28 @@ class ProjectPermissions:
         """Append each missing biff rule and drop legacy ones; return the added."""
         return self._update(self._root, BIFF_RULES, add=True, strip=_LEGACY_RULES)
 
+    def strip_legacy(self) -> PermissionChange:
+        """Drop the legacy rules from an existing file; add nothing, create nothing."""
+        return self._update(self._root, {}, add=False, strip=_LEGACY_RULES)
+
+    def legacy_rules(self) -> tuple[str, ...]:
+        """Return the legacy rules this file holds, without writing anything."""
+        try:
+            root_fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=False)
+                if dir_fd is None or not self._exists(dir_fd, self._settings):
+                    return ()
+                try:
+                    settings = self._read(dir_fd, self._settings)[0]
+                finally:
+                    os.close(dir_fd)
+            finally:
+                os.close(root_fd)
+        except (OSError, ValueError):
+            return ()  # a file we cannot read holds no rule we can name
+        return ProjectPermissions._strip(settings, _LEGACY_RULES)
+
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
         """Remove *rules* (default: every biff and legacy rule); return them."""
         if rules is None:
@@ -130,7 +152,7 @@ class ProjectPermissions:
                 "the repo is the home directory, whose .claude/settings is user-global",
                 self._settings,
             )
-        if not any(rules.values()):
+        if not any(rules.values()) and not any((strip or {}).values()):
             return PermissionChange()
         try:
             root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
@@ -143,7 +165,9 @@ class ProjectPermissions:
                         dir_fd, rules, add=add, strip=strip or {}
                     )
                     return PermissionChange(
-                        changed=changed, stripped=stripped, settings=self._settings
+                        changed=changed,
+                        stripped=tuple((self._settings, r) for r in stripped),
+                        settings=self._settings,
                     )
                 finally:
                     os.close(dir_fd)
@@ -256,11 +280,11 @@ class ProjectPermissions:
     def _strip(
         settings: dict[str, object], strip: dict[str, tuple[str, ...]]
     ) -> tuple[str, ...]:
-        """Drop each tier's legacy rules; return the ones that were present."""
+        """Drop each tier's legacy rules in place; return the ones that were there."""
         dropped: tuple[str, ...] = ()
         for tier, legacy in strip.items():
             have = ProjectPermissions._rule_list(settings, tier, create=False)
-            dropped += tuple(r for r in have if isinstance(r, str) and r in legacy)
+            dropped += tuple(rule for rule in legacy if rule in have)
             have[:] = [rule for rule in have if rule not in legacy]
         return dropped
 

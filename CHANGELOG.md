@@ -434,11 +434,17 @@
 ### Removed
 
 - `biff serve` is gone, with its `--host` and `--port` options: `biff mcp` is the one
-  command that starts the MCP server, and the plugin and the docs launch it. A repo's
-  `.claude/settings.json` that still holds the `Bash(biff serve)` and
-  `Bash(biff serve:*)` ask rules is cleaned by `biff enable` and `biff disable`;
-  `biff enable` prints one `Permission removed from .claude/settings.json: <rule>`
-  line for each. A `Bash(biff serve --port 9000)` rule you added yourself stays.
+  command that starts the MCP server, and the plugin and the docs launch it. The
+  `Bash(biff serve)` and `Bash(biff serve:*)` ask rules it left in
+  `.claude/settings.json` and `.claude/settings.local.json` are removed, and
+  `biff enable` prints one `Permission removed from .claude/<file>: <rule>` line for
+  each. `biff enable --scope project` cleans both files. A bare `biff enable` cleans
+  only the ignored `settings.local.json` and, since it never writes a tracked file,
+  prints `Permission left in .claude/settings.json: <rule>` for any rule still in
+  the tracked file; run `biff enable --scope project` to remove those. In a repo
+  where the project already enabled biff, a bare `biff enable` writes neither file,
+  so run it with `--scope project`. `biff disable` removes them from the file of its
+  own scope. A `Bash(biff serve --port 9000)` rule you added yourself stays.
 
 ## [1.26.0] - 2026-11-26
 

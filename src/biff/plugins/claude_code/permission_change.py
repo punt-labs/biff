@@ -15,17 +15,25 @@ class PermissionChange:
     """What a grant or revoke did to the project's ``.claude/settings.json``.
 
     ``changed`` lists the rules added (grant) or removed (revoke);
-    ``stripped`` lists the legacy rules a grant dropped. An empty ``changed``
-    and ``stripped`` with no ``error`` means the file already matched. ``error``
-    explains why the file was left untouched, and ``fix`` says what the operator
-    does about it.
+    ``stripped`` lists the legacy rules a grant dropped, each with the settings
+    file it left. ``left_in_shared`` lists legacy rules a checkout-local grant
+    found in the tracked ``settings.json`` and did not touch. An empty
+    ``changed`` and ``stripped`` with no ``error`` means the files already
+    matched. ``error`` explains why the file was left untouched, and ``fix``
+    says what the operator does about it.
     """
 
     changed: tuple[str, ...] = ()
-    stripped: tuple[str, ...] = ()
+    stripped: tuple[tuple[str, str], ...] = ()
+    left_in_shared: tuple[str, ...] = ()
     error: str = ""
     fix: str = ""
     settings: str = SETTINGS_FILE
+
+    @property
+    def touched(self) -> bool:
+        """Whether the run added, removed or stripped any rule."""
+        return bool(self.changed or self.stripped)
 
     def lines(self, verb: str) -> list[str]:
         """Return one report line per changed rule, the refusal, or none."""
@@ -33,9 +41,11 @@ class PermissionChange:
             return [f"Permissions not changed: {self.error}"]
         return [
             *(f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed),
+            *(f"Permission removed from .claude/{f}: {r}" for f, r in self.stripped),
             *(
-                f"Permission removed from .claude/{self.settings}: {r}"
-                for r in self.stripped
+                f"Permission left in .claude/{SETTINGS_FILE}: {r}; "
+                "run biff enable --scope project to remove it"
+                for r in self.left_in_shared
             ),
         ]
 

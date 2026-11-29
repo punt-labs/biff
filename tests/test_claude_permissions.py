@@ -273,11 +273,8 @@ class TestStaleServeRules:
 
     def test_grant_reports_each_rule_it_removed(self, tmp_path: Path) -> None:
         self._seed(tmp_path)
-        lines = ProjectPermissions(tmp_path).grant().lines("added to")
-        assert [line for line in lines if "removed" in line] == [
-            f"Permission removed from .claude/settings.json: {rule}"
-            for rule in self._STALE
-        ]
+        change = ProjectPermissions(tmp_path).grant()
+        assert change.stripped == tuple(("settings.json", r) for r in self._STALE)
 
     def test_grant_keeps_and_does_not_report_a_user_serve_rule(
         self, tmp_path: Path
@@ -286,13 +283,53 @@ class TestStaleServeRules:
         _write(tmp_path, {"permissions": {"ask": [mine, *self._STALE]}})
         change = ProjectPermissions(tmp_path).grant()
         assert mine in _tier(tmp_path, "ask")
-        assert not [line for line in change.lines("added to") if mine in line]
+        assert mine not in [rule for _, rule in change.stripped]
 
-    def test_second_grant_reports_nothing_removed(self, tmp_path: Path) -> None:
-        self._seed(tmp_path)
+    def test_removal_only_upgrade_rewrites_the_file(self, tmp_path: Path) -> None:
+        # Every current rule is present, so the stale rules are the only change.
+        _write(
+            tmp_path,
+            {
+                "permissions": {
+                    "allow": [*_ALLOW],
+                    "ask": ["Bash(ls:*)", *self._STALE, *_ASK],
+                }
+            },
+        )
+        change = ProjectPermissions(tmp_path).grant()
+        assert change.changed == ()
+        assert _tier(tmp_path, "ask") == ["Bash(ls:*)", *_ASK]
+
+    def test_second_grant_after_a_removal_only_upgrade_is_a_noop(
+        self, tmp_path: Path
+    ) -> None:
+        _write(
+            tmp_path,
+            {"permissions": {"allow": [*_ALLOW], "ask": [*self._STALE, *_ASK]}},
+        )
         ProjectPermissions(tmp_path).grant()
+        before = _settings(tmp_path).read_bytes()
         again = ProjectPermissions(tmp_path).grant()
-        assert not [line for line in again.lines("added to") if "removed" in line]
+        assert (again, _settings(tmp_path).read_bytes()) == (PermissionChange(), before)
+
+    def test_a_duplicated_stale_rule_is_reported_once(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"permissions": {"ask": [*self._STALE, self._STALE[0]]}})
+        change = ProjectPermissions(tmp_path).grant()
+        assert [r for _, r in change.stripped].count(self._STALE[0]) == 1
+        assert not set(self._STALE) & set(_tier(tmp_path, "ask"))
+
+    def test_strip_legacy_adds_nothing_and_creates_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        change = ProjectPermissions(tmp_path, local=True).strip_legacy()
+        assert (change.changed, change.stripped, change.error) == ((), (), "")
+        assert not (tmp_path / ".claude").exists()
+
+    def test_legacy_rules_reads_without_writing(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        before = _settings(tmp_path).read_bytes()
+        found = ProjectPermissions(tmp_path).legacy_rules()
+        assert (found, _settings(tmp_path).read_bytes()) == (self._STALE, before)
 
     def test_the_rule_set_no_longer_asks_for_serve(self) -> None:
         assert not set(self._STALE) & set(_ASK)

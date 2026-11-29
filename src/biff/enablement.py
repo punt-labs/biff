@@ -259,7 +259,7 @@ class RepoEnablement:
             {
                 "workflow": ci_changed,
                 "hooks": bool(hooks_changed),
-                "permissions": any(c.changed for c in permissions),
+                "permissions": any(c.touched for c in permissions),
                 **changes,
             },
         )
@@ -338,7 +338,7 @@ class RepoEnablement:
                 "marker": marker_changed,
                 "workflow": ci_changed,
                 "hooks": bool(hooks_changed),
-                "permissions": any(c.changed for c in permissions),
+                "permissions": any(c.touched for c in permissions),
                 "guide_import": import_changed,
             },
         )

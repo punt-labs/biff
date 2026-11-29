@@ -34,6 +34,11 @@ class PermissionReport(Protocol):
         ...
 
     @property
+    def touched(self) -> bool:
+        """Whether the run added, removed or stripped any rule."""
+        ...
+
+    @property
     def error(self) -> str:
         """Why the file was left untouched; empty when nothing went wrong."""
         ...

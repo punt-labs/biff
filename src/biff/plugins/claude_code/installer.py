@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.plugins.claude_code.claude_md import UNCLOSED_FENCE, ClaudeMdImport
@@ -43,8 +44,20 @@ class ClaudeCodeInstaller:
         return PermissionChange()
 
     def grant(self, root: Path, *, local: bool = False) -> PermissionChange:
-        """Add biff's rules to the repo's ``.claude/settings.json``."""
-        return ProjectPermissions(root, local=local).grant()
+        """Add biff's rules, and clear the legacy ones this scope may touch.
+
+        A project grant also strips the checkout's ignored ``settings.local.json``.
+        A checkout-local grant never writes the tracked ``settings.json``; it only
+        names the legacy rules left there, so the user can run the project scope.
+        """
+        change = ProjectPermissions(root, local=local).grant()
+        if change.error:
+            return change
+        if local:
+            left = ProjectPermissions(root).legacy_rules()
+            return replace(change, left_in_shared=left)
+        other = ProjectPermissions(root, local=True).strip_legacy()
+        return replace(change, stripped=(*change.stripped, *other.stripped))
 
     def revoke(
         self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
