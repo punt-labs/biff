@@ -1209,7 +1209,12 @@ class _LiveSession:
         )
 
     async def _detach_beside_biffd(self, state: ServerState) -> None:
-        """Stop a daemon-held session's poller; biffd keeps its row and files."""
+        """Stop a daemon-held session's poller; biffd keeps its row and files.
+
+        The relay gate closes with it: the next session's hello has not been
+        answered, so no dial may ride on the old session's accept.
+        """
+        state.relay_gate.close()
         reaper = self.reaper
         if reaper is not None:
             reaper.cancel()

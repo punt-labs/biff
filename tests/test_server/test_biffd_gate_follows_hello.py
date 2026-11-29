@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.server.mcp_link import McpLink
+    from biff.server.state import ServerState
 
 _OK: Final = Reply(text="ok", data={"tty_name": "tty1"})
 
@@ -82,3 +83,45 @@ async def test_a_refusal_after_an_accept_closes_the_gate_and_the_next_accept_ope
 
     assert (opened, closed, reopened) == (True, True, True)
     assert after_refusal == []
+
+
+def _served_state(tmp_path: Path) -> ServerState:
+    state = StateBlueprint(
+        BiffConfig(
+            user="kai",
+            repo_name="_test-gate",
+            relay_url="nats://127.0.0.1:1",
+            relay_auth=RelayAuth(token="tok-gate-0123456789"),
+        ),
+        tmp_path / "data",
+        create_state(BiffConfig(user="x", repo_name="y"), tmp_path).toggle,
+        served_by_biffd=True,
+    ).build()
+    object.__setattr__(state, "bound_session_id", "sess-1")
+    return state
+
+
+@pytest.mark.parametrize(
+    ("failure", "stays_open"),
+    [
+        (TimeoutError("one ask timed out"), True),
+        (ConnectionError("biffd went away"), False),
+        (DaemonError(ErrorCode.BAD_HELLO, "refused"), False),
+        (DaemonError(ErrorCode.UNSUPPORTED_VERSION, "refused"), False),
+        (DaemonError(ErrorCode.INTERNAL, "one request failed"), True),
+    ],
+    ids=["timeout", "connection-lost", "bad-hello", "unsupported", "internal"],
+)
+async def test_only_a_refusal_or_a_lost_connection_closes_the_gate(
+    failure: Exception, stays_open: bool, tmp_path: Path
+) -> None:
+    state = _served_state(tmp_path)
+    calls = DaemonCalls(state, cast("McpLink", _Script(_OK, failure, _OK)))
+
+    await calls.ask("status")
+    with pytest.raises(ToolError):
+        await calls.ask("who")
+    after_failure = state.relay_open
+    await calls.ask("status")
+
+    assert (after_failure, state.relay_open) == (stays_open, True)

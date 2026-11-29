@@ -25,6 +25,7 @@ from biff.client.connection import (
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.frames import Event
+from biff.relay_gate import RelayGate
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -104,8 +105,10 @@ class Rig:
         self.bus = bus
         self.sink = _Sink()
         self.link = McpLink(user="kai", cwd="/work/repo", connect=self._connect)
+        self.gate = RelayGate(is_open=False)
         self.feed = DaemonChannelFeed(
             link=self.link,
+            gate=self.gate,
             check=ChannelCheck(),
             retry_seconds=0.05,
             limit=limit,
@@ -748,3 +751,28 @@ async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_
     rig.feed.bind(SessionRouting("s-after-clear"))  # ...and before the old feed stops
 
     await rig.wait_for(lambda: len(_notices(rig)) == 2)
+
+
+async def test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it(
+    rig: Rig,
+) -> None:
+    await rig.start()
+    await rig.wait_for(lambda: rig.gate.is_open)
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    rig.feed.bind(SessionRouting("s-after-clear"))  # a new subscription is tried
+
+    await rig.wait_for(lambda: not rig.gate.is_open)
+
+    assert not rig.gate.is_open
+
+
+async def test_a_refusal_that_is_fixed_reopens_the_gate(rig: Rig) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 2)
+    closed = not rig.gate.is_open
+    rig.refuse_with = None
+
+    await rig.wait_for(lambda: rig.gate.is_open)
+
+    assert (closed, rig.gate.is_open) == (True, True)

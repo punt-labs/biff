@@ -139,3 +139,23 @@ async def test_a_failed_description_refresh_after_acceptance_is_retried(
     names = await _call(state, "sess-1", "sess-1")
 
     assert (names, state.relay_open, len(started)) == (["tty1", "tty1"], True, 1)
+
+
+async def test_a_new_session_closes_the_gate_until_its_own_name_is_answered(
+    state: ServerState,
+) -> None:
+    _wire(state, "first", ToolError("biffd refused this session"))
+
+    await _call(state, "sess-1", "sess-2")
+
+    assert not state.relay_open
+
+
+async def test_the_new_session_reopens_the_gate_when_biffd_names_it(
+    state: ServerState,
+) -> None:
+    _wire(state, "first", "second")
+
+    await _call(state, "sess-1", "sess-2")
+
+    assert state.relay_open

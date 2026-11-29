@@ -92,9 +92,13 @@ class DaemonCalls:
         """Close the relay gate when biffd refused this process or was lost.
 
         Credentials may go only to the relay biffd was seeded with, and only a
-        hello biffd accepted proves this process's settings are those.
+        hello biffd accepted proves this process's settings are those.  One call
+        that timed out, or that biffd failed for another reason, says nothing
+        against that hello, so the gate stays as it was.
         """
-        if not isinstance(exc, DaemonError) or exc.code in _REFUSALS:
+        refused = isinstance(exc, DaemonError) and exc.code in _REFUSALS
+        lost = not isinstance(exc, DaemonError | TimeoutError)
+        if refused or lost:
             self._state.relay_gate.close()
 
     @staticmethod
