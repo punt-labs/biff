@@ -4,16 +4,23 @@ Validates that the SDK can:
 1. Launch a Claude session with biff as an MCP server
 2. Claude discovers and calls biff tools
 3. Tool results flow back through the session
-4. Cross-user visibility works across two SDK sessions sharing a data dir
+4. Cross-user visibility works across two SDK sessions sharing one biffd
 """
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
+from biff.testing.caller import StampedClient, caller_for
+
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests._biffd_process import Biffd
+
     from ._client import SDKClient
 
 pytestmark = pytest.mark.sdk
@@ -35,28 +42,20 @@ class TestSDKCanCallBiffTools:
         assert plans[0].arguments.get("message") == "testing SDK integration"
         assert not result.is_error
 
-    async def test_finger_tool_via_sdk(self, kai: SDKClient, eric: SDKClient) -> None:
+    async def test_finger_tool_via_sdk(
+        self, kai: SDKClient, eric: SDKClient, biffd: Biffd, repo: Path
+    ) -> None:
         """Claude checks a user's status via the finger tool."""
         # Set kai's plan via direct subprocess (no API call)
-        from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
 
-        # In process, as the SDK sessions run: biffd refuses --data-dir.
         transport = StdioTransport(
-            command="env",
-            args=[
-                "BIFF_MCP_TRANSPORT=inprocess",
-                "uv",
-                "run",
-                "biff",
-                "mcp",
-                "--user",
-                "kai",
-                "--data-dir",
-                str(kai.data_dir),
-            ],
+            command=sys.executable,
+            args=["-m", "biff", "mcp", "--user", "kai"],
+            env={"HOME": str(biffd.home), "PUNT_TELEMETRY": "off"},
+            cwd=str(repo),
         )
-        async with Client(transport) as client:
+        async with StampedClient(transport, caller=caller_for("kai-session")) as client:
             await client.call_tool("plan", {"message": "working on SDK spike"})
 
             # SDK session: eric fingers kai while kai's server is live
@@ -69,7 +68,7 @@ class TestSDKCanCallBiffTools:
 
 
 class TestCrossSessionVisibility:
-    """Two SDK-driven sessions share state through the filesystem."""
+    """Two SDK-driven sessions share state through biffd."""
 
     @pytest.mark.transcript
     async def test_plan_visible_across_sessions(

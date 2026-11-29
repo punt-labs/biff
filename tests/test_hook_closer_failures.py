@@ -92,7 +92,7 @@ def _leave_handle(tmp_path: Path) -> SessionHandleStore:
         DaemonError(ErrorCode.SESSION_ENDED, "biffd holds no session sess-1"),
     ],
 )
-async def test_biffd_not_reached_is_logged_and_left_to_the_fallback(
+async def test_biffd_not_reached_is_logged_and_its_local_files_removed(
     tmp_path: Path, failure: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     handles = _leave_handle(tmp_path)
@@ -103,10 +103,9 @@ async def test_biffd_not_reached_is_logged_and_left_to_the_fallback(
 
     assert settled == "fallback"
     assert "could not end session sess-1" in caplog.text
-    # biffd reads no sentinels, so the status files go here; the marker stays for
-    # the sentinel cleanup that follows.
+    # Nothing else cleans up after a session biffd never ended: its files go here.
     assert handles.read(SessionRouting("sess-1")) is None
-    assert "removed its local status files" in caplog.text
+    assert "removed its local files" in caplog.text
 
 
 async def test_a_refusal_for_a_newer_run_is_a_warning_and_leaves_the_files(
@@ -194,3 +193,21 @@ async def test_a_refusal_keeps_the_local_state_and_says_so_where_the_user_looks(
     assert "removed its local status files" not in caplog.text
     assert [str(refusal) in e for e in errors] == [True]
     assert str(refusal) in capsys.readouterr().err
+
+
+async def test_a_failure_removing_the_files_after_a_confirmed_end_is_still_an_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _leave_handle(tmp_path)
+
+    def denied(_self: HookDaemon, _routing: SessionRouting) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(HookDaemon, "forget", denied)
+    closer = DaemonSessionCloser(_daemon(tmp_path, _connecting(None)))
+
+    with caplog.at_level(logging.WARNING):
+        settled = await closer.end(_PAYLOAD)
+
+    assert settled == "ended"
+    assert "could not remove" in caplog.text

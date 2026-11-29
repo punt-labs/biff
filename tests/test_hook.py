@@ -432,42 +432,46 @@ class TestHandleSessionResume:
 
 
 class TestOpenSessionFromHook:
-    """SessionStart opens the engine session from the payload's session_id."""
+    """SessionStart opens the session through biffd from the payload's session_id."""
 
     def test_opens_with_the_payload(self) -> None:
         from biff.plugins.claude_code.hook import _open_session
 
-        opened: list[dict[str, object]] = []
-
-        async def _fake(data: dict[str, object], **_kw: object) -> str | None:
-            opened.append(data)
-            return "k"
-
-        with patch("biff.session_open.open_session_from_payload", _fake):
+        opener = AsyncMock()
+        with patch(
+            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            return_value=opener,
+        ):
             _open_session({"session_id": "sid-1", "source": "resume"})
 
-        assert opened == [{"session_id": "sid-1", "source": "resume"}]
+        opener.open.assert_awaited_once_with(
+            {"session_id": "sid-1", "source": "resume"}
+        )
 
     def test_open_failure_is_swallowed(self) -> None:
         """A registration failure must not break session startup."""
         from biff.plugins.claude_code.hook import _open_session
 
-        async def _boom(data: dict[str, object], **_kw: object) -> str | None:
-            raise OSError("relay unreachable")
-
-        with patch("biff.session_open.open_session_from_payload", _boom):
+        opener = AsyncMock()
+        opener.open.side_effect = OSError("biffd unreachable")
+        with patch(
+            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            return_value=opener,
+        ):
             _open_session({"session_id": "sid-1"})  # must not raise
 
     def test_open_failure_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
         from biff.plugins.claude_code.hook import _open_session
 
-        async def _boom(data: dict[str, object], **_kw: object) -> str | None:
-            raise OSError("relay unreachable")
-
-        with patch("biff.session_open.open_session_from_payload", _boom):
+        opener = AsyncMock()
+        opener.open.side_effect = OSError("biffd unreachable")
+        with patch(
+            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            return_value=opener,
+        ):
             _open_session({"session_id": "sid-1"})
 
-        assert "relay unreachable" in caplog.text
+        assert "biffd unreachable" in caplog.text
 
 
 class TestResolveIdentity:
@@ -621,137 +625,68 @@ class TestExpandBranchPlan:
 # ── handle_session_end ──────────────────────────────────────────────
 
 
+def _open_session_files(home: Path, session_id: str, repo: str) -> str:
+    """Leave the files an opened session has: marker, handle, unread status."""
+    from biff.session_handle import SessionHandleStore
+    from biff.session_registry import write_active_session
+    from biff.session_routing import SessionRouting
+
+    routing = SessionRouting(session_id)
+    key = routing.session_key("kai")
+    write_active_session(repo, key, worktree_root=str(home / repo))
+    data_root = home / ".punt-labs" / "biff"
+    handle = SessionHandleStore(data_root / "sessions").write(routing, key)
+    os.utime(handle, (1, 1))  # left by a run that began before this hook did
+    unread = routing.unread_path(data_root / "unread")
+    unread.parent.mkdir(parents=True, exist_ok=True)
+    unread.write_text("{}")
+    return key
+
+
 class TestHandleSessionEnd:
-    """SessionEnd handler — active-to-sentinel conversion."""
+    """SessionEnd handler — biffd ends the session; without it the files go."""
 
-    def test_converts_active_to_sentinel(self, tmp_path: Path) -> None:
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc12345").write_text("kai:abc12345\nmy-repo\n")
+    @pytest.fixture(autouse=True)
+    def _home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
 
-        sentinel_dir = tmp_path / "sentinels" / "my-repo"
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
+    def test_unreachable_biffd_removes_the_sessions_files(self, tmp_path: Path) -> None:
+        key = _open_session_files(tmp_path, "sid-1", "my-repo")
 
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-            patch(
-                "biff._stdlib.sentinel_dir",
-                return_value=sentinel_dir,
-            ),
-        ):
-            count = handle_session_end()
+        count = handle_session_end({"session_id": "sid-1"})
 
-        assert count == 1
-        assert (sentinel_dir / "kai-abc12345").read_text() == "kai:abc12345"
-        assert not (active_dir / "kai-abc12345").exists()
-
-    def test_empty_active_dir(self, tmp_path: Path) -> None:
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-        ):
-            count = handle_session_end()
-
+        biff = tmp_path / ".punt-labs" / "biff"
         assert count == 0
+        assert not (biff / "active" / key.replace(":", "-")).exists()
+        assert not (biff / "sessions" / "sid-1").exists()
+        assert not (biff / "unread" / "sid-1.json").exists()
 
-    def test_no_active_dir(self, tmp_path: Path) -> None:
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
+    def test_unreachable_biffd_leaves_no_sentinel(self, tmp_path: Path) -> None:
+        _open_session_files(tmp_path, "sid-1", "my-repo")
 
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-        ):
-            count = handle_session_end()
+        handle_session_end({"session_id": "sid-1"})
 
-        assert count == 0
+        assert not (tmp_path / ".punt-labs" / "biff" / "sentinels").exists()
 
-    def test_scoped_to_current_repo(self, tmp_path: Path) -> None:
-        """Only cleans up sessions matching the current repo name."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-aaa").write_text("kai:aaa\nmy-repo\n")
-        (active_dir / "kai-bbb").write_text("kai:bbb\nother-repo\n")
+    def test_a_sibling_session_keeps_its_files(self, tmp_path: Path) -> None:
+        _open_session_files(tmp_path, "sid-1", "my-repo")
+        sibling = _open_session_files(tmp_path, "sid-2", "my-repo")
 
-        sentinel_dir = tmp_path / "sentinels" / "my-repo"
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
+        handle_session_end({"session_id": "sid-1"})
 
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-            patch(
-                "biff._stdlib.sentinel_dir",
-                return_value=sentinel_dir,
-            ),
-        ):
-            count = handle_session_end()
+        active = tmp_path / ".punt-labs" / "biff" / "active"
+        assert [p.name for p in active.iterdir()] == [sibling.replace(":", "-")]
 
-        assert count == 1
-        # my-repo session cleaned up
-        assert not (active_dir / "kai-aaa").exists()
-        # other-repo session left untouched
-        assert (active_dir / "kai-bbb").exists()
+    def test_a_payload_without_a_session_changes_nothing(self, tmp_path: Path) -> None:
+        key = _open_session_files(tmp_path, "sid-1", "my-repo")
 
-    def test_no_git_root_returns_zero(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.find_git_root", return_value=None):
-            count = handle_session_end()
+        count = handle_session_end({})
 
-        assert count == 0
-
-    def test_matches_sanitized_repo_slug(self, tmp_path: Path) -> None:
-        """Active file uses sanitized slug (owner__repo), not directory name."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text("kai:abc\npunt-labs__biff\n")
-
-        sentinel_dir = tmp_path / "sentinels" / "punt-labs__biff"
-        fake_root = tmp_path / "biff"
-        fake_root.mkdir()
-
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch(
-                "biff._stdlib.get_repo_slug",
-                return_value="punt-labs/biff",
-            ),
-            patch(
-                "biff._stdlib.sentinel_dir",
-                return_value=sentinel_dir,
-            ),
-        ):
-            count = handle_session_end()
-
-        assert count == 1
-        assert (sentinel_dir / "kai-abc").exists()
-
-    def test_malformed_active_file_skipped(self, tmp_path: Path) -> None:
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "bad").write_text("only-one-line\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-        ):
-            count = handle_session_end()
-
-        assert count == 0
+        active = tmp_path / ".punt-labs" / "biff" / "active"
+        assert (count, [p.name for p in active.iterdir()]) == (
+            0,
+            [key.replace(":", "-")],
+        )
 
 
 # ── handle_post_checkout ───────────────────────────────────────────
@@ -1536,23 +1471,16 @@ class TestZSpecSessionEndCleanup:
     """
 
     @pytest.mark.parametrize(
-        "handle_exists,transport,daemon_running",
-        [
-            (False, "daemon", True),
-            (True, "daemon", True),
-            (True, "inprocess", True),
-            (True, "inprocess", False),
-        ],
+        "handle_exists,daemon_running",
+        [(False, True), (True, True), (True, False)],
     )
     def test_off_checkout_ends_only_known_daemon_sessions(
         self,
         handle_exists: bool,
-        transport: str,
         daemon_running: bool,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
-        monkeypatch.setenv("BIFF_MCP_TRANSPORT", transport)
         data = {"session_id": "old-session"}
         handle = tmp_path / ".punt-labs/biff/sessions/old-session/handle"
         if handle_exists:
@@ -1583,29 +1511,19 @@ class TestZSpecSessionEndCleanup:
             client.request.assert_not_awaited()
             assert handle.exists() == handle_exists
 
-    def test_session_end_removes_active_marker(self, tmp_path: Path) -> None:
+    def test_session_end_removes_active_marker(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Invariant 22-25: active session file is removed at end."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc12345").write_text("kai:abc12345\nmy-repo\n")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        key = _open_session_files(tmp_path, "sid-1", "my-repo")
 
-        sentinel_dir = tmp_path / "sentinels" / "my-repo"
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
+        handle_session_end({"session_id": "sid-1"})
 
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=fake_root),
-            patch("biff._stdlib.get_repo_slug", return_value=None),
-            patch("biff._stdlib.sentinel_dir", return_value=sentinel_dir),
-        ):
-            count = handle_session_end()
-
-        assert count == 1
         # Active marker gone — session no longer visible to collision detection
-        assert not (active_dir / "kai-abc12345").exists()
-        # Sentinel exists for reaper to clean up relay state
-        assert (sentinel_dir / "kai-abc12345").exists()
+        assert not (
+            tmp_path / ".punt-labs" / "biff" / "active" / key.replace(":", "-")
+        ).exists()
 
     def test_session_end_does_not_touch_other_repos(self, tmp_path: Path) -> None:
         """Only this repo's sessions are cleaned — invariant scoped per-repo."""

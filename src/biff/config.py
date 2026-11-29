@@ -40,6 +40,7 @@ from biff._stdlib import (
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed, SecretStrength
+from biff.stale_transport import StaleTransport
 from biff.typed_yaml import PYYAML
 
 # Re-export stdlib functions so existing callers of biff.config still work.
@@ -238,9 +239,6 @@ def _extract_poll_interval(raw: dict[str, object]) -> float:
     return 2.0
 
 
-RELAY_URL_UNSET = object()
-
-
 @dataclass(frozen=True)
 class _ConfigFields:
     """Intermediate container for fields resolved from config files."""
@@ -347,6 +345,7 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     yaml_shared = load_yaml_config(repo_root)
     yaml_local = load_yaml_local(repo_root)
     merged = merge_config(yaml_shared, yaml_local)
+    StaleTransport.from_settings(merged, os.environ).log_once()
     relay = relay_config.RelayLayers.of(
         [("config.yaml", yaml_shared), ("config.local.yaml", yaml_local)]
     ).resolve()
@@ -436,8 +435,7 @@ def _tls_env_override() -> bool | None:
 def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:
     """Layer ``BIFF_RELAY_*`` env vars over file-resolved relay fields.
 
-    Precedence: ``config.yaml`` < ``config.local.yaml`` < env vars < the
-    CLI ``--relay-url`` override applied later in :func:`_load_base_config`
+    Precedence: ``config.yaml`` < ``config.local.yaml`` < env vars
     (docs/design/relay-env-overrides.md Sec 1). No-ops unless the repo-scoping
     gate (Sec 0) is satisfied: the SHARED ``config.yaml`` has no committed
     ``relay.url`` of its own (:attr:`_ConfigFields.relay_committed` is
@@ -584,17 +582,7 @@ class _BaseConfig:
     poll_interval: float
 
 
-def _override_url(override: object) -> str | None:
-    """Return the ``--relay-url`` value as a URL; empty means the local relay."""
-    return str(override) if override else None
-
-
-def _load_base_config(
-    *,
-    data_dir_override: Path | None,
-    relay_url_override: object,
-    start: Path | None,
-) -> _BaseConfig:
+def _load_base_config(*, start: Path | None) -> _BaseConfig:
     """Resolve everything except identity (repo, relay, team, peers, data dir).
 
     Raises :class:`SystemExit` when *start* is not inside a git
@@ -612,30 +600,10 @@ def _load_base_config(
     repo_common_root = Path(common_str) if common_str else repo_root
 
     cf = _resolve_config_fields(repo_root)
-    relay_url_resolved, relay_auth, relay_tls_handshake_first = _resolve_relay_fields(
-        cf
-    )
-    relay_url: str | None = relay_url_resolved
-
-    # CLI relay-url override: empty string -> local relay,
-    # non-empty -> use it.  Always clear relay_auth and
-    # relay_tls_handshake_first on override -- both are properties of the
-    # relay being replaced, not the override target.  Leaving
-    # tls_handshake_first set would silently force it onto whatever the
-    # override points at (e.g. the demo relay, whose native-TLS
-    # nats-server must never get it -- WRONG_VERSION_NUMBER).
-    if relay_url_override is not RELAY_URL_UNSET:
-        relay_url = _override_url(relay_url_override)
-        relay_auth = None
-        relay_tls_handshake_first = False
-
+    relay_url, relay_auth, relay_tls_handshake_first = _resolve_relay_fields(cf)
     repo_slug = get_repo_slug(repo_root)
     repo_name = sanitize_repo_name(repo_slug or repo_root.name)
-    data_dir = (
-        data_dir_override
-        if data_dir_override is not None
-        else _relay_config().RelayLocation.of(repo_root).path
-    )
+    data_dir = _relay_config().RelayLocation.of(repo_root).path
 
     return _BaseConfig(
         repo_root=repo_root,
@@ -682,8 +650,6 @@ def _assemble_config(
 def load_mcp_config(
     *,
     user_override: str | None = None,
-    data_dir_override: Path | None = None,
-    relay_url_override: object = RELAY_URL_UNSET,
     start: Path | None = None,
 ) -> ResolvedConfig:
     """Discover and resolve configuration for the MCP server.
@@ -702,11 +668,7 @@ def load_mcp_config(
         SystemExit: No repository or identity can be resolved, shared config
             is malformed, or relay environment overrides are invalid.
     """
-    base = _load_base_config(
-        data_dir_override=data_dir_override,
-        relay_url_override=relay_url_override,
-        start=start,
-    )
+    base = _load_base_config(start=start)
 
     user, display_name, kind = identity.resolve_mcp_identity(
         base.repo_root, user_override
@@ -717,8 +679,6 @@ def load_mcp_config(
 def load_cli_config(
     *,
     user_override: str | None = None,
-    data_dir_override: Path | None = None,
-    relay_url_override: object = RELAY_URL_UNSET,
     start: Path | None = None,
 ) -> ResolvedConfig:
     """Discover and resolve configuration for the ``biff`` CLI.
@@ -738,11 +698,7 @@ def load_cli_config(
         SystemExit: No repository or human identity can be resolved, shared
             config is malformed, or relay environment overrides are invalid.
     """
-    base = _load_base_config(
-        data_dir_override=data_dir_override,
-        relay_url_override=relay_url_override,
-        start=start,
-    )
+    base = _load_base_config(start=start)
     user, display_name, kind = identity.resolve_human_identity(
         user_override, base.repo_root
     )

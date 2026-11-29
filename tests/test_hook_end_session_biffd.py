@@ -1,4 +1,4 @@
-"""With ``mcp.transport: daemon`` SessionEnd asks biffd to end the session."""
+"""SessionEnd asks biffd to end the session."""
 
 from __future__ import annotations
 
@@ -34,7 +34,6 @@ class _Declines:
 @pytest.fixture(autouse=True)
 def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
 
 
 def test_the_session_in_the_payload_is_ended_through_biffd(
@@ -57,7 +56,7 @@ def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo
 
 
-def test_when_biffd_cannot_end_it_the_marker_becomes_a_sentinel(
+def test_when_biffd_answers_fallback_no_sentinel_is_written(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     repo = _repo(tmp_path, monkeypatch)
@@ -67,38 +66,8 @@ def test_when_biffd_cannot_end_it_the_marker_becomes_a_sentinel(
 
     handled = handle_session_end({"session_id": "sess-1", "cwd": str(repo)})
 
-    assert handled == 1
-    assert (sentinel_dir("repo") / key.replace(":", "-")).read_text() == key
-
-
-def test_a_live_sibling_in_the_same_repo_keeps_its_marker(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The fallback reaps the closing session only: a sibling window is live."""
-    repo = _repo(tmp_path, monkeypatch)
-    mine = SessionRouting("sess-1").session_key("kai")
-    sibling = SessionRouting("sess-2").session_key("kai")
-    write_active_session("repo", mine, worktree_root=str(repo))
-    write_active_session("repo", sibling, worktree_root=str(repo))
-    monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: _Declines())
-
-    handle_session_end({"session_id": "sess-1", "cwd": str(repo)})
-
-    reaped = sorted(p.name for p in sentinel_dir("repo").iterdir())
-    kept = sorted(p.name for p in active_dir().iterdir())
-    assert (reaped, kept) == (
-        [mine.replace(":", "-")],
-        [sibling.replace(":", "-")],
-    )
-
-
-def test_a_malformed_transport_setting_surfaces(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "carrier-pigeon")
-
-    with pytest.raises(SystemExit):
-        handle_session_end({"session_id": "sess-1"})
+    assert handled == 0
+    assert not sentinel_dir("repo").exists()
 
 
 @pytest.mark.parametrize(

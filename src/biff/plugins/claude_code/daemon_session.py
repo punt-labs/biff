@@ -13,6 +13,7 @@ from biff._stdlib import (
     sanitize_repo_name,
 )
 from biff.client.connection import DaemonError
+from biff.client.failures import FAILURES
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
@@ -70,7 +71,6 @@ class DaemonSessionOpener:
             return None
         where = daemon.cwd_of(data)
         started = False
-        key = ""
         try:
             async with daemon.deadline():
                 # The run is recorded now, so a late end from an older process is
@@ -82,9 +82,9 @@ class DaemonSessionOpener:
                 status = await self._status(client)
             key = str(status["session_key"])
             self._leave_files(routing, where, key, status)
-        except (TimeoutError, KeyError, OSError, ValueError, DaemonError):
+        except (KeyError, DaemonError, *FAILURES):
             if started:
-                await self._abandon(routing, data, key)
+                await self._abandon(routing, data)
             raise
         return key
 
@@ -98,6 +98,10 @@ class DaemonSessionOpener:
         daemon = self._daemon
         root = find_git_root(Path(where)) or Path(where)
         repo_name = sanitize_repo_name(get_repo_slug(root) or root.name)
+        # The handle and its run come first: an ending hook that finds the marker
+        # must find the handle that says which run wrote it.
+        daemon.handles.write(routing, key)
+        daemon.handles.write_run(routing, daemon.run_of(os.environ))
         write_marker(repo_name, key, get_repo_common_root(where))
         write_unread_file(
             routing.unread_path(daemon.unread_dir),
@@ -107,13 +111,10 @@ class DaemonSessionOpener:
             tty_name=str(status["tty_name"]),
             biff_enabled=True,
         )
-        daemon.handles.write(routing, key)
 
-    async def _abandon(
-        self, routing: SessionRouting, data: dict[str, object], key: str
-    ) -> None:
+    async def _abandon(self, routing: SessionRouting, data: dict[str, object]) -> None:
         """Undo a partial open: biffd has the session, the files are not all here."""
-        self._daemon.forget(routing, key or None)
+        self._daemon.forget(routing)
         await DaemonSessionCloser(self._daemon).end(data)
 
     @staticmethod

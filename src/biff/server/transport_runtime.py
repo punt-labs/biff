@@ -29,11 +29,7 @@ class McpServerBuilder:
 
     def create_server(self) -> ChannelServer[ServerState]:
         """Create unbound resources with the launch's default caller policy."""
-        options = self._options
-        overrides = (options.data_dir, options.relay_url)
-        return McpAssembly(
-            self._resolved, options.user, self._toggle, overrides
-        ).server()
+        return McpAssembly(self._resolved, self._options.user, self._toggle).server()
 
 
 class McpLifecycle:

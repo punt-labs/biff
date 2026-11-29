@@ -264,7 +264,6 @@ above describe where each one is headed, not today's directories.
 | `server` | `service` | 2 | `server/app.py` imports `integration/vox.py` | The MCP server reaches into install-time code |
 | `server` | `claude_code` | 2 | `server/launch.py` imports `statusline.py` | Claude Code code inside the shared MCP server |
 | `wire` | `engine` | 2 | `talk_types.py` imports `tty.py` | A data type depends on engine code |
-| `engine` | `claude_code` | 1 | `session_open.py` imports `unread_file.py` | The engine writes the Claude Code status-line file |
 | `kernel` | `engine` | 1 | `_nats_connection.py` imports `relay.py` | A helper depends on the relay |
 | `kernel` | `wire` | 1 | `caller_identity.py` imports `session_routing.py` | A helper depends on a data type |
 | `kernel` | `claude_code` | 1 | `user_scope.py` imports `claude_md.py` | A helper depends on Claude Code code |

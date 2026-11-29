@@ -10,6 +10,7 @@ from typing import cast
 import pytest
 
 from biff.testing import Transcript
+from tests._biffd_process import Biffd, enabled_repo, running_biffd
 
 from ._client import SDKClient
 
@@ -25,9 +26,16 @@ def _require_api_key() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @pytest.fixture
-def shared_data_dir(tmp_path: Path) -> Path:
-    """Shared data directory for cross-user state."""
-    return tmp_path
+def biffd(tmp_path: Path) -> Generator[Biffd]:
+    """A real biffd in a throwaway home directory, shared by every SDK user."""
+    with running_biffd(tmp_path, {}) as daemon:
+        yield daemon
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """The biff-enabled git repository every SDK session works in."""
+    return enabled_repo(tmp_path)
 
 
 @pytest.fixture
@@ -45,12 +53,12 @@ def transcript(request: pytest.FixtureRequest) -> Generator[Transcript]:
 
 
 @pytest.fixture
-def kai(shared_data_dir: Path, transcript: Transcript) -> SDKClient:
+def kai(biffd: Biffd, repo: Path, transcript: Transcript) -> SDKClient:
     """SDK client for user kai."""
-    return SDKClient(user="kai", data_dir=shared_data_dir, transcript=transcript)
+    return SDKClient(user="kai", home=biffd.home, repo=repo, transcript=transcript)
 
 
 @pytest.fixture
-def eric(shared_data_dir: Path, transcript: Transcript) -> SDKClient:
+def eric(biffd: Biffd, repo: Path, transcript: Transcript) -> SDKClient:
     """SDK client for user eric."""
-    return SDKClient(user="eric", data_dir=shared_data_dir, transcript=transcript)
+    return SDKClient(user="eric", home=biffd.home, repo=repo, transcript=transcript)

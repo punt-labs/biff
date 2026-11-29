@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 import psutil
 
-from biff._stdlib import biff_data_dir, remove_active_session
+from biff._stdlib import active_dir, biff_data_dir
 from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.session_handle import SessionHandleStore
@@ -22,11 +22,19 @@ if TYPE_CHECKING:
 
 __all__ = ["DEADLINE_SECONDS", "HookDaemon"]
 
+
 DEADLINE_SECONDS: Final = 15.0
 """Seconds from the hook process's start by which it must be done.
 
 SessionEnd's script stops its detached call after 20 s, so the call gives up,
 and cleans up after itself, before it is killed mid-request.
+"""
+
+_CLOCK_SLACK_SECONDS: Final = 2.0
+"""How early a process start time read from the kernel may be.
+
+Linux derives it from jiffies and the boot time, which can put it most of a
+second early.  A resumed run starts a Claude Code process, which takes longer.
 """
 
 FLOOR_SECONDS: Final = 1.0
@@ -117,21 +125,37 @@ class HookDaemon:
         )
         return await self._connect(identity)
 
-    def forget(
-        self, routing: SessionRouting, key: str | None = None, *, marker: bool = True
-    ) -> None:
+    def forget(self, routing: SessionRouting) -> None:
         """Remove the active marker, unread status files and handle of a session.
 
-        *key* is the session key when the caller knows it; else the handle names it.
-        With ``marker=False`` the active marker stays, for the sentinel cleanup that
-        reads it.
+        The marker is found by the session's routing id, never by what the handle
+        holds: the handle is only a file in the user's directory, and a marker
+        must not be stranded because its handle is damaged.
         """
-        if (key := key or self._handles.read(routing)) is not None and marker:
-            remove_active_session(key)
+        for marker in active_dir().glob(f"*-{routing.routing_id}"):
+            marker.unlink(missing_ok=True)
         unread = routing.unread_path(self._unread_dir)
         for path in (unread, *map(unread.with_suffix, (".nudged", ".active"))):
             path.unlink(missing_ok=True)
         self._handles.remove(routing)
+
+    def newer_run_holds(self, routing: SessionRouting, run: str) -> bool:
+        """Return whether another run of the session wrote *routing*'s handle.
+
+        ``claude --resume`` reuses the session id, so the files an ending hook
+        would remove may be the resumed run's.  The opener records the run that
+        wrote the handle: a different run than *run*, the one this hook ends,
+        owns the files.  Without both ids the handle's age against this hook's
+        start decides, with some slack for a start time the kernel reports early.
+        """
+        stored = self._handles.read_run(routing)
+        if stored and run:
+            return stored != run
+        try:
+            written = self._handles.path(routing).stat().st_mtime
+        except FileNotFoundError:
+            return False
+        return written > self._started + _CLOCK_SLACK_SECONDS
 
     @staticmethod
     def routing_of(data: dict[str, object]) -> SessionRouting | None:

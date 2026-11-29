@@ -19,23 +19,32 @@ from mcp.types import JSONRPCNotification, JSONRPCResponse
 from biff.caller_identity import CALLER_KEY
 from biff.config import get_repo_slug, sanitize_repo_name
 from biff.nats_relay import NatsRelay
-from tests.test_subprocess.test_channel_mode import _REPO_ROOT, _Server
+from tests.test_subprocess.test_channel_mode import _Server
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from pathlib import Path
 
     from biff.channel_check_pending import PendingCheck
+    from tests._biffd_process import Biffd
 
 pytestmark = [pytest.mark.subprocess, pytest.mark.nats_local]
 
-# Named exactly as the server names this checkout, so a fork's origin works too.
-_REPO = sanitize_repo_name(get_repo_slug(_REPO_ROOT) or _REPO_ROOT.name)
+
+def repo_name(repo: Path) -> str:
+    """Name *repo* exactly as biffd does, so a fork's origin works too."""
+    return sanitize_repo_name(get_repo_slug(repo) or repo.name)
 
 
 @pytest.fixture
-async def doctor(nats_server: str) -> AsyncIterator[NatsRelay]:
-    relay = NatsRelay(url=nats_server, repo_name=_REPO)
+def biffd_environment(nats_server: str) -> dict[str, str]:
+    """biffd runs on the same relay the doctor side asks over."""
+    return {"BIFF_RELAY_URL": nats_server}
+
+
+@pytest.fixture
+async def doctor(nats_server: str, repo: Path) -> AsyncIterator[NatsRelay]:
+    relay = NatsRelay(url=nats_server, repo_name=repo_name(repo))
     yield relay
     await relay.close()
 
@@ -80,11 +89,11 @@ async def _request_until_heard(
 
 
 async def test_a_request_makes_one_channel_event_and_the_ack_passes_the_policy(
-    tmp_path: Path, nats_server: str, doctor: NatsRelay
+    biffd: Biffd, repo: Path, nats_server: str, doctor: NatsRelay
 ) -> None:
     session_id = str(uuid.uuid4())
     server = _Server(
-        tmp_path, channel_mode=True, relay_url=nats_server, session_id=session_id
+        biffd, repo, channel_mode=True, relay_url=nats_server, session_id=session_id
     )
     try:
         server.initialize()

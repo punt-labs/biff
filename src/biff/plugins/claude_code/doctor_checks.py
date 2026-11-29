@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Self, final
 
+from biff.checkout_transport import CheckoutTransport
+from biff.config import find_git_root
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
 from biff.plugins.claude_code.channel_check_target import CheckTarget
 from biff.plugins.claude_code.channel_gates import EnvGate
@@ -55,12 +58,13 @@ class DoctorChecks:
         return self
 
     def all(self) -> Iterator[CheckResult]:
-        """Yield the status line, then the channel gates, then the live check.
+        """Yield the status line, the transport, the channel gates, the live check.
 
         Lazy, so doctor prints the first two before the live check starts to
         wait for the sessions.
         """
         yield self.statusline()
+        yield self.transport()
         yield from self.channels()
         yield from self.channel_check()
 
@@ -83,6 +87,14 @@ class DoctorChecks:
         return self._result(
             "Status line", "not configured (restart Claude Code to auto-install)"
         )
+
+    @staticmethod
+    def transport() -> CheckResult:
+        """Say when this checkout or shell still names an MCP transport (ignored)."""
+        stale = CheckoutTransport.stale(find_git_root(), os.environ)
+        if not stale.found:
+            return DoctorChecks._result("MCP transport", "biffd (always)", passed=True)
+        return DoctorChecks._result("MCP transport", stale.describe())
 
     def channels(self) -> tuple[CheckResult, ...]:
         """Return one failed check per closed gate, or one passed check."""

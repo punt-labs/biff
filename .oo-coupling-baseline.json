@@ -139,6 +139,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/biff/checkout_transport.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "src/biff/chunking.py": {
     "efferent_coupling": 0.0,
     "public_names": 1.0,
@@ -309,6 +316,13 @@
   },
   "src/biff/client/environment.py": {
     "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/client/failures.py": {
+    "efferent_coupling": 0.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -532,7 +546,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/config.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1238,13 +1252,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/biff/mcp_transport.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/biff/models.py": {
     "efferent_coupling": 0.0,
     "public_names": 11.0,
@@ -1470,21 +1477,21 @@
     "avg_lcom": 0.364
   },
   "src/biff/plugins/claude_code/daemon_session.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/plugins/claude_code/daemon_session_end.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.5,
-    "avg_lcom": 0.5
+    "max_lcom": 0.4,
+    "avg_lcom": 0.4
   },
   "src/biff/plugins/claude_code/doctor_checks.py": {
-    "efferent_coupling": 5.0,
+    "efferent_coupling": 7.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.7,
@@ -1501,8 +1508,8 @@
     "efferent_coupling": 5.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.6,
-    "avg_lcom": 0.6
+    "max_lcom": 0.524,
+    "avg_lcom": 0.524
   },
   "src/biff/plugins/claude_code/installer.py": {
     "efferent_coupling": 6.0,
@@ -1568,7 +1575,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/plugins/claude_code/session_lifecycle.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1702,13 +1709,6 @@
   },
   "src/biff/repo_toggle.py": {
     "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "src/biff/repo_transport.py": {
-    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1953,15 +1953,15 @@
     "avg_lcom": 0.0
   },
   "src/biff/server/mcp_assembly.py": {
-    "efferent_coupling": 13.0,
+    "efferent_coupling": 11.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/server/mcp_link.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 4.0,
+    "efferent_coupling": 4.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.655,
     "avg_lcom": 0.655
@@ -2253,13 +2253,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/biff/session_open.py": {
-    "efferent_coupling": 7.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/biff/session_registry.py": {
     "efferent_coupling": 4.0,
     "public_names": 5.0,
@@ -2270,6 +2263,13 @@
   "src/biff/session_routing.py": {
     "efferent_coupling": 2.0,
     "public_names": 4.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/stale_transport.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

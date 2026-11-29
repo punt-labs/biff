@@ -11,7 +11,7 @@ from tests.test_subprocess.test_session_end_exit import run_hook
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tests.test_subprocess.conftest import Biffd
+    from tests._biffd_process import Biffd
 
 pytestmark = pytest.mark.subprocess
 

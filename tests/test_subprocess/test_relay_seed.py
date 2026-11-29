@@ -14,7 +14,7 @@ import pytest
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
 
 if TYPE_CHECKING:
-    from tests.test_subprocess.conftest import Biffd
+    from tests._biffd_process import Biffd
 
 pytestmark = pytest.mark.subprocess
 

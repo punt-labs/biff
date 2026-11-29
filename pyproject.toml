@@ -222,7 +222,6 @@ prefixes = [
     "log_hint",
     "logging_config",
     "markers",
-    "mcp_transport",
     "nostr_attest",
     "nostr_bech32",
     "nostr_crypto",
@@ -246,6 +245,8 @@ imports = ["kernel"]
 prefixes = [
     "caller_stamp",
     "config",
+    "stale_transport",
+    "checkout_transport",
     "ethos_team",
     "abandoned_canaries",
     "arrival_handler",
@@ -271,7 +272,6 @@ prefixes = [
     "nats_relay",
     "nostr_directory",
     "relay_errors",
-    "repo_transport",
     "changed_file",
     "channel_check_pending",
     "channel_check_wire",
@@ -281,7 +281,6 @@ prefixes = [
     "relay_select",
     "session_edit",
     "session_handle",
-    "session_open",
     "session_registry",
     "talk_latch",
     "talk_state",
@@ -410,6 +409,7 @@ markers = [
     "stress: marks scale stress tests against hosted NATS (run with -m stress)",
     "transcript: marks tests that generate demo transcripts (run with -m transcript)",
     "vox: marks tests that manage vox mocking themselves (opts out of _silence_vox)",
+    "host_connector: marks tests of HostConnector itself (opts out of _no_biffd_start)",
     "quarantine(issue, owner, expires): temporarily exclude a tracked flaky test",
 ]
 

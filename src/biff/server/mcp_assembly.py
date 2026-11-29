@@ -1,16 +1,13 @@
-"""Build the MCP server, answering its read-only tools from biffd when asked to."""
+"""Build the MCP server, answering its tools from biffd."""
 
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from biff.config import ResolvedConfig
-from biff.mcp_transport import McpTransport
-from biff.repo_transport import RepoTransport
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -23,8 +20,6 @@ from biff.server.launch import McpLaunch
 from biff.server.mcp_link import McpLink
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from biff.server.channel_server import ChannelServer
     from biff.server.state import RepoToggle, ServerState
 
@@ -33,14 +28,6 @@ __all__ = ["McpAssembly"]
 logger = logging.getLogger(__name__)
 
 _FAMILIES: Final = (DaemonReadTools, DaemonWriteTools, DaemonTalkTools)
-_MOVED: Final = (
-    "--data-dir and --relay-url cannot be used with the daemon transport (biff mcp's "
-    "default now, whether chosen or not): biffd resolves the relay from the "
-    "repository, so the read tools would read another relay than the write tools. "
-    "Drop the flag; to choose the relay, set BIFF_RELAY_* in the environment that "
-    "starts biffd (or set mcp.transport: inprocess to keep the in-process server "
-    "for now)"
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,32 +37,17 @@ class McpAssembly:
     resolved: ResolvedConfig
     user: str | None
     toggle: RepoToggle
-    overrides: tuple[Path | None, str | None]  # --data-dir, --relay-url
-
-    @staticmethod
-    def uses_biffd(repo_root: Path | None, environ: Mapping[str, str]) -> bool:
-        """Return whether the read tools ask biffd."""
-        return RepoTransport.of(repo_root, environ) is McpTransport.DAEMON
 
     def server(self) -> ChannelServer[ServerState]:
-        """Create the server; with ``mcp.transport: daemon``, biffd answers reads.
-
-        Raises:
-            SystemExit: The daemon transport was chosen and an option moves the
-                relay, which biffd would not follow.
-        """
-        asks_biffd = self.uses_biffd(self.resolved.repo_root, os.environ)
-        if asks_biffd and any(o is not None for o in self.overrides):
-            raise SystemExit(_MOVED)
-        state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
-        link = None
-        if asks_biffd:
-            link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
-            self.feed_channel_from(link, state)
+        """Create the server; biffd answers every tool and holds the session."""
+        # Always True: biffd holds the session.  The state's in-process branches
+        # (served_by_biffd=False) are reached only by tests.
+        state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=True)
+        link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
+        self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)
-        if link is not None:
-            self.answer_from(link, server, state)
+        self.answer_from(link, server, state)
         return server
 
     @staticmethod

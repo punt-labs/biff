@@ -22,6 +22,7 @@ from mcp.shared.subscriptions import ToolsListChanged
 from mcp.types import TextContent
 
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
+from tests._biffd_guard import with_token
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -142,7 +143,7 @@ class TestToolCallOverStdio:
         transport = StdioTransport(
             command=sys.executable,
             args=["-m", "biff", "--no-telemetry", "mcp", "--user", "kai"],
-            env={"HOME": str(tmp_path), "BIFF_MCP_TRANSPORT": "daemon"},
+            env=with_token({"HOME": str(tmp_path)}),
             cwd=str(repo),
         )
         async with StampedClient(transport) as client:

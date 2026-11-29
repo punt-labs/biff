@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final, Self, final
 from fastmcp.exceptions import ToolError
 
 from biff.client.connection import DaemonError
+from biff.client.failures import FAILURES
 from biff.frame_reply import ErrorCode
-from biff.server.mcp_link import FAILURES
 
 if TYPE_CHECKING:
     from pydantic import JsonValue

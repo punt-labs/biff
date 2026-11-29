@@ -33,7 +33,6 @@ async def _hook(event: str, payload: dict[str, object], repo: Path, home: Path) 
     env = {
         **os.environ,
         "HOME": str(home),
-        "BIFF_MCP_TRANSPORT": "daemon",
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
     }
     proc = await asyncio.create_subprocess_exec(

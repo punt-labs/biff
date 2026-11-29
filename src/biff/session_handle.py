@@ -51,9 +51,25 @@ class SessionHandleStore:
             raise
         return target
 
+    def write_run(self, routing: SessionRouting, run: str) -> None:
+        """Record which harness run wrote *routing*'s handle.
+
+        ``claude --resume`` reuses the session id, so the id alone cannot tell two
+        runs apart.
+        """
+        self.path(routing).with_name("run").write_text(run)
+
+    def read_run(self, routing: SessionRouting) -> str:
+        """Return the run that wrote the handle; ``""`` when none was recorded."""
+        try:
+            return self.path(routing).with_name("run").read_text()
+        except FileNotFoundError:
+            return ""
+
     def remove(self, routing: SessionRouting) -> None:
         """Delete *routing*'s handle and its directory; absent is not an error."""
         target = self.path(routing)
+        target.with_name("run").unlink(missing_ok=True)
         target.unlink(missing_ok=True)
         # A directory that is gone or holds something else is left as it is.
         with suppress(OSError):

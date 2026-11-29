@@ -13,7 +13,7 @@ import pytest
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tests.test_subprocess.conftest import Biffd
+    from tests._biffd_process import Biffd
 
 pytestmark = pytest.mark.subprocess
 
@@ -34,15 +34,9 @@ def run_hook(
 ) -> subprocess.CompletedProcess[str]:
     """Run the installed hook entry point for *event* as a real process.
 
-    The transport is the product's default, biffd, whatever the test suite
-    pins for its own process: a hook that inherited the pin would never reach
-    the daemon these tests start.
+    The hook goes through biffd, the one the test started in *biffd*'s home.
     """
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k != "BIFF_MCP_TRANSPORT" and not k.startswith("BIFF_RELAY_")
-    }
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BIFF_RELAY_")}
     env |= {"HOME": str(biffd.home), "PUNT_TELEMETRY": "off", **(extra or {})}
     proc = subprocess.Popen(  # noqa: S603 - the event is a literal at every call
         [

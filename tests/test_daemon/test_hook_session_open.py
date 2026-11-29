@@ -17,7 +17,7 @@ from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.relay import LocalRelay
 from biff.session_handle import SessionHandleStore
-from biff.session_registry import register_session
+from biff.session_registry import register_session, write_marker
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
@@ -234,3 +234,34 @@ async def test_a_refused_status_request_ends_the_session_the_hello_made(
         await opener.open({"session_id": "sess-1", "cwd": str(repo)})
 
     assert harness.daemon.status().sessions == ()  # biffd keeps no half-opened one
+
+
+async def test_the_handle_is_written_before_the_marker_and_the_unread_file(
+    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A marker must never be visible without the handle an ending hook compares."""
+    handles = SessionHandleStore(tmp_path / "sessions")
+    repo = tmp_path / "work" / "repo"
+    repo.mkdir(parents=True)
+    routing = SessionRouting("sess-1")
+    seen: list[str | None] = []
+
+    def recording(*args: str) -> None:
+        seen.append(handles.read(routing))
+        write_marker(*args)
+
+    monkeypatch.setattr(
+        "biff.plugins.claude_code.daemon_session.write_marker", recording
+    )
+    opener = DaemonSessionOpener(
+        HookDaemon(
+            connect=_connector(harness),
+            unread_dir=tmp_path / "unread",
+            handles=handles,
+            deadline=5.0,
+        ),
+    )
+
+    key = await opener.open({"session_id": "sess-1", "cwd": str(repo)})
+
+    assert seen == [key]

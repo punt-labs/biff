@@ -133,7 +133,7 @@ another. The Docker-image tier (biff-kmv) shipped alongside this doc update.
 |------|--------|-------------------|
 | 1, 2 | *(none — default collection)* | Nothing |
 | 2b | `cli_multi_user` | Local `nats-server` binary on `PATH` |
-| 3a | `subprocess` | Nothing (forces `LocalRelay` via `--relay-url ""`) |
+| 3a | `subprocess` | Nothing (each test starts its own `biffd` on the `LocalRelay`) |
 | 3b | `nats_docker` | Docker running locally |
 | 3c | `nats_local` | Local `nats-server` binary on `PATH` |
 | 3d | `nats_hosted` | `BIFF_TEST_NATS_URL` / `BIFF_TEST_NATS_CREDS` (or `_TOKEN` / `_NKEYS_SEED`) pointed at a real relay |
@@ -261,7 +261,8 @@ uv run pytest -m subprocess
 ```
 
 **Transport**: `StdioTransport` — real process, real stdio pipes. Uses
-`--relay-url ""` to force `LocalRelay` (no NATS dependency).
+a real `biffd` per test (the `biffd` fixture) on the `LocalRelay` (no NATS
+dependency).
 
 ### Tier 3b: Docker relay image tests
 
