@@ -105,7 +105,11 @@ class TalkReadout:
         """
         lines: list[str] = [
             f"{HEADER_PREFIX}{terminal_safe(invite.user)} wants to talk — "
-            f"{terminal_safe(invite.accept_command)} to accept"
+            + (
+                f"{invite.accept_command} to accept"
+                if invite.accept_command
+                else "its address is not one `talk` accepts: run who"
+            )
             for _user, invite in sorted(self.drain.pending.items())
         ]
         for notif in self.drain.messages:

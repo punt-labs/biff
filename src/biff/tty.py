@@ -111,6 +111,24 @@ def build_session_key(user: str, tty: str) -> str:
     return f"{user}:{tty}"
 
 
+_HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+"""A user handle an address may carry: one token, with no space, quote or colon."""
+
+
+def is_talk_address(user: str, tty: str = "") -> bool:
+    """Return whether ``user[:tty]`` is an address the ``talk`` tool resolves.
+
+    The user is a handle token; the tty, when there is one, is a display name or a
+    routing id as :func:`validate_tty_name` and :func:`validate_routing_id` accept
+    them.  Neither has room for free text, so an address that passes can be shown
+    as something to run whoever chose its parts.
+    """
+    named = (
+        not tty or validate_tty_name(tty) is None or validate_routing_id(tty) is None
+    )
+    return bool(_HANDLE_RE.match(user)) and named
+
+
 def format_address(user: str, tty: str | None = None) -> str:
     """Render a canonical biff address: bare ``user:ttyN`` (or bare ``user``).
 

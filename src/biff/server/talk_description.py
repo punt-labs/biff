@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.formatting import terminal_safe
 from biff.server.sender_text import SenderText
 from biff.talk_types import TalkPhase
 from biff.tty import format_address
@@ -45,11 +44,8 @@ class TalkDescription:
             ordered = sorted(invites.values(), key=lambda inv: inv.user)
             who = ", ".join(SenderText.quoted(inv.user) for inv in ordered)
             first = ordered[0]
-            accept = (
-                f", then {terminal_safe(first.accept_command)} to accept"
-                if SenderText.is_address(first.user, first.tty)
-                else ""
-            )
+            command = first.accept_command  # built from validated parts, or ""
+            accept = f", then {command} to accept" if command else ""
             # Direct talk_read/accept, not talk_end: there is no active session to
             # close, and talk_end returns "No active talk session" and clears
             # nothing when idle with only pending invites.

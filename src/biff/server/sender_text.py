@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from typing import final
 
 from biff.formatting import terminal_safe
-from biff.tty import validate_routing_id, validate_tty_name
+from biff.tty import is_talk_address
 
 __all__ = ["SenderText"]
-
-_HANDLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-"""A user handle a runnable address may carry: one token, no spaces or quotes."""
 
 _SENDER_WIDTH = 40
 _BODY_WIDTH = 200
@@ -45,9 +41,4 @@ class SenderText:
     @staticmethod
     def is_address(user: str, tty: str = "") -> bool:
         """Return whether ``user[:tty]`` is an address the ``talk`` tool resolves."""
-        named = (
-            not tty
-            or validate_tty_name(tty) is None
-            or validate_routing_id(tty) is None
-        )
-        return bool(_HANDLE.match(user)) and named
+        return is_talk_address(user, tty)
