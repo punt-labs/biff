@@ -15,8 +15,8 @@ from biff._stdlib import expand_bead_id
 from biff.markers import clear_wall_marker, write_wall_marker
 from biff.models import WallPost
 from biff.plan_marker import PlanMarker
+from biff.server.dormant_guard import track_activity
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import track_activity
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:

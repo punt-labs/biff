@@ -25,7 +25,6 @@ from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription
-from biff.server.tools._descriptions import StatusDisplay
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
     from pydantic import JsonValue
 
-    from biff.models import WallPost
     from biff.server.mcp_link import Action, McpLink, Reply
     from biff.server.state import ServerState
 
@@ -74,7 +72,6 @@ class DaemonDescriptions:
         "_newest",
         "_rename",
         "_retry",
-        "_spoken",
         "_state",
         "_ticket",
         "_told",
@@ -89,7 +86,6 @@ class DaemonDescriptions:
     _last: ArrivalsSnapshot | None
     _deadline: asyncio.TimerHandle | None
     _retry: asyncio.TimerHandle | None
-    _spoken: tuple[str, str]
     _background: set[asyncio.Task[None]]
     _closed: bool
     _epoch: int
@@ -111,7 +107,6 @@ class DaemonDescriptions:
         self._last = None
         self._deadline = None
         self._retry = None
-        self._spoken = ("", "")
         self._background = set()
         self._closed = False
         self._epoch = 0
@@ -195,7 +190,7 @@ class DaemonDescriptions:
         self._last = None
         self._told = ""
         self._rename = ""
-        self._spoken = ("", "")
+        self._state.display.announce(None)
         self._invites.forget()
         self._epoch += 1  # a show still drawing the old session stops at its next step
         self._newest = self._ticket + 1  # and an answer asked for before is dropped
@@ -257,7 +252,7 @@ class DaemonDescriptions:
                 await PROCESS_SESSION.handshake_delivery.notify(self._state.tool_events)
             await PROCESS_SESSION.handshake_delivery.flush_owed()
             self._watch_owed()
-            self._speak(snapshot.wall)
+            self._state.display.announce(snapshot.wall)
             self._write_status(snapshot)
             self._arm(snapshot)
 
@@ -293,23 +288,12 @@ class DaemonDescriptions:
             f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
         )
 
-    def _speak(self, wall: WallPost | None) -> None:
-        """Voice a new wall through vox; a countdown change is not a new wall."""
-        if wall is None or wall.is_expired:
-            self._spoken = ("", "")
-            return
-        key = (wall.text, wall.posted_at.isoformat())
-        if key == self._spoken:
-            return
-        self._spoken = key
-        StatusDisplay.speak(wall)
-
     def _write_status(self, snapshot: ArrivalsSnapshot) -> None:
         """Write the status file the status line reads."""
         state = self._state
         if state.unread_path is None:
             return
-        StatusDisplay.write(
+        state.display.write(
             state,
             UnreadSummary(count=snapshot.unread),
             biff_enabled=snapshot.mesg_on,

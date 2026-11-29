@@ -512,8 +512,8 @@ class TestResumeReclaim:
         over time.  A message sent to the OLD session's inbox must not reach
         the NEW occupant — send-time resolution keys on the session_id.
         """
+        from biff.commands.session_address import SessionAddress
         from biff.models import Message, UserSession
-        from biff.server.tools._session import resolve_tty_name
 
         relay = LocalRelay(data_dir=tmp_path)
         old_sid = "aaaaaaaa-0000-0000-0000-000000000000"
@@ -529,7 +529,7 @@ class TestResumeReclaim:
         )
 
         # Send-time resolution of "kai:tty1" yields the current holder.
-        resolved = resolve_tty_name([new_session], "kai", "tty1")
+        resolved = SessionAddress([new_session]).find("kai", "tty1")
         assert resolved is not None
         assert resolved.tty == new_sid
 

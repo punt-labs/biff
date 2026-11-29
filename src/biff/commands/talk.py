@@ -103,7 +103,7 @@ async def accept_invite(
     consumed = talk_state.consume_pending_invite(user)
     # Name the connected partner by the inviter's DISPLAY tty (``ttyN``), not the
     # session-key hex, so the connected hint reads ``talk user:ttyN`` — the
-    # address ``/who`` shows and ``resolve_talk_target`` matches.
+    # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
     partner_tty = pending.tty or resolve_tty or ""
     accept_display = f"{user}:{partner_tty}" if partner_tty else display
     talk_state.begin_connected(

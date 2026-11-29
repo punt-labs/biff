@@ -5,15 +5,6 @@
   "biff.caller_identity": [
     "biff.session_routing"
   ],
-  "biff.commands._talk_relay": [
-    "biff.server.tools._session"
-  ],
-  "biff.commands.finger": [
-    "biff.server.tools._session"
-  ],
-  "biff.commands.write": [
-    "biff.server.tools._write_target"
-  ],
   "biff.plugins.claude_code.unread_file": [
     "biff.server.display_queue"
   ],
@@ -25,10 +16,6 @@
   ],
   "biff.server.launch": [
     "biff.plugins.claude_code.statusline"
-  ],
-  "biff.server.tools._descriptions": [
-    "biff.integration.vox",
-    "biff.plugins.claude_code.unread_file"
   ],
   "biff.session_routing": [
     "biff.tty"

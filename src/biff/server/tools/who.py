@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from biff.formatting import format_who, log_dead_sessions
 from biff.nostr_directory import SessionKeys
 from biff.presence_liveness import live_sessions
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import update_current_session
 
