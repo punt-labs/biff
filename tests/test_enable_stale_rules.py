@@ -99,7 +99,12 @@ class _RefusedProjectEnable:
 
     @classmethod
     def run(
-        cls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, gitignore: str | None
+        cls,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        gitignore: str | None,
+        exclude_rules: str | None = None,
     ) -> _RefusedProjectEnable:
         if os.geteuid() == 0:
             pytest.skip("root ignores directory permissions")
@@ -116,6 +121,9 @@ class _RefusedProjectEnable:
         if gitignore is not None:
             (bare / ".gitignore").write_text(gitignore)
         exclude = bare / ".git" / "info" / "exclude"
+        if exclude_rules is not None:
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            exclude.write_text(exclude_rules)
         exclude_before = exclude.read_bytes() if exclude.exists() else b""
         seen: list[type[BaseException] | None] = []
         real_exit = ActivationWrites.__exit__
@@ -501,6 +509,20 @@ class TestFailureEndState:
         )
         assert ".claude/notes.md" in refused.status()
         assert ".claude/settings.local.json" in refused.status()
+
+    def test_a_lock_ignored_only_by_the_exclude_file_leaves_gitignore_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A different spelling, so a text match in .gitignore finds nothing.
+        refused = _RefusedProjectEnable.run(
+            tmp_path,
+            monkeypatch,
+            gitignore="",
+            exclude_rules=".claude/.settings.json.punt-import.lock\n",
+        )
+        assert refused.gitignore() == b""
+        assert refused.exclude() == b".claude/.settings.json.punt-import.lock\n"
+        assert ".claude/notes.md" in refused.status()
 
     def test_an_unignored_lock_adds_only_its_own_rule(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

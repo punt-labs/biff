@@ -507,3 +507,6 @@
 {"ts":"2026-11-29T18:28:52Z","commit":"3648672","source":null,"files_scored":355,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T18:50:19Z","commit":"bfdbc84","source":null,"files_scored":355,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T19:25:17Z","commit":"88def38","source":null,"files_scored":355,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T19:48:09Z","commit":"34dbb96","source":null,"files_scored":355,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-11-29T19:48:32Z","commit":"34dbb96","source":null,"files_scored":355,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"public_names 2 to 3: LOCK_IGNORE_RULE is the one named definition of the lock ignore rule that IGNORE_RULES and the artifacts module share, replacing a duplicate private copy","deltas":{"src/biff/personal_targets.py":{"public_names":[2.0,3.0]}}}
+{"ts":"2026-11-29T19:48:32Z","commit":"34dbb96","source":null,"files_scored":355,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

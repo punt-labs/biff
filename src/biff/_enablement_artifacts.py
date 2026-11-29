@@ -19,13 +19,12 @@ from biff._stdlib import (
     write_enabled_marker,
 )
 from biff._vendored_guide import VendoredGuide
-from biff.personal_targets import IGNORE_RULES
+from biff.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _logger = logging.getLogger("biff.enablement")
-_LOCK_RULE = ".*.punt-import.lock"
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +83,7 @@ class CheckoutArtifacts:
         try:
             locks = sorted((self._root / ".claude").glob(".*.punt-import.lock"))
             if any(not self._is_ignored(lock) for lock in locks):
-                self._append_ignore((_LOCK_RULE,))
+                self._append_ignore((LOCK_IGNORE_RULE,))
         except (OSError, ValueError) as exc:
             _logger.warning("Could not ignore the settings lock file: %s", exc)
             return f"the settings lock file is not ignored by git ({exc})"
