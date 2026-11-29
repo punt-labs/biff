@@ -65,7 +65,8 @@ class DiskResolver:
                 exc, KeyboardInterrupt | asyncio.CancelledError | MemoryError
             ):
                 raise
-            self._log(exc)
+            if ConfigFailure.is_bug(exc):
+                self._log(exc)
             msg = f"cannot resolve biff configuration for {hello.cwd}: "
             msg += ConfigFailure.describe(exc)
             raise ResolveError(msg) from None
@@ -80,6 +81,6 @@ class DiskResolver:
         """Say which kind of failure happened and where, never what it said."""
         where = traceback.extract_tb(exc.__traceback__)[-1:]
         place = f"{where[0].filename}:{where[0].lineno}" if where else "unknown"
-        logger.warning(
+        logger.error(
             "resolving a configuration failed: %s at %s", type(exc).__name__, place
         )

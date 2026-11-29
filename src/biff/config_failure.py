@@ -76,6 +76,11 @@ class ConfigFailure:
             return False
 
     @staticmethod
+    def is_bug(exc: BaseException) -> bool:
+        """Return whether *exc* is none of the failures a bad file is known to cause."""
+        return not isinstance(exc, ValidationError | yaml.YAMLError | SystemExit)
+
+    @staticmethod
     def of_exit(exc: SystemExit) -> str:
         """Return the text of an exit the loader raised.
 

@@ -208,10 +208,11 @@ async def test_a_programming_bug_in_loading_is_logged_by_kind_and_place_only(
     said = "\n".join(f"{r.getMessage()}\n{r.exc_text or ''}" for r in lines)
     assert (
         len(lines),
+        lines[0].levelno,
         "KeyError" in said,
         ".py:" in said,
         [w for w in _windows(_Q) if w in said],
-    ) == (1, True, True, [])
+    ) == (1, logging.ERROR, True, True, [])
 
 
 async def test_a_memory_error_in_loading_is_not_turned_into_a_refusal(
