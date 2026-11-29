@@ -403,3 +403,5 @@
 {"ts":"2026-11-29T02:36:21Z","commit":"34fab13","source":null,"files_scored":329,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-11-29T02:39:15Z","commit":"321a4d3","source":null,"files_scored":329,"files_improved":1,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/biff/client/connection.py":{"avg_lcom":[0.743,0.371]}}}
 {"ts":"2026-11-29T02:52:30Z","commit":"618517b","source":null,"files_scored":329,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-11-29T03:02:09Z","commit":"fab2f52","source":null,"files_scored":329,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: the disabled-repo notice is shared by channel_ack","deltas":{"src/biff/server/tools/_activity.py":{"public_names":[1.0,2.0]}}}
+{"ts":"2026-11-29T03:02:09Z","commit":"fab2f52","source":null,"files_scored":329,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
