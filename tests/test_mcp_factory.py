@@ -45,6 +45,13 @@ def test_factory_hands_the_cli_toggle_to_the_server_state(tmp_path: Path) -> Non
     assert server.call_args.args[0].toggle is toggle
 
 
+def test_removed_pin_flags_are_rejected() -> None:
+    for flag in ("--ethos-session", "--ethos-agent-id"):
+        result = CliRunner().invoke(app, ["mcp", flag, "ses_1"])
+        assert result.exit_code != 0
+        assert "No such option" in result.output
+
+
 def test_default_caller_uses_startup_session_and_explicit_user(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
