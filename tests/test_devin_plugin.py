@@ -16,7 +16,7 @@ import yaml
 from biff.session_routing import ID_RE
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator
 
 _SURFACE = Path(__file__).resolve().parent.parent / "devin-plugin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
@@ -411,33 +411,102 @@ def test_the_devin_server_names_no_transport() -> None:
 
 
 _PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+_SECRET_VARIABLES = (
+    "BIFF_RELAY_TOKEN",
+    "BIFF_RELAY_NKEYS_SEED",
+    "BIFF_RELAY_USER_CREDENTIALS",
+)
+# NAME=value in a script, unless the value starts with a variable ($X, ${X}).
+_ASSIGNMENT = re.compile(rf"\b({'|'.join(_SECRET_VARIABLES)})=(?![\"']?\$)\S")
 
 
-def literal_relay_tokens(manifest: Mapping[str, object]) -> list[str]:
-    """Return the servers whose ``BIFF_RELAY_TOKEN`` is not a ``${...}`` placeholder."""
-    servers = cast("dict[str, dict[str, dict[str, str]]]", manifest["mcpServers"])
-    return [
-        name
-        for name, server in servers.items()
-        if "BIFF_RELAY_TOKEN" in server.get("env", {})
-        and not _PLACEHOLDER.fullmatch(server["env"]["BIFF_RELAY_TOKEN"])
+def _strings(node: object) -> Iterator[str]:
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in cast("dict[str, object]", node).values():
+            yield from _strings(value)
+    elif isinstance(node, list):
+        for item in cast("list[object]", node):
+            yield from _strings(item)
+
+
+def _env_blocks(node: object) -> Iterator[dict[str, object]]:
+    if isinstance(node, dict):
+        for key, value in cast("dict[str, object]", node).items():
+            if key == "env" and isinstance(value, dict):
+                yield cast("dict[str, object]", value)
+            else:
+                yield from _env_blocks(value)
+    elif isinstance(node, list):
+        for item in cast("list[object]", node):
+            yield from _env_blocks(item)
+
+
+def literal_relay_secrets(document: object) -> list[str]:
+    """Name each relay secret in *document* that is a literal, not a ``${...}``.
+
+    An ``env`` block may name a relay secret only as a placeholder; an inline script
+    may not assign one a value that is not a variable.
+    """
+    found = [
+        f"env {name}"
+        for env in _env_blocks(document)
+        for name in _SECRET_VARIABLES
+        if name in env and not _PLACEHOLDER.fullmatch(str(env[name]))
     ]
+    found += [
+        f"script assigns {m.group(1)}"
+        for text in _strings(document)
+        for m in _ASSIGNMENT.finditer(text)
+    ]
+    return found
 
 
-def test_the_devin_manifest_carries_no_literal_relay_token() -> None:
-    manifest = json.loads((_SURFACE / ".mcp.json").read_text())
+@pytest.mark.parametrize("name", [".mcp.json", "hooks.json"])
+def test_the_devin_surface_carries_no_literal_relay_secret(name: str) -> None:
+    document = json.loads((_SURFACE / name).read_text())
 
-    assert literal_relay_tokens(manifest) == []
-
-
-@pytest.mark.parametrize("value", ["s3cret-token", "", "${", "prefix-${TOKEN}"])
-def test_a_literal_relay_token_is_caught(value: str) -> None:
-    manifest = {"mcpServers": {"biff": {"env": {"BIFF_RELAY_TOKEN": value}}}}
-
-    assert literal_relay_tokens(manifest) == ["biff"]
+    assert literal_relay_secrets(document) == []
 
 
-def test_a_placeholder_relay_token_passes() -> None:
-    env = {"BIFF_RELAY_TOKEN": "${MCP_BIFF_RELAY_TOKEN}"}
+@pytest.mark.parametrize("variable", _SECRET_VARIABLES)
+@pytest.mark.parametrize("value", ["s3cret", "", "${", "prefix-${X}"])
+def test_a_literal_in_an_env_block_is_caught(variable: str, value: str) -> None:
+    document = {"mcpServers": {"biff": {"env": {variable: value}}}}
 
-    assert literal_relay_tokens({"mcpServers": {"biff": {"env": env}}}) == []
+    assert literal_relay_secrets(document) == [f"env {variable}"]
+
+
+@pytest.mark.parametrize("variable", _SECRET_VARIABLES)
+@pytest.mark.parametrize(
+    "script",
+    [
+        "export {v}=literal-value",
+        "{v}=/etc/secret exec biff mcp",
+        "env {v}='quoted' biff mcp",
+    ],
+)
+def test_a_literal_assigned_in_an_inline_script_is_caught(
+    variable: str, script: str
+) -> None:
+    command = script.format(v=variable)
+    for document in (
+        {"mcpServers": {"biff": {"args": ["-c", command]}}},
+        {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]},
+    ):
+        assert literal_relay_secrets(document) == [f"script assigns {variable}"]
+
+
+@pytest.mark.parametrize("variable", _SECRET_VARIABLES)
+def test_placeholders_and_variables_pass(variable: str) -> None:
+    document = {
+        "mcpServers": {
+            "biff": {
+                "env": {variable: "${MCP_SECRET}"},
+                "args": ["-c", f'{variable}=${{MCP_SECRET}} biff; {variable}="$X"'],
+            }
+        }
+    }
+
+    assert literal_relay_secrets(document) == []

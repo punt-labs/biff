@@ -30,11 +30,12 @@ __all__ = ["McpAssembly"]
 
 _FAMILIES: Final = (DaemonReadTools, DaemonWriteTools, DaemonTalkTools)
 _MOVED: Final = (
-    "--data-dir and --relay-url cannot be used with the daemon transport, which "
-    "biff mcp now uses by default: biffd resolves the relay from the repository, "
-    "so the read tools would read another relay than the write tools. Drop the "
-    "flag; to choose the relay, set BIFF_RELAY_* in the environment that starts "
-    "biffd (or set mcp.transport: inprocess to keep the in-process server for now)"
+    "--data-dir and --relay-url cannot be used with the daemon transport (biff mcp's "
+    "default now, whether chosen or not): biffd resolves the relay from the "
+    "repository, so the read tools would read another relay than the write tools. "
+    "Drop the flag; to choose the relay, set BIFF_RELAY_* in the environment that "
+    "starts biffd (or set mcp.transport: inprocess to keep the in-process server "
+    "for now)"
 )
 
 

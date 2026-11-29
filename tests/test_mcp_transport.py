@@ -126,7 +126,7 @@ class TestWhereTheDaemonIsUsed:
             options.create_server(CliInvocation.repo_toggle())
 
         said = str(caught.value)
-        assert ("by default" in said, "Drop" in said, "BIFF_RELAY_*" in said) == (
+        assert ("default now" in said, "Drop" in said, "BIFF_RELAY_*" in said) == (
             True,
             True,
             True,
