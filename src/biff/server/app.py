@@ -1172,9 +1172,6 @@ class _LiveSession:
             [
                 lambda: _append_logout_event(state),
                 lambda: _shutdown_tasks(self.shutdown, tasks),
-                lambda: _cleanup_action(
-                    lambda: _remove_unread_files(state.unread_path)
-                ),
                 lambda: _release_session(
                     state,
                     user=state.config.user,
@@ -1183,6 +1180,9 @@ class _LiveSession:
                 ),
                 lambda: _cleanup_action(lambda: _remove_active_markers(state)),
                 lambda: self._finish_detach(state),
+                lambda: _cleanup_action(
+                    lambda: _remove_unread_files(state.unread_path)
+                ),
             ]
         )
 
