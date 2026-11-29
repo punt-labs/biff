@@ -69,8 +69,10 @@ class SessionLifecycle:
 
         Raises:
             SystemExit: A transport setting is invalid.
-            SessionNotEndedError: biffd refused the end hello, or the end was sent
-                and not confirmed; nothing was ended or removed.
+            SessionNotEndedError: biffd refused the end hello (nothing was
+                ended or removed), or the end was sent and not confirmed (the
+                outcome is unknown: biffd may have ended the session; the local
+                files were kept).
         """
         if self._transport() is not McpTransport.DAEMON:
             return None
@@ -84,8 +86,14 @@ class SessionLifecycle:
         outcome = asyncio.run(DaemonSessionCloser.for_host().end(self._data))
         if outcome == "fallback":
             return None
+        if outcome == "refused":
+            msg = "biffd refused the session end; nothing was ended or removed"
+            raise SessionNotEndedError(msg)
         if outcome != "ended":
-            msg = f"session end was {outcome}: biffd did not confirm it"
+            msg = (
+                "the session end was sent and biffd did not confirm it; the "
+                "outcome is unknown and the local files were kept"
+            )
             raise SessionNotEndedError(msg)
         return 1
 

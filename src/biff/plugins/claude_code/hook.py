@@ -841,7 +841,8 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
 
     Raises:
         SystemExit: The ``mcp.transport`` setting is invalid.
-        SessionNotEndedError: biffd refused the end or did not confirm it.
+        SessionNotEndedError: biffd refused the end, or did not confirm it (then
+            the outcome is unknown: biffd may have ended the session).
     """
     ended = _lifecycle(data or {}).end_through_biffd()
     if ended is not None:

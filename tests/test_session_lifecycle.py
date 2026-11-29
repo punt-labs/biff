@@ -113,14 +113,27 @@ def test_a_payload_without_a_session_id_is_logged_and_runs_no_reaper(
     assert "no usable session_id" in caplog.text
 
 
-@pytest.mark.parametrize("outcome", ["uncertain", "refused"])
+@pytest.mark.parametrize(
+    ("outcome", "said", "not_said"),
+    [
+        ("uncertain", "outcome is unknown", "nothing was ended"),
+        ("refused", "refused the session end", "unknown"),
+    ],
+)
 def test_an_end_biffd_did_not_confirm_raises_and_no_reaper_runs(
-    outcome: EndOutcome, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    outcome: EndOutcome,
+    said: str,
+    not_said: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.delenv("BIFF_MCP_TRANSPORT", raising=False)
     recording = _Recording(outcome)
     monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: recording)
     root = _checkout(tmp_path / "a", "daemon")
 
-    with pytest.raises(SessionNotEndedError, match=outcome):
+    with pytest.raises(SessionNotEndedError) as caught:
         SessionLifecycle({"session_id": "s1", "cwd": str(root)}).end_through_biffd()
+
+    # An unconfirmed end is not a failed end: biffd may have taken it.
+    assert (said in str(caught.value), not_said in str(caught.value)) == (True, False)
