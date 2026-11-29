@@ -447,3 +447,29 @@ class TestHardening:
         assert list(outside.iterdir()) == []
         allow = json.loads((moved / "settings.json").read_text())["permissions"]
         assert allow["allow"] == sorted(_ALLOW)
+
+
+def _open_fds() -> int:
+    return sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+
+class TestLegacyRulesLookup:
+    @pytest.mark.parametrize("has_claude_dir", [False, True])
+    def test_repeated_lookups_leak_no_descriptor(
+        self, tmp_path: Path, has_claude_dir: bool
+    ) -> None:
+        # No settings file, with and without a .claude directory.
+        if has_claude_dir:
+            (tmp_path / ".claude").mkdir()
+        permissions = ProjectPermissions(tmp_path)
+        permissions.legacy_rules()
+        before = _open_fds()
+        for _ in range(50):
+            assert permissions.legacy_rules() == ()
+        assert _open_fds() == before
+
+    def test_a_malformed_tier_names_no_rule_and_raises_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        _write(tmp_path, {"permissions": {"ask": "not a list"}})
+        assert ProjectPermissions(tmp_path).legacy_rules() == ()

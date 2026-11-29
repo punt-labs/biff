@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.plugins.claude_code.claude_md import UNCLOSED_FENCE, ClaudeMdImport
 from biff.plugins.claude_code.claude_permissions import ProjectPermissions
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
+from biff.plugins.claude_code.legacy_cleanup import LegacyCleanup
 from biff.plugins.claude_code.permission_change import PermissionChange
 from biff.plugins.claude_code.statusline import SETTINGS_PATH
 
@@ -44,20 +44,14 @@ class ClaudeCodeInstaller:
         return PermissionChange()
 
     def grant(self, root: Path, *, local: bool = False) -> PermissionChange:
-        """Add biff's rules, and clear the legacy ones this scope may touch.
-
-        A project grant also strips the checkout's ignored ``settings.local.json``.
-        A checkout-local grant never writes the tracked ``settings.json``; it only
-        names the legacy rules left there, so the user can run the project scope.
-        """
+        """Add biff's rules, and clean the legacy ones the other settings file holds."""
         change = ProjectPermissions(root, local=local).grant()
         if change.error:
             return change
+        cleanup = LegacyCleanup(root)
         if local:
-            left = ProjectPermissions(root).legacy_rules()
-            return replace(change, left_in_shared=left)
-        other = ProjectPermissions(root, local=True).strip_legacy()
-        return replace(change, stripped=(*change.stripped, *other.stripped))
+            return cleanup.after_local_grant(change)
+        return cleanup.after_project_grant(change)
 
     def revoke(
         self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False

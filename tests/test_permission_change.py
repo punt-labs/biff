@@ -56,3 +56,8 @@ def test_a_run_that_only_stripped_a_rule_is_touched() -> None:
 
 def test_a_run_that_changed_nothing_is_not_touched() -> None:
     assert not PermissionChange(left_in_shared=("A",)).touched
+
+
+def test_notes_are_report_lines_for_files_biff_chose_not_to_edit() -> None:
+    change = PermissionChange(notes=("Permission cleanup skipped for A: why",))
+    assert change.lines("added to") == ["Permission cleanup skipped for A: why"]

@@ -100,22 +100,24 @@ class ProjectPermissions:
         return self._update(self._root, {}, add=False, strip=_LEGACY_RULES)
 
     def legacy_rules(self) -> tuple[str, ...]:
-        """Return the legacy rules this file holds, without writing anything."""
+        """Return the legacy rules held; an unreadable file holds none we can name."""
         try:
             root_fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
             try:
                 dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=False)
-                if dir_fd is None or not self._exists(dir_fd, self._settings):
+                if dir_fd is None:
                     return ()
                 try:
+                    if not self._exists(dir_fd, self._settings):
+                        return ()
                     settings = self._read(dir_fd, self._settings)[0]
                 finally:
                     os.close(dir_fd)
             finally:
                 os.close(root_fd)
+            return ProjectPermissions._strip(settings, _LEGACY_RULES)
         except (OSError, ValueError):
-            return ()  # a file we cannot read holds no rule we can name
-        return ProjectPermissions._strip(settings, _LEGACY_RULES)
+            return ()
 
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
         """Remove *rules* (default: every biff and legacy rule); return them."""

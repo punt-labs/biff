@@ -19,13 +19,15 @@ class PermissionChange:
     file it left. ``left_in_shared`` lists legacy rules a checkout-local grant
     found in the tracked ``settings.json`` and did not touch. An empty
     ``changed`` and ``stripped`` with no ``error`` means the files already
-    matched. ``error`` explains why the file was left untouched, and ``fix``
+    matched. ``notes`` are report lines for files biff chose not to edit.
+    ``error`` explains why the file was left untouched, and ``fix``
     says what the operator does about it.
     """
 
     changed: tuple[str, ...] = ()
     stripped: tuple[tuple[str, str], ...] = ()
     left_in_shared: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
     error: str = ""
     fix: str = ""
     settings: str = SETTINGS_FILE
@@ -47,6 +49,7 @@ class PermissionChange:
                 "run biff enable --scope project to remove it"
                 for r in self.left_in_shared
             ),
+            *self.notes,
         ]
 
     @classmethod

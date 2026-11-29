@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -45,6 +46,14 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in (_SHARED, _LOCAL):
         (root / ".claude" / name).write_text(json.dumps(_SEED, indent=2) + "\n")
     return root
+
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(  # noqa: S603
+        ["git", "-C", str(root), *args],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
 
 
 def _file(root: Path, name: str) -> Path:
@@ -132,6 +141,50 @@ class TestDisable:
         assert _removed(lines, _SHARED) == list(_STALE)
         assert _ask(repo, _SHARED) == [_OTHER, _MINE]
         assert _file(repo, _LOCAL).read_bytes() == before
+
+
+class TestOtherFilesTheCleanupMustRespect:
+    def test_a_malformed_shared_file_does_not_block_a_bare_enable(
+        self, repo: Path
+    ) -> None:
+        _file(repo, _SHARED).write_text(json.dumps({"permissions": {"ask": "x"}}))
+        lines = _run(repo, "enable")
+        assert _removed(lines, _LOCAL) == list(_STALE)
+        assert not [line for line in lines if "left in" in line]
+
+    def test_a_malformed_shared_file_still_refuses_the_project_enable(
+        self, repo: Path
+    ) -> None:
+        _file(repo, _SHARED).write_text(json.dumps({"permissions": {"ask": "x"}}))
+        result = runner.invoke(
+            app, ["enable", "--scope", "project", "--start", str(repo)]
+        )
+        assert result.exit_code != 0
+        assert "settings.json" in result.output
+
+    def test_a_tracked_local_file_is_left_alone_and_named(self, repo: Path) -> None:
+        git(repo, "add", "-f", ".claude/settings.local.json")
+        before = _file(repo, _LOCAL).read_bytes()
+        lines = _run(repo, "enable", "--scope", "project")
+        assert _file(repo, _LOCAL).read_bytes() == before
+        assert _removed(lines, _SHARED) == list(_STALE)
+        assert [
+            f"Permission left in .claude/settings.local.json: {rule}; "
+            "git tracks this file, so biff did not edit it"
+            for rule in _STALE
+        ] == [line for line in lines if "left in .claude/settings.local" in line]
+
+    def test_a_malformed_local_file_is_a_reported_skip(self, repo: Path) -> None:
+        _file(repo, _LOCAL).write_text("{not json")
+        lines = _run(repo, "enable", "--scope", "project")
+        assert _removed(lines, _SHARED) == list(_STALE)
+        skipped = [line for line in lines if "cleanup skipped" in line]
+        assert len(skipped) == 1
+        assert skipped[0].startswith(
+            "Permission cleanup skipped for .claude/settings.local.json: "
+        )
+        assert "not valid JSON" in skipped[0]
+        assert _file(repo, _LOCAL).read_text() == "{not json"
 
 
 class TestFailureEndState:

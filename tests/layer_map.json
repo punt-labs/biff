@@ -349,5 +349,6 @@
   "biff.user_scope": "kernel",
   "biff.who_columns": "render",
   "biff.wtmp_reader": "engine",
-  "biff.plugins.claude_code.permission_change": "claude_code"
+  "biff.plugins.claude_code.permission_change": "claude_code",
+  "biff.plugins.claude_code.legacy_cleanup": "claude_code"
 }

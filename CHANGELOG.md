@@ -438,7 +438,9 @@
   `Bash(biff serve)` and `Bash(biff serve:*)` ask rules it left in
   `.claude/settings.json` and `.claude/settings.local.json` are removed, and
   `biff enable` prints one `Permission removed from .claude/<file>: <rule>` line for
-  each. `biff enable --scope project` cleans both files. A bare `biff enable` cleans
+  each. `biff enable --scope project` cleans both files, except a
+  `settings.local.json` that git tracks or that is not valid JSON: that one is left
+  alone and named in the output. A bare `biff enable` cleans
   only the ignored `settings.local.json` and, since it never writes a tracked file,
   prints `Permission left in .claude/settings.json: <rule>` for any rule still in
   the tracked file; run `biff enable --scope project` to remove those. In a repo
