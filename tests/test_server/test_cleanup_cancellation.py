@@ -64,6 +64,26 @@ async def test_alias_inner_cancel_still_deletes_presence(tmp_path: Path) -> None
     assert await state.relay.get_session(state.session_key) is None
 
 
+async def test_detach_removes_status_written_during_read_ack(tmp_path: Path) -> None:
+    state = create_state(BiffConfig(user="rmh", repo_name="test"), tmp_path)
+    unread = tmp_path / "status.json"
+    unread.write_text("unread")
+
+    async def settle_read() -> None:
+        unread.write_text("read")
+
+    object.__setattr__(state, "follow_enablement", True)
+    object.__setattr__(state, "unread_path", unread)
+    object.__setattr__(state, "activation_detached", settle_read)
+    live = app._LiveSession()
+    live.attached = True
+
+    await live._sync_activation(AsyncMock(), state)
+
+    assert not live.attached
+    assert not unread.exists()
+
+
 @pytest.mark.parametrize("blocked_suffix", [".json", ".nudged"])
 def test_unread_unlinks_independently(tmp_path: Path, blocked_suffix: str) -> None:
     unread = tmp_path / "status.json"

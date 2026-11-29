@@ -608,11 +608,14 @@ class TestMcpEntry:
 
         with (
             patch(
-                "biff.server.transport_runtime.create_server",
+                "biff.server.mcp_assembly.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),
-            patch("biff.server.entrypoints.load_mcp_config"),
+            patch(
+                "biff.server.entrypoints.load_mcp_config",
+                return_value=MagicMock(repo_root=None),
+            ),
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
             patch.object(ChannelServer, "run", run),
         ):
@@ -732,9 +735,14 @@ class TestInRequestNotify:
     ) -> None:
         async with _served(monkeypatch, self._register) as client:
             await client.call(2, "poke")
-            await anyio.sleep(0.1)
-
-            assert "notifications/tools/list_changed" in client.received_methods()
+            # The client's reader task records the notification some time after
+            # the call returns; wait for it rather than guess how long a loaded
+            # machine takes.
+            with anyio.fail_after(5):
+                while "notifications/tools/list_changed" not in (
+                    client.received_methods()
+                ):
+                    await anyio.sleep(0.01)
         assert not _descriptions.handshake_delivery._pending_notify
 
     async def test_a_dropped_notification_stays_owed(
@@ -1252,14 +1260,14 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
                 check=True,
             )
             seen.append(out.stdout.strip())
-            return MagicMock()
+            return MagicMock(repo_root=None)
 
         async def serve_channel(_self: ChannelServer[object]) -> None:
             return None
 
         with (
             patch(
-                "biff.server.transport_runtime.create_server",
+                "biff.server.mcp_assembly.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),

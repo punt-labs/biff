@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from biff.models import BiffConfig
-from biff.relay import Relay
+from biff.relay import DormantRelay, Relay
 from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
@@ -19,7 +19,7 @@ class StateBlueprint:
     Relay selection (in priority order):
 
     1. An explicit *relay* always wins (used by tests).
-    2. When *dormant* is ``True``, uses
+    2. When *dormant* is ``True``, or biffd holds the session, uses
        :class:`~biff.relay.DormantRelay`.
     3. ``config.relay_url`` selects
        :class:`~biff.nats_relay.NatsRelay`.
@@ -39,6 +39,8 @@ class StateBlueprint:
     hostname: str | None = None
     pwd: str | None = None
     dormant: bool = False
+    served_by_biffd: bool = False
+    follow_enablement: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
     org_repos: frozenset[str] | None = None
@@ -57,16 +59,27 @@ class StateBlueprint:
             unread_dir=self.unread_dir,
             owns_relay=self.relay is None,
             dormant=self.dormant,
+            served_by_biffd=self.served_by_biffd,
+            follow_enablement=self.follow_enablement,
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
         )
 
     def _selected_relay(self) -> Relay:
-        """Return the explicit relay, or the one the configuration selects."""
+        """Return the explicit relay, or the one the configuration selects.
+
+        A process whose session biffd holds opens no relay connection, so it gets
+        the relay that does nothing.
+        """
         if self.relay is not None:
             return self.relay
-        return RelaySelector(self.config, self.data_dir).select(dormant=self.dormant)
+        return DormantRelay() if self.served_by_biffd else self._configured_relay()
+
+    def _configured_relay(self) -> Relay:
+        return RelaySelector(self.config, self.data_dir).select(
+            dormant=self.dormant and not self.follow_enablement
+        )
 
     def _common_root(self) -> Path:
         """Return the repo's common root, falling back as the loader does.

@@ -30,7 +30,7 @@ line.  The deposited guide is left dormant (§2.9).  ``enable``/``disable`` invo
 git only read-only (``git rev-parse`` to resolve the hooks directory); they never
 create commits or stage files -- the user commits the tracked marker + CI workflow via
 a PR like any repo change, while the local hooks are activated per-clone (each
-contributor runs ``biff enable`` or the superset ``biff install`` once in their
+contributor who wants them runs ``biff enable --scope project`` once in their
 clone).  Claude Code's session/tool hooks are registered globally by the
 marketplace plugin and gate on the marker at runtime, so ``enable`` never has to
 touch them.
@@ -42,19 +42,29 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
-from biff.ci_workflow import deploy_ci_workflow, remove_ci_workflow
+from biff._enablement_plugins import CheckoutPlugins
+from biff._enablement_rollback import ActivationWrites
+from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
+from biff.ci_workflow import (
+    check_ci_workflow,
+    check_workflow_destination,
+    deploy_ci_workflow,
+    remove_ci_workflow,
+)
 from biff.git_hooks import deploy_git_hooks, remove_git_hooks, resolve_hooks_dir
+from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.contract import Installer, PermissionReport, PluginRegistry
+    from biff.plugins.contract import PermissionReport, PluginRegistry
 
 __all__ = ["DISABLED_MESSAGE", "ENABLED_MESSAGE", "EnablementChange", "RepoEnablement"]
 
 ENABLED_MESSAGE = (
     "biff enabled. Commit .punt-labs/biff/enabled, "
-    ".github/workflows/biff-notify.yml, .punt-labs/biff/CLAUDE.md, the "
+    ".github/workflows/biff-notify.yml, .punt-labs/biff/CLAUDE.md, "
+    ".punt-labs/biff/vendored-files, the "
     "@.punt-labs/biff/CLAUDE.md import added to CLAUDE.md, .claude/settings.json, "
     "and .gitignore, then restart Claude Code for changes to take effect."
 )
@@ -82,6 +92,7 @@ class EnablementChange:
     git_hooks_changed: tuple[str, ...]
     git_hooks_resolved: bool
     permissions: tuple[PermissionReport, ...] = ()
+    closing: str = ""
 
     @property
     def failed(self) -> bool:
@@ -94,17 +105,19 @@ class EnablementChange:
             fix = next(c.fix for c in self.permissions if c.error)
             return [
                 *self._lines("added to"),
-                f"biff not enabled; nothing was written. {fix} and rerun biff enable.",
+                f"biff not enabled. {fix} and rerun the same enable command.",
             ]
-        return [*self._lines("added to"), ENABLED_MESSAGE]
+        return [*self._lines("added to"), self.closing or ENABLED_MESSAGE]
 
     def disable_report(self) -> list[str]:
         """Return the permission lines and closing line for a ``disable`` run."""
-        closing = DISABLED_MESSAGE
+        closing = self.closing or DISABLED_MESSAGE
         if self.failed:
+            fix = next(c.fix for c in self.permissions if c.error)
+            settings = fix.removeprefix("Fix ")
             closing = (
-                "biff disabled, but its allow rules are still in "
-                ".claude/settings.json. Fix the file and rerun biff disable."
+                f"biff disabled, but its allow rules are still in {settings}. "
+                f"{fix} and rerun the same disable command."
             )
         return [*self._lines("removed from"), closing]
 
@@ -123,19 +136,30 @@ class RepoEnablement:
     any other repo change; the local git hooks are per-clone machinery.
     """
 
-    __slots__ = ("_plugins", "_root")
+    __slots__ = ("_plugins", "_root", "_scope")
 
     _root: Path
-    _plugins: PluginRegistry
+    _plugins: CheckoutPlugins
 
-    def __new__(cls, repo_root: Path, plugins: PluginRegistry) -> Self:
+    _scope: Scope
+
+    def __new__(
+        cls, repo_root: Path, plugins: PluginRegistry, scope: Scope = Scope.LOCAL
+    ) -> Self:
         """Create an enablement manager; *plugins* holds each tool's installer."""
         self = super().__new__(cls)
-        self._root = repo_root
-        self._plugins = plugins
+        self._root = repo_root.resolve()
+        self._plugins = CheckoutPlugins(self._root, plugins, scope == Scope.LOCAL)
+        self._scope = scope
         return self
 
-    def enable(self) -> EnablementChange:
+    def enable(
+        self,
+        *,
+        refresh: bool = False,
+        clear_opt_out: bool = False,
+        replace_workflow: bool = False,
+    ) -> EnablementChange:
         """Fully activate this clone: permissions, CI workflow, git hooks, marker.
 
         Fails safe three ways, so a half-activated repo is never left behind:
@@ -155,13 +179,60 @@ class RepoEnablement:
            grants are revoked, nothing else is written, and the change
            reports ``failed``.
         """
-        if resolve_hooks_dir(self._root) is None:
+        local = self._scope == Scope.LOCAL
+        opt_out = scope_dir(self._root, Scope.PROJECT) / "opt-out"
+        self._check_enable_policy(
+            opt_out, clear_opt_out=clear_opt_out, replace_workflow=replace_workflow
+        )
+        artifacts = CheckoutArtifacts(self._root, self._scope)
+        disabled = artifacts.directory / "disabled"
+        if local and is_regular_file(enabled_marker_path(self._root)):
+            return self._inherit_project(disabled)
+        if not local and resolve_hooks_dir(self._root) is None:
             return EnablementChange(
                 ci_workflow_changed=False,
                 git_hooks_changed=(),
                 git_hooks_resolved=False,
             )
-        grants, refusals = self._grant_all()
+        if not local:
+            check_workflow_destination(self._root, replace=replace_workflow)
+        artifacts.guide.validate(refresh=refresh)
+        if local:
+            self._verify_personal(artifacts, enable=True)
+        return self._activate(
+            artifacts, refresh=refresh, clear=opt_out if clear_opt_out else None
+        )
+
+    def _activate(
+        self, artifacts: CheckoutArtifacts, *, refresh: bool, clear: Path | None
+    ) -> EnablementChange:
+        with ActivationWrites() as writes:
+            result = self._apply_activation(
+                artifacts, writes, refresh=refresh, clear=clear
+            )
+            if not result.failed:
+                writes.pop_all()
+            return result
+
+    def _apply_activation(
+        self,
+        artifacts: CheckoutArtifacts,
+        writes: ActivationWrites,
+        *,
+        refresh: bool,
+        clear: Path | None,
+    ) -> EnablementChange:
+        local = self._plugins.local
+        settings = self._root / ".claude/settings.local.json"
+        grants, refusals = (
+            writes.apply(
+                self._plugins.grant,
+                settings,
+                lock=settings.with_name(f".{settings.name}.punt-import.lock"),
+            )
+            if local
+            else self._plugins.grant()
+        )
         if refusals:
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -171,11 +242,17 @@ class RepoEnablement:
             )
         permissions = tuple(c for _, c in grants)
         try:
-            ci_changed = deploy_ci_workflow(self._root)
-            hooks_changed = tuple(deploy_git_hooks(self._root))
-            changes = self._enable_artifacts()
+            ci_changed = False if local else deploy_ci_workflow(self._root)
+            hooks_changed = () if local else tuple(deploy_git_hooks(self._root))
+            changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
+            if local:
+                disabled = artifacts.directory / "disabled"
+                writes.apply(lambda: disabled.unlink(missing_ok=True), disabled)
+            if clear is not None:
+                clear.unlink(missing_ok=True)
         except BaseException:
-            self._revoke(grants)
+            if not local:
+                self._plugins.rollback(grants)
             raise
         CheckoutArtifacts.report(
             "enable",
@@ -191,9 +268,36 @@ class RepoEnablement:
             git_hooks_changed=hooks_changed,
             git_hooks_resolved=True,
             permissions=permissions,
+            closing=(
+                "biff enabled in this checkout only. "
+                "Restart Claude Code to load its guide."
+                if local
+                else ""
+            ),
         )
 
-    def disable(self) -> EnablementChange:
+    def _check_enable_policy(
+        self, opt_out: Path, *, clear_opt_out: bool, replace_workflow: bool
+    ) -> None:
+        if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
+            msg = "--clear-opt-out and --replace-workflow require --scope project"
+            raise ValueError(msg)
+        if opt_out.exists(follow_symlinks=False) and not clear_opt_out:
+            msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
+            raise ValueError(msg)
+
+    def _inherit_project(self, disabled: Path) -> EnablementChange:
+        if disabled.exists(follow_symlinks=False):
+            PersonalTargets(self._root).verify(disabled)
+            disabled.unlink()
+        return EnablementChange(
+            ci_workflow_changed=False,
+            git_hooks_changed=(),
+            git_hooks_resolved=True,
+            closing="biff enabled by the project.",
+        )
+
+    def disable(self, *, opt_out: bool = False) -> EnablementChange:
         """Deactivate this clone: remove the marker, git hooks, and CI workflow.
 
         Removes exactly what :meth:`enable` added, permission rules included.
@@ -206,13 +310,28 @@ class RepoEnablement:
         simply nothing local to remove); ``git_hooks_resolved`` still reports
         whether it resolved, for symmetry with :meth:`enable`.
         """
-        resolved = resolve_hooks_dir(self._root) is not None
-        marker_changed = self._remove_marker()
-        installers = self._plugins.installers()
-        permissions = tuple(i.revoke(self._root) for i in installers)
-        hooks_changed = tuple(remove_git_hooks(self._root))
-        ci_changed = remove_ci_workflow(self._root)
-        import_changed = sum(i.unregister_guide(self._root) for i in installers) > 0
+        local = self._scope == Scope.LOCAL
+        if opt_out and local:
+            msg = "--opt-out requires --scope project"
+            raise ValueError(msg)
+        artifacts = CheckoutArtifacts(self._root, self._scope)
+        shared = is_regular_file(enabled_marker_path(self._root))
+        if local:
+            self._verify_personal(artifacts, enable=False)
+        resolved = local or resolve_hooks_dir(self._root) is not None
+        if opt_out:
+            artifacts.put_flag("opt-out")
+        if local and shared:
+            artifacts.put_flag("disabled")
+        marker_changed = artifacts.remove_marker()
+        permissions = self._plugins.revoke()
+        hooks_changed = () if local else tuple(remove_git_hooks(self._root))
+        ci_changed = (
+            not local
+            and check_ci_workflow(self._root, allow_stale_triggers=True)
+            and remove_ci_workflow(self._root)
+        )
+        import_changed = self._plugins.unregister_guides()
         CheckoutArtifacts.report(
             "disable",
             {
@@ -228,47 +347,57 @@ class RepoEnablement:
             git_hooks_changed=hooks_changed,
             git_hooks_resolved=resolved,
             permissions=permissions,
+            closing=self._disabled_message(local=local, shared=shared, opt_out=opt_out),
         )
 
-    def _enable_artifacts(self) -> dict[str, bool]:
-        artifacts = CheckoutArtifacts(self._root)
-        return {
-            "guide": artifacts.deposit_guide(),
-            # sum, not any: every installer registers, none is short-circuited.
-            "guide_import": sum(
-                i.register_guide(self._root) for i in self._plugins.installers()
-            )
-            > 0,
-            "ignore": artifacts.ignore_locks(),
-            "marker": artifacts.write_marker(),
-        }
+    @staticmethod
+    def _disabled_message(*, local: bool, shared: bool, opt_out: bool) -> str:
+        if opt_out:
+            return f"{DISABLED_MESSAGE} Commit .punt-labs/biff/opt-out too."
+        if local:
+            suffix = " The shared guide still loads." if shared else ""
+            return f"biff disabled in this checkout only.{suffix}"
+        return ""
 
-    def _remove_marker(self) -> bool:
-        return CheckoutArtifacts(self._root).remove_marker()
+    def _verify_personal(self, artifacts: CheckoutArtifacts, *, enable: bool) -> None:
+        directory = artifacts.directory
+        base = self._root
+        targets = [
+            directory / "enabled",
+            directory / "disabled",
+            base / "CLAUDE.local.md",
+            base / ".CLAUDE.local.md.punt-import.lock",
+            base / ".claude/settings.local.json",
+            base / ".claude/.settings.local.json.punt-import.lock",
+        ]
+        if enable:
+            targets.extend(artifacts.guide.paths)
+        PersonalTargets(base).verify(*targets)
 
-    def _grant_all(
+    def _enable_artifacts(
         self,
-    ) -> tuple[list[tuple[Installer, PermissionReport]], tuple[PermissionReport, ...]]:
-        """Preflight, then grant, every tool; return the grants or the refusals.
-
-        A refusal at either step writes nothing further and revokes the grants
-        already made.
-        """
-        installers = self._plugins.installers()
-        refusals = tuple(
-            c for c in (i.preflight(self._root) for i in installers) if c.error
+        artifacts: CheckoutArtifacts,
+        writes: ActivationWrites,
+        *,
+        refresh: bool,
+    ) -> dict[str, bool]:
+        local = self._scope == Scope.LOCAL
+        guide = artifacts.guide
+        guide_paths = (
+            guide.paths if local and (refresh or not guide.paths[0].exists()) else ()
         )
-        grants: list[tuple[Installer, PermissionReport]] = []
-        if refusals:
-            return grants, refusals
-        for installer in installers:
-            granted = installer.grant(self._root)
-            if granted.error:
-                self._revoke(grants)
-                return [], (granted,)
-            grants.append((installer, granted))
-        return grants, ()
-
-    def _revoke(self, grants: list[tuple[Installer, PermissionReport]]) -> None:
-        for installer, granted in grants:
-            installer.revoke(self._root, granted.changed)
+        host = self._root / "CLAUDE.local.md"
+        imports = (host.resolve(),) if local else ()
+        marker = (artifacts.directory / "enabled",) if local else ()
+        return {
+            "guide": writes.apply(lambda: guide.deposit(refresh=refresh), *guide_paths),
+            "guide_import": writes.apply(
+                self._plugins.register_guides,
+                *imports,
+                lock=host.with_name(f".{host.name}.punt-import.lock")
+                if local
+                else None,
+            ),
+            "ignore": not local and artifacts.ignore_locks(),
+            "marker": writes.apply(artifacts.write_marker, *marker),
+        }

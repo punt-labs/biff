@@ -418,7 +418,7 @@ def _read_agent_handle(ethos_config: Path) -> str | None:
     agent = agent_raw.strip()
     if not agent:
         return None
-    if not _AGENT_HANDLE_RE.match(agent):
+    if not _AGENT_HANDLE_RE.fullmatch(agent):
         logger.warning(
             "Rejecting malformed agent handle in %r: must match %s",
             ethos_config,

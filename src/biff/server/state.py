@@ -8,19 +8,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
+from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
+from biff._stdlib import Scope, is_enabled
 from biff.models import BiffConfig
 from biff.relay import Relay
+from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.display_queue import DisplayQueue
+from biff.server.hook_activity import HookActivity
 from biff.server.wake import WakeSignal
 from biff.session_routing import SessionRouting
 from biff.talk_state import TalkState
 from biff.tty import build_session_key
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 
 class RepoToggle(Protocol):
@@ -30,11 +37,21 @@ class RepoToggle(Protocol):
     code of its own.
     """
 
-    def enable(self, root: Path) -> str:
+    def enable(
+        self,
+        root: Path,
+        *,
+        scope: Scope = Scope.LOCAL,
+        refresh: bool = False,
+        clear_opt_out: bool = False,
+        replace_workflow: bool = False,
+    ) -> str:
         """Enable biff in *root* and return the report."""
         ...
 
-    def disable(self, root: Path) -> str:
+    def disable(
+        self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
+    ) -> str:
         """Disable biff in *root* and return the report."""
         ...
 
@@ -42,6 +59,12 @@ class RepoToggle(Protocol):
 @dataclass(frozen=True)
 class ServerState:
     """Immutable container for all server-wide shared state."""
+
+    @staticmethod
+    async def _no_biffd() -> str:
+        """Fail: the default of a server that has no biffd to ask."""
+        msg = "this server has no biffd to ask"
+        raise ToolError(msg)
 
     config: BiffConfig
     relay: Relay
@@ -65,7 +88,11 @@ class ServerState:
     pwd: str = ""
     unread_path: Path | None = None
     owns_relay: bool = True
+    # biffd holds this session's presence row, so this process registers,
+    # heartbeats, reaps and releases nothing of it, and opens no relay connection.
+    served_by_biffd: bool = False
     dormant: bool = False
+    follow_enablement: bool = False
     repo_root: Path | None = None
     org_repos: frozenset[str] = field(default_factory=lambda: frozenset[str]())
     # ``time.monotonic()`` of the last org-repos refresh attempt (success or
@@ -78,12 +105,34 @@ class ServerState:
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
     # Sends channel events; dormant until channel mode gives it a link (DES-087).
     emitter: ChannelEmitter = field(init=False)
+    # Where the channel feed of a client of biffd offers each snapshot it takes.
+    snapshots: SnapshotHub = field(default_factory=SnapshotHub, compare=False)
+    # Called with the session ``bind`` points the server at; the channel feed of
+    # a client of biffd follows the session through it.
+    session_bound: Callable[[SessionRouting], None] = field(
+        default=lambda _routing: None, compare=False
+    )
+    # Asks biffd for the tty name it gave the bound session.  It raises
+    # ToolError when biffd refuses this process.
+    biffd_tty_name: Callable[[], Awaitable[str]] = field(
+        default=_no_biffd, compare=False
+    )
+    activation_detached: Callable[[], Awaitable[None]] | None = field(
+        default=None, compare=False
+    )
     # The session this server is bound to, set once by ``bind`` on the first
     # identified call.  ``None`` until then.
     bound_session_id: str | None = None
     # Directory the unread status file lives in; ``bind`` resolves the
     # per-session file name inside it once the session is known.
     unread_dir: Path | None = None
+
+    @property
+    def checkout_off(self) -> bool:
+        """Use the current markers for real MCP processes."""
+        return (
+            not is_enabled(self.repo_root) if self.follow_enablement else self.dormant
+        )
 
     def __post_init__(self) -> None:
         """Compose the shared ephemeral talk state from this server's identity.
@@ -116,6 +165,11 @@ class ServerState:
         """Composite key ``{user}:{tty}`` for this server instance."""
         return build_session_key(self.config.user, self.tty)
 
+    async def heartbeat(self) -> None:
+        """Keep this session alive in the relay, carrying the hook's tool stamp."""
+        activity = HookActivity(self.relay, self.session_key, self.unread_path)
+        await activity.heartbeat()
+
     @property
     def is_bound(self) -> bool:
         """Whether a caller has declared the session this server serves."""
@@ -142,6 +196,10 @@ class ServerState:
         self.talk.rebind(
             tty=routing.routing_id, session_key=routing.session_key(self.config.user)
         )
+        if (
+            not self.checkout_off
+        ):  # a repo that has not enabled biff opens nothing in biffd
+            self.session_bound(routing)
 
     @property
     def visible_repos(self) -> frozenset[str]:

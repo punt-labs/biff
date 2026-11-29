@@ -7,12 +7,14 @@ import itertools
 import logging
 import os
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, Self, final
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from biff.client.environment import ClientEnvironment
+from biff.client.held_reply import HeldReply
 from biff.frame_ack import Ack
 from biff.frame_base import MAX_FRAME_BYTES, PROTOCOL_VERSION
 from biff.frame_client import ClientType, Hello, Request, Subscribe
@@ -58,6 +60,7 @@ class ClientIdentity:
     cwd: str
     main_agent_id: str = ""
     user: str = ""
+    ends: bool = False
 
     def hello(self, mac: str) -> Hello:
         """Return the hello that carries *mac* and these caller facts.
@@ -72,6 +75,8 @@ class ClientIdentity:
             main_agent_id=self.main_agent_id,
             cwd=self.cwd,
             user=ClientEnvironment.user(self.user, os.environ),
+            ends=self.ends,
+            relay=ClientEnvironment.relay_seed(os.environ).to_wire(),
         )
 
 
@@ -82,6 +87,10 @@ class DaemonError(Exception):
 
     code: ErrorCode
     message: str
+
+    def __post_init__(self) -> None:
+        """Mask this process's relay secrets in the daemon's message."""
+        self.message = ClientEnvironment.without_secrets(self.message, os.environ)
 
     def __str__(self) -> str:
         """Return the daemon's message."""
@@ -114,6 +123,7 @@ class DaemonClient:
         "_lost",
         "_pending",
         "_reader",
+        "_relay_seed",
         "_request_timeout",
         "_ws",
     )
@@ -125,8 +135,12 @@ class DaemonClient:
     _reader: asyncio.Task[None]
     _lost: str
     _request_timeout: float
+    # What biffd's environment seeded, as it said in its hello reply.
+    _relay_seed: str
 
-    def __new__(cls, ws: ClientConnection, request_timeout: float) -> Self:
+    def __new__(
+        cls, ws: ClientConnection, request_timeout: float, relay_seed: str = ""
+    ) -> Self:
         """Wrap *ws*, an open connection whose hello the daemon accepted."""
         self = super().__new__(cls)
         self._ws = ws
@@ -135,6 +149,7 @@ class DaemonClient:
         self._events = asyncio.Queue()
         self._lost = ""
         self._request_timeout = request_timeout
+        self._relay_seed = relay_seed
         self._reader = asyncio.create_task(self._read())
         return self
 
@@ -158,8 +173,6 @@ class DaemonClient:
         *request_timeout* bounds each later request.
 
         Raises:
-            UnsupportedOverrideError: The environment sets a ``BIFF_RELAY_*``
-                variable biffd cannot carry.
             FileNotFoundError: No daemon has created a token.
             PermissionError: The run directory or token file is not private.
             ValueError: The token file does not hold a token.
@@ -168,29 +181,32 @@ class DaemonClient:
             UnprovenDaemonError: The listener did not prove it holds the token.
             ConnectionLostError: The daemon closed the connection, or did not
                 answer the hello in time.
-            DaemonError: The daemon refused the hello, or speaks another
-                protocol version.
+            DaemonError: The daemon refused the hello: this process's
+                ``BIFF_RELAY_*`` settings differ from the ones biffd was started
+                with, or it speaks another protocol version.
         """
-        ClientEnvironment.require_no_relay_overrides(os.environ)
         token = run_dir.read_token()
         bound = cls._port(run_dir, port)
         ws = await cls._open(bound)
         try:
             mac = await cls._handshake(ws, token, bound, proof_timeout)
             hello = identity.hello(mac)
-            await cls._say_hello(ws, hello, bound, proof_timeout)
+            seeded = await cls._say_hello(ws, hello, bound, proof_timeout)
         except BaseException:
             # Any exit, a cancellation included, that does not hand the socket to
             # a client closes it: the daemon may already have attached the session.
             await ws.close()
             raise
-        return cls(ws, request_timeout)
+        return cls(ws, request_timeout, seeded)
 
     @classmethod
     async def _say_hello(
         cls, ws: ClientConnection, hello: Hello, port: int, timeout: float
-    ) -> None:
-        """Send *hello* and read the daemon's reply to it; the caller closes *ws*."""
+    ) -> str:
+        """Send *hello*, read the reply, and return what biffd says it was seeded with.
+
+        The caller closes *ws*.
+        """
         try:
             await ws.send(Frames.encode(hello))
             frame = cls._decode(await asyncio.wait_for(ws.recv(), timeout=timeout))
@@ -210,6 +226,17 @@ class DaemonClient:
             raise ConnectionLostError(msg)
         if frame.error is not None:
             raise DaemonError(frame.error.code, frame.error.message)
+        result = frame.result
+        seeded = result.get("relay_seed") if isinstance(result, dict) else None
+        return seeded if isinstance(seeded, str) else ""
+
+    @property
+    def relay_seed(self) -> str:
+        """Say which relay settings biffd was started with, and its relay's host.
+
+        Empty from a biffd that does not say.  It names variables, never values.
+        """
+        return self._relay_seed
 
     @staticmethod
     def _port(run_dir: RunDir, port: int | None) -> int:
@@ -276,7 +303,7 @@ class DaemonClient:
 
     @staticmethod
     def _closed_text(code: int | None, reason: str | None) -> str:
-        why = reason or "no reason given"
+        why = ClientEnvironment.without_secrets(reason or "no reason given", os.environ)
         return f"biffd closed the connection (code {code}: {why})"
 
     @staticmethod
@@ -313,21 +340,54 @@ class DaemonClient:
         return self._events.qsize() - (1 if self._lost else 0)
 
     async def request(self, method: str, **params: JsonValue) -> JsonValue:
-        """Run *method* in the daemon and return its result.
+        """Run *method*, confirm its result at once, and return it (see below)."""
+        held = await self._hold(method, params)
+        await held.confirm()
+        return held.result
+
+    async def request_within(
+        self, deadline: float, method: str, /, **params: JsonValue
+    ) -> JsonValue:
+        """Run *method* like :meth:`request`, waiting up to *deadline* seconds.
+
+        For a method that answers only after it has waited on something itself
+        (a channel check waits for the session's acknowledgement), so the
+        request timeout would end the call before the daemon replies.  The
+        deadline and the method are positional-only, so every keyword reaches
+        the method, a ``seconds`` parameter included.
+        """
+        held = await self._hold(method, params, deadline)
+        await held.confirm()
+        return held.result
+
+    async def request_held(self, method: str, **params: JsonValue) -> HeldReply:
+        """Run *method* and return its result with the confirmation still unsent.
+
+        A caller that must use the result before the daemon may count it
+        delivered (mail marked read) confirms it afterwards with
+        :meth:`HeldReply.confirm`.  A reply never confirmed leaves its effect
+        undone, so a result that cannot be shown loses nothing.
 
         Raises:
             DaemonError: The daemon refused the request.
             RequestTimeoutError: No reply arrived within the request timeout.
             ConnectionLostError: The connection closed before the reply arrived.
         """
+        return await self._hold(method, params)
+
+    async def _hold(
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        seconds: float | None = None,
+    ) -> HeldReply:
         reply = await self._roundtrip(
-            lambda i: Request(id=i, method=method, params=params), method
+            lambda i: Request(id=i, method=method, params=params), method, seconds
         )
         if reply.error is not None:
             raise DaemonError(reply.error.code, reply.error.message)
-        if reply.needs_ack:
-            await self._confirm(reply.id)
-        return reply.result
+        confirm = partial(self._confirm, reply.id) if reply.needs_ack else None
+        return HeldReply(reply.result, confirm)
 
     async def subscribe(self) -> None:
         """Ask for the arrival subscription; read it with :meth:`next_event`.
@@ -367,9 +427,13 @@ class DaemonClient:
             logger.warning("reply %d not confirmed; the daemon resends", request_id)
 
     async def _roundtrip(
-        self, build: Callable[[int], Request | Subscribe], what: str
+        self,
+        build: Callable[[int], Request | Subscribe],
+        what: str,
+        seconds: float | None = None,
     ) -> Reply:
-        """Send the frame *build* makes and wait for its reply."""
+        """Send the frame *build* makes and wait up to *seconds* for its reply."""
+        timeout = self._request_timeout if seconds is None else seconds
         self._require_open()
         request_id = next(self._ids)
         waiter: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
@@ -382,10 +446,10 @@ class DaemonClient:
             # The reader may have stopped while the frame was sent, after it
             # failed the waiters that existed then.
             self._require_open()
-            return await asyncio.wait_for(waiter, timeout=self._request_timeout)
+            return await asyncio.wait_for(waiter, timeout=timeout)
         except TimeoutError:
             msg = (
-                f"{what} got no reply from biffd within {self._request_timeout:g}s; "
+                f"{what} got no reply from biffd within {timeout:g}s; "
                 f"it may be stuck on a slow relay ({LOG_HINT})"
             )
             raise RequestTimeoutError(msg) from None

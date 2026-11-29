@@ -15,7 +15,7 @@ from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.channel_handshake import ChannelHandshake
-from biff.server.tools._descriptions import TALK_BASE_DESCRIPTION, _talk_description
+from biff.server.talk_description import TALK_BASE_DESCRIPTION, TalkDescription
 from biff.talk_state import TalkState
 from tests._state import create_state
 
@@ -69,7 +69,7 @@ class TestTalkDescriptionMarker:
         )
 
     def test_idle_has_no_marker(self, tmp_path: Path) -> None:
-        assert _talk_description(self._talk(tmp_path)) == TALK_BASE_DESCRIPTION
+        assert TalkDescription.of(self._talk(tmp_path)) == TALK_BASE_DESCRIPTION
         assert "[TALK]" not in TALK_BASE_DESCRIPTION
 
     def test_pending_invite_has_marker(self, tmp_path: Path) -> None:
@@ -84,7 +84,7 @@ class TestTalkDescriptionMarker:
             }
         )
         talk.drain_idle()  # record the pending invite
-        assert _talk_description(talk).startswith("[TALK]")
+        assert TalkDescription.of(talk).startswith("[TALK]")
 
 
 class TestReadCommand:

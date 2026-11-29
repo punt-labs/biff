@@ -64,6 +64,9 @@ class _Server:
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
         env["HOME"] = str(home)
         env.pop("BIFF_CHANNEL_MODE", None)
+        # The in-process server is under test, and the daemon transport refuses
+        # --data-dir.  Remove with the in-process transport.
+        env["BIFF_MCP_TRANSPORT"] = "inprocess"
         if session_id:  # the session an unstamped call binds, as Claude Code sets it
             env["CLAUDE_CODE_SESSION_ID"] = session_id
         if channel_mode:

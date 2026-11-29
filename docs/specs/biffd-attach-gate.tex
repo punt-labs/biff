@@ -1,0 +1,191 @@
+%
+% biffd-attach-gate.tex
+%
+% Z Specification for a biff mcp process that biffd holds: it opens no relay
+% connection at all, and shows what biffd reports in the order biffd reported it.
+%
+
+\documentclass[a4paper,10pt,fleqn]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fuzz}
+
+\begin{document}
+
+\title{Biffd Attach Gate: A Z Specification}
+\author{Hello, Snapshot and Display of a Daemon-Held Process}
+\date{November 2026}
+\maketitle
+
+\section{Introduction}
+
+A \texttt{biff mcp} process whose session biffd holds registers nothing,
+heartbeats nothing and \emph{never dials}: it has no relay connection of its own.
+What it shows (the tool descriptions, the status file) is read from biffd's
+\emph{arrivals} snapshots, which reach it on the channel feed's subscription and
+after each tool call.  Two snapshots asked for in one order can be answered in the
+other, because they ride two connections, so each request takes a ticket and a
+snapshot asked for earlier than one already shown is dropped.
+
+\section{Basic Types}
+
+\begin{zed}
+  Phase ::= unattached | attached
+\end{zed}
+
+\begin{zed}
+  Hello ::= noHello | helloAccepted | helloRefused | helloLost
+\end{zed}
+
+\begin{axdef}
+  maxAsked : \nat_1
+\where
+  maxAsked = 2
+\end{axdef}
+
+The ticket counter stops at \emph{maxAsked}, the bound that lets ProB exhaust the
+state space.
+
+\section{State}
+
+The \emph{phase} is where the session stands in this process.  \emph{lastAnswer}
+is biffd's last answer to this process.  \emph{connections} counts the relay
+connections this process holds.  \emph{asked} is the number of the last request for
+a snapshot and \emph{shown} is the number of the newest snapshot shown.
+
+\begin{schema}{ArrivalState}
+  phase : Phase \\
+  lastAnswer : Hello \\
+  connections : \nat \\
+  asked : \nat \\
+  shown : \nat
+\where
+  asked \leq maxAsked \\
+  shown \leq asked
+\end{schema}
+
+The properties are stated in a schema of their own, which $Invariant$ installs
+as the checked state invariant, so that a step breaking one is enabled and is
+reported.
+
+\begin{schema}{ArrivalInv}
+  ArrivalState
+\where
+  connections = 0 \\
+  phase \neq unattached \implies lastAnswer \neq noHello
+\end{schema}
+
+A daemon-held process never dials: no operation below changes
+\emph{connections}.  A session is never past \emph{unattached} before biffd has
+answered at all.
+
+\begin{schema}{Invariant}
+  ArrivalInv
+\end{schema}
+
+\begin{schema}{Init}
+  ArrivalState~'
+\where
+  phase' = unattached \\
+  lastAnswer' = noHello \\
+  connections' = 0 \\
+  asked' = 0 \\
+  shown' = 0
+\end{schema}
+
+\section{Operations}
+
+\subsection{Hello}
+
+An accepted hello attaches a session not yet attached.
+
+\begin{schema}{Accept}
+  \Delta ArrivalState
+\where
+  lastAnswer' = helloAccepted \\
+  phase' = attached \\
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
+\end{schema}
+
+A refusal or a lost connection leaves the session where it is; the next request
+is answered, or fails, in biffd's own words.
+
+\begin{schema}{Refuse}
+  \Delta ArrivalState
+\where
+  lastAnswer' = helloRefused \\
+  phase' = phase \\
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
+\end{schema}
+
+\begin{schema}{Lose}
+  \Delta ArrivalState
+\where
+  lastAnswer' = helloLost \\
+  phase' = phase \\
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
+\end{schema}
+
+A new session (\texttt{/clear}, a resume) detaches the old one; what was shown of
+it is forgotten.
+
+\begin{schema}{ChangeSession}
+  \Delta ArrivalState
+\where
+  phase' = unattached \\
+  lastAnswer' = noHello \\
+  connections' = connections \\
+  asked' = 0 \\
+  shown' = 0
+\end{schema}
+
+\subsection{Snapshots}
+
+A request for a snapshot takes the next ticket.
+
+\begin{schema}{Ask}
+  \Delta ArrivalState
+\where
+  phase = attached \\
+  asked < maxAsked \\
+  asked' = asked + 1 \\
+  phase' = phase \\
+  lastAnswer' = lastAnswer \\
+  connections' = connections \\
+  shown' = shown
+\end{schema}
+
+A snapshot is shown when no snapshot asked for later was shown first.
+
+\begin{schema}{Show}
+  \Delta ArrivalState \\
+  ticket? : \nat
+\where
+  ticket? > shown \\
+  ticket? \leq asked \\
+  shown' = ticket? \\
+  phase' = phase \\
+  lastAnswer' = lastAnswer \\
+  connections' = connections \\
+  asked' = asked
+\end{schema}
+
+A snapshot that crossed a newer one is dropped, and changes nothing.
+
+\begin{schema}{DropStale}
+  \Xi ArrivalState \\
+  ticket? : \nat
+\where
+  ticket? \leq shown
+\end{schema}
+
+\begin{schema}{Idle}
+  \Xi ArrivalState
+\end{schema}
+
+\end{document}

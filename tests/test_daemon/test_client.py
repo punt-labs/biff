@@ -289,6 +289,21 @@ async def test_a_close_names_its_code_and_reason(run_dir: RunDir) -> None:
             await asyncio.wait_for(client.next_event(), _WAIT)
 
 
+async def test_a_close_reason_never_repeats_a_relay_secret(
+    run_dir: RunDir, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "tok-close-0123456789"
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
+
+    async def script(ws: ServerConnection) -> None:
+        await ws.close(1008, f"bad credential {token}")
+
+    async for client in _client_of(run_dir, script):
+        with pytest.raises(ConnectionLostError) as lost:
+            await asyncio.wait_for(client.next_event(), _WAIT)
+        assert (token in str(lost.value), "1008" in str(lost.value)) == (False, True)
+
+
 async def test_a_close_during_hello_names_its_code_and_reason(
     run_dir: RunDir,
 ) -> None:
@@ -489,3 +504,59 @@ async def test_a_request_timeout_names_the_log_the_daemon_writes(
     async for client in _client_of(run_dir, silent, request_timeout=0.1):
         with pytest.raises(RequestTimeoutError, match=re.escape(LOG_HINT)):
             await client.request("who")
+
+
+async def _answers_after_a_wait(ws: ServerConnection) -> None:
+    request = json.loads(str(await ws.recv()))
+    await asyncio.sleep(0.3)
+    result = {"confirmed": True}
+    reply = {"type": "reply", "version": 1, "id": request["id"], "result": result}
+    await ws.send(json.dumps(reply))
+    await ws.wait_closed()
+
+
+async def test_a_request_within_a_longer_deadline_outwaits_the_request_timeout(
+    run_dir: RunDir,
+) -> None:
+    async for client in _client_of(run_dir, _answers_after_a_wait, request_timeout=0.1):
+        assert await client.request_within(_WAIT, "channel_check") == {
+            "confirmed": True
+        }
+
+
+async def test_a_request_within_forwards_a_seconds_parameter_to_the_method(
+    run_dir: RunDir,
+) -> None:
+    async def echo(ws: ServerConnection) -> None:
+        request = json.loads(str(await ws.recv()))
+        reply = {
+            "type": "reply",
+            "version": PROTOCOL_VERSION,
+            "id": request["id"],
+            "result": request["params"],
+        }
+        await ws.send(json.dumps(reply))
+        await ws.wait_closed()
+
+    async for client in _client_of(run_dir, echo):
+        result = await client.request_within(5.0, "channel_check", to="a", seconds=7)
+        assert result == {"to": "a", "seconds": 7}
+
+
+async def test_a_plain_request_gives_up_before_a_slow_answer(
+    run_dir: RunDir,
+) -> None:
+    async for client in _client_of(run_dir, _answers_after_a_wait, request_timeout=0.1):
+        with pytest.raises(RequestTimeoutError, match="channel_check"):
+            await client.request("channel_check")
+
+
+async def test_a_request_within_still_times_out_at_its_own_deadline(
+    run_dir: RunDir,
+) -> None:
+    async def silent(ws: ServerConnection) -> None:
+        await ws.wait_closed()
+
+    async for client in _client_of(run_dir, silent, request_timeout=5.0):
+        with pytest.raises(RequestTimeoutError, match=r"within 0\.1s"):
+            await client.request_within(0.1, "channel_check")

@@ -25,7 +25,18 @@ from biff.frame_reply import Reply
 
 __all__ = ["AnyFrame", "Event", "EventKind", "Frame", "FrameError", "Frames"]
 
-type EventKind = Literal["unread", "mail", "wall", "degraded", "recovered"]
+type EventKind = Literal[
+    "unread",
+    "mail",
+    "wall",
+    "degraded",
+    "recovered",
+    "talk_invite",
+    "talk_accept",
+    "talk_line",
+    "talk_end",
+    "channel_check_request",
+]
 
 
 class FrameError(ValueError):

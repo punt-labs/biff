@@ -60,9 +60,10 @@ def _cc_session_resume() -> None:
 
 
 def _cc_session_end() -> None:
-    from biff.plugins.claude_code.hook import handle_session_end  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import run_session_end  # noqa: PLC0415
 
-    handle_session_end()
+    if run_session_end():
+        sys.exit(1)
 
 
 def _cc_pre_tool_use() -> None:
@@ -148,8 +149,9 @@ _CC_HANDLERS: dict[str, Callable[[], None]] = {
 
 # Events that run whether or not biff is enabled in the repo: the stamping hook
 # serves biff's MCP tools, which a user can call from any repo, and an
-# unstamped call is refused by the server.
-UNGATED_CC_EVENTS = frozenset({"pre-tool-stamp"})
+# unstamped call is refused by the server.  SessionEnd also runs in a disabled
+# checkout, to end a session biffd still holds (run_session_end decides which).
+UNGATED_CC_EVENTS = frozenset({"pre-tool-stamp", "session-end"})
 
 
 def _dispatch_cc(event: str) -> None:

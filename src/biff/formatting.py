@@ -12,6 +12,7 @@ The primitive layer (``ColumnSpec``, ``format_table``, ``format_idle``,
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
 from biff._formatting import (
@@ -32,7 +33,9 @@ from biff._stdlib import display_repo_name
 from biff.ethos_team import RoleEntry
 from biff.models import Message, SessionEvent, UserSession, WallPost
 from biff.presence_liveness import dead_sessions
-from biff.session_routing import ID_RE
+from biff.sender_text import SenderText
+from biff.tty import format_address, is_talk_address
+from biff.who_columns import WhoColumns
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,7 @@ __all__ = [
     "READ_SPECS",
     "WHO_SPECS",
     "ColumnSpec",
+    "address_label",
     "dead_sessions_summary",
     "format_finger",
     "format_finger_multi",
@@ -68,7 +72,6 @@ __all__ = [
     "sanitized_sender",
     "terminal_safe",
     "visible_text",
-    "who_mgr",
 ]
 
 # Never wrap a talk body narrower than this, however long the sender
@@ -154,6 +157,20 @@ def sanitized_sender(from_user: str, from_tty: str = "") -> str:
     return _sanitized_label(from_user, from_tty, "{} ({})")
 
 
+def address_label(user: str, tty: str = "") -> str:
+    """Return ``user:tty`` as it is written when ``talk`` resolves it, else quoted.
+
+    A column of addresses is for copying into ``/write`` and ``talk``, so an address
+    that fits their grammar (:func:`biff.tty.is_talk_address`) and was not clipped
+    stays bare.  Any other is another user's free text: it is shown quoted, bounded
+    and on one line, where it cannot read as a sentence to a model.
+    """
+    address = format_address(user, tty or None)
+    if is_talk_address(user, tty) and visible_width(address) <= _MAX_LABEL_WIDTH:
+        return address  # the raw text fits the grammar, so nothing was hidden in it
+    return SenderText.quoted(address)
+
+
 def sanitized_address(from_user: str, from_tty: str = "") -> str:
     """Return a copy-pasteable ``user:tty`` address, bounded like ``sanitized_sender``.
 
@@ -196,6 +213,7 @@ _NO_VISIBLE_CONTENT = "(message had no visible content)"
 # The finger "Plan:" body hangs one level deeper than ROW_PREFIX.
 _PLAN_INDENT = "    "
 _PLAN_TEXT_WIDTH = TABLE_WIDTH - len(_PLAN_INDENT)
+_PLAN_QUOTED_WIDTH = 400  # characters of a plan that are kept, in quotes
 
 
 def visible_text(raw: str) -> str:
@@ -305,6 +323,7 @@ WHO_SPECS: list[ColumnSpec] = [
     ColumnSpec("NAME", min_width=10),
     ColumnSpec("K", min_width=1),
     ColumnSpec("MGR", min_width=3),
+    ColumnSpec("NPUB", min_width=4),
     ColumnSpec("REPO", min_width=4),
     ColumnSpec("IDLE", min_width=4),
     ColumnSpec("S", min_width=1),
@@ -321,8 +340,8 @@ def _format_who_name(s: UserSession) -> str:
     *fixed* :data:`WHO_SPECS` column, so an unbounded value here would
     widen every row in the table, not just the forged session's own row.
     """
-    tty = terminal_safe(s.tty_name) or (s.tty[:8] if s.tty else "")
-    return sanitized_address(s.user, tty)
+    tty = s.tty_name or (s.tty[:8] if s.tty else "")
+    return address_label(s.user, tty)
 
 
 def _format_who_kind(s: UserSession) -> str:
@@ -332,44 +351,17 @@ def _format_who_kind(s: UserSession) -> str:
     return ""
 
 
-def who_mgr(s: UserSession) -> str:
-    """Return the biff-addressable human behind an agent row; blank otherwise.
-
-    Derived from the row's own captured data and stored nowhere: the first of
-    its ``owner_git`` (``BIFF_OWNER``, else ``git config user.name`` at
-    registration, not the effective author, which a provisioned host
-    overrides with the bot) and
-    ``launched_by`` (OS user) that is addressable and differs from the row's
-    own identity.  A full name such as ``Jane Doe`` is not addressable, so it
-    never fills the cell.  Humans get none.
-    """
-    if s.kind != "agent":
-        return ""
-    own = s.user.strip().casefold()
-    for candidate in (s.owner_git, s.launched_by):
-        name = candidate.strip()
-        if not name:
-            continue
-        if not ID_RE.fullmatch(name):
-            logger.debug("MGR candidate is not an addressable identity")
-            continue
-        if name.casefold() != own:
-            return name
-    return ""
-
-
-def _format_who_mgr(s: UserSession) -> str:
-    """Render :func:`who_mgr` as a neutralised, clipped fixed-column cell."""
-    return _truncate(terminal_safe(who_mgr(s))[:_MAX_LABEL_CHARS], _MAX_LABEL_WIDTH)
-
-
-def format_who(sessions: list[UserSession]) -> str:
+def format_who(
+    sessions: list[UserSession], keys: Mapping[str, str] | None = None
+) -> str:
     """Build a columnar table matching BSD ``w(1)`` style.
 
     The NAME column renders exactly ``user:tty`` so agents can copy the
     address directly into ``/write``.  The MGR column, third after ``K``,
-    names the human behind an agent (see :func:`who_mgr`); it is blank for
-    human rows and hidden when no row has a value.
+    names the human behind an agent (see :meth:`WhoColumns.manager`); it is blank for
+    human rows and hidden when no row has a value.  The NPUB column shows the
+    short published (unverified) npub that *keys* (user handle to npub) holds
+    for the row's user, and is hidden when no row's user has one.
     P column shows ``+`` if the
     session has a plan, ``-`` otherwise.  Use ``/finger user`` to
     see the full plan text.
@@ -379,23 +371,21 @@ def format_who(sessions: list[UserSession]) -> str:
     same reason :func:`_format_who_name` routes through
     :func:`sanitized_address`.
     """
-    mgrs = [_format_who_mgr(s) for s in sessions]
-    show_mgr = any(mgrs)
+    hidden, extras = WhoColumns(keys).layout(sessions)
     rows: list[list[str]] = [
         [
             _format_who_name(s),
             _format_who_kind(s),
-            *([mgr] if show_mgr else []),
+            *extra,
             display_repo_name(s.repo) or "-",
             format_idle(s.last_tool_at),
             "+" if s.biff_enabled else "-",
             "+" if s.plan else "-",
-            _truncate(terminal_safe(s.hostname), _MAX_LABEL_WIDTH) or "-",
+            SenderText.token(s.hostname) if s.hostname else "-",
         ]
-        for s, mgr in zip(sessions, mgrs, strict=True)
+        for s, extra in zip(sessions, extras, strict=True)
     ]
-    specs = WHO_SPECS if show_mgr else [c for c in WHO_SPECS if c.header != "MGR"]
-    return format_table(specs, rows)
+    return format_table([c for c in WHO_SPECS if c.header not in hidden], rows)
 
 
 def dead_sessions_summary(dead: list[UserSession]) -> str:
@@ -456,20 +446,37 @@ def format_user_header(session: UserSession) -> str:
     of the intended fixed-width two-column layout. Each composed piece is
     clipped before padding.
     """
-    user = terminal_safe(session.user)
-    login_label = user
+    login_label = SenderText.token(session.user)
     if session.kind:
-        login_label = f"{user} [{terminal_safe(session.kind)}]"
-    left = _truncate(f"Login: {login_label}", _LOGIN_COL_WIDTH)
+        login_label = f"{login_label} [{SenderText.token(session.kind)}]"
+    # each part is bounded already; clipping the whole would cut a closing quote
+    left = f"Login: {login_label}"
+    if visible_width(left) >= _LOGIN_COL_WIDTH:
+        left += " "
     mesg = "on" if session.biff_enabled else "off"
     if session.display_name:
-        name = _truncate(terminal_safe(session.display_name), _MAX_LABEL_WIDTH)
+        name = SenderText.quoted(session.display_name)
         right = f"Name: {name}"
         line1 = f"▶  {fmt_cell(left, _LOGIN_COL_WIDTH, 'left')}{right}"
         line2 = f"   Messages: {mesg}"
         return f"{line1}\n{line2}"
     right = f"Messages: {mesg}"
     return f"▶  {fmt_cell(left, _LOGIN_COL_WIDTH, 'left')}{right}"
+
+
+def _host_dir_lines(session: UserSession) -> list[str]:
+    """Return the Host/Dir lines, one when they fit and two when they do not.
+
+    A part is never wrapped: a wrap would split a quote across lines.
+    """
+    if not (session.hostname or session.pwd):
+        return []
+    host = SenderText.token(session.hostname) if session.hostname else "?"
+    pwd = SenderText.path(session.pwd) if session.pwd else "?"
+    both = f"Host: {host}  Dir: {pwd}"
+    fits = visible_width(both) <= _ROW_TEXT_WIDTH
+    parts = [both] if fits else [f"Host: {host}", f"Dir: {pwd}"]
+    return [ROW_PREFIX + part for part in parts]
 
 
 def format_tty_block(session: UserSession) -> str:
@@ -482,21 +489,16 @@ def format_tty_block(session: UserSession) -> str:
     """
     idle = _format_finger_idle(session.last_tool_at)
     since = session.last_active.strftime("%a %b %d %H:%M (%Z)")
-    tty_label = terminal_safe(session.tty_name) or (
-        session.tty[:8] if session.tty else "?"
+    tty_label = SenderText.token(
+        session.tty_name or (session.tty[:8] if session.tty else "?")
     )
 
     lines = [f"   On since {since} on {tty_label}, idle {idle}"]
     if session.launched_by:
-        launched = _truncate(terminal_safe(session.launched_by), _MAX_LABEL_WIDTH)
+        launched = SenderText.token(session.launched_by)
         lines.append(f"   Launched by: {launched}")
-    if session.hostname or session.pwd:
-        host = terminal_safe(session.hostname) or "?"
-        pwd = terminal_safe(session.pwd) or "?"
-        host_line = f"Host: {host}  Dir: {pwd}"
-        chunks = wrap_cells(host_line, _ROW_TEXT_WIDTH, preserve_whitespace=True)
-        lines.extend(ROW_PREFIX + chunk for chunk in chunks)
-    plan = terminal_safe(session.plan)
+    lines.extend(_host_dir_lines(session))
+    plan = SenderText.quoted(session.plan, _PLAN_QUOTED_WIDTH) if session.plan else ""
     if plan:
         lines.append("   Plan:")
         chunks = wrap_cells(plan, _PLAN_TEXT_WIDTH, preserve_whitespace=True)
@@ -633,10 +635,10 @@ def format_last(
     """
     rows: list[list[str]] = []
     for login, logout in pairs:
-        tty = terminal_safe(login.tty_name) or (login.tty[:8] if login.tty else "")
-        name = sanitized_address(login.user, tty)
+        tty = login.tty_name or (login.tty[:8] if login.tty else "")
+        name = address_label(login.user, tty)
         repo = display_repo_name(login.repo) or "-"
-        host = _truncate(terminal_safe(login.hostname), _MAX_LABEL_WIDTH) or "-"
+        host = SenderText.token(login.hostname) if login.hostname else "-"
         login_str = _format_timestamp(login.timestamp)
         if logout is not None:
             logout_str = _format_timestamp(logout.timestamp)
@@ -691,7 +693,7 @@ def format_wall(wall: WallPost) -> str:
     label — otherwise a forged sender renders one unbounded header line.
     """
     remaining = format_remaining(wall.expires_at)
-    sender = sanitized_sender(wall.from_user, wall.from_tty)
+    sender = SenderText.sender(wall.from_user, wall.from_tty)
     text = visible_text(wall.text)
     chunks = wrap_cells(text, _ROW_TEXT_WIDTH, preserve_whitespace=True) or [""]
     body = "\n".join(ROW_PREFIX + chunk for chunk in chunks)
@@ -739,7 +741,7 @@ def format_wall_status_line(post: WallPost) -> str:
     this function exists to prevent.
     """
     remaining = format_remaining(post.expires_at)
-    sender = sanitized_sender(post.from_user)
+    sender = SenderText.sender(post.from_user)
     text = visible_text(post.text)
     prefix = f"wall: {sender}: "
     suffix = f" ({remaining})"
@@ -843,7 +845,8 @@ def format_talk_end(label: str) -> str:
     :meth:`TalkNotification.from_payload` ingress clamp) cannot drive the hangup
     line past :data:`TABLE_WIDTH`.
     """
-    safe_label = _truncate(terminal_safe(label), _MAX_LABEL_WIDTH)
+    # Two cells more than a bare label: a quoted one keeps both its quotes.
+    safe_label = _truncate(terminal_safe(label), _MAX_LABEL_WIDTH + 2)
     return f"{HEADER_PREFIX}{safe_label} has ended the conversation."
 
 
@@ -867,7 +870,7 @@ def _render_message_rows(messages: list[Message]) -> tuple[int, str, str]:
     rows: list[list[str]] = []
     for m in messages:
         ts = m.timestamp.strftime("%a %b %d %H:%M")
-        sender = sanitized_address(m.from_user, m.from_tty)
+        sender = address_label(m.from_user, m.from_tty)
         rows.append([sender, ts, terminal_safe(m.body)])
     table = format_table(READ_SPECS, rows)
     count = len(messages)

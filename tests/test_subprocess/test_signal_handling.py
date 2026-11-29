@@ -146,6 +146,9 @@ def active_server(
     env = dict(os.environ)
     env["HOME"] = str(home)
     env.pop("CLAUDE_CODE_SESSION_ID", None)
+    # The in-process server is under test, and the daemon transport refuses
+    # --data-dir.  Remove with the in-process transport.
+    env["BIFF_MCP_TRANSPORT"] = "inprocess"
     # tmp_path's leaf directory name is unique per test invocation
     # (pytest appends a numeric suffix per parametrize case), so it
     # doubles as a collision-free username for this run.
