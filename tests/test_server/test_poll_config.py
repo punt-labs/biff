@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Unpack
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -30,10 +30,16 @@ async def _caller(
     tmp_path: Path,
     *,
     poll_interval: float = 2.0,
-    **fields: Unpack[StateFields],
+    nats: bool = False,
+    unread: bool = False,
 ) -> DaemonCaller:
     config = BiffConfig(user="kai", repo_name=_TEST_REPO, poll_interval=poll_interval)
-    return await rig.client("kai", config=config, repo_root=tmp_path, **fields)
+    fields: StateFields = {"repo_root": tmp_path}
+    if nats:
+        fields["relay"] = _nats_relay()
+    if unread:
+        fields["unread_path"] = tmp_path / "unread.json"
+    return await rig.client("kai", config=config, **fields)
 
 
 async def _description(caller: DaemonCaller, tool_name: str) -> str:
@@ -127,7 +133,7 @@ class TestSetPollIntervalDescription:
     async def test_names_both_arrival_paths(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        nats = await _caller(rig, tmp_path, relay=_nats_relay())
+        nats = await _caller(rig, tmp_path, nats=True)
         local = await rig.client(
             "eric",
             config=BiffConfig(user="eric", repo_name=_TEST_REPO),
@@ -141,7 +147,7 @@ class TestSetPollIntervalDescription:
     async def test_does_not_claim_retired_periodic_work(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        nats = await _caller(rig, tmp_path, relay=_nats_relay())
+        nats = await _caller(rig, tmp_path, nats=True)
         desc = (await _description(nats, "set_poll_interval")).lower()
         for retired in ("backstop", "countdown", "invite expiry", "15x"):
             assert retired not in desc
@@ -237,18 +243,14 @@ class TestPollingMarker:
     async def test_setting_an_interval_marks_polling_on(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        kai = await _caller(
-            rig, tmp_path, poll_interval=0, unread_path=tmp_path / "unread.json"
-        )
+        kai = await _caller(rig, tmp_path, poll_interval=0, unread=True)
         await kai.call("set_poll_interval", interval="2m")
         assert (tmp_path / "unread.polling").read_text() == "True"
 
     async def test_turning_polling_off_marks_it_off(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        kai = await _caller(
-            rig, tmp_path, poll_interval=120, unread_path=tmp_path / "unread.json"
-        )
+        kai = await _caller(rig, tmp_path, poll_interval=120, unread=True)
         (tmp_path / "unread.polling").write_text("True")
         await kai.call("set_poll_interval", interval="n")
         assert (tmp_path / "unread.polling").read_text() == "False"

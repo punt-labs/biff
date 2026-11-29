@@ -59,6 +59,7 @@ from biff.server.tools._descriptions import (
     poll_inbox,
     refresh_read_messages,
 )
+from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
 from tests._trust_phrases import assert_no_trust_phrase
 
@@ -71,6 +72,8 @@ if TYPE_CHECKING:
     from fastmcp import Context
     from mcp.server.subscriptions import SubscriptionBus
     from mcp.shared.transport_context import TransportContext
+
+__all__ = ["kai", "rig"]
 
 runner = CliRunner()
 
@@ -520,10 +523,10 @@ class TestWatchTellsTheEmitter:
         assert result["instructions"] == "base\n\nCHANNEL-PARAGRAPH"
 
     async def test_the_instructions_the_client_receives_carry_no_trust_phrase(
-        self, state: ServerState
+        self, kai: DaemonCaller
     ) -> None:
         """The real base instructions plus the real channel paragraph."""
-        mcp = create_server(state)
+        mcp = kai.server
         emitter = MagicMock(instructions=INSTRUCTIONS)
         ChannelHandshake.open(mcp, mcp.channel_link, emitter)
         assert INSTRUCTIONS in (mcp.instructions or "")
