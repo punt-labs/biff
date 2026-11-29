@@ -22,6 +22,10 @@ _WITHHELD: Final = (
     "details withheld: {setting} is shorter than {floor} characters, so text "
     "that shows it cannot be masked; lengthen {setting}"
 )
+_WITHHELD_START: Final = (
+    "details withheld: the text ends partway through a relay secret and "
+    "cannot be masked"
+)
 _UNPARSEABLE_URL: Final = (
     "details withheld: BIFF_RELAY_URL cannot be parsed, so text that might show "
     "its password cannot be masked; fix BIFF_RELAY_URL"
@@ -80,7 +84,15 @@ class ClientEnvironment:
                 view.shows_as_word(secret) or view.ends_in_start_of(secret, 3)
             ):
                 return _WITHHELD.format(setting=setting, floor=MIN_SECRET_LENGTH)
-        return view.masked(s for s in secrets if len(s) >= MIN_SECRET_LENGTH)
+        long = [s for s in secrets if len(s) >= MIN_SECRET_LENGTH]
+        for secret in long:
+            # Four to seven characters of a long secret cannot be masked without
+            # showing them; eight or more are masked, so only a shorter tail withholds.
+            if view.ends_in_start_of(
+                secret, UNPROTECTED_BELOW, MIN_SECRET_LENGTH - 1
+            ) and not view.ends_in_start_of(secret, MIN_SECRET_LENGTH):
+                return _WITHHELD_START
+        return view.masked(long)
 
     @staticmethod
     def _secrets(environ: Mapping[str, str]) -> tuple[dict[str, str], bool]:

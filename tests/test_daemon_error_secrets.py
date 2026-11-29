@@ -15,6 +15,12 @@ from biff.frame_reply import ErrorCode
 _TOKEN: Final = "tok-client-0123456789"
 
 
+_START_WITHHELD: Final = (
+    "details withheld: the text ends partway through a relay secret and "
+    "cannot be masked"
+)
+
+
 def _set(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -173,7 +179,7 @@ def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
     assert (cut, eight, seven) == (
         "closed: [redacted]",
         "closed: [redacted]",
-        "closed: abcdefg",
+        _START_WITHHELD,
     )
 
 
@@ -209,7 +215,7 @@ _CUT: Final = "Tok3n/Secret99"
         ("error:Tok3n/Secre", "error:[redacted]"),
         ("r: Tok3n%2FSec", "r: [redacted]"),  # partly percent-encoded, cut off
         ("r: Tok3n%2fSecr", "r: [redacted]"),  # lowercase hex
-        ("r: Tok3n/S", "r: Tok3n/S"),  # seven: cannot be told from other text
+        ("r: Tok3n/S", _START_WITHHELD),  # seven, after a delimiter
         ("xxTok3n", "xxTok3n"),
     ],
 )
@@ -255,3 +261,35 @@ def test_an_unparseable_relay_url_withholds_every_message(
         "withheld" in said,
         "BIFF_RELAY_URL" in said,
     ) == (False, True, True)
+
+
+_THIRTY_TWO: Final = "Zq8vKd3mWx9RtYp2LhNc7BsFj4GaUe6X"
+
+
+@pytest.mark.parametrize(
+    ("text", "outcome"),
+    [
+        ("r: Zq8", "same"),  # three characters: ordinary text
+        ("xxZq8", "same"),
+        ("r: Zq8v", "withheld"),  # four, after a delimiter
+        ("xxZq8v", "same"),  # four, glued to letters: part of a longer word
+        ("r: Zq8vKd3", "withheld"),  # seven
+        ("xxZq8vKd3", "same"),
+        ("r: Zq8vKd3m", "masked"),  # eight and more stay masked
+        ("xxZq8vKd3m", "masked"),
+        ("connection refused by the host", "same"),
+        ("relay said: no route", "same"),
+    ],
+)
+def test_text_ending_in_the_start_of_a_long_secret_withholds_from_four_to_seven(
+    text: str, outcome: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_THIRTY_TWO)
+
+    said = _said(text)
+
+    assert {
+        "same": said == text,
+        "withheld": "withheld" in said and "Zq8" not in said,
+        "masked": "[redacted]" in said and "Zq8vKd3m" not in said,
+    }[outcome]

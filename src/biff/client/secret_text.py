@@ -52,13 +52,21 @@ class SecretText:
                 at = text.find(form, at + 1)
         return False
 
-    def ends_in_start_of(self, secret: str, shortest: int) -> bool:
-        """Whether the text ends, after a delimiter, partway through *secret*."""
+    def ends_in_start_of(
+        self, secret: str, shortest: int, longest: int | None = None
+    ) -> bool:
+        """Whether the text ends, after a delimiter, partway through *secret*.
+
+        Only prefixes of *shortest* to *longest* characters count (any length from
+        *shortest* up when *longest* is ``None``).
+        """
         text = self._text
         return any(
             text.endswith(form[:kept]) and self._open_before(len(text) - kept)
             for form in self._forms(secret)
-            for kept in range(min(len(form) - 1, len(text)), shortest - 1, -1)
+            for kept in range(
+                min(len(form) - 1, len(text), longest or len(form)), shortest - 1, -1
+            )
         )
 
     def masked(self, secrets: Iterable[str]) -> str:
