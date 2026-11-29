@@ -438,6 +438,55 @@ async def test_spilled_mail_is_not_filed_in_a_relay_the_repository_names_now(
     assert (await _mailbox(harness), spill.pending(), kept) == ([], 1, True)
 
 
+@pytest.mark.parametrize(
+    "recorded",
+    [
+        Spilled.relay_id("local", "repo"),
+        Spilled.relay_id("x", "repo"),
+        Spilled.relay_id("Q" * 32, "repo"),
+        Spilled.relay_id("tls://", "repo"),
+        "<unknown host>|repo",  # what an older biff recorded for such a URL
+    ],
+)
+async def test_mail_from_a_relay_url_no_relay_matches_is_shelved_once_and_unnamed(
+    recorded: str, harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _session(harness)
+    entry = _spilled("s-moved", "stays").model_copy(update={"relay": recorded})
+    assert entry.never_replays
+    _seed(tmp_path, entry)
+
+    spill = _spill(tmp_path)
+    with caplog.at_level(logging.DEBUG):
+        await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+        await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    told = [r for r in caplog.records if "shelved, not filed" in r.getMessage()]
+    assert (
+        await _mailbox(harness),
+        spill.pending(),
+        spill.undeliverable(),
+        len(told),
+    ) == ([], 0, 1, 1)
+
+
+async def test_the_mismatch_log_does_not_name_either_relay(
+    harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _session(harness)
+    _seed(
+        tmp_path,
+        _spilled("s-moved", "stays").model_copy(
+            update={"relay": "old-server:4222|repo"}
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+        await _spill(tmp_path).refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert ("old-server" in caplog.text, "local|repo" in caplog.text) == (False, False)
+
+
 async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_nothing(
     harness: Harness, tmp_path: Path
 ) -> None:

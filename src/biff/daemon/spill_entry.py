@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar, Final, Self
@@ -16,7 +15,13 @@ from biff.nats_connection import Scrub
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["Held", "SpillKey", "Spilled", "Tries"]
+__all__ = ["NO_SCHEME", "UNKNOWN_HOST", "Held", "SpillKey", "Spilled", "Tries"]
+
+UNKNOWN_HOST: Final = "<unknown host>"
+"""What old spill files recorded for a URL no host could be read from."""
+
+NO_SCHEME: Final = "no-scheme"
+"""The relay a URL without a scheme records: constant, never derived from it."""
 
 _NO_MAC: Final = "0" * 64
 """A spilled session has no connection, so no proof; the field only has a shape."""
@@ -102,17 +107,24 @@ class Spilled(BaseModel):
         """Return what tells one relay from another, with no secret in it.
 
         A URL with a scheme is its first server's host and port, the form old
-        spill files hold.  A URL without one is shown nowhere, so the display
-        text would be the same for all of them; it is told apart by a hash.
+        spill files hold.  A URL without one cannot be a working relay and may
+        be a secret typed in the wrong place, so nothing of it is recorded: it
+        is the constant ``NO_SCHEME``, which :meth:`never_replays` refuses.
         """
         if relay_url is None:
             host = "local"
         elif "://" in relay_url.split(",", 1)[0]:
             host = Scrub.relay_url(relay_url)
+            if host == UNKNOWN_HOST:
+                host = NO_SCHEME  # no host to name: no relay can match it
         else:
-            first = relay_url.split(",", 1)[0].strip().encode()
-            host = f"no-scheme-{hashlib.sha256(first).hexdigest()[:16]}"
+            host = NO_SCHEME
         return f"{host}|{repo_name}"
+
+    @property
+    def never_replays(self) -> bool:
+        """Return whether this mail came from a URL no relay can answer to."""
+        return self.relay.partition("|")[0] in (NO_SCHEME, UNKNOWN_HOST)
 
     @property
     def key(self) -> SpillKey:

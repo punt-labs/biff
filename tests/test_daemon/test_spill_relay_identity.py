@@ -7,16 +7,20 @@ import pytest
 from biff.daemon.spill_entry import Spilled
 
 
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        ("relay-a:4222", "relay-b:4222"),  # two schemeless URLs
-        ("relay-a.example:4222", "tls://relay-a.example:4222"),  # same host
-        ("QZXJ7WKVPM9R", "ABCDEFGH1234"),  # two secrets in the url key
-    ],
-)
-def test_two_different_relay_urls_never_share_an_identity(a: str, b: str) -> None:
-    assert Spilled.relay_id(a, "repo") != Spilled.relay_id(b, "repo")
+@pytest.mark.parametrize("typed", ["x", "Tok3", "QZXJ7WKV", "Q" * 32])
+def test_a_url_without_a_scheme_records_only_a_constant(typed: str) -> None:
+    assert Spilled.relay_id(typed, "repo") == "no-scheme|repo"
+
+
+def test_a_schemed_url_never_records_the_marker() -> None:
+    ids = {Spilled.relay_id(u, "repo") for u in ("tls://relay.example", "nats://h:1")}
+    assert all(not i.startswith("no-scheme") for i in ids)
+
+
+def test_two_urls_with_a_scheme_and_different_hosts_differ() -> None:
+    assert Spilled.relay_id("tls://a.example", "repo") != Spilled.relay_id(
+        "tls://b.example", "repo"
+    )
 
 
 @pytest.mark.parametrize(
@@ -43,3 +47,8 @@ def test_an_old_spill_file_still_matches_the_relay_it_came_from() -> None:
     entry = Spilled.model_validate_json(old)
 
     assert entry.relay == Spilled.relay_id("tls://relay.example:4222", "repo")
+
+
+@pytest.mark.parametrize("url", ["tls://", "nats://:4222", "tls://[bad"])
+def test_a_url_with_a_scheme_and_no_readable_host_is_never_replayable(url: str) -> None:
+    assert Spilled.relay_id(url, "repo") == "no-scheme|repo"

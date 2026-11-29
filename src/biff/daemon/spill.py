@@ -47,7 +47,7 @@ class Spill:
     start files the rest back, and a running daemon keeps trying.
     """
 
-    __slots__ = ("_file", "_pending", "_unsaved", "_unshelved_at")
+    __slots__ = ("_file", "_pending", "_told", "_unsaved", "_unshelved_at")
 
     REFILE_SECONDS: ClassVar[float] = 15.0
     """The most all sessions' refiling may take in one pass."""
@@ -66,6 +66,7 @@ class Spill:
     _pending: dict[SpillKey, Spilled] | None
     _unsaved: bool
     _unshelved_at: float
+    _told: set[str]
 
     def __new__(cls, path: Path, fallback: Path) -> Self:
         """Keep the spill in *path*, and in *fallback* if *path* cannot be written."""
@@ -74,6 +75,7 @@ class Spill:
         self._pending = None
         self._unsaved = False
         self._unshelved_at = time.monotonic()
+        self._told = set()
         return self
 
     def pending(self) -> int:
@@ -288,6 +290,17 @@ class Spill:
         item: Spilled,
     ) -> None:
         """File *item* back; what was filed is recorded even if the budget cuts in."""
+        if item.never_replays and self._file.shelve(item):
+            del pending[key]
+            self._store(pending)
+            if item.session_id not in self._told:
+                self._told.add(item.session_id)
+                logger.error(
+                    "the mail of session %s came from a relay URL no relay can "
+                    "match (no scheme, or no host): shelved, not filed",
+                    item.session_id,
+                )
+            return
         tries = Tries()
         try:
             await self._file_back(core, item, tries)
@@ -311,11 +324,9 @@ class Spill:
                 if item.relay and item.relay != now:
                     tries.session_failed = True
                     logger.error(
-                        "the mail of session %s came from relay %s, which is not the "
-                        "one the repository names now (%s): kept, not filed",
+                        "the mail of session %s came from a relay that is not the "
+                        "one the repository names now: kept, not filed",
                         item.session_id,
-                        item.relay,
-                        now,
                     )
                 else:
                     await self._deliver(core.pool.acquire(resolved), item, tries)
