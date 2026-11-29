@@ -1004,7 +1004,7 @@ async def _running_lifespan(
         yield state
     finally:
         live.shutdown.set()  # no poller restart from here on
-        if live.attached and live.reaper is not None:
+        if live.attached and live.reaper is not None and not state.served_by_biffd:
             await _finish_cleanup(
                 _lifespan_cleanup(
                     state,
@@ -1101,8 +1101,10 @@ class _LiveSession:
         if state.dormant or self.attached:
             return
         if state.served_by_biffd:
-            # biffd registered the session and keeps its row; nothing here
-            # registers, heartbeats, reaps or releases it.
+            # biffd registered the session and keeps its row.  Only the poller
+            # that keeps the tool descriptions current runs here: it registers,
+            # heartbeats, reaps and releases nothing.
+            PollerSupervisor(self, mcp, state).start()
             self.attached = True
             return
         try:
