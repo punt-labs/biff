@@ -52,8 +52,11 @@ class SessionHandleStore:
         return target
 
     def write_run(self, routing: SessionRouting, run: str) -> None:
-        """Record which harness run wrote *routing*'s handle (``claude --resume``
-        reuses the session id, so the id alone cannot tell two runs apart)."""
+        """Record which harness run wrote *routing*'s handle.
+
+        ``claude --resume`` reuses the session id, so the id alone cannot tell two
+        runs apart.
+        """
         self.path(routing).with_name("run").write_text(run)
 
     def read_run(self, routing: SessionRouting) -> str:

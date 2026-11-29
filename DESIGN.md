@@ -10095,14 +10095,21 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    the last PR of the migration, and it goes with the in-process server in the next
    PR, not before: removing it here would leave no way to run the code that is
    still there. A value that names neither transport is still refused by name.
+   **Superseded by DES-107:** the setting is removed; a leftover `mcp.transport`
+   or `BIFF_MCP_TRANSPORT` is logged and ignored, not refused.
 3. **`--data-dir` and `--relay-url` now need the setting.** biffd resolves the relay
    from the repository, so with the default they are refused by name, with the
    remedy (`mcp.transport: inprocess`), as DES-101 decided. They go with the
    in-process server.
+   **Superseded by DES-107:** both flags are removed; passing either is a usage
+   error (exit 2).
 4. **The suite pins the in-process transport.** A test that went through biffd by
    default would start a real biffd on the machine, so `tests/conftest.py` sets
    `BIFF_MCP_TRANSPORT=inprocess` for every test; a test of the daemon transport
    sets `daemon`, and the default is tested on the settings alone.
+   **Superseded by DES-107:** the pin is gone. An autouse fixture makes every
+   client reach only a running biffd, and a session-end check fails the run when
+   a `biffd` of its own is left.
 5. **Relay settings in the environment work.** biffd is seeded with the
    `BIFF_RELAY_*` variables of the process that starts it and admits a client whose
    own equal them (DES-104), so runners that hand biff its relay in the environment
@@ -10116,7 +10123,9 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    detaches the call and discards its output and status, because Claude Code
    cancels a SessionEnd hook that is still running, so the refusal is seen in
    `biff.log` or in a run by hand. Only a biffd that was not reached, or holds no such
-   session, falls back to the sentinel cleanup. The channel feed, when biffd
+   session, falls back to the sentinel cleanup (**superseded by DES-107:** it
+   removes the session's local files and writes no sentinel). The channel feed,
+   when biffd
    refuses it or cannot be found (not installed, a corrupt port file), logs each
    distinct cause once, sends the model one `notice` event naming the cause, saying
    channels are not live, that biff's tools use the same refused connection (so it
@@ -10434,3 +10443,45 @@ status file, the `talk` description shows an idle talk (no "connected to"), and
 everything else is shown as usual. An older client reading a newer reply ignores the
 fields it does not know. Both are tested (`ArrivalsSnapshot.of` reads every new field
 with a default and no unknown key).
+
+## DES-107: `biff mcp` and the Session Hooks Are Daemon-Only
+
+**Date:** 2026-11-29
+**Status:** SETTLED
+**Topic:** The product half of deleting the in-process server (PL-1670 part 2b): what
+the user can no longer choose, and what the hooks do without a reaper.
+
+**Decision.**
+
+1. **Product cut first, code deletion last (D1).** `biff mcp` and the hooks go
+   through biffd and nothing else. `create_server` and the in-process branches under
+   it (`served_by_biffd=False`, the poller, heartbeat, KV watcher, reaper and
+   sentinel writes) stay for the tests that still build that server, and are
+   deleted in the follow-up unit once those tests run on the daemon rig. The only
+   production caller of `McpLaunch.state` passes `served_by_biffd=True`.
+2. **A leftover transport setting is ignored with a warning (D2).** A config with an
+   `mcp:` section naming `transport`, or a set `BIFF_MCP_TRANSPORT`, still starts:
+   biff logs one WARNING per process and per setting, `biff doctor` lists it under
+   "MCP transport", and the SessionStart note names it to the model. The value is
+   never repeated. An unreadable config file is named too, because a stale setting
+   in it would not show. Refusing to start was rejected: it breaks a repo that
+   pinned `inprocess` for a setting nothing reads any more.
+3. **The sentinel fallback of SessionEnd is deleted (D3).** biffd reads no sentinels,
+   and with the reaper unreachable nothing would. When biffd is not reached or holds
+   no such session, the hook removes the session's local files (the marker by the
+   session's routing id, never by what the handle says), says on stderr that the
+   presence row may linger until biffd's retention sweep, and exits 0. A refused
+   or unconfirmed end keeps the files, as before.
+4. **A resumed run keeps its files.** `claude --resume` reuses the session id. The
+   opener writes the handle, then the run that wrote it, then the marker; an ending
+   hook that finds another run recorded leaves everything alone. With no run
+   recorded, a handle written more than 2 s after the hook started counts as the
+   newer run's.
+5. **`--data-dir` and `--relay-url` are removed from `biff mcp`;** the relay comes
+   from the repo config or `BIFF_RELAY_*` in the environment that starts biffd.
+
+**Rejected.**
+
+- *Deleting the in-process server in the same pull request.* About 760 tests build
+  it; porting them to the daemon rig is the larger change and goes first.
+- *Keeping the sentinel write for a missing biffd.* Nothing would read it.

@@ -12,7 +12,8 @@ from biff._stdlib import (
     get_repo_slug,
     sanitize_repo_name,
 )
-from biff.client.connection import FAILURES, DaemonError
+from biff.client.connection import DaemonError
+from biff.client.failures import FAILURES
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon

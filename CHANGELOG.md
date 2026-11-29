@@ -31,14 +31,13 @@
   `biff daemon status` and `biff doctor` show the seeded variable names and relay host.
   A restart with other relay settings logs a warning, and sessions opened under the
   old ones are kept dormant instead of dropped.
-- With `mcp.transport: daemon`, `biff mcp` sends Claude Code's channel events
+- `biff mcp` sends Claude Code's channel events
   (mail, wall, talk invite, talk message, channel check) from biffd's subscription
   instead of a relay of its own. The emitter, its rate limit, held kinds and retry
   are the in-process ones; it reads biffd's `arrivals` snapshot and events. The
   `channel_ack` tool tells biffd, which made the check token. The `arrivals`
   snapshot carries `mesg` and lists an invite as live as soon as it is queued.
-- With `mcp.transport: daemon`, the Claude Code SessionStart and SessionEnd hooks
-  go through biffd. SessionStart sends a hello as client `hook`, asks `status` for
+- The Claude Code SessionStart and SessionEnd hooks go through biffd. SessionStart sends a hello as client `hook`, asks `status` for
   the session key and tty name biffd chose, and writes the active marker, unread
   status file and handle; SessionEnd sends `end`, then removes those files. Each
   call has an 8 s deadline, and a failure is logged without breaking the session.
@@ -51,10 +50,10 @@
   process start, under the script's 20 s kill limit; biffd runs an end it has
   begun to the finish even if the caller goes away. When biffd cannot be reached
   or refuses the end hello (an older biffd), the failure is logged at WARNING and
-  the sentinel cleanup runs; once the end was sent the outcome is uncertain, so
-  local files are kept and the retention sweep finishes it. A session opened
-  partly (a write failed, the deadline passed) is ended again. The sentinel path
-  stays for the in-process transport.
+  the session's local files are removed (no sentinel is written); once the end was
+  sent the outcome is uncertain, so local files are kept and the retention sweep
+  finishes it. A session opened partly (a write failed, the deadline passed) is
+  ended again.
 - The hello frame has an optional `ends` flag. A client that sets it only ends
   the session: biffd attaches it to the session it holds, on the relay that
   session lives on, and creates or revives nothing. The SessionEnd hook uses it,
@@ -82,19 +81,13 @@
   on the relay, also used by `session end`). A step that fails, a logout that
   cannot be recorded included, leaves the session, and the next `end` finishes it. A harness session with no connection for three
   days is ended by the daemon's sweep the same way.
-- `mcp.transport: daemon` in `.punt-labs/biff/config.yaml` (or
-  `BIFF_MCP_TRANSPORT=daemon`) makes `biff mcp` answer `who`, `finger`, `last`
+- `biff mcp` answers `who`, `finger`, `last`
   and `read_messages` through biffd, and, since the write side moved too,
   `write`, `plan`, `mesg`, `tty`, `wall`, `talk`, `talk_read`, `talk_listen`,
   `talk_end` and `get_poll_status`. The text is the same, character for
   character. `read_messages` tells biffd the mail was read five seconds after
   the tool returned it, or at the session's next request, so a reply that never
-  reached the client leaves the mail unread instead of losing it. The default
-  stays `inprocess`; the server still keeps its own relay for the descriptions
-  and the status line until the channel step. Only the stdio server uses the setting (`biff serve`
-  keeps its relay), and it is refused with `--data-dir` or `--relay-url`,
-  which biffd would not follow. A value that names neither transport stops the
-  server with a message that names the setting.
+  reached the client leaves the mail unread instead of losing it.
 - `write` with an empty address answers `Empty user: give a user or user:tty to
   write to.` (the MCP tool raised a validation error), and `wall` from `biff`
   now names the session it posts from, as `write` does, instead of `cli`. A
@@ -207,21 +200,6 @@
   punt-service replaces `biff.supervision.systemd`, `launchd`, `host` and
   `runner` with its backends; no other module changes.
 
-### Removed
-
-- `mcp.transport` and `BIFF_MCP_TRANSPORT` are gone, with the in-process choice
-  they selected. A repo config that still sets `mcp.transport`, or an environment
-  that still sets `BIFF_MCP_TRANSPORT`, keeps working: biff logs one warning per
-  process ("biff mcp always uses biffd"), `biff doctor` lists the setting under
-  "MCP transport", and the value is ignored.
-- `biff mcp --data-dir` and `--relay-url` are gone; passing either is a usage
-  error (exit 2). Choose the relay with `BIFF_RELAY_*` in the environment that
-  starts biffd, or with the repo config
-  ([Installing](docs/guides/INSTALLING.md#relay-configuration)).
-- `load_mcp_config` and `load_cli_config` lost their `data_dir_override` and
-  `relay_url_override` parameters. `biff.session_open`, `biff.mcp_transport` and
-  `biff.repo_transport` are deleted.
-
 ### Fixed
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
@@ -230,7 +208,7 @@
   subscription and after each tool call, so a second client on the session changes
   nothing. A snapshot asked for earlier than one already shown is dropped. The
   description poller, the relay gate and the "biffd has not accepted this process"
-  refusal are gone for the daemon path; `mcp.transport: inprocess` is unchanged.
+  refusal are gone.
 - A spilled message's relay is recorded as keyed digests of the canonical server
   list, the credential's account and the repository, so mail spilled under private
   credentials is never filed on the public demo relay that shares its host. A
@@ -366,7 +344,11 @@
 ### Changed
 
 - `biff mcp` and the Claude Code SessionStart and SessionEnd hooks always go
-  through biffd; nothing falls back to an in-process server. When biffd cannot be
+  through biffd; nothing falls back to an in-process server. The in-process
+  server's own branches (its poller, heartbeat, reaper and `served_by_biffd=False`
+  state) can no longer be reached from `biff mcp`; they are deleted in the
+  follow-up unit of the migration, after the tests that still build that server
+  move to the daemon rig. When biffd cannot be
   reached at SessionEnd, the hook removes the session's local files and its
   presence row waits for biffd's retention sweep (it no longer writes reap
   sentinels). It leaves the files alone when a resumed run of the same session
@@ -385,8 +367,7 @@
   removes nothing, runs no sentinel cleanup, writes the cause to stderr and the log,
   and makes `biff-hook claude-code session-end` exit 1. `session-end.sh` detaches
   the call and discards its output and status (Claude Code cancels a SessionEnd hook
-  that is still running), so the place to look is `biff.log`, or a run by hand. `biff mcp --data-dir` and
-  `--relay-url` say that the default transport changed and how to choose the relay.
+  that is still running), so the place to look is `biff.log`, or a run by hand.
 - `biff session new`, `ls`, `use` and `end` run in biffd, which now owns the
   session records. The CLI keeps only the repo pointer and the `-s` name. biffd
   sweeps stale records once at start and every 10 minutes, for every repository
@@ -469,6 +450,18 @@
   by rule, and anything that cannot be restored is reported as
   `rollback incomplete: ...`, on stderr for the CLI and in the result for the MCP
   tool.
+- `mcp.transport` and `BIFF_MCP_TRANSPORT` are gone, with the in-process choice
+  they selected. A repo config that still sets `mcp.transport`, or an environment
+  that still sets `BIFF_MCP_TRANSPORT`, keeps working: biff logs one warning per
+  process ("biff mcp always uses biffd"), `biff doctor` lists the setting under
+  "MCP transport", and the value is ignored.
+- `biff mcp --data-dir` and `--relay-url` are gone; passing either is a usage
+  error (exit 2). Choose the relay with `BIFF_RELAY_*` in the environment that
+  starts biffd, or with the repo config
+  ([Installing](docs/guides/INSTALLING.md#relay-configuration)).
+- `load_mcp_config` and `load_cli_config` lost their `data_dir_override` and
+  `relay_url_override` parameters. `biff.session_open`, `biff.mcp_transport` and
+  `biff.repo_transport` are deleted.
 
 ## [1.26.0] - 2026-11-26
 

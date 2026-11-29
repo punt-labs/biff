@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING, Final, Self, final
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from biff.client.connection import (
-    FAILURES,
     ClientIdentity,
     ConnectionLostError,
     DaemonClient,
     DaemonError,
 )
+from biff.client.failures import FAILURES
 from biff.client.host import HostConnector
 from biff.server.mcp_looks import McpLooks
 

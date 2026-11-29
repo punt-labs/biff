@@ -30,7 +30,7 @@ async def test_unstamped_tools_use_startup_presence_only_when_opted_in(
         repo_common_root=tmp_path,
         follow_enablement=True,
     )
-    caller = CallerPolicy.for_launch("devin" if enabled else None, "stdio")
+    caller = CallerPolicy.for_launch("devin" if enabled else None)
     server = create_server(state, default_caller=caller)
     if enabled:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "changed-after-startup")

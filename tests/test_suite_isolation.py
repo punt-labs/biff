@@ -23,13 +23,12 @@ if TYPE_CHECKING:
 _IDLE = "import time; time.sleep(60)"
 
 
-def _daemon(**kwargs: object) -> subprocess.Popen[bytes]:
+def _daemon() -> subprocess.Popen[bytes]:
     return subprocess.Popen(  # noqa: S603
         [sys.executable, "-c", _IDLE, "daemon", "serve", "--port", "0"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        **kwargs,  # type: ignore[arg-type]
     )
 
 

@@ -5,12 +5,8 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Final, final
 
-from biff.config import (
-    load_yaml_config,
-    load_yaml_local,
-    merge_config,
-    yaml_config_dir,
-)
+from biff._stdlib import yaml_config_dir
+from biff.config import load_yaml_config, load_yaml_local, merge_config
 from biff.stale_transport import StaleTransport
 
 if TYPE_CHECKING:
