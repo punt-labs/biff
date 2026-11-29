@@ -64,8 +64,14 @@ def _cc_session_end() -> None:
         _read_hook_input,
         handle_session_end,
     )
+    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
+        SessionNotEndedError,
+    )
 
-    handle_session_end(_read_hook_input())
+    try:
+        handle_session_end(_read_hook_input())
+    except SessionNotEndedError:
+        sys.exit(1)  # the cause is on stderr and in the log already
 
 
 def _cc_pre_tool_use() -> None:

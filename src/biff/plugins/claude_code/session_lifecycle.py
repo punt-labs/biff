@@ -15,9 +15,18 @@ from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.repo_transport import RepoTransport
 
-__all__ = ["SessionLifecycle"]
+__all__ = ["SessionLifecycle", "SessionNotEndedError"]
 
 logger = logging.getLogger(__name__)
+
+
+class SessionNotEndedError(RuntimeError):
+    """biffd refused the end, or may or may not have taken it.
+
+    Raised after the closer has logged and written the cause to stderr; the hook
+    turns it into a non-zero exit status, so a caller that looks at the status
+    (a hand run, a test, a wrapper that keeps it) sees that nothing was confirmed.
+    """
 
 
 @final
@@ -67,6 +76,8 @@ class SessionLifecycle:
 
         Raises:
             SystemExit: A transport setting is invalid.
+            SessionNotEndedError: biffd refused the end hello, or the end was sent
+                and not confirmed; nothing was ended or removed.
         """
         if self._transport() is not McpTransport.DAEMON:
             return None
@@ -80,7 +91,10 @@ class SessionLifecycle:
         outcome = asyncio.run(DaemonSessionCloser.for_host().end(self._data))
         if outcome == "fallback":
             return None
-        return 1 if outcome == "ended" else 0
+        if outcome != "ended":
+            msg = f"session end was {outcome}: biffd did not confirm it"
+            raise SessionNotEndedError(msg)
+        return 1
 
     def _transport(self) -> McpTransport:
         cwd = self._data.get("cwd")

@@ -9,7 +9,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
-from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
+from biff.plugins.claude_code.session_lifecycle import (
+    SessionLifecycle,
+    SessionNotEndedError,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -113,7 +116,7 @@ def test_a_payload_without_a_session_id_is_logged_and_runs_no_reaper(
 
 
 @pytest.mark.parametrize("outcome", ["uncertain", "refused"])
-def test_an_end_biffd_did_not_confirm_is_not_counted_and_no_reaper_runs(
+def test_an_end_biffd_did_not_confirm_raises_and_no_reaper_runs(
     outcome: EndOutcome, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.delenv("BIFF_MCP_TRANSPORT", raising=False)
@@ -121,8 +124,5 @@ def test_an_end_biffd_did_not_confirm_is_not_counted_and_no_reaper_runs(
     monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: recording)
     root = _checkout(tmp_path / "a", "daemon")
 
-    handled = SessionLifecycle(
-        {"session_id": "s1", "cwd": str(root)}
-    ).end_through_biffd()
-
-    assert handled == 0  # nothing was ended, and the sentinel reaper must not run
+    with pytest.raises(SessionNotEndedError, match=outcome):
+        SessionLifecycle({"session_id": "s1", "cwd": str(root)}).end_through_biffd()

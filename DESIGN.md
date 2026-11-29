@@ -10098,8 +10098,11 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    refuses a conflicting value. A hook that cannot open its session logs why and
    says so in the SessionStart context. A SessionEnd that biffd refuses (relay
    settings that differ, an older biffd) ends nothing and removes nothing, because
-   biffd was reached and reads no sentinels: it logs at ERROR and writes the
-   refusal to stderr, and only a biffd that was not reached, or holds no such
+   biffd was reached and reads no sentinels: it logs at ERROR, writes the
+   refusal to stderr and exits 1 (an unconfirmed end does too). The wrapper script
+   detaches the call and discards its output and status, because Claude Code
+   cancels a SessionEnd hook that is still running, so the refusal is seen in
+   `biff.log` or in a run by hand. Only a biffd that was not reached, or holds no such
    session, falls back to the sentinel cleanup. The channel feed, when biffd
    refuses it or cannot be found (not installed, a corrupt port file), logs each
    distinct cause once, sends the model one `notice` event saying channels are not

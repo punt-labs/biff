@@ -316,8 +316,11 @@
   (its relay settings differ, or it speaks another protocol) or cannot find (not
   installed, a corrupt port file) logs each cause once, tells the model in one
   `notice` event that channels are not live and to poll with `/biff:read 2m`, and
-  retries every 60 s. A SessionEnd that biffd refuses removes nothing and runs no
-  sentinel cleanup, and says so on stderr and in the log. `biff mcp --data-dir` and
+  retries every 60 s. A SessionEnd that biffd refuses, or sends and cannot confirm,
+  removes nothing, runs no sentinel cleanup, writes the cause to stderr and the log,
+  and makes `biff-hook claude-code session-end` exit 1. `session-end.sh` detaches
+  the call and discards its output and status (Claude Code cancels a SessionEnd hook
+  that is still running), so the place to look is `biff.log`, or a run by hand. `biff mcp --data-dir` and
   `--relay-url` say that the default transport changed and how to choose the relay.
 - `biff session new`, `ls`, `use` and `end` run in biffd, which now owns the
   session records. The CLI keeps only the repo pointer and the `-s` name. biffd

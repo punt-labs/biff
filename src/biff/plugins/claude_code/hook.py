@@ -839,6 +839,7 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
 
     Raises:
         SystemExit: The ``mcp.transport`` setting is invalid.
+        SessionNotEndedError: biffd refused the end or did not confirm it.
     """
     ended = _lifecycle(data or {}).end_through_biffd()
     if ended is not None:
@@ -972,7 +973,14 @@ def cc_session_end() -> None:
     """SessionEnd — convert active sessions to sentinels for cleanup."""
     if not _is_biff_enabled():
         return
-    handle_session_end(_read_hook_input())
+    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
+        SessionNotEndedError,
+    )
+
+    try:
+        handle_session_end(_read_hook_input())
+    except SessionNotEndedError:
+        raise typer.Exit(1) from None  # the cause is on stderr and in the log
 
 
 @_cc_app.command("pre-compact")
