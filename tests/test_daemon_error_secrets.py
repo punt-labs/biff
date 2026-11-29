@@ -105,15 +105,13 @@ def test_the_credential_values_are_masked_too(
     assert "secret-seed-file" not in _said("cannot read /home/kai/secret-seed-file.nk")
 
 
-def test_a_secret_too_short_to_mask_withholds_the_text_instead(
+def test_a_one_character_secret_leaves_every_message_as_it_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Masking the one character "a" would rewrite every word that has one.
+    # It cannot be told from ordinary text, and hiding "banana" would hide errors.
     _set(monkeypatch, BIFF_RELAY_TOKEN="a")
 
-    said = _said("banana failed")
-
-    assert ("banana" in said, "withheld" in said) == (False, True)
+    assert _said("banana failed") == "banana failed"
 
 
 def test_a_slash_in_the_token_is_masked_as_urllib_quotes_it_by_default(

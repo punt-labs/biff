@@ -164,6 +164,8 @@ relay:
     # credentials: "/path/to/user.creds"      # JWT + NKey creds (Synadia Cloud)
 ```
 
+Any token length works, and the `"s3cret"` above is only an example. Use at least 8 characters for a real relay: biff masks a longer token wherever an error message would show it, but cannot protect a shorter one (it warns once at startup naming the setting).
+
 Use `nats://` for unencrypted local connections, `tls://` for encrypted remote connections.
 
 If your relay sits behind a TLS-terminating load balancer or proxy (rather than a `nats-server` doing its own native TLS), also set `relay.tls_handshake_first: true` in `config.yaml` — without it, connections hang indefinitely. See [self-hosted-relay.md](self-hosted-relay.md#tls-behind-a-load-balancer) for why.

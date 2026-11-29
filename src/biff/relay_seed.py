@@ -21,18 +21,28 @@ __all__ = [
     "MIN_SECRET_LENGTH",
     "NO_RELAY_SETTINGS",
     "RELAY_VARIABLES",
+    "UNPROTECTED_BELOW",
     "RelayConflictError",
     "RelaySeed",
     "RelayVariable",
+    "SecretStrength",
 ]
 
 MIN_SECRET_LENGTH: Final = 8
 """The fewest characters a relay secret needs to be masked in a message.
 
-A shorter one cannot be masked in place without showing where it was and how
-long it is, so text that holds one is withheld whole.  A short secret is still a
-valid setting: nothing refuses it at startup.
+A secret of eight or more is masked where a message shows it.  One of four to
+seven cannot be masked without showing where it was and how long it is, so text
+that shows it as a word is withheld whole.  One under four cannot be told from
+ordinary text, so it is left alone.  A short secret is still a valid setting:
+nothing refuses it at startup, and ``SecretStrength.warn`` says once that it is
+weak.
 """
+
+UNPROTECTED_BELOW: Final = 4
+"""A secret shorter than this gives no protection at all."""
+
+_WARNED: set[str] = set()
 
 type RelayVariable = Literal[
     "BIFF_RELAY_NKEYS_SEED",
@@ -78,6 +88,32 @@ _CREDENTIAL_PATHS: Final[tuple[RelayVariable, ...]] = (
 
 class RelayConflictError(ValueError):
     """A client's relay settings differ from the ones biffd was started with."""
+
+
+@final
+class SecretStrength:
+    """Says, once per process, that a configured secret is too short to protect."""
+
+    @staticmethod
+    def warn(setting: str, value: str) -> None:
+        """Log that *setting* is weak when *value* is short; never log the value."""
+        if len(value) >= MIN_SECRET_LENGTH or setting in _WARNED:
+            return
+        _WARNED.add(setting)
+        if len(value) < UNPROTECTED_BELOW:
+            logger.warning(
+                "%s is shorter than %d characters and gives no protection; "
+                "use a longer token",
+                setting,
+                UNPROTECTED_BELOW,
+            )
+        else:
+            logger.warning(
+                "%s is shorter than %d characters, which is weak: text that shows "
+                "it is withheld and it cannot be masked; use a longer token",
+                setting,
+                MIN_SECRET_LENGTH,
+            )
 
 
 @final

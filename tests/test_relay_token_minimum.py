@@ -1,17 +1,30 @@
-"""A short relay token loads; only text that would show it is withheld."""
+"""A short relay token loads and is never a reason to hide an unrelated message."""
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Final
 
 import pytest
 
+from biff import relay_seed
 from biff.client.connection import DaemonError
 from biff.config import resolve_relay_config
 from biff.frame_reply import ErrorCode
 
-_FLOOR: Final = 8
+# Lowercase words that occur inside the messages below, so a substring match on
+# them would damage a real error; lengths 1, 3, 4 and 7.
+_SHORT: Final = {1: "e", 3: "ref", 4: "fuse", 7: "connect"}
+_LONG: Final = {8: "Z" * 8, 9: "Z" * 9}
+_ALL: Final = {**_SHORT, **_LONG}
+
+_REFUSED: Final = "relay refused: connection refused by host"
+_VIOLATION: Final = "Authorization Violation"
+
+
+def _said(text: str) -> str:
+    return str(DaemonError(ErrorCode.INTERNAL, text))
 
 
 def _repo(tmp_path: Path, local: str | None = None) -> Path:
@@ -23,32 +36,79 @@ def _repo(tmp_path: Path, local: str | None = None) -> Path:
     return tmp_path
 
 
-@pytest.mark.parametrize(
-    ("length", "withheld"),
-    [(1, True), (4, True), (6, True), (7, True), (8, False), (9, False)],
-)
-def test_text_showing_a_short_token_is_withheld_whole_and_a_long_one_is_masked(
-    length: int, withheld: bool, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("length", list(_ALL))
+@pytest.mark.parametrize("message", [_REFUSED, _VIOLATION])
+def test_a_message_without_the_token_as_a_word_is_never_changed(
+    length: int, message: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    token = ("Q" * length) if length < _FLOOR else ("Z" * length)
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", _ALL[length])
+
+    assert _said(message) == message
+
+
+@pytest.mark.parametrize("length", [4, 7])
+def test_text_with_a_medium_token_as_a_word_is_withheld_naming_the_fix(
+    length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "Q" * length
     monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
 
-    said = str(DaemonError(ErrorCode.INTERNAL, f"auth failed for {token} at relay"))
+    said = _said(f"auth failed for {token} at relay")
 
-    assert (token in said, "withheld" in said, "at relay" in said) == (
-        False,
-        withheld,
-        not withheld,
-    )
+    assert (
+        token in said,
+        "withheld" in said,
+        "BIFF_RELAY_TOKEN" in said,
+        "lengthen" in said,
+    ) == (False, True, True, True)
 
 
-def test_text_that_does_not_show_a_short_token_is_left_alone(
+@pytest.mark.parametrize("length", [4, 7])
+def test_a_medium_token_inside_a_longer_word_does_not_withhold(
+    length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "Q" * length
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
+    text = f"saw x{token}y and {token}z and w{token}"
+
+    assert _said(text) == text
+
+
+@pytest.mark.parametrize("length", [1, 3])
+def test_a_token_under_four_characters_is_left_alone_even_as_a_word(
+    length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "Q" * length
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
+    text = f"auth failed for {token} at relay"
+
+    assert _said(text) == text
+
+
+@pytest.mark.parametrize("length", [8, 9])
+def test_a_long_token_is_masked_in_place(
+    length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "Z" * length
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
+
+    assert _said(f"bad {token}!") == "bad [redacted]!"
+
+
+def test_a_short_secret_overlapping_a_long_one_withholds_when_it_stands_alone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", "s3cret")
-    said = "relay settings must equal biffd's: BIFF_RELAY_TOKEN differs"
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "AAAABBBB")
+    monkeypatch.setenv("BIFF_RELAY_NKEYS_SEED", "BBBB")
 
-    assert str(DaemonError(ErrorCode.BAD_HELLO, said)) == said
+    inside = _said("x AAAABBBB y")
+    alone = _said("x AAAABBBB y BBBB z")
+
+    assert (inside, "withheld" in alone, "BIFF_RELAY_NKEYS_SEED" in alone) == (
+        "x [redacted] y",
+        True,
+        True,
+    )
 
 
 @pytest.mark.parametrize("length", [1, 6, 7])
@@ -75,3 +135,44 @@ def test_a_short_token_in_a_config_file_loads_as_the_install_guide_shows(
 
     assert auth is not None
     assert auth.token == "s3cret"
+
+
+@pytest.mark.parametrize(
+    ("length", "claim"),
+    [(1, "shorter than 4 characters and gives no protection"), (6, "weak")],
+)
+def test_a_short_token_is_warned_about_once_without_its_value(
+    length: int,
+    claim: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(relay_seed, "_WARNED", set[str]())
+    monkeypatch.setenv("BIFF_RELAY_URL", "tls://relay.example:4222")
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "Q" * length)
+
+    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+        resolve_relay_config(_repo(tmp_path))
+        resolve_relay_config(tmp_path)
+
+    said = [r.getMessage() for r in caplog.records]
+    assert (
+        len(said),
+        "BIFF_RELAY_TOKEN" in said[0],
+        claim in said[0],
+        "Q" * length in said[0],
+    ) == (1, True, True, False)
+
+
+def test_a_long_token_is_not_warned_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(relay_seed, "_WARNED", set[str]())
+    monkeypatch.setenv("BIFF_RELAY_URL", "tls://relay.example:4222")
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "Z" * 8)
+
+    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+        resolve_relay_config(_repo(tmp_path))
+
+    assert caplog.records == []

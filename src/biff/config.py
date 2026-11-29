@@ -41,7 +41,7 @@ from biff._stdlib import (
 )
 from biff.config_failure import ConfigFailure
 from biff.models import BiffConfig, RelayAuth
-from biff.relay_seed import RelaySeed
+from biff.relay_seed import RelaySeed, SecretStrength
 
 # Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
@@ -417,6 +417,8 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     # (Sec 2): a token from a file and an nkeys_seed from the environment
     # must never combine into one RelayAuth instance, which would violate
     # RelayAuth's own single-field invariant.
+    if auth_var == "BIFF_RELAY_TOKEN":
+        SecretStrength.warn(auth_var, cast("str", path_value))
     return RelayAuth(**{_AUTH_ENV_FIELDS[auth_var]: path_value})
 
 

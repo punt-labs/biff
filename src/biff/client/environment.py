@@ -8,7 +8,12 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Final, final
 from urllib.parse import quote, unquote, urlsplit
 
-from biff.relay_seed import MIN_SECRET_LENGTH, RELAY_VARIABLES, RelaySeed
+from biff.relay_seed import (
+    MIN_SECRET_LENGTH,
+    RELAY_VARIABLES,
+    UNPROTECTED_BELOW,
+    RelaySeed,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -18,7 +23,10 @@ __all__ = ["ClientEnvironment"]
 _REDACTED: Final = "[redacted]"
 _MIN_CUT: Final = 8
 _UPPER_HEX: Final = re.compile(r"%[0-9A-F]{2}")
-_WITHHELD: Final = "details withheld: a relay secret is too short to mask safely"
+_WITHHELD: Final = (
+    "details withheld: {setting} is shorter than {floor} characters, so text "
+    "that shows it cannot be masked; lengthen {setting}"
+)
 _SECRET_VARIABLES: Final = (
     "BIFF_RELAY_TOKEN",
     "BIFF_RELAY_NKEYS_SEED",
@@ -93,24 +101,31 @@ class ClientEnvironment:
 
     @staticmethod
     def without_secrets(text: str, environ: Mapping[str, str]) -> str:
-        """Return *text* with the relay secrets *environ* sets masked.
+        """Return *text* with the relay secrets *environ* sets protected.
 
         The secrets are the token, the credential values, and the user and
         password of a ``BIFF_RELAY_URL``.  A message that comes back from biffd,
         or a close reason, may quote what a parser or a relay client read; this
-        is the last place to keep it from the log and the model.  Each secret is
-        masked in the forms it is quoted in (raw, percent-encoded, as ``repr``
-        and as JSON shows it, and those escaped again), over the original text,
-        so overlapping secrets leave no tail; a secret cut at the end of the
-        string is masked from eight characters.  Text that holds a secret too
-        short to mask without showing where it was is withheld whole instead;
-        text that does not is left as it is.
+        is the last place to keep it from the log and the model.
+
+        By length: a secret of eight or more is masked in the forms it is quoted
+        in (raw, percent-encoded, as ``repr`` and as JSON shows it, and those
+        escaped again), over the original text so overlaps leave no tail; one cut
+        at the end of the string is masked from eight characters.  A secret of four
+        to seven is not masked, since that would show where it was and how long it
+        is; text that shows it as a delimited word (not inside a longer word) is
+        withheld whole, naming the setting and the fix.  A secret under four cannot
+        be told from ordinary text, so it is left alone: withholding on it would
+        hide real errors.
         """
         secrets = ClientEnvironment._secrets(environ)
-        short = {s for s in secrets if len(s) < MIN_SECRET_LENGTH}
-        if any(form in text for secret in short for form in _forms(secret)):
-            return _WITHHELD
-        forms = {form for secret in secrets - short for form in _forms(secret)}
+        for secret, setting in secrets.items():
+            if UNPROTECTED_BELOW <= len(
+                secret
+            ) < MIN_SECRET_LENGTH and ClientEnvironment._shows_as_word(text, secret):
+                return _WITHHELD.format(setting=setting, floor=MIN_SECRET_LENGTH)
+        long = [s for s in secrets if len(s) >= MIN_SECRET_LENGTH]
+        forms = {form for secret in long for form in _forms(secret)}
         masked: list[str] = []
         at = 0
         for begin, stop in _spans(text, forms):
@@ -119,15 +134,23 @@ class ClientEnvironment:
         return "".join([*masked, text[at:]])
 
     @staticmethod
-    def _secrets(environ: Mapping[str, str]) -> set[str]:
-        """Return the values of *environ* that must never be shown, empty ones out."""
-        found = {environ.get(name, "") for name in _SECRET_VARIABLES}
+    def _shows_as_word(text: str, secret: str) -> bool:
+        """Whether any form of *secret* stands in *text* between non-alphanumerics."""
+        return any(
+            re.search(rf"(?<![A-Za-z0-9]){re.escape(form)}(?![A-Za-z0-9])", text)
+            for form in _forms(secret)
+        )
+
+    @staticmethod
+    def _secrets(environ: Mapping[str, str]) -> dict[str, str]:
+        """Return each secret *environ* sets, with the setting it came from."""
+        found = {environ.get(name, ""): name for name in _SECRET_VARIABLES}
         with suppress(ValueError):  # an unparseable URL has no userinfo to mask
             url = urlsplit(environ.get("BIFF_RELAY_URL", ""))
             # With a password the user name is only a name; alone it is the token.
             secret = url.password or url.username or ""
-            found |= {secret, unquote(secret)}
-        found.discard("")
+            found |= {secret: "BIFF_RELAY_URL", unquote(secret): "BIFF_RELAY_URL"}
+        found.pop("", None)
         return found
 
     @staticmethod

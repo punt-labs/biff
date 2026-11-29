@@ -427,3 +427,5 @@
 {"ts":"2026-11-29T03:54:31Z","commit":"d365b4b","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T04:04:44Z","commit":"9aefdce","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T04:04:52Z","commit":"9aefdce","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T04:10:50Z","commit":"14d6058","source":null,"files_scored":331,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: short secrets: word-delimited withhold, warning, no startup refusal","deltas":{"src/biff/relay_seed.py":{"public_names":[6.0,8.0]}}}
+{"ts":"2026-11-29T04:10:52Z","commit":"14d6058","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
