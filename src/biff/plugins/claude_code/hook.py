@@ -732,14 +732,14 @@ def _open_session(data: dict[str, object]) -> str:
     presence until something repairs it.  An empty string means it opened.
     """
     try:
-        _lifecycle(data).open()
+        note = _lifecycle(data).open()
     except Exception as exc:
         logger.warning("Failed to open session at SessionStart", exc_info=True)
         return (
             f"biff could not open this session ({type(exc).__name__}: {exc}). "
             "Run biff doctor; biff install installs and starts biffd."
         )
-    return ""
+    return note
 
 
 def handle_session_start(data: dict[str, object] | None = None) -> str:

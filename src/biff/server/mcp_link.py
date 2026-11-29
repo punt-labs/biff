@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from biff.client.connection import (
+    FAILURES,
     ClientIdentity,
     ConnectionLostError,
     DaemonClient,
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
 
 __all__ = [
-    "FAILURES",
     "McpLink",
     "Reply",
     "UnreadableReplyError",
@@ -34,13 +34,6 @@ logger = logging.getLogger(__name__)
 
 type Connect = Callable[[ClientIdentity], Awaitable[DaemonClient]]
 type Action = Callable[[], Awaitable[None]]
-
-FAILURES: Final = (ConnectionError, OSError, TimeoutError, ValueError)
-"""What reaching biffd fails with, besides a refusal (``DaemonError``).
-
-Every one reads as a sentence the model and the person can act on: not
-installed, did not start, no token, a hello biffd cannot take.
-"""
 
 SETTLE_SECONDS: Final = 5.0
 """How long a process must outlive a reply before its mail counts as delivered."""

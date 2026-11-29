@@ -23,6 +23,7 @@ from biff.nats_relay import NatsRelay
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
+from tests._biffd_guard import with_token
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -60,11 +61,13 @@ def _server(home: Path, repo: Path, relay_url: str) -> StdioTransport:
     return StdioTransport(
         command=sys.executable,
         args=["-m", "biff", "mcp", "--user", "kai"],
-        env={
-            "HOME": str(home),
-            "PUNT_TELEMETRY": "off",
-            "BIFF_RELAY_URL": relay_url,
-        },
+        env=with_token(
+            {
+                "HOME": str(home),
+                "PUNT_TELEMETRY": "off",
+                "BIFF_RELAY_URL": relay_url,
+            }
+        ),
         cwd=str(repo),
     )
 

@@ -7,7 +7,7 @@ import os
 import sys
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from biff.client.connection import DaemonError
+from biff.client.connection import FAILURES, DaemonError
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 
@@ -105,12 +105,25 @@ class DaemonSessionCloser:
                 return self._uncertain(routing, exc)
             if not sent:
                 return self._not_ended(routing, exc, tidy=tidy)
-        except (ConnectionError, TimeoutError, ValueError) as exc:
+        except FAILURES as exc:
             if sent:
                 return self._uncertain(routing, exc)
             return self._not_ended(routing, exc, tidy=tidy)
-        daemon.forget(routing)
+        self._forget(routing)
         return "ended"
+
+    def _forget(self, routing: SessionRouting) -> None:
+        """Remove the session's local files; say so when that fails, never raise."""
+        try:
+            self._daemon.forget(routing)
+        except OSError as exc:
+            logger.warning(
+                "could not remove the local files of session %s: %s (%s)",
+                routing.session_id,
+                exc,
+                type(exc).__name__,
+            )
+            self._tell(routing, f"could not remove its local files ({exc})")
 
     def _uncertain(self, routing: SessionRouting, cause: Exception) -> EndOutcome:
         """Keep the files and say so: the end was sent and not confirmed."""
@@ -146,9 +159,14 @@ class DaemonSessionCloser:
                 routing, f"biffd refused to end it ({cause}); nothing was removed"
             )
             return "refused"
-        keeps = self._daemon.newer_run_holds(routing)
+        keeps = self._daemon.newer_run_holds(routing, self._daemon.run_of(os.environ))
         if tidy and not keeps:
-            self._daemon.forget(routing)
+            self._forget(routing)
+            self._tell(
+                routing,
+                "could not reach biffd; its local files were removed and its "
+                "presence row may linger until biffd's retention sweep runs",
+            )
         logger.warning(
             "could not end session %s through biffd: %s (%s); %s",
             name,

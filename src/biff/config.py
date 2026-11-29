@@ -435,8 +435,7 @@ def _tls_env_override() -> bool | None:
 def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:
     """Layer ``BIFF_RELAY_*`` env vars over file-resolved relay fields.
 
-    Precedence: ``config.yaml`` < ``config.local.yaml`` < env vars < the
-    CLI ``--relay-url`` override applied later in :func:`_load_base_config`
+    Precedence: ``config.yaml`` < ``config.local.yaml`` < env vars
     (docs/design/relay-env-overrides.md Sec 1). No-ops unless the repo-scoping
     gate (Sec 0) is satisfied: the SHARED ``config.yaml`` has no committed
     ``relay.url`` of its own (:attr:`_ConfigFields.relay_committed` is

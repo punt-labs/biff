@@ -7,7 +7,8 @@ biff_checkout_enabled || [[ -d "$HOME/.punt-labs/biff/sessions" ]] || exit 0
 # Detach the cleanup call. `biff-hook claude-code session-end` clears this
 # session's biff presence. It asks biffd to end the session named in the payload,
 # then removes the local files; when biffd cannot be reached it removes the local
-# files and leaves the presence row to biffd's retention sweep. Its cost is
+# files, says on stderr that the presence row may linger, and leaves the row to
+# biffd's retention sweep. Its cost is
 # biff-hook's interpreter startup/import (several seconds) plus those calls.
 # Run synchronously, that cost blocks process exit, and
 # Claude Code cancels any SessionEnd hook still running when it tears down

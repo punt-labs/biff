@@ -49,7 +49,12 @@ def _closer(tmp_path: Path, started: float) -> DaemonSessionCloser:
 
 
 def _open(
-    tmp_path: Path, handle: str, written: float, *, marker_key: str = _KEY
+    tmp_path: Path,
+    handle: str,
+    written: float,
+    *,
+    marker_key: str = _KEY,
+    run: str = "",
 ) -> Path:
     """Leave a session's marker, unread file and handle; return the marker."""
     write_active_session("repo", marker_key, worktree_root=str(tmp_path))
@@ -58,6 +63,8 @@ def _open(
     unread.write_text("{}")
     store = SessionHandleStore(tmp_path / ".punt-labs" / "biff" / "sessions")
     os.utime(store.write(_ROUTING, handle), (written, written))
+    if run:
+        store.write_run(_ROUTING, run)
     return active_dir() / marker_key.replace(":", "-")
 
 
@@ -112,19 +119,23 @@ def _malformed(kind: str, tmp_path: Path) -> str:
     "kind",
     ["dotdot", "absolute", "newline", "nul", "trailing-newline", "other-session"],
 )
-async def test_a_handle_that_is_not_this_sessions_key_deletes_nothing(
-    tmp_path: Path, kind: str, caplog: pytest.LogCaptureFixture
+async def test_what_the_handle_holds_never_names_a_file_to_delete(
+    tmp_path: Path, kind: str
 ) -> None:
+    """The marker is found by the session's routing id, not by the handle's text,
+    so a handle that is not a key neither deletes elsewhere nor strands the marker."""
     handle = _malformed(kind, tmp_path)
     marker = _open(tmp_path, handle, written=time.time() - 5)
     victim = tmp_path / ".punt-labs" / "biff" / "x"
 
-    with caplog.at_level(logging.WARNING):
-        await _closer(tmp_path, time.time()).end(_PAYLOAD)
+    await _closer(tmp_path, time.time()).end(_PAYLOAD)
 
-    assert (victim.exists(), marker.exists()) == (True, True)
-    assert "malformed" in caplog.text
-    assert handle not in caplog.text
+    store = SessionHandleStore(tmp_path / ".punt-labs" / "biff" / "sessions")
+    assert (victim.exists(), marker.exists(), store.read(_ROUTING)) == (
+        True,
+        False,
+        None,
+    )
 
 
 async def test_a_user_name_the_talk_grammar_rejects_still_has_its_marker_removed(
@@ -150,3 +161,62 @@ async def test_a_handle_written_just_before_the_hook_started_is_not_a_resume(
     await _closer(tmp_path, started).end(_PAYLOAD)
 
     assert not marker.exists()
+
+
+async def test_a_fast_resume_inside_the_clock_slack_still_keeps_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run that wrote the handle is compared, not clocks: a resumed run is a
+    different Claude process even when it began a moment after the old hook."""
+    started = time.time()
+    marker = _open(tmp_path, _KEY, written=started + 0.1, run="200")
+    monkeypatch.setenv("CLAUDE_PID", "100")
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert marker.exists()
+
+
+async def test_the_same_run_ending_removes_its_files_whatever_the_clocks_say(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = time.time()
+    marker = _open(tmp_path, _KEY, written=started + 5, run="100")
+    monkeypatch.setenv("CLAUDE_PID", "100")
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert not marker.exists()
+
+
+async def test_an_unreadable_run_directory_token_ends_as_a_fallback(
+    tmp_path: Path,
+) -> None:
+    async def denied(_identity: ClientIdentity) -> DaemonClient:
+        raise PermissionError
+
+    started = time.time()
+    marker = _open(tmp_path, _KEY, written=started - 5)
+    closer = DaemonSessionCloser(
+        HookDaemon(
+            connect=denied,
+            unread_dir=tmp_path / ".punt-labs" / "biff" / "unread",
+            handles=SessionHandleStore(tmp_path / ".punt-labs" / "biff" / "sessions"),
+            deadline=5.0,
+            started=started,
+        )
+    )
+
+    assert await closer.end(_PAYLOAD) == "fallback"
+    assert not marker.exists()
+
+
+async def test_biffd_not_reached_says_on_stderr_that_the_row_may_linger(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    started = time.time()
+    _open(tmp_path, _KEY, written=started - 5)
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert "may linger" in capsys.readouterr().err

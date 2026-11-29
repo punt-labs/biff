@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-import itertools
 import logging
 import os
 import shutil
 import socket
 import subprocess
 import time
-import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-import psutil
 import pytest
 
 from biff.client.host import HostConnector
+from tests._biffd_guard import BiffdGuard, token_for_new_run
 from tests._session_reset import reset_session
 from tests.test_supervision.patching import host_has
 from tools.test_quarantine import (
@@ -188,60 +186,22 @@ def _no_biffd_start(  # pyright: ignore[reportUnusedFunction]
     monkeypatch.setattr(HostConnector, "connect", HostConnector.connect_running)
 
 
-_SESSION_TOKEN_VARIABLE = "BIFF_TEST_SESSION_TOKEN"
-"""Names this pytest run in the environment of every process it starts."""
-
-
-def biffd_children() -> list[psutil.Process]:
-    """Return the ``biffd`` processes this pytest run started and still has.
-
-    A daemon an MCP child started outlives that child and leaves the process
-    tree, so the tree alone would miss it: every process of the run carries the
-    run's token in its environment, and that finds the orphans too.
-    """
-    token = os.environ.get(_SESSION_TOKEN_VARIABLE, "")
-    mine = {child.pid for child in psutil.Process().children(recursive=True)}
-    return [
-        process
-        for process in psutil.process_iter()
-        if _is_biffd(_cmdline(process))
-        and (process.pid in mine or (token and _token_of(process) == token))
-    ]
-
-
-def _token_of(process: psutil.Process) -> str:
-    try:
-        return process.environ().get(_SESSION_TOKEN_VARIABLE, "")
-    except psutil.Error:  # another user's, or exited
-        return ""
-
-
-def _is_biffd(cmdline: list[str]) -> bool:
-    """Whether *cmdline* is ``biffd`` or its ``biff daemon serve`` spelling."""
-    return any(Path(arg).name == "biffd" for arg in cmdline[:3]) or any(
-        pair == ("daemon", "serve") for pair in itertools.pairwise(cmdline)
-    )
-
-
-def _cmdline(process: psutil.Process) -> list[str]:
-    try:
-        return process.cmdline()
-    except psutil.Error:  # it exited between listing and reading
-        return []
-
-
 @pytest.fixture(scope="session", autouse=True)
-def _no_biffd_children_at_exit() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
-    """Fail the run when a test left a ``biffd`` of its own running.
+def biffd_guard(  # pyright: ignore[reportUnusedFunction]
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[BiffdGuard]:
+    """Fail the run when a test left a ``biffd`` of its own running, and kill it.
 
-    The default suite never needs a real daemon, so any child named ``biffd`` when
-    the session ends was started by something that should have been faked.
+    The default suite never needs a real daemon, so any ``biffd`` of the run
+    when the session ends was started by something that should have been faked.
+    The guard finds daemons that left the process tree too (see ``BiffdGuard``).
     """
-    os.environ[_SESSION_TOKEN_VARIABLE] = uuid.uuid4().hex
-    yield
-    leftovers = biffd_children()
-    os.environ.pop(_SESSION_TOKEN_VARIABLE, None)
-    assert leftovers == []
+    guard = BiffdGuard(token_for_new_run(), tmp_path_factory.getbasetemp())
+    guard.announce()
+    yield guard
+    report = guard.reap()
+    guard.withdraw()
+    assert report == "", report
 
 
 @pytest.fixture(autouse=True)

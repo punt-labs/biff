@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from biff.run_dir import RunDir
 
 __all__ = [
+    "FAILURES",
     "ClientIdentity",
     "ConnectionLostError",
     "DaemonClient",
@@ -41,6 +42,13 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+FAILURES: Final = (ConnectionError, OSError, TimeoutError, ValueError)
+"""What reaching biffd fails with, besides a refusal (``DaemonError``).
+
+Every one reads as a sentence the model and the person can act on: not
+installed, did not start, no token, a hello biffd cannot take.
+"""
 
 _LOOPBACK: Final = "127.0.0.1"
 _OPEN_TIMEOUT_SECONDS: Final = 1.0

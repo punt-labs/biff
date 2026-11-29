@@ -183,3 +183,46 @@ def test_the_start_context_survives_a_config_with_an_impossible_date(
     hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
 
     assert "additionalContext" in capsys.readouterr().out
+
+
+class _NoSession:
+    async def open(self, data: dict[str, object]) -> str | None:
+        return None
+
+
+def test_a_start_with_no_usable_session_id_is_logged_and_told_to_the_model(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: _NoSession())
+
+    note = _open_session({"cwd": "/anywhere"})
+
+    assert "no usable session id" in note
+    assert "no usable session_id" in caplog.text
+
+
+def test_a_config_biff_cannot_read_is_logged_without_its_text(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    repo = _repo_with(tmp_path, "mcp: [unclosed\n")
+
+    assert _note(repo) == ""
+    assert "transport note" in caplog.text
+    assert "unclosed" not in caplog.text
+
+
+def test_an_unreadable_config_is_reported_in_the_note(tmp_path: Path) -> None:
+    repo = _repo_with(tmp_path, "mcp:\n  transport: inprocess\n")
+    config = repo / ".punt-labs" / "biff" / "config.yaml"
+    config.chmod(0)
+    try:
+        note = _note(repo)
+    finally:
+        config.chmod(0o600)
+
+    assert "config.yaml" in note
+    assert "cannot be read" in note
+
+
+def test_an_empty_mcp_section_is_not_a_transport_setting(tmp_path: Path) -> None:
+    assert _note(_repo_with(tmp_path, "mcp: {}\n")) == ""

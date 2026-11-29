@@ -34,15 +34,30 @@ class SessionLifecycle:
         self._data = data
         return self
 
-    def open(self) -> None:
-        """Open the session the payload names.
+    def open(self) -> str:
+        """Open the session the payload names; return "" or one sentence for the model.
+
+        The sentence says the payload named no usable session id, so nothing was
+        opened: the harness failed to declare itself, and a hook never breaks
+        session start over that, but the model should know it has no presence.
 
         Raises:
             ConnectionError: biffd is absent, cannot start, or sent an
                 unreadable reply.
             TimeoutError: biffd did not answer in time.
         """
-        asyncio.run(DaemonSessionOpener.for_host().open(self._data))
+        key = asyncio.run(DaemonSessionOpener.for_host().open(self._data))
+        if key is not None:
+            return ""
+        logger.warning(
+            "SessionStart payload has no usable session_id (payload keys: %s); "
+            "nothing was opened",
+            sorted(self._data),
+        )
+        return (
+            "biff could not open this session: the SessionStart payload names "
+            "no usable session id."
+        )
 
     def end(self) -> int:
         """End the session the payload names through biffd.
@@ -88,10 +103,12 @@ class SessionLifecycle:
         root = find_git_root(Path(cwd) if isinstance(cwd, str) and cwd else None)
         try:
             stale = CheckoutTransport.stale(root, os.environ)
-        except (
-            SystemExit,
-            ValueError,
-        ):  # YAML the loader rejects, or a date it cannot build
+        except (SystemExit, ValueError):
+            # YAML the loader rejects, or a date it cannot build.  Its text is not
+            # repeated: it quotes the file.
+            logger.warning(
+                "could not read the checkout's config for the transport note"
+            )
             return ""
         return f"{stale.describe()}." if stale.found else ""
 

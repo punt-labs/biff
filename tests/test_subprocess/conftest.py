@@ -20,6 +20,7 @@ from biff.caller_identity import CALLER_KEY
 from biff.run_dir import RunDir
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
+from tests._biffd_guard import with_token
 from tests._biffd_process import Biffd, enabled_repo, running_biffd
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ def _make_transport(user: str, home: Path, repo: Path) -> StdioTransport:
     return StdioTransport(
         command=sys.executable,
         args=["-m", "biff", "mcp", "--user", user],
-        env={"HOME": str(home), "PUNT_TELEMETRY": "off"},
+        env=with_token({"HOME": str(home), "PUNT_TELEMETRY": "off"}),
         cwd=str(repo),
     )
 

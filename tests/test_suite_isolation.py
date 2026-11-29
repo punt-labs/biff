@@ -8,36 +8,36 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import psutil
 import pytest
 
 from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.run_dir import RunDir
-from tests.conftest import biffd_children
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests._biffd_guard import BiffdGuard
+
 _IDLE = "import time; time.sleep(60)"
 
 
-def test_a_test_starts_with_no_biffd_child() -> None:
-    assert biffd_children() == []
-
-
-def test_the_guard_sees_a_biffd_the_test_started() -> None:
-    proc = subprocess.Popen(  # noqa: S603
-        [sys.executable, "-c", _IDLE, "daemon", "serve", "--port", "0"]
+def _daemon(**kwargs: object) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", _IDLE, "daemon", "serve", "--port", "0"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **kwargs,  # type: ignore[arg-type]
     )
-    try:
-        assert [child.pid for child in biffd_children()] == [proc.pid]
-    finally:
-        proc.terminate()
-        proc.wait(timeout=10)
 
 
-def test_the_guard_sees_a_biffd_whose_parent_has_exited() -> None:
-    """A daemon an MCP child started outlives that child and leaves the process tree."""
+def _orphan(env: dict[str, str] | None) -> int:
+    """Start a daemon through a middle process that exits, and return its pid.
+
+    *env* is the middle process's whole environment; ``None`` inherits ours.
+    """
     spawn = (
         "import subprocess, sys; "
         f"p = subprocess.Popen([sys.executable, '-c', {_IDLE!r}, 'daemon', 'serve'], "
@@ -45,17 +45,122 @@ def test_the_guard_sees_a_biffd_whose_parent_has_exited() -> None:
         "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print(p.pid)"
     )
     out = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", spawn], capture_output=True, text=True, check=True
+        [sys.executable, "-c", spawn],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
     )
-    orphan = int(out.stdout)
+    return int(out.stdout)
+
+
+def _kill(pid: int) -> None:
     try:
-        assert orphan in [child.pid for child in biffd_children()]
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+
+
+def test_a_test_starts_with_no_biffd_child(biffd_guard: BiffdGuard) -> None:
+    assert biffd_guard.scan().biffd == ()
+
+
+def test_the_guard_sees_a_biffd_the_test_started(biffd_guard: BiffdGuard) -> None:
+    proc = _daemon()
+    try:
+        assert [p.pid for p in biffd_guard.scan().biffd] == [proc.pid]
     finally:
-        os.kill(orphan, signal.SIGTERM)
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+def test_the_guard_sees_a_biffd_whose_parent_has_exited(
+    biffd_guard: BiffdGuard,
+) -> None:
+    orphan = _orphan(None)
+    try:
+        assert orphan in [p.pid for p in biffd_guard.scan().biffd]
+    finally:
+        _kill(orphan)
+
+
+def test_the_guard_sees_an_orphan_started_with_a_scrubbed_environment(
+    biffd_guard: BiffdGuard, tmp_path: Path
+) -> None:
+    """``StdioTransport`` gives a child only the variables it names, so the run's
+    token is gone; the home under the run's temporary directory still says whose."""
+    orphan = _orphan({"HOME": str(tmp_path), "PATH": os.environ["PATH"]})
+    try:
+        assert orphan in [p.pid for p in biffd_guard.scan().biffd]
+    finally:
+        _kill(orphan)
+
+
+def test_the_guard_leaves_another_users_biffd_alone(
+    biffd_guard: BiffdGuard,
+) -> None:
+    orphan = _orphan({"HOME": "/nonexistent-home", "PATH": os.environ["PATH"]})
+    try:
+        assert orphan not in [p.pid for p in biffd_guard.scan().biffd]
+    finally:
+        _kill(orphan)
+
+
+def test_reaping_reports_and_kills_what_the_run_left(biffd_guard: BiffdGuard) -> None:
+    proc = _daemon()
+
+    report = biffd_guard.reap()
+    proc.wait(timeout=10)
+
+    assert f"pid {proc.pid}" in report
+    assert proc.returncode is not None
+
+
+def test_reaping_with_nothing_left_reports_nothing(biffd_guard: BiffdGuard) -> None:
+    assert biffd_guard.reap() == ""
+
+
+def test_a_descendant_that_cannot_be_inspected_is_reported(
+    biffd_guard: BiffdGuard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proc = subprocess.Popen([sys.executable, "-c", _IDLE])  # noqa: S603
+    real = psutil.Process.cmdline
+
+    def deny(self: psutil.Process) -> list[str]:
+        if self.pid == proc.pid:
+            raise psutil.AccessDenied(self.pid)
+        return real(self)
+
+    monkeypatch.setattr(psutil.Process, "cmdline", deny)
+    try:
+        assert proc.pid in biffd_guard.scan().unreadable
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+@pytest.mark.parametrize(
+    ("cmdline", "expected"),
+    [
+        (["biffd"], True),
+        (["/usr/bin/biffd", "--port", "0"], True),
+        (["/usr/bin/python3", "/usr/local/bin/biffd"], True),
+        (["python", "-m", "biff", "daemon", "serve", "--port", "0"], True),
+        (["python", "-c", "x", "daemon", "serve"], True),
+        (["python", "-m", "biff", "daemon", "status"], False),
+        (["vim", "daemon.py"], False),
+        (["python", "biffd_notes.txt"], False),
+        ([], False),
+    ],
+)
+def test_what_counts_as_a_biffd(
+    biffd_guard: BiffdGuard, cmdline: list[str], expected: bool
+) -> None:
+    assert biffd_guard.is_biffd(cmdline) is expected
 
 
 async def test_a_client_that_would_start_biffd_only_reaches_a_running_one(
-    tmp_path: Path,
+    tmp_path: Path, biffd_guard: BiffdGuard
 ) -> None:
     connector = HostConnector(RunDir(tmp_path / "run"))
     identity = ClientIdentity(client="hook", session_id="s1", cwd=str(tmp_path))
@@ -63,4 +168,4 @@ async def test_a_client_that_would_start_biffd_only_reaches_a_running_one(
     with pytest.raises(ConnectionError):
         await connector.connect(identity)
 
-    assert biffd_children() == []
+    assert biffd_guard.scan().biffd == ()
