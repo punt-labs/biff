@@ -431,3 +431,5 @@
 {"ts":"2026-11-29T04:10:52Z","commit":"14d6058","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T04:13:56Z","commit":"708b75d","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T04:14:37Z","commit":"8c1bfe0","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T04:16:38Z","commit":"f00b2ba","source":null,"files_scored":332,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: masking moves into SecretText; escapes delimit; cut tails; unparseable url","deltas":{"src/biff/client/environment.py":{"efferent_coupling":[1.0,2.0]}}}
+{"ts":"2026-11-29T04:16:38Z","commit":"f00b2ba","source":null,"files_scored":332,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/biff/client/secret_text.py"]}

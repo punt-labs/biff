@@ -160,13 +160,75 @@ def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
     assert _said("saw AAAABBBBCCCC here") == "saw [redacted] here"
 
 
-def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
+def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_four_characters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     token = "abcdefghijklmnop"
     _set(monkeypatch, BIFF_RELAY_TOKEN=token)
 
     cut = _said("closed: abcdefghij")
-    short = _said("closed: abcdefg")
+    four = _said("closed: abcd")
+    three = _said("closed: abc")
 
-    assert (cut, short) == ("closed: [redacted]", "closed: abcdefg")
+    assert (cut, four, three) == (
+        "closed: [redacted]",
+        "closed: [redacted]",
+        "closed: abc",
+    )
+
+
+_LONG_TOKEN: Final = "abc/def+ghi-jkl"
+
+
+def test_a_mixed_case_percent_encoding_is_masked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_TOKEN)
+
+    assert _said("saw abc%2fdef%2Bghi-jkl") == "saw [redacted]"
+
+
+def test_a_partial_percent_encoding_is_masked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_TOKEN)
+
+    assert _said("saw abc%2Fdef+ghi-jkl and abc/def%2bghi%2Djkl") == (
+        "saw [redacted] and [redacted]"
+    )
+
+
+def test_a_cut_tail_under_eight_characters_is_masked_from_four(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN="Tok3n/Secret99")
+
+    assert (_said("r: Tok3n/S"), _said("r: Tok")) == ("r: [redacted]", "r: Tok")
+
+
+def test_the_cut_start_of_a_short_secret_at_the_end_withholds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
+
+    said = _said("refused: pas")
+
+    assert ("withheld" in said, "BIFF_RELAY_TOKEN" in said, "pas" in said) == (
+        True,
+        True,
+        False,
+    )
+
+
+def test_an_unparseable_relay_url_withholds_every_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_URL="tls://kai:hunter2hunter2@[h")
+
+    said = _said("cannot reach tls://kai:hunter2hunter2@[h")
+
+    assert (
+        "hunter2" in said,
+        "withheld" in said,
+        "BIFF_RELAY_URL" in said,
+    ) == (False, True, True)

@@ -176,3 +176,28 @@ def test_a_long_token_is_not_warned_about(
         resolve_relay_config(_repo(tmp_path))
 
     assert caplog.records == []
+
+
+@pytest.mark.parametrize(
+    ("text", "withheld"),
+    [
+        ("tok1234%2Fx", True),
+        ("tok1234\\nrest", True),
+        ("\\ntok1234", True),
+        ("x%2Ftok1234%2Fy", True),
+        ("tok1234\\u0041x", True),
+        ("tok1234A", False),
+        ("Atok1234", False),
+        ("longtok1234word", False),
+        ("tok1234n", False),
+    ],
+)
+def test_an_escape_next_to_a_medium_token_is_a_delimiter_but_a_letter_is_not(
+    text: str, withheld: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok1234")
+
+    assert ("withheld" in _said(text), "tok1234" in _said(text)) == (
+        withheld,
+        not withheld,
+    )

@@ -31,6 +31,7 @@
   "biff.client.environment": "client",
   "biff.client.held_reply": "client",
   "biff.client.nudge": "client",
+  "biff.client.secret_text": "client",
   "biff.commands": "commands",
   "biff.commands._messaging": "commands",
   "biff.commands._relay_line": "commands",
