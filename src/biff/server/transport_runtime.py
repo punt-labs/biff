@@ -17,9 +17,6 @@ if TYPE_CHECKING:
     from biff.server.state import RepoToggle, ServerState
 
 _logger = logging.getLogger(__name__)
-_EVENTS = {
-    "stdio transport returned": "stdio MCP shutdown outcome=completed",
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,18 +36,13 @@ class McpServerBuilder:
         ).server()
 
 
-class McpLifecycleHandler(logging.Handler):
-    """Translate transport events without copying paths or payloads."""
+class McpLifecycle:
+    """Record the stdio server's start and normal stop without paths or payloads."""
 
-    @classmethod
+    @staticmethod
     @contextmanager
-    def stdio(cls) -> Generator[None]:
-        """Report completion through the event allowlist only on normal return."""
+    def stdio() -> Generator[None]:
+        """Report completion only on normal return, not on a crash or exit."""
         _logger.info("Starting Biff MCP server (stdio)")
         yield
-        cls().emit(logging.makeLogRecord({"msg": "stdio transport returned"}))
-
-    def emit(self, record: logging.LogRecord) -> None:
-        """Translate allowlisted event templates, never their arguments."""
-        if isinstance(record.msg, str) and (event := _EVENTS.get(record.msg)):
-            _logger.info(event)
+        _logger.info("stdio MCP shutdown outcome=completed")

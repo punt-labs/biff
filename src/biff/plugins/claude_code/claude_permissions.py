@@ -37,10 +37,9 @@ __all__ = ["BIFF_RULES", "PermissionChange", "ProjectPermissions"]
 # global option before the verb: a mid-pattern ``*`` matches any text, so no
 # glob can tell ``biff --quiet uninstall`` from ``biff --quiet wall enable``,
 # whose message merely names a verb. Read-only ``biff --version`` and
-# ``biff --help`` therefore fall through to the allow rule. The deterministic
-# rule set: enable adds every missing member, disable removes these exact
-# values. A rule dropped from the set is no longer removed by disable, unless
-# it is listed in ``_LEGACY_RULES``, which both enable and disable strip.
+# ``biff --help`` therefore fall through to the allow rule. Enable adds every
+# missing member; disable removes these exact values. Only ``_LEGACY_RULES``
+# names the dropped rules that both enable and disable still strip.
 _ASK_VERBS: Final = (
     "install",
     "uninstall",
@@ -57,12 +56,10 @@ BIFF_RULES: Final[dict[str, tuple[str, ...]]] = {
         f"Bash(biff {verb}{suffix})" for verb in _ASK_VERBS for suffix in ("", ":*")
     ),
 }
-# Strip rules biff no longer owns during both enable and disable:
-# ``Bash(biff -*)`` was overbroad (it matches read-only commands such as
-# ``biff --version``), and ``biff serve`` no longer exists.
-_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {
-    "ask": ("Bash(biff -*)", "Bash(biff serve)", "Bash(biff serve:*)")
-}
+# Strip rules biff no longer owns during both enable and disable: ``Bash(biff -*)``
+# was overbroad (it matched ``biff --version``); ``biff serve`` no longer exists.
+_SERVE: Final = ("Bash(biff serve)", "Bash(biff serve:*)")
+_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)", *_SERVE)}
 
 _NEW_FILE_MODE: Final = 0o644
 _SETTINGS: Final = "settings.json"
