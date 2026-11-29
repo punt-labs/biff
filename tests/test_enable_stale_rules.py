@@ -87,6 +87,11 @@ def _removed(lines: list[str], name: str) -> list[str]:
     return [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
 
 
+def _assert_no_lock_ignore_note(output: str) -> None:
+    assert "not ignored by git" not in output
+    assert "rollback incomplete" not in output
+
+
 @dataclass(frozen=True)
 class _RefusedProjectEnable:
     """A project enable whose settings write is refused with a lock already there."""
@@ -509,6 +514,7 @@ class TestFailureEndState:
         )
         assert ".claude/notes.md" in refused.status()
         assert ".claude/settings.local.json" in refused.status()
+        _assert_no_lock_ignore_note(refused.output)
 
     def test_a_lock_ignored_only_by_the_exclude_file_leaves_gitignore_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -523,6 +529,19 @@ class TestFailureEndState:
         assert refused.gitignore() == b""
         assert refused.exclude() == b".claude/.settings.json.punt-import.lock\n"
         assert ".claude/notes.md" in refused.status()
+        _assert_no_lock_ignore_note(refused.output)
+
+    def test_a_lock_ignored_only_by_the_global_excludes_file_leaves_gitignore_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        excludes = tmp_path / "global-excludes"
+        excludes.write_text(".claude/.settings.json.punt-import.lock\n")
+        config = tmp_path / "global-gitconfig"
+        config.write_text(f"[core]\n\texcludesFile = {excludes}\n")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+        refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore="")
+        assert refused.gitignore() == b""
+        _assert_no_lock_ignore_note(refused.output)
 
     def test_an_unignored_lock_adds_only_its_own_rule(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -531,6 +550,7 @@ class TestFailureEndState:
         assert refused.gitignore() == b".*.punt-import.lock\n"
         assert ".claude/notes.md" in refused.status()
         assert ".claude/settings.local.json" in refused.status()
+        _assert_no_lock_ignore_note(refused.output)
 
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
