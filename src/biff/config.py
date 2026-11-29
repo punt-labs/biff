@@ -410,9 +410,9 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     connect error later (docs/design/relay-env-overrides.md, open question 2).
     """
     if auth_var in _AUTH_ENV_PATH_FIELDS and not Path(cast("str", path_value)).exists():
-        raise SystemExit(
-            f"{auth_var} points to a file that does not exist: {path_value}"
-        )
+        # The variable is named, not its value: a person may have put a secret
+        # where a path belongs.
+        raise SystemExit(f"{auth_var} must name a file that exists.")
     # Wholesale replace -- never merge with the file-resolved RelayAuth
     # (Sec 2): a token from a file and an nkeys_seed from the environment
     # must never combine into one RelayAuth instance, which would violate
