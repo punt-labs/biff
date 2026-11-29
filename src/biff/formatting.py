@@ -33,6 +33,8 @@ from biff._stdlib import display_repo_name
 from biff.ethos_team import RoleEntry
 from biff.models import Message, SessionEvent, UserSession, WallPost
 from biff.presence_liveness import dead_sessions
+from biff.sender_text import SenderText
+from biff.tty import format_address, is_talk_address
 from biff.who_columns import WhoColumns
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,7 @@ __all__ = [
     "READ_SPECS",
     "WHO_SPECS",
     "ColumnSpec",
+    "address_label",
     "dead_sessions_summary",
     "format_finger",
     "format_finger_multi",
@@ -154,6 +157,21 @@ def sanitized_sender(from_user: str, from_tty: str = "") -> str:
     return _sanitized_label(from_user, from_tty, "{} ({})")
 
 
+def address_label(user: str, tty: str = "") -> str:
+    """Return ``user:tty`` as it is written when ``talk`` resolves it, else quoted.
+
+    A column of addresses is for copying into ``/write`` and ``talk``, so an address
+    that fits their grammar (:func:`biff.tty.is_talk_address`) and was not clipped
+    stays bare.  Any other is another user's free text: it is shown quoted, bounded
+    and on one line, where it cannot read as a sentence to a model.
+    """
+    clean_user, clean_tty = terminal_safe(user), terminal_safe(tty)
+    address = format_address(clean_user, clean_tty or None)
+    if is_talk_address(clean_user, clean_tty) and visible_width(address) <= 40:
+        return address
+    return SenderText.quoted(sanitized_address(user, tty))
+
+
 def sanitized_address(from_user: str, from_tty: str = "") -> str:
     """Return a copy-pasteable ``user:tty`` address, bounded like ``sanitized_sender``.
 
@@ -196,6 +214,7 @@ _NO_VISIBLE_CONTENT = "(message had no visible content)"
 # The finger "Plan:" body hangs one level deeper than ROW_PREFIX.
 _PLAN_INDENT = "    "
 _PLAN_TEXT_WIDTH = TABLE_WIDTH - len(_PLAN_INDENT)
+_PLAN_QUOTED_WIDTH = 400  # characters of a plan that are kept, in quotes
 
 
 def visible_text(raw: str) -> str:
@@ -323,7 +342,7 @@ def _format_who_name(s: UserSession) -> str:
     widen every row in the table, not just the forged session's own row.
     """
     tty = terminal_safe(s.tty_name) or (s.tty[:8] if s.tty else "")
-    return sanitized_address(s.user, tty)
+    return address_label(s.user, tty)
 
 
 def _format_who_kind(s: UserSession) -> str:
@@ -468,7 +487,7 @@ def format_tty_block(session: UserSession) -> str:
         host_line = f"Host: {host}  Dir: {pwd}"
         chunks = wrap_cells(host_line, _ROW_TEXT_WIDTH, preserve_whitespace=True)
         lines.extend(ROW_PREFIX + chunk for chunk in chunks)
-    plan = terminal_safe(session.plan)
+    plan = SenderText.quoted(session.plan, _PLAN_QUOTED_WIDTH) if session.plan else ""
     if plan:
         lines.append("   Plan:")
         chunks = wrap_cells(plan, _PLAN_TEXT_WIDTH, preserve_whitespace=True)
@@ -606,7 +625,7 @@ def format_last(
     rows: list[list[str]] = []
     for login, logout in pairs:
         tty = terminal_safe(login.tty_name) or (login.tty[:8] if login.tty else "")
-        name = sanitized_address(login.user, tty)
+        name = address_label(login.user, tty)
         repo = display_repo_name(login.repo) or "-"
         host = _truncate(terminal_safe(login.hostname), _MAX_LABEL_WIDTH) or "-"
         login_str = _format_timestamp(login.timestamp)
@@ -663,7 +682,7 @@ def format_wall(wall: WallPost) -> str:
     label — otherwise a forged sender renders one unbounded header line.
     """
     remaining = format_remaining(wall.expires_at)
-    sender = sanitized_sender(wall.from_user, wall.from_tty)
+    sender = SenderText.quoted(sanitized_sender(wall.from_user, wall.from_tty))
     text = visible_text(wall.text)
     chunks = wrap_cells(text, _ROW_TEXT_WIDTH, preserve_whitespace=True) or [""]
     body = "\n".join(ROW_PREFIX + chunk for chunk in chunks)
@@ -711,7 +730,7 @@ def format_wall_status_line(post: WallPost) -> str:
     this function exists to prevent.
     """
     remaining = format_remaining(post.expires_at)
-    sender = sanitized_sender(post.from_user)
+    sender = SenderText.quoted(sanitized_sender(post.from_user))
     text = visible_text(post.text)
     prefix = f"wall: {sender}: "
     suffix = f" ({remaining})"
@@ -815,7 +834,8 @@ def format_talk_end(label: str) -> str:
     :meth:`TalkNotification.from_payload` ingress clamp) cannot drive the hangup
     line past :data:`TABLE_WIDTH`.
     """
-    safe_label = _truncate(terminal_safe(label), _MAX_LABEL_WIDTH)
+    # Two cells more than a bare label: a quoted one keeps both its quotes.
+    safe_label = _truncate(terminal_safe(label), _MAX_LABEL_WIDTH + 2)
     return f"{HEADER_PREFIX}{safe_label} has ended the conversation."
 
 
@@ -839,7 +859,7 @@ def _render_message_rows(messages: list[Message]) -> tuple[int, str, str]:
     rows: list[list[str]] = []
     for m in messages:
         ts = m.timestamp.strftime("%a %b %d %H:%M")
-        sender = sanitized_address(m.from_user, m.from_tty)
+        sender = address_label(m.from_user, m.from_tty)
         rows.append([sender, ts, terminal_safe(m.body)])
     table = format_table(READ_SPECS, rows)
     count = len(messages)

@@ -35,7 +35,7 @@ class TalkView:
     __slots__ = ("_announced", "_display")
 
     _display: ReplDisplay
-    _announced: set[tuple[str, str]]
+    _announced: set[tuple[str, str, str]]
 
     def __new__(cls, display: ReplDisplay) -> Self:
         """Create a view that stamps lines as *display* says."""
@@ -65,12 +65,13 @@ class TalkView:
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
-        self._announced &= {(i.sender, i.tty) for i in reading.invites}
+        self._announced &= {(i.sender, i.tty, i.key) for i in reading.invites}
         lines: list[str] = []
         for invite in reading.invites:
-            if (invite.sender, invite.tty) in self._announced:
+            seen = (invite.sender, invite.tty, invite.key)
+            if seen in self._announced:
                 continue
-            self._announced.add((invite.sender, invite.tty))
+            self._announced.add(seen)
             how = (
                 f"{terminal_safe(invite.accept)} to accept"
                 if invite.accept

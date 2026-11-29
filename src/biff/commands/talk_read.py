@@ -9,8 +9,8 @@ import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
 from biff.formatting import (
     HEADER_PREFIX,
+    address_label,
     format_talk_end,
-    terminal_safe,
     visible_text,
 )
 from biff.sender_text import SenderText
@@ -115,10 +115,13 @@ class TalkReadout:
         ]
         for notif in self.drain.messages:
             if notif.is_end:
-                lines.append(format_talk_end(notif.sender_label))
+                lines.append(
+                    format_talk_end(address_label(notif.nfrom, notif.nfrom_tty))
+                )
             elif notif.nbody:
                 body = visible_text(notif.nbody)
-                lines.append(f"{HEADER_PREFIX}{notif.sender_label}: {body}")
+                label = address_label(notif.nfrom, notif.nfrom_tty)
+                lines.append(f"{HEADER_PREFIX}{label}: {body}")
         return "\n".join(lines)
 
     def text(self) -> str:
@@ -172,12 +175,13 @@ class TalkReadout:
                 "tty": invite.tty,
                 "label": self._label(invite),
                 "accept": invite.accept_command or None,
+                "key": invite.session_key,
             }
         )
 
     @staticmethod
     def _label(invite: PendingInvite) -> str:
-        user, tty = terminal_safe(invite.user), terminal_safe(invite.tty)
+        user, tty = SenderText.escaped(invite.user), SenderText.escaped(invite.tty)
         return f"{user}:{tty}" if tty else user
 
     @staticmethod

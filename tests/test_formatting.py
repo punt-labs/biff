@@ -489,7 +489,7 @@ class TestFormatWallStatusLine:
             expires_at=now + timedelta(hours=1),
         )
         result = format_wall_status_line(post)
-        assert result.startswith("wall: kai: deploy freeze (")
+        assert result.startswith('wall: "kai": deploy freeze (')
 
     def test_cjk_body_wraps_within_the_table_width(self) -> None:
         now = datetime.now(UTC)
@@ -871,7 +871,7 @@ class TestRenderSanitization:
         out = format_finger(s)
         assert "\x1b[2J" not in out
         assert "\x1b[2K" not in out
-        assert "pl[2Jan" in out
+        assert "pl\\x1b[2Jan" in out  # shown escaped, inside quotes
 
     def test_last_user_and_host(self) -> None:
         login = SessionEvent(

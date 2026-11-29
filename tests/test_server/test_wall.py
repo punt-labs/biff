@@ -37,7 +37,7 @@ class TestFormatWall:
             expires_at=now + timedelta(hours=1),
         )
         result = _format_wall(wall)
-        assert "from kai (" in result  # followed by remaining, not tty
+        assert 'from "kai" (' in result  # followed by remaining, not tty
         assert "from kai (main)" not in result
 
     def test_backwards_compat_no_from_tty(self) -> None:
@@ -51,7 +51,7 @@ class TestFormatWall:
         wall = WallPost.model_validate_json(old_json)
         assert wall.from_tty == ""
         result = _format_wall(wall)
-        assert "from eric (" in result  # followed by remaining, not tty
+        assert 'from "eric" (' in result  # followed by remaining, not tty
 
 
 class TestWallPostModel:
