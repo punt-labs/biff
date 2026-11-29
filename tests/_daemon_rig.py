@@ -268,6 +268,9 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
+        # The tests seed and read the relay biffd reads; a state without one of its
+        # own would take whatever the blueprint selects.
+        fields.setdefault("relay", LocalRelay(where.data_dir))
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
