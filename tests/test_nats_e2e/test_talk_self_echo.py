@@ -40,20 +40,21 @@ class TestTalkSelfEchoFilter:
     async def test_self_echo_rejected(
         self,
         nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        tmp_path: Path,
     ) -> None:
         """A frame with from_key == session_key must NOT enter the held state."""
         reset_session()
         repo = f"_test-selfecho-{id(self)}"
         cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
         state = create_state(
-            cfg, shared_data_dir / "kai", tty="aa11bb22", hostname="test", pwd="/test"
+            cfg, tmp_path / "kai", tty="aa11bb22", hostname="test", pwd="/test"
         )
         mcp = create_server(state)
 
         async with StampedClient(FastMCPTransport(mcp)) as kai_raw:
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
+            kai = RecordingClient(
+                client=kai_raw, transcript=Transcript(title=""), user="kai"
+            )
             await kai.call("who")
 
             # Publish a talk frame FROM this session (self-echo).
@@ -80,20 +81,21 @@ class TestTalkSelfEchoFilter:
     async def test_other_session_accepted(
         self,
         nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        tmp_path: Path,
     ) -> None:
         """A frame targeted at this session enters the held state."""
         reset_session()
         repo = f"_test-selfecho-accept-{id(self)}"
         cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
         state = create_state(
-            cfg, shared_data_dir / "kai", tty="cc33dd44", hostname="test", pwd="/test"
+            cfg, tmp_path / "kai", tty="cc33dd44", hostname="test", pwd="/test"
         )
         mcp = create_server(state)
 
         async with StampedClient(FastMCPTransport(mcp)) as kai_raw:
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
+            kai = RecordingClient(
+                client=kai_raw, transcript=Transcript(title=""), user="kai"
+            )
             await kai.call("who")
 
             # Publish a talk frame FROM eric's session (different key) to us.
