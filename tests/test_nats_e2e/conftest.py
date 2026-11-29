@@ -1,37 +1,62 @@
 """Fixtures for NATS E2E tests.
 
-Two full MCP servers backed by NatsRelay, connected via in-memory
-FastMCPTransport. Exercises the same tool interactions as subprocess
-tests but with NATS as the relay backend instead of the filesystem.
+A real in-process ``BiffDaemon`` over ``NatsRelay`` (the shared daemon rig), with one
+MCP server per user in front of it, connected by in-memory transport.  Exercises the
+same tool interactions as the subprocess tests with NATS as the relay backend instead
+of the filesystem.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Generator
 from contextlib import suppress
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import nats
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
-from biff.caller_identity import CallerIdentity
+from biff.daemon.relays import RelayPool
 from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.server.state import ServerState
-from biff.testing import NotificationTracker, RecordingClient, Transcript
-from biff.testing.caller import DEFAULT_CALLER, StampedClient
-from tests._session_reset import reset_session
-from tests._state import create_state
+from tests._daemon_rig import (
+    DaemonCaller,
+    DaemonRig,
+    biff_client,
+    eric_client,
+    eric_state,
+    kai,
+    kai_client,
+    kai_state,
+    recorder,
+    running,
+    shared_data_dir,
+    state,
+    transcript,
+)
+from tests._transcripts import save_if_marked
+from tests.test_nats_e2e._inprocess import eric_tracked, kai_tracked
 
 if TYPE_CHECKING:
-    from fastmcp import Client
+    from collections.abc import AsyncIterator
+    from pathlib import Path
 
-_TRANSCRIPT_DIR = Path(__file__).parent.parent / "transcripts"
+__all__ = [
+    "biff_client",
+    "config",
+    "eric",
+    "eric_client",
+    "eric_state",
+    "eric_tracked",
+    "kai",
+    "kai_client",
+    "kai_state",
+    "kai_tracked",
+    "recorder",
+    "rig",
+    "shared_data_dir",
+    "state",
+    "transcript",
+]
+
 _TEST_REPO = "_test-nats-e2e"
-
-_TEST_CALLER = CallerIdentity.from_wire(DEFAULT_CALLER)
 
 
 @pytest.fixture(autouse=True)
@@ -60,114 +85,28 @@ async def _cleanup_nats(nats_server: str) -> AsyncIterator[None]:  # pyright: ig
     await nc.close()
 
 
-@pytest.fixture
-def shared_data_dir(tmp_path: Path) -> Path:
-    """Shared data directory for unread state files."""
-    return tmp_path
+@pytest.fixture(name="config")
+def config(nats_server: str) -> BiffConfig:
+    """The configuration of user kai, in the test repository, over NATS."""
+    return BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
 
 
-@pytest.fixture
-def transcript(request: pytest.FixtureRequest) -> Generator[Transcript]:
-    t = Transcript(title="")
-    yield t
-    node = cast("pytest.Item", request.node)  # pyright: ignore[reportUnknownMemberType]
-    marker = node.get_closest_marker("transcript")
-    if marker and t.entries:
-        _TRANSCRIPT_DIR.mkdir(exist_ok=True)
-        slug = node.name.replace("[", "_").replace("]", "")
-        path = _TRANSCRIPT_DIR / f"{slug}.txt"
-        path.write_text(t.render())
+@pytest.fixture(name="rig")
+async def rig(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    config: BiffConfig,
+) -> AsyncIterator[DaemonRig]:
+    """A daemon whose relays are the ``NatsRelay`` each client's config selects."""
+    async with running(
+        tmp_path, monkeypatch, RelayPool.selecting(), repo_name=config.repo_name
+    ) as env:
+        yield env
+    save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
 
-@pytest.fixture
-async def kai_client(
-    nats_server: str, shared_data_dir: Path
-) -> AsyncIterator[Client[Any]]:
-    """MCP client for kai backed by NatsRelay."""
-    config = BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
-    state = create_state(
-        config, shared_data_dir / "kai", hostname="test-host", pwd="/test"
-    )
-    mcp = create_server(state, default_caller=_TEST_CALLER)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest.fixture
-async def eric_client(
-    nats_server: str, shared_data_dir: Path
-) -> AsyncIterator[Client[Any]]:
-    """MCP client for eric backed by NatsRelay."""
-    config = BiffConfig(user="eric", repo_name=_TEST_REPO, relay_url=nats_server)
-    state = create_state(
-        config,
-        shared_data_dir / "eric",
-        hostname="test-host",
-        pwd="/test",
-    )
-    mcp = create_server(state, default_caller=_TEST_CALLER)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest.fixture
-async def kai(
-    kai_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for kai in NATS E2E tests."""
-    return RecordingClient(client=kai_client, transcript=transcript, user="kai")
-
-
-@pytest.fixture
-async def eric(
-    eric_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for eric in NATS E2E tests."""
-    return RecordingClient(client=eric_client, transcript=transcript, user="eric")
-
-
-@pytest.fixture
-async def kai_tracked(
-    nats_server: str, shared_data_dir: Path
-) -> AsyncIterator[tuple[Client[Any], NotificationTracker, ServerState]]:
-    """MCP client for kai with notification tracking and NatsRelay."""
-    reset_session()
-    tracker = NotificationTracker()
-    config = BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
-    state = create_state(
-        config, shared_data_dir / "kai", hostname="test-host", pwd="/test"
-    )
-    mcp = create_server(state)
-    async with StampedClient(
-        FastMCPTransport(mcp),
-        message_handler=tracker,
-        mode="legacy",
-    ) as client:
-        await client.call_tool("who", {})
-        yield client, tracker, state
-    reset_session()
-
-
-@pytest.fixture
-async def eric_tracked(
-    nats_server: str, shared_data_dir: Path
-) -> AsyncIterator[tuple[Client[Any], NotificationTracker, ServerState]]:
-    """MCP client for eric with notification tracking and NatsRelay."""
-    tracker = NotificationTracker()
-    config = BiffConfig(user="eric", repo_name=_TEST_REPO, relay_url=nats_server)
-    state = create_state(
-        config,
-        shared_data_dir / "eric",
-        hostname="test-host",
-        pwd="/test",
-    )
-    mcp = create_server(state)
-    async with StampedClient(
-        FastMCPTransport(mcp),
-        message_handler=tracker,
-        mode="legacy",
-    ) as client:
-        await client.call_tool("who", {})
-        yield client, tracker, state
+@pytest.fixture(name="eric")
+async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of user eric, in kai's repository, over the same NATS server."""
+    return await rig.client("eric", config=config.model_copy(update={"user": "eric"}))
