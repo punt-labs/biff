@@ -48,15 +48,17 @@ def _closer(tmp_path: Path, started: float) -> DaemonSessionCloser:
     )
 
 
-def _open(tmp_path: Path, handle: str, written: float) -> Path:
+def _open(
+    tmp_path: Path, handle: str, written: float, *, marker_key: str = _KEY
+) -> Path:
     """Leave a session's marker, unread file and handle; return the marker."""
-    write_active_session("repo", _KEY, worktree_root=str(tmp_path))
+    write_active_session("repo", marker_key, worktree_root=str(tmp_path))
     unread = _ROUTING.unread_path(tmp_path / ".punt-labs" / "biff" / "unread")
     unread.parent.mkdir(parents=True, exist_ok=True)
     unread.write_text("{}")
     store = SessionHandleStore(tmp_path / ".punt-labs" / "biff" / "sessions")
     os.utime(store.write(_ROUTING, handle), (written, written))
-    return active_dir() / _KEY.replace(":", "-")
+    return active_dir() / marker_key.replace(":", "-")
 
 
 async def test_a_plain_end_removes_its_own_files(tmp_path: Path) -> None:
@@ -123,3 +125,28 @@ async def test_a_handle_that_is_not_this_sessions_key_deletes_nothing(
     assert (victim.exists(), marker.exists()) == (True, True)
     assert "malformed" in caplog.text
     assert handle not in caplog.text
+
+
+async def test_a_user_name_the_talk_grammar_rejects_still_has_its_marker_removed(
+    tmp_path: Path,
+) -> None:
+    """``BIFF_USER=_kai`` is a valid session user; only paths are refused."""
+    key = _ROUTING.session_key("_kai")
+    started = time.time()
+    marker = _open(tmp_path, key, written=started - 5, marker_key=key)
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert not marker.exists()
+
+
+async def test_a_handle_written_just_before_the_hook_started_is_not_a_resume(
+    tmp_path: Path,
+) -> None:
+    """A process start time read from the kernel can run early by up to a second."""
+    started = time.time()
+    marker = _open(tmp_path, _KEY, written=started + 0.5)
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert not marker.exists()

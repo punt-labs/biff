@@ -15,7 +15,6 @@ from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionIdError, SessionRouting
-from biff.tty import is_talk_address
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -31,6 +30,13 @@ DEADLINE_SECONDS: Final = 15.0
 
 SessionEnd's script stops its detached call after 20 s, so the call gives up,
 and cleans up after itself, before it is killed mid-request.
+"""
+
+_CLOCK_SLACK_SECONDS: Final = 2.0
+"""How early a process start time read from the kernel may be.
+
+Linux derives it from jiffies and the boot time, which can put it most of a
+second early.  A resumed run starts a Claude Code process, which takes longer.
 """
 
 FLOOR_SECONDS: Final = 1.0
@@ -151,17 +157,25 @@ class HookDaemon:
             written = self._handles.path(routing).stat().st_mtime
         except FileNotFoundError:
             return False
-        return written > self._started
+        return written > self._started + _CLOCK_SLACK_SECONDS
 
     @staticmethod
     def _is_key_of(routing: SessionRouting, key: str) -> bool:
         """Return whether *key* is ``{user}:{routing id}`` of *routing*'s session.
 
         A handle is a file in a directory the user owns, but its contents become
-        a path under ``active/``, so only the one shape the opener writes is used.
+        a path under ``active/``, so it must be one file name carrying this session's
+        routing id.
         """
         user, _, tty = key.partition(":")
-        return tty == routing.routing_id and is_talk_address(user, tty)
+        name = key.replace(":", "-")
+        return (
+            bool(user)
+            and tty == routing.routing_id
+            and name.isprintable()
+            and name not in {".", ".."}
+            and Path(name).name == name
+        )
 
     @staticmethod
     def routing_of(data: dict[str, object]) -> SessionRouting | None:

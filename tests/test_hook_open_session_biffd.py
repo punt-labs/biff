@@ -165,3 +165,21 @@ def test_the_start_context_carries_the_transport_note(
     hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
 
     assert "mcp.transport set but ignored" in capsys.readouterr().out
+
+
+def test_a_config_with_an_impossible_date_adds_no_note(tmp_path: Path) -> None:
+    assert _note(_repo_with(tmp_path, "when: 2026-02-30\n")) == ""
+
+
+def test_the_start_context_survives_a_config_with_an_impossible_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo_with(tmp_path, "when: 2026-02-30\n")
+    monkeypatch.setattr(
+        hook, "_read_hook_input", lambda: {"session_id": "sid-1", "cwd": str(repo)}
+    )
+    monkeypatch.setattr(hook, "_open_session", _opened)
+
+    hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
+
+    assert "additionalContext" in capsys.readouterr().out

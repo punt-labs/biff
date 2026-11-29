@@ -59,10 +59,10 @@ class StaleTransport:
 
     def log_once(self) -> None:
         """Log each stale setting once per process, however often config loads."""
-        self._log(self._names)
+        for name in self._names:
+            self._log(name)
 
     @staticmethod
     @cache
-    def _log(names: tuple[str, ...]) -> None:
-        for name in names:
-            logger.info("%s is gone; biff mcp always uses biffd (ignored)", name)
+    def _log(name: str) -> None:
+        logger.info("%s is gone; biff mcp always uses biffd (ignored)", name)

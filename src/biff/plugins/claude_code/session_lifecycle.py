@@ -88,7 +88,10 @@ class SessionLifecycle:
         root = find_git_root(Path(cwd) if isinstance(cwd, str) and cwd else None)
         try:
             stale = CheckoutTransport.stale(root, os.environ)
-        except SystemExit:
+        except (
+            SystemExit,
+            ValueError,
+        ):  # YAML the loader rejects, or a date it cannot build
             return ""
         return f"{stale.describe()}." if stale.found else ""
 

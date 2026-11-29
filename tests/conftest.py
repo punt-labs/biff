@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import time
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -187,13 +188,32 @@ def _no_biffd_start(  # pyright: ignore[reportUnusedFunction]
     monkeypatch.setattr(HostConnector, "connect", HostConnector.connect_running)
 
 
+_SESSION_TOKEN_VARIABLE = "BIFF_TEST_SESSION_TOKEN"
+"""Names this pytest run in the environment of every process it starts."""
+
+
 def biffd_children() -> list[psutil.Process]:
-    """Return the ``biffd`` processes the pytest process started and still has."""
+    """Return the ``biffd`` processes this pytest run started and still has.
+
+    A daemon an MCP child started outlives that child and leaves the process
+    tree, so the tree alone would miss it: every process of the run carries the
+    run's token in its environment, and that finds the orphans too.
+    """
+    token = os.environ.get(_SESSION_TOKEN_VARIABLE, "")
+    mine = {child.pid for child in psutil.Process().children(recursive=True)}
     return [
-        child
-        for child in psutil.Process().children(recursive=True)
-        if _is_biffd(_cmdline(child))
+        process
+        for process in psutil.process_iter()
+        if _is_biffd(_cmdline(process))
+        and (process.pid in mine or (token and _token_of(process) == token))
     ]
+
+
+def _token_of(process: psutil.Process) -> str:
+    try:
+        return process.environ().get(_SESSION_TOKEN_VARIABLE, "")
+    except psutil.Error:  # another user's, or exited
+        return ""
 
 
 def _is_biffd(cmdline: list[str]) -> bool:
@@ -217,8 +237,11 @@ def _no_biffd_children_at_exit() -> Iterator[None]:  # pyright: ignore[reportUnu
     The default suite never needs a real daemon, so any child named ``biffd`` when
     the session ends was started by something that should have been faked.
     """
+    os.environ[_SESSION_TOKEN_VARIABLE] = uuid.uuid4().hex
     yield
-    assert biffd_children() == []
+    leftovers = biffd_children()
+    os.environ.pop(_SESSION_TOKEN_VARIABLE, None)
+    assert leftovers == []
 
 
 @pytest.fixture(autouse=True)
