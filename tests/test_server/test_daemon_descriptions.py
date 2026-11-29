@@ -11,7 +11,7 @@ import pytest
 from biff.client.connection import ClientIdentity, DaemonClient
 from biff.models import BiffConfig, WallPost
 from biff.server.app import create_server
-from biff.server.daemon_arrivals import ArrivalsSnapshot
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_link import McpLink
@@ -66,11 +66,13 @@ class _Rig:
         return found.description or ""
 
 
+def _silent(*_args: object, **_kwargs: object) -> None:
+    """Stand in for vox, which a test must not start."""
+
+
 @pytest.fixture
 def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Rig:
-    monkeypatch.setattr(
-        "biff.integration.vox.speak_fire_and_forget", lambda *_a, **_k: None
-    )
+    monkeypatch.setattr("biff.integration.vox.speak_fire_and_forget", _silent)
     return _Rig(tmp_path)
 
 

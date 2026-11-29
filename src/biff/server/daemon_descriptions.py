@@ -16,7 +16,7 @@ from biff.formatting import (
 )
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.unread_file import write_unread_file
-from biff.server.daemon_arrivals import ArrivalsSnapshot
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.display_queue import DisplayItem
 from biff.server.tools import _descriptions
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
@@ -98,6 +98,11 @@ class DaemonDescriptions:
         self._background = set()
         return self
 
+    @property
+    def calls(self) -> DaemonCalls:
+        """The connection to biffd these descriptions ask through."""
+        return self._calls
+
     def ticket(self) -> int:
         """Return the number of a request about to be made, for :meth:`show`."""
         self._ticket += 1
@@ -123,7 +128,17 @@ class DaemonDescriptions:
             )
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
-        """Show *snapshot*, unless one asked for later has been shown."""
+        """Show *snapshot*, unless one asked for later has been shown.
+
+        Showing is a side effect of the channel feed and of tool calls: a failure
+        to draw is logged and never ends either.
+        """
+        try:
+            await self._show(snapshot, ticket)
+        except Exception:
+            logger.warning("could not show what biffd reported", exc_info=True)
+
+    async def _show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         async with self._lock:
             if ticket < self._newest:
                 return

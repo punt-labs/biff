@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import logging
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
 from biff.commands._result import CommandResult
+from biff.daemon.session_standing import SessionStanding
 
 if TYPE_CHECKING:
     from biff.daemon.params import Params
@@ -14,8 +14,6 @@ if TYPE_CHECKING:
     from biff.daemon.sessions import Session
 
 __all__ = ["ArrivalsReading"]
-
-logger = logging.getLogger(__name__)
 
 
 @final
@@ -31,9 +29,6 @@ class ArrivalsReading:
 
     __slots__ = ("_session",)
 
-    _unrowed: ClassVar[set[str]] = set()
-    """Sessions already reported as having no row, so each is said once."""
-
     _session: Session
 
     def __new__(cls, session: Session) -> Self:
@@ -41,6 +36,10 @@ class ArrivalsReading:
         self = super().__new__(cls)
         self._session = session
         return self
+
+    def standing(self) -> SessionStanding:
+        """Return the session's own facts, which a snapshot carries too."""
+        return SessionStanding(self._session)
 
     async def mark(self) -> int:
         """Return the relay's high-water mark of the session's inbox."""
@@ -52,25 +51,6 @@ class ArrivalsReading:
         ctx = self._session.context
         summary = await ctx.relay.get_unread_summary(ctx.session_key)
         return summary.count + len(self._session.outbox)
-
-    async def row(self) -> tuple[bool, str]:
-        """Return whether the session takes messages, and its plan, from its row.
-
-        An absent record is not off, so events are not held for it; that is said
-        once per session, since nothing else would show it.
-        """
-        ctx = self._session.context
-        row = await ctx.relay.get_session(ctx.session_key)
-        if row is not None:
-            return row.biff_enabled, row.plan
-        if ctx.session_key not in ArrivalsReading._unrowed:
-            ArrivalsReading._unrowed.add(ctx.session_key)
-            logger.warning(
-                "session %s has no session row; mesg is reported on, so events "
-                "are not held",
-                ctx.session_key,
-            )
-        return True, ""
 
     def talk(self) -> tuple[list[dict[str, str]], int, int]:
         """Return the live invites, the frames queued, and the lines among them.
@@ -102,8 +82,6 @@ class ArrivalsReading:
         unread = await reading.unread()
         wall = await session.context.relay.get_wall()
         invites, talk_pending, talk_lines = reading.talk()
-        mesg, plan = await reading.row()
-        talk = session.context.talk
         data = {
             "mark": mark,
             "unread": unread,
@@ -111,10 +89,6 @@ class ArrivalsReading:
             "invites": invites,
             "talk_pending": talk_pending,
             "talk_lines": talk_lines,
-            "mesg": mesg,
-            "plan": plan,
-            "phase": talk.phase.name.lower(),
-            "partner": talk.partner,
-            "partner_tty": talk.partner_tty,
+            **await reading.standing().facts(),
         }
         return CommandResult(text=f"unread: {unread}", json_data=data)

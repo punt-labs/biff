@@ -9,10 +9,11 @@ import pytest
 
 from biff.frames import Event
 from biff.models import WallPost
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_content import EventKind
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.channel_gate import Gate
-from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 
 
 class _Sink:

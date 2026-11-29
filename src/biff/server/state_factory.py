@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from biff.models import BiffConfig
-from biff.relay import Relay
+from biff.relay import DormantRelay, Relay
 from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
@@ -74,9 +74,11 @@ class StateBlueprint:
         """
         if self.relay is not None:
             return self.relay
+        return DormantRelay() if self.served_by_biffd else self._configured_relay()
+
+    def _configured_relay(self) -> Relay:
         return RelaySelector(self.config, self.data_dir).select(
-            dormant=self.served_by_biffd
-            or (self.dormant and not self.follow_enablement)
+            dormant=self.dormant and not self.follow_enablement
         )
 
     def _common_root(self) -> Path:

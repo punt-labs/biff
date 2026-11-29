@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from fastmcp.exceptions import ToolError
 
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import READ_MESSAGES_DESCRIPTION
 from biff.server.tools._activity import track_activity
 from biff.tty import parse_address
@@ -20,7 +19,6 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
     from biff.server.daemon_descriptions import DaemonDescriptions
-    from biff.server.mcp_link import McpLink
     from biff.server.state import ServerState
 
 __all__ = ["DaemonReadTools"]
@@ -46,29 +44,20 @@ class DaemonReadTools:
     )
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_descriptions", "_mcp", "_state")
+    __slots__ = ("_descriptions", "_mcp", "_state")
 
     _state: ServerState
-    _calls: DaemonCalls
     _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
     def __new__(
-        cls,
-        mcp: FastMCP[ServerState],
-        state: ServerState,
-        link: McpLink,
-        descriptions: DaemonDescriptions,
+        cls, mcp: FastMCP[ServerState], state: ServerState, shown: DaemonDescriptions
     ) -> Self:
-        """Serve the tools of *mcp* for *state*'s sessions through *link*.
-
-        *descriptions* shows what biffd reports after a call changed something.
-        """
+        """Serve the tools of *mcp* for *state*'s sessions, shown through *shown*."""
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = DaemonCalls(state, link)
-        self._descriptions = descriptions
+        self._descriptions = shown
         return self
 
     def register(self) -> None:
@@ -101,9 +90,8 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask("who")
         await self._descriptions.refresh()
-        return reply.text
+        return (await self._descriptions.calls.ask("who")).text
 
     async def finger(self, user: str) -> str:
         """Inspect a teammate's sessions, availability, and current plan.
@@ -121,11 +109,10 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
+        await self._descriptions.refresh()
         for address in user.split():
             parse_address(address)
-        reply = await self._calls.ask("finger", user=user)
-        await self._descriptions.refresh()
-        return reply.text
+        return (await self._descriptions.calls.ask("finger", user=user)).text
 
     async def last(self, user: str = "", count: int = 25) -> str:
         """Inspect recent login and logout history.
@@ -142,7 +129,7 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return (await self._calls.ask("last", user=user, count=count)).text
+        return (await self._descriptions.calls.ask("last", user=user, count=count)).text
 
     async def read_messages(self) -> str:
         """Return unread durable mail for the current session.
@@ -159,7 +146,7 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.read(self._delivered)
+        reply = await self._descriptions.calls.read(self._delivered)
         if reply.more > 0:
             return f"{reply.text}\n{reply.more} more unread; call read_messages again"
         return reply.text
@@ -192,7 +179,7 @@ class DaemonReadTools:
             # biffd would announce a session that cannot receive in this repository.
             return status
         try:
-            reply = await self._calls.ask("status")
+            reply = await self._descriptions.calls.ask("status")
         except ToolError as exc:
             return f"{status}\nbiffd: {exc}"
         data = reply.data

@@ -29,12 +29,6 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 
-async def _no_biffd() -> str:
-    """Fail: the default of a server that has no biffd to ask."""
-    msg = "this server has no biffd to ask"
-    raise ToolError(msg)
-
-
 class RepoToggle(Protocol):
     """Turn biff on or off for a repo and report what changed as text.
 
@@ -64,6 +58,12 @@ class RepoToggle(Protocol):
 @dataclass(frozen=True)
 class ServerState:
     """Immutable container for all server-wide shared state."""
+
+    @staticmethod
+    async def _no_biffd() -> str:
+        """Fail: the default of a server that has no biffd to ask."""
+        msg = "this server has no biffd to ask"
+        raise ToolError(msg)
 
     config: BiffConfig
     relay: Relay

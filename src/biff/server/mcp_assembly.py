@@ -79,15 +79,16 @@ class McpAssembly:
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
         state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
-        link = feed = None
+        daemon = None
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
-            feed = self.feed_channel_from(link, state)
+            daemon = (link, self.feed_channel_from(link, state))
             self.name_session_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
-        if link is not None:
-            self.answer_from(link, server, state, feed)
+        if daemon is not None:
+            link, feed = daemon
+            feed.show_in(self.answer_from(link, server, state))
         return server
 
     @staticmethod
@@ -118,22 +119,14 @@ class McpAssembly:
 
     @staticmethod
     def answer_from(
-        link: McpLink,
-        server: ChannelServer[ServerState],
-        state: ServerState,
-        feed: DaemonChannelFeed | None = None,
-    ) -> None:
-        """Have *server* ask biffd, through *link*, for what its tools say.
-
-        The tool descriptions and the status file show what biffd reports: after
-        a tool call, and, when there is a *feed*, at each event it carries.
-        """
+        link: McpLink, server: ChannelServer[ServerState], state: ServerState
+    ) -> DaemonDescriptions:
+        """Have *server* ask biffd, through *link*; return what shows its answers."""
         descriptions = DaemonDescriptions(server, state, DaemonCalls(state, link))
-        if feed is not None:
-            feed.show_in(descriptions)
         for family in _FAMILIES:
             for name in family.NAMES:
                 server.local_provider.remove_tool(name)
-            family(server, state, link, descriptions).register()
+            family(server, state, descriptions).register()
         # ``channel_ack`` exists only while channel mode serves: biffd's answers it.
         server.attach_channel_tools(DaemonChannelAck(server, state, link).register)
+        return descriptions

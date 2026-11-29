@@ -9,17 +9,14 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 from biff.client.connection import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_emitter import ChannelEmitter
-from biff.server.daemon_arrivals import (
-    ArrivalsSnapshot,
-    DaemonArrivals,
-    DaemonGate,
-    SnapshotSink,
-)
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
+    from biff.server.arrivals_snapshot import SnapshotSink
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -311,15 +308,9 @@ class DaemonChannelFeed:
         sink = self._sink
         ticket = sink.ticket() if sink is not None else 0
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
-        snapshot = ArrivalsSnapshot.of(data)
-        self._arrivals.refresh(snapshot)
+        self._arrivals.refresh(snapshot := ArrivalsSnapshot.of(data))
         if sink is not None:
-            try:
-                await sink.show(snapshot, ticket)
-            except Exception:
-                # Showing is a side effect of the feed: a failure to draw must not
-                # end the subscription the channel events ride on.
-                logger.warning("could not show what biffd reported", exc_info=True)
+            await sink.show(snapshot, ticket)
 
     @staticmethod
     async def _data(client: DaemonClient, method: str) -> object:

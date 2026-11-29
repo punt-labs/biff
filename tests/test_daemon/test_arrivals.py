@@ -120,6 +120,17 @@ async def test_arrivals_reports_whether_the_session_takes_messages(
     assert (await _arrivals(kai))["mesg"] is False
 
 
+async def test_arrivals_reports_the_plan_and_where_the_talk_stands(
+    harness: Harness,
+) -> None:
+    kai = await harness.connect("s-kai", "kai")
+
+    await kai.request("plan", message="fixing the poller")
+    data = await _arrivals(kai)
+
+    assert (data["plan"], data["phase"]) == ("fixing the poller", "idle")
+
+
 async def test_an_invite_nobody_has_read_yet_is_listed_as_live(
     harness: Harness, bus: object
 ) -> None:

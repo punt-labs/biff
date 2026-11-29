@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.server.daemon_descriptions import DaemonDescriptions
-    from biff.server.mcp_link import McpLink
     from biff.server.state import ServerState
 
 __all__ = ["DaemonWriteTools"]
@@ -66,21 +65,14 @@ class DaemonWriteTools:
     _mcp: FastMCP[ServerState]
 
     def __new__(
-        cls,
-        mcp: FastMCP[ServerState],
-        state: ServerState,
-        link: McpLink,
-        descriptions: DaemonDescriptions,
+        cls, mcp: FastMCP[ServerState], state: ServerState, shown: DaemonDescriptions
     ) -> Self:
-        """Serve the tools of *mcp* for *state*'s sessions through *link*.
-
-        *descriptions* shows what biffd reports after a call changed something.
-        """
+        """Serve the tools of *mcp* for *state*'s sessions, shown through *shown*."""
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = DaemonCalls(state, link)
-        self._descriptions = descriptions
+        self._calls = shown.calls
+        self._descriptions = shown
         return self
 
     def register(self) -> None:
