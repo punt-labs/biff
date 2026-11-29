@@ -711,6 +711,39 @@ async def test_a_shelved_entry_of_the_same_relay_still_merges_and_files(
     assert await _mailbox(harness) == ["a", "b"]
 
 
+@pytest.mark.parametrize(
+    "failure", [AttributeError("x"), RuntimeError("y"), KeyError("z")]
+)
+async def test_a_failing_identity_never_stops_the_mail_being_spilled(
+    failure: Exception,
+    harness: Harness,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = await _session(harness)
+
+    def raising(_self: RelayIdentity, _config: BiffConfig) -> str:
+        raise failure
+
+    monkeypatch.setattr(RelayIdentity, "of", raising)
+    spill = _spill(tmp_path)
+
+    held = spill.hold(session, [_message("keep me")])
+
+    (entry,) = SpillFile(*_files(tmp_path)).read().values()
+    assert (
+        held,
+        [m.body for m in entry.messages],
+        entry.relay,
+        entry.never_replays,
+    ) == (
+        True,
+        ["keep me"],
+        "no-scheme",
+        True,
+    )
+
+
 async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_nothing(
     harness: Harness, tmp_path: Path
 ) -> None:

@@ -6,8 +6,8 @@ import base64
 import binascii
 import hashlib
 import hmac
+import io
 import json
-import re
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast, final
@@ -49,9 +49,9 @@ NO_IDENTITY: Final = "no-scheme"
 _LOCAL: Final = "local"
 _DEFAULT_PORT: Final = 4222
 _PARTS: Final = ("relay servers", "credentials account", "repository")
-_JWT: Final = re.compile(
-    r"-----BEGIN NATS USER JWT-----\s*+(?P<jwt>[A-Za-z0-9_.=]++)\s*+"
-    r"-+END NATS USER JWT-+"
+_MARKER: Final = b"BEGIN NATS USER JWT"
+_JWT_BYTES: Final = frozenset(
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.="
 )
 _READ_LIMIT: Final = 16 * 1024
 """A creds file is under 2 KB; what is read of any file is bounded, so a hostile one
@@ -157,39 +157,66 @@ class RelayIdentity:
         return "none"
 
     @staticmethod
-    def _head(path: str) -> str:
+    def _head(path: str) -> bytes:
         """Return the first 16 KB of the file at *path*."""
-        with Path(path).open(encoding="utf-8", errors="replace") as handle:
+        with Path(path).open("rb") as handle:
             return handle.read(_READ_LIMIT)
+
+    @staticmethod
+    def user_jwt(raw: bytes) -> str | None:
+        """Return the user JWT of a creds file as nats-py sends it, or ``None``.
+
+        nats-py takes the line after the first one that contains
+        ``BEGIN NATS USER JWT``, less its last byte.  A file with two such lines
+        (a comment that mentions the marker, a second block) is ambiguous: it is
+        refused, so biff never identifies a different JWT than the one signed in
+        with.
+        """
+        lines = io.BytesIO(raw).readlines()
+        marked = [n for n, line in enumerate(lines) if _MARKER in line]
+        if len(marked) != 1 or marked[0] + 1 >= len(lines):
+            return None
+        jwt = lines[marked[0] + 1][:-1]
+        if not jwt or any(b not in _JWT_BYTES for b in jwt):
+            return None
+        return jwt.decode("ascii")
 
     @staticmethod
     def _account_of_creds(path: str) -> str | None:
         """Return the user and account public keys of a ``.creds`` file's JWT."""
         try:
-            found = _JWT.search(RelayIdentity._head(path))
-            if found is None:
+            jwt = RelayIdentity.user_jwt(RelayIdentity._head(path))
+            if jwt is None:
                 return None
-            payload = found["jwt"].split(".")[1]
+            payload = jwt.split(".")[1]
             claims = json.loads(
                 base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
             )
-            user = claims["sub"]
-            nats = claims.get("nats", {})
-            account = nats.get("issuer_account") or claims["iss"]
-        except (OSError, ValueError, KeyError, IndexError, TypeError, binascii.Error):
+        except (OSError, ValueError, IndexError, binascii.Error):
             return None
-        if not (
-            isinstance(user, str) and isinstance(account, str) and user and account
-        ):
+        return RelayIdentity._account_of_claims(claims)
+
+    @staticmethod
+    def _account_of_claims(claims: object) -> str | None:
+        """Return the user and account named by JWT *claims*, every one a string."""
+        if not isinstance(claims, dict):
             return None
-        return f"creds:{user}:{account}"
+        found = cast("dict[str, object]", claims)
+        nats = found.get("nats", {})
+        if not isinstance(nats, dict):
+            return None
+        user = found.get("sub")
+        issuer = cast("dict[str, object]", nats).get("issuer_account", found.get("iss"))
+        if not (isinstance(user, str) and isinstance(issuer, str) and user and issuer):
+            return None
+        return f"creds:{user}:{issuer}"
 
     @staticmethod
     def _account_of_seed(path: str) -> str | None:
         """Return the public key an NKey seed file derives."""
         nkeys = cast("_Nkeys", import_module("nkeys"))
         try:
-            seed = RelayIdentity._head(path).strip().encode()
+            seed = RelayIdentity._head(path).strip()
             return f"seed:{nkeys.from_seed(seed).public_key.decode()}"
         except (OSError, ValueError, nkeys.NkeysError):
             return None

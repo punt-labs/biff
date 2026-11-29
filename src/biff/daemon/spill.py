@@ -327,7 +327,14 @@ class Spill:
             except (OSError, ValueError):
                 logger.exception("cannot read the key that identifies relays")
                 return NO_IDENTITY
-        return self._identity.of(config)
+        try:
+            return self._identity.of(config)
+        except Exception:
+            # Nothing in identifying a relay may stop mail from being spilled: the
+            # failure is logged and the mail is recorded as unidentified, so it
+            # never replays.
+            logger.exception("could not identify the relay")
+            return NO_IDENTITY
 
     def _store(self, items: Mapping[SpillKey, Spilled]) -> bool:
         """Make *items* the spill, in memory first; say whether the file has it."""
