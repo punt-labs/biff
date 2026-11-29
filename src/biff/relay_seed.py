@@ -7,6 +7,7 @@ import hmac
 import logging
 import os
 import re
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, Self, final
 
@@ -28,6 +29,7 @@ __all__ = [
     "RelaySeed",
     "RelayVariable",
     "SecretStrength",
+    "WeakLevel",
 ]
 
 MIN_SECRET_LENGTH: Final = 8
@@ -92,30 +94,46 @@ class RelayConflictError(ValueError):
     """A client's relay settings differ from the ones biffd was started with."""
 
 
+class WeakLevel(Enum):
+    """How little a secret's length protects it."""
+
+    NONE = "none"
+    WEAK = "weak"
+    UNPROTECTED = "unprotected"
+
+
+_WEAK_TEXT: Final = {
+    WeakLevel.UNPROTECTED: (
+        "%s is shorter than 4 characters and gives no protection; use a longer token"
+    ),
+    WeakLevel.WEAK: (
+        "%s is shorter than 8 characters, which is weak: text that shows it is "
+        "withheld and it cannot be masked; use a longer token"
+    ),
+}
+"""One fixed message per level; the only argument is the setting's name."""
+
+
 @final
 class SecretStrength:
     """Says, once per process, that a configured secret is too short to protect."""
 
     @staticmethod
-    def warn(setting: str, value: str) -> None:
-        """Log that *setting* is weak when *value* is short; never log the value."""
-        if len(value) >= MIN_SECRET_LENGTH or setting in _WARNED:
+    def weakness(secret: str) -> WeakLevel:
+        """Return how weak *secret* is, from its length alone."""
+        if len(secret) >= MIN_SECRET_LENGTH:
+            return WeakLevel.NONE
+        if len(secret) < UNPROTECTED_BELOW:
+            return WeakLevel.UNPROTECTED
+        return WeakLevel.WEAK
+
+    @staticmethod
+    def warn(setting: RelayVariable, level: WeakLevel) -> None:
+        """Log that *setting* is weak at *level*, once per process per setting."""
+        if level is WeakLevel.NONE or setting in _WARNED:
             return
         _WARNED.add(setting)
-        if len(value) < UNPROTECTED_BELOW:
-            logger.warning(
-                "%s is shorter than %d characters and gives no protection; "
-                "use a longer token",
-                setting,
-                UNPROTECTED_BELOW,
-            )
-        else:
-            logger.warning(
-                "%s is shorter than %d characters, which is weak: text that shows "
-                "it is withheld and it cannot be masked; use a longer token",
-                setting,
-                MIN_SECRET_LENGTH,
-            )
+        logger.warning(_WEAK_TEXT[level], setting)
 
 
 @final

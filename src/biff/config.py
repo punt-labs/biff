@@ -420,7 +420,9 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     # must never combine into one RelayAuth instance, which would violate
     # RelayAuth's own single-field invariant.
     if auth_var == "BIFF_RELAY_TOKEN":
-        SecretStrength.warn(auth_var, cast("str", path_value))
+        SecretStrength.warn(
+            "BIFF_RELAY_TOKEN", SecretStrength.weakness(cast("str", path_value))
+        )
     return RelayAuth(**{_AUTH_ENV_FIELDS[auth_var]: path_value})
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from pathlib import Path
 from typing import Final
@@ -201,3 +202,42 @@ def test_an_escape_next_to_a_medium_token_is_a_delimiter_but_a_letter_is_not(
         withheld,
         not withheld,
     )
+
+
+@pytest.mark.parametrize(
+    ("secret", "level"),
+    [
+        ("a", relay_seed.WeakLevel.UNPROTECTED),
+        ("abc", relay_seed.WeakLevel.UNPROTECTED),
+        ("abcd", relay_seed.WeakLevel.WEAK),
+        ("abcdefg", relay_seed.WeakLevel.WEAK),
+        ("abcdefgh", relay_seed.WeakLevel.NONE),
+    ],
+)
+def test_weakness_is_decided_from_length_alone(
+    secret: str, level: relay_seed.WeakLevel
+) -> None:
+    assert relay_seed.SecretStrength.weakness(secret) is level
+
+
+@pytest.mark.parametrize("secret", ["Z", "Zq8", "Zq8v", "Zq8vKd3"])
+def test_the_warning_record_carries_no_character_of_the_secret(
+    secret: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(relay_seed, "_WARNED", set[str]())
+
+    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+        relay_seed.SecretStrength.warn(
+            "BIFF_RELAY_TOKEN", relay_seed.SecretStrength.weakness(secret)
+        )
+
+    (record,) = caplog.records
+    assert (record.args, secret in record.getMessage()) == (
+        ("BIFF_RELAY_TOKEN",),
+        False,
+    )
+
+
+def test_warn_takes_no_secret_value() -> None:
+    names = inspect.signature(relay_seed.SecretStrength.warn).parameters
+    assert list(names) == ["setting", "level"]
