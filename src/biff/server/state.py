@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
 from biff.models import BiffConfig
@@ -27,9 +28,10 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 
-async def _unnamed() -> str:
-    """Return no tty name: the default of a server that has no biffd to ask."""
-    return ""
+async def _no_biffd() -> str:
+    """Fail: the default of a server that has no biffd to ask."""
+    msg = "this server has no biffd to ask"
+    raise ToolError(msg)
 
 
 class RepoToggle(Protocol):
@@ -77,6 +79,9 @@ class ServerState:
     # biffd holds this session's presence row, so this process registers,
     # heartbeats, reaps and releases nothing of it.
     served_by_biffd: bool = False
+    # Set once biffd accepted a hello of this process, which proves its relay
+    # settings equal the seed; until then it may open no relay of its own.
+    biffd_accepted: bool = False
     dormant: bool = False
     repo_root: Path | None = None
     org_repos: frozenset[str] = field(default_factory=lambda: frozenset[str]())
@@ -95,10 +100,11 @@ class ServerState:
     session_bound: Callable[[SessionRouting], None] = field(
         default=lambda _routing: None, compare=False
     )
-    # Asks biffd for the tty name it gave the bound session; empty when it
-    # cannot say.  Only a server whose session biffd holds has one.
+    # Asks biffd for the tty name it gave the bound session.  It raises
+    # ToolError unless biffd accepted the hello, which proves this
+    # process's relay settings equal the ones biffd was seeded with.
     biffd_tty_name: Callable[[], Awaitable[str]] = field(
-        default=_unnamed, compare=False
+        default=_no_biffd, compare=False
     )
     # The session this server is bound to, set once by ``bind`` on the first
     # identified call.  ``None`` until then.
@@ -132,6 +138,19 @@ class ServerState:
             "emitter",
             ChannelEmitter(self, self.wake.wake, check=self.channel_check),
         )
+
+    @property
+    def relay_open(self) -> bool:
+        """Whether this process may open a relay connection of its own.
+
+        A server whose session biffd holds must first have a hello accepted: its
+        credentials go only to the relay biffd was seeded with.
+        """
+        return self.biffd_accepted or not self.served_by_biffd
+
+    def accept_biffd(self) -> None:
+        """Record that biffd accepted a hello of this process."""
+        object.__setattr__(self, "biffd_accepted", True)
 
     @property
     def session_key(self) -> str:

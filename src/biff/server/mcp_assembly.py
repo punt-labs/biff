@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from fastmcp.exceptions import ToolError
-
 from biff.config import ResolvedConfig
 from biff.mcp_transport import McpTransport
 from biff.repo_transport import RepoTransport
@@ -110,13 +108,7 @@ class McpAssembly:
         calls = DaemonCalls(state, link)
 
         async def tty_name() -> str:
-            try:
-                reply = await calls.ask("status")
-            except ToolError:  # biffd said why on the tool call; the name can wait
-                logger.warning(
-                    "biffd did not give the session's tty name", exc_info=True
-                )
-                return ""
+            reply = await calls.ask("status")  # ToolError: biffd did not accept us
             data = reply.data
             return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
 

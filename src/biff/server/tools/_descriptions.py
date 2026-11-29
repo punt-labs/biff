@@ -175,7 +175,7 @@ async def _sync_unread_file(
     already-succeeded result. Each relay call here needs its own guard,
     independently of the primary operation's error handling.
     """
-    if state.unread_path is None:
+    if state.unread_path is None or not state.relay_open:
         return
     try:
         if summary is None:
@@ -251,8 +251,8 @@ async def refresh_read_messages(mcp: FastMCP[ServerState], state: ServerState) -
     attempted, so it reports success (there is nothing for a retry to fix).
     """
     tool = await mcp.get_tool("read_messages")
-    if tool is None:
-        return True
+    if tool is None or not state.relay_open:
+        return True  # nothing to retry: no relay call was allowed or made
     try:
         combined = await state.relay.get_unread_summary(state.session_key)
     except Exception:
@@ -314,7 +314,7 @@ async def refresh_wall(
     from biff.server.tools.wall import WALL_BASE_DESCRIPTION  # noqa: PLC0415
 
     tool = await mcp.get_tool("wall")
-    if tool is None:
+    if tool is None or not state.relay_open:
         return
     current = await state.relay.get_wall() if isinstance(wall, _WallLookup) else wall
     old_desc = tool.description

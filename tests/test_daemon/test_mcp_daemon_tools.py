@@ -8,11 +8,11 @@ other tool still runs in the server's own process.  Both reach one local relay.
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -23,11 +23,13 @@ from biff.client.connection import (
     ClientIdentity,
     ConnectionLostError,
     DaemonClient,
+    DaemonError,
     DaemonUnreachableError,
 )
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
+from biff.frame_reply import ErrorCode
 from biff.markers import (
     clear_plan_marker,
     read_plan_marker,
@@ -321,6 +323,63 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
         True,
         True,
     )
+
+
+class _Tripwire:
+    """A relay stand-in that records every attribute anything reaches for."""
+
+    def __init__(self) -> None:
+        self.touched: list[str] = []
+
+    def __getattr__(self, name: str) -> object:
+        self.touched.append(name)
+        raise AttributeError(name)
+
+
+async def _refuses(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    raise DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's")
+
+
+async def _down(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    msg = "biffd is not running"
+    raise DaemonUnreachableError(msg)
+
+
+@pytest.mark.parametrize(
+    ("how", "opened"),
+    [("refused", False), ("down", False), ("accepted", True)],
+)
+async def test_the_poller_reaches_the_relay_only_after_biffd_accepted_a_hello(
+    rig: _Rig, tmp_path: Path, how: str, opened: bool
+) -> None:
+    """Credentials go only to the relay biffd was seeded with: after it agreed."""
+    wire = _Tripwire()
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        tmp_path / "gated",
+        relay=cast("Relay", wire),
+        unread_dir=tmp_path / "unread-gated",
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = {
+        "refused": McpLink(user="kai", cwd="/w", connect=_refuses, settle_seconds=0.1),
+        "down": McpLink(user="kai", cwd="/w", connect=_down, settle_seconds=0.1),
+        "accepted": rig.link("kai"),
+    }[how]
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-gated")
+    ) as client:
+        with suppress(ToolError):  # a refused or absent biffd fails the tool itself
+            await client.call_tool("who", {})
+        await asyncio.sleep(0)
+
+    assert bool(wire.touched) is opened
 
 
 async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(

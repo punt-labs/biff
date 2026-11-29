@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
@@ -1102,7 +1103,8 @@ class _LiveSession:
             return
         try:
             if state.served_by_biffd:
-                await self._start_beside_biffd(mcp, state)
+                if not await self._start_beside_biffd(mcp, state):
+                    return  # the next call asks again
             else:
                 await self._register_and_start(mcp, state)
         except BaseException as exc:
@@ -1161,18 +1163,29 @@ class _LiveSession:
 
     async def _start_beside_biffd(
         self, mcp: FastMCP[ServerState], state: ServerState
-    ) -> None:
-        """Start what a session biffd holds still needs in this process.
+    ) -> bool:
+        """Start what a session biffd holds still needs; say whether biffd agreed.
 
         biffd registered the session and keeps its row, so nothing registers,
         heartbeats, reaps or releases here.  The tty name is biffd's to give, and
-        the descriptions and their poller are this process's.
+        the descriptions and their poller are this process's.  Credentials go only
+        to the relay biffd was seeded with, and only a hello biffd accepted proves
+        this process's relay settings are those: until the tty name has come back,
+        nothing here touches a relay, so a biffd that is down or refuses leaves
+        the poller unstarted and the next call asks again.
         """
-        if name := await state.biffd_tty_name():
+        try:
+            name = await state.biffd_tty_name()
+        except ToolError as exc:
+            logger.warning("biffd has not accepted this session: %s", exc)
+            return False
+        state.accept_biffd()
+        if name:
             _descriptions.set_tty_name(name)
             state.talk.set_tty_name(name)
         await _descriptions.refresh_read_messages(mcp, state)
         PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
+        return True
 
     async def _register_and_start(
         self, mcp: FastMCP[ServerState], state: ServerState
