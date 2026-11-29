@@ -274,6 +274,29 @@ class TestStaleServeRules:
         ProjectPermissions(tmp_path).revoke()
         assert _tier(tmp_path, "ask") == ["Bash(ls:*)"]
 
+    def test_grant_reports_each_rule_it_removed(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        lines = ProjectPermissions(tmp_path).grant().lines("added to")
+        assert [line for line in lines if "removed" in line] == [
+            f"Permission removed from .claude/settings.json: {rule}"
+            for rule in self._STALE
+        ]
+
+    def test_grant_keeps_and_does_not_report_a_user_serve_rule(
+        self, tmp_path: Path
+    ) -> None:
+        mine = "Bash(biff serve --port 9000)"
+        _write(tmp_path, {"permissions": {"ask": [mine, *self._STALE]}})
+        change = ProjectPermissions(tmp_path).grant()
+        assert mine in _tier(tmp_path, "ask")
+        assert not [line for line in change.lines("added to") if mine in line]
+
+    def test_second_grant_reports_nothing_removed(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).grant()
+        again = ProjectPermissions(tmp_path).grant()
+        assert not [line for line in again.lines("added to") if "removed" in line]
+
     def test_the_rule_set_no_longer_asks_for_serve(self) -> None:
         assert not set(self._STALE) & set(_ASK)
 

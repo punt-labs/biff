@@ -335,7 +335,7 @@ presence and peer discovery.
 
 ### Diagnostics and usage
 
-The CLI (including the REPL and status line), MCP server (stdio or HTTP),
+The CLI (including the REPL and status line), MCP server (stdio),
 and hooks (including detached SessionEnd cleanup) write diagnostics to the
 same private file, `~/.punt-labs/biff/logs/biff.log`. The file records INFO
 and above and rotates at 5 MiB with five backups. Terminal diagnostics go to

@@ -70,13 +70,15 @@ _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
 class PermissionChange:
     """What a grant or revoke did to the project's ``.claude/settings.json``.
 
-    ``changed`` lists the rules added (grant) or removed (revoke); an empty
-    tuple with no ``error`` means the file already matched. ``error`` explains
-    why the file was left untouched, and ``fix`` says what the operator does
-    about it.
+    ``changed`` lists the rules added (grant) or removed (revoke);
+    ``stripped`` lists the legacy rules a grant dropped. An empty ``changed``
+    and ``stripped`` with no ``error`` means the file already matched. ``error``
+    explains why the file was left untouched, and ``fix`` says what the operator
+    does about it.
     """
 
     changed: tuple[str, ...] = ()
+    stripped: tuple[str, ...] = ()
     error: str = ""
     fix: str = ""
     settings: str = _SETTINGS
@@ -85,7 +87,13 @@ class PermissionChange:
         """Return one report line per changed rule, the refusal, or none."""
         if self.error:
             return [f"Permissions not changed: {self.error}"]
-        return [f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed]
+        return [
+            *(f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed),
+            *(
+                f"Permission removed from .claude/{self.settings}: {r}"
+                for r in self.stripped
+            ),
+        ]
 
     @classmethod
     def refused(cls, error: str, settings: str = _SETTINGS) -> PermissionChange:
@@ -167,11 +175,11 @@ class ProjectPermissions:
                 if dir_fd is None:
                     return PermissionChange()
                 try:
+                    changed, stripped = self._locked_apply(
+                        dir_fd, rules, add=add, strip=strip or {}
+                    )
                     return PermissionChange(
-                        changed=self._locked_apply(
-                            dir_fd, rules, add=add, strip=strip or {}
-                        ),
-                        settings=self._settings,
+                        changed=changed, stripped=stripped, settings=self._settings
                     )
                 finally:
                     os.close(dir_fd)
@@ -223,10 +231,10 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
         if not add and not self._exists(dir_fd, self._settings):
-            return ()
+            return (), ()
         # Refuse a bad file before creating the lock, so a refusal leaves nothing
         # behind; the locked pass below re-validates.
         settings = self._read(dir_fd, self._settings)[0]
@@ -264,32 +272,33 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Edit each tier's list in place and write it back if it changed.
 
-        *strip* names legacy rules removed silently on a grant: they are not
-        reported in the result, which lists only what the caller asked for.
+        Return the rules added or removed as asked, and the *strip* rules a
+        grant dropped, which are kept apart so a rollback revokes only the first.
         """
         settings, mode = self._read(dir_fd, self._settings)
-        is_dirty = ProjectPermissions._strip(settings, strip)
+        stripped = ProjectPermissions._strip(settings, strip)
         changed: tuple[str, ...] = ()
         for tier, owned in rules.items():
             have = ProjectPermissions._rule_list(settings, tier, create=add)
             changed += ProjectPermissions._edit(have, owned, add=add)
-        if changed or is_dirty:
+        if changed or stripped:
             self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
-        return changed
+        return changed, stripped
 
     @staticmethod
-    def _strip(settings: dict[str, object], strip: dict[str, tuple[str, ...]]) -> bool:
-        """Drop each tier's legacy rules; return whether any was present."""
-        is_dirty = False
+    def _strip(
+        settings: dict[str, object], strip: dict[str, tuple[str, ...]]
+    ) -> tuple[str, ...]:
+        """Drop each tier's legacy rules; return the ones that were present."""
+        dropped: tuple[str, ...] = ()
         for tier, legacy in strip.items():
             have = ProjectPermissions._rule_list(settings, tier, create=False)
-            kept = [rule for rule in have if rule not in legacy]
-            is_dirty = is_dirty or len(kept) != len(have)
-            have[:] = kept
-        return is_dirty
+            dropped += tuple(rule for rule in have if rule in legacy)
+            have[:] = [rule for rule in have if rule not in legacy]
+        return dropped
 
     @staticmethod
     def _edit(

@@ -436,7 +436,9 @@
 - `biff serve` is gone, with its `--host` and `--port` options: `biff mcp` is the one
   command that starts the MCP server, and the plugin and the docs launch it. A repo's
   `.claude/settings.json` that still holds the `Bash(biff serve)` and
-  `Bash(biff serve:*)` ask rules is cleaned by `biff enable` and `biff disable`.
+  `Bash(biff serve:*)` ask rules is cleaned by `biff enable` and `biff disable`;
+  `biff enable` prints one `Permission removed from .claude/settings.json: <rule>`
+  line for each. A `Bash(biff serve --port 9000)` rule you added yourself stays.
 
 ## [1.26.0] - 2026-11-26
 
