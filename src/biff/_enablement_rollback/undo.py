@@ -114,10 +114,13 @@ class UndoWrite:
                 self._left(incomplete, "its directory is reached through a link")
                 return
             with self._locked():
-                is_unedited = FileState.read(self.path) == self.written
+                current = FileState.read(self.path)
+                is_unedited = current == self.written
                 if is_unedited:
                     self._put_back()
-            if not is_unedited:
+            if current is None and not is_unedited:
+                self._gone(incomplete)
+            elif not is_unedited:
                 self._merge_back(incomplete)
         except Exception as exc:
             # A boundary: one file's failure must not mask the enable failure that
@@ -128,6 +131,14 @@ class UndoWrite:
     def _left(self, incomplete: list[str], why: str) -> None:
         incomplete.append(f"{self.path}: {why}")
         _logger.warning("Could not fully restore %s: %s", self.path, why)
+
+    def _gone(self, incomplete: list[str]) -> None:
+        """Report a file deleted since biff wrote it; it is not recreated."""
+        if self.before is not None:
+            self._left(
+                incomplete,
+                "deleted since biff wrote it; not recreated, so not restored",
+            )
 
     def _merge_back(self, incomplete: list[str]) -> None:
         """Undo biff's change rule by rule in a file edited since biff wrote it."""

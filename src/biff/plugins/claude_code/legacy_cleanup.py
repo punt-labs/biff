@@ -50,7 +50,9 @@ class LegacyCleanup:
         try:
             if not (self.root / _LOCAL).exists(follow_symlinks=False):
                 return change
-            tracked = git_query(self.root, "ls-files", "--", f":(literal){_LOCAL}")
+            tracked = git_query(
+                self.root, "ls-files", "--", f":(icase,literal){_LOCAL}"
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             why = f"cannot check whether git tracks it ({type(exc).__name__}: {exc})"
             return self._skipped(change, _LOCAL, why)

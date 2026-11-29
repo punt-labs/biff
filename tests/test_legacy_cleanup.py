@@ -92,6 +92,23 @@ class TestProjectGrant:
         assert len(result.notes) == 1
         assert "git tracks it and it cannot be read" in result.notes[0]
 
+    def test_an_index_entry_spelled_in_another_case_counts_as_tracked(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        (repo / ".claude").mkdir()
+        other = repo / ".claude" / "Settings.local.json"
+        other.write_text("{}")
+        _git(repo, "add", "-f", ".claude/Settings.local.json")
+        other.unlink()
+        _seed(repo, "settings.local.json")
+        before = (repo / ".claude" / "settings.local.json").read_bytes()
+        result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)
+        assert (repo / ".claude" / "settings.local.json").read_bytes() == before
+        assert result.stripped == ()
+        assert len(result.notes) == 2
+        assert "git tracks this file, so biff did not edit it" in result.notes[0]
+
     def test_notes_are_appended_to_the_ones_already_there(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         _seed(repo, "settings.local.json")

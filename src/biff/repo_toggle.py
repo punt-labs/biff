@@ -40,11 +40,18 @@ class EnablementToggle:
         replace_workflow: bool = False,
     ) -> str:
         """Enable biff in *root*; the notice when no hooks directory resolves."""
-        change = RepoEnablement(root, self._plugins, scope).enable(
-            refresh=refresh,
-            clear_opt_out=clear_opt_out,
-            replace_workflow=replace_workflow,
-        )
+        try:
+            change = RepoEnablement(root, self._plugins, scope).enable(
+                refresh=refresh,
+                clear_opt_out=clear_opt_out,
+                replace_workflow=replace_workflow,
+            )
+        except (OSError, ValueError) as exc:
+            notes = getattr(exc, "__notes__", ())
+            if not notes:
+                raise
+            # A rollback that could not finish is part of the answer, not a log line.
+            return "\n".join([f"Error: {exc}", *notes])
         if not change.git_hooks_resolved:
             # Fail loud, identical to the CLI `biff enable` surface: enable
             # wrote nothing (marker included), so never claim success.

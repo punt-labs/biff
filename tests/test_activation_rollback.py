@@ -190,6 +190,30 @@ class TestWhatAFailedGrantLeavesBehind:
         assert lock.stat().st_ino == inode
 
 
+class TestADeletedFile:
+    def test_it_is_not_recreated_and_the_loss_is_reported(self, tmp_path: Path) -> None:
+        path = _seed(tmp_path, {"permissions": {"ask": ["Bash(ls:*)", *_STALE]}})
+        journal = ActivationWrites()
+        with pytest.raises(_BoomError), journal as writes:
+            writes.apply_locked(lambda: ProjectPermissions(tmp_path).grant(), path)
+            path.unlink()
+            raise _BoomError
+        assert not path.exists()
+        assert f"{path}: deleted since biff wrote it" in journal.incomplete.summary()
+
+    def test_a_file_biff_created_and_the_user_deleted_needs_no_report(
+        self, tmp_path: Path
+    ) -> None:
+        path = _settings(tmp_path)
+        journal = ActivationWrites()
+        with pytest.raises(_BoomError), journal as writes:
+            writes.apply_locked(lambda: ProjectPermissions(tmp_path).grant(), path)
+            path.unlink()
+            raise _BoomError
+        assert not journal.incomplete
+        assert not path.exists()
+
+
 class TestFileModes:
     def test_an_unedited_restore_keeps_a_private_mode(self, tmp_path: Path) -> None:
         path = _seed(tmp_path, {"permissions": {"ask": [*_STALE]}})

@@ -303,6 +303,54 @@ class TestFailureEndState:
             text = EnablementToggle(registry).enable(repo, scope=Scope.PROJECT)
         assert text.splitlines()[-1].startswith("rollback incomplete: ")
 
+    def test_the_mcp_toggle_returns_an_incomplete_rollback_when_enable_raises(
+        self, repo: Path
+    ) -> None:
+        with (
+            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch.object(
+                FileState, "restore", side_effect=PermissionError(13, "denied")
+            ),
+        ):
+            text = EnablementToggle(CliInvocation.plugin_registry()).enable(
+                repo, scope=Scope.PROJECT
+            )
+        assert text.splitlines()[0] == "Error: boom"
+        assert "rollback incomplete:" in text
+
+    def test_the_mcp_toggle_still_raises_when_the_rollback_was_complete(
+        self, repo: Path
+    ) -> None:
+        with (
+            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            pytest.raises(OSError, match="boom"),
+        ):
+            EnablementToggle(CliInvocation.plugin_registry()).enable(
+                repo, scope=Scope.PROJECT
+            )
+
+    def test_the_lock_a_failed_enable_leaves_is_ignored_by_git(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        with patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(bare)]
+            )
+        assert result.exit_code != 0
+        assert (bare / ".claude" / ".settings.json.punt-import.lock").exists()
+        status = subprocess.run(  # noqa: S603
+            ["git", "-C", str(bare), "status", "--porcelain", "--untracked-files=all"],  # noqa: S607
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        assert "punt-import.lock" not in status
+        assert ".claude" not in status
+
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
