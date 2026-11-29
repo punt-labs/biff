@@ -125,23 +125,21 @@ async def test_a_failing_suite_late_in_the_window_is_not_called_a_timeout(
         fake_make="echo 'FAILED tests/test_x.py::test_y'; exit 1",
     )
     assert failed.code == 1
-    reports = [every_message(failed)]
     # Whatever runs after a failed step sees the outcome and the clock GitHub gives.
-    for after in _steps_run_after_failure():
-        reports.append(
-            every_message(
-                await run_step(
-                    after,
-                    tmp_path,
-                    {
-                        "JOB_START": job_started(1100),
-                        "COVERAGE_START": job_started(1100),
-                        "COVERAGE_OUTCOME": "failure",
-                        "JOB_STATUS": "failure",
-                    },
-                )
-            )
+    after_failure = [
+        await run_step(
+            after,
+            tmp_path,
+            {
+                "JOB_START": job_started(1100),
+                "COVERAGE_START": job_started(1100),
+                "COVERAGE_OUTCOME": "failure",
+                "JOB_STATUS": "failure",
+            },
         )
+        for after in _steps_run_after_failure()
+    ]
+    reports = [every_message(o) for o in [failed, *after_failure]]
     assert "TIMEOUT" not in "\n".join(reports)
 
 
