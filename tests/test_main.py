@@ -28,7 +28,6 @@ from biff.logging_config import configure_logging
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.claude_md import ClaudeMdImport
-from biff.server.transport_runtime import McpLifecycleHandler
 from tests._state import create_state
 
 runner = CliRunner()
@@ -208,66 +207,17 @@ class TestInstalledPluginVersion:
         assert installed_plugin_version() is None
 
 
-class TestServeCommand:
-    """``biff serve`` is HTTP-only; ``biff mcp`` is stdio-only."""
+def test_serve_is_not_a_command() -> None:
+    result = runner.invoke(app, ["serve"])
+    assert result.exit_code == 2
+    assert "No such command" in result.output
 
-    @patch("biff.server.mcp_assembly.create_server")
-    @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
-    @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
-    def test_http_default(
-        self,
-        _mock_config: MagicMock,
-        _mock_state: MagicMock,
-        mock_server: MagicMock,
-    ) -> None:
-        mock_mcp = MagicMock()
-        mock_server.return_value = mock_mcp
-        result = runner.invoke(app, ["serve", "--user", "kai"])
-        assert result.exit_code == 0
-        mock_mcp.run.assert_called_once_with(
-            transport="http",
-            host="127.0.0.1",
-            port=8419,
-            uvicorn_config={"log_config": McpLifecycleHandler.configuration()},
-        )
 
-    @patch("biff.server.mcp_assembly.create_server")
-    @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
-    @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
-    def test_custom_host_port(
-        self,
-        _mock_config: MagicMock,
-        _mock_state: MagicMock,
-        mock_server: MagicMock,
-    ) -> None:
-        mock_mcp = MagicMock()
-        mock_server.return_value = mock_mcp
-        result = runner.invoke(
-            app,
-            ["serve", "--user", "kai", "--host", "192.168.1.1", "--port", "9000"],
-        )
-        assert result.exit_code == 0
-        mock_mcp.run.assert_called_once_with(
-            transport="http",
-            host="192.168.1.1",
-            port=9000,
-            uvicorn_config={"log_config": McpLifecycleHandler.configuration()},
-        )
-
-    @patch("biff.server.mcp_assembly.create_server")
-    @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
-    @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
-    def test_passes_user_override(
-        self,
-        mock_config: MagicMock,
-        _mock_state: MagicMock,
-        mock_server: MagicMock,
-    ) -> None:
-        mock_server.return_value = MagicMock()
-        runner.invoke(app, ["serve", "--user", "kai"])
-        mock_config.assert_called_once()
-        call_kwargs = mock_config.call_args.kwargs
-        assert call_kwargs["user_override"] == "kai"
+def test_help_lists_mcp_but_not_serve() -> None:
+    result = runner.invoke(app, ["--help"])
+    commands = [line.split()[1] for line in result.output.splitlines() if "│" in line]
+    assert "mcp" in commands
+    assert "serve" not in commands
 
 
 class TestMcpCommand:

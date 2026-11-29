@@ -1,11 +1,10 @@
-"""Command-line adapters for Biff's HTTP and stdio MCP transports."""
+"""The ``biff mcp`` command: options and server construction."""
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -17,8 +16,6 @@ from biff.server.transport_runtime import McpLifecycleHandler, McpServerBuilder
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.state import RepoToggle, ServerState
-
-logger = logging.getLogger(__name__)
 
 _User = Annotated[
     str | None, typer.Option(help="Your username. Auto-detected from GitHub CLI.")
@@ -35,12 +32,11 @@ _RelayUrl = Annotated[
 
 @dataclass(frozen=True, slots=True)
 class McpServerOptions:
-    """The options and server construction shared by both transports."""
+    """The options of ``biff mcp`` and the server they construct."""
 
     user: str | None
     data_dir: Path | None
     relay_url: str | None
-    transport: Literal["stdio", "http"] = "stdio"
 
     def create_server(
         self, toggle: RepoToggle, *, default_user: str | None = None
@@ -64,23 +60,6 @@ class McpServerOptions:
         server = self.create_server(invocation.toggle, default_user=invocation.user)
         server.observe_usage(invocation.usage)
         return server
-
-    @classmethod
-    def serve(
-        cls,
-        ctx: typer.Context,
-        user: _User = None,
-        data_dir: _DataDir = None,
-        relay_url: _RelayUrl = None,
-        host: Annotated[str, typer.Option(help="HTTP host.")] = "127.0.0.1",
-        port: Annotated[int, typer.Option(help="HTTP port.")] = 8419,
-    ) -> None:
-        """Start the biff MCP server (HTTP transport)."""
-        server = cls(user, data_dir, relay_url, "http")._observed_server(ctx)
-        logger.info("Starting Biff MCP server (HTTP): port=%d", port)
-        typer.echo(f"Starting biff MCP server on http://{host}:{port}")
-        http = {"log_config": McpLifecycleHandler.configuration()}
-        server.run(transport="http", host=host, port=port, uvicorn_config=http)
 
     @classmethod
     def mcp(

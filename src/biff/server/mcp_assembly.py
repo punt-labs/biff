@@ -49,21 +49,13 @@ class McpAssembly:
 
     resolved: ResolvedConfig
     user: str | None
-    transport: str
     toggle: RepoToggle
     overrides: tuple[Path | None, str | None]  # --data-dir, --relay-url
 
     @staticmethod
-    def uses_biffd(
-        transport: str, repo_root: Path | None, environ: Mapping[str, str]
-    ) -> bool:
-        """Return whether the read tools ask biffd.
-
-        Only the stdio server does: the HTTP server (``biff serve``) has no
-        caller identity of its own to give biffd, so it keeps its relay.
-        """
-        choice = RepoTransport.of(repo_root, environ)
-        return transport == "stdio" and choice is McpTransport.DAEMON
+    def uses_biffd(repo_root: Path | None, environ: Mapping[str, str]) -> bool:
+        """Return whether the read tools ask biffd."""
+        return RepoTransport.of(repo_root, environ) is McpTransport.DAEMON
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; with ``mcp.transport: daemon``, biffd answers reads.
@@ -72,9 +64,7 @@ class McpAssembly:
             SystemExit: The daemon transport was chosen and an option moves the
                 relay, which biffd would not follow.
         """
-        asks_biffd = self.uses_biffd(
-            self.transport, self.resolved.repo_root, os.environ
-        )
+        asks_biffd = self.uses_biffd(self.resolved.repo_root, os.environ)
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
         state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
@@ -82,7 +72,7 @@ class McpAssembly:
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
             self.feed_channel_from(link, state)
-        caller = CallerPolicy.for_launch(self.user, self.transport)
+        caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)
         if link is not None:
             self.answer_from(link, server, state)

@@ -46,7 +46,6 @@ _VERBS = (
     "uninstall-statusline",
     "enable",
     "disable",
-    "serve",
     "mcp",
     "hook",
 )
@@ -247,6 +246,36 @@ class TestLegacyAskRule:
         self._seed(tmp_path)
         ProjectPermissions(tmp_path).revoke((_ASK[0],))
         assert "Bash(biff -*)" in _tier(tmp_path, "ask")
+
+
+class TestStaleServeRules:
+    """A repo enabled when ``biff serve`` existed holds its ask rules, which we own."""
+
+    _STALE = ("Bash(biff serve)", "Bash(biff serve:*)")
+
+    def _seed(self, root: Path) -> None:
+        _write(
+            root,
+            {"permissions": {"ask": ["Bash(ls:*)", *self._STALE, *_ASK]}},
+        )
+
+    def test_grant_removes_them(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).grant()
+        assert not set(self._STALE) & set(_tier(tmp_path, "ask"))
+
+    def test_grant_keeps_unrelated_rules(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).grant()
+        assert "Bash(ls:*)" in _tier(tmp_path, "ask")
+
+    def test_revoke_removes_them(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        ProjectPermissions(tmp_path).revoke()
+        assert _tier(tmp_path, "ask") == ["Bash(ls:*)"]
+
+    def test_the_rule_set_no_longer_asks_for_serve(self) -> None:
+        assert not set(self._STALE) & set(_ASK)
 
 
 class TestRevoke:

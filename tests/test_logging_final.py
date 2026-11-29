@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 import logging
-import signal
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-import uvicorn
-from fastmcp import FastMCP
-from nats.js.errors import KeyNotFoundError
 from punt_observe.logging import Role
 from typer.testing import CliRunner
 
@@ -21,9 +17,7 @@ from biff._cli_runtime import CliInvocation
 from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
 from biff.logging_config import configure_logging
-from biff.nats_relay import NatsRelay
 from biff.server.entrypoints import McpServerOptions
-from biff.server.transport_runtime import McpLifecycleHandler
 
 
 @pytest.mark.parametrize(
@@ -269,160 +263,3 @@ def test_stdio_failure_does_not_report_completion(
     assert result.exit_code != 0
     assert result.exception is error
     assert "shutdown outcome=completed" not in durable_log.read_text()
-
-
-def test_http_forwarder_copies_only_fixed_events(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.INFO, logger="biff.server.transport_runtime")
-    handler = McpLifecycleHandler()
-    for msg in ("Shutting down", "Finished server process [%d]", "private-repo %s", ""):
-        handler.emit(
-            logging.LogRecord(
-                "uvicorn.error",
-                logging.INFO,
-                "/private/path",
-                1,
-                msg,
-                ("private-payload",),
-                None,
-            )
-        )
-    assert caplog.messages == [
-        "HTTP MCP shutdown outcome=started",
-        "HTTP MCP shutdown outcome=completed",
-    ]
-    assert all(r.levelno == logging.INFO for r in caplog.records)
-    assert "private" not in caplog.text
-
-
-async def test_uvicorn_graceful_shutdown_is_durable(
-    durable_log: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    config = uvicorn.Config(
-        FastMCP("private-repo").http_app(),
-        log_config=McpLifecycleHandler.configuration(),
-        timeout_graceful_shutdown=1,
-        ws="websockets-sansio",
-    )
-    logging.getLogger().addHandler(caplog.handler)
-    caplog.set_level(logging.INFO)
-    server = uvicorn.Server(config)
-    server.servers = []
-
-    async def terminate() -> None:
-        server.handle_exit(signal.SIGTERM, None)
-
-    with (
-        patch.object(server, "startup", new=AsyncMock()),
-        patch.object(server, "main_loop", new=terminate),
-        patch("uvicorn.lifespan.on.LifespanOn.shutdown", new=AsyncMock()),
-    ):
-        await server._serve()
-    assert server.should_exit
-    messages = [
-        r.message for r in caplog.records if r.name == "biff.server.transport_runtime"
-    ]
-    assert messages == [
-        "HTTP MCP shutdown outcome=started",
-        "HTTP MCP shutdown outcome=completed",
-    ]
-    text = durable_log.read_text()
-    assert text.count("HTTP MCP shutdown outcome=started") == 1
-    assert text.count("HTTP MCP shutdown outcome=completed") == 1
-    assert "private" not in text
-
-
-async def test_relay_error_episodes_rearm_after_recovery_and_terminal_close(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    callbacks = relay._connection_callbacks(relay._generation)
-    caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
-    await callbacks["reconnected_cb"]()
-    for _ in range(3):
-        await callbacks["error_cb"](
-            ConnectionRefusedError("private-login /private/path")
-        )
-    await callbacks["reconnected_cb"]()
-    await callbacks["reconnected_cb"]()
-    await callbacks["error_cb"](TimeoutError("private-payload"))
-    await callbacks["closed_cb"]()
-    await callbacks["closed_cb"]()
-    await callbacks["error_cb"](ConnectionRefusedError("private-error"))
-    errors = [r for r in caplog.records if "NATS error" in r.message]
-    assert [r.levelno for r in errors] == [
-        logging.INFO,
-        logging.DEBUG,
-        logging.DEBUG,
-        logging.INFO,
-        logging.INFO,
-    ]
-    outcomes = [r.message for r in caplog.records if "outcome=" in r.message]
-    assert outcomes == [
-        "NATS connection outcome=recovered failures=3 error=ConnectionRefusedError",
-        "NATS connection outcome=closed failures=1 error=TimeoutError",
-    ]
-    assert "private" not in caplog.text
-    assert all(r.exc_info is None for r in caplog.records)
-
-
-async def test_initial_dial_reports_recovery_once(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    callbacks = relay._connection_callbacks(relay._generation)
-    caplog.set_level(logging.INFO, logger="biff.nats_relay")
-    await callbacks["error_cb"](ConnectionRefusedError("private-error"))
-    with patch("nats.aio.client.Client.connect", new=AsyncMock()):
-        await relay._dial()
-        await relay._dial()
-    assert caplog.messages == [
-        "NATS error (transient, auto-recovering): ConnectionRefusedError",
-        "NATS connection outcome=recovered failures=1 error=ConnectionRefusedError",
-    ]
-
-
-@pytest.mark.parametrize("response", ["ok", "missing", "failed", "stale"])
-async def test_tracked_traffic_rearms_error_episode_only_for_current_liveness(
-    response: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    relay._nc = MagicMock()
-    callbacks = relay._connection_callbacks(relay._generation)
-    caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
-    for _ in range(2):
-        await callbacks["error_cb"](TimeoutError("private-error"))
-
-    async def traffic() -> str:
-        if response == "stale":
-            relay._nc = MagicMock()
-        if response == "missing":
-            raise KeyNotFoundError
-        if response == "failed":
-            raise RuntimeError("private-error")
-        return "private-payload"
-
-    if response in {"missing", "failed"}:
-        error = KeyNotFoundError if response == "missing" else RuntimeError
-        with pytest.raises(error):
-            await relay._tracked("kv.get", traffic())
-    else:
-        assert await relay._tracked("kv.get", traffic()) == "private-payload"
-    recovered = response in {"ok", "missing"}
-    outcomes = [r.message for r in caplog.records if "outcome=" in r.message]
-    assert outcomes == (
-        ["NATS connection outcome=recovered failures=2 error=TimeoutError"]
-        if recovered
-        else []
-    )
-    await callbacks["error_cb"](TimeoutError("private-new-error"))
-    errors = [r for r in caplog.records if "NATS error" in r.message]
-    assert [r.levelno for r in errors] == [
-        logging.INFO,
-        logging.DEBUG,
-        logging.INFO if recovered else logging.DEBUG,
-    ]
-    assert "private" not in caplog.text
-    assert all(r.exc_info is None for r in caplog.records)

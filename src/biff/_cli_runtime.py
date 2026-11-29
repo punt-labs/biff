@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from biff.enablement import EnablementChange
 
-_ROLES = {"mcp": Role.MCP, "serve": Role.MCP, "hook": Role.HOOK}
+_ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
 
 
 @dataclass(frozen=True, slots=True)

@@ -48,7 +48,6 @@ _ASK_VERBS: Final = (
     "uninstall-statusline",
     "enable",
     "disable",
-    "serve",
     "mcp",
     "hook",
 )
@@ -58,9 +57,12 @@ BIFF_RULES: Final[dict[str, tuple[str, ...]]] = {
         f"Bash(biff {verb}{suffix})" for verb in _ASK_VERBS for suffix in ("", ":*")
     ),
 }
-# Strip overbroad rules during both enable and disable: ``Bash(biff -*)``
-# matches read-only commands such as ``biff --version``.
-_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)",)}
+# Strip rules biff no longer owns during both enable and disable:
+# ``Bash(biff -*)`` was overbroad (it matches read-only commands such as
+# ``biff --version``), and ``biff serve`` no longer exists.
+_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {
+    "ask": ("Bash(biff -*)", "Bash(biff serve)", "Bash(biff serve:*)")
+}
 
 _NEW_FILE_MODE: Final = 0o644
 _SETTINGS: Final = "settings.json"
