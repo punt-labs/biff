@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import stat
 from enum import Enum
 from pathlib import Path
 from typing import Final, final
@@ -84,11 +85,13 @@ class ConfigFailure:
         for want of permission is told apart.
         """
         try:
-            return FileProblem.NONE if Path(raw).is_file() else FileProblem.MISSING
+            # stat, not is_file: is_file answers False for EACCES on Python 3.14.
+            mode = Path(raw).stat().st_mode
         except PermissionError:
             return FileProblem.DENIED
         except (OSError, ValueError):
             return FileProblem.MISSING
+        return FileProblem.NONE if stat.S_ISREG(mode) else FileProblem.MISSING
 
     @staticmethod
     def is_bug(exc: BaseException) -> bool:
