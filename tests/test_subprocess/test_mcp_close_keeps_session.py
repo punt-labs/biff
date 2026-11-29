@@ -1,20 +1,28 @@
-"""Closing a daemon-transport MCP server leaves the session biffd holds."""
+"""Closing one daemon-transport MCP server leaves the session biffd holds.
+
+Two real ``biff mcp`` servers share a repository and a real biffd.  A server that
+exits must not delete the presence row of its session, and must not leave a
+sentinel that the sibling's reaper turns into a delete.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import sys
-from typing import TYPE_CHECKING
+import time
+from typing import TYPE_CHECKING, Final
 
+import psutil
 import pytest
 from fastmcp.client.transports import StdioTransport
 
 from biff.config import get_repo_slug, sanitize_repo_name
 from biff.nats_relay import NatsRelay
+from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
     from pathlib import Path
 
 pytestmark = [
@@ -23,7 +31,7 @@ pytestmark = [
     pytest.mark.usefixtures("biffd"),
 ]
 
-_TICKS = 12
+_PATIENCE: Final = 30.0
 
 
 @pytest.fixture
@@ -31,43 +39,92 @@ def biffd_environment(nats_server: str) -> dict[str, str]:
     return {"BIFF_RELAY_URL": nats_server}
 
 
+def _repo_name(repo: Path) -> str:
+    return sanitize_repo_name(get_repo_slug(repo) or repo.name)
+
+
 @pytest.fixture
 async def watcher(nats_server: str, repo: Path) -> AsyncIterator[NatsRelay]:
-    """A client of the relay biffd and the MCP server share, outside both."""
-    relay = NatsRelay(
-        url=nats_server, repo_name=sanitize_repo_name(get_repo_slug(repo) or repo.name)
-    )
+    """A client of the relay biffd and the servers share, outside all of them."""
+    relay = NatsRelay(url=nats_server, repo_name=_repo_name(repo))
     yield relay
     await relay.close()
 
 
-async def _listed(watcher: NatsRelay, user: str) -> bool:
-    return any(s.user == user for s in await watcher.get_sessions())
-
-
-async def test_the_presence_row_survives_its_mcp_server_closing(
-    shared_data_dir: Path, repo: Path, nats_server: str, watcher: NatsRelay
-) -> None:
-    # biffd keeps a session after its connection closes, for its retention; the
-    # MCP server of that session must not delete the presence row on its way out.
-    # No transport is named: the launch is the plugin's, so biffd is the default.
-    transport = StdioTransport(
+def _server(home: Path, repo: Path, relay_url: str) -> StdioTransport:
+    # No transport is named: this is the launch the plugin makes, so biffd is
+    # the default.
+    return StdioTransport(
         command=sys.executable,
         args=["-m", "biff", "mcp", "--user", "kai"],
         env={
-            "HOME": str(shared_data_dir),
+            "HOME": str(home),
             "PUNT_TELEMETRY": "off",
-            "BIFF_RELAY_URL": nats_server,
+            "BIFF_RELAY_URL": relay_url,
         },
         cwd=str(repo),
     )
-    async with StampedClient(transport, caller=caller_for("kai-session")) as kai:
-        await kai.call_tool("plan", {"message": "still here"})
-        before = await _listed(watcher, "kai")
 
-    after: list[bool] = []
-    for _ in range(_TICKS):  # teardown, and a sibling's sentinel reaper, run on ticks
-        await asyncio.sleep(0.25)
-        after.append(await _listed(watcher, "kai"))
 
-    assert (before, after) == (True, [True] * _TICKS)
+async def _keys(watcher: NatsRelay) -> set[str]:
+    return {f"{s.user}:{s.tty}" for s in await watcher.get_sessions()}
+
+
+async def _logouts(watcher: NatsRelay, key: str) -> list[str]:
+    """The logout events the relay holds for *key*: only a session's end writes one."""
+    events = await watcher.get_wtmp(count=100)
+    return [
+        e.session_key for e in events if e.event == "logout" and e.session_key == key
+    ]
+
+
+def _servers() -> set[psutil.Process]:
+    """The ``biff mcp`` processes this test started."""
+    mine = psutil.Process().children(recursive=True)
+    return {p for p in mine if "mcp" in p.cmdline() and "biff" in p.cmdline()}
+
+
+def _sentinels(home: Path, repo: Path, key: str) -> list[Path]:
+    """The shutdown sentinels naming *key*: a sibling's reaper deletes by them."""
+    where = home / ".punt-labs" / "biff" / "sentinels" / _repo_name(repo)
+    if not where.is_dir():
+        return []
+    return [p for p in where.iterdir() if p.is_file() and p.read_text() == key]
+
+
+async def _until(still_present: Callable[[], list[Path]], what: str) -> None:
+    """Wait, within the patience, for *still_present* to come back empty."""
+    deadline = time.monotonic() + _PATIENCE
+    while still_present():
+        assert time.monotonic() < deadline, what
+        await asyncio.sleep(0.1)
+
+
+async def test_a_servers_exit_leaves_its_row_while_a_sibling_reaps(
+    shared_data_dir: Path, repo: Path, nats_server: str, watcher: NatsRelay
+) -> None:
+    key_a = SessionRouting("a-session").session_key("kai")
+    async with StampedClient(
+        _server(shared_data_dir, repo, nats_server), caller=caller_for("b-session")
+    ) as sibling:
+        await sibling.call_tool("plan", {"message": "sibling"})
+        others = _servers()
+        async with StampedClient(
+            _server(shared_data_dir, repo, nats_server), caller=caller_for("a-session")
+        ) as closing:
+            await closing.call_tool("plan", {"message": "closing"})
+            before = key_a in await _keys(watcher)
+            (closing_server,) = _servers() - others
+            # What Claude Code does to its servers when the window closes.
+            closing_server.terminate()
+            closing_server.wait(timeout=_PATIENCE)
+        # The server has exited.  Whatever it left for the sibling's reaper is
+        # gone once the reaper has run, so the row's fate is settled.
+        await _until(
+            lambda: _sentinels(shared_data_dir, repo, key_a),
+            "the sibling's reaper never took the closing server's sentinel",
+        )
+        after = key_a in await _keys(watcher)
+        logouts = await _logouts(watcher, key_a)
+
+    assert (before, after, logouts) == (True, True, [])

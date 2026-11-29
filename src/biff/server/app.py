@@ -857,9 +857,11 @@ async def _startup_cleanup(
         if close_relay and state.owns_relay:
             await RelayLifecycle.close(state, _TEARDOWN_STEP_TIMEOUT)
 
-    steps: list[Callable[[], Awaitable[None]]] = [
-        lambda: _cleanup_action(lambda: _remove_unread_files(state.unread_path))
-    ]
+    steps: list[Callable[[], Awaitable[None]]] = []
+    if not state.served_by_biffd:  # under biffd the session's hooks own these
+        steps.append(
+            lambda: _cleanup_action(lambda: _remove_unread_files(state.unread_path))
+        )
     if registered_names:
         steps.extend(
             [
@@ -879,6 +881,8 @@ async def _startup_cleanup(
 
 async def _discover_org_repos(state: ServerState) -> None:
     """Discover repos for configured orgs (DES-034), before anything registers."""
+    if state.served_by_biffd:
+        return  # biffd resolves the session's relay; this process opens none
     if not (state.config.orgs and isinstance(state.relay, NatsRelay)):
         return
     org_repos = await state.relay.discover_repos_for_orgs(state.config.orgs)
@@ -956,7 +960,10 @@ async def _running_lifespan(
                     b"biff: signal cleanup: session delete failed\n",
                 )
             )
-        _run_signal_cleanup_steps(steps)
+        # Under biffd the row, its files and its sentinel belong to biffd's own
+        # end: a sentinel written here would make a sibling's reaper delete it.
+        if not state.served_by_biffd:
+            _run_signal_cleanup_steps(steps)
         # signal.signal() replaces the platform's default terminate
         # disposition, so returning here leaves the process running —
         # the signal has been fully "handled" as far as the OS is
@@ -1086,12 +1093,17 @@ class _LiveSession:
 
         Runs with no call in flight: from :meth:`call` or at startup.
         """
-        if state.bound_session_id != caller.session_id:
+        if state.bound_session_id != caller.session_id and not state.served_by_biffd:
             # /clear or resume changed session_id in place: release the old
             # session before the server is pointed at the new one.
             await self._detach(state)
         state.bind(caller.routing)
         if state.dormant or self.attached:
+            return
+        if state.served_by_biffd:
+            # biffd registered the session and keeps its row; nothing here
+            # registers, heartbeats, reaps or releases it.
+            self.attached = True
             return
         try:
             await self._register_and_start(mcp, state)

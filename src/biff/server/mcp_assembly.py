@@ -73,7 +73,7 @@ class McpAssembly:
         )
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
-        state = McpLaunch(self.resolved, self.toggle).state()
+        state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
         link = None
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))

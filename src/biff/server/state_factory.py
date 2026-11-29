@@ -39,6 +39,7 @@ class StateBlueprint:
     hostname: str | None = None
     pwd: str | None = None
     dormant: bool = False
+    served_by_biffd: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
     org_repos: frozenset[str] | None = None
@@ -57,6 +58,7 @@ class StateBlueprint:
             unread_dir=self.unread_dir,
             owns_relay=self.relay is None,
             dormant=self.dormant,
+            served_by_biffd=self.served_by_biffd,
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,

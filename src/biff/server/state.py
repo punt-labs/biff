@@ -69,6 +69,9 @@ class ServerState:
     pwd: str = ""
     unread_path: Path | None = None
     owns_relay: bool = True
+    # biffd holds this session's presence row, so this process registers,
+    # heartbeats, reaps and releases nothing of it.
+    served_by_biffd: bool = False
     dormant: bool = False
     repo_root: Path | None = None
     org_repos: frozenset[str] = field(default_factory=lambda: frozenset[str]())
