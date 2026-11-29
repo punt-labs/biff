@@ -21,6 +21,7 @@ __all__ = ["DaemonCalls"]
 _NO_SESSION: Final = (
     "this call named no session; run biff doctor, then restart the session"
 )
+_REFUSALS: Final = frozenset({ErrorCode.BAD_HELLO, ErrorCode.UNSUPPORTED_VERSION})
 _HELD_ELSEWHERE: Final = (
     "; biffd keeps the session on the relay it first used until it restarts: "
     "run biff daemon restart"
@@ -55,9 +56,12 @@ class DaemonCalls:
             ToolError: biffd cannot be reached or refused the request.
         """
         try:
-            return await self._link.ask(self.session(), method, **params)
+            reply = await self._link.ask(self.session(), method, **params)
         except (*FAILURES, DaemonError) as exc:
+            self._answered(exc)
             raise ToolError(self._said(exc)) from exc
+        self._state.accept_biffd()
+        return reply
 
     async def read(self, then: Action) -> Reply:
         """Read the current session's mail; *then* runs once it is confirmed.
@@ -66,9 +70,12 @@ class DaemonCalls:
             ToolError: biffd cannot be reached or refused the request.
         """
         try:
-            return await self._link.read(self.session(), then)
+            reply = await self._link.read(self.session(), then)
         except (*FAILURES, DaemonError) as exc:
+            self._answered(exc)
             raise ToolError(self._said(exc)) from exc
+        self._state.accept_biffd()
+        return reply
 
     def session(self) -> str:
         """Return the session id the current call is bound to.
@@ -80,6 +87,15 @@ class DaemonCalls:
         if session is None:
             raise ToolError(_NO_SESSION)
         return session
+
+    def _answered(self, exc: Exception) -> None:
+        """Close the relay gate when biffd refused this process or was lost.
+
+        Credentials may go only to the relay biffd was seeded with, and only a
+        hello biffd accepted proves this process's settings are those.
+        """
+        if not isinstance(exc, DaemonError) or exc.code in _REFUSALS:
+            self._state.relay_gate.close()
 
     @staticmethod
     def _said(exc: Exception) -> str:

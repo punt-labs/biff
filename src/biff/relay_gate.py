@@ -16,7 +16,10 @@ class RelayGate:
     A process whose session biffd holds may use a relay of its own only after
     biffd accepted its hello, which proves its relay settings equal the ones
     biffd was seeded with: credentials go only to that relay.  The relay asks
-    the gate where it dials, so nothing above it has to remember to.
+    the gate where it dials, so nothing above it has to remember to.  Every
+    answer of biffd moves it: a refusal or a lost connection closes it, an
+    accepted hello opens it, so a biffd restarted on other settings is never
+    followed by a dial.
     """
 
     __slots__ = ("_open",)
@@ -37,6 +40,10 @@ class RelayGate:
     def open(self) -> None:
         """Allow connections from now on."""
         self._open = True
+
+    def close(self) -> None:
+        """Refuse connections from now on, until biffd accepts a hello again."""
+        self._open = False
 
     def require(self) -> None:
         """Raise unless a connection may be opened.

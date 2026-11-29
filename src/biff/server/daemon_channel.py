@@ -15,6 +15,7 @@ from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, Daemon
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
+    from biff.relay_gate import RelayGate
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -58,6 +59,7 @@ class DaemonChannelFeed:
     __slots__ = (
         "_arrivals",
         "_emitter",
+        "_gate",
         "_link",
         "_logged",
         "_pass",
@@ -71,6 +73,7 @@ class DaemonChannelFeed:
     )
 
     _link: McpLink
+    _gate: RelayGate | None
     _arrivals: DaemonArrivals
     _emitter: ChannelEmitter
     _retry: float
@@ -92,6 +95,7 @@ class DaemonChannelFeed:
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
         slow_retry_seconds: float = SLOW_RETRY_SECONDS,
+        gate: RelayGate | None = None,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
@@ -110,6 +114,7 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
+        self._gate = gate
         self._slow = slow_retry_seconds
         self._logged = set()
         self._told = set()
@@ -200,6 +205,8 @@ class DaemonChannelFeed:
                 raise
             except Exception as exc:
                 if self._will_not_serve(exc):
+                    if self._gate is not None:
+                        self._gate.close()  # no dial until biffd agrees again
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
@@ -259,6 +266,8 @@ class DaemonChannelFeed:
             await self._refresh(client)
             self._logged.clear()  # the next refusal is news again
             self._told.clear()
+            if self._gate is not None:
+                self._gate.open()  # biffd accepted this process's hello
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()

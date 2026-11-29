@@ -97,7 +97,9 @@ class McpAssembly:
         loop serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
-        feed = DaemonChannelFeed(link=link, check=state.channel_check)
+        feed = DaemonChannelFeed(
+            link=link, check=state.channel_check, gate=state.relay_gate
+        )
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
         object.__setattr__(state, "activation_detached", feed.unbind)
