@@ -16,7 +16,7 @@ __all__ = ["ClientEnvironment"]
 
 _REDACTED: Final = "[redacted]"
 _WITHHELD: Final = "details withheld: a relay secret is too short to mask safely"
-_MIN_MASKABLE: Final = 8
+_MIN_MASKABLE: Final = 4
 _SECRET_VARIABLES: Final = (
     "BIFF_RELAY_TOKEN",
     "BIFF_RELAY_NKEYS_SEED",
