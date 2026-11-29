@@ -928,7 +928,7 @@
     "avg_params": 1.63,
     "max_complexity": 15.0,
     "avg_complexity": 3.63,
-    "module_size": 417.0,
+    "module_size": 415.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 0.1,
     "init_violations": 0.0,
@@ -4402,6 +4402,19 @@
     "module_size": 132.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 0.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/typed_yaml.py": {
+    "method_ratio": 1.0,
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.5,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 18.0,
+    "classes_per_module": 0.0,
+    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
