@@ -1,0 +1,201 @@
+%
+% biffd-attach-gate.tex
+%
+% Z Specification for the relay gate of a biff mcp process that biffd holds:
+% when the process may open a relay connection of its own, and the states a
+% session passes through between biffd's accepted hello and its local polling.
+%
+
+\documentclass[a4paper,10pt,fleqn]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fuzz}
+
+\begin{document}
+
+\title{Biffd Attach Gate: A Z Specification}
+\author{Hello, Gate, Poller and Relay Dial}
+\date{November 2026}
+\maketitle
+
+\section{Introduction}
+
+A \texttt{biff mcp} process whose session biffd holds registers nothing and
+heartbeats nothing, but it still keeps the tool descriptions current with a
+poller that reads the relay.  Credentials may go only to the relay biffd was
+seeded with, and only a hello that biffd accepted proves that this process's
+relay settings are those.  The process therefore holds a \emph{gate}: closed
+until biffd accepts a hello, closed again when biffd refuses one, when the
+connection is lost, and when the session changes, and open again at the next
+accepted hello.  A relay dial asks the gate first.
+
+\section{Basic Types}
+
+\begin{zed}
+  Phase ::= unattached | accepted | polling
+\end{zed}
+
+\begin{zed}
+  Gate ::= gateOpen | gateClosed
+\end{zed}
+
+\begin{zed}
+  Hello ::= noHello | helloAccepted | helloRefused | helloLost
+\end{zed}
+
+\begin{axdef}
+  maxDials : \nat_1
+\where
+  maxDials = 2
+\end{axdef}
+
+The counters stop at \emph{maxDials}, the bound that lets ProB exhaust the
+state space.
+
+\section{State}
+
+The \emph{phase} is where the session stands in this process: not attached, or
+accepted by biffd with the poller still starting, or polling.  \emph{lastAnswer} is
+biffd's last answer to this process.  \emph{dialled} counts relay dials made
+and \emph{turnedAway} counts dials the gate refused.
+
+\begin{schema}{GateState}
+  phase : Phase \\
+  gate : Gate \\
+  lastAnswer : Hello \\
+  dialled : \nat \\
+  turnedAway : \nat
+\where
+  dialled \leq maxDials \\
+  turnedAway \leq maxDials
+\end{schema}
+
+The properties are stated in a schema of their own, which $Invariant$
+installs as the checked state invariant, so that a step breaking one is
+enabled and is reported.
+
+\begin{schema}{GateInv}
+  GateState
+\where
+  gate = gateOpen \implies lastAnswer = helloAccepted \\
+  phase \neq unattached \implies lastAnswer \neq noHello
+\end{schema}
+
+The gate is open only while the last hello was accepted, and a session is
+never past \emph{unattached} before biffd has answered at all.  No operation
+below dials while the gate is closed: \emph{Dial} requires the gate open, and a
+dial that finds it closed is \emph{TurnAway}, which changes no relay state.
+
+\begin{schema}{Invariant}
+  GateInv
+\end{schema}
+
+\begin{schema}{Init}
+  GateState~'
+\where
+  phase' = unattached \\
+  gate' = gateClosed \\
+  lastAnswer' = noHello \\
+  dialled' = 0 \\
+  turnedAway' = 0
+\end{schema}
+
+\section{Operations}
+
+\subsection{Hello}
+
+An accepted hello opens the gate; a session not yet attached is now accepted.
+
+\begin{schema}{Accept}
+  \Delta GateState
+\where
+  gate' = gateOpen \\
+  lastAnswer' = helloAccepted \\
+  phase = unattached \implies phase' = accepted \\
+  phase \neq unattached \implies phase' = phase \\
+  dialled' = dialled \\
+  turnedAway' = turnedAway
+\end{schema}
+
+A refusal or a lost connection closes the gate and leaves the session where it
+is: the poller, if it runs, finds the gate closed.
+
+\begin{schema}{Refuse}
+  \Delta GateState
+\where
+  gate' = gateClosed \\
+  lastAnswer' = helloRefused \\
+  phase' = phase \\
+  dialled' = dialled \\
+  turnedAway' = turnedAway
+\end{schema}
+
+\begin{schema}{Lose}
+  \Delta GateState
+\where
+  gate' = gateClosed \\
+  lastAnswer' = helloLost \\
+  phase' = phase \\
+  dialled' = dialled \\
+  turnedAway' = turnedAway
+\end{schema}
+
+A new session (\texttt{/clear}, a resume) detaches the old one and closes the
+gate: its hello has not been answered.
+
+\begin{schema}{ChangeSession}
+  \Delta GateState
+\where
+  phase' = unattached \\
+  gate' = gateClosed \\
+  lastAnswer' = noHello \\
+  dialled' = dialled \\
+  turnedAway' = turnedAway
+\end{schema}
+
+\subsection{Poller}
+
+The poller starts after biffd's accept, with the gate open.
+
+\begin{schema}{StartPolling}
+  \Delta GateState
+\where
+  phase = accepted \\
+  gate = gateOpen \\
+  phase' = polling \\
+  gate' = gate \\
+  lastAnswer' = lastAnswer \\
+  dialled' = dialled \\
+  turnedAway' = turnedAway
+\end{schema}
+
+\subsection{Relay dial}
+
+\begin{schema}{Dial}
+  \Delta GateState
+\where
+  gate = gateOpen \\
+  dialled < maxDials \\
+  dialled' = dialled + 1 \\
+  phase' = phase \\
+  gate' = gate \\
+  lastAnswer' = lastAnswer \\
+  turnedAway' = turnedAway
+\end{schema}
+
+\begin{schema}{TurnAway}
+  \Delta GateState
+\where
+  gate = gateClosed \\
+  turnedAway < maxDials \\
+  turnedAway' = turnedAway + 1 \\
+  phase' = phase \\
+  gate' = gate \\
+  lastAnswer' = lastAnswer \\
+  dialled' = dialled
+\end{schema}
+
+\begin{schema}{Idle}
+  \Xi GateState
+\end{schema}
+
+\end{document}
