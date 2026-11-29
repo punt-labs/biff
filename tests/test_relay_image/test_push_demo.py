@@ -24,9 +24,9 @@ from biff.models import BiffConfig, Message, RelayAuth
 from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
 from biff.server.tools import _descriptions
-from biff.server.tools._descriptions import _reset_session
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import StampedClient
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -158,7 +158,7 @@ class TestPushVsPollDemo:
     ) -> None:
         """Push detects a broadcast fast; with no poke, only a read finds it."""
         _delay_subscriptions(monkeypatch, sub_delay)
-        _reset_session()
+        reset_session()
         kai_config = _client_config(relay_container, "kai")
         kai_state = create_state(
             kai_config,
@@ -229,4 +229,4 @@ class TestPushVsPollDemo:
             assert unpoked_waited, "a poke-less message was found without a read"
         finally:
             await sender.close()
-            _reset_session()
+            reset_session()

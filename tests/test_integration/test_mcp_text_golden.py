@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
+from biff.commands.channel_ack_text import NOT_ACCEPTED
 from biff.models import BiffConfig
 from biff.nostr_directory import NostrDirectory
 from biff.server.app import create_server
 from biff.server.tools import register_channel_tools
-from biff.server.tools.channel_ack import NOT_ACCEPTED
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to
 from tests._mcp_golden import (
