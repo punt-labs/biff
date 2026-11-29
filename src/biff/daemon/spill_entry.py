@@ -8,20 +8,15 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from biff.daemon.relay_identity import RELAY_PREFIX
 from biff.frame_client import ClientType, Hello
 from biff.models import Message
-from biff.nats_connection import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["NO_SCHEME", "UNKNOWN_HOST", "Held", "SpillKey", "Spilled", "Tries"]
+__all__ = ["Held", "SpillKey", "Spilled", "Tries"]
 
-UNKNOWN_HOST: Final = "<unknown host>"
-"""What old spill files recorded for a URL no host could be read from."""
-
-NO_SCHEME: Final = "no-scheme"
-"""The relay a URL without a scheme records: constant, never derived from it."""
 
 _NO_MAC: Final = "0" * 64
 """A spilled session has no connection, so no proof; the field only has a shape."""
@@ -99,32 +94,19 @@ class Spilled(BaseModel):
     session_key: str = ""
     """The session's relay key; empty when it is not known."""
     relay: str = ""
-    """Which relay the mail came from (see :meth:`relay_id`); empty: not known."""
+    """Which relay the mail came from, as a :class:`RelayIdentity`; empty: not known."""
     held: tuple[Held, ...]
-
-    @staticmethod
-    def relay_id(relay_url: str | None, repo_name: str) -> str:
-        """Return what tells one relay from another, with no secret in it.
-
-        A URL with a scheme is its first server's host and port, the form old
-        spill files hold.  A URL without one cannot be a working relay and may
-        be a secret typed in the wrong place, so nothing of it is recorded: it
-        is the constant ``NO_SCHEME``, which :meth:`never_replays` refuses.
-        """
-        if relay_url is None:
-            host = "local"
-        elif "://" in relay_url.split(",", 1)[0]:
-            host = Scrub.relay_url(relay_url)
-            if host == UNKNOWN_HOST:
-                host = NO_SCHEME  # no host to name: no relay can match it
-        else:
-            host = NO_SCHEME
-        return f"{host}|{repo_name}"
 
     @property
     def never_replays(self) -> bool:
-        """Return whether this mail came from a URL no relay can answer to."""
-        return self.relay.partition("|")[0] in (NO_SCHEME, UNKNOWN_HOST)
+        """Return whether this mail's relay can never be told from another.
+
+        An identity not made by a keyed digest (an older file's ``host|repo``,
+        ``<unknown host>``, the marker of a URL no relay matches) names a relay
+        only by text, which two accounts on one host share.  Mail with no
+        recorded relay at all predates the field and is filed as before.
+        """
+        return bool(self.relay) and not self.relay.startswith(RELAY_PREFIX)
 
     @property
     def key(self) -> SpillKey:

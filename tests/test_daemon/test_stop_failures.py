@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -31,6 +32,12 @@ def _spill_path(harness: Harness) -> Path:
 
 async def _start(harness: Harness, tmp_path: Path) -> BiffDaemon:
     """Start a daemon over the harness's relays and session store."""
+    # A restarted biffd keeps the key that identifies its relays.
+    restarted_dir = tmp_path / "run-restarted"
+    restarted_dir.mkdir(mode=0o700, exist_ok=True)
+    key = harness.run_dir.path / "relay-seed.key"
+    if key.exists():
+        shutil.copy2(key, restarted_dir / "relay-seed.key")
     factory = CountingFactory()
     factory.relay_type = ConsumingRelay
     daemon = BiffDaemon(

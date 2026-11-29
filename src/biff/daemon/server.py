@@ -23,6 +23,7 @@ from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import READ_BUDGET_BYTES, Methods
 from biff.daemon.relays import RelayPool
 from biff.daemon.resolver import DiskResolver
+from biff.daemon.seed_key import SeedKey
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore
@@ -135,6 +136,7 @@ class BiffDaemon:
         spill = Spill(
             sessions.root.parent / "handback-spill.json",
             run_dir.path / "handback-spill.json",
+            SeedKey(run_dir.path / "relay-seed.key"),
         )
         live = SessionTable(
             heartbeat_interval=heartbeat_interval,

@@ -20,11 +20,13 @@ from biff.commands._result import CommandResult
 from biff.daemon.durable_file import DurableFile, UnsyncedError
 from biff.daemon.handback import Handback
 from biff.daemon.outbox import Outbox
+from biff.daemon.relay_identity import RelayIdentity
+from biff.daemon.seed_key import SeedKey
 from biff.daemon.server import BiffDaemon
 from biff.daemon.spill import Spill
 from biff.daemon.spill_entry import Held, Spilled
 from biff.daemon.spill_file import SpillFile
-from biff.models import Message
+from biff.models import BiffConfig, Message
 from biff.nats_relay import (
     _INBOX_DUPLICATE_WINDOW_SECONDS,  # pyright: ignore[reportPrivateUsage]
 )
@@ -94,7 +96,7 @@ def _files(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _spill(tmp_path: Path) -> Spill:
-    return Spill(*_files(tmp_path))
+    return Spill(*_files(tmp_path), SeedKey(tmp_path / "relay-seed.key"))
 
 
 def _seed(tmp_path: Path, *entries: Spilled) -> None:
@@ -207,14 +209,22 @@ async def test_a_spill_that_cannot_be_written_in_the_first_place_goes_to_the_sec
     first = tmp_path / "sealed"
     first.mkdir()
     first.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    spill = Spill(first / "spill.json", tmp_path / "run" / "spill.json")
+    spill = Spill(
+        first / "spill.json",
+        tmp_path / "run" / "spill.json",
+        SeedKey(tmp_path / "relay-seed.key"),
+    )
     try:
         spill.hold(session, [_message("m1")])
     finally:
         first.chmod(stat.S_IRWXU)
 
     assert (tmp_path / "run" / "spill.json").exists()
-    again = Spill(first / "spill.json", tmp_path / "run" / "spill.json")
+    again = Spill(
+        first / "spill.json",
+        tmp_path / "run" / "spill.json",
+        SeedKey(tmp_path / "relay-seed.key"),
+    )
     assert again.pending() == 1  # the next start finds it there
 
 
@@ -426,7 +436,11 @@ async def test_spilled_mail_is_not_filed_in_a_relay_the_repository_names_now(
 ) -> None:
     await _session(harness)
     elsewhere = _spilled("s-moved", "stays").model_copy(
-        update={"relay": "nats://old-server|repo"}
+        update={
+            "relay": RelayIdentity(SeedKey(tmp_path / "relay-seed.key").load()).of(
+                BiffConfig(user="kai", repo_name="repo", relay_url="tls://old-server")
+            )
+        }
     )
     _seed(tmp_path, elsewhere)
 
@@ -441,11 +455,10 @@ async def test_spilled_mail_is_not_filed_in_a_relay_the_repository_names_now(
 @pytest.mark.parametrize(
     "recorded",
     [
-        Spilled.relay_id("local", "repo"),
-        Spilled.relay_id("x", "repo"),
-        Spilled.relay_id("Q" * 32, "repo"),
-        Spilled.relay_id("tls://", "repo"),
-        "<unknown host>|repo",  # what an older biff recorded for such a URL
+        "relay.example:4222|repo",  # an older biff: the text of host and port
+        "<unknown host>|repo",  # an older biff, for a URL it could read no host from
+        "no-scheme",
+        "no-scheme|repo",
     ],
 )
 async def test_mail_from_a_relay_url_no_relay_matches_is_shelved_once_and_unnamed(
@@ -495,7 +508,9 @@ async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_no
     elsewhere.mkdir()
     (elsewhere / "spill.json").write_text(json.dumps({"spilled": []}))
     primary = tmp_path / "spill.json"
-    spill = Spill(primary, elsewhere / "spill.json")
+    spill = Spill(
+        primary, elsewhere / "spill.json", SeedKey(tmp_path / "relay-seed.key")
+    )
     elsewhere.chmod(stat.S_IRUSR | stat.S_IXUSR)  # the stale fallback stays
     try:
         spill.hold(session, [_message("a")])
@@ -503,7 +518,12 @@ async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_no
     finally:
         elsewhere.chmod(stat.S_IRWXU)
 
-    assert Spill(primary, elsewhere / "spill.json").pending() == 2
+    assert (
+        Spill(
+            primary, elsewhere / "spill.json", SeedKey(tmp_path / "relay-seed.key")
+        ).pending()
+        == 2
+    )
 
 
 async def test_a_stale_primary_is_not_merged_with_the_newer_fallback(
@@ -571,23 +591,21 @@ async def test_shelved_mail_stays_counted_in_the_status_and_is_reported_at_start
     ) == (True, {"user": "kai", "undeliverable_messages": 1}, True)
 
 
-async def test_no_log_line_carries_the_userinfo_of_a_relay_url(
+async def test_a_secret_typed_after_the_scheme_is_in_neither_the_file_nor_the_log(
     harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     await _session(harness)
-    secret = Spilled.relay_id("nats://alice:s3cret-token@old-server:4222", "repo")
-    entry = _spilled("s-moved", "stays").model_copy(update={"relay": secret})
+    typed = "q" * 40
+    config = BiffConfig(user="kai", repo_name="repo", relay_url=f"tls://{typed}")
+    recorded = RelayIdentity(SeedKey(tmp_path / "relay-seed.key").load()).of(config)
+    entry = _spilled("s-moved", "stays").model_copy(update={"relay": recorded})
     _seed(tmp_path, entry)
 
     with caplog.at_level(logging.DEBUG):
         await _spill(tmp_path).refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     text = caplog.text + (_files(tmp_path)[0]).read_text()
-    assert ("old-server:4222" in text, "s3cret" in text, "alice" in text) == (
-        True,
-        False,
-        False,
-    )
+    assert [w for w in (typed[:8], "tls://") if w in text.lower()] == []
 
 
 async def test_the_newer_snapshot_wins_whichever_file_holds_it(tmp_path: Path) -> None:
@@ -1243,6 +1261,6 @@ def test_a_status_call_does_not_set_a_corrupt_shelf_aside(tmp_path: Path) -> Non
     shelf = primary.with_suffix(".undeliverable")
     shelf.write_text("{corrupt")
 
-    Spill(primary, fallback).undeliverable()
+    Spill(primary, fallback, SeedKey(tmp_path / "relay-seed.key")).undeliverable()
 
     assert (shelf.exists(), list(tmp_path.glob("spill.unreadable-*"))) == (True, [])

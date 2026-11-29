@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import shutil
 from typing import TYPE_CHECKING, cast
 
 from biff.client.connection import ClientIdentity, DaemonClient
@@ -162,6 +163,12 @@ def _bodies(result: object) -> list[str]:
 
 async def _read_after_restart(harness: Harness, tmp_path: Path) -> list[str]:
     """Return what kai reads from a new daemon over the relays the old one used."""
+    # A restarted biffd keeps the key that identifies its relays.
+    restarted_dir = tmp_path / "run-restarted"
+    restarted_dir.mkdir(mode=0o700, exist_ok=True)
+    key = harness.run_dir.path / "relay-seed.key"
+    if key.exists():
+        shutil.copy2(key, restarted_dir / "relay-seed.key")
     factory = CountingFactory()
     factory.relay_type = ConsumingRelay
     run_dir = RunDir(tmp_path / "run-restarted")

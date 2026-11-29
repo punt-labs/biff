@@ -66,6 +66,7 @@ class SeedKey:
     @contextlib.contextmanager
     def _locked(self) -> Generator[None]:
         """Hold an exclusive lock on the lock file beside the key."""
+        self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(
             self._path.with_name(f"{self._path.name}.lock"),
             os.O_RDWR | os.O_CREAT,
