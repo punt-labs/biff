@@ -15,7 +15,6 @@ from biff._stdlib import expand_bead_id
 from biff.markers import clear_wall_marker, write_wall_marker
 from biff.models import WallPost
 from biff.plan_marker import PlanMarker
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import set_tty_name
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
@@ -57,10 +56,9 @@ class DaemonWriteTools:
     NAMES: ClassVar[tuple[str, ...]] = ("write", "plan", "mesg", "tty", "wall")
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_descriptions", "_mcp", "_state")
+    __slots__ = ("_descriptions", "_mcp", "_state")
 
     _state: ServerState
-    _calls: DaemonCalls
     _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
@@ -71,7 +69,6 @@ class DaemonWriteTools:
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = shown.calls
         self._descriptions = shown
         return self
 
@@ -100,7 +97,7 @@ class DaemonWriteTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask("write", to=to, message=message)
+        reply = await self._descriptions.ask("write", to=to, message=message)
         await self._descriptions.refresh()
         return reply.text
 
@@ -127,7 +124,7 @@ class DaemonWriteTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask(
+        reply = await self._descriptions.ask(
             "plan", message=expand_bead_id(message), source=source
         )
         data = reply.data
@@ -151,7 +148,7 @@ class DaemonWriteTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask("mesg", value="y" if enabled else "n")
+        reply = await self._descriptions.ask("mesg", value="y" if enabled else "n")
         await self._descriptions.refresh()
         return reply.text
 
@@ -170,7 +167,7 @@ class DaemonWriteTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask("tty", name=name)
+        reply = await self._descriptions.ask("tty", name=name)
         data = reply.data
         if isinstance(data, dict) and "tty" in data:
             # The status line renders the name from here.
@@ -208,7 +205,7 @@ class DaemonWriteTools:
                 the message names the cause and the command that repairs it.
         """
         try:
-            reply = await self._calls.ask(
+            reply = await self._descriptions.ask(
                 "wall", message=message, duration=duration, clear=clear, repo=repo
             )
         except ToolError:
@@ -233,7 +230,7 @@ class DaemonWriteTools:
         too, as a clear that succeeded does.
         """
         try:
-            held = (await self._calls.ask("wall")).data
+            held = (await self._descriptions.ask("wall")).data
         except ToolError:
             return
         if isinstance(held, dict):

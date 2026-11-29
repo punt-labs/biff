@@ -91,7 +91,7 @@ class DaemonReadTools:
                 the message names the cause and the command that repairs it.
         """
         await self._descriptions.refresh()
-        return (await self._descriptions.calls.ask("who")).text
+        return (await self._descriptions.ask("who")).text
 
     async def finger(self, user: str) -> str:
         """Inspect a teammate's sessions, availability, and current plan.
@@ -112,7 +112,7 @@ class DaemonReadTools:
         await self._descriptions.refresh()
         for address in user.split():
             parse_address(address)
-        return (await self._descriptions.calls.ask("finger", user=user)).text
+        return (await self._descriptions.ask("finger", user=user)).text
 
     async def last(self, user: str = "", count: int = 25) -> str:
         """Inspect recent login and logout history.
@@ -129,7 +129,7 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return (await self._descriptions.calls.ask("last", user=user, count=count)).text
+        return (await self._descriptions.ask("last", user=user, count=count)).text
 
     async def read_messages(self) -> str:
         """Return unread durable mail for the current session.
@@ -146,7 +146,7 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._descriptions.calls.read(self._delivered)
+        reply = await self._descriptions.read(self._delivered)
         if reply.more > 0:
             return f"{reply.text}\n{reply.more} more unread; call read_messages again"
         return reply.text
@@ -179,7 +179,7 @@ class DaemonReadTools:
             # biffd would announce a session that cannot receive in this repository.
             return status
         try:
-            reply = await self._descriptions.calls.ask("status")
+            reply = await self._descriptions.ask("status")
         except ToolError as exc:
             return f"{status}\nbiffd: {exc}"
         data = reply.data

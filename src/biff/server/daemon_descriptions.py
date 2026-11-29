@@ -18,6 +18,7 @@ from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.display_queue import DisplayItem
 from biff.server.tools import _descriptions
+from biff.server.tools._descriptions import StatusDisplay
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
 from biff.tty import format_address
 
@@ -25,9 +26,11 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
 
     from fastmcp import FastMCP
+    from pydantic import JsonValue
 
     from biff.models import WallPost
     from biff.server.daemon_calls import DaemonCalls
+    from biff.server.mcp_link import Action, Reply
     from biff.server.state import ServerState
 
 __all__ = ["READ_MESSAGES_DESCRIPTION", "DaemonDescriptions"]
@@ -97,10 +100,13 @@ class DaemonDescriptions:
         self._background = set()
         return self
 
-    @property
-    def calls(self) -> DaemonCalls:
-        """The connection to biffd these descriptions ask through."""
-        return self._calls
+    async def ask(self, method: str, **params: JsonValue) -> Reply:
+        """Run *method* for the current session at biffd; see ``DaemonCalls.ask``."""
+        return await self._calls.ask(method, **params)
+
+    async def read(self, then: Action) -> Reply:
+        """Read the session's mail at biffd; see ``DaemonCalls.read``."""
+        return await self._calls.read(then)
 
     def ticket(self) -> int:
         """Return the number of a request about to be made, for :meth:`show`."""
@@ -155,7 +161,7 @@ class DaemonDescriptions:
                     tool.description = text
                     changed = True
             if changed:
-                await _descriptions.announce(self._state)
+                await _descriptions.handshake_delivery.notify(self._state.tool_events)
             await _descriptions.handshake_delivery.flush_owed()
             self._watch_owed()
             self._speak(snapshot.wall)
@@ -228,18 +234,19 @@ class DaemonDescriptions:
         if key == self._spoken:
             return
         self._spoken = key
-        _descriptions.speak_wall(wall)
+        StatusDisplay.speak(wall)
 
     def _write_status(self, snapshot: ArrivalsSnapshot) -> None:
         """Write the status file the status line reads."""
         state = self._state
         if state.unread_path is None:
             return
-        _descriptions.write_status(
+        StatusDisplay.write(
             state,
             UnreadSummary(count=snapshot.unread),
             biff_enabled=snapshot.mesg_on,
             plan=snapshot.plan,
+            tty_name=_descriptions.get_tty_name(),
         )
 
     def _arm(self, wall: WallPost | None) -> None:

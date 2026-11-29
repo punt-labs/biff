@@ -12,7 +12,6 @@ import asyncio
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from biff.commands.talk_read import TalkReadout
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import TALK_BASE_DESCRIPTION
 
@@ -46,10 +45,9 @@ class DaemonTalkTools:
     NAMES: ClassVar[tuple[str, ...]] = ("talk", "talk_read", "talk_listen", "talk_end")
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_descriptions", "_mcp", "_state")
+    __slots__ = ("_descriptions", "_mcp", "_state")
 
     _state: ServerState
-    _calls: DaemonCalls
     _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
@@ -60,7 +58,6 @@ class DaemonTalkTools:
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = shown.calls
         self._descriptions = shown
         return self
 
@@ -102,7 +99,9 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return await self._shown(await self._calls.ask("talk", to=to, message=message))
+        return await self._shown(
+            await self._descriptions.ask("talk", to=to, message=message)
+        )
 
     async def talk_read(self) -> str:
         """Read pending talk invitations and consume queued talk messages.
@@ -121,7 +120,7 @@ class DaemonTalkTools:
                 the message names the cause and the command that repairs it.
         """
         # Reading is not work: replying with `talk` stamps activity, a poll does not.
-        return await self._shown(await self._calls.ask("talk_read"))
+        return await self._shown(await self._descriptions.ask("talk_read"))
 
     async def talk_listen(self, timeout: int = 30) -> str:
         """Wait for talk traffic before consuming the pending state.
@@ -145,7 +144,7 @@ class DaemonTalkTools:
         deadline = loop.time() + float(timeout)
         standing = ""
         while True:
-            reply = await self._calls.ask("talk_read")
+            reply = await self._descriptions.ask("talk_read")
             data = reply.data
             phase = str(data.get("phase", "")) if isinstance(data, dict) else ""
             standing = standing or phase
@@ -174,7 +173,7 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return await self._shown(await self._calls.ask("talk_end"))
+        return await self._shown(await self._descriptions.ask("talk_end"))
 
     async def _shown(self, reply: Reply) -> str:
         """Return *reply*'s text after showing what biffd now holds of the talk."""

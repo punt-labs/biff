@@ -27,7 +27,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.formatting import sanitized_sender, terminal_safe
 from biff.plugins.claude_code.unread_file import write_unread_file
@@ -188,30 +188,64 @@ async def _sync_unread_file(
     except Exception:
         logger.debug("_sync_unread_file: relay call failed", exc_info=True)
         return
-    write_status(state, summary, biff_enabled=_biff_enabled, plan=plan)
-
-
-def write_status(
-    state: ServerState, summary: UnreadSummary, *, biff_enabled: bool, plan: str
-) -> None:
-    """Write the status file from the display queue, rotating it if due."""
-    if state.unread_path is None:
-        return
-    # Rotation is computed here, when the queue is read, not by a timer.
-    state.display_queue.advance_if_due()
-    write_unread_file(
-        state.unread_path,
-        summary,
-        repo_name=state.config.repo_name,
-        user=state.config.user,
-        tty_name=_tty_name,
-        biff_enabled=biff_enabled,
-        display_items=state.display_queue.snapshot(),
-        plan=plan,
+    StatusDisplay.write(
+        state, summary, biff_enabled=_biff_enabled, plan=plan, tty_name=_tty_name
     )
 
 
-async def announce(state: ServerState) -> None:
+@final
+class StatusDisplay:
+    """The status line's file and vox, for the in-process poller and biffd alike.
+
+    The one implementation of both: this module is the only server module the layer
+    contract lets reach the status-file writer and vox.
+    """
+
+    __slots__ = ()
+
+    @staticmethod
+    def write(
+        state: ServerState,
+        summary: UnreadSummary,
+        *,
+        biff_enabled: bool,
+        plan: str,
+        tty_name: str,
+    ) -> None:
+        """Write the status file from the display queue, rotating it if due."""
+        if state.unread_path is None:
+            return
+        # Rotation is computed here, when the queue is read, not by a timer.
+        state.display_queue.advance_if_due()
+        write_unread_file(
+            state.unread_path,
+            summary,
+            repo_name=state.config.repo_name,
+            user=state.config.user,
+            tty_name=tty_name,
+            biff_enabled=biff_enabled,
+            display_items=state.display_queue.snapshot(),
+            plan=plan,
+        )
+
+    @staticmethod
+    def speak(wall: WallPost) -> None:
+        """Voice *wall* through vox (a no-op if vox is absent)."""
+        from biff.integration.vox import (  # noqa: PLC0415
+            speak_fire_and_forget,
+            vibes_from_text,
+        )
+
+        spoken = terminal_safe(wall.text)
+        # from_user has no max_length on the wire; sanitized_sender bounds it
+        # before it reaches subprocess argv.
+        speak_fire_and_forget(
+            f"Wall from {sanitized_sender(wall.from_user)}: {spoken}",
+            vibe_tags=vibes_from_text(spoken),
+        )
+
+
+async def _announce(state: ServerState) -> None:
     """Notify the client of a description change; wake the poller if that left a debt.
 
     The poller sleeps until a wake or its timers, and a debt owed by a tool call
@@ -278,7 +312,7 @@ async def refresh_read_messages(mcp: FastMCP[ServerState], state: ServerState) -
             f"{notice}Check messages ({combined.count} unread). Marks all as read."
         )
     if tool.description != old_desc:
-        await announce(state)
+        await _announce(state)
     await _sync_unread_file(state, summary=combined)
     return True
 
@@ -295,7 +329,7 @@ async def _show_poller_state(mcp: FastMCP[ServerState], state: ServerState) -> N
     body = old_desc.removeprefix(_STOPPED_NOTICE)
     tool.description = (_STOPPED_NOTICE if state.wake.health.is_degraded else "") + body
     if tool.description != old_desc:
-        await announce(state)
+        await _announce(state)
 
 
 async def refresh_wall(
@@ -359,7 +393,7 @@ async def refresh_wall(
             )
         )
     if tool.description != old_desc:
-        await announce(state)
+        await _announce(state)
         # Voice new walls via vox (L1 integration — no-op if vox absent).
         # Only speak when the wall CONTENT changes, not when the countdown
         # timer updates the description. The description changes every tick
@@ -369,26 +403,10 @@ async def refresh_wall(
             wall_content_key = (current.text, current.posted_at.isoformat())
             if wall_content_key != _last_spoken_wall_key():
                 _set_last_spoken_wall_key(wall_content_key)
-                speak_wall(current)
+                StatusDisplay.speak(current)
         else:
             _set_last_spoken_wall_key(("", ""))
     await _sync_unread_file(state)
-
-
-def speak_wall(current: WallPost) -> None:
-    """Voice a wall through vox (L1 integration, a no-op if vox is absent)."""
-    from biff.integration.vox import (  # noqa: PLC0415
-        speak_fire_and_forget,
-        vibes_from_text,
-    )
-
-    spoken = terminal_safe(current.text)
-    # from_user has no max_length on the wire; sanitized_sender bounds it before
-    # it reaches subprocess argv.
-    speak_fire_and_forget(
-        f"Wall from {sanitized_sender(current.from_user)}: {spoken}",
-        vibe_tags=vibes_from_text(spoken),
-    )
 
 
 TALK_BASE_DESCRIPTION = (
@@ -476,7 +494,7 @@ async def refresh_talk(mcp: FastMCP[ServerState], state: ServerState) -> None:
     old_desc = tool.description
     tool.description = _talk_description(state.talk)
     if tool.description != old_desc:
-        await announce(state)
+        await _announce(state)
     await _sync_unread_file(state)
 
 
