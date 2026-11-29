@@ -18,16 +18,16 @@ import json
 import os
 import secrets
 import stat
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff._enablement_rollback import capture_locked_write
+from biff.plugins.claude_code.permission_change import SETTINGS_FILE, PermissionChange
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-__all__ = ["BIFF_RULES", "PermissionChange", "ProjectPermissions"]
+__all__ = ["BIFF_RULES", "ProjectPermissions"]
 
 # Broad allow per surface with exact ask carve-outs (permissions.md §6): ask
 # beats allow, so the machine- and repo-mutating verbs keep prompting while new
@@ -62,43 +62,7 @@ _SERVE: Final = ("Bash(biff serve)", "Bash(biff serve:*)")
 _LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)", *_SERVE)}
 
 _NEW_FILE_MODE: Final = 0o644
-_SETTINGS: Final = "settings.json"
 _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
-
-
-@dataclass(frozen=True, slots=True)
-class PermissionChange:
-    """What a grant or revoke did to the project's ``.claude/settings.json``.
-
-    ``changed`` lists the rules added (grant) or removed (revoke);
-    ``stripped`` lists the legacy rules a grant dropped. An empty ``changed``
-    and ``stripped`` with no ``error`` means the file already matched. ``error``
-    explains why the file was left untouched, and ``fix`` says what the operator
-    does about it.
-    """
-
-    changed: tuple[str, ...] = ()
-    stripped: tuple[str, ...] = ()
-    error: str = ""
-    fix: str = ""
-    settings: str = _SETTINGS
-
-    def lines(self, verb: str) -> list[str]:
-        """Return one report line per changed rule, the refusal, or none."""
-        if self.error:
-            return [f"Permissions not changed: {self.error}"]
-        return [
-            *(f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed),
-            *(
-                f"Permission removed from .claude/{self.settings}: {r}"
-                for r in self.stripped
-            ),
-        ]
-
-    @classmethod
-    def refused(cls, error: str, settings: str = _SETTINGS) -> PermissionChange:
-        """Return the change for a file left untouched because of *error*."""
-        return cls(error=error, fix=f"Fix .claude/{settings}", settings=settings)
 
 
 @final
@@ -124,7 +88,7 @@ class ProjectPermissions:
         """Create a permission manager for the repository."""
         self = super().__new__(cls)
         self._root = root
-        self._settings = "settings.local.json" if local else _SETTINGS
+        self._settings = "settings.local.json" if local else SETTINGS_FILE
         return self
 
     def grant(self) -> PermissionChange:
@@ -187,7 +151,7 @@ class ProjectPermissions:
                 os.close(root_fd)
         except ValueError as exc:
             return PermissionChange.refused(
-                str(exc).replace(_SETTINGS, self._settings), self._settings
+                str(exc).replace(SETTINGS_FILE, self._settings), self._settings
             )
         except OSError as exc:
             return PermissionChange.refused(
@@ -296,7 +260,7 @@ class ProjectPermissions:
         dropped: tuple[str, ...] = ()
         for tier, legacy in strip.items():
             have = ProjectPermissions._rule_list(settings, tier, create=False)
-            dropped += tuple(rule for rule in have if rule in legacy)
+            dropped += tuple(r for r in have if isinstance(r, str) and r in legacy)
             have[:] = [rule for rule in have if rule not in legacy]
         return dropped
 
@@ -323,7 +287,7 @@ class ProjectPermissions:
         return removed
 
     @staticmethod
-    def _read(dir_fd: int, name: str = _SETTINGS) -> tuple[dict[str, object], int]:
+    def _read(dir_fd: int, name: str = SETTINGS_FILE) -> tuple[dict[str, object], int]:
         """Return the parsed settings and file mode; ``{}`` when absent.
 
         Refuses a symlink, a non-regular file, and a non-object.

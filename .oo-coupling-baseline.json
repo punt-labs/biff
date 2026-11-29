@@ -1442,8 +1442,8 @@
     "avg_lcom": 0.788
   },
   "src/biff/plugins/claude_code/claude_permissions.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 3.0,
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.286,
     "avg_lcom": 0.286
@@ -1484,7 +1484,7 @@
     "avg_lcom": 0.6
   },
   "src/biff/plugins/claude_code/installer.py": {
-    "efferent_coupling": 4.0,
+    "efferent_coupling": 5.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1507,6 +1507,13 @@
   "src/biff/plugins/claude_code/managed_sources.py": {
     "efferent_coupling": 0.0,
     "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/plugins/claude_code/permission_change.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -1877,7 +1884,7 @@
   },
   "src/biff/server/entrypoints.py": {
     "efferent_coupling": 4.0,
-    "public_names": 2.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

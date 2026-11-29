@@ -9,11 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code.claude_permissions import (
-    BIFF_RULES,
-    PermissionChange,
-    ProjectPermissions,
-)
+from biff.plugins.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
+from biff.plugins.claude_code.permission_change import PermissionChange
 
 
 def _settings(root: Path) -> Path:

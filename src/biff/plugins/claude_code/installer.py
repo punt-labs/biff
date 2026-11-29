@@ -6,11 +6,9 @@ import os
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.plugins.claude_code.claude_md import UNCLOSED_FENCE, ClaudeMdImport
-from biff.plugins.claude_code.claude_permissions import (
-    PermissionChange,
-    ProjectPermissions,
-)
+from biff.plugins.claude_code.claude_permissions import ProjectPermissions
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
+from biff.plugins.claude_code.permission_change import PermissionChange
 from biff.plugins.claude_code.statusline import SETTINGS_PATH
 
 if TYPE_CHECKING:
