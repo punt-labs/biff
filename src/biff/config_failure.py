@@ -51,17 +51,27 @@ class ConfigFailure:
         return phrase
 
     @staticmethod
+    def of_validation(exc: ValidationError) -> str:
+        """Return each failing field and its reason, without the input or a URL."""
+        return "; ".join(
+            f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
+            for e in exc.errors(
+                include_input=False, include_url=False, include_context=False
+            )
+        )
+
+    @staticmethod
+    def of_exit(exc: SystemExit) -> str:
+        """Return the text of an exit the loader raised, which names no value."""
+        return "no usable configuration" if exc.code is None else str(exc.code)
+
+    @staticmethod
     def describe(exc: BaseException) -> str:
         """Return what to say of *exc*: a field and a reason, no input."""
         if isinstance(exc, ValidationError):
-            return "; ".join(
-                f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
-                for e in exc.errors(
-                    include_input=False, include_url=False, include_context=False
-                )
-            )
+            return ConfigFailure.of_validation(exc)
         if isinstance(exc, yaml.YAMLError):
             return ConfigFailure.of_yaml(exc)
         if isinstance(exc, SystemExit):
-            return "no usable configuration" if exc.code is None else str(exc.code)
+            return ConfigFailure.of_exit(exc)
         return str(exc)
