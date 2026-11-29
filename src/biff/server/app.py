@@ -1156,7 +1156,12 @@ class _LiveSession:
     async def watch_enablement(
         self, mcp: FastMCP[ServerState], state: ServerState
     ) -> None:
-        """Start or release presence when the checkout changes activation."""
+        """Start or release presence when the checkout changes activation.
+
+        A failure that repeats every pass is logged once per distinct cause, and
+        again after a pass that succeeds.
+        """
+        told: tuple[type[Exception], str] | None = None
         while True:
             await asyncio.sleep(2)
             async with self._gate:
@@ -1164,8 +1169,13 @@ class _LiveSession:
                     continue
                 try:
                     await self._sync_activation(mcp, state)
-                except Exception:
-                    logger.exception("Could not reconcile checkout activation")
+                except Exception as exc:
+                    cause = (type(exc), str(exc))
+                    if cause != told:
+                        told = cause
+                        logger.exception("Could not reconcile checkout activation")
+                else:
+                    told = None
 
     async def _sync_activation(
         self, mcp: FastMCP[ServerState], state: ServerState
