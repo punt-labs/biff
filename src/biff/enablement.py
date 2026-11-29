@@ -38,12 +38,13 @@ touch them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
+from biff._enablement_rollback.undo import IncompleteRestores
 from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.plugins.contract import PermissionReport, PluginRegistry
+
 
 __all__ = ["DISABLED_MESSAGE", "ENABLED_MESSAGE", "EnablementChange", "RepoEnablement"]
 
@@ -93,6 +95,11 @@ class EnablementChange:
     git_hooks_resolved: bool
     permissions: tuple[PermissionReport, ...] = ()
     closing: str = ""
+    incomplete: IncompleteRestores = field(default_factory=IncompleteRestores)
+
+    def tell_incomplete(self, lines: list[str]) -> list[str]:
+        """Return *lines*, then the rollback-incomplete line if the run left one."""
+        return [*lines, self.incomplete.summary()] if self.incomplete else lines
 
     @property
     def failed(self) -> bool:
@@ -173,11 +180,16 @@ class RepoEnablement:
            deploying the CI workflow or the git hooks leaves the marker absent
            and the repo cleanly OFF. (``deploy_ci_workflow`` returning ``False``
            is a no-op "already current", not a failure -- real failures raise.)
-           The allow rules granted first are revoked again before re-raising.
+           Every settings file the grant wrote is journaled, so the failure
+           restores each one's content and mode. The empty lock file stays,
+           because other processes may hold or open it. A file edited since is
+           put right rule by rule; anything that cannot be restored is logged
+           and returned in ``EnablementChange.incomplete``, which both the CLI
+           and the MCP tool report.
         3. **Permissions refused.** Each tool's grant runs first; if one is
            refused (malformed file, symlink, home directory) the earlier
-           grants are revoked, nothing else is written, and the change
-           reports ``failed``.
+           grants are restored from the journal, nothing else is written, and
+           the change reports ``failed``.
         """
         local = self._scope == Scope.LOCAL
         opt_out = scope_dir(self._root, Scope.PROJECT) / "opt-out"
@@ -206,13 +218,24 @@ class RepoEnablement:
     def _activate(
         self, artifacts: CheckoutArtifacts, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        with ActivationWrites() as writes:
-            result = self._apply_activation(
-                artifacts, writes, refresh=refresh, clear=clear
-            )
-            if not result.failed:
-                writes.pop_all()
-            return result
+        writes = ActivationWrites()
+        try:
+            with writes:
+                result = self._apply_activation(
+                    artifacts, writes, refresh=refresh, clear=clear
+                )
+                if not result.failed:
+                    writes.pop_all()
+        except BaseException as exc:
+            if writes.incomplete:
+                exc.add_note(writes.incomplete.summary())
+            if note := artifacts.ignore_stray_locks():
+                exc.add_note(note)
+            raise
+        # A refusal or a failed change returns instead of raising, and can leave a
+        # lock file too; one step covers every outcome.
+        left = writes.incomplete.plus(artifacts.ignore_stray_locks())
+        return replace(result, incomplete=left)
 
     def _apply_activation(
         self,
@@ -223,16 +246,13 @@ class RepoEnablement:
         clear: Path | None,
     ) -> EnablementChange:
         local = self._plugins.local
-        settings = self._root / ".claude/settings.local.json"
-        grants, refusals = (
-            writes.apply(
-                self._plugins.grant,
-                settings,
-                lock=settings.with_name(f".{settings.name}.punt-import.lock"),
-            )
-            if local
-            else self._plugins.grant()
-        )
+        claude = self._root / ".claude"
+        # Every settings file a grant may write is journaled, so a later failure
+        # restores each byte for byte, a stripped legacy rule included.
+        files = [claude / "settings.local.json"]
+        if not local:
+            files.insert(0, claude / "settings.json")
+        grants, refusals = writes.apply_locked(self._plugins.grant, *files)
         if refusals:
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -251,15 +271,15 @@ class RepoEnablement:
             if clear is not None:
                 clear.unlink(missing_ok=True)
         except BaseException:
-            if not local:
-                self._plugins.rollback(grants)
+            # Journaled, so the revoke is undone before the grant it follows.
+            writes.apply_locked(lambda: self._plugins.rollback(grants), *files)
             raise
         CheckoutArtifacts.report(
             "enable",
             {
                 "workflow": ci_changed,
                 "hooks": bool(hooks_changed),
-                "permissions": any(c.changed for c in permissions),
+                "permissions": any(c.touched for c in permissions),
                 **changes,
             },
         )
@@ -338,7 +358,7 @@ class RepoEnablement:
                 "marker": marker_changed,
                 "workflow": ci_changed,
                 "hooks": bool(hooks_changed),
-                "permissions": any(c.changed for c in permissions),
+                "permissions": any(c.touched for c in permissions),
                 "guide_import": import_changed,
             },
         )

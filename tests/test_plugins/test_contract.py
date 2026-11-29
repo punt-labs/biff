@@ -26,6 +26,10 @@ class _Report:
     error: str = ""
     fix: str = ""
 
+    @property
+    def touched(self) -> bool:
+        return bool(self.changed)
+
     def lines(self, verb: str) -> list[str]:
         return [f"{verb}: {r}" for r in self.changed]
 

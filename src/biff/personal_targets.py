@@ -14,12 +14,13 @@ if TYPE_CHECKING:
     from pathlib import Path
     from subprocess import CompletedProcess
 
+LOCK_IGNORE_RULE = ".*.punt-import.lock"
 IGNORE_RULES = (
     ".punt-labs/**/*.local.*",
     ".punt-labs/local/",
     "CLAUDE.local.md",
     ".claude/settings.local.json",
-    ".*.punt-import.lock",
+    LOCK_IGNORE_RULE,
 )
 
 

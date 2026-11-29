@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
     from biff.enablement import EnablementChange
 
-_ROLES = {"mcp": Role.MCP, "serve": Role.MCP, "hook": Role.HOOK}
+_ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,8 +96,22 @@ class CliInvocation:
             typer.echo(line)
         if enabling:
             typer.echo(LocalRelayCheck.enable_note(root), nl=False)
+        CliInvocation.echo_incomplete(change)
         if change.failed:
             raise typer.Exit(code=1)
+
+    @staticmethod
+    def echo_incomplete(change: EnablementChange) -> None:
+        """Say on stderr what a failed run's rollback could not restore."""
+        if change.incomplete:
+            # The run already failed; a closed stderr must not replace that.
+            with contextlib.suppress(OSError, ValueError):
+                typer.echo(change.incomplete.summary(), err=True)
+
+    @staticmethod
+    def exit_message(exc: BaseException) -> str:
+        """Return *exc* and the notes attached to it, one per line."""
+        return "\n".join([str(exc), *getattr(exc, "__notes__", ())])
 
     @staticmethod
     def validate_repl_output(*, json_output: bool, quiet_output: bool) -> None:

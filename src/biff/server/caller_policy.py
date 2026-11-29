@@ -33,9 +33,9 @@ class CallerPolicy:
     _default: CallerIdentity | None = None
 
     @staticmethod
-    def for_launch(user: str | None, transport: str) -> CallerIdentity | None:
-        """Validate a fixed caller only for an explicit single-user stdio launch."""
-        if user is None or transport != "stdio":
+    def for_launch(user: str | None) -> CallerIdentity | None:
+        """Validate a fixed caller only for an explicit single-user launch."""
+        if user is None:
             return None
         try:
             return CallerIdentity.from_wire(

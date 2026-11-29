@@ -18,16 +18,18 @@ import json
 import os
 import secrets
 import stat
-from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, cast, final
+from typing import TYPE_CHECKING, Final, Self, final
 
-from biff._enablement_rollback import capture_locked_write
+from biff._enablement_rollback import ActivationWrites
+from biff.plugins.claude_code.permission_change import SETTINGS_FILE, PermissionChange
+from biff.plugins.claude_code.settings_rules import SettingsRules
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Generator, Iterable
 
-__all__ = ["BIFF_RULES", "PermissionChange", "ProjectPermissions"]
+__all__ = ["BIFF_RULES", "ProjectPermissions"]
 
 # Broad allow per surface with exact ask carve-outs (permissions.md §6): ask
 # beats allow, so the machine- and repo-mutating verbs keep prompting while new
@@ -37,10 +39,9 @@ __all__ = ["BIFF_RULES", "PermissionChange", "ProjectPermissions"]
 # global option before the verb: a mid-pattern ``*`` matches any text, so no
 # glob can tell ``biff --quiet uninstall`` from ``biff --quiet wall enable``,
 # whose message merely names a verb. Read-only ``biff --version`` and
-# ``biff --help`` therefore fall through to the allow rule. The deterministic
-# rule set: enable adds every missing member, disable removes these exact
-# values. A rule dropped from the set is no longer removed by disable, unless
-# it is listed in ``_LEGACY_RULES``, which both enable and disable strip.
+# ``biff --help`` therefore fall through to the allow rule. Enable adds every
+# missing member; disable removes these exact values. Only ``_LEGACY_RULES``
+# names the dropped rules that both enable and disable still strip.
 _ASK_VERBS: Final = (
     "install",
     "uninstall",
@@ -48,7 +49,6 @@ _ASK_VERBS: Final = (
     "uninstall-statusline",
     "enable",
     "disable",
-    "serve",
     "mcp",
     "hook",
 )
@@ -58,40 +58,13 @@ BIFF_RULES: Final[dict[str, tuple[str, ...]]] = {
         f"Bash(biff {verb}{suffix})" for verb in _ASK_VERBS for suffix in ("", ":*")
     ),
 }
-# Strip overbroad rules during both enable and disable: ``Bash(biff -*)``
-# matches read-only commands such as ``biff --version``.
-_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)",)}
+# Strip rules biff no longer owns during both enable and disable: ``Bash(biff -*)``
+# was overbroad (it matched ``biff --version``); ``biff serve`` no longer exists.
+_SERVE: Final = ("Bash(biff serve)", "Bash(biff serve:*)")
+_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)", *_SERVE)}
 
 _NEW_FILE_MODE: Final = 0o644
-_SETTINGS: Final = "settings.json"
 _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
-
-
-@dataclass(frozen=True, slots=True)
-class PermissionChange:
-    """What a grant or revoke did to the project's ``.claude/settings.json``.
-
-    ``changed`` lists the rules added (grant) or removed (revoke); an empty
-    tuple with no ``error`` means the file already matched. ``error`` explains
-    why the file was left untouched, and ``fix`` says what the operator does
-    about it.
-    """
-
-    changed: tuple[str, ...] = ()
-    error: str = ""
-    fix: str = ""
-    settings: str = _SETTINGS
-
-    def lines(self, verb: str) -> list[str]:
-        """Return one report line per changed rule, the refusal, or none."""
-        if self.error:
-            return [f"Permissions not changed: {self.error}"]
-        return [f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed]
-
-    @classmethod
-    def refused(cls, error: str, settings: str = _SETTINGS) -> PermissionChange:
-        """Return the change for a file left untouched because of *error*."""
-        return cls(error=error, fix=f"Fix .claude/{settings}", settings=settings)
 
 
 @final
@@ -117,12 +90,51 @@ class ProjectPermissions:
         """Create a permission manager for the repository."""
         self = super().__new__(cls)
         self._root = root
-        self._settings = "settings.local.json" if local else _SETTINGS
+        self._settings = "settings.local.json" if local else SETTINGS_FILE
         return self
 
     def grant(self) -> PermissionChange:
         """Append each missing biff rule and drop legacy ones; return the added."""
         return self._update(self._root, BIFF_RULES, add=True, strip=_LEGACY_RULES)
+
+    def strip_legacy(self) -> PermissionChange:
+        """Drop the legacy rules from an existing file; add nothing, create nothing."""
+        return self._update(self._root, {}, add=False, strip=_LEGACY_RULES)
+
+    def legacy_rules(self) -> tuple[str, ...]:
+        """Return the legacy rules held.
+
+        Raises:
+            OSError: The repo or the file cannot be opened.
+            ValueError: The file is a link, not valid UTF-8 or JSON, or has a
+                ``permissions`` tier that is not a list.
+        """
+        with self._claude_dir(create=False) as dir_fd:
+            if dir_fd is None or not self._exists(dir_fd, self._settings):
+                return ()
+            settings = self._read(dir_fd, self._settings)[0]
+        return SettingsRules.strip(settings, _LEGACY_RULES)
+
+    def _undo(self, added: tuple[str, ...], removed: tuple[str, ...]) -> None:
+        """Take *added* rules back out and put *removed* ones back, by rule.
+
+        Raises:
+            ValueError: A settings file refuses the edit.
+        """
+        failures: list[PermissionChange] = []
+        if added:
+            failures.append(self.revoke(added))
+        if removed:
+            tiers = {
+                tier: tuple(
+                    r for r in removed if r in (*owned, *_LEGACY_RULES.get(tier, ()))
+                )
+                for tier, owned in BIFF_RULES.items()
+            }
+            failures.append(self._update(self._root, tiers, add=True))
+        errors = list(dict.fromkeys(f.error for f in failures if f.error))
+        if errors:
+            raise ValueError("; ".join(errors))
 
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
         """Remove *rules* (default: every biff and legacy rule); return them."""
@@ -159,28 +171,23 @@ class ProjectPermissions:
                 "the repo is the home directory, whose .claude/settings is user-global",
                 self._settings,
             )
-        if not any(rules.values()):
+        if not any(rules.values()) and not any((strip or {}).values()):
             return PermissionChange()
         try:
-            root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-            try:
-                dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=add)
+            with self._claude_dir(create=add) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
-                try:
-                    return PermissionChange(
-                        changed=self._locked_apply(
-                            dir_fd, rules, add=add, strip=strip or {}
-                        ),
-                        settings=self._settings,
-                    )
-                finally:
-                    os.close(dir_fd)
-            finally:
-                os.close(root_fd)
+                changed, stripped = self._locked_apply(
+                    dir_fd, rules, add=add, strip=strip or {}
+                )
+                return PermissionChange(
+                    changed=changed,
+                    stripped=tuple((self._settings, r) for r in stripped),
+                    settings=self._settings,
+                )
         except ValueError as exc:
             return PermissionChange.refused(
-                str(exc).replace(_SETTINGS, self._settings), self._settings
+                str(exc).replace(SETTINGS_FILE, self._settings), self._settings
             )
         except OSError as exc:
             return PermissionChange.refused(
@@ -195,6 +202,20 @@ class ProjectPermissions:
         if exc.errno == errno.ENOTDIR:
             return ValueError(f"{name} is not a directory")
         raise exc
+
+    @contextlib.contextmanager
+    def _claude_dir(self, *, create: bool) -> Generator[int | None]:
+        """Yield the pinned ``.claude`` descriptor (``None`` if absent); close both."""
+        root_fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=create)
+            try:
+                yield dir_fd
+            finally:
+                if dir_fd is not None:
+                    os.close(dir_fd)
+        finally:
+            os.close(root_fd)
 
     @staticmethod
     def _open_claude_dir(root_fd: int, *, create: bool) -> int | None:
@@ -224,16 +245,19 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
         if not add and not self._exists(dir_fd, self._settings):
-            return ()
+            return (), ()
         # Refuse a bad file before creating the lock, so a refusal leaves nothing
         # behind; the locked pass below re-validates.
         settings = self._read(dir_fd, self._settings)[0]
         for tier in (*rules, *strip):
-            ProjectPermissions._rule_list(settings, tier, create=False)
+            SettingsRules.rule_list(settings, tier, create=False)
+        if not any(rules.values()) and not SettingsRules.strip(settings, strip):
+            return (), ()  # nothing to strip: take no lock, create no lock file
         lock_name = f".{self._settings}.punt-import.lock"
+        claude = self._root / ".claude"
         try:
             lock = os.open(
                 lock_name, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
@@ -245,8 +269,16 @@ class ProjectPermissions:
                 msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            with capture_locked_write(self._root / ".claude" / self._settings):
-                return self._apply(dir_fd, rules, add=add, strip=strip)
+            with ActivationWrites.capture_locked(claude / self._settings) as capture:
+                changed, stripped = self._apply(dir_fd, rules, add=add, strip=strip)
+                capture.on_edit(
+                    partial(
+                        self._undo,
+                        changed if add else (),
+                        (*stripped, *(() if add else changed)),
+                    )
+                )
+                return changed, stripped
         finally:
             os.close(lock)
 
@@ -265,57 +297,24 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Edit each tier's list in place and write it back if it changed.
 
-        *strip* names legacy rules removed silently on a grant: they are not
-        reported in the result, which lists only what the caller asked for.
+        Return the rules added or removed as asked, and the *strip* rules a
+        grant dropped, which are kept apart so a rollback revokes only the first.
         """
         settings, mode = self._read(dir_fd, self._settings)
-        is_dirty = ProjectPermissions._strip(settings, strip)
+        stripped = SettingsRules.strip(settings, strip)
         changed: tuple[str, ...] = ()
         for tier, owned in rules.items():
-            have = ProjectPermissions._rule_list(settings, tier, create=add)
-            changed += ProjectPermissions._edit(have, owned, add=add)
-        if changed or is_dirty:
+            have = SettingsRules.rule_list(settings, tier, create=add)
+            changed += SettingsRules.edit(have, owned, add=add)
+        if changed or stripped:
             self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
-        return changed
+        return changed, stripped
 
     @staticmethod
-    def _strip(settings: dict[str, object], strip: dict[str, tuple[str, ...]]) -> bool:
-        """Drop each tier's legacy rules; return whether any was present."""
-        is_dirty = False
-        for tier, legacy in strip.items():
-            have = ProjectPermissions._rule_list(settings, tier, create=False)
-            kept = [rule for rule in have if rule not in legacy]
-            is_dirty = is_dirty or len(kept) != len(have)
-            have[:] = kept
-        return is_dirty
-
-    @staticmethod
-    def _edit(
-        have: list[object], owned: tuple[str, ...], *, add: bool
-    ) -> tuple[str, ...]:
-        """Add the missing *owned* rules to *have*, or remove the present ones."""
-        if add:
-            added = tuple(rule for rule in owned if rule not in have)
-            for rule in sorted(added):
-                position = next(
-                    (
-                        i
-                        for i, item in enumerate(have)
-                        if isinstance(item, str) and item > rule
-                    ),
-                    len(have),
-                )
-                have.insert(position, rule)
-            return added
-        removed = tuple(rule for rule in owned if rule in have)
-        have[:] = [rule for rule in have if rule not in removed]
-        return removed
-
-    @staticmethod
-    def _read(dir_fd: int, name: str = _SETTINGS) -> tuple[dict[str, object], int]:
+    def _read(dir_fd: int, name: str = SETTINGS_FILE) -> tuple[dict[str, object], int]:
         """Return the parsed settings and file mode; ``{}`` when absent.
 
         Refuses a symlink, a non-regular file, and a non-object.
@@ -332,44 +331,7 @@ class ProjectPermissions:
                 msg = ".claude/settings.json is not a regular file"
                 raise ValueError(msg)
             raw = handle.read()
-        return ProjectPermissions._parse(raw), stat.S_IMODE(info.st_mode)
-
-    @staticmethod
-    def _parse(raw: bytes) -> dict[str, object]:
-        """Decode a settings file; refuse bad UTF-8, bad JSON and a non-object."""
-        try:
-            data: object = json.loads(raw.decode("utf-8"))
-        except json.JSONDecodeError as exc:
-            msg = f".claude/settings.json is not valid JSON ({exc.msg})"
-            raise ValueError(msg) from exc
-        except UnicodeDecodeError as exc:
-            msg = ".claude/settings.json is not valid UTF-8"
-            raise ValueError(msg) from exc
-        if not isinstance(data, dict):
-            msg = ".claude/settings.json is not a JSON object"
-            raise ValueError(msg)
-        return cast("dict[str, object]", data)
-
-    @staticmethod
-    def _rule_list(
-        settings: dict[str, object], tier: str, *, create: bool = True
-    ) -> list[object]:
-        """Return ``permissions.<tier>``, created if absent and *create*.
-
-        A ``permissions`` or tier list of the wrong type is the user's data, so it
-        is reported rather than overwritten. Containers created here are only
-        written when a rule changes.
-        """
-        permissions = settings.setdefault("permissions", {})
-        if not isinstance(permissions, dict):
-            msg = ".claude/settings.json 'permissions' is not an object"
-            raise ValueError(msg)
-        tiers = cast("dict[str, object]", permissions)
-        rules = tiers.setdefault(tier, []) if create else tiers.get(tier, [])
-        if not isinstance(rules, list):
-            msg = f".claude/settings.json 'permissions.{tier}' is not a list"
-            raise ValueError(msg)
-        return cast("list[object]", rules)
+        return SettingsRules.parse(raw), stat.S_IMODE(info.st_mode)
 
     def _write(self, dir_fd: int, text: str, mode: int) -> None:
         """Replace ``settings.json`` atomically inside the pinned ``.claude``."""

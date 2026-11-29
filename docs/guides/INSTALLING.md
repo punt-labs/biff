@@ -188,7 +188,7 @@ For headless invocations — a CI runner, a container, a systemd unit — where 
 | `BIFF_RELAY_USER_CREDENTIALS` | `relay.auth.user_credentials` | path to a `.creds` file |
 | `BIFF_RELAY_TLS_HANDSHAKE_FIRST` | `relay.tls_handshake_first` | `1`/`true`/`yes` → `true`; `0`/`false`/`no` → `false`; unset → unchanged |
 
-Precedence, lowest to highest: `config.yaml` < `config.local.yaml` < `BIFF_RELAY_*` env vars < the `--relay-url` CLI flag (`serve`/`mcp` only).
+Precedence, lowest to highest: `config.yaml` < `config.local.yaml` < `BIFF_RELAY_*` env vars < the `--relay-url` CLI flag (`mcp` only).
 
 **Repo-scoping gate.** Env vars only take effect when the SHARED `config.yaml` has no committed `relay.url` of its own, or that same shared file explicitly opts in:
 

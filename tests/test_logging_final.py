@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import logging
-import signal
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import uvicorn
-from fastmcp import FastMCP
 from nats.js.errors import KeyNotFoundError
 from punt_observe.logging import Role
 from typer.testing import CliRunner
@@ -23,7 +20,6 @@ from biff.enablement import RepoEnablement
 from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
 from biff.server.entrypoints import McpServerOptions
-from biff.server.transport_runtime import McpLifecycleHandler
 
 
 @pytest.mark.parametrize(
@@ -269,69 +265,6 @@ def test_stdio_failure_does_not_report_completion(
     assert result.exit_code != 0
     assert result.exception is error
     assert "shutdown outcome=completed" not in durable_log.read_text()
-
-
-def test_http_forwarder_copies_only_fixed_events(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.INFO, logger="biff.server.transport_runtime")
-    handler = McpLifecycleHandler()
-    for msg in ("Shutting down", "Finished server process [%d]", "private-repo %s", ""):
-        handler.emit(
-            logging.LogRecord(
-                "uvicorn.error",
-                logging.INFO,
-                "/private/path",
-                1,
-                msg,
-                ("private-payload",),
-                None,
-            )
-        )
-    assert caplog.messages == [
-        "HTTP MCP shutdown outcome=started",
-        "HTTP MCP shutdown outcome=completed",
-    ]
-    assert all(r.levelno == logging.INFO for r in caplog.records)
-    assert "private" not in caplog.text
-
-
-async def test_uvicorn_graceful_shutdown_is_durable(
-    durable_log: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    config = uvicorn.Config(
-        FastMCP("private-repo").http_app(),
-        log_config=McpLifecycleHandler.configuration(),
-        timeout_graceful_shutdown=1,
-        ws="websockets-sansio",
-    )
-    logging.getLogger().addHandler(caplog.handler)
-    caplog.set_level(logging.INFO)
-    server = uvicorn.Server(config)
-    server.servers = []
-
-    async def terminate() -> None:
-        server.handle_exit(signal.SIGTERM, None)
-
-    with (
-        patch.object(server, "startup", new=AsyncMock()),
-        patch.object(server, "main_loop", new=terminate),
-        patch("uvicorn.lifespan.on.LifespanOn.shutdown", new=AsyncMock()),
-    ):
-        await server._serve()
-    assert server.should_exit
-    messages = [
-        r.message for r in caplog.records if r.name == "biff.server.transport_runtime"
-    ]
-    assert messages == [
-        "HTTP MCP shutdown outcome=started",
-        "HTTP MCP shutdown outcome=completed",
-    ]
-    text = durable_log.read_text()
-    assert text.count("HTTP MCP shutdown outcome=started") == 1
-    assert text.count("HTTP MCP shutdown outcome=completed") == 1
-    assert "private" not in text
 
 
 async def test_relay_error_episodes_rearm_after_recovery_and_terminal_close(
