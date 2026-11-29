@@ -6,21 +6,19 @@ from contextlib import suppress
 from pathlib import Path
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from biff.models import BiffConfig
-from biff.relay import LocalRelay
 from biff.server import state as state_module
-from biff.server.app import create_server
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.state import ServerState
 from biff.server.tools._activity import DISABLED_NOTICE
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
-from biff.testing.caller import StampedClient, caller_for
-from tests._state import create_state
+from biff.testing.caller import caller_for
+from tests._daemon_rig import DaemonCaller, DaemonRig, rig
+
+__all__ = ["rig"]
 
 
 class _Switch:
@@ -42,22 +40,24 @@ def switch(monkeypatch: pytest.MonkeyPatch) -> _Switch:
 
 
 @pytest.fixture
-def state(tmp_path: Path) -> ServerState:
-    return create_state(
-        BiffConfig(user="kai", repo_name="_test-follow"),
-        tmp_path / "data",
-        relay=LocalRelay(tmp_path / "data"),  # stands in for the rows biffd writes
+async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
+    """A client whose server is unbound until its first call, as a server's is."""
+    return await rig.client(
+        "kai",
+        config=BiffConfig(user="kai", repo_name="_test-follow"),
         repo_root=tmp_path,
         unread_dir=tmp_path / "unread",
         served_by_biffd=True,
         follow_enablement=True,
+        bound=False,
     )
 
 
 async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
-    state: ServerState, switch: _Switch
+    kai: DaemonCaller, switch: _Switch
 ) -> None:
     """Off means this process lets go; biffd's row and mail are not its to release."""
+    state = kai.state
     detached: list[int] = []
 
     async def accepts() -> str:
@@ -80,14 +80,12 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
         repo="_test-follow",
     )
 
-    async with StampedClient(
-        FastMCPTransport(create_server(state)), caller=caller_for("sess-1")
-    ) as client:
-        await client.call_tool("who", {})
-        switch.on = False
-        off = await client.call_tool("who", {})
-        switch.on = True
-        await client.call_tool("who", {})
+    caller = {"_caller": caller_for("sess-1")}
+    await kai.client.call_tool("who", caller)
+    switch.on = False
+    off = await kai.client.call_tool("who", caller)
+    switch.on = True
+    await kai.client.call_tool("who", caller)
 
     keys = {f"{s.user}:{s.tty}" for s in await state.relay.get_sessions()}
     logouts = [e for e in await state.relay.get_wtmp() if e.event == "logout"]
@@ -100,9 +98,10 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
 
 
 async def test_a_detach_that_fails_halfway_still_lets_the_next_session_ask_its_name(
-    state: ServerState, switch: _Switch
+    kai: DaemonCaller, switch: _Switch
 ) -> None:
     """The feed's unbind can raise; the old session's name must not outlive it."""
+    state = kai.state
     asked: list[str | None] = []
 
     async def names() -> str:
@@ -117,13 +116,10 @@ async def test_a_detach_that_fails_halfway_still_lets_the_next_session_ask_its_n
     object.__setattr__(state, "activation_detached", unbind_fails)
     switch.on = True
 
-    async with StampedClient(
-        FastMCPTransport(create_server(state)), caller=caller_for("sess-1")
-    ) as client:
-        await client.call_tool("who", {})
-        with suppress(ToolError, MCPError, OSError):
-            await client.call_tool("who", {"_caller": caller_for("sess-2")})
-        await client.call_tool("who", {"_caller": caller_for("sess-2")})
+    await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
+    with suppress(ToolError, MCPError, OSError):
+        await kai.client.call_tool("who", {"_caller": caller_for("sess-2")})
+    await kai.client.call_tool("who", {"_caller": caller_for("sess-2")})
 
     assert (asked, PROCESS_SESSION.tty_name) == (
         ["sess-1", "sess-2"],

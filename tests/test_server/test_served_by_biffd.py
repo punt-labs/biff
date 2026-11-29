@@ -5,28 +5,28 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig
-from biff.relay import LocalRelay
-from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
-from biff.testing.caller import StampedClient, caller_for
-from tests._state import create_state
+from biff.testing.caller import caller_for
+from tests._daemon_rig import DaemonCaller, DaemonRig, rig
+
+__all__ = ["rig"]
 
 
 @pytest.fixture
-def state(tmp_path: Path) -> ServerState:
-    return create_state(
-        BiffConfig(user="kai", repo_name="_test-biffd"),
-        tmp_path / "data",
-        relay=LocalRelay(tmp_path / "data"),  # stands in for the rows biffd writes
+async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
+    """A client whose server is unbound until its first call, as a server's is."""
+    return await rig.client(
+        "kai",
+        config=BiffConfig(user="kai", repo_name="_test-biffd"),
         hostname="h",
         pwd="/p",
         unread_dir=tmp_path / "unread",
         served_by_biffd=True,
+        bound=False,
     )
 
 
@@ -47,8 +47,10 @@ async def _biffd_registers(state: ServerState, session_id: str) -> str:
 
 
 async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
-    state: ServerState, tmp_path: Path
+    kai: DaemonCaller,
 ) -> None:
+    state = kai.state
+
     async def accepts() -> str:
         return "tty1"
 
@@ -56,11 +58,8 @@ async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
     first = await _biffd_registers(state, "sess-1")
     second = await _biffd_registers(state, "sess-2")
 
-    async with StampedClient(
-        FastMCPTransport(create_server(state)), caller=caller_for("sess-1")
-    ) as client:
-        await client.call_tool("who", {})
-        await client.call_tool("who", {"_caller": caller_for("sess-2")})
+    await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
+    await kai.client.call_tool("who", {"_caller": caller_for("sess-2")})
 
     keys = {f"{s.user}:{s.tty}" for s in await state.relay.get_sessions()}
     logouts = [e for e in await state.relay.get_wtmp() if e.event == "logout"]
