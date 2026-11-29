@@ -102,3 +102,9 @@ async def test_a_repository_asked_for_twice_is_the_same_repository(
     rig: DaemonRig,
 ) -> None:
     assert rig.repo("other-repo") is rig.repo("other-repo")
+
+
+async def test_state_fields_reach_the_server_behind_the_client(rig: DaemonRig) -> None:
+    client = await rig.client("kai", hostname="another-host", dormant=True)
+
+    assert (client.state.hostname, client.state.dormant) == ("another-host", True)

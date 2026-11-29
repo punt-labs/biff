@@ -17,7 +17,7 @@ from __future__ import annotations
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Unpack, final
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
+    from tests._state import StateFields
 
 __all__ = [
     "REPO",
@@ -179,24 +180,23 @@ class DaemonRig:
         self,
         user: str,
         link: McpLink | None = None,
-        relay: Relay | None = None,
         *,
-        dormant: bool = False,
         repo: RigRepo | None = None,
+        **fields: Unpack[StateFields],
     ) -> DaemonCaller:
-        """Return *user*'s MCP client, over a server that asks biffd for reads."""
+        """Return *user*'s MCP client, over a server that asks biffd for reads.
+
+        *fields* are the optional fields of the server's state (``relay``,
+        ``dormant``, ``repo_root``, ``unread_path`` ...), as ``create_state`` takes.
+        """
         where = repo or self.resolver.main
+        fields.setdefault("hostname", "test-host")
+        fields.setdefault("pwd", "/test")
         state = create_state(
-            BiffConfig(user=user, repo_name=where.name),
-            where.data_dir,
-            relay=relay,
-            hostname="test-host",
-            pwd="/test",
-            dormant=dormant,
+            BiffConfig(user=user, repo_name=where.name), where.data_dir, **fields
         )
-        self.states[user if where is self.resolver.main else f"{user}@{where.name}"] = (
-            state
-        )
+        key = user if where is self.resolver.main else f"{user}@{where.name}"
+        self.states[key] = state
         server = create_server(state)
         McpAssembly.answer_from(link or self.link(user, repo=where), server, state)
         stamped = StampedClient(FastMCPTransport(server))
