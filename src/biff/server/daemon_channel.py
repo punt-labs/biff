@@ -201,13 +201,14 @@ class DaemonChannelFeed:
                         self._logged.add(cause)
                         logger.exception(
                             "biffd will not serve this session: %s; channel events "
-                            "are off until that is fixed, so poll with /biff:read 2m",
+                            "and biff tools are off until that is fixed (biff doctor)",
                             cause,
                         )
                     # A notice the client could not take is sent again next cycle.
                     notice = (
-                        f"biff: channels are not live ({cause}). "
-                        "Poll with /biff:read 2m."
+                        f"biff: biffd will not serve this session ({cause}); "
+                        "do not poll, biff tools use the same connection. "
+                        "Tell the user to run `biff doctor`."
                     )
                     if cause not in self._told and await self._emitter.notice(notice):
                         self._told.add(cause)

@@ -637,13 +637,17 @@ async def test_a_refusal_is_logged_once_and_told_to_the_model_while_it_retries_s
 
     errors = await _errors(caplog)
     assert len(errors) == 1  # one cause, said once
-    assert "poll" in errors[0]
+    assert "biff doctor" in errors[0]
     content, meta = rig.sink.sent[0]
-    assert (len(rig.sink.sent), "not live" in content, "/biff:read 2m" in content) == (
-        1,
-        True,
-        True,
-    )
+    # The model is told the cause and the repair, and not to poll: the read tools
+    # go through the same refused connection, so a poll would be refused as well.
+    assert (
+        len(rig.sink.sent),
+        "must equal biffd's" in content,
+        "biff doctor" in content,
+        "do not poll" in content,
+        "/biff:read" in content,
+    ) == (1, True, True, True, False)
     assert meta["kind"] == "notice"
 
 
@@ -666,7 +670,16 @@ async def test_a_biffd_that_cannot_be_found_is_logged_once_and_told_to_the_model
 
     errors = await _errors(caplog)
     assert (len(errors), len(rig.sink.sent)) == (1, 1)
-    assert "Poll" in rig.sink.sent[0][0]
+    content = rig.sink.sent[0][0]
+    assert (
+        str(failure) in content,
+        "biff doctor" in content,
+        "/biff:read" in content,
+    ) == (
+        True,
+        True,
+        False,
+    )
 
 
 async def test_a_refusal_that_is_fixed_lets_the_feed_resume(rig: Rig) -> None:
