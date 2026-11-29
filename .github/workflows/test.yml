@@ -12,8 +12,16 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Measured: the job runs 7 to 10 minutes and 2,000 tests are added in a
+    # night, so 10 minutes cancelled runs with no test failing. 20 minutes
+    # leaves the observed maximum at half the limit. The coverage step below
+    # is capped at 17 minutes so it fails with a named message before the
+    # runner kills the job. Keep JOB_LIMIT_MIN and STEP_LIMIT_MIN in the
+    # report step in step with these two numbers.
+    timeout-minutes: 20
     steps:
+      - name: Record the job start time
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -26,7 +34,11 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src/ tests/
       - run: uv run pyright
-      - run: make coverage-ci
+      - name: Record the coverage start time
+        run: echo "COVERAGE_START=$(date +%s)" >> "$GITHUB_ENV"
+      - id: coverage
+        run: make coverage-ci
+        timeout-minutes: 17
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ github.sha }}
@@ -34,6 +46,32 @@ jobs:
           if-no-files-found: error
           # A rerun of the same SHA replaces its own artifact.
           overwrite: true
+      # Runs after a failed step or a cancelled job (a time-limit stop is both
+      # a cancellation and no failing test) and says which one it was.
+      - name: Report a time-limit stop
+        if: ${{ cancelled() || failure() }}
+        env:
+          JOB_LIMIT_MIN: "20"
+          STEP_LIMIT_MIN: "17"
+          COVERAGE_OUTCOME: ${{ steps.coverage.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          now=$(date +%s)
+          job_s=$(( now - JOB_START ))
+          if [[ -n "${COVERAGE_START:-}" ]]; then
+            cov_s=$(( now - COVERAGE_START ))
+          else
+            cov_s=0
+          fi
+          if [[ "$COVERAGE_OUTCOME" == failure && "$cov_s" -ge $(( STEP_LIMIT_MIN * 60 )) ]]; then
+            msg="TIMEOUT: job pytest, step 'make coverage-ci' hit its ${STEP_LIMIT_MIN} minute limit (job limit ${JOB_LIMIT_MIN} minutes); coverage ran ${cov_s}s, job ${job_s}s. No test failed."
+          elif [[ "$JOB_STATUS" == cancelled ]]; then
+            msg="CANCELLED: job pytest was cancelled after ${job_s}s of its ${JOB_LIMIT_MIN} minute limit (${JOB_LIMIT_MIN}m = $(( JOB_LIMIT_MIN * 60 ))s). A time-limit stop reaches the limit; a shorter run was cancelled by a newer push or by hand."
+          else
+            exit 0
+          fi
+          echo "::error title=pytest time limit::${msg}"
+          echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
 
   # Run the installed CLI and MCP round-trip on both supported platforms.
   test-wheel:
