@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from biff.server.daemon_calls import DaemonCalls
+from biff.server.tools._activity import DISABLED_NOTICE
 from biff.server.tools.channel_ack import CHANNEL_ACK_DESCRIPTION
 
 if TYPE_CHECKING:
@@ -25,10 +26,11 @@ class DaemonChannelAck:
     text unchanged.
     """
 
-    __slots__ = ("_calls", "_mcp")
+    __slots__ = ("_calls", "_mcp", "_state")
 
     _calls: DaemonCalls
     _mcp: FastMCP[ServerState]
+    _state: ServerState
 
     def __new__(
         cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
@@ -36,6 +38,7 @@ class DaemonChannelAck:
         """Serve the tool of *mcp* for *state*'s sessions through *link*."""
         self = super().__new__(cls)
         self._mcp = mcp
+        self._state = state
         self._calls = DaemonCalls(state, link)
         return self
 
@@ -53,6 +56,9 @@ class DaemonChannelAck:
 
         Returns:
             ``biff channel live.`` for the pending token; a wrong or repeated
-            token changes nothing and says so.
+            token changes nothing and says so; in a repository that has not
+            enabled biff, the notice that biff is disabled, and biffd is not asked.
         """
+        if self._state.dormant:  # biffd would open a session for a disabled repo
+            return DISABLED_NOTICE
         return (await self._calls.ask("channel_ack", token=token)).text

@@ -4,7 +4,7 @@ This replaces the retired lazy-activation decorator: enablement is now
 explicit repo policy (the committed ``.punt-labs/biff/enabled`` marker),
 never auto-triggered on first tool use.  When the server is dormant (the
 marker is absent), a decorated tool does NOT run its body and does NOT
-write anything -- it returns :data:`_DISABLED_NOTICE`, a concise,
+write anything -- it returns :data:`DISABLED_NOTICE`, a concise,
 actionable line telling the agent how to turn biff on.  A silent no-op
 would be a silent failure; the notice is the response to one explicit
 tool call, so it is emitted once per call, not on a loop.
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 _P = ParamSpec("_P")
 type _Tool[**P] = Callable[P, Awaitable[str]]
 
-_DISABLED_NOTICE = (
+DISABLED_NOTICE = (
     "biff is disabled in this repo. Run `biff enable` (or /biff enable), "
     "then restart Claude Code."
 )
@@ -44,7 +44,7 @@ def track_activity(state: ServerState) -> Callable[[_Tool[_P]], _Tool[_P]]:
     """Guard on enablement, then run.
 
     When *state* is dormant (biff disabled for this repo), the wrapped
-    tool returns :data:`_DISABLED_NOTICE` without running its body or
+    tool returns :data:`DISABLED_NOTICE` without running its body or
     writing anything.  Otherwise it runs the body.
 
     Usage inside a ``register()`` function::
@@ -59,7 +59,7 @@ def track_activity(state: ServerState) -> Callable[[_Tool[_P]], _Tool[_P]]:
         @wraps(fn)
         async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> str:
             if state.dormant:
-                return _DISABLED_NOTICE
+                return DISABLED_NOTICE
             result = await fn(*args, **kwargs)
             state.emitter.tool_called()  # mesg may have changed; a dormant kind retries
             return result

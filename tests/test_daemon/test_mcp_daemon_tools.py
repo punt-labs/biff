@@ -42,6 +42,7 @@ from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.state import ServerState
+from biff.server.tools._activity import DISABLED_NOTICE
 from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient, Transcript
@@ -273,6 +274,20 @@ async def test_channel_ack_asks_biffd(rig: _Rig, tmp_path: Path) -> None:
 
     # biffd, not this process, holds the check: a local relay cannot carry one.
     assert "no NATS relay" in text
+
+
+async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack", dormant=True
+    )
+    state.bind(SessionRouting("s-ack-dormant"))
+    ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
+
+    text = await ack.channel_ack("0" * 32)
+
+    assert (text, rig.asked, rig.connected) == (DISABLED_NOTICE, [], [])
 
 
 async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: _Rig) -> None:

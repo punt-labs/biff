@@ -1757,7 +1757,7 @@
     "avg_lcom": 0.538
   },
   "src/biff/server/daemon_channel_tools.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.333,
