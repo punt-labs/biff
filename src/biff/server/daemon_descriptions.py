@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 READ_MESSAGES_DESCRIPTION: Final = (
     "Check your inbox for new messages. Marks all as read."
 )
-_INVITE_ASK_AFTER: Final = PENDING_INVITE_TTL
+_MAX_WALL: Final = 512  # characters of a wall that are shown
 _MIN_WAIT: Final = 0.05  # a wall already due never spins the timer
 
 
@@ -63,6 +63,7 @@ class DaemonDescriptions:
     __slots__ = (
         "_background",
         "_calls",
+        "_closed",
         "_deadline",
         "_last",
         "_lock",
@@ -72,6 +73,7 @@ class DaemonDescriptions:
         "_spoken",
         "_state",
         "_ticket",
+        "_told",
     )
 
     _mcp: FastMCP[ServerState]
@@ -85,6 +87,8 @@ class DaemonDescriptions:
     _retry: asyncio.TimerHandle | None
     _spoken: tuple[str, str]
     _background: set[asyncio.Task[None]]
+    _closed: bool
+    _told: str
 
     def __new__(
         cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
@@ -102,6 +106,8 @@ class DaemonDescriptions:
         self._retry = None
         self._spoken = ("", "")
         self._background = set()
+        self._closed = False
+        self._told = ""
         return self
 
     async def tty_name(self) -> str:
@@ -132,15 +138,43 @@ class DaemonDescriptions:
         ticket = self.ticket()
         await self._remember_client()
         try:
-            reply = await self._calls.ask("arrivals")
-        except ToolError:
-            logger.debug("could not refresh the descriptions", exc_info=True)
-            return
-        data = reply.data
-        if isinstance(data, dict):
-            await self.show(
-                ArrivalsSnapshot.of(cast("dict[str, object]", data)), ticket
+            data = (await self._calls.ask("arrivals")).data
+            snapshot = (
+                ArrivalsSnapshot.of(cast("dict[str, object]", data))
+                if isinstance(data, dict)
+                else None
             )
+        except (ToolError, ValueError) as exc:
+            # Nothing came: keep the last good display, with what has expired
+            # since taken off it, and keep the timer going.
+            self._say(exc)
+            await self.show(self._last, self._newest) if self._last else None
+            return
+        self._told = ""
+        if snapshot is not None:
+            await self.show(snapshot, ticket)
+
+    def _say(self, exc: Exception) -> None:
+        """Log a reply biffd gave that this client cannot read, once per cause."""
+        if isinstance(exc, ValueError) and str(exc) != self._told:
+            self._told = str(exc)
+            logger.warning("could not read biffd's arrivals: %s", exc)
+        else:
+            logger.debug("could not refresh the descriptions: %s", exc)
+
+    def open(self) -> None:
+        """Draw again: a session is followed."""
+        self._closed = False
+
+    def close(self) -> None:
+        """Draw nothing more, and stop the timers and tasks that would draw later."""
+        self._closed = True
+        for timer in (self._deadline, self._retry):
+            if timer is not None:
+                timer.cancel()
+        self._deadline = self._retry = None
+        for task in tuple(self._background):
+            task.cancel()
 
     @staticmethod
     async def _remember_client() -> None:
@@ -169,7 +203,7 @@ class DaemonDescriptions:
 
     async def _show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         async with self._lock:
-            if ticket < self._newest:
+            if self._closed or ticket < self._newest:
                 return
             self._newest = ticket
             self._last = snapshot
@@ -207,7 +241,7 @@ class DaemonDescriptions:
             return WALL_BASE_DESCRIPTION
         # The wall's text and sender are another session's words: no terminal
         # escapes, and one bound on the sender however long its parts are.
-        text = terminal_safe(wall.text)
+        text = terminal_safe(wall.text)[:_MAX_WALL]
         sender = sanitized_sender(wall.from_user, wall.from_tty)
         seconds = (wall.expires_at - datetime.now(UTC)).total_seconds()
         queue.add(
@@ -244,7 +278,7 @@ class DaemonDescriptions:
             UnreadSummary(count=snapshot.unread),
             biff_enabled=snapshot.mesg_on,
             plan=snapshot.plan,
-            tty_name=_descriptions.get_tty_name(),
+            tty_name=snapshot.tty_name or _descriptions.get_tty_name(),
         )
 
     def _arm(self, snapshot: ArrivalsSnapshot) -> None:
@@ -259,7 +293,7 @@ class DaemonDescriptions:
             self._deadline.cancel()
             self._deadline = None
         wall = snapshot.wall
-        waits = [_INVITE_ASK_AFTER] if snapshot.invites else []
+        waits = [PENDING_INVITE_TTL] if snapshot.invites else []
         if wall is not None and not wall.is_expired:
             waits.append((wall.expires_at - datetime.now(UTC)).total_seconds())
         if waits:
@@ -276,7 +310,9 @@ class DaemonDescriptions:
         if last.invites:
             self._spawn(self.refresh())
         else:
-            self._spawn(self.show(last, self.ticket()))
+            # The snapshot held, drawn again as of now: no ticket of its own, so
+            # an answer asked for earlier and newer in content is not dropped.
+            self._spawn(self.show(last, self._newest))
 
     def _watch_owed(self) -> None:
         """Retry a list-changed notification the client was not ready for."""

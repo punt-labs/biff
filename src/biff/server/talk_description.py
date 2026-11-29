@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.formatting import terminal_safe
+from biff.formatting import sanitized_sender, terminal_safe
 from biff.talk_types import TalkPhase
 from biff.tty import format_address
 
@@ -73,7 +73,7 @@ class TalkDescription:
     def _standing(inviters: tuple[str, ...], lines: int, partner: str, tty: str) -> str:
         """Describe undrained invites, undrained lines, or the partner of a talk."""
         if inviters:
-            who = ", ".join(terminal_safe(user) for user in inviters)
+            who = ", ".join(sanitized_sender(user) for user in inviters)
             # An undrained invite: talk_read moves it into pendingInvites and prints
             # the runnable accept hint, so direct the agent there rather than
             # mislabelling it as a new message.
@@ -88,8 +88,8 @@ class TalkDescription:
             noun = "message" if lines == 1 else "messages"
             return f"[TALK] {lines} new {noun} — call talk_read to see them."
         if partner:
-            who = terminal_safe(partner)
-            address = format_address(who, terminal_safe(tty) or None)
+            who = sanitized_sender(partner)
+            address = format_address(who, sanitized_sender(tty) or None)
             return (
                 f"[TALK] connected to {who} — talk {address} <message> "
                 "to reply, talk_end to close."

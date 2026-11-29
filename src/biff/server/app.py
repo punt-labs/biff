@@ -1127,7 +1127,7 @@ class _LiveSession:
         if state.checkout_off:
             return
         if state.served_by_biffd:
-            await self._attach_beside_biffd(state, changed=changed)
+            await self._attach_beside_biffd(state)
             return
         if self.attached:
             return
@@ -1226,6 +1226,7 @@ class _LiveSession:
         and is stopped by the activation hook), so only the bookkeeping resets.
         """
         await self._finish_detach(state)
+        _descriptions.set_tty_name("")  # the old session's name is not the next one's
         self.named = False  # the next attach asks biffd for the name again
 
     async def _finish_detach(self, state: ServerState) -> None:
@@ -1243,7 +1244,7 @@ class _LiveSession:
             finally:
                 object.__setattr__(state, "bound_session_id", None)
 
-    async def _attach_beside_biffd(self, state: ServerState, *, changed: bool) -> None:
+    async def _attach_beside_biffd(self, state: ServerState) -> None:
         """Give a session biffd holds the tty name biffd gave it.
 
         biffd registered the session and keeps its row, so nothing registers,
@@ -1256,8 +1257,6 @@ class _LiveSession:
             BiffdRefusedError: biffd did not accept this process, so the call fails
                 once with biffd's own words; the next call asks again.
         """
-        if changed:
-            self.named = False  # a new session has a new name
         if not self.named:
             try:
                 name = await state.biffd_tty_name()

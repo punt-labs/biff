@@ -183,7 +183,7 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     async def expired(_self: DaemonCalls, _method: str, **_params: JsonValue) -> Reply:
         return cast("Reply", _Reply())
 
-    monkeypatch.setattr("biff.server.daemon_descriptions._INVITE_ASK_AFTER", 0.2)
+    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.2)
     monkeypatch.setattr(DaemonCalls, "ask", expired)
     snapshot = _snapshot(invites=[{"from": "eric", "tty": "tty1"}])
 

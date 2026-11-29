@@ -10330,6 +10330,13 @@ expired by then) and the `talk` description drops `[TALK]` with no other event o
 call. A wall expiry is re-rendered from the last snapshot, the wall's own end being
 known.
 
+**Limits.** With two talk partners the `talk` description shows only the one
+`partner` biffd reports. A reply of the wrong type or with a field missing is logged
+once per cause and the last good display is kept, as a failure to ask is. Every text
+field is cleaned of terminal escapes and bounded (200 characters; a wall 512), and a
+count is a whole number up to a billion. The display stops with the feed (`close`)
+and draws again when the feed follows a session (`open`).
+
 **Mixed versions.** biffd and the plugin ship together, but a user can run an old
 biffd until `biff daemon restart`. A newer client reading an older biffd's `arrivals`
 reply finds no `plan`, `phase`, `partner` or `partner_tty`: the plan is empty in the

@@ -462,3 +462,6 @@
 {"ts":"2026-11-29T07:56:02Z","commit":"0331ae2","source":null,"files_scored":1,"files_improved":1,"files_regressed":0,"verdict":"rebaseline-files","reason":"ServerState imports the snapshot hub its new field holds","deltas":{},"improved":{"src/biff/server/state.py":{"max_lcom":[0.75,0.619],"avg_lcom":[0.75,0.619]}}}
 {"ts":"2026-11-29T07:56:04Z","commit":"0331ae2","source":null,"files_scored":341,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-11-29T07:58:42Z","commit":"8e4afc3","source":null,"files_scored":341,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-11-29T08:33:14Z","commit":"449d9d0","source":null,"files_scored":341,"files_improved":1,"files_regressed":2,"verdict":"fail","reason":null,"deltas":{"src/biff/server/daemon_channel.py":{"max_lcom":[0.516,0.495],"avg_lcom":[0.516,0.495]}}}
+{"ts":"2026-11-29T08:33:51Z","commit":"449d9d0","source":null,"files_scored":1,"files_improved":0,"files_regressed":0,"verdict":"rebaseline-files","reason":"the snapshot cleans its text with the shared formatting helper","deltas":{},"improved":{}}
+{"ts":"2026-11-29T08:33:52Z","commit":"449d9d0","source":null,"files_scored":341,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}

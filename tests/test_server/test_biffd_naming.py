@@ -105,3 +105,14 @@ async def test_a_cause_that_came_back_after_a_success_is_said_again(
 
     said = [r for r in caplog.records if "has not accepted" in r.getMessage()]
     assert len(said) == 2
+
+
+async def test_a_new_session_that_biffd_has_not_named_does_not_keep_the_old_name(
+    state: ServerState,
+) -> None:
+    """After /clear the status line must not wear the previous session's name."""
+    _wire(state, "first", ToolError("biffd is not running"))
+
+    names = await _call(state, "sess-1", "sess-2")
+
+    assert names == ["first", ""]

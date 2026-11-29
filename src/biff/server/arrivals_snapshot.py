@@ -8,11 +8,16 @@ from typing import Protocol, Self, cast, final
 
 from pydantic import ValidationError
 
+from biff.formatting import terminal_safe
 from biff.models import WallPost
 
 __all__ = ["ArrivalsSnapshot", "SnapshotHub", "SnapshotSink"]
 
 logger = logging.getLogger(__name__)
+
+_MAX_COUNT = 10**9
+_MAX_TEXT = 200  # characters of a plan or a name that are kept
+_MAX_INVITES = 100  # biffd queues no more talk frames than this
 
 
 class SnapshotSink(Protocol):
@@ -24,6 +29,14 @@ class SnapshotSink(Protocol):
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, unless one asked for after *ticket* was shown."""
+        ...
+
+    def open(self) -> None:
+        """Draw again: the session is followed."""
+        ...
+
+    def close(self) -> None:
+        """Draw nothing more, and stop what would draw later."""
         ...
 
 
@@ -43,33 +56,78 @@ class ArrivalsSnapshot:
     phase: str = "idle"
     partner: str = ""
     partner_tty: str = ""
+    tty_name: str = ""
 
     @classmethod
     def of(cls, data: dict[str, object]) -> Self:
         """Return the snapshot *data*, the reply's ``data``, describes.
 
+        Every field is checked for its type, never coerced: the string ``"false"``
+        is not a mesg, and a count is a number no larger than ``_MAX_COUNT``.  Text
+        that reaches a description or the status file is cleaned of terminal
+        escapes and bounded.
+
         Raises:
             ValueError: *data* is not an ``arrivals`` reply.
         """
         try:
-            wall = cls._wall(data["wall"])
-            invites = cast("list[dict[str, str]]", data["invites"])
             return cls(
-                mark=int(cast("int", data["mark"])),
-                unread=int(cast("int", data["unread"])),
-                wall=wall,
-                invites=tuple((i["from"], i["tty"]) for i in invites),
-                talk_pending=int(cast("int", data["talk_pending"])),
-                talk_lines=int(cast("int", data.get("talk_lines", 0))),
-                mesg_on=bool(data.get("mesg", True)),
-                plan=str(data.get("plan", "")),
-                phase=str(data.get("phase", "idle")),
-                partner=str(data.get("partner", "")),
-                partner_tty=str(data.get("partner_tty", "")),
+                mark=cls._count(data["mark"]),
+                unread=cls._count(data["unread"]),
+                wall=cls._wall(data["wall"]),
+                invites=cls._invites(data["invites"]),
+                talk_pending=cls._count(data["talk_pending"]),
+                talk_lines=cls._count(data.get("talk_lines", 0)),
+                mesg_on=cls._flag(data.get("mesg", True)),
+                plan=cls._text(data.get("plan", "")),
+                phase=cls._text(data.get("phase", "idle")),
+                partner=cls._text(data.get("partner", "")),
+                partner_tty=cls._text(data.get("partner_tty", "")),
+                tty_name=cls._text(data.get("tty_name", "")),
             )
-        except (KeyError, TypeError) as exc:
-            msg = f"biffd answered arrivals with {sorted(data)}"
+        except (KeyError, TypeError, ValueError) as exc:
+            msg = f"an arrivals reply this client cannot read ({len(data)} fields)"
             raise ValueError(msg) from exc
+
+    @staticmethod
+    def _count(raw: object) -> int:
+        if type(raw) is not int or not 0 <= raw <= _MAX_COUNT:
+            msg = "a count is a whole number from 0 to a billion"
+            raise TypeError(msg)
+        return raw
+
+    @staticmethod
+    def _flag(raw: object) -> bool:
+        if type(raw) is not bool:
+            msg = "a flag is true or false"
+            raise TypeError(msg)
+        return raw
+
+    @staticmethod
+    def _text(raw: object) -> str:
+        if type(raw) is not str:
+            msg = "a name or a plan is text"
+            raise TypeError(msg)
+        return terminal_safe(raw[: _MAX_TEXT * 4])[:_MAX_TEXT]
+
+    @staticmethod
+    def _invites(raw: object) -> tuple[tuple[str, str], ...]:
+        if not isinstance(raw, list):
+            msg = "the invites are a list"
+            raise TypeError(msg)
+        listed = cast("list[object]", raw)[:_MAX_INVITES]
+        invites: list[tuple[str, str]] = []
+        for item in listed:
+            if not isinstance(item, dict):
+                msg = "an invite is a sender and a tty"
+                raise TypeError(msg)
+            entry = cast("dict[str, object]", item)
+            sender, tty = entry["from"], entry["tty"]
+            if type(sender) is not str or type(tty) is not str:
+                msg = "an invite's sender and tty are text"
+                raise TypeError(msg)
+            invites.append((sender, tty))
+        return tuple(invites)
 
     @staticmethod
     def _wall(raw: object) -> WallPost | None:
@@ -109,6 +167,16 @@ class SnapshotHub:
     def ticket(self) -> int:
         """Return the number of a request for a snapshot about to be made."""
         return 0 if self._sink is None else self._sink.ticket()
+
+    def open(self) -> None:
+        """Let the display draw: a session is followed."""
+        if self._sink is not None:
+            self._sink.open()
+
+    def close(self) -> None:
+        """Stop the display: the session is no longer followed."""
+        if self._sink is not None:
+            self._sink.close()
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, if there is anything to show it."""

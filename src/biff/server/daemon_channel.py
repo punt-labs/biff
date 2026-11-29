@@ -143,9 +143,9 @@ class DaemonChannelFeed:
         a new session may start lower, and a send still running for the old one
         must not record its mark against the new one.
         """
+        self._hub.open()
         previous = self._task
-        # A fresh context: bind runs inside the first request, and a feed that
-        # carried it would notify the client through a call that is over.
+        # A fresh context: bind runs in a request that a notification must not use.
         self._task = asyncio.create_task(
             self._move(previous, routing.session_id),
             name="channel feed",
@@ -183,8 +183,10 @@ class DaemonChannelFeed:
         """Stop following; the connection closes with the task.
 
         A feed that already died has its error logged, not raised here; a
-        cancellation aimed at the caller is the caller's own and propagates.
+        cancellation aimed at the caller is the caller's own and propagates.  What
+        the display would still draw (a timer, a pending snapshot) stops with it.
         """
+        self._hub.close()
         task, self._task = self._task, None
         if task is None:
             return
