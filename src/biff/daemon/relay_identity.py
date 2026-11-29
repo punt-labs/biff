@@ -114,29 +114,30 @@ class RelayIdentity:
     @staticmethod
     def _servers(url: str) -> str | None:
         """Return the canonical server list, or ``None`` if no relay can match it."""
-        canonical: set[str] = set()
-        for raw in url.split(","):
-            server = raw.strip()
-            if "://" not in server or Scrub.relay_url(server) == "<unknown host>":
-                return None
-            parts = urlsplit(server)
-            host = (
-                f"[{parts.hostname}]"
-                if ":" in (parts.hostname or "")
-                else parts.hostname
-            )
-            userinfo = parts.netloc.rpartition("@")[0]
-            port = parts.port
-            if port is None or (
-                port == _DEFAULT_PORT and parts.scheme.lower() in ("nats", "tls")
-            ):
-                port = None
-            canonical.add(
-                f"{parts.scheme.lower()}://"
-                f"{userinfo + '@' if userinfo else ''}{host}"
-                f"{f':{port}' if port is not None else ''}"
-            )
-        return "\0".join(sorted(canonical))
+        servers = [raw.strip() for raw in url.split(",")]
+        if any(
+            "://" not in s or Scrub.relay_url(s) == "<unknown host>" for s in servers
+        ):
+            return None
+        return "\0".join(sorted({RelayIdentity._canonical(s) for s in servers}))
+
+    @staticmethod
+    def _canonical(server: str) -> str:
+        """Return *server* with scheme and host lower-cased and a default port gone.
+
+        User and password stay as written: they are case-sensitive.
+        """
+        parts = urlsplit(server)
+        scheme = parts.scheme.lower()
+        host = parts.hostname or ""
+        if ":" in host:
+            host = f"[{host}]"
+        userinfo = parts.netloc.rpartition("@")[0]
+        port = parts.port
+        if port == _DEFAULT_PORT and scheme in ("nats", "tls"):
+            port = None
+        at = f"{userinfo}@" if userinfo else ""
+        return f"{scheme}://{at}{host}" + (f":{port}" if port is not None else "")
 
     @staticmethod
     def _credential(auth: RelayAuth | None) -> str | None:
