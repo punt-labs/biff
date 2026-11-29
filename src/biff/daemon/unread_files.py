@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff._stdlib import biff_data_dir
@@ -10,6 +11,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = ["UnreadFiles"]
+
+logger = logging.getLogger(__name__)
 
 _SUFFIXES: Final = (".json", ".nudged", ".active", ".polling")
 """The status JSON, the nudge hook's count, the activity stamp, the polling flag."""
@@ -37,6 +40,15 @@ class UnreadFiles:
         return self
 
     def remove(self) -> None:
-        """Delete the files; one that is already gone is not an error."""
+        """Delete the files; one that is already gone is not an error.
+
+        A file that cannot be removed (permissions, a directory or a file in its
+        place) is logged and left: the session is ended whether or not its litter
+        goes, and a failure here must never keep it from being forgotten.
+        """
         for suffix in _SUFFIXES:
-            self._stem.with_name(self._stem.name + suffix).unlink(missing_ok=True)
+            path = self._stem.with_name(self._stem.name + suffix)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("could not remove %s: %s", path, exc)
