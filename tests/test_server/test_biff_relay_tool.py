@@ -8,10 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 import yaml
+from fastmcp.tools.function_tool import FunctionTool
 
 from biff.config import resolve_relay_config
 from biff.models import BiffConfig
-from tests._daemon_rig import DaemonRig, rig
+from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -19,16 +20,19 @@ if TYPE_CHECKING:
 __all__ = ["rig"]
 
 
-async def _tool(rig: DaemonRig, tmp_path: Path) -> partial[Coroutine[None, None, str]]:
-    """``biff_relay`` as an MCP client calls it: ``fn(url=..., relay_type=...)``."""
-    kai = await rig.client(
+async def _caller(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
+    return await rig.client(
         "kai",
         config=BiffConfig(user="kai", repo_name="_test-relay-tool"),
         hostname="test-host",
         pwd="/test",
         repo_root=tmp_path,
     )
-    return partial(kai.call, "biff_relay")
+
+
+async def _tool(rig: DaemonRig, tmp_path: Path) -> partial[Coroutine[None, None, str]]:
+    """``biff_relay`` as an MCP client calls it: ``fn(url=..., relay_type=...)``."""
+    return partial((await _caller(rig, tmp_path)).call, "biff_relay")
 
 
 def _written(tmp_path: Path, name: str = "config.yaml") -> object:
@@ -56,6 +60,22 @@ class TestBiffRelayTool:
     ) -> None:
         fn = await _tool(rig, tmp_path)
         await fn(url="nats://host:4222", auth="/creds", local=True)
+        assert _written(tmp_path, "config.local.yaml") == {
+            "relay": {
+                "type": "nats",
+                "url": "nats://host:4222",
+                "auth": {"credentials": "/creds"},
+            }
+        }
+
+    async def test_existing_positional_arguments_still_work(
+        self, rig: DaemonRig, tmp_path: Path
+    ) -> None:
+        # Over MCP every argument is named; the tool function itself still takes
+        # ``(url, auth, local)`` in that order, for any caller that passes them so.
+        tool = await (await _caller(rig, tmp_path)).server.get_tool("biff_relay")
+        assert isinstance(tool, FunctionTool)
+        await tool.fn("nats://host:4222", "/creds", True)
         assert _written(tmp_path, "config.local.yaml") == {
             "relay": {
                 "type": "nats",

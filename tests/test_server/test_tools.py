@@ -6,6 +6,7 @@ the registered closure, verifying it reads/writes state correctly.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import subprocess
 from dataclasses import dataclass, field
@@ -82,6 +83,26 @@ def _get_tool_fn(
     return partial(kai.call, tool_name)
 
 
+async def _seed_row(
+    kai: DaemonCaller, state: ServerState, **update: object
+) -> UserSession:
+    """Attach kai through biffd, give the row biffd made *update*, read it back.
+
+    biffd registers a session on its first call and replaces what it did not
+    write, so a seed made before that call never reaches the tool.  Reading the
+    row back proves the tool starts from what the test seeded.
+    """
+    await kai.call("who")
+    row = await state.relay.get_session(state.session_key)
+    assert row is not None
+    await state.relay.update_session(row.model_copy(update=update))
+    seeded = await state.relay.get_session(state.session_key)
+    assert seeded is not None
+    for name, value in update.items():
+        assert getattr(seeded, name) == value, f"seed of {name} did not hold"
+    return seeded
+
+
 class TestBiffToggleTool:
     async def test_disable_messages(
         self, kai: DaemonCaller, state: ServerState
@@ -94,9 +115,7 @@ class TestBiffToggleTool:
         assert session.biff_enabled is False
 
     async def test_enable_messages(self, kai: DaemonCaller, state: ServerState) -> None:
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, biff_enabled=False)
-        )
+        await _seed_row(kai, state, biff_enabled=False)
         fn = _get_tool_fn(kai, "mesg")
         result = await fn(enabled=True)
         assert "is y" in result
@@ -104,26 +123,17 @@ class TestBiffToggleTool:
         assert session is not None
         assert session.biff_enabled is True
 
-    async def test_creates_session_if_missing(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        assert await state.relay.get_session(state.session_key) is None
-        fn = _get_tool_fn(kai, "mesg")
-        await fn(enabled=True)
-        assert await state.relay.get_session(state.session_key) is not None
-
     async def test_updates_last_active(
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
+        # last_tool_at is what a call moves; no heartbeat does.
         old_time = datetime.now(UTC) - timedelta(seconds=300)
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, last_active=old_time)
-        )
+        await _seed_row(kai, state, last_tool_at=old_time)
         fn = _get_tool_fn(kai, "mesg")
         await fn(enabled=False)
         session = await state.relay.get_session(state.session_key)
         assert session is not None
-        assert session.last_active > old_time
+        assert session.last_tool_at > old_time
 
 
 def _committed_files(root: Path) -> set[str]:
@@ -598,11 +608,7 @@ class TestPlanTool:
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
         """Manual /plan overwrites an auto plan_source from a git hook."""
-        await state.relay.update_session(
-            UserSession(
-                user="kai", tty=_KAI_TTY, plan="→ feature-branch", plan_source="auto"
-            )
-        )
+        await _seed_row(kai, state, plan="→ feature-branch", plan_source="auto")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="deep refactoring")
         session = await state.relay.get_session(state.session_key)
@@ -627,11 +633,7 @@ class TestPlanTool:
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
         """Auto plan can overwrite another auto plan (branch switch)."""
-        await state.relay.update_session(
-            UserSession(
-                user="kai", tty=_KAI_TTY, plan="→ old-branch", plan_source="auto"
-            )
-        )
+        await _seed_row(kai, state, plan="→ old-branch", plan_source="auto")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="→ new-branch", source="auto")
         session = await state.relay.get_session(state.session_key)
@@ -643,9 +645,7 @@ class TestPlanTool:
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
         """Auto plan can replace an empty manual plan (session start)."""
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, plan="", plan_source="manual")
-        )
+        await _seed_row(kai, state, plan="", plan_source="manual")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="→ feature-branch", source="auto")
         session = await state.relay.get_session(state.session_key)
@@ -656,37 +656,24 @@ class TestPlanTool:
     async def test_updates_existing_plan(
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, plan="old plan")
-        )
+        await _seed_row(kai, state, plan="old plan")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="new plan")
         session = await state.relay.get_session(state.session_key)
         assert session is not None
         assert session.plan == "new plan"
 
-    async def test_creates_session_if_missing(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        assert await state.relay.get_session(state.session_key) is None
-        fn = _get_tool_fn(kai, "plan")
-        await fn(message="starting fresh")
-        session = await state.relay.get_session(state.session_key)
-        assert session is not None
-        assert session.plan == "starting fresh"
-
     async def test_updates_last_active(
         self, kai: DaemonCaller, state: ServerState
     ) -> None:
+        # last_tool_at is what a call moves; no heartbeat does.
         old_time = datetime.now(UTC) - timedelta(seconds=300)
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, last_active=old_time)
-        )
+        await _seed_row(kai, state, last_tool_at=old_time)
         fn = _get_tool_fn(kai, "plan")
         await fn(message="new work")
         session = await state.relay.get_session(state.session_key)
         assert session is not None
-        assert session.last_active > old_time
+        assert session.last_tool_at > old_time
 
     async def test_cjk_plan_wraps_within_the_table_width(
         self, kai: DaemonCaller, state: ServerState
@@ -1038,25 +1025,28 @@ class TestDynamicDescriptions:
         desc = await _tool_description(kai, "read_messages")
         assert "1 unread" in desc
 
-    async def test_description_reverts_after_check(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    async def test_description_reverts_after_check(self, rig: DaemonRig) -> None:
+        # A short settle: biffd counts a read's mail delivered once it settles,
+        # so the description reverts on its own, with no further call.
+        kai = await rig.client("kai", rig.link("kai", settle=0.05), config=_KAI)
         await kai.call("who")  # biffd keeps mail only for a session it has seen
-        await state.relay.deliver(
+        await kai.state.relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=kai.state.session_key,
                 body="hello",
             )
         )
         # Trigger refresh via plan
         await kai.call("plan", message="working")
         assert "1 unread" in await _tool_description(kai, "read_messages")
-        # Now check messages — should clear the description
+        # Now check messages: the description clears when the read settles.
         await kai.call("read_messages")
-        # biffd counts the mail delivered at the session's next request.
-        await kai.call("who")
+        deadline = asyncio.get_running_loop().time() + 3.0
         desc = await _tool_description(kai, "read_messages")
+        while "unread" in desc and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.05)
+            desc = await _tool_description(kai, "read_messages")
         assert desc == "Check your inbox for new messages. Marks all as read."
 
     async def test_description_shows_multiple_senders(
