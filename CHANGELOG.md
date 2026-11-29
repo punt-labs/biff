@@ -4,6 +4,10 @@
 
 ### Added
 
+- The biffd `arrivals` reply also carries the session's `plan` and the talk `phase`,
+  `partner` and `partner_tty`, so a client can show a conversation in progress and the
+  plan without a relay of its own.
+
 - `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
   commands default to local scope immediately; use `--scope project` for team
   activation or deactivation. Local scope
@@ -202,12 +206,13 @@
 
 ### Fixed
 
-- A `biff mcp` process that biffd holds opens no relay connection until biffd has
-  accepted its hello. The gate closes again when biffd refuses a hello, when the
-  connection is lost, and when a new session starts (`/clear`), and reopens at the
-  next accepted hello. One call that times out leaves it open, so unread counts keep
-  updating. A closed gate refuses with "biffd has not accepted this process" and
-  names `biff daemon status`.
+- A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
+  descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall
+  come from biffd's `arrivals` snapshot, which reaches it on the channel feed's
+  subscription and after each tool call, so a second client on the session changes
+  nothing. A snapshot asked for earlier than one already shown is dropped. The
+  description poller, the relay gate and the "biffd has not accepted this process"
+  refusal are gone for the daemon path; `mcp.transport: inprocess` is unchanged.
 - A spilled message's relay is recorded as keyed digests of the canonical server
   list, the credential's account and the repository, so mail spilled under private
   credentials is never filed on the public demo relay that shares its host. A

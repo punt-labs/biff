@@ -1,69 +1,62 @@
 {
   "specification": "docs/specs/biffd-attach-gate.tex",
   "testDirectory": "tests/",
-  "timestamp": "2026-11-29T00:00:00Z",
-  "tooling": "fuzz -t: OK; probcli (make prob): 83 states, 470 transitions, no counter example, no uncovered operation. The mapping below was written by hand, not by /z-spec:audit.",
+  "timestamp": "2026-11-29T01:00:00Z",
+  "tooling": "fuzz -t: OK; probcli -model_check -p DEFAULT_SETSIZE 2: 22 states, 161 transitions, no counter example, all operations covered. The mapping below was written by hand, not by /z-spec:audit.",
   "summary": {
-    "covered": 8,
-    "total": 8,
+    "covered": 7,
+    "total": 7,
     "gaps": 0,
     "percentage": 100
   },
   "constraints": [
     {
-      "text": "Invariant: the gate is open only while the last hello was accepted",
+      "text": "Invariant: a daemon-held process never dials (connections = 0)",
       "category": "invariant",
-      "source": "GateInv",
-      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_a_refusal_after_an_accept_closes_the_gate_and_the_next_accept_opens_it; tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate",
+      "source": "ArrivalInv",
+      "coveredBy": "tests/test_nats_e2e/test_daemon_held_mcp.py::test_the_mcp_process_holds_no_relay_connection; tests/test_daemon/test_mcp_daemon_tools.py::test_a_daemon_held_server_never_reaches_the_relay",
       "confidence": "high"
     },
     {
       "text": "Invariant: no session is past unattached before biffd has answered",
       "category": "invariant",
-      "source": "GateInv",
-      "coveredBy": "tests/test_server/test_biffd_gates_relay.py::test_no_tool_and_no_channel_feed_opens_a_relay_before_biffd_agrees",
-      "confidence": "high"
-    },
-    {
-      "text": "Accept: an accepted hello opens the gate and attaches an unattached session",
-      "category": "effect",
-      "source": "Accept",
-      "coveredBy": "tests/test_server/test_biffd_naming.py::test_the_new_session_reopens_the_gate_when_biffd_names_it; tests/test_daemon/test_channel_feed.py::test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it; tests/test_daemon/test_channel_feed.py::test_a_refusal_that_is_fixed_reopens_the_gate",
-      "confidence": "high"
-    },
-    {
-      "text": "Refuse: a refused hello closes the gate and leaves the session where it is",
-      "category": "effect",
-      "source": "Refuse",
-      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate; tests/test_daemon/test_channel_feed.py::test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it",
-      "confidence": "high"
-    },
-    {
-      "text": "Lose: a lost connection closes the gate; one request that times out does not",
-      "category": "effect",
-      "source": "Lose",
-      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate; tests/test_daemon/test_channel_feed.py::test_a_lost_subscription_closes_the_gate_and_a_new_one_reopens_it",
-      "confidence": "high"
-    },
-    {
-      "text": "ChangeSession: a new session detaches the old and closes the gate until its hello is answered",
-      "category": "effect",
-      "source": "ChangeSession",
-      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_new_session_closes_the_gate_until_its_own_name_is_answered; tests/test_server/test_biffd_naming.py::test_a_new_session_after_a_clear_is_named_again",
-      "confidence": "high"
-    },
-    {
-      "text": "StartPolling: the poller starts only after an accept, with the gate open",
-      "category": "effect",
-      "source": "StartPolling",
-      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_failed_description_refresh_after_acceptance_is_retried; tests/test_server/test_served_by_biffd.py::test_calls_and_a_repoint_leave_the_rows_biffd_wrote",
+      "source": "ArrivalInv",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_session_with_no_row_is_not_named_and_is_asked_again; tests/test_server/test_biffd_naming.py::test_a_biffd_that_will_not_answer_is_asked_once_per_call_and_said_once",
       "confidence": "medium"
     },
     {
-      "text": "Dial and TurnAway: a relay dial needs the gate open; a closed gate refuses it before any connection or credential is touched",
+      "text": "Accept: an accepted hello attaches an unattached session",
       "category": "effect",
-      "source": "Dial, TurnAway",
-      "coveredBy": "tests/test_server/test_biffd_gates_relay.py::test_a_closed_gate_stops_the_relay_before_it_dials_and_an_open_one_dials; tests/test_server/test_biffd_gate_follows_hello.py::test_a_refusal_after_an_accept_closes_the_gate_and_the_next_accept_opens_it",
+      "source": "Accept",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_new_session_after_a_clear_is_named_again; tests/test_nats_e2e/test_daemon_held_mcp.py::test_mail_shows_in_the_description_and_the_status_file",
+      "confidence": "high"
+    },
+    {
+      "text": "Refuse and Lose: a refusal or a lost connection leaves the session where it is and fails the call in biffd's words",
+      "category": "effect",
+      "source": "Refuse, Lose",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_cause_that_came_back_after_a_success_is_said_again; tests/test_daemon/test_channel_feed.py (refusal and lost-subscription tests)",
+      "confidence": "high"
+    },
+    {
+      "text": "ChangeSession: a new session detaches the old and forgets what was shown of it",
+      "category": "effect",
+      "source": "ChangeSession",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_new_session_after_a_clear_is_named_again; tests/test_server/test_served_by_biffd.py::test_calls_and_a_repoint_leave_the_rows_biffd_wrote",
+      "confidence": "medium"
+    },
+    {
+      "text": "Ask and Show: a snapshot is shown from the tickets in order; a mail, a talk invite and a wall reach the description and the status file",
+      "category": "effect",
+      "source": "Ask, Show",
+      "coveredBy": "tests/test_nats_e2e/test_daemon_held_mcp.py::test_mail_shows_in_the_description_and_the_status_file; tests/test_nats_e2e/test_daemon_held_mcp.py::test_a_talk_invite_shows_in_the_talk_description; tests/test_nats_e2e/test_daemon_held_mcp.py::test_a_wall_shows_in_the_description_and_the_status_file",
+      "confidence": "high"
+    },
+    {
+      "text": "DropStale: a snapshot asked for earlier than one shown is dropped",
+      "category": "effect",
+      "source": "DropStale",
+      "coveredBy": "tests/test_server/test_daemon_descriptions.py::test_a_snapshot_asked_for_earlier_than_one_shown_is_dropped",
       "confidence": "high"
     }
   ]

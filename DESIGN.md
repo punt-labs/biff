@@ -10119,7 +10119,7 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    and opens its own relay connection for the tool descriptions, the status line and
    the display queue (the tools and the channel events come from biffd, DES-102).
    Dropping that connection is the first change of the PR that deletes the
-   in-process server, not this one.
+   in-process server, not this one. DES-106 drops it.
 
 **Rejected.**
 
@@ -10278,3 +10278,51 @@ Kit rather than staging the change over two releases as described in TED-32.
 Existing project activation stays in effect. Team provisioning and rollout
 scripts must select `--scope project` explicitly. The permission rules are
 unchanged and ordinary commands continue to work without new prompts.
+
+## DES-106: A Daemon-Held `biff mcp` Process Opens No Relay Connection
+
+**Date:** 2026-11-28
+**Status:** SETTLED
+**Topic:** Part 2a of DES-103 item 6. Where the tool descriptions, the status file
+and the spoken wall of a session biffd holds come from, and what that deletes.
+`docs/specs/biffd-attach-gate.tex` models it (fuzz type-checks it; ProB: 22 states,
+161 transitions, no counter example).
+
+**Decision.**
+
+1. **What arrived is biffd's to say.** `DaemonDescriptions` sets the
+   `read_messages`, `wall` and `talk` descriptions, writes the status file and speaks
+   a new wall from an `ArrivalsSnapshot`, the reply of biffd's `arrivals`. A snapshot
+   comes from the channel feed on each event biffd pushes (the feed subscribes for
+   every bound session, with channel mode on or off) and from a request after each
+   tool call. The process's relay is `DormantRelay`, so nothing in it can dial.
+2. **Snapshots are ordered by ticket.** The feed's connection and the tools'
+   connection answer in either order, so each request takes a ticket and a snapshot
+   asked for earlier than one shown is dropped (`DropStale` in the spec).
+3. **`arrivals` grew `plan`, `phase`, `partner`, `partner_tty`.** The status file's
+   plan and the connected-conversation description used to come from the relay and
+   from the process's own talk subscription.
+4. **Deleted:** `RelayGate` and every place it was passed (`DaemonCalls`,
+   `DaemonChannelFeed`, `NatsRelay`, `RelaySelector`), `ServerState.relay_open` and
+   `accept_biffd`, the poller of a daemon-held session, and the mirror of the talk
+   state its tools kept. With no dial there is nothing to gate: the earlier rule that
+   credentials go only to the seeded relay (DES-104) holds because this process
+   holds none.
+5. **Kept:** `mcp.transport: inprocess` and its poller, unchanged; its removal is
+   the next part.
+
+**Rejected.**
+
+- *A relay adapter that answers `get_unread_summary` and `get_wall` from the
+  snapshot, so the old poller runs on it.* The poller is built on subscriptions and
+  filesystem watches of a relay; faking those keeps the poller and hides that
+  biffd already pushes the events.
+- *Polling `arrivals` on a timer.* The feed already receives the push; a timer
+  adds latency or load for nothing.
+- *Having biffd write the status file.* It belongs to the harness's hooks and the
+  status line reads it by session id; moving it changes the file's owner, which is a
+  separate decision.
+
+**Known limits.** A talk invite that expires in biffd stays in the `talk`
+description until the next event or tool call, because biffd sends no event for an
+expiry. A wall expiry re-renders on a timer in this process.
