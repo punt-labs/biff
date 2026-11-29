@@ -111,7 +111,9 @@ def test_reaping_reports_and_kills_what_the_run_left(biffd_guard: BiffdGuard) ->
     report = biffd_guard.reap()
     proc.wait(timeout=10)
 
-    assert f"pid {proc.pid}" in report
+    assert f"pid {proc.pid}," in report
+    assert "s old, started as:" in report
+    assert "daemon serve" in report
     assert proc.returncode is not None
 
 
