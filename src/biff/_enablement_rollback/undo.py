@@ -67,6 +67,10 @@ class IncompleteRestores:
         """Return whether any restore was left incomplete."""
         return bool(self.entries)
 
+    def plus(self, note: str) -> IncompleteRestores:
+        """Return these with *note* added, or these unchanged when *note* is empty."""
+        return IncompleteRestores((*self.entries, note)) if note else self
+
     def summary(self) -> str:
         """Return the one line that tells the user what was left behind."""
         return "rollback incomplete: " + "; ".join(self.entries)

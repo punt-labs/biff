@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +30,51 @@ def _git(root: Path, *args: str) -> None:
         ["git", "-C", str(root), *args],  # noqa: S607
         check=True,
         capture_output=True,
+    )
+
+
+def _git_out(root: Path, *args: str) -> str:
+    return subprocess.run(  # noqa: S603
+        ["git", "-C", str(root), *args],  # noqa: S607
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _folds_case(directory: Path) -> bool:
+    """Return whether *directory*'s volume treats ``a`` and ``A`` as one name."""
+    probe = directory / "case-probe"
+    probe.write_text("")
+    try:
+        return (directory / "CASE-PROBE").exists()
+    finally:
+        probe.unlink()
+
+
+def _distinct_file_skip_reason(directory: Path) -> str | None:
+    """Say why the distinct-file test cannot run here, or ``None`` if it can."""
+    if _folds_case(directory):
+        return "this volume folds case, so Settings.local.json IS settings.local.json"
+    return None
+
+
+def _index_the_other_spelling(repo: Path) -> None:
+    """Put ``Settings.local.json`` in the index, as the same file as the local one.
+
+    Where the volume folds case the two spellings already are one file; where it
+    does not, a symlink makes them one.
+    """
+    local = repo / ".claude" / "settings.local.json"
+    if not _folds_case(repo / ".claude"):
+        (repo / ".claude" / "Settings.local.json").symlink_to(local.name)
+    oid = _git_out(repo, "hash-object", "-w", str(local))
+    _git(
+        repo,
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        f"100644,{oid},.claude/Settings.local.json",
     )
 
 
@@ -93,6 +139,8 @@ class TestProjectGrant:
         self, tmp_path: Path
     ) -> None:
         # A case-sensitive checkout: Settings.local.json is tracked and distinct.
+        if reason := _distinct_file_skip_reason(tmp_path):
+            pytest.skip(reason)
         repo = _make_repo(tmp_path)
         (repo / ".claude").mkdir()
         other = repo / ".claude" / "Settings.local.json"
@@ -103,15 +151,31 @@ class TestProjectGrant:
         assert result.stripped == tuple(("settings.local.json", r) for r in _STALE)
         assert other.read_text() == "{}"
 
+    def test_linux_runs_the_distinct_file_test_instead_of_skipping_it(
+        self, tmp_path: Path
+    ) -> None:
+        if not sys.platform.startswith("linux"):
+            pytest.skip("only Linux is required to run the distinct-file test")
+        assert _distinct_file_skip_reason(tmp_path) is None
+
+    def test_the_distinct_file_test_skips_on_a_volume_that_folds_case(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+
+        def folds(_directory: Path) -> bool:
+            return True
+
+        monkeypatch.setattr(sys.modules[__name__], "_folds_case", folds)
+        assert _distinct_file_skip_reason(tmp_path) == (
+            "this volume folds case, so Settings.local.json IS settings.local.json"
+        )
+
     def test_an_alias_of_the_local_file_in_the_index_counts_as_tracked(
         self, tmp_path: Path
     ) -> None:
-        # What a case-insensitive filesystem does: both spellings are one file.
         repo = _make_repo(tmp_path)
         _seed(repo, "settings.local.json")
-        alias = repo / ".claude" / "Settings.local.json"
-        alias.symlink_to("settings.local.json")
-        _git(repo, "add", "-f", ".claude/Settings.local.json")
+        _index_the_other_spelling(repo)
         before = (repo / ".claude" / "settings.local.json").read_bytes()
         result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)
         assert (repo / ".claude" / "settings.local.json").read_bytes() == before
@@ -123,8 +187,7 @@ class TestProjectGrant:
     ) -> None:
         repo = _make_repo(tmp_path)
         _seed(repo, "settings.local.json")
-        (repo / ".claude" / "Settings.local.json").symlink_to("settings.local.json")
-        _git(repo, "add", "-f", ".claude/Settings.local.json")
+        _index_the_other_spelling(repo)
         before = (repo / ".claude" / "settings.local.json").read_bytes()
         with patch.object(Path, "samefile", side_effect=PermissionError(13, "denied")):
             result = LegacyCleanup(repo).after_grant(PermissionChange(), local=False)

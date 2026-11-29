@@ -395,6 +395,35 @@ class TestFailureEndState:
         assert ".gitignore" in result.output
         assert "settings lock file is not ignored by git" in result.output
 
+    def test_a_returned_refusal_leaves_no_lock_for_git_to_stage(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if os.geteuid() == 0:
+            pytest.skip("root ignores directory permissions")
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        claude = bare / ".claude"
+        claude.mkdir()
+        (claude / "settings.json").write_text("{}")
+        (claude / ".settings.json.punt-import.lock").write_text("")
+        claude.chmod(0o500)  # the lock opens, but the settings write is refused
+        try:
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(bare)]
+            )
+        finally:
+            claude.chmod(0o755)
+        assert result.exit_code == 1
+        status = subprocess.run(  # noqa: S603
+            ["git", "-C", str(bare), "status", "--porcelain", "--untracked-files=all"],  # noqa: S607
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        assert "punt-import.lock" not in status
+
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

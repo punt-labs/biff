@@ -232,7 +232,10 @@ class RepoEnablement:
             if note := artifacts.ignore_stray_locks():
                 exc.add_note(note)
             raise
-        return replace(result, incomplete=writes.incomplete)
+        # A refusal or a failed change returns instead of raising, and can leave a
+        # lock file too; one step covers every outcome.
+        left = writes.incomplete.plus(artifacts.ignore_stray_locks())
+        return replace(result, incomplete=left)
 
     def _apply_activation(
         self,
