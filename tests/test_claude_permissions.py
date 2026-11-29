@@ -468,8 +468,9 @@ class TestLegacyRulesLookup:
             assert permissions.legacy_rules() == ()
         assert _open_fds() == before
 
-    def test_a_malformed_tier_names_no_rule_and_raises_nothing(
+    def test_a_malformed_tier_is_an_error_not_an_empty_answer(
         self, tmp_path: Path
     ) -> None:
         _write(tmp_path, {"permissions": {"ask": "not a list"}})
-        assert ProjectPermissions(tmp_path).legacy_rules() == ()
+        with pytest.raises(ValueError, match="not a list"):
+            ProjectPermissions(tmp_path).legacy_rules()

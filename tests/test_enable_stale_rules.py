@@ -21,7 +21,10 @@ from biff._cli_runtime import CliInvocation
 from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
+from biff.plugins.claude_code.installer import ClaudeCodeInstaller
+from biff.plugins.contract import PluginRegistry
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
+from tests.test_plugins.test_contract import _Tool  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -151,6 +154,11 @@ class TestOtherFilesTheCleanupMustRespect:
         lines = _run(repo, "enable")
         assert _removed(lines, _LOCAL) == list(_STALE)
         assert not [line for line in lines if "left in" in line]
+        assert [
+            line
+            for line in lines
+            if "cleanup skipped for .claude/settings.json" in line
+        ]
 
     def test_a_malformed_shared_file_still_refuses_the_project_enable(
         self, repo: Path
@@ -188,18 +196,48 @@ class TestOtherFilesTheCleanupMustRespect:
 
 
 class TestFailureEndState:
-    def test_project_hook_failure_keeps_the_strip_and_re_adds_nothing(
-        self, repo: Path
+    @pytest.mark.parametrize(
+        "failing",
+        ["biff.enablement.deploy_git_hooks", "biff.enablement.deploy_ci_workflow"],
+    )
+    def test_project_failure_restores_both_files(
+        self, repo: Path, failing: str
     ) -> None:
-        with patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")):
+        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
+        with patch(failing, side_effect=OSError("boom")):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(repo)]
             )
         assert result.exit_code != 0
-        for name in (_SHARED, _LOCAL):
-            data = json.loads(_file(repo, name).read_text())
-            assert data["permissions"]["ask"] == [_OTHER, _MINE]
-            assert not data["permissions"].get("allow")
+        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
+
+    def test_a_later_installers_refusal_restores_both_files(self, repo: Path) -> None:
+        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
+        registry = PluginRegistry()
+        registry.register("claude", ClaudeCodeInstaller())
+        registry.register("refuser", _Tool("refuser", [], refuses=True))
+        change = RepoEnablement(repo, registry, Scope.PROJECT).enable()
+        assert change.failed
+        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
+
+    def test_a_clean_local_file_gets_no_lock_file(self, repo: Path) -> None:
+        _file(repo, _LOCAL).write_text("{}\n")
+        _run(repo, "enable", "--scope", "project")
+        assert not (repo / ".claude" / ".settings.local.json.punt-import.lock").exists()
+
+    def test_a_git_that_cannot_answer_does_not_stop_the_project_enable(
+        self, repo: Path
+    ) -> None:
+        before = _file(repo, _LOCAL).read_bytes()
+        with patch(
+            "biff.plugins.claude_code.legacy_cleanup.git_query",
+            side_effect=FileNotFoundError("git"),
+        ):
+            lines = _run(repo, "enable", "--scope", "project")
+        assert _file(repo, _LOCAL).read_bytes() == before
+        assert _removed(lines, _SHARED) == list(_STALE)
+        assert [line for line in lines if "cannot check whether git tracks" in line]
+        assert (repo / ".punt-labs" / "biff" / "enabled").exists()
 
     def test_local_failure_restores_the_whole_file(self, repo: Path) -> None:
         before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}

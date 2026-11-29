@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -15,7 +16,9 @@ if TYPE_CHECKING:
 
 __all__ = ["LegacyCleanup"]
 
+_SHARED = ".claude/settings.json"
 _LOCAL = ".claude/settings.local.json"
+_STDERR_LIMIT = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,38 +27,62 @@ class LegacyCleanup:
 
     A checkout-local grant never writes the tracked ``settings.json``; it names
     the legacy rules left there. A project grant also cleans the ignored
-    ``settings.local.json``, unless git tracks it (the user's to commit) or it
-    cannot be parsed: either is named in the report and the grant still succeeds.
+    ``settings.local.json``, unless git tracks it (the user's to commit). A file
+    that cannot be read, or a git that cannot answer, is named in the report
+    (``notes``) and the grant still succeeds.
     """
 
     root: Path
 
-    def after_local_grant(self, change: PermissionChange) -> PermissionChange:
-        """Name the legacy rules still in the tracked ``settings.json``."""
-        left = ProjectPermissions(self.root).legacy_rules()
+    def after_grant(self, change: PermissionChange, *, local: bool) -> PermissionChange:
+        """Apply the cleanup for the scope that just granted."""
+        return self._project(change) if not local else self._local(change)
+
+    def _local(self, change: PermissionChange) -> PermissionChange:
+        try:
+            left = ProjectPermissions(self.root).legacy_rules()
+        except (OSError, ValueError) as exc:
+            return self._skipped(change, _SHARED, f"cannot read it ({exc})")
         return replace(change, left_in_shared=left)
 
-    def after_project_grant(self, change: PermissionChange) -> PermissionChange:
-        """Clean ``settings.local.json`` too, or say why it was left alone."""
+    def _project(self, change: PermissionChange) -> PermissionChange:
         if not (self.root / _LOCAL).exists(follow_symlinks=False):
             return change
         local = ProjectPermissions(self.root, local=True)
-        tracked = git_query(self.root, "ls-files", "--", f":(literal){_LOCAL}")
+        try:
+            tracked = git_query(self.root, "ls-files", "--", f":(literal){_LOCAL}")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            why = f"cannot check whether git tracks it ({type(exc).__name__}: {exc})"
+            return self._skipped(change, _LOCAL, why)
         if tracked.returncode != 0:
-            return self._skipped(change, "cannot check whether git tracks it")
+            stderr = tracked.stderr.decode(errors="replace").strip()[:_STDERR_LIMIT]
+            code = tracked.returncode
+            why = f"cannot check whether git tracks it (git exit {code}: {stderr})"
+            return self._skipped(change, _LOCAL, why)
         if tracked.stdout:
-            notes = tuple(
-                f"Permission left in {_LOCAL}: {rule}; git tracks this file, "
-                "so biff did not edit it"
-                for rule in local.legacy_rules()
-            )
-            return replace(change, notes=notes)
+            return self._left_tracked(change, local)
         cleaned = local.strip_legacy()
         if cleaned.error:
-            return self._skipped(change, cleaned.error)
+            return self._skipped(change, _LOCAL, cleaned.error)
         return replace(change, stripped=(*change.stripped, *cleaned.stripped))
 
+    def _left_tracked(
+        self, change: PermissionChange, local: ProjectPermissions
+    ) -> PermissionChange:
+        try:
+            rules = local.legacy_rules()
+        except (OSError, ValueError) as exc:
+            return self._skipped(
+                change, _LOCAL, f"git tracks it and it cannot be read ({exc})"
+            )
+        notes = tuple(
+            f"Permission left in {_LOCAL}: {rule}; git tracks this file, "
+            "so biff did not edit it"
+            for rule in rules
+        )
+        return replace(change, notes=(*change.notes, *notes))
+
     @staticmethod
-    def _skipped(change: PermissionChange, why: str) -> PermissionChange:
-        note = f"Permission cleanup skipped for {_LOCAL}: {why}"
-        return replace(change, notes=(note,))
+    def _skipped(change: PermissionChange, name: str, why: str) -> PermissionChange:
+        note = f"Permission cleanup skipped for {name}: {why}"
+        return replace(change, notes=(*change.notes, note))

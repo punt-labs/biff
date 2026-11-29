@@ -25,7 +25,7 @@ from biff._enablement_rollback import capture_locked_write
 from biff.plugins.claude_code.permission_change import SETTINGS_FILE, PermissionChange
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Generator, Iterable
 
 __all__ = ["BIFF_RULES", "ProjectPermissions"]
 
@@ -100,24 +100,18 @@ class ProjectPermissions:
         return self._update(self._root, {}, add=False, strip=_LEGACY_RULES)
 
     def legacy_rules(self) -> tuple[str, ...]:
-        """Return the legacy rules held; an unreadable file holds none we can name."""
-        try:
-            root_fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-            try:
-                dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=False)
-                if dir_fd is None:
-                    return ()
-                try:
-                    if not self._exists(dir_fd, self._settings):
-                        return ()
-                    settings = self._read(dir_fd, self._settings)[0]
-                finally:
-                    os.close(dir_fd)
-            finally:
-                os.close(root_fd)
-            return ProjectPermissions._strip(settings, _LEGACY_RULES)
-        except (OSError, ValueError):
-            return ()
+        """Return the legacy rules held.
+
+        Raises:
+            OSError: The repo or the file cannot be opened.
+            ValueError: The file is a link, not valid UTF-8 or JSON, or has a
+                ``permissions`` tier that is not a list.
+        """
+        with self._claude_dir(create=False) as dir_fd:
+            if dir_fd is None or not self._exists(dir_fd, self._settings):
+                return ()
+            settings = self._read(dir_fd, self._settings)[0]
+        return ProjectPermissions._strip(settings, _LEGACY_RULES)
 
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
         """Remove *rules* (default: every biff and legacy rule); return them."""
@@ -157,24 +151,17 @@ class ProjectPermissions:
         if not any(rules.values()) and not any((strip or {}).values()):
             return PermissionChange()
         try:
-            root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-            try:
-                dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=add)
+            with self._claude_dir(create=add) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
-                try:
-                    changed, stripped = self._locked_apply(
-                        dir_fd, rules, add=add, strip=strip or {}
-                    )
-                    return PermissionChange(
-                        changed=changed,
-                        stripped=tuple((self._settings, r) for r in stripped),
-                        settings=self._settings,
-                    )
-                finally:
-                    os.close(dir_fd)
-            finally:
-                os.close(root_fd)
+                changed, stripped = self._locked_apply(
+                    dir_fd, rules, add=add, strip=strip or {}
+                )
+                return PermissionChange(
+                    changed=changed,
+                    stripped=tuple((self._settings, r) for r in stripped),
+                    settings=self._settings,
+                )
         except ValueError as exc:
             return PermissionChange.refused(
                 str(exc).replace(SETTINGS_FILE, self._settings), self._settings
@@ -192,6 +179,20 @@ class ProjectPermissions:
         if exc.errno == errno.ENOTDIR:
             return ValueError(f"{name} is not a directory")
         raise exc
+
+    @contextlib.contextmanager
+    def _claude_dir(self, *, create: bool) -> Generator[int | None]:
+        """Yield the pinned ``.claude`` descriptor (``None`` if absent); close both."""
+        root_fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            dir_fd = ProjectPermissions._open_claude_dir(root_fd, create=create)
+            try:
+                yield dir_fd
+            finally:
+                if dir_fd is not None:
+                    os.close(dir_fd)
+        finally:
+            os.close(root_fd)
 
     @staticmethod
     def _open_claude_dir(root_fd: int, *, create: bool) -> int | None:
@@ -230,6 +231,8 @@ class ProjectPermissions:
         settings = self._read(dir_fd, self._settings)[0]
         for tier in (*rules, *strip):
             ProjectPermissions._rule_list(settings, tier, create=False)
+        if not any(rules.values()) and not ProjectPermissions._strip(settings, strip):
+            return (), ()  # nothing to strip: take no lock, create no lock file
         lock_name = f".{self._settings}.punt-import.lock"
         try:
             lock = os.open(

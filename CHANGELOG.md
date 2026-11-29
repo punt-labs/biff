@@ -446,7 +446,8 @@
   the tracked file; run `biff enable --scope project` to remove those. In a repo
   where the project already enabled biff, a bare `biff enable` writes neither file,
   so run it with `--scope project`. `biff disable` removes them from the file of its
-  own scope. A `Bash(biff serve --port 9000)` rule you added yourself stays.
+  own scope. A `Bash(biff serve --port 9000)` rule you added yourself stays. An
+  enable that fails after cleaning restores both settings files as they were.
 
 ## [1.26.0] - 2026-11-26
 

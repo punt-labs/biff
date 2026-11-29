@@ -48,10 +48,7 @@ class ClaudeCodeInstaller:
         change = ProjectPermissions(root, local=local).grant()
         if change.error:
             return change
-        cleanup = LegacyCleanup(root)
-        if local:
-            return cleanup.after_local_grant(change)
-        return cleanup.after_project_grant(change)
+        return LegacyCleanup(root).after_grant(change, local=local)
 
     def revoke(
         self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False

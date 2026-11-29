@@ -102,17 +102,25 @@ class ActivationWrites(ExitStack):
     ) -> T:
         """Run a write and register a rollback that preserves later file edits."""
         if lock is not None:
-            token = _locked_write.set((self, dict.fromkeys(paths, lock)))
-            try:
-                return action()
-            finally:
-                _locked_write.reset(token)
+            return self._apply_locked(action, dict.fromkeys(paths, lock))
         before = {path: _FileState.read(path) for path in paths}
         try:
             return action()
         finally:
             for path, original in before.items():
                 self.record(path, original)
+
+    def apply_locked[T](self, action: Callable[[], T], *paths: Path) -> T:
+        """Run a write that locks each file's sibling ``.<name>.punt-import.lock``."""
+        locks = {p: p.with_name(f".{p.name}.punt-import.lock") for p in paths}
+        return self._apply_locked(action, locks)
+
+    def _apply_locked[T](self, action: Callable[[], T], locks: dict[Path, Path]) -> T:
+        token = _locked_write.set((self, locks))
+        try:
+            return action()
+        finally:
+            _locked_write.reset(token)
 
     def record(
         self, path: Path, original: _FileState | None, lock: Path | None = None

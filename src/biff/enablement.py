@@ -173,11 +173,13 @@ class RepoEnablement:
            deploying the CI workflow or the git hooks leaves the marker absent
            and the repo cleanly OFF. (``deploy_ci_workflow`` returning ``False``
            is a no-op "already current", not a failure -- real failures raise.)
-           The allow rules granted first are revoked again before re-raising.
+           Every settings file the grant wrote is journaled, so the failure
+           restores each one byte for byte: the rules it added and any legacy
+           rule it stripped are back, and nothing is left half-cleaned.
         3. **Permissions refused.** Each tool's grant runs first; if one is
            refused (malformed file, symlink, home directory) the earlier
-           grants are revoked, nothing else is written, and the change
-           reports ``failed``.
+           grants are restored from the journal, nothing else is written, and
+           the change reports ``failed``.
         """
         local = self._scope == Scope.LOCAL
         opt_out = scope_dir(self._root, Scope.PROJECT) / "opt-out"
@@ -223,16 +225,13 @@ class RepoEnablement:
         clear: Path | None,
     ) -> EnablementChange:
         local = self._plugins.local
-        settings = self._root / ".claude/settings.local.json"
-        grants, refusals = (
-            writes.apply(
-                self._plugins.grant,
-                settings,
-                lock=settings.with_name(f".{settings.name}.punt-import.lock"),
-            )
-            if local
-            else self._plugins.grant()
-        )
+        claude = self._root / ".claude"
+        # Every settings file a grant may write is journaled, so a later failure
+        # restores each byte for byte, a stripped legacy rule included.
+        files = [claude / "settings.local.json"]
+        if not local:
+            files.insert(0, claude / "settings.json")
+        grants, refusals = writes.apply_locked(self._plugins.grant, *files)
         if refusals:
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -251,8 +250,8 @@ class RepoEnablement:
             if clear is not None:
                 clear.unlink(missing_ok=True)
         except BaseException:
-            if not local:
-                self._plugins.rollback(grants)
+            # Journaled, so the revoke is undone before the grant it follows.
+            writes.apply_locked(lambda: self._plugins.rollback(grants), *files)
             raise
         CheckoutArtifacts.report(
             "enable",
