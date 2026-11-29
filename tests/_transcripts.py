@@ -17,6 +17,7 @@ __all__ = [
     "save_if_marked",
     "save_transcript",
     "saved_transcripts",
+    "transcript_filename",
 ]
 
 TRANSCRIPT_DIR = Path(__file__).parent / "transcripts"
@@ -35,10 +36,15 @@ class _Test(Protocol):
         ...
 
 
+def transcript_filename(test_name: str) -> str:
+    """Return the file name a test's transcript is saved under."""
+    return f"{test_name.replace('[', '_').replace(']', '')}.txt"
+
+
 def save_transcript(transcript: Transcript, test_name: str, directory: Path) -> Path:
     """Write *transcript* under *directory*, named for the test, and return the path."""
     directory.mkdir(exist_ok=True)
-    path = directory / f"{test_name.replace('[', '_').replace(']', '')}.txt"
+    path = directory / transcript_filename(test_name)
     path.write_text(transcript.render())
     return path
 
@@ -70,6 +76,7 @@ def saved_transcripts(
     monkeypatch.setattr("tests._transcripts.TRANSCRIPT_DIR", where)
     yield where
     node = cast("pytest.Item", request.node)  # pyright: ignore[reportUnknownMemberType]
-    want = [f"{node.name}.txt"] if node.get_closest_marker("transcript") else []
+    marked = node.get_closest_marker("transcript")
+    want = [transcript_filename(node.name)] if marked else []
     found = sorted(p.name for p in where.iterdir()) if where.exists() else []
     assert found == want

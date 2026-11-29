@@ -50,6 +50,7 @@ from tests._daemon_rig import (
     DaemonCaller,
     DaemonRig,
     SessionRecordingClient,
+    config,
     rig,
     running,
 )
@@ -58,7 +59,7 @@ from tests._state import create_state
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Sequence
+    from collections.abc import AsyncGenerator, Mapping, Sequence
 
     from fastmcp.tools import Tool
     from pydantic import JsonValue
@@ -66,7 +67,7 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
     from biff.relay import Relay
 
-__all__ = ["rig"]
+__all__ = ["config", "rig"]
 
 READS = frozenset({"who", "finger", "last", "read"})
 
@@ -415,19 +416,35 @@ async def test_mail_is_confirmed_once_the_process_has_outlived_the_reply(
     assert again == "No new messages."
 
 
+class _Sink:
+    """The channel connection: records each event the feed's emitter hands it."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    @property
+    def is_open(self) -> bool:
+        return True
+
+    async def send(self, content: str, meta: Mapping[str, str]) -> None:
+        self.sent.append(meta["kind"])
+
+
 async def test_activation_detach_preserves_a_pending_read_ack(rig: DaemonRig) -> None:
     writer = await rig.client("eric")
     link = rig.link("kai", settle=1.0)
     reader = await rig.client("kai", link=link, bound=False)
     feed = McpAssembly.feed_channel_from(link, rig.states["kai"])
+    sink = _Sink()
+    feed.emitter.serve(sink)
+    feed.emitter.initialized()
     await reader.call("tty", name="kaitty")
-    # The feed's own subscription is a third connection beside the tool call's and
-    # the description look-beside's; a session bound before the feed was installed
-    # never starts it, and this test would then detach nothing.
-    async with asyncio.timeout(3):
-        while rig.daemon.status().sessions[0].attached < 3:
-            await asyncio.sleep(0.02)
     await writer.call("write", to="kai:kaitty", message="hello")
+    # Only the feed's own subscription announces mail on the channel: a session
+    # bound before the feed was installed never starts it.
+    async with asyncio.timeout(3):
+        while not sink.sent:
+            await asyncio.sleep(0.02)
     assert "hello" in await reader.call("read_messages")
 
     await feed.unbind()

@@ -6,20 +6,24 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.models import BiffConfig
+from biff.models import BiffConfig, UserSession
+from biff.relay import LocalRelay
 from tests._daemon_rig import (
     DaemonCaller,
     DaemonRig,
     eric,
     kai,
     rig,
+    shared_data_dir,
     state,
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from biff.server.state import ServerState
 
-__all__ = ["eric", "kai", "rig", "state"]
+__all__ = ["eric", "kai", "rig", "shared_data_dir", "state"]
 
 
 @pytest.fixture
@@ -63,3 +67,22 @@ async def test_the_other_user_sees_the_agent_row_the_config_describes(
         True,
         True,
     )
+
+
+async def test_rig_base_is_the_relay_of_the_repository_the_config_names(
+    rig: DaemonRig, kai: DaemonCaller, eric: DaemonCaller
+) -> None:
+    """The seeded user must be seen first: an absent-user check proves nothing."""
+    await LocalRelay(rig.base).update_session(
+        UserSession(user="priya", tty="tty9", repo="_test-override", plan="seeded")
+    )
+
+    seen = await eric.call("who")
+
+    assert "priya" in seen
+
+
+async def test_the_shared_data_dir_fixture_is_that_relay_too(
+    rig: DaemonRig, shared_data_dir: Path
+) -> None:
+    assert shared_data_dir == rig.base == rig.repo("_test-override").data_dir

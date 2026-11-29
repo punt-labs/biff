@@ -20,7 +20,7 @@ from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.session_routing import SessionRouting
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient, caller_for
-from tests._daemon_rig import REPO, DaemonRig, rig
+from tests._daemon_rig import REPO, DaemonRig, config, rig
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from biff.server.state import ServerState
 
-__all__ = ["rig"]
+__all__ = ["config", "rig"]
 
 _WITHIN = 5.0
 

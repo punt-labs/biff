@@ -11,6 +11,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.daemon.server import BiffDaemon
 from biff.models import BiffConfig
+from biff.server.mcp_link import McpLink
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient
 from biff.testing.caller import StampedClient, caller_for
@@ -441,3 +442,68 @@ async def test_an_unbound_client_binds_on_its_first_call(rig: DaemonRig) -> None
     await client.call("who")
 
     assert (before, client.state.is_bound) == (False, True)
+
+
+async def test_a_client_whose_user_differs_from_its_configs_is_refused(
+    rig: DaemonRig,
+) -> None:
+    with pytest.raises(ValueError, match="claude"):
+        await rig.client("kai", config=BiffConfig(user="claude", repo_name=REPO))
+
+
+async def test_a_link_that_fails_to_close_does_not_keep_the_next_from_closing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempted: list[McpLink] = []
+    real_close = McpLink.close
+
+    async def closing(self: McpLink, *, settle_reads: bool = False) -> None:
+        attempted.append(self)
+        if len(attempted) == 1:
+            msg = "the first link refused"
+            raise RuntimeError(msg)
+        await real_close(self, settle_reads=settle_reads)
+
+    monkeypatch.setattr(McpLink, "close", closing)
+    async with running(tmp_path, monkeypatch, local_relay) as env:
+        links = [env.link("kai"), env.link("eric")]
+        with pytest.raises(RuntimeError, match="first link refused"):
+            await env.close()
+        tried = list(attempted)
+
+    assert [any(link is t for t in tried) for link in links] == [True, True]
+
+
+async def test_a_connection_that_fails_to_close_does_not_keep_the_next_from_closing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_close = DaemonClient.close
+    attempted: list[DaemonClient] = []
+    async with running(tmp_path, monkeypatch, local_relay) as env:
+        await (await env.client("kai")).call("who")
+        await (await env.client("eric")).call("who")
+        env.links.clear()  # leave the closing of connections to the rig itself
+        first = env.connected[0]
+
+        async def closing(self: DaemonClient) -> None:
+            attempted.append(self)
+            if self is first:
+                msg = "the first connection refused"
+                raise RuntimeError(msg)
+            await real_close(self)
+
+        monkeypatch.setattr(DaemonClient, "close", closing)
+        with pytest.raises(RuntimeError, match="first connection refused"):
+            await env.close()
+        tried = list(attempted)
+        monkeypatch.setattr(DaemonClient, "close", real_close)
+
+    assert [any(c is t for t in tried) for c in env.connected[:2]] == [True, True]
+
+
+@pytest.mark.transcript
+@pytest.mark.parametrize("flavour", ["a", "b"])
+async def test_a_parametrized_marked_test_saves_under_its_underscored_name(
+    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller, flavour: str
+) -> None:
+    await kai.call("plan", message=flavour)

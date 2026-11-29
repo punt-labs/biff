@@ -259,6 +259,9 @@ class DaemonRig:
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
         each user's sessions ``tty1``, ``tty2`` in the order they first call.
         """
+        if config is not None and config.user != user:
+            msg = f"config is for user {config.user!r}, but the client is {user!r}"
+            raise ValueError(msg)
         where = self._repo_of(repo, config)
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
@@ -303,17 +306,11 @@ class DaemonRig:
         """
         async with AsyncExitStack() as steps:
             steps.push_async_callback(self.daemon.stop)
-            steps.push_async_callback(self._close_connections)
-            steps.push_async_callback(self._close_links)
+            for client in reversed(self.connected):
+                steps.push_async_callback(client.close)
+            for link in reversed(self.links):
+                steps.push_async_callback(link.close)
             steps.push_async_callback(self.stack.aclose)
-
-    async def _close_links(self) -> None:
-        for link in self.links:
-            await link.close()
-
-    async def _close_connections(self) -> None:
-        for client in self.connected:
-            await client.close()
 
 
 @contextmanager
@@ -342,17 +339,21 @@ async def running(
     relay_factory: Callable[[ResolvedSession], Relay],
     *,
     relay_dir: Path | None = None,
+    repo_name: str = REPO,
 ) -> AsyncGenerator[DaemonRig]:
     """A daemon over the relays *relay_factory* builds, counting what clients ask.
 
-    *relay_dir* is the main repository's relay data; two rigs given one share a
-    repository and see each other's sessions.  Each needs a *tmp_path* of its own,
-    and its clients' default session ids carry that directory's name so the same
-    user in two rigs is two sessions.
+    *repo_name* names the main repository, the one ``rig.base`` is the relay of;
+    the ``rig`` fixture takes it from the ``config`` fixture.  *relay_dir* is its
+    relay data; two rigs given one share a repository and see each other's
+    sessions.  Each needs a *tmp_path* of its own, and its clients' default
+    session ids carry that directory's name so the same user in two rigs is two
+    sessions.
     """
     with _private_machine(monkeypatch, tmp_path / "machine"):
         run_dir = RunDir(tmp_path / "run")
-        resolver = _Repos(RigRepo(REPO, _MAIN_CWD, relay_dir or tmp_path / "relay"))
+        main = RigRepo(repo_name, _MAIN_CWD, relay_dir or tmp_path / "relay")
+        resolver = _Repos(main)
         daemon = BiffDaemon(
             run_dir=run_dir,
             port=0,
@@ -393,14 +394,19 @@ async def running(
 
 @pytest.fixture(name="rig")
 async def rig(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    config: BiffConfig,
 ) -> AsyncIterator[DaemonRig]:
     """A daemon over local relays, with no client on it yet.
 
     Its transcript is saved under ``tests/transcripts`` when the test is marked
     ``transcript``, as the in-process fixtures saved theirs.
     """
-    async with running(tmp_path, monkeypatch, local_relay) as env:
+    async with running(
+        tmp_path, monkeypatch, local_relay, repo_name=config.repo_name
+    ) as env:
         yield env
     save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
