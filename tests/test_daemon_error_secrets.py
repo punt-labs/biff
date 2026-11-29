@@ -16,8 +16,8 @@ _TOKEN: Final = "tok-client-0123456789"
 
 
 _START_WITHHELD: Final = (
-    "details withheld: the text ends partway through a relay secret and "
-    "cannot be masked"
+    "details withheld: part of a relay secret would be shown; "
+    "the message was withheld, see the biffd log"
 )
 
 
@@ -293,3 +293,17 @@ def test_text_ending_in_the_start_of_a_long_secret_withholds_from_four_to_seven(
         "withheld": "withheld" in said and "Zq8" not in said,
         "masked": "[redacted]" in said and "Zq8vKd3m" not in said,
     }[outcome]
+
+
+def test_an_unparseable_relay_url_is_named_and_not_quoted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_URL="tls://kai:hunter2hunter2@[h")
+
+    said = _said("daemon: protocol mismatch, stop the daemon")
+
+    assert ("BIFF_RELAY_URL" in said, "fix" in said, "hunter2" in said) == (
+        True,
+        True,
+        False,
+    )

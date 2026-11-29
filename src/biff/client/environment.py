@@ -23,8 +23,8 @@ _WITHHELD: Final = (
     "that shows it cannot be masked; lengthen {setting}"
 )
 _WITHHELD_START: Final = (
-    "details withheld: the text ends partway through a relay secret and "
-    "cannot be masked"
+    "details withheld: part of a relay secret would be shown; "
+    "the message was withheld, see the biffd log"
 )
 _UNPARSEABLE_URL: Final = (
     "details withheld: BIFF_RELAY_URL cannot be parsed, so text that might show "
