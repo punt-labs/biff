@@ -17,8 +17,8 @@ from mcp.server.session import ServerSession
 
 from biff.models import BiffConfig, Message
 from biff.server.app import create_server
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
-from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import refresh_read_messages
 from tests._state import create_state
 
@@ -63,15 +63,15 @@ class TestDroppedMidSessionNotificationHasNoRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # mutates description, then
         # calls notify_tool_list_changed(), which hits the suspenders path
         # and fails to send.
 
         dying_session.send_tool_list_changed.assert_awaited_once()
-        assert _descriptions.handshake_delivery._pending_notify
-        assert _descriptions.handshake_delivery._session is None
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._session is None
 
     async def test_reconnect_after_dropped_notification_flushes_once(
         self, state: ServerState
@@ -93,13 +93,13 @@ class TestDroppedMidSessionNotificationHasNoRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
 
         reconnected_session = MagicMock(spec=ServerSession)
         reconnected_session.send_tool_list_changed = AsyncMock()
-        await _descriptions.handshake_delivery.capture_session(reconnected_session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(reconnected_session)
 
         # FAILS: capture_session's early return (`if not _pending_notify:
         # return`) skips the flush, so the reconnected client never learns

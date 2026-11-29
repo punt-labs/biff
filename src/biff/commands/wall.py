@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
 from biff.commands._result import CommandResult
+from biff.commands.wall_broadcast import broadcast_wall_to_repos
 from biff.formatting import (
     format_wall,
     format_wall_confirmation,
@@ -15,7 +16,6 @@ from biff.formatting import (
     sanitize_wall_message,
 )
 from biff.models import WallPost
-from biff.server.tools.wall import broadcast_wall_to_repos
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

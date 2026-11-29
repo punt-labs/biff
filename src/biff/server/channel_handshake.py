@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from biff.server.channel import ChannelLink
 from biff.server.channel_reading import EventSink
-from biff.server.tools import _descriptions
+from biff.server.process_session import PROCESS_SESSION
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -68,7 +68,7 @@ class ChannelHandshake:
         The server's instructions gain the emitter's paragraph on channel
         events; the emitter learns which link to send on.
         """
-        _descriptions.handshake_delivery.serve_single_connection(link)
+        PROCESS_SESSION.handshake_delivery.serve_single_connection(link)
         if emitter is not None:
             emitter.serve(link)
             base = (server.instructions or "").partition(PASSIVE_MARKER)[0].rstrip()
@@ -129,4 +129,4 @@ class ChannelHandshake:
         if session is None:
             logger.warning("Handshake session not captured; changes stay owed")
         else:
-            await _descriptions.handshake_delivery.capture_session(session)
+            await PROCESS_SESSION.handshake_delivery.capture_session(session)

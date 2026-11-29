@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-import yaml
 
 from biff.cli_context import CliContext
 from biff.commands.who import who
 from biff.models import UserSession
 from biff.relay import LocalRelay
+from biff.typed_yaml import PYYAML
 
 
 class TestWho:
@@ -157,7 +157,7 @@ class TestWhoKeyColumn:
     def _publish(home: Path, handle: str, npub: str) -> None:
         local = home / ".punt-labs" / "biff" / "nostr.yaml"
         local.parent.mkdir(parents=True)
-        local.write_text(yaml.safe_dump({handle: {"nostr": {"npub": npub}}}))
+        local.write_text(PYYAML.safe_dump({handle: {"nostr": {"npub": npub}}}))
 
     async def test_key_column_shows_a_short_npub(
         self,

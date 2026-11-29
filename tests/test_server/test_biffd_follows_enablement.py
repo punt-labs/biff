@@ -14,9 +14,9 @@ from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.server import state as state_module
 from biff.server.app import create_server
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.tools._activity import DISABLED_NOTICE
-from biff.server.tools._descriptions import get_tty_name
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
@@ -125,7 +125,7 @@ async def test_a_detach_that_fails_halfway_still_lets_the_next_session_ask_its_n
             await client.call_tool("who", {"_caller": caller_for("sess-2")})
         await client.call_tool("who", {"_caller": caller_for("sess-2")})
 
-    assert (asked, get_tty_name()) == (
+    assert (asked, PROCESS_SESSION.tty_name) == (
         ["sess-1", "sess-2"],
         "name-of-sess-2",
     )

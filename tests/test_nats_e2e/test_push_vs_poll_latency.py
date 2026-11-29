@@ -19,9 +19,9 @@ from fastmcp.client.transports import FastMCPTransport
 from biff.models import BiffConfig, Message, UnreadSummary
 from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
-from biff.server.tools._descriptions import _reset_session
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -186,7 +186,7 @@ async def kai_latency(
     nats_server: str, tmp_path: Path
 ) -> AsyncIterator[tuple[Client[Any], NotificationTracker, ServerState]]:
     """A ``kai`` MCP server for both arms."""
-    _reset_session()
+    reset_session()
     tracker = NotificationTracker()
     config = BiffConfig(
         user="kai",
@@ -200,7 +200,7 @@ async def kai_latency(
     async with StampedClient(FastMCPTransport(mcp), message_handler=tracker) as client:
         await client.call_tool("who", {})
         yield client, tracker, state
-    _reset_session()
+    reset_session()
 
 
 @pytest.fixture
@@ -250,7 +250,7 @@ class TestLoadReduction:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Idle time issues no ``stream_info`` round trip at all (DES-087)."""
-        _reset_session()
+        reset_session()
         config = BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
         state = create_state(
             config, tmp_path / "kai", tty=_KAI_TTY, hostname="test-host", pwd="/test"
@@ -274,7 +274,7 @@ class TestLoadReduction:
             settled = len(call_times)
             await asyncio.sleep(_NO_TIMER_WAIT * 2)
             idle = len(call_times) - settled
-        _reset_session()
+        reset_session()
 
         print(f"\nunread summary calls: {settled} at startup, {idle} while idle")
         assert settled, "the server never checked unread counts at startup"

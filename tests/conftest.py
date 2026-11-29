@@ -17,7 +17,7 @@ import psutil
 import pytest
 
 from biff.client.host import HostConnector
-from biff.server.tools._descriptions import _reset_session
+from tests._session_reset import reset_session
 from tests.test_supervision.patching import host_has
 from tools.test_quarantine import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
@@ -235,19 +235,20 @@ def _not_in_github_actions(  # pyright: ignore[reportUnusedFunction]
 
 @pytest.fixture(autouse=True)
 def _reset_description_globals() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
-    """Clear ``_descriptions`` module globals around every test.
+    """Clear the process-wide session state around every test.
 
-    ``_SessionCaptureMiddleware`` stores the MCP session in a module
-    global on every client ``initialize``, and the ``tty``/``mesg`` tools
-    set the tty-name and biff-enabled globals.  Nothing clears them when a
-    test ends, so a stale (closed, wrong-event-loop) session leaks into the
+    ``SessionCaptureMiddleware`` stores the MCP session in ``PROCESS_SESSION``
+    on every client ``initialize``, the ``tty`` tool sets its tty name there,
+    and the in-process poller keeps the biff-enabled and last-spoken-wall
+    globals in ``_descriptions``.  Nothing clears them when a test ends, so a
+    stale (closed, wrong-event-loop) session leaks into the
     next test's background poller and NATS callbacks — a later test then
     fails only under certain orderings.  Resetting before and after each
     test makes ordering irrelevant.
     """
-    _reset_session()
+    reset_session()
     yield
-    _reset_session()
+    reset_session()
 
 
 @pytest.fixture(autouse=True)

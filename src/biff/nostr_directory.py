@@ -14,9 +14,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Protocol, Self, cast, final
 
-import yaml
-
 from biff.models import UserSession
+from biff.typed_yaml import PYYAML
 
 logger = logging.getLogger(__name__)
 
@@ -217,10 +216,10 @@ class NostrDirectory:
         replace what it could not read.
         """
         try:
-            raw: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+            raw: object = PYYAML.safe_load(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        except (OSError, UnicodeDecodeError, PYYAML.YAMLError) as exc:
             return NostrDirectory._unreadable(path, str(exc), strict=strict)
         if raw is None:
             return {}
@@ -244,7 +243,7 @@ class NostrDirectory:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            yaml.safe_dump(dict(data), handle, sort_keys=True)
+            handle.write(PYYAML.safe_dump(dict(data), sort_keys=True))
         Path(tmp).chmod(0o644)
         Path(tmp).replace(path)
 
