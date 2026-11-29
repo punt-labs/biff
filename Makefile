@@ -9,6 +9,8 @@ SRC ?= src/biff/
 # cannot waive a gate; only the command line or the CI step sets these.
 OO_BASE =
 COUPLING_BASE =
+OO_UPDATE = --update
+COUPLING_UPDATE = --update
 SUPPRESSION_BASE =
 LAYERS_BASE =
 DESIGN_BASE ?= origin/main
@@ -72,6 +74,9 @@ test-stress: ## Run hosted NATS scale tests (same prerequisites as test-live)
 	@test -n "$${BIFF_TEST_NATS_URL:-}" -a -n "$${BIFF_TEST_NATS_TOKEN:-}$${BIFF_TEST_NATS_NKEYS_SEED:-}$${BIFF_TEST_NATS_CREDS:-}" || { echo "Set BIFF_TEST_NATS_URL and one BIFF_TEST_NATS_* auth variable" >&2; exit 1; }
 	uv run pytest -m 'stress and not quarantine'
 
+test-systemd: ## Run biffd under a real systemd user unit (Linux with a user manager)
+	uv run pytest -m 'systemd_user and not quarantine'
+
 test-channels: ## Drive a real interactive claude in tmux and watch channel events arrive
 	uv run pytest -m 'claude_channels and not quarantine'
 
@@ -79,7 +84,7 @@ test-agent: ## Drive real Claude sessions through biff (requires ANTHROPIC_API_K
 	@test -n "$${ANTHROPIC_API_KEY:-}" || { echo "Set a scoped ANTHROPIC_API_KEY" >&2; exit 1; }
 	uv run pytest -m 'sdk and not quarantine'
 
-.PHONY: hooks test-changed test-push test-unit test-integration test-subprocess test-cli-multi-user test-nats-local test-docker test-e2e test-nightly test-quarantine test-live test-stress test-channels test-agent
+.PHONY: hooks test-changed test-push test-unit test-integration test-subprocess test-cli-multi-user test-nats-local test-docker test-e2e test-nightly test-quarantine test-live test-stress test-systemd test-channels test-agent
 
 smoke-release: ## Build a wheel and smoke-test it installed in a clean environment
 	rm -rf .tmp/smoke-dist
@@ -127,22 +132,33 @@ type: ## Type check with mypy and pyright
 	uv run mypy src/ tests/ tools/
 	uv run pyright
 
+# Keep this pin equal to the cli2 version bundled by the markdownlint-cli2-action
+# tag in .github/workflows/docs.yml.
+MARKDOWNLINT_CLI := markdownlint-cli2@0.24.1
+
 mdlint: ## Lint markdown files (matches .github/workflows/docs.yml)
-	npx --yes markdownlint-cli2 "**/*.md" "#node_modules"
+	npx --yes $(MARKDOWNLINT_CLI) "**/*.md" "#node_modules"
 
 check: lint type mdlint test check-oo check-coupling check-suppressions check-layers ## Run all quality gates
+
+.PHONY: handoff-runtime handoff-runtime-npm-cache
+handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks
+	./scripts/install-handoff-runtime.sh
+
+handoff-runtime-npm-cache:
+	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
 
 check-oo: ## Check the OO must-improve ratchet
 	uv run oo-ratchet oo "$(SRC)" --check $(OO_BASE)
 
 update-oo: ## Update touched OO baseline entries in SRC
-	uv run oo-ratchet oo "$(SRC)" --update $(OO_BASE)
+	uv run oo-ratchet oo "$(SRC)" $(OO_UPDATE) $(OO_BASE)
 
 check-coupling: ## Check for coupling and cohesion regressions
 	uv run oo-ratchet coupling "$(SRC)" --check $(COUPLING_BASE)
 
 update-coupling: require-full-ratchet-source ## Update the coupling baseline with the full import graph
-	uv run oo-ratchet coupling "$(SRC)" --update $(COUPLING_BASE)
+	uv run oo-ratchet coupling "$(SRC)" $(COUPLING_UPDATE) $(COUPLING_BASE)
 
 check-suppressions: ## Check for new lint and type suppressions
 	uv run oo-ratchet suppressions "$(SRC)" --check $(SUPPRESSION_BASE)

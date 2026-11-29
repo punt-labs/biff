@@ -31,12 +31,13 @@ import os
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from functools import lru_cache
 from pathlib import Path
-from typing import IO, Protocol
+from typing import IO, TYPE_CHECKING, Protocol
 
 from pydantic import ValidationError
 
+from biff.local_tty_names import LocalTtyNames
+from biff.mailbox_line import MailboxLine
 from biff.models import (
     Message,
     SessionEvent,
@@ -46,7 +47,10 @@ from biff.models import (
 )
 from biff.relay_config import RelayLocation
 from biff.session_lock import routing_lock
-from biff.tty import build_session_key, validate_reclaimable_name, validate_routing_id
+from biff.tty import build_session_key
+
+if TYPE_CHECKING:
+    from biff.session_edit import RowChange, SessionEdit
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +90,12 @@ class Relay(Protocol):
     - **TTY mailbox**: receives targeted messages (``/write user:tty``).
       One per session.
     """
+
+    # Whether fetching mail removes it from the relay.  A consuming relay (NATS
+    # acks on fetch and a work queue deletes on ack) leaves fetched mail nowhere
+    # but the caller's hands, so a caller that may fail to deliver it must hold
+    # it.  A relay that does not consume returns the same mail until marked read.
+    consumes_on_fetch: bool
 
     # -- Messages (TTY inbox) --
 
@@ -145,12 +155,16 @@ class Relay(Protocol):
         """Return the session record, or None if it is absent."""
         ...
 
+    async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
+        """Atomically store ``edit.change(row)``; the row, or None if absent."""
+        ...
+
     async def get_sessions_for_user(self, user: str) -> list[UserSession]:
         """Return the user's registered sessions."""
         ...
 
-    async def heartbeat(self, session_key: str) -> None:
-        """Refresh the session liveness timestamp."""
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
+        """Refresh liveness; advance ``last_tool_at`` to *at* if that is newer."""
         ...
 
     async def get_sessions(self) -> list[UserSession]:
@@ -201,6 +215,10 @@ class Relay(Protocol):
         """Release the user's reserved name."""
         ...
 
+    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
+        """Release *name* only if *owner* still holds it; say whether it did."""
+        ...
+
     async def refresh_tty_reservation(
         self, user: str, name: str, session_key: str
     ) -> None:
@@ -243,6 +261,8 @@ class DormantRelay:
     Tools bound to a dormant relay get no messages, no sessions, and no
     errors — the server runs but does nothing on the network.
     """
+
+    consumes_on_fetch = False  # there is no mail to fetch
 
     async def deliver(
         self,
@@ -287,11 +307,16 @@ class DormantRelay:
         """Return no session while disabled."""
         return None
 
+    async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
+        """Return no session while disabled."""
+        del edit
+        return None
+
     async def get_sessions_for_user(self, user: str) -> list[UserSession]:  # noqa: ARG002
         """Return an empty result while disabled."""
         return []
 
-    async def heartbeat(self, session_key: str) -> None:
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
         """Do nothing while disabled."""
 
     async def get_sessions(self) -> list[UserSession]:
@@ -335,6 +360,11 @@ class DormantRelay:
     async def release_tty_name(self, user: str, name: str) -> None:
         """Do nothing while disabled."""
 
+    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
+        """Hold no name while disabled."""
+        del user, name, owner
+        return False
+
     async def refresh_tty_reservation(
         self, user: str, name: str, session_key: str
     ) -> None:
@@ -372,8 +402,11 @@ class LocalRelay:
     atomicity.
     """
 
+    consumes_on_fetch = False  # mail stays in its inbox file until mark_read
+
     def __init__(self, data_dir: Path) -> None:
         self._data_dir = data_dir
+        self._names = LocalTtyNames(data_dir, self._validate_user)
         # Session keys for which heartbeat() has already logged a missing-
         # session warning -- caps the warning at once per key rather than
         # once per heartbeat tick, which runs on a fixed interval forever.
@@ -390,14 +423,10 @@ class LocalRelay:
         Every read-modify-write of a mailbox or the sessions file runs under it,
         so another process cannot replace the file with an older snapshot.
         """
-        self._ensure_dir(self._data_dir)
+        RelayLocation.ensure(self._data_dir)
         lock = (self._data_dir / ".lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX)
         return lock
-
-    @staticmethod
-    def _ensure_dir(data_dir: Path) -> None:
-        RelayLocation.ensure(data_dir)
 
     @staticmethod
     def _validate_user(user: str) -> str:
@@ -475,9 +504,8 @@ class LocalRelay:
     async def get_unread_summary(self, session_key: str) -> UnreadSummary:
         """Count unread messages across TTY and user inboxes."""
         user = session_key.split(":")[0]
-        tty_count = len(await self.fetch(session_key))
-        user_count = len(await self.fetch_user_inbox(user))
-        return UnreadSummary(count=tty_count + user_count)
+        unread = [*await self.fetch(session_key), *await self.fetch_user_inbox(user)]
+        return UnreadSummary(count=len(unread))
 
     async def inbox_high_water(self, session_key: str) -> int:
         """Count the message lines ever delivered to the session's two inboxes.
@@ -502,26 +530,15 @@ class LocalRelay:
         """Mark messages as read in the user's broadcast mailbox."""
         self._mark_read(self._user_inbox_path(user), ids)
 
-    _warn_once = staticmethod(lru_cache(maxsize=1024)(logger.warning))  # per line
-
     @staticmethod
     def _lines(path: Path) -> list[str]:
         """Return the lines of *path*, or none if it does not exist."""
         return path.read_text().splitlines() if path.exists() else []
 
     @staticmethod
-    def _parsed(line: str) -> Message | None:
-        """Parse one mailbox line; an unparseable one is warned about once."""
-        try:
-            return Message.model_validate_json(line) if line.strip() else None
-        except (ValidationError, ValueError):
-            LocalRelay._warn_once("Skipping malformed line: %s", line.strip()[:80])
-            return None
-
-    @staticmethod
     def _marked(line: str, ids: set[uuid.UUID]) -> str:
         """Return *line* with its message marked read if it is one of *ids*."""
-        msg = LocalRelay._parsed(line)
+        msg = MailboxLine.parse(line)
         if msg and msg.id in ids:
             return msg.model_copy(update={"read": True}).model_dump_json()
         return line
@@ -579,7 +596,7 @@ class LocalRelay:
             if k.startswith(prefix) and not self._is_expired(s)
         ]
 
-    async def heartbeat(self, session_key: str) -> None:
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
         """Update ``last_active`` for an existing session; skip if missing.
 
         Matches :meth:`NatsRelay.heartbeat`: a missing session (expired,
@@ -595,24 +612,33 @@ class LocalRelay:
         in its ``update`` mapping, so ``last_tool_at`` on the existing
         session survives unchanged.
         """
-        self._validate_session_key(session_key)
+        if self._edit_row(session_key, lambda row: row.beat(at)) is None:
+            # A session vanishing under a running heartbeat loop is
+            # anomalous (expired, deleted, or never created) -- warn once
+            # per key, not on every tick, since the loop runs on a fixed
+            # interval for the lifetime of the process.
+            if session_key not in self._heartbeat_missing_warned:
+                self._heartbeat_missing_warned.add(session_key)
+                logger.warning("Heartbeat found no session; skipping")
+        else:
+            self._heartbeat_missing_warned.discard(session_key)
+
+    async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
+        """Store ``edit.change(row)`` under the relay's file lock."""
+        return self._edit_row(edit.key, edit.change)
+
+    def _edit_row(self, key: str, change: RowChange) -> UserSession | None:
+        self._validate_session_key(key)
         with self._lock():
             sessions = self._read_sessions()
-            existing = sessions.get(session_key)
+            existing = sessions.get(key)
             if existing is None:
-                # A session vanishing under a running heartbeat loop is
-                # anomalous (expired, deleted, or never created) -- warn once
-                # per key, not on every tick, since the loop runs on a fixed
-                # interval for the lifetime of the process.
-                if session_key not in self._heartbeat_missing_warned:
-                    self._heartbeat_missing_warned.add(session_key)
-                    logger.warning("Heartbeat found no session; skipping")
-                return
-            self._heartbeat_missing_warned.discard(session_key)
-            sessions[session_key] = existing.model_copy(
-                update={"last_active": datetime.now(UTC)}
-            )
-            self._write_sessions(sessions)
+                return None
+            updated = change(existing)
+            if updated is not existing:
+                sessions[key] = updated
+                self._write_sessions(sessions)
+            return updated
 
     async def get_sessions(self) -> list[UserSession]:
         """Get all sessions, reaping removals and filtering expired."""
@@ -666,7 +692,7 @@ class LocalRelay:
         read-modify-write on the shared sessions file.
         """
         self._validate_session_key(session_key)
-        self._ensure_dir(self._data_dir)
+        RelayLocation.ensure(self._data_dir)
         safe = session_key.replace(":", "-")
         sentinel = self._data_dir / f"remove-{safe}"
         sentinel.write_text(session_key)
@@ -735,16 +761,14 @@ class LocalRelay:
         if wall is None:
             path.unlink(missing_ok=True)
         else:
-            self._ensure_dir(self._data_dir)
+            RelayLocation.ensure(self._data_dir)
             atomic_write(path, wall.model_dump_json() + "\n")
             path.chmod(0o600)
 
     async def get_wall(self, *, repo: str | None = None) -> WallPost | None:  # noqa: ARG002
         """Read the active wall, returning ``None`` if absent or expired."""
         path = self._data_dir / "wall.json"
-        if not path.exists():
-            return None
-        try:
+        try:  # a missing file is an OSError too
             wall = WallPost.model_validate_json(path.read_text())
         except (ValidationError, ValueError, OSError):
             return None
@@ -753,103 +777,45 @@ class LocalRelay:
             return None
         return wall
 
-    # -- TTY name reservation (DES-035) --
-
-    def _tty_lock_path(self, user: str, name: str) -> Path:
-        """Lockfile path for an atomic TTY name reservation."""
-        self._validate_user(user)
-        return self._data_dir / f"ttyname-{user}-{name}.lock"
+    # -- TTY name reservation (DES-035) and reclaim hints --
 
     async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:
         """Reserve a TTY name atomically via O_CREAT|O_EXCL lockfile."""
-        self._ensure_dir(self._data_dir)
-        path = self._tty_lock_path(user, name)
-        try:
-            with path.open("x") as fd:
-                fd.write(session_key)
-            path.chmod(0o600)
-            return True
-        except FileExistsError:
-            return False
+        with self._lock():
+            return self._names.reserve(user, name, session_key)
 
     async def release_tty_name(self, user: str, name: str) -> None:
         """Release a TTY name reservation by removing the lockfile."""
-        self._tty_lock_path(user, name).unlink(missing_ok=True)
+        with self._lock():
+            self._names.release(user, name)
+
+    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
+        """Release *name* if *owner* holds it, under the relay's file lock."""
+        with self._lock():
+            return self._names.release_if(user, name, owner)
 
     async def refresh_tty_reservation(
         self, user: str, name: str, session_key: str
     ) -> None:
-        """Refresh reservation by rewriting the lockfile content.
-
-        Only overwrites if the current owner matches *session_key*,
-        preventing clobbering a reservation legitimately claimed by
-        another session after TTL lapse.
-        """
-        path = self._tty_lock_path(user, name)
-        if path.exists() and path.read_text() == session_key:
-            path.write_text(session_key)
-            path.chmod(0o600)
+        """Refresh the reservation, if *session_key* still owns it."""
+        with self._lock():
+            self._names.refresh(user, name, session_key)
 
     async def get_tty_reservation_owner(self, user: str, name: str) -> str | None:
         """Return the session key that holds *name*, or ``None``."""
-        path = self._tty_lock_path(user, name)
-        return path.read_text() if path.exists() else None
+        return self._names.owner(user, name)
 
     async def list_reserved_names(self, user: str) -> list[str]:
-        """List reserved TTY names for a user via glob on lockfiles.
-
-        The ``sidmap-`` session-id hint files use a distinct prefix, so they
-        are naturally excluded from the ``ttyname-`` glob.
-        """
-        self._validate_user(user)
-        if not self._data_dir.exists():
-            return []
-        prefix = f"ttyname-{user}-"
-        suffix = ".lock"
-        names: list[str] = []
-        for path in self._data_dir.glob(f"{prefix}*{suffix}"):
-            fname = path.name
-            name = fname.removeprefix(prefix).removesuffix(suffix)
-            if name:
-                names.append(name)
-        return names
-
-    def _sid_hint_path(self, user: str, session_id: str) -> Path:
-        """File path for a ``session_id -> tty_name`` reclaim hint.
-
-        Validate the session_id (identical contract to
-        ``NatsRelay._sid_hint_key``) so both backends reject the same inputs
-        and an unvalidated routing id can never build an odd/oversized
-        filename under the data dir.  A validated routing id is
-        ``[0-9a-fA-F-]`` — inherently free of path separators and traversal.
-        """
-        self._validate_user(user)
-        error = validate_routing_id(session_id)
-        if error is not None:
-            raise ValueError(error)
-        return self._data_dir / f"sidmap-{user}-{session_id}"
+        """List reserved TTY names for a user via glob on lockfiles."""
+        return self._names.reserved(user)
 
     async def get_session_tty_hint(self, user: str, session_id: str) -> str | None:
         """Return the last tty_name this session_id claimed, or ``None``."""
-        path = self._sid_hint_path(user, session_id)
-        try:
-            return path.read_text().strip() or None
-        except OSError:
-            return None
+        return self._names.hint(user, session_id)
 
     async def set_session_tty_hint(self, user: str, session_id: str, name: str) -> None:
-        """Record the tty_name this session_id claimed (overwrites).
-
-        Validate the name before writing (defense in depth) — the value is
-        read back as a reclaim candidate and reserved as a KV key.
-        """
-        error = validate_reclaimable_name(name)
-        if error is not None:
-            raise ValueError(error)
-        self._ensure_dir(self._data_dir)
-        hint = self._sid_hint_path(user, session_id)
-        hint.write_text(name)
-        hint.chmod(0o600)
+        """Record the tty_name this session_id claimed (overwrites)."""
+        self._names.set_hint(user, session_id, name)
 
     async def disconnect(self) -> None:
         """No-op — filesystem relay has no connection to release."""
@@ -863,7 +829,7 @@ class LocalRelay:
     def _read_inbox_file(path: Path) -> list[Message]:
         """Read all messages from an inbox file."""
         lines = LocalRelay._lines(path)
-        return [m for m in map(LocalRelay._parsed, lines) if m is not None]
+        return [m for m in map(MailboxLine.parse, lines) if m is not None]
 
     def _read_inbox(self, session_key: str) -> list[Message]:
         """Read all messages from a session's TTY inbox."""
@@ -894,7 +860,7 @@ class LocalRelay:
     def _write_sessions(self, sessions: dict[str, UserSession]) -> None:
         """Atomically rewrite the sessions file."""
         data = {k: v.model_dump(mode="json") for k, v in sessions.items()}
-        self._ensure_dir(self._data_dir)
+        RelayLocation.ensure(self._data_dir)
         path = self._data_dir / "sessions.json"
         atomic_write(path, json.dumps(data, indent=2) + "\n")
         path.chmod(0o600)

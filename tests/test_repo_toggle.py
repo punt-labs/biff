@@ -6,6 +6,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from biff._cli_runtime import CliInvocation
+from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
 from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.repo_toggle import EnablementToggle
@@ -36,7 +37,7 @@ def test_enable_outside_a_repo_returns_the_notice(tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
     toggle = CliInvocation.repo_toggle()
-    assert toggle.enable(plain) == HOOKS_DIR_UNRESOLVED_NOTICE
+    assert toggle.enable(plain, scope=Scope.PROJECT) == HOOKS_DIR_UNRESOLVED_NOTICE
 
 
 def test_disable_returns_the_disable_report(tmp_path: Path) -> None:

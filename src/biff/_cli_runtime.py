@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import typer
 from punt_observe.logging import Role
 
+from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
+from biff.relay_check import LocalRelayCheck
 from biff.repo_toggle import EnablementToggle
 from biff.server.state import RepoToggle
 from biff.usage import UsageCapture
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from biff.enablement import EnablementChange
 
 _ROLES = {"mcp": Role.MCP, "serve": Role.MCP, "hook": Role.HOOK}
 
@@ -66,6 +74,29 @@ class CliInvocation:
     def repo_toggle() -> RepoToggle:
         """Return the enable/disable toggle the MCP ``biff`` tool runs."""
         return EnablementToggle(CliInvocation.plugin_registry())
+
+    @staticmethod
+    def report_enablement(
+        root: Path, change: EnablementChange, *, enabling: bool
+    ) -> None:
+        """Render the effects of a CLI toggle and translate refusal to exit 1."""
+        if enabling and not change.git_hooks_resolved:
+            typer.echo(HOOKS_DIR_UNRESOLVED_NOTICE)
+            raise typer.Exit(code=1)
+        removed = "" if enabling else " removed"
+        if change.ci_workflow_changed:
+            workflow = (
+                ".github/workflows/biff-notify.yml" if enabling else "biff-notify.yml"
+            )
+            typer.echo(f"CI workflow{removed}: {workflow}")
+        if change.git_hooks_changed:
+            typer.echo(f"Git hooks{removed}: {', '.join(change.git_hooks_changed)}")
+        for line in change.enable_report() if enabling else change.disable_report():
+            typer.echo(line)
+        if enabling:
+            typer.echo(LocalRelayCheck.enable_note(root), nl=False)
+        if change.failed:
+            raise typer.Exit(code=1)
 
     @staticmethod
     def validate_repl_output(*, json_output: bool, quiet_output: bool) -> None:

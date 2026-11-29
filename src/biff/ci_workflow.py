@@ -29,6 +29,21 @@ _NOTIFY_WORKFLOW_NAME = "Biff CI Notifications"
 # repo -- the template value is a placeholder, never deposited verbatim.
 _WORKFLOWS_INDENT = "    "
 _WORKFLOWS_PLACEHOLDER = f"{_WORKFLOWS_INDENT}workflows: []  # BIFF_RENDER"
+_NO_WORKFLOWS = (
+    f"{_WORKFLOWS_INDENT}# No sibling workflows to watch yet; "
+    "re-run `biff enable --scope project --replace-workflow` after adding one.\n"
+    f"{_WORKFLOWS_INDENT}workflows: []"
+)
+_LEGACY_NO_WORKFLOWS = (
+    _NO_WORKFLOWS.replace(" --replace-workflow", ""),
+    _NO_WORKFLOWS.replace(" --scope project --replace-workflow", ""),
+)
+_WATCHED_WORKFLOWS = re.compile(
+    rb"(?m)^(?:    # No sibling workflows to watch yet; "
+    rb"re-run `biff enable(?: --scope project(?: --replace-workflow)?)?` "
+    rb"after adding one\.\n)?"
+    rb"    workflows: \[.*\]$"
+)
 
 # The ``astral-sh/setup-uv`` step's ``uses:`` line.  Dependabot bumps the
 # full-SHA pin (and its ``# vX.Y.Z`` comment) in each consumer repo, so the
@@ -70,7 +85,7 @@ class NotifyWorkflow:
     one it was written for.  :meth:`render` substitutes the bundled template's
     placeholder line with the sorted, unique ``name:`` fields found in
     ``<root>/.github/workflows`` (excluding this workflow itself), so a repo
-    whose workflow names change re-renders on the next ``biff enable``.
+    whose workflow names change re-renders on the next ``biff enable --scope project``.
     """
 
     __slots__ = ("_root",)
@@ -177,11 +192,7 @@ class NotifyWorkflow:
         """Render the ``workflows:`` line (with a comment when nothing to watch)."""
         names = self._watched_names()
         if not names:
-            return (
-                f"{_WORKFLOWS_INDENT}# No sibling workflows to watch yet; "
-                "re-run `biff enable` after adding one.\n"
-                f"{_WORKFLOWS_INDENT}workflows: []"
-            )
+            return _NO_WORKFLOWS
         # json.dumps yields a JSON array of double-quoted strings, which is a
         # valid YAML flow sequence and safely quotes names with odd characters.
         return f"{_WORKFLOWS_INDENT}workflows: {json.dumps(list(names))}"
@@ -232,6 +243,17 @@ class NotifyWorkflow:
             if isinstance(name, str):
                 return name
         return None
+
+
+def check_workflow_destination(root: Path, *, replace: bool) -> None:
+    """Refuse an occupied workflow that differs from biff's current render."""
+    target = root / ".github" / "workflows" / _WORKFLOW_NAME
+    if not target.exists(follow_symlinks=False) or replace:
+        return
+    if check_ci_workflow(root):
+        return
+    msg = f"Preserving existing {target}. Use --replace-workflow to replace it."
+    raise ValueError(msg)
 
 
 def deploy_ci_workflow(repo_root: Path | None = None) -> bool:
@@ -299,7 +321,9 @@ def remove_ci_workflow(repo_root: Path | None = None) -> bool:
     return False
 
 
-def check_ci_workflow(repo_root: Path | None = None) -> bool:
+def check_ci_workflow(
+    repo_root: Path | None = None, *, allow_stale_triggers: bool = False
+) -> bool:
     """Check if biff-notify.yml exists and is current.
 
     Returns ``True`` when the deployed file matches the render for THIS repo --
@@ -313,7 +337,16 @@ def check_ci_workflow(repo_root: Path | None = None) -> bool:
     target = root / ".github" / "workflows" / _WORKFLOW_NAME
     # Regular file only: a symlinked (or otherwise non-regular) workflow path is
     # not ours — don't follow it to read an arbitrary target; report not-current.
+    if target.parent.is_symlink() or target.parent.parent.is_symlink():
+        return False
     if not is_regular_file(target):
         return False
 
-    return target.read_text(encoding="utf-8") == NotifyWorkflow(root).render()
+    deployed = target.read_bytes().replace(b"\r\n", b"\n")
+    for legacy in _LEGACY_NO_WORKFLOWS:
+        deployed = deployed.replace(legacy.encode(), _NO_WORKFLOWS.encode(), 1)
+    rendered = NotifyWorkflow(root).render().encode()
+    if allow_stale_triggers:
+        deployed = _WATCHED_WORKFLOWS.sub(b"", deployed, count=1)
+        rendered = _WATCHED_WORKFLOWS.sub(b"", rendered, count=1)
+    return deployed == rendered

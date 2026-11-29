@@ -67,13 +67,15 @@ biff doctor
 The status bar is opt-in: run `biff install-statusline` to wrap your existing
 status line (`biff uninstall-statusline` restores it). Neither `biff install`
 nor the SessionStart hook touches it, and SessionStart grants no permissions --
-`biff enable` adds biff's allow rules to the repo's `.claude/settings.json`.
+`biff enable` grants permissions in `.claude/settings.local.json`; project scope
+uses `.claude/settings.json`.
 
 All files are deployed to `~/.claude/plugins/biff/`. The MCP server runs automatically when Claude Code starts.
 
 ## Enabling Biff in a Repo
 
-Biff starts dormant in every repo. To enable it:
+Biff is dormant in repos without an active marker. To enable it just in your
+checkout:
 
 ```text
 > /biff enable
@@ -85,15 +87,19 @@ Or from the CLI:
 biff enable
 ```
 
-This fully activates biff in one verb: it writes the two committed enablement artifacts (commit them so biff is on for everyone who clones the repo) — the `.punt-labs/biff/enabled` marker and the `.github/workflows/biff-notify.yml` CI workflow — **and** deploys this clone's local git hooks. It is exactly equivalent to `/biff enable` in Claude Code; `biff disable` / `/biff disable` remove all three.
+Local scope writes ignored checkout files only and installs no CI workflow or
+Git hooks. To enable Biff for everyone who clones the repository, use
+`biff enable --scope project` or `/biff enable project` and commit the resulting
+changes. Bare enable and disable affect only this checkout. Use `biff status` or `biff doctor` to see which marker is in effect.
 
-The per-clone git hooks (deployed by `biff enable`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
+The per-clone git hooks (deployed by `biff enable --scope project`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
 
 - **post-checkout** --- updates your plan when you switch branches
 - **post-commit** --- updates your plan with the latest commit message
 - **pre-push** --- suggests a `/wall` announcement when pushing to main
 
-All hooks coexist with existing git hooks, gate on the committed marker, and are silent when biff is not enabled.
+All hooks coexist with existing git hooks, use the effective checkout marker,
+and are silent when biff is off.
 
 ## Team Configuration
 
@@ -195,6 +201,8 @@ Without `allow_env_override: true`, a committed `relay.url` always wins — an a
 **Auth requires a URL.** Setting one of the three auth vars without a resolved relay URL (from `BIFF_RELAY_URL` or the file layers) fails fast with a clear error, rather than silently ignoring that credential on the local relay.
 
 **Human interactive use:** put `BIFF_RELAY_*` in that repo's `.envrc.local` (gitignored, direnv-scoped — unloaded automatically on `cd` out of the repo), not in a bare shell `export` or a shell profile such as `~/.zshrc`. A bare export is ambient for the rest of that shell session across every repo you `cd` into, which can leak one team's credential to another team's relay. See [relay-env-overrides.md](../design/relay-env-overrides.md) for the full design rationale.
+
+**Through biffd.** biffd, the per-user daemon, resolves every session in its own process, so it serves the `BIFF_RELAY_*` settings of the environment it was started in. A `biff` command that finds biffd down starts it from its own environment where the host has no service manager (a container), and every process of one container shares that environment. A later command is accepted only if its `BIFF_RELAY_*` equal biffd's: the same variables with the same values, compared by digest and never printed. Any other command, including one that sets none while biffd was seeded, is refused with a message naming the variables biffd was started with and the ones that differ. biffd refuses to start with a credential and no `BIFF_RELAY_URL`, with more than one credential, or with a key or credentials path that is not an absolute path to an existing file, and it sends the credentials only to that URL. `biff daemon status` and `biff doctor` show the variable names and relay host biffd was seeded with, and warn when a restart came up with other relay settings; sessions opened under the old ones are kept dormant until biffd is started with them again. Under a systemd user unit or a macOS LaunchAgent biffd does not inherit a command's environment, so such a command is refused: put the relay in `.punt-labs/biff/config.local.yaml`, or stop the unit and run `biff daemon serve` from an environment that sets it.
 
 ## Updating
 
