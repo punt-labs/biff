@@ -32,23 +32,34 @@ async def broadcast_wall_to_repos(
     say so; an empty result means every write landed.
     """
     if target_repo is not None:
-        if isinstance(relay, NatsRelay):
-            await relay.set_wall_for_repo(target_repo, wall)
-        else:
-            await relay.set_wall(wall)
+        await _write_one(relay, target_repo, wall)
         return {}
-    # Broadcast to all visible repos
     if isinstance(relay, NatsRelay):
-        repos = [r for r in visible_repos if r]  # skip empty (LocalRelay compat)
-        tasks = [relay.set_wall_for_repo(r, wall) for r in repos]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        failed = {
-            repo: result
-            for repo, result in zip(repos, results, strict=True)
-            if isinstance(result, BaseException)
-        }
-        for repo, error in failed.items():
-            _log.warning("Wall broadcast failed for repo %s: %s", repo, error)
-        return failed
+        # skip empty (LocalRelay compat)
+        return await _broadcast_to_each(relay, [r for r in visible_repos if r], wall)
     await relay.set_wall(wall)
     return {}
+
+
+async def _write_one(relay: Relay, repo: str, wall: WallPost | None) -> None:
+    """Write *wall* to *repo* alone; a failure propagates."""
+    if isinstance(relay, NatsRelay):
+        await relay.set_wall_for_repo(repo, wall)
+    else:
+        await relay.set_wall(wall)
+
+
+async def _broadcast_to_each(
+    relay: NatsRelay, repos: list[str], wall: WallPost | None
+) -> dict[str, BaseException]:
+    """Write *wall* to every repo in *repos*; return the writes that failed."""
+    tasks = [relay.set_wall_for_repo(r, wall) for r in repos]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    failed = {
+        repo: result
+        for repo, result in zip(repos, results, strict=True)
+        if isinstance(result, BaseException)
+    }
+    for repo, error in failed.items():
+        _log.warning("Wall broadcast failed for repo %s: %s", repo, error)
+    return failed
