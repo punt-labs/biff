@@ -255,6 +255,8 @@ The biff-2lc spike description proposed using the OS ephemeral port (NATS client
 
 ## DES-003: MCP Transport — stdio for Claude Code
 
+**Superseded:** the Claude Code MCP server is `biff mcp`; the `biff serve` command named here was removed (PR 699, PL-1670 part 3); see DES-103.
+
 **Date:** 2026-02-13
 **Status:** SETTLED
 **Topic:** Which MCP transport to use for Claude Code integration
@@ -519,6 +521,8 @@ The `/biff:biff on|off` command (awkward after rename) was split into `/mesg y` 
 ---
 
 ## DES-011: Status Line — Per-Session Unread Counts via PPID
+
+**Superseded:** the `biff serve` processes in the process trees below are now `biff mcp`; the `biff serve` command was removed (PR 699, PL-1670 part 3); see DES-103.
 
 **Date:** 2026-02-15 (revised 2026-02-17, 2026-02-22)
 **Status:** DEPRECATED — superseded by DES-064. The process-tree walk this ADR
@@ -3500,6 +3504,8 @@ Lux applet thread (every 5s):
 ---
 
 ## DES-033: Lux Applet Multi-Session Architecture
+
+**Superseded:** `biff serve` was removed (PR 699, PL-1670 part 3); see DES-103. `biff mcp` is the only MCP server process.
 
 **Date:** 2026-03-16
 **Status:** IN PROGRESS
@@ -8487,6 +8493,8 @@ work in. The MCP and CLI `write` share `WriteRouter`, so both change.
 
 ## DES-083: Durable Outcomes and Bounded Connection Diagnostics
 
+**Superseded:** the allowlisted uvicorn handler and the HTTP shutdown events were deleted with `biff serve` (PR 699, PL-1670 part 3); see DES-103.
+
 **Decision.** Keep operational diagnostics in the private `punt-observe`
 `biff.log` sink (DES-079). `server/transport_runtime.py` binds resolved
 configuration to transport caller policy and installs an allowlisted uvicorn
@@ -8547,6 +8555,8 @@ existing diagnostics. Unit tests cover propagation and intentional exits;
 durable-file tests exercise each deployed Git command and disabled-repo silence.
 
 ## DES-086: Stdio MCP Completion Uses the Transport Event Allowlist
+
+**Superseded:** `McpLifecycleHandler` and the uvicorn allowlist were deleted with `biff serve`; `McpLifecycle.stdio()` logs the same stdio completion line directly (PR 699, PL-1670 part 3); see DES-103.
 
 **Decision.** Generalize the HTTP lifecycle handler to `McpLifecycleHandler`.
 Its stdio context reports a fixed internal transport-return event through the
@@ -9742,6 +9752,8 @@ deleted in the last PR of the migration (`biff wall` keeps its direct CI path). 
 
 ## DES-101: `biff mcp` Goes Through biffd Behind `mcp.transport`
 
+**Superseded:** `biff serve` was removed (PR 699, PL-1670 part 3), so the stdio-only limit in item 6 no longer distinguishes anything; see DES-103.
+
 **Date:** 2026-11-27
 **Status:** SETTLED
 **Topic:** Migration step 4 of DES-095: the opt-in setting, the read tools
@@ -10130,6 +10142,34 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
   avoids.
 - *Falling back to the in-process server when biffd cannot start.* A person would
   believe the daemon is in use; DES-101 refuses to fall back, and so does this.
+
+## DES-103 follow-up: `biff serve` Is Deleted
+
+**Date:** 2026-11-29
+**Status:** SETTLED
+**Topic:** The last of the three pull requests DES-103 promised (PR 699, PL-1670
+part 3).
+
+**Decision.** `biff serve` (HTTP on port 8419, `--host`, `--port`) is deleted.
+`biff mcp` is the one command that starts the MCP server. With it go
+`McpServerOptions.transport`, the `uses_biffd` stdio guard, the transport argument
+of `CallerPolicy.for_launch`, and the uvicorn log forwarder; the stdio completion
+line is logged directly by `McpLifecycle.stdio()` with the same text and logger.
+
+**Why.** Nothing launched it: the plugin, the hooks and the docs use `biff mcp`.
+DES-101 already recorded that the HTTP server has no caller identity to give biffd.
+
+**Rejected.** Keeping HTTP behind a caller-identity shim: it would add a way to
+mint caller identities that biffd's session binding exists to prevent, for a
+transport no one runs.
+
+**User-facing effect.** `biff enable` removes the `Bash(biff serve)` and
+`Bash(biff serve:*)` ask rules from `.claude/settings.local.json`, and from
+`.claude/settings.json` with `--scope project`, printing one line per removed rule
+with its file; a bare `biff enable` never writes the tracked file and names the
+rules left there. Repos that track `Bash(biff serve:*)` in `.claude/settings.json`
+(ethos, lux, agent-image) see a tracked-settings diff on their next
+`biff enable --scope project`.
 
 ## DES-104: biffd Is Seeded With the Relay Settings of the Process That Starts It
 

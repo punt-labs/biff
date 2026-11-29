@@ -431,6 +431,28 @@
   confirms mail read only after it was printed, so a closed pipe or an
   unreadable reply loses nothing.
 
+### Removed
+
+- `biff serve` is gone, with its `--host` and `--port` options: `biff mcp` is the one
+  command that starts the MCP server, and the plugin and the docs launch it. The
+  `Bash(biff serve)` and `Bash(biff serve:*)` ask rules it left in
+  `.claude/settings.json` and `.claude/settings.local.json` are removed, and
+  `biff enable` prints one `Permission removed from .claude/<file>: <rule>` line for
+  each. `biff enable --scope project` cleans both files, except a
+  `settings.local.json` that git tracks or that is not valid JSON: that one is left
+  alone and named in the output. A bare `biff enable` cleans
+  only the ignored `settings.local.json` and, since it never writes a tracked file,
+  prints `Permission left in .claude/settings.json: <rule>` for any rule still in
+  the tracked file; run `biff enable --scope project` to remove those. In a repo
+  where the project already enabled biff, a bare `biff enable` writes neither file,
+  so run it with `--scope project`. `biff disable` removes them from the file of its
+  own scope. A `Bash(biff serve --port 9000)` rule you added yourself stays. An
+  enable that fails after cleaning restores both settings files' content and mode
+  (the empty lock file stays); a file you edited in the meantime is put right rule
+  by rule, and anything that cannot be restored is reported as
+  `rollback incomplete: ...`, on stderr for the CLI and in the result for the MCP
+  tool.
+
 ## [1.26.0] - 2026-11-26
 
 ### Added

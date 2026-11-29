@@ -308,7 +308,7 @@ Identity resolution chain (`get_github_identity()` and its callers in
 2. `gh api user --jq .login` (GitHub CLI, uses stored OAuth token).
 3. `getpass.getuser()` (OS username fallback).
 
-`biff serve` resolves identity to register the session. There is no `biff
+`biff mcp` resolves identity to register the session. There is no `biff
 init` command — it does not exist in `src/biff/__main__.py` and never
 shipped under that name; per-repo config is written by hand or via `biff
 enable` (see INS-007's replacement below), not a dedicated init wizard.

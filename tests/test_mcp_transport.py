@@ -81,19 +81,14 @@ class TestFromTheRepo:
 
 class TestWhereTheDaemonIsUsed:
     @pytest.mark.parametrize(
-        ("transport", "setting", "expected"),
-        [
-            ("stdio", "daemon", True),
-            ("stdio", "inprocess", False),
-            ("http", "daemon", False),
-        ],
+        ("setting", "expected"), [("daemon", True), ("inprocess", False)]
     )
-    def test_only_the_stdio_server_asks_biffd(
-        self, transport: str, setting: str, expected: bool
+    def test_the_setting_chooses_whether_biffd_is_asked(
+        self, setting: str, expected: bool
     ) -> None:
         environ = {"BIFF_MCP_TRANSPORT": setting}
 
-        assert McpAssembly.uses_biffd(transport, None, environ) is expected
+        assert McpAssembly.uses_biffd(None, environ) is expected
 
     def test_the_daemon_launches_with_the_relay_in_the_environment(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
