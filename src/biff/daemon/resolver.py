@@ -6,8 +6,6 @@ import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, final
 
-import yaml
-
 from biff.config import load_cli_config, load_mcp_config
 from biff.config_failure import ConfigFailure
 from biff.daemon.relays import ResolvedSession
@@ -56,11 +54,14 @@ class DiskResolver:
             resolved = await asyncio.to_thread(
                 load, user_override=hello.user or None, start=Path(hello.cwd)
             )
-        except (SystemExit, OSError, yaml.YAMLError, ValueError) as exc:
-            # ValueError: pydantic.  One wording for every kind of failure.
+        except BaseException as exc:
+            # Whatever loading raises (a conversion error, a recursion limit, a
+            # missing key) is reported by its kind alone, never by its text.
+            if isinstance(exc, KeyboardInterrupt | asyncio.CancelledError):
+                raise
             msg = f"cannot resolve biff configuration for {hello.cwd}: "
             msg += ConfigFailure.describe(exc)
-            raise ResolveError(msg) from exc
+            raise ResolveError(msg) from None
         return ResolvedSession(
             config=resolved.config,
             data_dir=resolved.data_dir,

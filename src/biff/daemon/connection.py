@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Self, final
@@ -224,9 +225,19 @@ class ConnectionHandler:
             msg = f"cannot reach the relay: {exc}"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
         except Exception as exc:
-            logger.exception("hello for session %s failed", hello.session_id)
-            msg = f"hello failed in biffd: {exc}; {LOG_HINT}"
-            raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
+            if isinstance(exc, MemoryError):
+                raise  # not a failure of this hello to describe
+            # The kind and the place, never the text: it may quote a setting.
+            where = traceback.extract_tb(exc.__traceback__)[-1]
+            logger.error(
+                "hello for session %s failed: %s at %s:%d",
+                hello.session_id,
+                type(exc).__name__,
+                where.filename,
+                where.lineno or 0,
+            )
+            msg = f"hello failed in biffd ({type(exc).__name__}); {LOG_HINT}"
+            raise RefusalError.of(ErrorCode.INTERNAL, msg) from None
 
     async def _serve(self, ws: ServerConnection, attachment: Attachment) -> None:
         """Answer frames until the connection ends; requests run concurrently.

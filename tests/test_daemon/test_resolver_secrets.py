@@ -106,3 +106,75 @@ async def test_a_bad_config_is_refused_without_the_value_it_holds(
         False,
         True,
     )
+
+
+_Q: Final = "QZXJ7WKVPM9R"
+
+# What PyYAML's type conversions and the loader's own limits raise: ValueError
+# and KeyError and AttributeError carry the scalar (sometimes lowercased), and
+# a deep list raises RecursionError.  Every one must be refused cleanly.
+_CONVERSIONS: Final = [
+    f"token: !!int {_Q}\n",
+    f"token: !!float {_Q}\n",
+    f"token: !!bool {_Q}\n",
+    f"token: !!timestamp {_Q}\n",
+    f"token: !!binary {_Q}Q\n",
+    f"token: !!set {_Q}\n",
+    f"token: !!omap {_Q}\n",
+    f"token: !!pairs {_Q}\n",
+    f"token: !!seq {_Q}\n",
+    f"token: !!map {_Q}\n",
+    f"token: !!merge {_Q}\n",
+    f"token: !!python/object:{_Q} {{}}\n",
+    f"token: !!python/name:{_Q} ''\n",
+    f"token: !!python/object/apply:{_Q} []\n",
+    f"token: !!python/module:{_Q} ''\n",
+    f"relay:\n  token: !!int {_Q.lower()}\n",
+    f"relay:\n  url: !!float {_Q}\n",
+    f"relay:\n  tls_handshake_first: !!bool {_Q}\n",
+    f"a: !!int {_Q}\nb: !!bool {_Q}\n",
+    f"- !!timestamp {_Q}\n- x\n",
+    f"? !!int {_Q}\n: x\n",
+    f"{{!!int {_Q}: x}}\n",
+    f"[!!bool {_Q}]\n",
+    f"x: &a !!int {_Q}\ny: *a\n",
+    f"<<: !!int {_Q}\n",
+    f"<<: [{_Q}]\n",
+    f"<<: {{a: !!bool {_Q}}}\n<<: 1\n",
+    "token: " + "[" * 5000 + _Q + "]" * 5000 + "\n",
+    "[" * 5000 + f"!!int {_Q}" + "\n",
+    "{a: " * 3000 + _Q + "}" * 3000 + "\n",
+    f"relay: !!int {_Q}\n",
+    f"relay:\n  - !!bool {_Q}\n",
+    f"relay:\n  type: !!int {_Q}\n",
+    f"relay:\n  auth: !!float {_Q}\n",
+    f"relay:\n  auth:\n    token: !!int {_Q}\n    nkeys_seed: x\n",
+    f"user: !!int {_Q}\n",
+    f"team: !!bool {_Q}\n",
+    f"poll_interval: !!timestamp {_Q}\n",
+    f"display_name: !!set {_Q}\n",
+    f"peers: !!omap {_Q}\n",
+    f"key: !!python/object/new:{_Q} []\n",
+    f"token: !!int 0x{_Q}\n",
+    f"token: !!int 0b{_Q}\n",
+    f"token: !!float .{_Q}\n",
+]
+
+
+def _windows(secret: str) -> list[str]:
+    """Return the three-character windows of *secret* and of its lowercase form."""
+    forms = {secret, secret.lower()}
+    return [f[i : i + 3] for f in forms for i in range(len(f) - 2)]
+
+
+@pytest.mark.parametrize("index", range(len(_CONVERSIONS)))
+async def test_a_conversion_or_limit_failure_is_refused_without_the_secret(
+    index: int, repo: Path
+) -> None:
+    (repo / ".punt-labs" / "biff" / "config.yaml").write_text(_CONVERSIONS[index])
+
+    with pytest.raises(ResolveError) as refused:
+        await DiskResolver().resolve(_hello(repo))
+
+    said = str(refused.value)
+    assert [w for w in _windows(_Q) if w in said] == []

@@ -52,13 +52,14 @@ class ConfigFailure:
 
     @staticmethod
     def of_validation(exc: ValidationError) -> str:
-        """Return each failing field and its reason, without the input or a URL."""
-        return "; ".join(
-            f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
+        """Return the fields that failed, and nothing a validator said."""
+        fields = ", ".join(
+            ".".join(map(str, e["loc"]))
             for e in exc.errors(
                 include_input=False, include_url=False, include_context=False
             )
         )
+        return f"invalid value at {fields}"
 
     @staticmethod
     def of_exit(exc: SystemExit) -> str:
@@ -74,4 +75,5 @@ class ConfigFailure:
             return ConfigFailure.of_yaml(exc)
         if isinstance(exc, SystemExit):
             return ConfigFailure.of_exit(exc)
-        return str(exc)
+        # Any other failure is its kind alone: its text can hold what was read.
+        return f"invalid configuration ({type(exc).__name__})"
