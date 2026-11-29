@@ -26,6 +26,7 @@ class McpLaunch:
             self.toggle,
             unread_dir=UNREAD_DIR,
             dormant=not is_enabled(resolved.repo_root),
+            follow_enablement=True,
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,
         ).build()

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff._stdlib import get_repo_common_root
+from biff._stdlib import get_repo_common_root, is_lux_enabled
 
 if TYPE_CHECKING:
     import pytest
@@ -47,6 +47,29 @@ class TestGetRepoCommonRoot:
     def test_main_checkout(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path / "repo")
         assert get_repo_common_root(str(repo)) == str(repo.resolve())
+
+    def test_lux_display_prefers_main_personal_setting(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        worktree = tmp_path / "linked worktree"
+        _git(repo, "worktree", "add", "--detach", str(worktree))
+
+        local = repo / ".punt-labs" / "local" / "lux" / "display.local.md"
+        local.parent.mkdir(parents=True)
+        main_legacy = repo / ".punt-labs" / "lux.md"
+        main_legacy.write_text('---\ndisplay: "n"\n---\n')
+        legacy = worktree / ".punt-labs" / "lux.md"
+        legacy.parent.mkdir()
+        legacy.write_text('---\ndisplay: "y"\n---\n')
+
+        local.write_text('---\ndisplay: "n"\n---\n')
+        assert not is_lux_enabled(worktree)
+        local.write_text('---\ndisplay: "y"\n---\n')
+        assert is_lux_enabled(repo)
+        assert is_lux_enabled(worktree)
+        local.unlink()
+        assert is_lux_enabled(worktree)
+        legacy.unlink()
+        assert not is_lux_enabled(worktree)
 
     def test_linked_worktree_resolves_to_main_root(self, tmp_path: Path) -> None:
         """A linked worktree's common root is the MAIN repo's path, not its own.

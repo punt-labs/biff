@@ -34,36 +34,42 @@ class ClaudeCodeInstaller:
         """Create the installer; it holds no state."""
         return super().__new__(cls)
 
-    def preflight(self, root: Path) -> PermissionChange:
+    def preflight(self, root: Path, *, local: bool = False) -> PermissionChange:
         """Refuse when ``CLAUDE.md`` ends inside an unclosed code fence."""
-        if self._guide(root).append_would_be_fenced():
+        if self._guide(root, local=local).append_would_be_fenced():
+            host = "CLAUDE.local.md" if local else "CLAUDE.md"
             return PermissionChange(
-                error=UNCLOSED_FENCE, fix="Close the code fence in CLAUDE.md"
+                error=UNCLOSED_FENCE.replace("CLAUDE.md", host),
+                fix=f"Close the code fence in {host}",
             )
         return PermissionChange()
 
-    def grant(self, root: Path) -> PermissionChange:
+    def grant(self, root: Path, *, local: bool = False) -> PermissionChange:
         """Add biff's rules to the repo's ``.claude/settings.json``."""
-        return ProjectPermissions(root).grant()
+        return ProjectPermissions(root, local=local).grant()
 
     def revoke(
-        self, root: Path, rules: Iterable[str] | None = None
+        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
     ) -> PermissionChange:
         """Remove *rules* (default: all of biff's) from ``.claude/settings.json``."""
-        return ProjectPermissions(root).revoke(rules)
+        return ProjectPermissions(root, local=local).revoke(rules)
 
-    def register_guide(self, root: Path) -> bool:
+    def register_guide(self, root: Path, *, local: bool = False) -> bool:
         """Append the ``@`` import of biff's guide to the repo's ``CLAUDE.md``."""
-        return self._guide(root).register()
+        return self._guide(root, local=local).register()
 
-    def unregister_guide(self, root: Path) -> bool:
+    def unregister_guide(self, root: Path, *, local: bool = False) -> bool:
         """Remove that import from ``CLAUDE.md``."""
-        return self._guide(root).prune()
+        return self._guide(root, local=local).prune()
 
     def check(self, user_override: str | None) -> Iterable[CheckResult]:
         """Report the status line and what blocks channels (informational)."""
         return DoctorChecks(SETTINGS_PATH, os.environ, user_override).all()
 
     @staticmethod
-    def _guide(root: Path) -> ClaudeMdImport:
+    def _guide(root: Path, *, local: bool) -> ClaudeMdImport:
+        if local:
+            return ClaudeMdImport(
+                root / "CLAUDE.local.md", "@.punt-labs/local/biff/CLAUDE.md"
+            )
         return ClaudeMdImport(root / "CLAUDE.md", _GUIDE_IMPORT)

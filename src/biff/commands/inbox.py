@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from biff.commands.unread_fetch import UnreadFetch
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -40,14 +42,13 @@ class Inbox:
     @classmethod
     async def unread(cls, ctx: CliContext) -> Self:
         """Fetch the session's unread mail without marking any of it read."""
-        tty = await ctx.relay.fetch(ctx.session_key)
-        user = await ctx.relay.fetch_user_inbox(ctx.user)
+        tty, user = await UnreadFetch.of(ctx)
         return cls(ctx, tty, user)
 
     @property
     def messages(self) -> list[Message]:
         """Every unread message, oldest first."""
-        return sorted((*self._tty, *self._user), key=lambda m: m.timestamp)
+        return sorted((*self._tty, *self._user), key=lambda m: (m.timestamp, m.id))
 
     async def unfetched(self) -> int:
         """Return how much unread mail the relay still holds beyond this fetch.
@@ -59,6 +60,16 @@ class Inbox:
         if not relay.consumes_on_fetch:
             return 0
         return (await relay.get_unread_summary(self._ctx.session_key)).count
+
+    async def refile(self, message: Message) -> bool:
+        """File *message* in the relay again; say whether it was filed.
+
+        A relay that consumes mail when it is fetched holds none of it afterwards,
+        so mail a read could not deliver goes back, where ending the session or a
+        read from another process finds it.  A relay that keeps unread mail is
+        left alone: filing the message again would copy it.
+        """
+        return await UnreadFetch.refile(self._ctx, message)
 
     async def mark_read(self, delivered: Sequence[Message]) -> None:
         """Mark *delivered*, and only those messages, read."""

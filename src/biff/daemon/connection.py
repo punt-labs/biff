@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from websockets.exceptions import ConnectionClosed
 
 from biff.daemon.acks import Acknowledgements
-from biff.daemon.refusal import HandshakeRefusedError, RefusalError
+from biff.daemon.refusal import ClientGoneError, HandshakeRefusedError, RefusalError
 from biff.daemon.resolver import ResolveError
 from biff.daemon.subscription import Subscription
 from biff.daemon.tasks import Supervised
@@ -23,6 +23,7 @@ from biff.frame_reply import ErrorCode, Reply, ReplyError
 from biff.frames import Event, FrameError, Frames
 from biff.log_hint import LOG_HINT
 from biff.relay_errors import RELAY_ERRORS
+from biff.relay_seed import RelayConflictError, RelaySeed
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -46,6 +47,7 @@ _HELLO_TIMEOUT_SECONDS: Final = 5.0
 _HELLO_ID: Final = 0
 _MAX_CLOSE_REASON_BYTES: Final = 120
 _REPLACED_REASON: Final = "session replaced by a newer run; reconnect"
+_ENDED_REASON: Final = "session ended"
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,8 @@ class DaemonCore:
     poll_interval: float
     attach_timeout: float
     request_timeout: float
+    # The relay settings biffd was started with; a hello may not differ from them.
+    relay_seed: RelaySeed
 
 
 @final
@@ -95,12 +99,13 @@ class ConnectionHandler:
             await self._close(ws, _POLICY_VIOLATION, exc.reason)
             return
         attachment.on_replaced(partial(self._end_replaced, ws))
+        attachment.on_ended(partial(self._end_ended, ws))
         try:
             await self._serve(ws, attachment)
         except ConnectionClosed:
             logger.debug("connection closed by the client", exc_info=True)
         finally:
-            attachment.detach()
+            self._core.sessions.release(attachment)
 
     async def _authenticate(self, ws: ServerConnection) -> Attachment:
         """Prove the token, read the hello; return the attachment.
@@ -137,6 +142,7 @@ class ConnectionHandler:
         result: dict[str, JsonValue] = {
             "protocol": PROTOCOL_VERSION,
             "session_key": attachment.session.context.session_key,
+            "relay_seed": self._core.relay_seed.describe(),
         }
         await self._send(ws, Reply(id=_HELLO_ID, result=result))
         return attachment
@@ -199,11 +205,17 @@ class ConnectionHandler:
         core = self._core
         try:
             async with asyncio.timeout(core.attach_timeout):
+                # An end resolves no relay and sends no credential, so it is not
+                # compared: a hook that runs in another environment than the client
+                # that opened the session must still be able to end it.
+                if hello.ends:
+                    return await core.sessions.attach_ending(hello)
+                core.relay_seed.admit(RelaySeed.from_wire(hello.relay))
                 resolved = await core.resolver.resolve(hello)
                 return await core.sessions.open(hello, resolved, core.pool)
         except RefusalError:
             raise
-        except ResolveError as exc:
+        except (ResolveError, RelayConflictError) as exc:
             raise RefusalError.of(ErrorCode.BAD_HELLO, str(exc)) from exc
         except TimeoutError as exc:
             msg = f"relay did not answer within {core.attach_timeout:g}s"
@@ -347,7 +359,8 @@ class ConnectionHandler:
         core = self._core
 
         async def send(event: Event) -> None:
-            await self._send(ws, event)
+            if not await self._send(ws, event):
+                raise ClientGoneError
 
         def died(_exc: BaseException) -> None:
             reason = f"subscription failed in biffd; {LOG_HINT}"
@@ -367,6 +380,12 @@ class ConnectionHandler:
         """Close the connection of a run a newer run has replaced."""
         Supervised.spawn(
             self._close(ws, _POLICY_VIOLATION, _REPLACED_REASON), "close replaced run"
+        )
+
+    def _end_ended(self, ws: ServerConnection) -> None:
+        """Close the connection of a session that was ended."""
+        Supervised.spawn(
+            self._close(ws, _POLICY_VIOLATION, _ENDED_REASON), "close ended session"
         )
 
     @staticmethod
