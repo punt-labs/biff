@@ -60,6 +60,10 @@ def _pytest_steps() -> list[str]:
     return ["- " + chunk for chunk in job.split("\n      - ")[1:]]
 
 
+class ClockMisuseError(AssertionError):
+    """A step called `date` some way other than `date +%s`, the form the test serves."""
+
+
 @dataclass(frozen=True)
 class Outcome:
     """What one step printed, wrote to the summary, and exited with."""
@@ -78,8 +82,18 @@ async def run_step(
     make.chmod(0o755)
     # The steps read the clock with `date +%s`; the test owns it, so the elapsed
     # time a step prints is exact and cannot change when a real second ticks over.
+    # It serves exactly that form: any other call is a misuse the harness reports,
+    # because real `date` output would break the step's arithmetic on a runner.
     clock = tmp_path / "date"
-    clock.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_NOW"\n')
+    clock.write_text(
+        "#!/bin/sh\n"
+        'if [ "$#" -eq 1 ] && [ "$1" = "+%s" ]; then\n'
+        '  printf "%s\\n" "$FAKE_NOW"\n'
+        "else\n"
+        '  echo "fake date: only +%s is served, got: $*" >&2\n'
+        "  exit 2\n"
+        "fi\n"
+    )
     clock.chmod(0o755)
     if TIMEOUT is not None and not (tmp_path / "timeout").exists():
         (tmp_path / "timeout").symlink_to(TIMEOUT)
@@ -113,6 +127,8 @@ async def run_step(
         stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await process.communicate()
+    if "fake date: only +%s is served" in stderr.decode():
+        raise ClockMisuseError(stderr.decode())
     return Outcome(
         code=process.returncode or 0,
         stdout=stdout.decode() + stderr.decode(),
@@ -320,9 +336,9 @@ async def test_the_coverage_tests_skip_with_a_reason_when_gnu_timeout_is_absent(
     report = stdout.decode()
     assert process.returncode == 0, report
     assert "GNU timeout" in report
-    # Four coverage-step tests, one of them run for two suites, all skipped.
+    # Seven coverage-step runs: five tests, two of them run twice (suites, clock calls).
     skipped = sum(int(n) for n in re.findall(r"^SKIPPED \[(\d+)\]", report, re.M))
-    assert skipped == 5, report
+    assert skipped == 7, report
     assert "F" not in report.split("\n")[0], report
 
 
@@ -355,3 +371,21 @@ async def test_the_report_clock_is_the_tests_not_the_hosts(tmp_path: Path) -> No
     )
     stdout, _ = await process.communicate()
     assert process.returncode == 0, stdout.decode()
+
+
+@pytest.mark.asyncio
+@needs_gnu_timeout
+@pytest.mark.parametrize("call", ["date", "date -u"], ids=["plain", "utc"])
+async def test_a_step_that_reads_the_clock_any_other_way_is_reported(
+    tmp_path: Path, call: str
+) -> None:
+    """Real `date` output would break the runner's arithmetic; do not hide that.
+
+    The coverage step is copied with its `date +%s` replaced, and running it must
+    be reported as a misuse of the clock, not pass with the fixed epoch.
+    """
+    coverage = Step.with_id("coverage")
+    assert "date +%s" in coverage.text
+    changed = Step(coverage.text.replace("date +%s", call))
+    with pytest.raises(ClockMisuseError):
+        await run_step(changed, tmp_path, {"JOB_START": job_started(60)})
