@@ -42,10 +42,17 @@ from biff.server.mcp_link import McpLink
 from biff.server.tools._activity import DISABLED_NOTICE
 from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
-from biff.testing import RecordingClient, Transcript
+from biff.testing import Transcript
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
-from tests._daemon_rig import REPO, DaemonCaller, DaemonRig, rig, running
+from tests._daemon_rig import (
+    REPO,
+    DaemonCaller,
+    DaemonRig,
+    SessionRecordingClient,
+    rig,
+    running,
+)
 from tests._mcp_golden import STEPS, HistoryRelay, differences, last_table
 from tests._state import create_state
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
@@ -496,7 +503,11 @@ async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
     )
     stamped = StampedClient(FastMCPTransport(create_server(state)))
     await stack.enter_async_context(stamped)
-    recording = RecordingClient(client=stamped, transcript=Transcript(title=""))
+    recording = SessionRecordingClient(
+        client=stamped,
+        transcript=Transcript(title=""),
+        session="kai-session",
+    )
     return DaemonCaller("kai", stamped, recording, state, "kai-session")
 
 
