@@ -4,47 +4,39 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastmcp.client.transports import FastMCPTransport
-from mcp.types import TextContent
-
 from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.testing.caller import StampedClient, caller_for
-from tests._state import create_state
+from tests._daemon_rig import DaemonRig, rig
+
+__all__ = ["rig"]
 
 
-async def _who(tmp_path: Path, launched_by: str) -> str:
-    state = create_state(
-        BiffConfig(
+async def _who(rig: DaemonRig, tmp_path: Path, launched_by: str) -> str:
+    client = await rig.client(
+        "claude",
+        config=BiffConfig(
             user="claude",
             kind="agent",
             repo_name="_test-who",
             launched_by=launched_by,
             poll_interval=0.05,
         ),
-        tmp_path / "data",
         hostname="h",
         pwd="/p",
         unread_dir=tmp_path / "unread",
     )
-    async with StampedClient(
-        FastMCPTransport(create_server(state)), caller=caller_for("sess-1")
-    ) as client:
-        result = await client.call_tool("who", {})
-    block = result.content[0]
-    assert isinstance(block, TextContent)
-    return block.text
+    return await client.call("who")
 
 
-async def test_who_shows_the_os_user_floor(tmp_path: Path) -> None:
-    out = await _who(tmp_path, "jim")
+async def test_who_shows_the_os_user_floor(rig: DaemonRig, tmp_path: Path) -> None:
+    out = await _who(rig, tmp_path, "jim")
     assert "MGR" in out
     assert "jim" in out
 
 
 async def test_who_without_any_candidate_has_no_column_and_no_error(
+    rig: DaemonRig,
     tmp_path: Path,
 ) -> None:
-    out = await _who(tmp_path, "")
+    out = await _who(rig, tmp_path, "")
     assert "claude:" in out
     assert "MGR" not in out

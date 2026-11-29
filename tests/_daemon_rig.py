@@ -1,0 +1,485 @@
+"""A real in-process biffd with MCP servers on it: the rig daemon-backed tests share.
+
+A test asks for ``kai`` and ``eric`` and calls tools the way the integration tests
+always have (``await kai.call("plan", message="...")``); behind each client is an
+MCP server that asks a real ``BiffDaemon`` for its reads and writes, over a local
+relay (or any relay the test's *relay_factory* builds, a ``NatsRelay`` included).
+
+Import the fixtures into a ``conftest.py`` to use them::
+
+    from tests._daemon_rig import (
+        biff_client, config, eric, eric_client, eric_state, kai, kai_client,
+        kai_state, recorder, rig, shared_data_dir, state, transcript,
+    )
+
+    __all__ = [...]  # the same names
+"""
+
+from __future__ import annotations
+
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Unpack, cast, final
+from weakref import WeakKeyDictionary
+
+import pytest
+from fastmcp.client.transports import FastMCPTransport
+
+from biff.caller_identity import CALLER_KEY
+from biff.client.connection import ClientIdentity, DaemonClient
+from biff.daemon.relays import ResolvedSession
+from biff.daemon.server import BiffDaemon
+from biff.daemon.session_store import CliSessionStore
+from biff.models import BiffConfig
+from biff.relay import LocalRelay
+from biff.run_dir import RunDir
+from biff.server.app import create_server
+from biff.server.mcp_assembly import McpAssembly
+from biff.server.mcp_link import McpLink
+from biff.server.state import ServerState
+from biff.testing import RecordingClient, Transcript
+from biff.testing.caller import StampedClient, bound_to, caller_for
+from tests._mcp_golden import isolate_machine
+from tests._state import create_state
+from tests._transcripts import save_if_marked
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator
+
+    from pydantic import JsonValue
+
+    from biff.client.held_reply import HeldReply
+    from biff.frame_client import Hello
+    from biff.relay import Relay
+    from tests._state import StateFields
+
+__all__ = [
+    "REPO",
+    "DaemonCaller",
+    "DaemonRig",
+    "RigRepo",
+    "SessionRecordingClient",
+    "biff_client",
+    "config",
+    "eric",
+    "eric_client",
+    "eric_state",
+    "kai",
+    "kai_client",
+    "kai_state",
+    "local_relay",
+    "recorder",
+    "rig",
+    "running",
+    "shared_data_dir",
+    "state",
+    "transcript",
+]
+
+REPO = "_test-integration"
+_MAIN_CWD = "/work/repo"
+# One machine per test: the first rig isolates HOME, the rest reuse it.
+_MACHINES: WeakKeyDictionary[pytest.MonkeyPatch, int] = WeakKeyDictionary()
+
+
+@final
+@dataclass(frozen=True)
+class RigRepo:
+    """One repository the rig's daemon serves: its name, directory and relay data."""
+
+    name: str
+    cwd: str
+    data_dir: Path
+
+
+@final
+class _Repos:
+    """Seats each hello in the repository whose directory it names.
+
+    A hello from a directory the rig has not been told of lands in the main
+    repository, as every hello did when the rig knew only one.
+    """
+
+    def __init__(self, main: RigRepo) -> None:
+        self._main = main
+        self._by_cwd = {main.cwd: main}
+        self._configs: dict[tuple[str, str], BiffConfig] = {}
+        self.moved = False
+
+    @property
+    def main(self) -> RigRepo:
+        """The repository every client is in unless a test says otherwise."""
+        return self._main
+
+    def add(self, repo: RigRepo) -> RigRepo:
+        """Register *repo*, or return the one already registered under its name."""
+        known = next((r for r in self._by_cwd.values() if r.name == repo.name), None)
+        if known is not None:
+            return known
+        self._by_cwd[repo.cwd] = repo
+        return repo
+
+    def configure(self, repo: RigRepo, config: BiffConfig) -> None:
+        """Resolve *config*'s user, from *repo*'s directory, to *config*."""
+        self._configs[config.user, repo.cwd] = config
+
+    async def resolve(self, hello: Hello) -> ResolvedSession:
+        repo = self._by_cwd.get(hello.cwd, self._main)
+        user = hello.user or "kai"
+        config = self._configs.get(
+            (user, repo.cwd), BiffConfig(user=user, repo_name=repo.name)
+        )
+        data_dir = repo.data_dir
+        if self.moved and repo is self._main:
+            data_dir = repo.data_dir.parent / "moved"
+        return ResolvedSession(config=config, data_dir=data_dir, repo_root=None)
+
+
+def local_relay(resolved: ResolvedSession) -> Relay:
+    """Build the file-backed relay a session's data directory names."""
+    return LocalRelay(resolved.data_dir)
+
+
+@final
+@dataclass
+class SessionRecordingClient(RecordingClient):
+    """A recording client whose calls name one session, not ``test-session``.
+
+    ``RecordingClient`` declares the default caller itself, ahead of the stamped
+    client under it, so the session has to be declared here.
+    """
+
+    session: str = ""
+
+    async def call(self, tool_name: str, **kwargs: object) -> str:
+        """Call *tool_name* as this client's session unless the call names another."""
+        kwargs.setdefault(CALLER_KEY, caller_for(self.session))
+        return await super().call(tool_name, **kwargs)
+
+
+@final
+@dataclass(frozen=True)
+class DaemonCaller:
+    """One user's MCP client, whose every call names that user's own session.
+
+    ``client`` and ``transcript`` are what a ``RecordingClient`` carries, so a
+    test that read ``kai.client`` or ``kai.transcript`` reads them here.
+    """
+
+    user: str
+    client: StampedClient
+    recording: SessionRecordingClient
+    state: ServerState
+    session_id: str
+
+    @property
+    def transcript(self) -> Transcript:
+        """The calls this client has made, with their replies."""
+        return self.recording.transcript
+
+    async def call(self, tool: str, **args: object) -> str:
+        """Call *tool* as this user's session and return its text.
+
+        ``call``, ``recording`` and ``client`` all name the user's session, so the
+        three act as the same session.  ``_caller=...`` acts as another caller.
+        ``_caller=None`` is not "no caller": the stamped client fills in the user's
+        session, as it fills in its default for every in-process fixture.
+        """
+        return await self.recording.call(tool, **args)
+
+
+@dataclass
+class DaemonRig:
+    """A daemon, and the MCP servers of the users that reach it."""
+
+    base: Path
+    daemon: BiffDaemon
+    run_dir: RunDir
+    resolver: _Repos
+    session_suffix: str = ""
+    asked: list[str] = field(default_factory=list[str])
+    stack: AsyncExitStack = field(default_factory=AsyncExitStack)
+    states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
+    connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
+    links: list[McpLink] = field(default_factory=list[McpLink])
+    transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
+
+    def repo(self, name: str) -> RigRepo:
+        """Return the repository *name*, giving it a relay directory of its own."""
+        return self.resolver.add(
+            RigRepo(name, f"/work/{name}", self.base.parent / "repos" / name)
+        )
+
+    def link(
+        self, user: str, settle: float = 5.0, *, repo: RigRepo | None = None
+    ) -> McpLink:
+        """Return *user*'s link to the daemon, from *repo*'s directory.
+
+        The rig closes every link it hands out when it stops.
+        """
+        cwd = (repo or self.resolver.main).cwd
+
+        async def connect(identity: ClientIdentity) -> DaemonClient:
+            client = await DaemonClient.connect(
+                run_dir=self.run_dir, port=self.daemon.port, identity=identity
+            )
+            self.connected.append(client)
+            return client
+
+        link = McpLink(user=user, cwd=cwd, connect=connect, settle_seconds=settle)
+        self.links.append(link)
+        return link
+
+    async def client(
+        self,
+        user: str,
+        link: McpLink | None = None,
+        *,
+        repo: RigRepo | None = None,
+        session_id: str | None = None,
+        config: BiffConfig | None = None,
+        bound: bool = True,
+        **fields: Unpack[StateFields],
+    ) -> DaemonCaller:
+        """Return *user*'s MCP client, over a server that asks biffd for reads.
+
+        The server's state is bound to the client's session, so
+        ``state.session_key`` reads before the first call.  *session_id* names
+        that session (``<user>-session`` by default, with the rig's suffix when
+        rigs share a relay).  *config* is the user's configuration (``kind``,
+        ``launched_by``, ``poll_interval`` ...): the state has it and biffd
+        registers the user's session with it.  A config that names a repository
+        puts the client in that repository (``rig.repo(name)``); one that names a
+        repository other than *repo* is refused.  *bound* false leaves the state
+        unbound until the first call, as a server's is, for a test that installs
+        something on it first.  *fields*
+        are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
+        ``unread_path`` ...), as
+        ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
+        each user's sessions ``tty1``, ``tty2`` in the order they first call.
+        """
+        if config is not None and config.user != user:
+            msg = f"config is for user {config.user!r}, but the client is {user!r}"
+            raise ValueError(msg)
+        where = self._repo_of(repo, config)
+        session = session_id or f"{user}-session{self.session_suffix}"
+        fields.setdefault("hostname", "test-host")
+        fields.setdefault("pwd", "/test")
+        given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
+            update={"repo_name": where.name}
+        )
+        self.resolver.configure(where, given)
+        state = create_state(given, where.data_dir, **fields)
+        if bound:
+            bound_to(state, session)
+        key = user if where is self.resolver.main else f"{user}@{where.name}"
+        self.states[key] = state
+        server = create_server(state)
+        if link is None:
+            link = self.link(user, repo=where)
+        elif link not in self.links:
+            self.links.append(link)
+        McpAssembly.answer_from(link, server, state)
+        stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session))
+        await self.stack.enter_async_context(stamped)
+        recording = SessionRecordingClient(
+            client=stamped, transcript=self.transcript, user=user, session=session
+        )
+        return DaemonCaller(user, stamped, recording, state, session)
+
+    def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
+        named = config.repo_name if config is not None else ""
+        if repo is not None:
+            if named and named != repo.name:
+                msg = f"config names {named!r}, but the client is in {repo.name!r}"
+                raise ValueError(msg)
+            return repo
+        if named and named != self.resolver.main.name:
+            return self.repo(named)
+        return self.resolver.main
+
+    async def close(self) -> None:
+        """Stop the clients, the links and their settle timers, then the daemon.
+
+        Every step runs even when an earlier one raises.
+        """
+        async with AsyncExitStack() as steps:
+            steps.push_async_callback(self.daemon.stop)
+            for client in reversed(self.connected):
+                steps.push_async_callback(client.close)
+            for link in reversed(self.links):
+                steps.push_async_callback(link.close)
+            steps.push_async_callback(self.stack.aclose)
+
+
+@contextmanager
+def _private_machine(monkeypatch: pytest.MonkeyPatch, root: Path) -> Generator[None]:
+    """Keep the run off the machine it is on, once per test, undone on exit."""
+    depth = _MACHINES.get(monkeypatch, 0)
+    _MACHINES[monkeypatch] = depth + 1
+    try:
+        if depth:
+            yield
+        else:
+            with monkeypatch.context() as patch:
+                isolate_machine(patch, root)
+                yield
+    finally:
+        if depth:
+            _MACHINES[monkeypatch] = depth
+        else:
+            del _MACHINES[monkeypatch]
+
+
+@asynccontextmanager
+async def running(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    relay_factory: Callable[[ResolvedSession], Relay],
+    *,
+    relay_dir: Path | None = None,
+    repo_name: str = REPO,
+) -> AsyncGenerator[DaemonRig]:
+    """A daemon over the relays *relay_factory* builds, counting what clients ask.
+
+    *repo_name* names the main repository, the one ``rig.base`` is the relay of;
+    the ``rig`` fixture takes it from the ``config`` fixture.  *relay_dir* is its
+    relay data; two rigs given one share a repository and see each other's
+    sessions.  Each needs a *tmp_path* of its own, and its clients' default
+    session ids carry that directory's name so the same user in two rigs is two
+    sessions.
+    """
+    with _private_machine(monkeypatch, tmp_path / "machine"):
+        run_dir = RunDir(tmp_path / "run")
+        main = RigRepo(repo_name, _MAIN_CWD, relay_dir or tmp_path / "relay")
+        resolver = _Repos(main)
+        daemon = BiffDaemon(
+            run_dir=run_dir,
+            port=0,
+            sessions=CliSessionStore(tmp_path / "home" / "sessions"),
+            resolver=resolver,
+            relay_factory=relay_factory,
+            heartbeat_interval=0.05,
+            poll_interval=0.02,
+            attach_timeout=2.0,
+            request_timeout=5.0,
+            read_budget=4000,
+            org_refresh_interval=0.05,
+        )
+        await daemon.start()
+        env = DaemonRig(
+            base=resolver.main.data_dir,
+            daemon=daemon,
+            run_dir=run_dir,
+            resolver=resolver,
+            session_suffix=f"-{tmp_path.name}" if relay_dir else "",
+        )
+        original = DaemonClient.request_held
+
+        async def counted(
+            self: DaemonClient, method: str, **params: JsonValue
+        ) -> HeldReply:
+            # Several rigs may wrap one method; each counts only its own clients.
+            if any(self is c for c in env.connected):
+                env.asked.append(method)
+            return await original(self, method, **params)
+
+        monkeypatch.setattr(DaemonClient, "request_held", counted)
+        try:
+            yield env
+        finally:
+            await env.close()
+
+
+@pytest.fixture(name="rig")
+async def rig(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    config: BiffConfig,
+) -> AsyncIterator[DaemonRig]:
+    """A daemon over local relays, with no client on it yet.
+
+    Its transcript is saved under ``tests/transcripts`` when the test is marked
+    ``transcript``, as the in-process fixtures saved theirs.
+    """
+    async with running(
+        tmp_path, monkeypatch, local_relay, repo_name=config.repo_name
+    ) as env:
+        yield env
+    save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
+
+
+@pytest.fixture(name="transcript")
+def transcript(rig: DaemonRig) -> Transcript:
+    """The transcript every client of the rig records into."""
+    return rig.transcript
+
+
+@pytest.fixture(name="kai")
+async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of the user the ``config`` fixture names (kai by default)."""
+    return await rig.client(config.user, config=config)
+
+
+@pytest.fixture(name="eric")
+async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of user eric, in the repository the ``config`` names."""
+    return await rig.client(
+        "eric", config=BiffConfig(user="eric", repo_name=config.repo_name)
+    )
+
+
+@pytest.fixture(name="state")
+def state(kai: DaemonCaller) -> ServerState:
+    """The server state behind kai's client, bound to kai's session."""
+    return kai.state
+
+
+@pytest.fixture(name="kai_state")
+def kai_state(kai: DaemonCaller) -> ServerState:
+    """The server state behind kai's client."""
+    return kai.state
+
+
+@pytest.fixture(name="eric_state")
+def eric_state(eric: DaemonCaller) -> ServerState:
+    """The server state behind eric's client."""
+    return eric.state
+
+
+@pytest.fixture(name="kai_client")
+def kai_client(kai: DaemonCaller) -> StampedClient:
+    """The bare MCP client of kai, as ``Client.call_tool`` takes it."""
+    return kai.client
+
+
+@pytest.fixture(name="eric_client")
+def eric_client(eric: DaemonCaller) -> StampedClient:
+    """The bare MCP client of eric."""
+    return eric.client
+
+
+@pytest.fixture(name="biff_client")
+def biff_client(kai: DaemonCaller) -> StampedClient:
+    """The bare MCP client of the one user a single-user test has: kai."""
+    return kai.client
+
+
+@pytest.fixture(name="recorder")
+def recorder(kai: DaemonCaller) -> RecordingClient:
+    """A recording client for the one user a single-user test has: kai."""
+    return kai.recording
+
+
+@pytest.fixture(name="shared_data_dir")
+def shared_data_dir(rig: DaemonRig) -> Path:
+    """The relay data directory both users share."""
+    return rig.base
+
+
+@pytest.fixture(name="config")
+def config() -> BiffConfig:
+    """The configuration of user kai in the rig's main repository."""
+    return BiffConfig(user="kai", repo_name=REPO)

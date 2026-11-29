@@ -11,6 +11,9 @@ import pytest
 from biff.models import UserSession
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
+from tests._daemon_rig import kai, recorder, rig, state
+
+__all__ = ["kai", "recorder", "rig", "state"]
 
 
 @pytest.mark.transcript
@@ -112,6 +115,10 @@ class TestMessagingWorkflow:
         )
 
         from biff.models import Message
+
+        # biffd holds a session from its first call; mail for one it has not seen
+        # is not kept, so kai's session exists before eric's message arrives.
+        await recorder.call("who")
 
         # Simulate incoming message from eric (targeted to kai's session)
         await state.relay.deliver(
