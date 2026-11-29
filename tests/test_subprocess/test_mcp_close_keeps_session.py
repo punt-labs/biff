@@ -11,7 +11,7 @@ import asyncio
 import sys
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 import psutil
 import pytest
@@ -81,10 +81,28 @@ async def _logouts(watcher: NatsRelay, key: str) -> list[str]:
     ]
 
 
+class _Exiting(Protocol):
+    """The part of ``psutil.Process`` this test uses to see a server exit.
+
+    types-psutil annotates ``Process.wait`` with ``_typeshed.FloatInt``, which
+    pyright's bundled typeshed does not define yet, so the stub's own signature
+    reads as partly unknown.  This states it.
+    """
+
+    def terminate(self) -> None: ...
+    def wait(self, timeout: float | None = None) -> int | None: ...
+
+
 def _servers() -> set[psutil.Process]:
     """The ``biff mcp`` processes this test started."""
     mine = psutil.Process().children(recursive=True)
     return {p for p in mine if "mcp" in p.cmdline() and "biff" in p.cmdline()}
+
+
+def _the_new_server(others: set[psutil.Process]) -> _Exiting:
+    """The one ``biff mcp`` process started since *others* was listed."""
+    (found,) = _servers() - others
+    return found
 
 
 def _sentinels(home: Path, repo: Path, key: str) -> list[Path]:
@@ -126,7 +144,7 @@ async def test_a_servers_exit_leaves_its_row_while_a_sibling_runs_its_passes(
         ) as closing:
             await closing.call_tool("plan", {"message": "closing"})
             before = key_a in await _keys(watcher)
-            (closing_server,) = _servers() - others
+            closing_server = _the_new_server(others)
             # What Claude Code does to its servers when the window closes.
             closing_server.terminate()
             closing_server.wait(timeout=_PATIENCE)
