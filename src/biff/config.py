@@ -24,8 +24,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-import yaml
-
 from biff import identity
 from biff._stdlib import (
     enabled_marker_path,
@@ -42,6 +40,7 @@ from biff._stdlib import (
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed, SecretStrength
+from biff.typed_yaml import PYYAML
 
 # Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
@@ -86,7 +85,7 @@ def load_yaml(path: Path) -> dict[str, object]:
         yaml.YAMLError: The file contains malformed YAML.
     """
     try:
-        raw: object = yaml.safe_load(path.read_text())
+        raw: object = PYYAML.safe_load(path.read_text())
     except (OSError, UnicodeDecodeError):
         return {}
     if isinstance(raw, dict):
@@ -105,7 +104,7 @@ def load_yaml_config(repo_root: Path) -> dict[str, object]:
         return {}
     try:
         return load_yaml(path)
-    except yaml.YAMLError as exc:
+    except PYYAML.YAMLError as exc:
         raise SystemExit(
             f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
             "Fix or remove this file before starting biff."
@@ -119,7 +118,7 @@ def load_yaml_local(repo_root: Path) -> dict[str, object]:
         return {}
     try:
         return load_yaml(path)
-    except yaml.YAMLError:
+    except PYYAML.YAMLError:
         return {}
 
 
@@ -160,11 +159,9 @@ def write_yaml_config(
     """
     from biff.relay import atomic_write  # noqa: PLC0415
 
-    config_dir = yaml_config_dir(repo_root)
-    config_dir.mkdir(parents=True, exist_ok=True)
     filename = "config.local.yaml" if local else "config.yaml"
-    path = config_dir / filename
-    content = yaml.safe_dump(data, default_flow_style=False, sort_keys=False)
+    path = yaml_config_dir(repo_root) / filename
+    content = PYYAML.safe_dump(data, default_flow_style=False, sort_keys=False)
     atomic_write(path, content)
     return path
 
