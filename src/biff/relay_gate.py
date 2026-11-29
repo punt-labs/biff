@@ -52,5 +52,8 @@ class RelayGate:
             RelayConnectError: The gate is closed.
         """
         if not self._open:
-            msg = "no relay connection before biffd has accepted this process"
+            msg = (
+                "biffd has not accepted this process, so it opens no relay connection; "
+                "run `biff daemon status`"
+            )
             raise RelayConnectError(msg)

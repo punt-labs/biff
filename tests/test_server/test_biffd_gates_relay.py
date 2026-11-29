@@ -136,7 +136,7 @@ async def test_a_closed_gate_stops_the_relay_before_it_dials_and_an_open_one_dia
     gate = RelayGate(is_open=False)
     relay = NatsRelay(url=_URL, auth=RelayAuth(token="tok-gate-0123456789"), gate=gate)
 
-    with pytest.raises(RelayConnectError):
+    with pytest.raises(RelayConnectError, match="biff daemon status"):
         await relay.get_unread_summary("kai:abc")
     closed = list(connects)
     gate.open()

@@ -803,7 +803,11 @@ class NatsRelay(InboxFetch):
         display-suppressed.
         """
         if self._gate is not None:
-            self._gate.require()  # before the credentials are even expanded
+            try:
+                self._gate.require()  # before the credentials are even expanded
+            except RelayConnectError:
+                self._setup.finish("failed", "gate_closed")
+                raise
         auth_kwargs = self._auth_kwargs()
         error_kind: str | None = None
         nc = NatsClient()
