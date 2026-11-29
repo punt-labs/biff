@@ -41,9 +41,12 @@ class TestSDKCanCallBiffTools:
         from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
 
+        # In process, as the SDK sessions run: biffd refuses --data-dir.
         transport = StdioTransport(
-            command="uv",
+            command="env",
             args=[
+                "BIFF_MCP_TRANSPORT=inprocess",
+                "uv",
                 "run",
                 "biff",
                 "mcp",
