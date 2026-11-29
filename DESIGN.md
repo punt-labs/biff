@@ -10105,10 +10105,13 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    `biff.log` or in a run by hand. Only a biffd that was not reached, or holds no such
    session, falls back to the sentinel cleanup. The channel feed, when biffd
    refuses it or cannot be found (not installed, a corrupt port file), logs each
-   distinct cause once, sends the model one `notice` event saying channels are not
-   live and to poll with `/biff:read 2m`, and keeps trying every 60 s, so a repair
-   (`biff daemon restart`, `biff install`) brings the events back without a new
-   session; the server instructions say to poll when a tool reports a refusal.
+   distinct cause once, sends the model one `notice` event naming the cause, saying
+   channels are not live, that biff's tools use the same refused connection (so it
+   must not poll) and to tell the user to run `biff doctor`, and keeps trying every
+   60 s, so a repair (`biff daemon restart`, `biff install`) brings the events back
+   without a new session. The server instructions tell the model to poll only when
+   a startup note says channels are not live; this notice is not one, because
+   polling would go through the refused connection too.
    Nothing falls back to the in-process server. `--data-dir` and `--relay-url` are
    refused by the default with a message that says the default changed and names
    the remedy (drop the flag; set `BIFF_RELAY_*` where biffd is started).
