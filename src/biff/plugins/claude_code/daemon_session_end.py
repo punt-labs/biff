@@ -22,7 +22,7 @@ type EndOutcome = Literal["ended", "uncertain", "refused", "fallback"]
 ``ended``: it is ended, or belongs to a newer run; ``uncertain``: the end was
 sent and may or may not have happened; ``refused``: biffd answered the hello
 with a refusal and ended nothing; ``fallback``: biffd was not reached or holds
-no such session, so the sentinel cleanup may run.
+no such session, so the closer removed the session's local files itself.
 """
 
 logger = logging.getLogger(__name__)
@@ -40,10 +40,10 @@ class DaemonSessionCloser:
     forwards the unread mail to its owner's mailbox and frees the tty alias.
 
     The local files (active marker, unread status files, handle) are removed only
-    once biffd confirms the end.  When biffd was never reached the caller falls
-    back to the sentinel cleanup; once the end request was sent the outcome is
-    uncertain, and that cleanup could reap the row of a newer run, so it is left
-    to biffd's retention sweep, which forwards the mail the same way.
+    once biffd confirms the end.  When biffd was never reached, or holds no such
+    session, the local files go at once and nothing else remains to clean up;
+    once the end request was sent the outcome is uncertain, so the files are left
+    for biffd's retention sweep, which forwards the mail the same way.
     """
 
     __slots__ = ("_daemon",)
@@ -68,12 +68,13 @@ class DaemonSessionCloser:
         files (a checkout that is off ends only what it can reach, and a later run
         may reach it).
 
-        Only ``fallback`` leaves the sentinel cleanup to run: biffd was not
-        reached (absent, too slow) or holds no such session.  A refusal of the
+        ``fallback`` means biffd was not reached (absent, too slow) or holds no
+        such session: the local files are removed.  A refusal of the
         hello (relay settings that differ from biffd's, an older biffd, another
         protocol) ends nothing and keeps the local files, because biffd was
-        reached and reads no sentinels.  Every failure is logged, a refusal at
-        ERROR, and a refusal or an unconfirmed end is also written to stderr.
+        reached and its retention sweep finishes the session.  Every failure is
+        logged, a refusal at ERROR, and a refusal or an unconfirmed end is also
+        written to stderr.
         """
         daemon = self._daemon
         if (routing := daemon.routing_of(data)) is None:
@@ -128,10 +129,10 @@ class DaemonSessionCloser:
     ) -> EndOutcome:
         """Settle a hello that failed before the end was sent.
 
-        A refusal means biffd was reached and ended nothing: it reads no sentinels,
-        so nothing is cleaned up and the files stay for its retention sweep.  Any
-        other failure means biffd holds nothing to end or was never reached: the
-        status files go now, and the sentinel cleanup runs for the marker.
+        A refusal means biffd was reached and ended nothing, so nothing is
+        cleaned up and the files stay for its retention sweep.  Any other failure
+        means biffd holds nothing to end or was never reached: the local files go
+        now.
         """
         name = routing.session_id
         if isinstance(cause, DaemonError) and cause.code is not ErrorCode.SESSION_ENDED:
@@ -145,17 +146,14 @@ class DaemonSessionCloser:
                 routing, f"biffd refused to end it ({cause}); nothing was removed"
             )
             return "refused"
-        # biffd reads no sentinels, so the status files and handle go now; the
-        # marker stays for the sentinel cleanup the caller runs next.
         if tidy:
-            self._daemon.forget(routing, marker=False)
+            self._daemon.forget(routing)
         logger.warning(
-            "could not end session %s through biffd: %s (%s); %s and using the "
-            "sentinel cleanup",
+            "could not end session %s through biffd: %s (%s); %s",
             name,
             cause,
             type(cause).__name__,
-            "removed its local status files" if tidy else "left its local files",
+            "removed its local files" if tidy else "left its local files",
         )
         return "fallback"
 

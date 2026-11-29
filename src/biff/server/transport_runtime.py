@@ -38,9 +38,8 @@ class McpServerBuilder:
     def create_server(self) -> ChannelServer[ServerState]:
         """Create unbound resources with the transport's default caller policy."""
         options = self._options
-        overrides = (options.data_dir, options.relay_url)
         return McpAssembly(
-            self._resolved, options.user, options.transport, self._toggle, overrides
+            self._resolved, options.user, options.transport, self._toggle
         ).server()
 
 

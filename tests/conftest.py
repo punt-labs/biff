@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import shutil
 import socket
 import subprocess
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import psutil
 import pytest
 
+from biff.client.host import HostConnector
 from biff.server.tools._descriptions import _reset_session
 from tests.test_supervision.patching import host_has
 from tools.test_quarantine import (
@@ -21,7 +25,6 @@ from tools.test_quarantine import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
@@ -161,16 +164,61 @@ def strip_ambient_biff_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 def _no_ambient_biff_settings(  # pyright: ignore[reportUnusedFunction]
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Strip biff's own settings so every test starts from the defaults.
-
-    One default is not the product's: ``biff mcp`` and the hooks go through biffd
-    unless told otherwise, and a test that did so would start a real biffd on the
-    machine.  The suite pins the in-process transport, which its server and hook
-    tests exercise; a test of the daemon transport sets ``daemon`` itself, and the
-    default is tested on the settings alone (``tests/test_mcp_transport.py``).
-    """
+    """Strip biff's own settings so every test starts from the defaults."""
     strip_ambient_biff_settings(monkeypatch)
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "inprocess")
+
+
+@pytest.fixture(autouse=True)
+def _no_biffd_start(  # pyright: ignore[reportUnusedFunction]
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make every client that would start biffd on demand only reach a running one.
+
+    The hooks and the CLI go through biffd, and ``HostConnector.connect`` starts
+    it when it is down.  In the default suite that would launch a real daemon (or
+    ask the developer's service manager to), so a test that wants a daemon runs
+    its own and points the run directory at it; with none running the client sees
+    biffd unreachable, as a host without biffd does.  Tests marked
+    ``host_connector`` test the connector itself and keep the real one.
+    """
+    node = request.node  # pyright: ignore[reportUnknownMemberType,reportUnknownVariableType]
+    if node.get_closest_marker("host_connector"):  # pyright: ignore[reportUnknownMemberType]
+        return
+    monkeypatch.setattr(HostConnector, "connect", HostConnector.connect_running)
+
+
+def biffd_children() -> list[psutil.Process]:
+    """Return the ``biffd`` processes the pytest process started and still has."""
+    return [
+        child
+        for child in psutil.Process().children(recursive=True)
+        if _is_biffd(_cmdline(child))
+    ]
+
+
+def _is_biffd(cmdline: list[str]) -> bool:
+    """Whether *cmdline* is ``biffd`` or its ``biff daemon serve`` spelling."""
+    return any(Path(arg).name == "biffd" for arg in cmdline[:3]) or any(
+        pair == ("daemon", "serve") for pair in itertools.pairwise(cmdline)
+    )
+
+
+def _cmdline(process: psutil.Process) -> list[str]:
+    try:
+        return process.cmdline()
+    except psutil.Error:  # it exited between listing and reading
+        return []
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_biffd_children_at_exit() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
+    """Fail the run when a test left a ``biffd`` of its own running.
+
+    The default suite never needs a real daemon, so any child named ``biffd`` when
+    the session ends was started by something that should have been faked.
+    """
+    yield
+    assert biffd_children() == []
 
 
 @pytest.fixture(autouse=True)

@@ -612,6 +612,7 @@ class TestMcpEntry:
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),
+            patch("biff.server.mcp_assembly.McpAssembly.answer_from"),
             patch(
                 "biff.server.entrypoints.load_mcp_config",
                 return_value=MagicMock(repo_root=None),
@@ -1271,6 +1272,7 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),
+            patch("biff.server.mcp_assembly.McpAssembly.answer_from"),
             patch("biff.server.entrypoints.load_mcp_config", side_effect=load_config),
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
         ):

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
 import typer
 
 from biff._cli_runtime import McpInvocation
-from biff.config import RELAY_URL_UNSET, load_mcp_config
+from biff.config import load_mcp_config
 from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpLifecycleHandler, McpServerBuilder
 
@@ -23,14 +22,6 @@ logger = logging.getLogger(__name__)
 _User = Annotated[
     str | None, typer.Option(help="Your username. Auto-detected from GitHub CLI.")
 ]
-_DataDir = Annotated[
-    Path | None,
-    typer.Option(help="Local relay directory. Auto-computed per repo."),
-]
-_RelayUrl = Annotated[
-    str | None,
-    typer.Option(help="Relay URL override. Empty string forces local relay."),
-]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,21 +29,13 @@ class McpServerOptions:
     """The options and server construction shared by both transports."""
 
     user: str | None
-    data_dir: Path | None
-    relay_url: str | None
     transport: Literal["stdio", "http"] = "stdio"
 
     def create_server(
         self, toggle: RepoToggle, *, default_user: str | None = None
     ) -> ChannelServer[ServerState]:
         """Resolve configuration and build an unbound MCP server."""
-        resolved = load_mcp_config(
-            user_override=self.user or default_user,
-            data_dir_override=self.data_dir,
-            relay_url_override=(
-                self.relay_url if self.relay_url is not None else RELAY_URL_UNSET
-            ),
-        )
+        resolved = load_mcp_config(user_override=self.user or default_user)
 
         return McpServerBuilder(resolved, self, toggle).create_server()
 
@@ -70,13 +53,11 @@ class McpServerOptions:
         cls,
         ctx: typer.Context,
         user: _User = None,
-        data_dir: _DataDir = None,
-        relay_url: _RelayUrl = None,
         host: Annotated[str, typer.Option(help="HTTP host.")] = "127.0.0.1",
         port: Annotated[int, typer.Option(help="HTTP port.")] = 8419,
     ) -> None:
         """Start the biff MCP server (HTTP transport)."""
-        server = cls(user, data_dir, relay_url, "http")._observed_server(ctx)
+        server = cls(user, "http")._observed_server(ctx)
         logger.info("Starting Biff MCP server (HTTP): port=%d", port)
         typer.echo(f"Starting biff MCP server on http://{host}:{port}")
         http = {"log_config": McpLifecycleHandler.configuration()}
@@ -87,11 +68,9 @@ class McpServerOptions:
         cls,
         ctx: typer.Context,
         user: _User = None,
-        data_dir: _DataDir = None,
-        relay_url: _RelayUrl = None,
     ) -> None:
         """Start the biff MCP server (stdio transport)."""
         # First, so the git subprocesses of the config load never inherit it.
         on = take_channel_mode()
         with McpLifecycleHandler.stdio():
-            cls(user, data_dir, relay_url)._observed_server(ctx).run_stdio(channel=on)
+            cls(user)._observed_server(ctx).run_stdio(channel=on)

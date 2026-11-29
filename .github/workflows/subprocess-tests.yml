@@ -5,7 +5,7 @@ name: Subprocess Tests
 # lifecycle -- including the SIGTERM/SIGINT/SIGHUP regression tests in
 # test_signal_handling.py. Deselected from the default `uv run pytest`
 # by pyproject.toml addopts, so it needs its own job to ever run in CI.
-# `--relay-url ""` in the fixtures forces the local relay, so the tier
+# Each test starts a `biffd` on the local relay, so the tier
 # has no external dependency (no nats-server, no API key) beyond time
 # (~75-105s).
 on:

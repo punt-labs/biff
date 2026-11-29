@@ -17,6 +17,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -70,36 +71,30 @@ class SDKResult:
 
 def _make_options(
     user: str,
-    data_dir: Path,
+    home: Path,
+    repo: Path,
     *,
     max_turns: int = 3,
 ) -> ClaudeAgentOptions:
-    """Build ClaudeAgentOptions with biff as an MCP server."""
+    """Build ClaudeAgentOptions with biff as an MCP server.
+
+    Every user shares *home* and *repo*, so every ``biff mcp`` reaches the one
+    biffd that runs under *home*.
+    """
     from claude_agent_sdk import ClaudeAgentOptions
 
     return ClaudeAgentOptions(
         mcp_servers={
             "biff": {
                 "type": "stdio",
-                # The provider key is for Claude only, never biff.  The
-                # sessions share state through --data-dir, which only the
-                # in-process server takes; biffd, the default, refuses it.
-                "command": "env",
-                "args": [
-                    "-u",
-                    "ANTHROPIC_API_KEY",
-                    "BIFF_MCP_TRANSPORT=inprocess",
-                    "uv",
-                    "run",
-                    "biff",
-                    "mcp",
-                    "--user",
-                    user,
-                    "--data-dir",
-                    str(data_dir),
-                ],
+                # The server gets only the environment named here, so the
+                # provider key (for Claude only, never biff) stays out of it.
+                "command": sys.executable,
+                "args": ["-m", "biff", "mcp", "--user", user],
+                "env": {"HOME": str(home), "PUNT_TELEMETRY": "off"},
             },
         },
+        cwd=str(repo),
         # Haiku, no built-in tools and no repo settings or CLAUDE.md keep
         # each query well inside the budget.
         model="haiku",
@@ -201,7 +196,8 @@ class SDKClient:
     """
 
     user: str
-    data_dir: Path
+    home: Path
+    repo: Path
     transcript: Transcript
     max_turns: int = 3
 
@@ -213,7 +209,9 @@ class SDKClient:
         """
         from claude_agent_sdk import query
 
-        options = _make_options(self.user, self.data_dir, max_turns=self.max_turns)
+        options = _make_options(
+            self.user, self.home, self.repo, max_turns=self.max_turns
+        )
         messages: list[Message] = [
             msg async for msg in query(prompt=text, options=options)
         ]
@@ -228,7 +226,9 @@ class SDKClient:
         """
         from claude_agent_sdk import ClaudeSDKClient
 
-        options = _make_options(self.user, self.data_dir, max_turns=self.max_turns)
+        options = _make_options(
+            self.user, self.home, self.repo, max_turns=self.max_turns
+        )
         async with ClaudeSDKClient(options=options) as client:
             await client.query(text)
             messages: list[Message] = [msg async for msg in client.receive_response()]

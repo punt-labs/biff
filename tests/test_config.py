@@ -390,13 +390,6 @@ class TestLoadCliConfig:
         )
         assert resolved.repo_root == repo
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
-    def test_data_dir_override(self, _mock_gh: object, tmp_path: Path) -> None:
-        repo = _setup_repo_with_yaml(tmp_path)
-        custom = tmp_path / "custom"
-        resolved = load_cli_config(start=repo, data_dir_override=custom)
-        assert resolved.data_dir == custom
-
     @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_takes_precedence(
         self, _mock: object, tmp_path: Path
@@ -521,15 +514,6 @@ class TestLoadCliConfig:
         assert resolved.config.relay_url is None
         assert resolved.config.relay_auth is None
 
-    @patch("biff.config.find_git_root", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
-    def test_no_repo_exits_even_with_data_dir_override(
-        self, _mock: object, _mock_root: object, tmp_path: Path
-    ) -> None:
-        custom = tmp_path / "data"
-        with pytest.raises(SystemExit, match="Not in a git repository"):
-            load_cli_config(start=tmp_path, data_dir_override=custom)
-
     @patch("biff.identity.get_github_identity", return_value=_KAI)
     def test_relay_auth_flows_through(self, _mock_gh: object, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
@@ -563,50 +547,6 @@ class TestLoadCliConfig:
         )
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_tls_handshake_first is True
-
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
-    def test_relay_url_override_clears_auth(
-        self, _mock_gh: object, tmp_path: Path
-    ) -> None:
-        """Overriding relay URL must clear config auth to prevent credential leak."""
-        (tmp_path / ".git").mkdir()
-        biff_dir = tmp_path / ".punt-labs" / "biff"
-        biff_dir.mkdir(parents=True)
-        (biff_dir / "config.yaml").write_text(
-            "relay:\n  url: tls://demo.example\n"
-            "  auth:\n    user_credentials: /demo.creds\n"
-        )
-        resolved = load_cli_config(
-            start=tmp_path, relay_url_override="tls://other.example"
-        )
-        assert resolved.config.relay_url == "tls://other.example"
-        assert resolved.config.relay_auth is None
-
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
-    def test_relay_url_override_clears_tls_handshake_first(
-        self, _mock_gh: object, tmp_path: Path
-    ) -> None:
-        """Overriding relay URL must clear tls_handshake_first too.
-
-        It's a property of the relay being replaced (e.g. a
-        TLS-terminating proxy), not the override target -- carrying it
-        over could force it onto a native-TLS server (the demo relay)
-        that must never receive it.
-        """
-        (tmp_path / ".git").mkdir()
-        biff_dir = tmp_path / ".punt-labs" / "biff"
-        biff_dir.mkdir(parents=True)
-        (biff_dir / "config.yaml").write_text(
-            "relay:\n"
-            "  url: tls://proxy.example:4222\n"
-            "  auth:\n    token: s3cret\n"
-            "  tls_handshake_first: true\n"
-        )
-        resolved = load_cli_config(
-            start=tmp_path, relay_url_override="tls://connect.ngs.global"
-        )
-        assert resolved.config.relay_url == "tls://connect.ngs.global"
-        assert resolved.config.relay_tls_handshake_first is False
 
     @patch("biff.identity.get_github_identity", return_value=_KAI_NO_NAME)
     def test_empty_display_name_when_github_has_none(

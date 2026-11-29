@@ -207,6 +207,20 @@
   punt-service replaces `biff.supervision.systemd`, `launchd`, `host` and
   `runner` with its backends; no other module changes.
 
+### Removed
+
+- `mcp.transport` and `BIFF_MCP_TRANSPORT` are gone, with the in-process choice
+  they selected. A repo config that still sets `mcp.transport`, or an environment
+  that still sets `BIFF_MCP_TRANSPORT`, keeps working: biff logs one warning per
+  load ("biff mcp always uses biffd") and ignores the value.
+- `biff mcp --data-dir` and `--relay-url` are gone; passing either is a usage
+  error (exit 2). Choose the relay with `BIFF_RELAY_*` in the environment that
+  starts biffd, or with the repo config
+  ([Installing](docs/guides/INSTALLING.md#relay-configuration)).
+- `load_mcp_config` and `load_cli_config` lost their `data_dir_override` and
+  `relay_url_override` parameters. `biff.session_open`, `biff.mcp_transport` and
+  `biff.repo_transport` are deleted.
+
 ### Fixed
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
@@ -350,12 +364,11 @@
 
 ### Changed
 
-- `biff mcp` and the Claude Code SessionStart and SessionEnd hooks go through biffd
-  by default: `mcp.transport` (and `BIFF_MCP_TRANSPORT`) defaults to `daemon`.
-  Set `inprocess` to keep the in-process server for now; it is deleted in the next
-  release of the migration, with the setting. `--data-dir` and `--relay-url` are
-  refused with the daemon transport (biffd resolves the relay from the repository);
-  set `mcp.transport: inprocess` to use them until then.
+- `biff mcp` and the Claude Code SessionStart and SessionEnd hooks always go
+  through biffd; nothing falls back to an in-process server. When biffd cannot be
+  reached at SessionEnd, the hook removes the session's local files and its
+  presence row waits for biffd's retention sweep (it no longer writes reap
+  sentinels).
   `BIFF_RELAY_*` variables in the environment work under the default: biffd is
   seeded with the ones of the process that starts it and admits a client whose own
   equal them, so the Devin plugin no longer pins `inprocess`. A hook that cannot

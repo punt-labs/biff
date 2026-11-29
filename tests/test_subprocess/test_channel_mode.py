@@ -15,8 +15,7 @@ import sys
 import threading
 import time
 from collections.abc import Generator, Mapping
-from pathlib import Path
-from typing import IO
+from typing import IO, TYPE_CHECKING
 
 import pytest
 from mcp import types
@@ -28,9 +27,13 @@ from mcp.types import (
     JSONRPCResponse,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests._biffd_process import Biffd
+
 pytestmark = pytest.mark.subprocess
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
 _TIMEOUT = 20.0
 _METHOD_NOT_FOUND = -32601
 _MODERN_META: dict[str, object] = {
@@ -50,23 +53,17 @@ class _Server:
 
     def __init__(
         self,
-        tmp_path: Path,
+        biffd: Biffd,
+        repo: Path,
         *,
         channel_mode: bool,
-        relay_url: str = "",
         session_id: str = "",
     ) -> None:
-        self.user = f"chan-{tmp_path.name}".lower()
-        home = tmp_path / "home"
-        home.mkdir()
-        data_dir = tmp_path / "data"
-        data_dir.mkdir()
+        self.user = f"chan-{repo.parent.parent.name}".lower()
+        home = biffd.home
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
         env["HOME"] = str(home)
         env.pop("BIFF_CHANNEL_MODE", None)
-        # The in-process server is under test, and the daemon transport refuses
-        # --data-dir.  Remove with the in-process transport.
-        env["BIFF_MCP_TRANSPORT"] = "inprocess"
         if session_id:  # the session an unstamped call binds, as Claude Code sets it
             env["CLAUDE_CODE_SESSION_ID"] = session_id
         if channel_mode:
@@ -80,12 +77,8 @@ class _Server:
                 "mcp",
                 "--user",
                 self.user,
-                "--data-dir",
-                str(data_dir),
-                "--relay-url",
-                relay_url,
             ],
-            cwd=_REPO_ROOT,
+            cwd=repo,
             env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -179,15 +172,15 @@ class _Server:
 
 
 @pytest.fixture
-def channel_server(tmp_path: Path) -> Generator[_Server]:
-    server = _Server(tmp_path, channel_mode=True)
+def channel_server(biffd: Biffd, repo: Path) -> Generator[_Server]:
+    server = _Server(biffd, repo, channel_mode=True)
     yield server
     server.kill()
 
 
 @pytest.fixture
-def plain_server(tmp_path: Path) -> Generator[_Server]:
-    server = _Server(tmp_path, channel_mode=False)
+def plain_server(biffd: Biffd, repo: Path) -> Generator[_Server]:
+    server = _Server(biffd, repo, channel_mode=False)
     yield server
     server.kill()
 

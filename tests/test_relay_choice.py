@@ -396,13 +396,6 @@ class TestLocalRelayLocation:
         assert not (owned / ".gitignore").is_symlink()
         assert (owned / ".gitignore").read_text() == "*\n"
 
-    def test_data_dir_override_is_honored(self, tmp_path: Path) -> None:
-        repo = _clone(tmp_path / "app", ("origin", "git@github.com:o/r.git"))
-        override = tmp_path / "operator-relay"
-        with patch("biff.identity.get_github_identity", return_value=_KAI):
-            resolved = load_cli_config(start=repo, data_dir_override=override)
-        assert resolved.data_dir == override
-
     def test_loaded_config_uses_the_same_directory(self, tmp_path: Path) -> None:
         repo = _clone(tmp_path / "app", ("origin", "git@github.com:o/r.git"))
         with patch("biff.identity.get_github_identity", return_value=_KAI):

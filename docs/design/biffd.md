@@ -431,7 +431,7 @@ per token. `channel_ack` spends the token and relays the acknowledgement once; a
 request frame replayed after the acknowledgement makes no event and no second
 acknowledgement, because the token is spent.
 
-**Channel events on the daemon transport.** With `mcp.transport: daemon`, `biff mcp`
+**Channel events.** `biff mcp`
 opens a connection of its own to the session (beside the one its tools use),
 subscribes, and follows each event with one `arrivals` request and a pass of the
 channel emitter. The emitter is the in-process one, so its rate limit, held kinds,

@@ -3,20 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
-from unittest.mock import patch
 
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
-from biff._cli_runtime import CliInvocation
-from biff.config import ResolvedConfig
 from biff.models import BiffConfig
 from biff.server.app import create_server
-from biff.server.entrypoints import McpServerOptions
-from biff.server.state import ServerState
+from biff.server.caller_policy import CallerPolicy
 from biff.testing import RecordingClient, Transcript
+from tests._state import create_state
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -27,22 +23,15 @@ async def test_unstamped_tools_use_startup_presence_only_when_opted_in(
     marker = tmp_path / ".punt-labs/biff/enabled"
     marker.parent.mkdir(parents=True)
     marker.touch()
-    resolved = ResolvedConfig(
-        config=BiffConfig(user="devin", repo_name="test-default-caller"),
-        data_dir=tmp_path / "data",
+    state = create_state(
+        BiffConfig(user="devin", repo_name="test-default-caller"),
+        tmp_path / "data",
         repo_root=tmp_path,
         repo_common_root=tmp_path,
+        follow_enablement=True,
     )
-    with (
-        patch("biff.server.entrypoints.load_mcp_config", return_value=resolved),
-        patch("biff.server.mcp_assembly.create_server", wraps=create_server) as factory,
-    ):
-        server = McpServerOptions(
-            user="devin" if enabled else None,
-            data_dir=tmp_path,
-            relay_url="",
-        ).create_server(CliInvocation.repo_toggle())
-    state = cast("ServerState", factory.call_args.args[0])
+    caller = CallerPolicy.for_launch("devin" if enabled else None, "stdio")
+    server = create_server(state, default_caller=caller)
     if enabled:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "changed-after-startup")
     async with Client(server) as client:

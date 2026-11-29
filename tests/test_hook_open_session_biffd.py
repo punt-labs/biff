@@ -1,9 +1,8 @@
-"""With ``mcp.transport: daemon`` SessionStart asks biffd, not a relay."""
+"""SessionStart asks biffd to open the session."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
@@ -29,20 +28,13 @@ class _Down:
         raise ConnectionError(msg)
 
 
-async def _in_process(data: dict[str, object], **_kw: object) -> str | None:
-    msg = f"the in-process path must not run for {data}"
-    raise AssertionError(msg)
-
-
-def test_the_daemon_opener_runs_and_the_in_process_one_does_not(
+def test_the_opener_is_asked_with_the_payload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
     opener = _Recording()
     monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: opener)
 
-    with patch("biff.session_open.open_session_from_payload", _in_process):
-        _open_session({"session_id": "sid-1"})
+    _open_session({"session_id": "sid-1"})
 
     assert opener.asked == [{"session_id": "sid-1"}]
 
@@ -50,7 +42,6 @@ def test_the_daemon_opener_runs_and_the_in_process_one_does_not(
 def test_a_daemon_failure_is_logged_and_does_not_break_startup(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
     monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: _Down())
 
     _open_session({"session_id": "sid-1"})  # must not raise
@@ -70,7 +61,6 @@ class _Refused:
 def test_a_session_that_could_not_be_opened_says_why_and_how_to_repair(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
     monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: _Refused())
 
     note = _open_session({"session_id": "sid-1"})
@@ -82,7 +72,6 @@ def test_a_session_that_could_not_be_opened_says_why_and_how_to_repair(
 def test_an_unreachable_biffd_is_a_sentence_for_the_model_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
     monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: _Down())
 
     note = _open_session({"session_id": "sid-1"})
@@ -94,7 +83,6 @@ def test_an_unreachable_biffd_is_a_sentence_for_the_model_too(
 def test_a_session_that_opened_has_nothing_to_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
     monkeypatch.setattr(DaemonSessionOpener, "for_host", lambda: _Recording())
 
     assert _open_session({"session_id": "sid-1"}) == ""

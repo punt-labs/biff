@@ -6,15 +6,11 @@ exercising the full wire protocol, CLI argument parsing, and process lifecycle.
 
 from __future__ import annotations
 
-import os
-import signal
-import subprocess
 import sys
-import time
 from collections.abc import AsyncIterator, Generator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from fastmcp.client.transports import StdioTransport
@@ -24,6 +20,7 @@ from biff.caller_identity import CALLER_KEY
 from biff.run_dir import RunDir
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
+from tests._biffd_process import Biffd, enabled_repo, running_biffd
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -40,11 +37,7 @@ def _make_transport(user: str, home: Path, repo: Path) -> StdioTransport:
     return StdioTransport(
         command=sys.executable,
         args=["-m", "biff", "mcp", "--user", user],
-        env={
-            "HOME": str(home),
-            "PUNT_TELEMETRY": "off",
-            "BIFF_MCP_TRANSPORT": "daemon",
-        },
+        env={"HOME": str(home), "PUNT_TELEMETRY": "off"},
         cwd=str(repo),
     )
 
@@ -122,6 +115,13 @@ async def legacy_kai_client(
 
 
 @pytest.fixture
+def second_kai_client(shared_data_dir: Path, repo: Path) -> Client[Any]:
+    """A second, unentered client of user 'kai', in a session of its own."""
+    transport = _make_transport("kai", shared_data_dir, repo)
+    return StampedClient(transport, caller=caller_for("kai-second-session"))
+
+
+@pytest.fixture
 async def eric_client(shared_data_dir: Path, repo: Path) -> AsyncIterator[Client[Any]]:
     """MCP client connected to a biff subprocess for user 'eric'."""
     transport = _make_transport("eric", shared_data_dir, repo)
@@ -161,27 +161,11 @@ async def eric(
 
 # --- Real biffd process ---
 
-_DAEMON_STARTUP_TIMEOUT = 15.0
-
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A git repository, with biff enabled, the daemon can resolve."""
-    path = tmp_path / "work" / "demo"
-    path.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(path)], check=True)  # noqa: S603, S607
-    marker = path / ".punt-labs" / "biff" / "enabled"
-    marker.parent.mkdir(parents=True)
-    marker.write_text("")  # biff is enabled here, as `biff enable` leaves it
-    return path
-
-
-class Biffd(NamedTuple):
-    """A running ``biff daemon serve`` process and where it keeps its files."""
-
-    run_dir: RunDir
-    proc: subprocess.Popen[bytes]
-    home: Path
+    return enabled_repo(tmp_path)
 
 
 @pytest.fixture
@@ -193,26 +177,8 @@ def biffd_environment() -> dict[str, str]:
 @pytest.fixture
 def biffd(tmp_path: Path, biffd_environment: dict[str, str]) -> Iterator[Biffd]:
     """A real ``biff daemon serve`` process in a throwaway home directory."""
-    env = {
-        **os.environ,
-        "HOME": str(tmp_path),
-        "PUNT_TELEMETRY": "off",
-        **biffd_environment,
-    }
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "biff", "daemon", "serve", "--port", "0"],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    run = RunDir(tmp_path / ".punt-labs" / "biff" / "run")
-    deadline = time.monotonic() + _DAEMON_STARTUP_TIMEOUT
-    while not run.port_path.exists():
-        assert time.monotonic() < deadline, "daemon never wrote its port file"
-        time.sleep(0.05)
-    yield Biffd(run, proc, tmp_path)
-    proc.send_signal(signal.SIGTERM)
-    proc.wait(timeout=10)
+    with running_biffd(tmp_path, biffd_environment) as daemon:
+        yield daemon
 
 
 @pytest.fixture

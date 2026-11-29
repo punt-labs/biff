@@ -1,7 +1,7 @@
 {
-  "total": 199,
+  "total": 194,
   "by_category": {
-    "noqa": 120,
+    "noqa": 115,
     "type_ignore": 9,
     "pylint_disable": 0,
     "pyright_ignore": 28,
@@ -51,7 +51,7 @@
       "pyright_ignore": 1
     },
     "src/biff/plugins/claude_code/hook.py": {
-      "noqa": 22
+      "noqa": 21
     },
     "src/biff/plugins/claude_code/statusline.py": {
       "noqa": 2,
@@ -94,9 +94,6 @@
     "src/biff/server/tools/wall.py": {
       "noqa": 1,
       "per_file_ignores": 1
-    },
-    "src/biff/session_open.py": {
-      "noqa": 4
     },
     "src/biff/session_registry.py": {
       "noqa": 1
@@ -150,5 +147,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-11-27T18:50:53Z"
+  "updated_at": "2026-11-29T12:18:09Z"
 }

@@ -16,6 +16,8 @@ from biff.run_dir import RunDir
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.host_connector
+
 _SLOW = 3.0
 
 

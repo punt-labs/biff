@@ -120,7 +120,7 @@ The `members` list controls who appears in `/who`. The `relay` section chooses h
 
 With no `relay` section, biff uses the **local relay**: sessions on this machine find each other and exchange messages through files in the repo's private zone, `.punt-labs/local/biff/relay/` in the main checkout. It needs no network, no server and no credentials. The directory and its files are private to you (directories `0700`, files `0600`), and biff ignores `.punt-labs/local/biff/` in git so relay state never enters shared history. `biff doctor` and `biff status` print the directory.
 
-A linked worktree resolves to its main checkout, so every worktree of one checkout shares one relay. Separate clones each have their own relay, even when they share a directory name; sessions in two clones of one repo reach each other only through a NATS relay. `--data-dir` overrides the directory.
+A linked worktree resolves to its main checkout, so every worktree of one checkout shares one relay. Separate clones each have their own relay, even when they share a directory name; sessions in two clones of one repo reach each other only through a NATS relay.
 
 To reset a repo's local relay, delete `.punt-labs/local/biff/relay/` in its main checkout. The relay is real time on the machine only; it never leaves it.
 
@@ -188,7 +188,7 @@ For headless invocations — a CI runner, a container, a systemd unit — where 
 | `BIFF_RELAY_USER_CREDENTIALS` | `relay.auth.user_credentials` | path to a `.creds` file |
 | `BIFF_RELAY_TLS_HANDSHAKE_FIRST` | `relay.tls_handshake_first` | `1`/`true`/`yes` → `true`; `0`/`false`/`no` → `false`; unset → unchanged |
 
-Precedence, lowest to highest: `config.yaml` < `config.local.yaml` < `BIFF_RELAY_*` env vars < the `--relay-url` CLI flag (`serve`/`mcp` only).
+Precedence, lowest to highest: `config.yaml` < `config.local.yaml` < `BIFF_RELAY_*` env vars.
 
 **Repo-scoping gate.** Env vars only take effect when the SHARED `config.yaml` has no committed `relay.url` of its own, or that same shared file explicitly opts in:
 

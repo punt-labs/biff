@@ -142,7 +142,7 @@ class TestToolCallOverStdio:
         transport = StdioTransport(
             command=sys.executable,
             args=["-m", "biff", "--no-telemetry", "mcp", "--user", "kai"],
-            env={"HOME": str(tmp_path), "BIFF_MCP_TRANSPORT": "daemon"},
+            env={"HOME": str(tmp_path)},
             cwd=str(repo),
         )
         async with StampedClient(transport) as client:

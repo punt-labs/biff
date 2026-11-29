@@ -18,7 +18,6 @@ import re
 import select
 import subprocess
 import sys
-from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 
 import typer
@@ -829,79 +828,19 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
 
 
 def handle_session_end(data: dict[str, object] | None = None) -> int:
-    """End the session of the SessionEnd payload through biffd, or reap markers.
+    """End the session of the SessionEnd payload through biffd.
 
-    With ``mcp.transport: daemon`` biffd ends the one session the payload names.
-    Otherwise, or when biffd could not be asked, active-session markers become
-    sentinels for the reaper.  Only sessions of the **current repo** are
-    processed, so ending one Claude Code session never reaps sessions of
-    unrelated repos; under the daemon transport only the payload's own session
-    is, so a live window of the same checkout keeps its row.
+    biffd ends the one session the payload names, so a live window of the same
+    checkout keeps its row.  When biffd cannot be reached the session's local
+    files are removed and its presence row waits for biffd's retention sweep.
 
-    Returns the number of sessions cleaned up.
+    Returns the number of sessions biffd ended.
 
     Raises:
-        SystemExit: The ``mcp.transport`` setting is invalid.
         SessionNotEndedError: biffd refused the end, or did not confirm it (then
             the outcome is unknown: biffd may have ended the session).
     """
-    lifecycle = _lifecycle(data or {})
-    ended = lifecycle.end_through_biffd()
-    if ended is not None:
-        return ended
-    only = lifecycle.only_session()
-    from biff._stdlib import (  # noqa: PLC0415
-        active_dir,
-        find_git_root,
-        get_repo_slug,
-        remove_active_session,
-        sanitize_repo_name,
-        sentinel_dir,
-    )
-
-    repo_root = find_git_root()
-    if repo_root is None:
-        return 0
-    current_repo = sanitize_repo_name(get_repo_slug(repo_root) or repo_root.name)
-
-    adir = active_dir()
-    if not adir.exists():
-        return 0
-
-    count = 0
-    for f in adir.iterdir():
-        if not f.is_file():
-            continue
-        try:
-            lines = f.read_text().strip().splitlines()
-            if len(lines) < 2:
-                continue
-            session_key, repo_name = lines[0], lines[1]
-        except OSError:
-            continue
-
-        # Only clean up sessions for THIS repo.  Under biffd a sibling window of
-        # this checkout is live, so take only the closing session's own marker.
-        is_sibling = (
-            only is not None and session_key.rpartition(":")[2] != only.routing_id
-        )
-        if repo_name != current_repo or is_sibling:
-            continue
-
-        # Write sentinel so the reaper deletes the KV entry.
-        sdir = sentinel_dir(repo_name)
-        sdir.mkdir(parents=True, exist_ok=True)
-        safe = session_key.replace(":", "-")
-        try:
-            (sdir / safe).write_text(session_key)
-        except OSError:
-            continue
-
-        # Remove the active marker.
-        with suppress(OSError):
-            remove_active_session(session_key)
-        count += 1
-    return count
+    return _lifecycle(data or {}).end()
 
 
 # ── Claude Code commands ─────────────────────────────────────────────
@@ -999,7 +938,7 @@ def run_session_end() -> bool:
 
 @_cc_app.command("session-end")
 def cc_session_end() -> None:
-    """SessionEnd — convert active sessions to sentinels for cleanup."""
+    """SessionEnd — end the session through biffd."""
     if run_session_end():
         raise typer.Exit(1)
 

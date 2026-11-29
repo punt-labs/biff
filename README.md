@@ -436,9 +436,6 @@ relay:                          # optional: omit it to use the local relay
 peers:
   orgs: ["my-org"]              # find repos with active sessions in this GitHub org
   repos: ["my-org/other-repo"]  # repos that are always visible
-
-mcp:
-  transport: daemon             # daemon (the default): tools ask biffd; inprocess is the way out for now
 ```
 
 The `peers:` key makes `/who`, `/write` and `/finger` reach sessions in other repos. `orgs` finds repos with active sessions; `repos` lists repos that are always visible. Both are optional.

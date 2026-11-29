@@ -33,9 +33,6 @@
     "biff.integration.vox",
     "biff.plugins.claude_code.unread_file"
   ],
-  "biff.session_open": [
-    "biff.plugins.claude_code.unread_file"
-  ],
   "biff.session_routing": [
     "biff.tty"
   ],
