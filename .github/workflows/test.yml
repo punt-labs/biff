@@ -59,10 +59,12 @@ jobs:
           if-no-files-found: error
           # A rerun of the same SHA replaces its own artifact.
           overwrite: true
-      # The coverage step reports its own deadline. This one covers the job being
-      # cancelled: at the job limit (within a minute of it, since setup runs
-      # before the clock starts) it is the runner's time limit; earlier, a newer
-      # push or a manual cancel.
+      # The coverage step reports its own deadline, whose cause it knows (exit
+      # status 124). This step covers the job being cancelled, whose cause the
+      # clock cannot tell: a limit kill and a manual cancel look the same. Near
+      # the limit (setup runs before the clock starts, so within a minute of it)
+      # it reports the stop and says both causes are possible; earlier, it is a
+      # cancel.
       - name: Report a cancelled job
         if: ${{ cancelled() }}
         env:
@@ -71,7 +73,7 @@ jobs:
           elapsed=$(( $(date +%s) - JOB_START ))
           limit=$(( JOB_LIMIT_MIN * 60 ))
           if (( elapsed >= limit - 60 )); then
-            msg="TIMEOUT: job pytest was cancelled at ${elapsed}s, at its ${JOB_LIMIT_MIN} minute limit (${limit}s)."
+            msg="STOPPED: job pytest stopped at ${elapsed}s of ${limit}s (${JOB_LIMIT_MIN} minutes); a time-limit stop is likely, and a manual cancel looks identical."
           else
             msg="CANCELLED: job pytest was cancelled at ${elapsed}s, before its ${JOB_LIMIT_MIN} minute limit (${limit}s): a newer push or a manual cancel, not a time limit."
           fi

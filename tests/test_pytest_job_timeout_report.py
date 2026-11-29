@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import shutil
+import sys
 import textwrap
 import time
 from dataclasses import dataclass
@@ -20,6 +22,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/test.yml"
+# GNU timeout is `timeout` on Linux and `gtimeout` on macOS with coreutils; a clean
+# macOS has neither, and the coverage step cannot run there. None means absent.
+TIMEOUT = shutil.which("timeout") or shutil.which("gtimeout")
+needs_gnu_timeout = pytest.mark.skipif(
+    TIMEOUT is None,
+    reason="GNU timeout is not installed (macOS: brew install coreutils)",
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +76,8 @@ async def run_step(
     make = tmp_path / "make"
     make.write_text('#!/bin/sh\nexec sh -c "$FAKE_MAKE"\n')
     make.chmod(0o755)
+    if TIMEOUT is not None and not (tmp_path / "timeout").exists():
+        (tmp_path / "timeout").symlink_to(TIMEOUT)
     summary = tmp_path / "summary.md"
     summary.write_text("")
     github_env = tmp_path / "github_env"
@@ -113,6 +124,7 @@ def every_message(outcome: Outcome) -> str:
 
 
 @pytest.mark.asyncio
+@needs_gnu_timeout
 async def test_a_failing_suite_late_in_the_window_is_not_called_a_timeout(
     tmp_path: Path,
 ) -> None:
@@ -153,6 +165,7 @@ def _steps_run_after_failure() -> list[Step]:
     ["sleep 30", "echo 'FAILED tests/test_x.py::test_y'; sleep 30"],
     ids=["slow", "failed-tests-then-slow"],
 )
+@needs_gnu_timeout
 async def test_the_coverage_deadline_stops_the_suite_and_says_timeout(
     tmp_path: Path, suite: str
 ) -> None:
@@ -173,6 +186,7 @@ async def test_the_coverage_deadline_stops_the_suite_and_says_timeout(
 
 
 @pytest.mark.asyncio
+@needs_gnu_timeout
 async def test_the_coverage_deadline_precedes_the_job_deadline_after_a_slow_setup(
     tmp_path: Path,
 ) -> None:
@@ -193,6 +207,7 @@ async def test_the_coverage_deadline_precedes_the_job_deadline_after_a_slow_setu
 
 
 @pytest.mark.asyncio
+@needs_gnu_timeout
 async def test_a_passing_suite_exits_zero_and_reports_nothing(tmp_path: Path) -> None:
     outcome = await run_step(
         Step.with_id("coverage"),
@@ -211,18 +226,11 @@ def test_the_report_step_runs_only_for_a_cancelled_job() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("elapsed", "label", "forbidden"),
-    [
-        (20 * 60 - 5, "TIMEOUT", "CANCELLED"),
-        (20 * 60 + 9, "TIMEOUT", "CANCELLED"),
-        (200, "CANCELLED", "TIMEOUT"),
-    ],
-    ids=["at-the-limit", "past-the-limit", "long-before-the-limit"],
-)
-async def test_a_cancelled_job_is_a_timeout_only_at_its_limit(
-    tmp_path: Path, elapsed: int, label: str, forbidden: str
+@pytest.mark.parametrize("elapsed", [20 * 60 - 5, 20 * 60 + 9], ids=["at", "past"])
+async def test_a_cancel_near_the_limit_names_both_causes_and_asserts_neither(
+    tmp_path: Path, elapsed: int
 ) -> None:
+    """Elapsed time cannot tell a limit kill from a manual cancel, so it says so."""
     outcome = await run_step(
         Step.when("${{ cancelled() }}"),
         tmp_path,
@@ -230,7 +238,72 @@ async def test_a_cancelled_job_is_a_timeout_only_at_its_limit(
     )
     assert outcome.code == 0
     message = every_message(outcome)
-    assert label in message
-    assert forbidden not in message
+    assert "TIMEOUT" not in message
+    assert "CANCELLED" not in message
+    assert f"stopped at {elapsed}s" in message
+    assert "20 minutes" in message
+    assert "a time-limit stop is likely" in message
+    assert "a manual cancel looks identical" in message
+    assert "a time-limit stop is likely" in outcome.summary
+
+
+@pytest.mark.asyncio
+async def test_an_early_cancel_is_cancelled_and_not_a_time_limit(
+    tmp_path: Path,
+) -> None:
+    outcome = await run_step(
+        Step.when("${{ cancelled() }}"),
+        tmp_path,
+        {"JOB_START": job_started(200), "JOB_STATUS": "cancelled"},
+    )
+    assert outcome.code == 0
+    message = every_message(outcome)
+    assert "CANCELLED" in message
+    assert "TIMEOUT" not in message
     assert "20 minute" in message
-    assert label in outcome.summary
+    assert "CANCELLED" in outcome.summary
+
+
+def test_linux_runs_the_coverage_tests_instead_of_skipping_them() -> None:
+    """CI is Linux and has GNU timeout: the skip must never hide the tests there."""
+    if sys.platform == "linux":
+        assert TIMEOUT is not None, "GNU timeout is missing on Linux"
+    else:
+        pytest.skip("only Linux is required to run the coverage-step tests")
+
+
+@pytest.mark.asyncio
+async def test_the_coverage_tests_skip_with_a_reason_when_gnu_timeout_is_absent(
+    tmp_path: Path,
+) -> None:
+    """On a host without timeout (clean macOS) the tests skip; they do not fail."""
+    bare = tmp_path / "bin"
+    bare.mkdir()
+    for tool in ("sleep", "date"):
+        found = shutil.which(tool)
+        assert found is not None
+        (bare / tool).symlink_to(found)
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "pytest",
+        "tests/test_pytest_job_timeout_report.py",
+        "-k",
+        "not linux_runs and not skip_with_a_reason",
+        "-rs",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        cwd=ROOT,
+        env={**os.environ, "PATH": str(bare)},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    stdout, _ = await process.communicate()
+    report = stdout.decode()
+    assert process.returncode == 0, report
+    assert "GNU timeout" in report
+    # Four coverage-step tests, one of them run for two suites, all skipped.
+    skipped = sum(int(n) for n in re.findall(r"^SKIPPED \[(\d+)\]", report, re.M))
+    assert skipped == 5, report
+    assert "F" not in report.split("\n")[0], report
