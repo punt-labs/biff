@@ -78,10 +78,13 @@ class SessionLifecycle:
         return asyncio.run(DaemonSessionCloser.for_host().end(self._data))
 
     def end_known_daemon_session(self) -> None:
-        """After disable, end only a session with a saved daemon handle."""
+        """After disable, ask only a running daemon about a saved session."""
         routing = HookDaemon.routing_of(self._data)
-        if routing is not None and HookDaemon.for_host().handles.read(routing):
-            self.end_through_biffd()
+        if routing is None:
+            return
+        daemon = HookDaemon.for_host(start=False)
+        if daemon.handles.read(routing):
+            asyncio.run(DaemonSessionCloser(daemon).end(self._data))
 
     def _transport(self) -> McpTransport:
         cwd = self._data.get("cwd")

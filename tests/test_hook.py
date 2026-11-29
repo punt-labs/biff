@@ -1536,35 +1536,52 @@ class TestZSpecSessionEndCleanup:
     """
 
     @pytest.mark.parametrize(
-        "handle_exists,transport",
-        [(False, "daemon"), (True, "daemon"), (True, "inprocess")],
+        "handle_exists,transport,daemon_running",
+        [
+            (False, "daemon", True),
+            (True, "daemon", True),
+            (True, "inprocess", True),
+            (True, "inprocess", False),
+        ],
     )
     def test_off_checkout_ends_only_known_daemon_sessions(
-        self, handle_exists: bool, transport: str, monkeypatch: pytest.MonkeyPatch
+        self,
+        handle_exists: bool,
+        transport: str,
+        daemon_running: bool,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
         monkeypatch.setenv("BIFF_MCP_TRANSPORT", transport)
         data = {"session_id": "old-session"}
+        handle = tmp_path / ".punt-labs/biff/sessions/old-session/handle"
+        if handle_exists:
+            handle.parent.mkdir(parents=True)
+            handle.write_text("old")
+        client = AsyncMock()
         with (
+            patch("pathlib.Path.home", return_value=tmp_path),
             patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
             patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
             patch(
-                "biff.plugins.claude_code.session_lifecycle.HookDaemon.for_host"
-            ) as hook_daemon,
-            patch(
-                "biff.plugins.claude_code.session_lifecycle.DaemonSessionCloser.for_host"
-            ) as closer,
+                "biff.client.host.DaemonClient.connect",
+                return_value=client,
+                side_effect=None if daemon_running else FileNotFoundError("no token"),
+            ) as connect,
+            patch("biff.client.host.DaemonNudge.for_host") as nudge,
             patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
         ):
-            hook_daemon.return_value.handles.read.return_value = (
-                "old" if handle_exists else None
-            )
-            closer.return_value.end = AsyncMock(return_value=True)
             cc_session_end()
         regular_end.assert_not_called()
-        if handle_exists and transport == "daemon":
-            closer.return_value.end.assert_awaited_once_with(data)
+        nudge.assert_not_called()
+        assert connect.await_count == int(handle_exists)
+        if handle_exists and daemon_running:
+            assert connect.call_args.kwargs["identity"].ends is True
+            client.request.assert_awaited_once_with("end")
+            assert not handle.exists()
         else:
-            closer.assert_not_called()
+            client.request.assert_not_awaited()
+            assert handle.exists() == handle_exists
 
     def test_session_end_removes_active_marker(self, tmp_path: Path) -> None:
         """Invariant 22-25: active session file is removed at end."""

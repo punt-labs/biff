@@ -49,6 +49,13 @@ class HostConnector:
             run_dir=self._run_dir, port=port, identity=identity
         )
 
+    async def connect_running(self, identity: ClientIdentity) -> DaemonClient:
+        """Connect to biffd without asking the service manager to start it."""
+        try:
+            return await DaemonClient.connect(run_dir=self._run_dir, identity=identity)
+        except FileNotFoundError as exc:
+            raise ConnectionError(str(exc)) from exc
+
     def _discover(self) -> Future[int]:
         """Find or start biffd on a thread that never holds up the process's exit.
 
