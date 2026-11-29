@@ -232,6 +232,7 @@ prefixes = [
     "session_id",
     "session_lock",
     "supervision",
+    "typed_yaml",
     "usage",
     "user_scope",
 ]

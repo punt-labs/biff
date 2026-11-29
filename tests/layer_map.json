@@ -343,6 +343,7 @@
   "biff.testing.notifications": "testing",
   "biff.testing.transcript": "testing",
   "biff.tty": "engine",
+  "biff.typed_yaml": "kernel",
   "biff.unread": "wire",
   "biff.usage": "kernel",
   "biff.user_scope": "kernel",
