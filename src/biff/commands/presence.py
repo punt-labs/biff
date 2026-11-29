@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
+from biff.models import UserSession
 from biff.presence_liveness import live_sessions
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from biff.models import UserSession
-
-__all__ = ["Presence"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +42,3 @@ class Presence:
             return local_repo
         latest = max(candidates, key=lambda s: s.last_tool_at, default=None)
         return latest.repo if latest else ""
-
-    def present_repo(self, user: str, local_repo: str) -> str:
-        """Pick the repo whose mailbox *user* will drain; raise if they are nowhere."""
-        if not self:
-            msg = f"user {user} not found in visible repos"
-            raise ValueError(msg)
-        return self.mailbox_repo(local_repo)

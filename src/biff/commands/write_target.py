@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection
 
     from biff.commands._messaging import Delivery
+    from biff.commands.presence import Presence
 
 __all__ = ["RepoScope", "WriteTarget"]
 
@@ -55,3 +56,10 @@ class RepoScope:
         if repo and repo != self.local_repo and repo in self.visible_repos:
             return repo
         return None
+
+    def present(self, presence: Presence, user: str) -> str:
+        """Pick the repo whose mailbox *user* will drain; raise if they are nowhere."""
+        if not presence:
+            msg = f"user {user} not found in visible repos"
+            raise ValueError(msg)
+        return presence.mailbox_repo(self.local_repo)

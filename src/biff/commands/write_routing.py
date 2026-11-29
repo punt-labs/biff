@@ -98,4 +98,4 @@ class WriteRouter:
         return RepoScope(self.local_repo, self.visible_repos).remote(repo)
 
     def _present_repo(self, presence: Presence, user: str) -> str:
-        return presence.present_repo(user, self.local_repo)
+        return RepoScope(self.local_repo, self.visible_repos).present(presence, user)
