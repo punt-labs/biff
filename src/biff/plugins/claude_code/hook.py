@@ -978,9 +978,14 @@ def cc_session_resume() -> None:
         _run_session_start(resume=True)
 
 
-@_cc_app.command("session-end")
-def cc_session_end() -> None:
-    """SessionEnd — convert active sessions to sentinels for cleanup."""
+def run_session_end() -> bool:
+    """End the session the hook payload names; return whether it was left open.
+
+    An enabled checkout ends it as always.  A disabled one ends only a session
+    biffd already holds, so mail waiting for a user who disabled biff and left is
+    forwarded to the mailbox at exit, not at retention cleanup.  The installed
+    entry point and the Typer command both route through here.
+    """
     data = _read_hook_input()
     try:
         if _is_biff_enabled():
@@ -988,7 +993,15 @@ def cc_session_end() -> None:
         else:
             _lifecycle(data).end_known_daemon_session()
     except SessionNotEndedError:
-        raise typer.Exit(1) from None  # the cause is on stderr and in the log
+        return True  # the cause is on stderr and in the log already
+    return False
+
+
+@_cc_app.command("session-end")
+def cc_session_end() -> None:
+    """SessionEnd — convert active sessions to sentinels for cleanup."""
+    if run_session_end():
+        raise typer.Exit(1)
 
 
 @_cc_app.command("pre-compact")
