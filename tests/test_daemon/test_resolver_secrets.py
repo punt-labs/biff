@@ -38,6 +38,60 @@ def repo(tmp_path: Path) -> Path:
     return path
 
 
+_GLYPHS: Final = "ΩΨΞΦ"  # not in any message PyYAML words
+
+# Malformed files that carry the secret where a parser quotes it back: an alias,
+# a tag, an escape, a key, a scalar, a directive, a control character.
+_FUZZ: Final = [
+    f"token: *{_SECRET}\n",
+    f"token: !{_SECRET} x\n",
+    f"token: !!{_SECRET} x\n",
+    f"token: !<{_SECRET}> x\n",
+    f'token: "{_SECRET}\\q"\n',
+    f'token: "{_SECRET}\\xS1"\n',
+    f'token: "{_SECRET}\\u00zz"\n',
+    f'token: "{_GLYPHS}\\{_GLYPHS[0]}"\n',
+    f'token: "{_SECRET}\n',
+    f"token: '{_SECRET}\n",
+    f"token: [{_SECRET}\n",
+    f"token: {{{_SECRET}\n",
+    f"token: [{_SECRET}}}\n",
+    f"token: {{{_SECRET}: [}}\n",
+    f"\t{_SECRET}: x\n",
+    f"{_SECRET}: {_SECRET}: {_SECRET}\n",
+    f"a: b: c: {_SECRET}\n",
+    f"- {{{_SECRET}\n- x\n",
+    f"? {_SECRET}\n: x\n? [\n",
+    f"token: &{_SECRET} &{_SECRET} x\n",
+    f"token: [a, b\n  {{{_SECRET}}}: ]\n",
+    "%YAML 9.9\n---\nx: 1\n",
+    f"token: >\n {_SECRET}\n\tbad: [\n",
+    f"token: {_SECRET}\x00{_GLYPHS}\n",
+    f"token: {_SECRET}\x07\n",
+    f"key: {_GLYPHS}\n\t- {_SECRET}\n",
+    f"*{_SECRET}\n",
+    f"&{_SECRET} *{_SECRET}x\n",
+]
+
+
+def _echoed(text: str) -> list[str]:
+    """Return the pieces of the secret, and every glyph of the odd ones, in *text*."""
+    windows = [_SECRET[i : i + 3] for i in range(len(_SECRET) - 2)]
+    return [w for w in windows if w in text] + [g for g in _GLYPHS if g in text]
+
+
+@pytest.mark.parametrize("index", range(len(_FUZZ)))
+async def test_no_malformed_config_echoes_any_part_of_the_secret(
+    index: int, repo: Path
+) -> None:
+    (repo / ".punt-labs" / "biff" / "config.yaml").write_text(_FUZZ[index])
+
+    with pytest.raises(ResolveError) as refused:
+        await DiskResolver().resolve(_hello(repo))
+
+    assert _echoed(str(refused.value)) == []
+
+
 @pytest.mark.parametrize("name", list(_BAD_CONFIGS))
 async def test_a_bad_config_is_refused_without_the_value_it_holds(
     name: str, repo: Path

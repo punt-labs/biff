@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
-from typing import final
+from typing import Final, final
 
 import yaml
+import yaml.composer
+import yaml.constructor
+import yaml.parser
+import yaml.reader
+import yaml.scanner
 from pydantic import ValidationError
 
 __all__ = ["ConfigFailure"]
+
+# Most specific first; the words are ours, so they cannot carry the file's text.
+_YAML_PHRASES: Final[tuple[tuple[type[yaml.YAMLError], str], ...]] = (
+    (yaml.reader.ReaderError, "invalid characters in YAML"),
+    (yaml.scanner.ScannerError, "invalid YAML syntax"),
+    (yaml.parser.ParserError, "invalid YAML structure"),
+    (yaml.composer.ComposerError, "invalid YAML alias or anchor"),
+    (yaml.constructor.ConstructorError, "invalid YAML tag"),
+)
 
 
 @final
@@ -22,12 +36,19 @@ class ConfigFailure:
 
     @staticmethod
     def of_yaml(exc: yaml.YAMLError) -> str:
-        """Return the problem and its line and column, without the line's text."""
-        if isinstance(exc, yaml.MarkedYAMLError):
-            mark = exc.problem_mark
-            where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
-            return f"{exc.problem or 'invalid YAML'}{where}"
-        return "invalid YAML"
+        """Return a fixed phrase for the kind of failure and its line and column.
+
+        PyYAML's own problem text quotes the file: an undefined alias or a tag
+        names itself, an escape error gives the character.  Only the class of the
+        exception and the position it names are used, never its words.
+        """
+        phrase = next(
+            (said for kind, said in _YAML_PHRASES if isinstance(exc, kind)),
+            "invalid YAML",
+        )
+        if isinstance(exc, yaml.MarkedYAMLError) and (mark := exc.problem_mark):
+            return f"{phrase} (line {mark.line + 1}, column {mark.column + 1})"
+        return phrase
 
     @staticmethod
     def describe(exc: BaseException) -> str:
