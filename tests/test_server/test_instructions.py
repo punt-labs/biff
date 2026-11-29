@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.server.app import create_server
 from biff.server.channel_handshake import ChannelHandshake
 from biff.server.talk_description import TALK_BASE_DESCRIPTION, TalkDescription
 from biff.talk_state import TalkState
-from tests._state import create_state
+from tests._daemon_rig import DaemonCaller, kai, rig
+
+__all__ = ["kai", "rig"]
 
 _COMMANDS = Path(__file__).resolve().parents[2] / "plugin" / "commands"
 
@@ -33,29 +33,23 @@ if not _COMMANDS.is_dir():
 _DEV_PLUGIN = (_COMMANDS / "read-dev.md").is_file()
 
 
-def _server_instructions(tmp_path: Path) -> str:
-    config = BiffConfig(user="kai", repo_name="test")
-    state = create_state(config, tmp_path, relay=LocalRelay(tmp_path))
-    return create_server(state).instructions or ""
-
-
 class TestServerInstructions:
     """The server instructions teach the agent how to stay responsive."""
 
-    def test_teaches_passive_pull(self, tmp_path: Path) -> None:
-        text = _server_instructions(tmp_path)
+    def test_teaches_passive_pull(self, kai: DaemonCaller) -> None:
+        text = kai.server.instructions or ""
         assert "passive" in text.lower()
         # Unified command: "/biff:read 5m" starts polling; "/biff:read" checks now.
         assert "/biff:read 5m" in text
         assert "/biff:read 1m" in text
 
-    def test_names_the_exact_markers(self, tmp_path: Path) -> None:
-        text = _server_instructions(tmp_path)
+    def test_names_the_exact_markers(self, kai: DaemonCaller) -> None:
+        text = kai.server.instructions or ""
         assert "[TALK]" in text
         assert "unread" in text
 
-    def test_names_receive_tools(self, tmp_path: Path) -> None:
-        text = _server_instructions(tmp_path)
+    def test_names_receive_tools(self, kai: DaemonCaller) -> None:
+        text = kai.server.instructions or ""
         assert "talk_read" in text
         assert "read_messages" in text
 
@@ -126,24 +120,18 @@ class TestReadCommand:
 class TestChannelModeInstructions:
     """Channel mode says events arrive on their own; polling is a fallback."""
 
-    def _server(self, tmp_path: Path):
-        config = BiffConfig(user="kai", repo_name="test")
-        state = create_state(config, tmp_path, relay=LocalRelay(tmp_path))
-        return create_server(state), state
-
     def test_the_default_instructions_teach_passive_polling(
-        self, tmp_path: Path
+        self, kai: DaemonCaller
     ) -> None:
-        server, _ = self._server(tmp_path)
-        text = server.instructions or ""
+        text = kai.server.instructions or ""
         assert "NOTHING wakes you between turns" in text
         assert "/biff:read 5m" in text
 
     def test_channel_mode_drops_the_passive_text_and_keeps_the_rest(
-        self, tmp_path: Path
+        self, kai: DaemonCaller
     ) -> None:
-        server, state = self._server(tmp_path)
-        ChannelHandshake.open(server, server.channel_link, state.emitter)
+        server = kai.server
+        ChannelHandshake.open(server, server.channel_link, kai.state.emitter)
         text = server.instructions or ""
         assert "NOTHING wakes you between turns" not in text
         assert "/biff:read 5m" not in text
@@ -151,10 +139,10 @@ class TestChannelModeInstructions:
         assert "never reformat" in text  # the output-format paragraph stays
 
     def test_channel_mode_names_polling_only_as_a_fallback(
-        self, tmp_path: Path
+        self, kai: DaemonCaller
     ) -> None:
-        server, state = self._server(tmp_path)
-        ChannelHandshake.open(server, server.channel_link, state.emitter)
+        server = kai.server
+        ChannelHandshake.open(server, server.channel_link, kai.state.emitter)
         text = server.instructions or ""
         assert "arrive on their own" in text
         assert "startup note says channels are not live or may not be live" in text
