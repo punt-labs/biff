@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
@@ -80,9 +81,8 @@ class BiffdGuard:
         """Kill the run's leftover daemons; report them, or "" when none are left."""
         scan = self.scan()
         report = ""
-        if scan.biffd:
-            pids = ", ".join(str(p.pid) for p in scan.biffd)
-            report += f"biffd left running by the test run: pid {pids}. "
+        for process in scan.biffd:
+            report += f"biffd left running by the test run: {self._describe(process)}. "
         if scan.unreadable:
             pids = ", ".join(map(str, scan.unreadable))
             report += f"descendants that could not be inspected: pid {pids}. "
@@ -92,6 +92,16 @@ class BiffdGuard:
             except psutil.NoSuchProcess:
                 continue
         return report
+
+    @staticmethod
+    def _describe(process: psutil.Process) -> str:
+        """Name a daemon by pid, age and command line, so a failure shows its source."""
+        try:
+            age = f"{time.time() - process.create_time():.1f}s old"
+            command = " ".join(process.cmdline())[:200]
+        except psutil.Error:
+            return f"pid {process.pid} (gone before it could be described)"
+        return f"pid {process.pid}, {age}, started as: {command}"
 
     @staticmethod
     def is_biffd(cmdline: list[str]) -> bool:

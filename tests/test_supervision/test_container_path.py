@@ -18,7 +18,7 @@ import pytest
 
 from biff.run_dir import RunDir
 from biff.supervision.health import HealthProbe
-from biff.supervision.runner import Supervisor
+from tests._biffd_process import stop_biffd_on_port
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -75,12 +75,12 @@ def home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def port(home: Path) -> Iterator[int]:
-    """A free port recorded as the daemon's; any biffd left on it is killed."""
+    """A free port recorded as the daemon's; any biffd left on it is stopped."""
     number = _free_port()
     # A crash left a record of a port nothing listens on; the unit port wins.
     RunDir(home / ".punt-labs" / "biff" / "run").write_port(1)
     yield number
-    Supervisor.run("pkill", "-f", f"biffd --port {number}")
+    stop_biffd_on_port(number)
 
 
 def test_without_the_executable_the_nudge_says_to_install(

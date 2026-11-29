@@ -7,8 +7,10 @@ import signal
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, NamedTuple
+
+import psutil
 
 from biff.run_dir import RunDir
 
@@ -16,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
     from pathlib import Path
 
-__all__ = ["Biffd", "enabled_repo", "running_biffd"]
+__all__ = ["Biffd", "enabled_repo", "running_biffd", "stop_biffd_on_port"]
 
 _STARTUP_TIMEOUT = 15.0
 
@@ -64,3 +66,51 @@ def running_biffd(home: Path, environment: Mapping[str, str]) -> Generator[Biffd
         except subprocess.TimeoutExpired:
             proc.kill()  # a hung biffd must not outlive the test
             proc.wait(timeout=10)
+
+
+def stop_biffd_on_port(port: int, *, patience: float = 10.0) -> None:
+    """Stop every daemon started on *port* and return only once each has exited.
+
+    A daemon the autostart nudge started is detached, so nothing waits on it; a
+    bare ``pkill`` returns while it is still closing its relays, and the leak
+    guard then finds it.  SIGTERM first, SIGKILL for one that outlasts *patience*.
+    """
+    needle = f"biffd --port {port}"
+    victims: list[psutil.Process] = []
+    for process in psutil.process_iter():
+        try:
+            if needle in " ".join(process.cmdline()):
+                victims.append(process)
+        except psutil.Error:  # gone, or not ours to read
+            continue
+    for process in victims:
+        with suppress(psutil.NoSuchProcess):
+            process.terminate()
+    stragglers = _still_alive(victims, patience)
+    for process in stragglers:
+        with suppress(psutil.NoSuchProcess):
+            process.kill()
+    _still_alive(stragglers, patience)
+
+
+def _still_alive(
+    processes: list[psutil.Process], patience: float
+) -> list[psutil.Process]:
+    """Wait up to *patience* seconds for *processes* to exit; return those that did not.
+
+    The condition is the process itself: gone, or a zombie that only awaits its
+    parent.  It is polled, because a detached daemon is nobody's child to wait on.
+    """
+    deadline = time.monotonic() + patience
+    alive = [p for p in processes if _is_alive(p)]
+    while alive and time.monotonic() < deadline:
+        time.sleep(0.02)
+        alive = [p for p in alive if _is_alive(p)]
+    return alive
+
+
+def _is_alive(process: psutil.Process) -> bool:
+    try:
+        return process.status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
