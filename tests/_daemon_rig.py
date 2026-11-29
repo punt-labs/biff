@@ -13,6 +13,12 @@ Import the fixtures into a ``conftest.py`` to use them::
     )
 
     __all__ = [...]  # the same names
+
+A client's state is ``served_by_biffd=True`` unless a test says otherwise, as
+``biff mcp`` builds it: biffd holds the session's presence and the in-process
+poller, heartbeat and registration do not run beside it.  The state's ``relay`` is
+then a ``LocalRelay`` over the data directory biffd's relay uses, so a test can seed
+and read it; the daemon registers sessions from ``/test`` on host ``test-host``.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
+    from biff.caller_identity import CallerIdentity
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
@@ -79,7 +86,7 @@ __all__ = [
 ]
 
 REPO = "_test-integration"
-_MAIN_CWD = "/work/repo"
+_MAIN_CWD = "/test"
 # One machine per test: the first rig isolates HOME, the rest reuse it.
 _MACHINES: WeakKeyDictionary[pytest.MonkeyPatch, int] = WeakKeyDictionary()
 
@@ -242,6 +249,8 @@ class DaemonRig:
         config: BiffConfig | None = None,
         bound: bool = True,
         tracker: NotificationTracker | None = None,
+        default_caller: CallerIdentity | None = None,
+        stamped: bool = True,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
@@ -255,8 +264,11 @@ class DaemonRig:
         puts the client in that repository (``rig.repo(name)``); one that names a
         repository other than *repo* is refused.  *bound* false leaves the state
         unbound until the first call, as a server's is, for a test that installs
-        something on it first.  A *tracker* makes the client one of the legacy
-        handshake, whose notifications the tracker counts.  *fields*
+        something on it first.  *default_caller* is the launch identity of
+        ``biff mcp --user`` (``CallerPolicy.for_launch``), which the server acts as
+        for a call that names none; with *stamped* false the client sends no
+        ``_caller`` at all, so such a call can be made.  A *tracker* makes the client
+        one of the legacy handshake, whose notifications the tracker counts.  *fields*
         are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
@@ -269,6 +281,11 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
+        fields.setdefault("served_by_biffd", True)
+        if fields["served_by_biffd"]:
+            # A state biffd serves has no relay of its own; a test seeds and reads
+            # the one biffd holds, through the files it shares.
+            fields.setdefault("relay", LocalRelay(where.data_dir))
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
@@ -278,7 +295,7 @@ class DaemonRig:
             bound_to(state, session)
         key = user if where is self.resolver.main else f"{user}@{where.name}"
         self.states[key] = state
-        server = create_server(state)
+        server = create_server(state, default_caller=default_caller)
         if link is None:
             link = self.link(user, repo=where)
         elif link not in self.links:
@@ -287,14 +304,16 @@ class DaemonRig:
         legacy: dict[str, object] = (
             {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
         )
-        stamped = StampedClient(
-            FastMCPTransport(server), caller=caller_for(session), **legacy
+        client = StampedClient(
+            FastMCPTransport(server),
+            caller=caller_for(session) if stamped else None,
+            **legacy,
         )
-        await self.stack.enter_async_context(stamped)
+        await self.stack.enter_async_context(client)
         recording = SessionRecordingClient(
-            client=stamped, transcript=self.transcript, user=user, session=session
+            client=client, transcript=self.transcript, user=user, session=session
         )
-        return DaemonCaller(user, stamped, recording, state, session)
+        return DaemonCaller(user, client, recording, state, session)
 
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""
@@ -332,6 +351,7 @@ def _private_machine(monkeypatch: pytest.MonkeyPatch, root: Path) -> Generator[N
         else:
             with monkeypatch.context() as patch:
                 isolate_machine(patch, root)
+                patch.setattr("socket.gethostname", lambda: "test-host")
                 yield
     finally:
         if depth:

@@ -12,14 +12,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from biff.models import BiffConfig
 from biff.testing import RecordingClient
 
 if TYPE_CHECKING:
     from fastmcp import Client
 
     from biff.server.state import ServerState
-    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 
 async def _check_description(client: Client[Any]) -> str:
@@ -283,19 +281,6 @@ class TestCrossUserDynamicDescriptions:
 
     Both users register sessions first so broadcast delivery works.
     """
-
-    @pytest.fixture
-    async def kai(self, rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
-        # Behind ``biff mcp`` biffd holds presence and the description is its own.
-        return await rig.client(config.user, config=config, served_by_biffd=True)
-
-    @pytest.fixture
-    async def eric(self, rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
-        return await rig.client(
-            "eric",
-            config=BiffConfig(user="eric", repo_name=config.repo_name),
-            served_by_biffd=True,
-        )
 
     async def test_description_updates_after_incoming_message(
         self, kai: RecordingClient, eric: RecordingClient

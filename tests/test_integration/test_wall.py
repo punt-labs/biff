@@ -7,17 +7,10 @@ using the LocalRelay (filesystem-backed, in-memory transport).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 from unittest.mock import patch
-
-import pytest
 
 from biff.models import WallPost
 from biff.testing import RecordingClient
-
-if TYPE_CHECKING:
-    from biff.models import BiffConfig
-    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 
 class TestWallPostAndRead:
@@ -162,12 +155,6 @@ class TestWallDurationValidation:
 
 class TestWallVoxIntegration:
     """Vox speak fires on new wall (L1 integration)."""
-
-    @pytest.fixture
-    async def kai(self, rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
-        # biffd holds the session's presence, as it does behind ``biff mcp``: the
-        # server's own poller then does not voice the wall a second time.
-        return await rig.client(config.user, config=config, served_by_biffd=True)
 
     async def test_speak_called_on_new_wall(self, kai: RecordingClient) -> None:
         with (

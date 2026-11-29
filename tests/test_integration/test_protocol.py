@@ -105,11 +105,8 @@ async def tracked_kai(
     from tests._session_reset import reset_session
 
     reset_session()
-    # These tests exercise the initialize handshake and its unsolicited back-channel;
-    # behind ``biff mcp`` biffd holds presence, so the description is biffd's.
-    yield await rig.client(
-        config.user, config=config, tracker=tracker, served_by_biffd=True
-    )
+    # These tests exercise the initialize handshake and its unsolicited back-channel.
+    yield await rig.client(config.user, config=config, tracker=tracker)
     reset_session()
 
 
@@ -517,7 +514,6 @@ class TestPendingNotifyRecoveryProtocol:
             link,
             config=config,
             tracker=NotificationTracker(),
-            served_by_biffd=True,
         )
         state = first.state
         transport = first.client.transport
