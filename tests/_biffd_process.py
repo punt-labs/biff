@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
     from pathlib import Path
 
+    from tests._biffd_guard import BiffdGuard
+
 __all__ = ["Biffd", "enabled_repo", "running_biffd", "stop_biffd_on_port"]
 
 _STARTUP_TIMEOUT = 15.0
@@ -68,20 +70,26 @@ def running_biffd(home: Path, environment: Mapping[str, str]) -> Generator[Biffd
             proc.wait(timeout=10)
 
 
-def stop_biffd_on_port(port: int, *, patience: float = 10.0) -> None:
-    """Stop every daemon started on *port* and return only once each has exited.
+def stop_biffd_on_port(guard: BiffdGuard, port: int, *, patience: float = 10.0) -> None:
+    """Stop the run's own daemons started on *port*; return only once each is gone.
 
     A daemon the autostart nudge started is detached, so nothing waits on it; a
     bare ``pkill`` returns while it is still closing its relays, and the leak
-    guard then finds it.  SIGTERM first, SIGKILL for one that outlasts *patience*.
+    guard then finds it.  Only a daemon that belongs to the run is signalled (the
+    guard's own test: a descendant, the run's token, or a home under the run's
+    temporary directory), so a developer's biffd on the same port is never
+    touched.  SIGTERM first, SIGKILL for one that outlasts *patience*.
+
+    Raises:
+        AssertionError: A daemon is still alive after SIGKILL and *patience*.
     """
-    needle = f"biffd --port {port}"
+    needle = f"--port {port}"
     victims: list[psutil.Process] = []
-    for process in psutil.process_iter():
+    for process in guard.scan().biffd:
         try:
             if needle in " ".join(process.cmdline()):
                 victims.append(process)
-        except psutil.Error:  # gone, or not ours to read
+        except psutil.Error:  # gone before it could be read
             continue
     for process in victims:
         with suppress(psutil.NoSuchProcess):
@@ -90,7 +98,11 @@ def stop_biffd_on_port(port: int, *, patience: float = 10.0) -> None:
     for process in stragglers:
         with suppress(psutil.NoSuchProcess):
             process.kill()
-    _still_alive(stragglers, patience)
+    survivors = _still_alive(stragglers, patience)
+    if survivors:
+        named = "; ".join(guard.describe(p) for p in survivors)
+        msg = f"biffd survived SIGKILL: {named}"
+        raise AssertionError(msg)
 
 
 def _still_alive(

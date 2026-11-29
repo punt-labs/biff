@@ -82,7 +82,7 @@ class BiffdGuard:
         scan = self.scan()
         report = ""
         for process in scan.biffd:
-            report += f"biffd left running by the test run: {self._describe(process)}. "
+            report += f"biffd left running by the test run: {self.describe(process)}. "
         if scan.unreadable:
             pids = ", ".join(map(str, scan.unreadable))
             report += f"descendants that could not be inspected: pid {pids}. "
@@ -94,7 +94,7 @@ class BiffdGuard:
         return report
 
     @staticmethod
-    def _describe(process: psutil.Process) -> str:
+    def describe(process: psutil.Process) -> str:
         """Name a daemon by pid, age and command line, so a failure shows its source."""
         try:
             age = f"{time.time() - process.create_time():.1f}s old"

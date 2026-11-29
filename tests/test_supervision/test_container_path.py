@@ -23,6 +23,8 @@ from tests._biffd_process import stop_biffd_on_port
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from tests._biffd_guard import BiffdGuard
+
 pytestmark = pytest.mark.subprocess
 
 _NUDGE: Final = textwrap.dedent("""\
@@ -74,13 +76,13 @@ def home(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def port(home: Path) -> Iterator[int]:
+def port(home: Path, biffd_guard: BiffdGuard) -> Iterator[int]:
     """A free port recorded as the daemon's; any biffd left on it is stopped."""
     number = _free_port()
     # A crash left a record of a port nothing listens on; the unit port wins.
     RunDir(home / ".punt-labs" / "biff" / "run").write_port(1)
     yield number
-    stop_biffd_on_port(number)
+    stop_biffd_on_port(biffd_guard, number)
 
 
 def test_without_the_executable_the_nudge_says_to_install(
