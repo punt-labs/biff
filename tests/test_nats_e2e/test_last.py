@@ -10,15 +10,16 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import nats
 import pytest
 
 from biff.models import SessionEvent
 from biff.nats_relay import NatsRelay
-from biff.testing import RecordingClient
 
-from .conftest import _TEST_CALLER
+if TYPE_CHECKING:
+    from tests._daemon_rig import DaemonCaller
 
 pytestmark = pytest.mark.nats_local
 
@@ -44,11 +45,12 @@ class TestWtmpLoginEvent:
     """Login events appear on the wtmp stream after session creation."""
 
     async def test_login_event_created_on_startup(
-        self, kai: RecordingClient, nats_server: str
+        self, kai: DaemonCaller, nats_server: str
     ) -> None:
         """Starting a server (via fixture) creates a login event."""
         # The fixture creates a server with kai's session.
-        # The lifespan should have appended a login event.
+        # biffd appends the login event when the session's first call arrives.
+        await kai.call("who")
         relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
         try:
             events = await relay.get_wtmp(user="kai")
@@ -56,14 +58,16 @@ class TestWtmpLoginEvent:
             login = next((e for e in events if e.event == "login"), None)
             assert login is not None
             assert login.user == "kai"
-            assert login.session_key == _TEST_CALLER.routing.session_key("kai")
+            assert login.session_key == kai.state.session_key
         finally:
             await relay.close()
 
     async def test_both_users_have_login_events(
-        self, kai: RecordingClient, eric: RecordingClient, nats_server: str
+        self, kai: DaemonCaller, eric: DaemonCaller, nats_server: str
     ) -> None:
         """Both servers create login events."""
+        await kai.call("who")  # biffd registers a session at its first call
+        await eric.call("who")
         relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
         try:
             events = await relay.get_wtmp()
@@ -164,7 +168,7 @@ class TestWtmpStream:
 class TestLastTool:
     """The /last tool returns formatted session history."""
 
-    async def test_last_shows_login(self, kai: RecordingClient) -> None:
+    async def test_last_shows_login(self, kai: DaemonCaller) -> None:
         """kai's login event appears in /last output."""
         # Allow a moment for the login event to be written
         await asyncio.sleep(0.5)
@@ -172,16 +176,17 @@ class TestLastTool:
         assert "kai" in result
 
     async def test_last_shows_both_users(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users' login events appear in /last."""
+        await eric.call("who")  # biffd registers a session at its first call
         await asyncio.sleep(0.5)
         result = await kai.call("last")
         assert "kai" in result
         assert "eric" in result
 
     async def test_last_user_filter(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """User filter restricts results to that user."""
         await asyncio.sleep(0.5)
@@ -192,7 +197,7 @@ class TestLastTool:
         data_lines = [ln for ln in lines[1:] if ln.strip()]
         assert all("kai" in ln for ln in data_lines)
 
-    async def test_last_shows_still_logged_in(self, kai: RecordingClient) -> None:
+    async def test_last_shows_still_logged_in(self, kai: DaemonCaller) -> None:
         """Active sessions show 'still logged in'."""
         await asyncio.sleep(0.5)
         result = await kai.call("last")

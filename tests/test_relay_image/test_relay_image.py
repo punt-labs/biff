@@ -13,25 +13,23 @@ import uuid
 from typing import TYPE_CHECKING
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
+from biff.daemon.relays import RelayPool
 from biff.models import BiffConfig, Message, RelayAuth
 from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
-from tests._state import create_state
+from tests._daemon_rig import running
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from pathlib import Path
+
+    from tests._daemon_rig import DaemonRig
 
     from ._docker import DockerRelay, RelayContainer
 
 pytestmark = pytest.mark.nats_docker
 
 _TEST_REPO = "_test-relay-image"
-_KAI_TTY = "aaaa0011"
-_ERIC_TTY = "eeee0022"
 
 
 def _client_config(container: RelayContainer, user: str) -> BiffConfig:
@@ -43,69 +41,62 @@ def _client_config(container: RelayContainer, user: str) -> BiffConfig:
     )
 
 
+@pytest.fixture
+async def rig(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[DaemonRig]:
+    """A daemon whose relays are the ``NatsRelay`` each client's config selects."""
+    async with running(
+        tmp_path, monkeypatch, RelayPool.selecting(), repo_name=_TEST_REPO
+    ) as env:
+        yield env
+
+
 class TestPresenceAndMessaging:
     """/who and write/read against the real Docker image, not a mock."""
 
     async def test_who_round_trip(
-        self, relay_container: RelayContainer, tmp_path: Path
+        self, relay_container: RelayContainer, rig: DaemonRig
     ) -> None:
         """kai sets a plan; eric sees it via /who -- through the real image."""
-        kai_state = create_state(
-            _client_config(relay_container, "kai"),
-            tmp_path / "kai",
-            tty=_KAI_TTY,
+        kai = await rig.client(
+            "kai",
+            config=_client_config(relay_container, "kai"),
             hostname="test-host",
             pwd="/test",
         )
-        eric_state = create_state(
-            _client_config(relay_container, "eric"),
-            tmp_path / "eric",
-            tty=_ERIC_TTY,
+        eric = await rig.client(
+            "eric",
+            config=_client_config(relay_container, "eric"),
             hostname="test-host",
             pwd="/test",
         )
-        transcript = Transcript(title="")
-        async with (
-            StampedClient(FastMCPTransport(create_server(kai_state))) as kai_raw,
-            StampedClient(FastMCPTransport(create_server(eric_state))) as eric_raw,
-        ):
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            eric = RecordingClient(client=eric_raw, transcript=transcript, user="eric")
 
-            await kai.call("plan", message="verifying the relay image")
-            result = await eric.call("who")
+        await kai.call("plan", message="verifying the relay image")
+        result = await eric.call("who")
 
         assert "kai" in result
 
     async def test_message_write_read_pop_semantics(
-        self, relay_container: RelayContainer, tmp_path: Path
+        self, relay_container: RelayContainer, rig: DaemonRig
     ) -> None:
         """A written message is delivered once -- WORK_QUEUE POP, not PubSub."""
-        kai_state = create_state(
-            _client_config(relay_container, "kai"),
-            tmp_path / "kai",
-            tty=_KAI_TTY,
+        kai = await rig.client(
+            "kai",
+            config=_client_config(relay_container, "kai"),
             hostname="test-host",
             pwd="/test",
         )
-        eric_state = create_state(
-            _client_config(relay_container, "eric"),
-            tmp_path / "eric",
-            tty=_ERIC_TTY,
+        eric = await rig.client(
+            "eric",
+            config=_client_config(relay_container, "eric"),
             hostname="test-host",
             pwd="/test",
         )
-        transcript = Transcript(title="")
-        async with (
-            StampedClient(FastMCPTransport(create_server(kai_state))) as kai_raw,
-            StampedClient(FastMCPTransport(create_server(eric_state))) as eric_raw,
-        ):
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            eric = RecordingClient(client=eric_raw, transcript=transcript, user="eric")
 
-            await kai.call("write", to="@eric", message="relay image works")
-            first_read = await eric.call("read_messages")
-            second_read = await eric.call("read_messages")
+        await kai.call("write", to="@eric", message="relay image works")
+        first_read = await eric.call("read_messages")
+        second_read = await eric.call("read_messages")
 
         assert "relay image works" in first_read
         assert "No new messages" in second_read
