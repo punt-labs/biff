@@ -101,12 +101,12 @@ class Spilled(BaseModel):
     def never_replays(self) -> bool:
         """Return whether this mail's relay can never be told from another.
 
-        An identity not made by a keyed digest (an older file's ``host|repo``,
-        ``<unknown host>``, the marker of a URL no relay matches) names a relay
-        only by text, which two accounts on one host share.  Mail with no
-        recorded relay at all predates the field and is filed as before.
+        Only a keyed identity names a relay.  An older file's ``host|repo``,
+        ``<unknown host>``, the marker of a relay that could not be identified and
+        an empty field (a hand-made or truncated file) all name it by text or not
+        at all, so the mail is never filed on whatever relay the repository names.
         """
-        return bool(self.relay) and not self.relay.startswith(RELAY_PREFIX)
+        return not self.relay.startswith(RELAY_PREFIX)
 
     @property
     def key(self) -> SpillKey:

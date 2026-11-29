@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
-import os
+import json
+import re
+from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Final, Protocol, Self, cast, final
+from urllib.parse import urlsplit
 
 from biff.nats_connection import Scrub
 
@@ -15,24 +20,51 @@ if TYPE_CHECKING:
 
 __all__ = ["NO_IDENTITY", "RELAY_PREFIX", "RelayIdentity"]
 
+
+class _KeyPair(Protocol):
+    """The part of an NKey pair that the identity reads."""
+
+    @property
+    def public_key(self) -> bytes:
+        """Return the public key, encoded."""
+        ...
+
+
+class _Nkeys(Protocol):
+    """The part of the ``nkeys`` library (no stubs) that the identity uses."""
+
+    NkeysError: type[Exception]
+
+    def from_seed(self, seed: bytes) -> _KeyPair:
+        """Return the key pair a seed names, or raise ``NkeysError``."""
+        ...
+
+
 RELAY_PREFIX: Final = "v2:"
 """What every identity of a relay that can be told apart starts with."""
 
 NO_IDENTITY: Final = "no-scheme"
-"""The identity of a URL no relay can match; a constant, nothing of the URL."""
+"""The identity of a relay that cannot be identified; a constant, nothing of it."""
 
 _LOCAL: Final = "local"
+_DEFAULT_PORT: Final = 4222
+_PARTS: Final = ("relay servers", "credentials account", "repository")
+_JWT: Final = re.compile(
+    r"-----BEGIN NATS USER JWT-----\s*(?P<jwt>[\w.\-]+)\s*-+END NATS USER JWT-+"
+)
 
 
 @final
 class RelayIdentity:
     """Keys the identity of the relay a session files its mail with.
 
-    The identity covers everything that makes one relay a different place to
-    deliver to: the whole normalized server list, the credential (a token or the
-    file a path names, by device and inode), and the repository.  It is a keyed
-    hash, so what is written to the spill file and to the log holds no text of the
-    URL or of a credential, and a low-entropy secret cannot be guessed from it.
+    The identity is three keyed hashes joined by colons: the canonical server
+    list (order, case, a default port and a trailing slash are not identity; user
+    and password are), the credential's account, and the repository.  A creds file
+    is identified by the user and account public keys its JWT names, so a renewed
+    JWT, a moved file or a new inode keeps the identity and creds of another
+    account change it.  What is written to the spill file and the log holds no
+    text of the URL or of a credential.
     """
 
     __slots__ = ("_key",)
@@ -50,35 +82,103 @@ class RelayIdentity:
         servers = (
             _LOCAL if config.relay_url is None else self._servers(config.relay_url)
         )
-        if servers is None:
+        credential = self._credential(config.relay_auth)
+        if servers is None or credential is None:
             return NO_IDENTITY
-        parts = (servers, self._credential(config.relay_auth), config.repo_name)
-        digest = hmac.new(self._key, "\0".join(parts).encode(), hashlib.sha256)
-        return RELAY_PREFIX + digest.hexdigest()
+        texts = (servers, credential, config.repo_name)
+        return RELAY_PREFIX + ":".join(
+            self._hash(label, text) for label, text in zip(_PARTS, texts, strict=True)
+        )
+
+    @staticmethod
+    def changed(recorded: str, now: str) -> str:
+        """Say what differs between two identities, as a class, never a value."""
+        if not recorded.startswith(RELAY_PREFIX) or not now.startswith(RELAY_PREFIX):
+            return "a relay that was not identified (an older spill file, or the key)"
+        before = recorded.removeprefix(RELAY_PREFIX).split(":")
+        after = now.removeprefix(RELAY_PREFIX).split(":")
+        names = [n for n, a, b in zip(_PARTS, before, after, strict=False) if a != b]
+        if len(names) == len(_PARTS):
+            return "everything, as if the key that identifies relays was regenerated"
+        return ", ".join(names) or "nothing"
+
+    def _hash(self, label: str, text: str) -> str:
+        return hmac.new(
+            self._key, f"{label}\0{text}".encode(), hashlib.sha256
+        ).hexdigest()
 
     @staticmethod
     def _servers(url: str) -> str | None:
-        """Return the normalized server list, or ``None`` if no relay can match it."""
-        servers = [s.strip().rstrip("/").casefold() for s in url.split(",")]
-        if any(
-            "://" not in s or Scrub.relay_url(s) == "<unknown host>" for s in servers
-        ):
-            return None
-        return ",".join(servers)
+        """Return the canonical server list, or ``None`` if no relay can match it."""
+        canonical: set[str] = set()
+        for raw in url.split(","):
+            server = raw.strip()
+            if "://" not in server or Scrub.relay_url(server) == "<unknown host>":
+                return None
+            parts = urlsplit(server)
+            host = (
+                f"[{parts.hostname}]"
+                if ":" in (parts.hostname or "")
+                else parts.hostname
+            )
+            userinfo = parts.netloc.rpartition("@")[0]
+            port = parts.port
+            if port is None or (
+                port == _DEFAULT_PORT and parts.scheme.lower() in ("nats", "tls")
+            ):
+                port = None
+            canonical.add(
+                f"{parts.scheme.lower()}://"
+                f"{userinfo + '@' if userinfo else ''}{host}"
+                f"{f':{port}' if port is not None else ''}"
+            )
+        return "\0".join(sorted(canonical))
 
     @staticmethod
-    def _credential(auth: RelayAuth | None) -> str:
-        """Return what makes the credential of *auth* this one, never printed."""
+    def _credential(auth: RelayAuth | None) -> str | None:
+        """Return the account *auth* belongs to, or ``None`` if it cannot be read.
+
+        Never the bytes of a file, never its inode: both change while the account
+        does not.
+        """
         if auth is None:
             return "none"
         if auth.token:
             return f"token:{auth.token}"
-        path = auth.nkeys_seed or auth.user_credentials
-        if not path:
-            return "none"
-        real = os.path.realpath(path)
+        if auth.user_credentials:
+            return RelayIdentity._account_of_creds(auth.user_credentials)
+        if auth.nkeys_seed:
+            return RelayIdentity._account_of_seed(auth.nkeys_seed)
+        return "none"
+
+    @staticmethod
+    def _account_of_creds(path: str) -> str | None:
+        """Return the user and account public keys of a ``.creds`` file's JWT."""
         try:
-            status = Path(real).stat()
-        except OSError:
-            return f"file:{real}"
-        return f"file:{real}:{status.st_dev}:{status.st_ino}"
+            found = _JWT.search(Path(path).read_text())
+            if found is None:
+                return None
+            payload = found["jwt"].split(".")[1]
+            claims = json.loads(
+                base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+            )
+            user = claims["sub"]
+            nats = claims.get("nats", {})
+            account = nats.get("issuer_account") or claims["iss"]
+        except (OSError, ValueError, KeyError, IndexError, TypeError, binascii.Error):
+            return None
+        if not (
+            isinstance(user, str) and isinstance(account, str) and user and account
+        ):
+            return None
+        return f"creds:{user}:{account}"
+
+    @staticmethod
+    def _account_of_seed(path: str) -> str | None:
+        """Return the public key an NKey seed file derives."""
+        nkeys = cast("_Nkeys", import_module("nkeys"))
+        try:
+            seed = Path(path).read_text().strip().encode()
+            return f"seed:{nkeys.from_seed(seed).public_key.decode()}"
+        except (OSError, ValueError, nkeys.NkeysError):
+            return None

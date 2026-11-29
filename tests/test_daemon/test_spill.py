@@ -99,8 +99,17 @@ def _spill(tmp_path: Path) -> Spill:
     return Spill(*_files(tmp_path), SeedKey(tmp_path / "relay-seed.key"))
 
 
+def _ours(key_dir: Path) -> str:
+    """Return the identity of the harness's relay under the key kept in *key_dir*."""
+    key = SeedKey(key_dir / "relay-seed.key").load()
+    return RelayIdentity(key).of(BiffConfig(user="kai", repo_name="test"))
+
+
 def _seed(tmp_path: Path, *entries: Spilled) -> None:
-    SpillFile(*_files(tmp_path)).write({e.key: e for e in entries})
+    """Write *entries*; one with no relay is recorded as from the harness's relay."""
+    ours = _ours(tmp_path)
+    stamped = [e if e.relay else e.model_copy(update={"relay": ours}) for e in entries]
+    SpillFile(*_files(tmp_path)).write({e.key: e for e in stamped})
 
 
 async def _session(harness: Harness) -> Session:
@@ -568,6 +577,72 @@ async def test_a_readable_key_and_the_same_relay_still_replay(
     assert await _mailbox(harness) == ["m1"]
 
 
+async def test_an_entry_with_no_relay_is_shelved_once_not_filed(
+    harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _session(harness)
+    entry = _spilled("s-hand-made", "stays")
+    SpillFile(*_files(tmp_path)).write({entry.key: entry})  # no relay field
+
+    spill = _spill(tmp_path)
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+        await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+        await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    told = [r for r in caplog.records if "shelved, not filed" in r.getMessage()]
+    assert (
+        await _mailbox(harness),
+        spill.pending(),
+        spill.undeliverable(),
+        len(told),
+    ) == (
+        [],
+        0,
+        1,
+        1,
+    )
+
+
+async def test_later_mail_never_takes_an_unidentified_entrys_place_or_identity(
+    harness: Harness, tmp_path: Path
+) -> None:
+    session = await _session(harness)
+    Spill(*_files(tmp_path), _unreadable_key(tmp_path)).hold(session, [_message("old")])
+
+    sighted = _spill(tmp_path)
+    sighted.hold(session, [_message("new")])
+    await sighted.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert (await _mailbox(harness), sighted.pending(), sighted.undeliverable()) == (
+        ["new"],
+        0,
+        1,
+    )
+
+
+async def test_the_log_and_the_status_say_what_class_of_thing_changed(
+    harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _session(harness)
+    key = SeedKey(tmp_path / "relay-seed.key").load()
+    elsewhere = RelayIdentity(key).of(
+        BiffConfig(user="kai", repo_name="test", relay_url="tls://other.example")
+    )
+    entry = _spilled("s-moved", "stays").model_copy(update={"relay": elsewhere})
+    _seed(tmp_path, entry)
+
+    spill = _spill(tmp_path)
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+        await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    status = spill.annotate(CommandResult(text="biff", json_data={}))
+    assert (
+        "changed: relay servers" in caplog.text,
+        "kept: relay servers changed" in status.text,
+        "other.example" in caplog.text + status.text,
+    ) == (True, True, False)
+
+
 async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_nothing(
     harness: Harness, tmp_path: Path
 ) -> None:
@@ -731,7 +806,13 @@ async def test_a_daemon_started_before_the_network_files_the_spill_when_it_retur
     SpillFile(
         harness.sessions.root.parent / "handback-spill.json",
         run_dir.path / "handback-spill.json",
-    ).write({("s-one", False): _spilled("s-one", "m1")})
+    ).write(
+        {
+            ("s-one", False): _spilled("s-one", "m1").model_copy(
+                update={"relay": _ours(run_dir.path)}
+            )
+        }
+    )
     factory = CountingFactory()
     factory.relay_type = PickyRelay
     daemon = BiffDaemon(
@@ -814,7 +895,8 @@ async def test_the_shelf_is_tried_again_while_the_daemon_runs(
     monkeypatch.setattr(Spill, "RETRY_DELAYS", (0.02,))
     monkeypatch.setattr(Spill, "RETRY_INTERVAL", 0.02)
     monkeypatch.setattr(Spill, "UNSHELVE_INTERVAL", 0.0)
-    SpillFile(*_files(tmp_path)).shelve(_spilled("s-one", "shelved"))
+    shelved = _spilled("s-one", "shelved").model_copy(update={"relay": _ours(tmp_path)})
+    SpillFile(*_files(tmp_path)).shelve(shelved)
     spill = _spill(tmp_path)
     keeping = asyncio.create_task(
         spill.keep_filing(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
@@ -883,7 +965,8 @@ async def test_the_shelf_is_retried_at_every_start(
     harness: Harness, tmp_path: Path
 ) -> None:
     await _session(harness)
-    SpillFile(*_files(tmp_path)).shelve(_spilled("s-one", "shelved"))
+    shelved = _spilled("s-one", "shelved").model_copy(update={"relay": _ours(tmp_path)})
+    SpillFile(*_files(tmp_path)).shelve(shelved)
     spill = _spill(tmp_path)
     assert spill.undeliverable() == 1
 

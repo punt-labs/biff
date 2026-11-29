@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final
+import base64
+import json
+from importlib import import_module
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
@@ -11,6 +14,7 @@ from biff.daemon.spill_entry import Spilled
 from biff.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _KEY: Final = b"k" * 32
@@ -28,10 +32,37 @@ def _id(config: BiffConfig, key: bytes = _KEY) -> str:
     return RelayIdentity(key).of(config)
 
 
+def _seed(fill: bytes) -> bytes:
+    """Return the text of a user NKey seed made from 32 bytes of *fill*."""
+    nkeys = import_module("nkeys")
+    encode = cast("Callable[[bytes, int], bytes]", nkeys.encode_seed)
+    return encode(fill * 32, cast("int", nkeys.PREFIX_BYTE_USER))
+
+
+def _jwt(user: str, account: str, exp: int = 1, signer: str | None = None) -> str:
+    def part(data: dict[str, object]) -> str:
+        raw = json.dumps(data).encode()
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    claims: dict[str, object] = {"sub": user, "iss": signer or account, "exp": exp}
+    if signer:
+        claims["nats"] = {"issuer_account": account}
+    return f"{part({'alg': 'ed25519-nkey'})}.{part(claims)}.sig{exp}"
+
+
+def _write(path: Path, user: str, account: str, exp: int = 1) -> RelayAuth:
+    path.write_text(
+        "-----BEGIN NATS USER JWT-----\n"
+        f"{_jwt(user, account, exp)}\n"
+        "------END NATS USER JWT------\n\n"
+        "-----BEGIN USER NKEY SEED-----\nSUASECRETSEEDTEXT\n"
+        "------END USER NKEY SEED------\n"
+    )
+    return RelayAuth(user_credentials=str(path))
+
+
 def _creds(path: Path, name: str) -> RelayAuth:
-    file = path / name
-    file.write_text("creds")
-    return RelayAuth(user_credentials=str(file))
+    return _write(path / name, "UUSER" + name, "AACCOUNT" + name)
 
 
 def test_private_and_demo_credentials_on_one_host_never_match(tmp_path: Path) -> None:
@@ -52,9 +83,7 @@ def test_two_clusters_sharing_a_first_server_never_match() -> None:
 
 def test_the_same_relay_and_credentials_match_across_a_restart(tmp_path: Path) -> None:
     auth = _creds(tmp_path, "p.creds")
-    before = _id(_config(auth=auth))
-    after = _id(_config(auth=RelayAuth(user_credentials=auth.user_credentials)))
-    assert before == after
+    assert _id(_config(auth=auth)) == _id(_config(auth=auth))
 
 
 def test_a_different_repository_is_a_different_identity() -> None:
@@ -96,11 +125,11 @@ def test_a_recorded_relay_not_made_by_a_keyed_digest_never_replays(
     assert entry.never_replays
 
 
-def test_mail_with_no_recorded_relay_predates_the_field_and_is_filed() -> None:
+def test_mail_with_no_recorded_relay_never_replays() -> None:
     entry = Spilled.model_validate_json(
         '{"session_id": "s", "agent": true, "cwd": "/w", "user": "kai", "held": []}'
     )
-    assert not entry.never_replays
+    assert entry.never_replays
 
 
 def test_a_keyed_identity_replays() -> None:
@@ -109,3 +138,139 @@ def test_a_keyed_identity_replays() -> None:
         f'"relay": "{_id(_config())}", "held": []}}'
     )
     assert not entry.never_replays
+
+
+def test_creds_of_another_account_written_in_place_change_the_identity(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "x.creds"
+    before = _id(_config(auth=_write(path, "UUSER1", "AACCOUNTA")))
+    after = _id(_config(auth=_write(path, "UUSER1", "AACCOUNTB")))
+    assert before != after
+
+
+def test_a_renewed_jwt_of_the_same_account_keeps_the_identity(tmp_path: Path) -> None:
+    path = tmp_path / "x.creds"
+    before = _id(_config(auth=_write(path, "UUSER1", "AACCOUNTA", exp=1)))
+    after = _id(_config(auth=_write(path, "UUSER1", "AACCOUNTA", exp=999)))
+    assert before == after
+
+
+def test_a_moved_or_recreated_file_of_the_same_account_keeps_the_identity(
+    tmp_path: Path,
+) -> None:
+    first = _write(tmp_path / "a.creds", "UUSER1", "AACCOUNTA")
+    moved = _write(tmp_path / "elsewhere.creds", "UUSER1", "AACCOUNTA")
+    assert _id(_config(auth=first)) == _id(_config(auth=moved))
+
+
+def test_a_signing_key_account_is_the_issuer_account(tmp_path: Path) -> None:
+    one = tmp_path / "one.creds"
+    two = tmp_path / "two.creds"
+    for path, signer in ((one, "OSIGN1"), (two, "OSIGN2")):
+        path.write_text(
+            "-----BEGIN NATS USER JWT-----\n"
+            f"{_jwt('UUSER1', 'AACCOUNTA', signer=signer)}\n"
+            "------END NATS USER JWT------\n"
+        )
+    same = _id(_config(auth=RelayAuth(user_credentials=str(one))))
+    assert same == _id(_config(auth=RelayAuth(user_credentials=str(two))))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "not a creds file",
+        "-----BEGIN NATS USER JWT-----\nx.y.z\n------END NATS USER JWT------",
+    ],
+)
+def test_an_unparseable_creds_file_has_no_identity(
+    content: str, tmp_path: Path
+) -> None:
+    path = tmp_path / "bad.creds"
+    path.write_text(content)
+    assert _id(_config(auth=RelayAuth(user_credentials=str(path)))) == NO_IDENTITY
+
+
+def test_a_missing_creds_file_has_no_identity(tmp_path: Path) -> None:
+    auth = RelayAuth(user_credentials=str(tmp_path / "gone.creds"))
+    assert _id(_config(auth=auth)) == NO_IDENTITY
+
+
+def test_an_nkey_seed_is_identified_by_the_public_key_it_derives(
+    tmp_path: Path,
+) -> None:
+    seed = _seed(b"a")
+    other = _seed(b"b")
+    (tmp_path / "one.nk").write_bytes(seed)
+    (tmp_path / "moved.nk").write_bytes(seed + b"\n")
+    (tmp_path / "other.nk").write_bytes(other)
+
+    def of(name: str) -> str:
+        return _id(_config(auth=RelayAuth(nkeys_seed=str(tmp_path / name))))
+
+    assert (of("one.nk") == of("moved.nk"), of("one.nk") == of("other.nk")) == (
+        True,
+        False,
+    )
+
+
+def test_a_garbage_seed_has_no_identity(tmp_path: Path) -> None:
+    (tmp_path / "bad.nk").write_text("SUAnotaseed")
+    assert (
+        _id(_config(auth=RelayAuth(nkeys_seed=str(tmp_path / "bad.nk")))) == NO_IDENTITY
+    )
+
+
+def test_the_identity_holds_nothing_of_the_creds_or_the_url(tmp_path: Path) -> None:
+    identity = _id(
+        _config("tls://Alice:hunter2pw@relay.example", _creds(tmp_path, "p.creds"))
+    )
+    shown = identity.removeprefix(RELAY_PREFIX).replace(":", "")
+    assert all(c in "0123456789abcdef" for c in shown)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("nats://h", "nats://h:4222"),
+        ("tls://h", "tls://h:4222"),
+        ("tls://H.Example", "tls://h.example"),
+        ("tls://h/", "tls://h"),
+        ("tls://a,tls://b", "tls://b,tls://a"),
+        ("tls://a,tls://a", "tls://a"),
+    ],
+)
+def test_spellings_of_one_server_list_are_one_identity(a: str, b: str) -> None:
+    assert _id(_config(a)) == _id(_config(b))
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("nats://Alice:pw@h", "nats://alice:pw@h"),
+        ("nats://u:Secret@h", "nats://u:secret@h"),
+        ("nats://h", "tls://h"),
+        ("tls://h:4222", "tls://h:4223"),
+        ("tls://a", "tls://a,tls://b"),
+        ("tls://h", "nats://h:4222"),
+    ],
+)
+def test_different_servers_are_different_identities(a: str, b: str) -> None:
+    assert _id(_config(a)) != _id(_config(b))
+
+
+def test_changed_names_the_class_and_never_a_value(tmp_path: Path) -> None:
+    base = _config("tls://a.example", _creds(tmp_path, "p.creds"))
+    elsewhere = _config("tls://b.example", _creds(tmp_path, "p.creds"))
+    other_account = _config("tls://a.example", _creds(tmp_path, "q.creds"))
+    other_key = RelayIdentity(b"z" * 32).of(base)
+
+    said = [
+        RelayIdentity.changed(_id(base), _id(c)) for c in (elsewhere, other_account)
+    ] + [RelayIdentity.changed(_id(base), other_key)]
+
+    assert said[0] == "relay servers"
+    assert said[1] == "credentials account"
+    assert said[2].startswith("everything")

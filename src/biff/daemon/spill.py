@@ -57,6 +57,7 @@ class Spill:
         "_told",
         "_unsaved",
         "_unshelved_at",
+        "_why",
     )
 
     REFILE_SECONDS: ClassVar[float] = 15.0
@@ -77,6 +78,7 @@ class Spill:
     _unsaved: bool
     _unshelved_at: float
     _told: set[str]
+    _why: dict[str, str]
     _seed_key: SeedKey
     _identity: RelayIdentity | None
 
@@ -93,6 +95,7 @@ class Spill:
         self._unsaved = False
         self._unshelved_at = time.monotonic()
         self._told = set()
+        self._why = {}
         return self
 
     def pending(self) -> int:
@@ -121,6 +124,8 @@ class Spill:
         if not counts:
             return status
         lines = [_STATUS_LINES[name].format(n) for name, n in counts.items()]
+        if self._why:
+            lines.append(f"kept: {'; '.join(sorted(set(self._why.values())))} changed")
         data = status.json_data
         merged: object = data
         if isinstance(data, dict):
@@ -145,13 +150,14 @@ class Spill:
             merged = dict(self._load())
             key = (session.session_id, session.is_agent)
             config = session.context.config
-            spilled = merged.get(key) or Spilled(
+            relay = self._relay_of(config)
+            spilled = self._same_relay(merged.get(key), relay) or Spilled(
                 session_id=session.session_id,
                 agent=session.is_agent,
                 cwd=session.cwd,
                 user=session.context.user,
                 session_key=session.context.session_key,
-                relay=self._relay_of(config),
+                relay=relay,
                 held=(),
             )
             merged[key] = spilled.with_mail(messages)
@@ -287,6 +293,20 @@ class Spill:
         if self._store(merged):
             self._file.clear_shelf()
 
+    def _same_relay(self, earlier: Spilled | None, relay: str) -> Spilled | None:
+        """Return *earlier* if new mail may join it, else set it aside and say none.
+
+        Mail never joins an entry recorded under another relay identity: it would
+        be filed where the earlier mail belongs.  The earlier entry keeps its
+        identity on the shelf; if it cannot be shelved it is kept, and its mail
+        and the new mail become unidentified, which never replays.
+        """
+        if earlier is None or earlier.relay == relay:
+            return earlier
+        if self._file.shelve(earlier):
+            return None
+        return earlier.model_copy(update={"relay": NO_IDENTITY})
+
     def _relay_of(self, config: BiffConfig) -> str:
         """Return the identity of the relay *config* names, keyed with biffd's key.
 
@@ -351,14 +371,15 @@ class Spill:
             async with asyncio.timeout(core.attach_timeout):
                 resolved = await core.resolver.resolve(item.hello())
                 now = self._relay_of(resolved.config)
-                if item.relay and (
-                    item.never_replays or now == NO_IDENTITY or item.relay != now
-                ):
+                if item.never_replays or now == NO_IDENTITY or item.relay != now:
                     tries.session_failed = True
+                    why = RelayIdentity.changed(item.relay, now)
+                    self._why[item.session_id] = why
                     logger.error(
                         "the mail of session %s came from a relay that is not the "
-                        "one the repository names now: kept, not filed",
+                        "one the repository names now (changed: %s): kept, not filed",
                         item.session_id,
+                        why,
                     )
                 else:
                     await self._deliver(core.pool.acquire(resolved), item, tries)
