@@ -15,10 +15,10 @@ if TYPE_CHECKING:
 async def test_a_client_with_relay_settings_is_told_biffd_was_started_with_none(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B")
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B-secret")
     with pytest.raises(DaemonError, match="started with none") as err:
         await harness.connect("s-eric", "eric")
-    assert "tok-B" not in str(err.value)
+    assert "tok-B-secret" not in str(err.value)
 
 
 async def test_a_client_without_relay_settings_is_accepted(harness: Harness) -> None:

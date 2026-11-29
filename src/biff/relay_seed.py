@@ -18,12 +18,20 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "MIN_SECRET_LENGTH",
     "NO_RELAY_SETTINGS",
     "RELAY_VARIABLES",
     "RelayConflictError",
     "RelaySeed",
     "RelayVariable",
 ]
+
+MIN_SECRET_LENGTH: Final = 8
+"""The fewest characters a relay secret may have.
+
+A shorter one cannot be masked in a message without showing where it was and
+how long it is, so one is refused where it is configured.
+"""
 
 type RelayVariable = Literal[
     "BIFF_RELAY_NKEYS_SEED",

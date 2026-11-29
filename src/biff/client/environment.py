@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Final, final
 from urllib.parse import quote, unquote, urlsplit
 
-from biff.relay_seed import RELAY_VARIABLES, RelaySeed
+from biff.relay_seed import MIN_SECRET_LENGTH, RELAY_VARIABLES, RelaySeed
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -16,7 +16,6 @@ __all__ = ["ClientEnvironment"]
 
 _REDACTED: Final = "[redacted]"
 _WITHHELD: Final = "details withheld: a relay secret is too short to mask safely"
-_MIN_MASKABLE: Final = 4
 _SECRET_VARIABLES: Final = (
     "BIFF_RELAY_TOKEN",
     "BIFF_RELAY_NKEYS_SEED",
@@ -67,7 +66,7 @@ class ClientEnvironment:
         the whole text withheld instead.
         """
         secrets = ClientEnvironment._secrets(environ)
-        if any(len(secret) < _MIN_MASKABLE for secret in secrets):
+        if any(len(secret) < MIN_SECRET_LENGTH for secret in secrets):
             return _WITHHELD
         forms = {form for secret in secrets for form in _forms(secret)}
         for form in sorted(forms, key=len, reverse=True):

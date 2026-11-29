@@ -378,7 +378,7 @@ class TestLoadConfigZeroConfig:
         (biff_dir / "config.local.yaml").write_text(
             "relay:\n"
             "  url: tls://proxy.example:4222\n"
-            "  auth:\n    token: s3cret\n"
+            "  auth:\n    token: s3cret-token\n"
             "  tls_handshake_first: true\n"
         )
         resolved = load_cli_config(start=tmp_path)

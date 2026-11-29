@@ -209,9 +209,11 @@ class TestExtractRelayAuth:
         assert auth is None
 
     def test_token_auth(self) -> None:
-        raw: dict[str, object] = {"relay": {"url": "nats://host", "token": "s3cret"}}
+        raw: dict[str, object] = {
+            "relay": {"url": "nats://host", "token": "s3cret-token"}
+        }
         _, _, auth, _, _, _ = extract_biff_fields(raw)
-        assert auth == RelayAuth(token="s3cret")
+        assert auth == RelayAuth(token="s3cret-token")
 
     def test_nkeys_seed_auth(self) -> None:
         raw: dict[str, object] = {
@@ -558,7 +560,7 @@ class TestLoadCliConfig:
         (biff_dir / "config.yaml").write_text(
             "relay:\n"
             "  url: tls://proxy.example:4222\n"
-            "  auth:\n    token: s3cret\n"
+            "  auth:\n    token: s3cret-token\n"
             "  tls_handshake_first: true\n"
         )
         resolved = load_cli_config(start=tmp_path)
@@ -599,7 +601,7 @@ class TestLoadCliConfig:
         (biff_dir / "config.yaml").write_text(
             "relay:\n"
             "  url: tls://proxy.example:4222\n"
-            "  auth:\n    token: s3cret\n"
+            "  auth:\n    token: s3cret-token\n"
             "  tls_handshake_first: true\n"
         )
         resolved = load_cli_config(
@@ -942,9 +944,9 @@ class TestApplyEnvRelayOverrides:
 
     def test_token_env_var_applies(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
-        monkeypatch.setenv("BIFF_RELAY_TOKEN", "s3cret")
+        monkeypatch.setenv("BIFF_RELAY_TOKEN", "s3cret-token")
         cf = _apply_env_relay_overrides(_ConfigFields())
-        assert cf.relay_auth == RelayAuth(token="s3cret")
+        assert cf.relay_auth == RelayAuth(token="s3cret-token")
 
     def test_nkeys_seed_env_var_applies(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
