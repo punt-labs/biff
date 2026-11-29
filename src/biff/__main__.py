@@ -467,7 +467,7 @@ def enable(
             replace_workflow=replace_workflow,
         )
     except (OSError, ValueError) as exc:
-        raise SystemExit(str(exc)) from None
+        raise SystemExit(CliInvocation.exit_message(exc)) from None
     CliInvocation.report_enablement(repo_root, change, enabling=True)
 
 
@@ -498,7 +498,7 @@ def disable(
             repo_root, CliInvocation.plugin_registry(), scope
         ).disable(opt_out=opt_out)
     except (OSError, ValueError) as exc:
-        raise SystemExit(str(exc)) from None
+        raise SystemExit(CliInvocation.exit_message(exc)) from None
     CliInvocation.report_enablement(repo_root, change, enabling=False)
 
 

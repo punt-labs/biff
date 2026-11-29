@@ -10,14 +10,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-__all__ = ["Capture", "FileState", "UndoWrite"]
+__all__ = ["Capture", "FileState", "IncompleteRestores", "UndoWrite"]
 
-_logger = logging.getLogger("biff.enablement")
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,11 +57,43 @@ class FileState:
                 tmp.unlink(missing_ok=True)
 
 
-@dataclass(slots=True)
-class Capture:
-    """What a writer tells the journal so an edited file can still be put right."""
+@dataclass(frozen=True, slots=True)
+class IncompleteRestores:
+    """The restores a rollback could not complete, each naming file and reason."""
 
-    undo_by_rule: Callable[[], None] | None = None
+    entries: tuple[str, ...] = ()
+
+    def __bool__(self) -> bool:
+        """Return whether any restore was left incomplete."""
+        return bool(self.entries)
+
+    def summary(self) -> str:
+        """Return the one line that tells the user what was left behind."""
+        return "rollback incomplete: " + "; ".join(self.entries)
+
+
+@final
+class Capture:
+    """The setter a writer is handed to say how an edited file can be put right."""
+
+    __slots__ = ("_undo_by_rule",)
+
+    _undo_by_rule: Callable[[], None] | None
+
+    def __new__(cls) -> Self:
+        """Create a capture that knows no rule-by-rule undo yet."""
+        self = super().__new__(cls)
+        self._undo_by_rule = None
+        return self
+
+    def on_edit(self, undo: Callable[[], None]) -> None:
+        """Record *undo*, which puts biff's change right in an edited file."""
+        self._undo_by_rule = undo
+
+    @property
+    def undo_by_rule(self) -> Callable[[], None] | None:
+        """The rule-by-rule undo, if the writer gave one."""
+        return self._undo_by_rule
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +103,6 @@ class UndoWrite:
     written: FileState | None
     lock: Path | None
     undo_by_rule: Callable[[], None] | None = None
-    created: tuple[Path, ...] = ()
 
     def restore(self, incomplete: list[str]) -> None:
         """Put the file back, or say in *incomplete* what could not be."""
@@ -86,12 +117,13 @@ class UndoWrite:
                 is_unedited = FileState.read(self.path) == self.written
                 if is_unedited:
                     self._put_back()
-            if is_unedited:
-                self._remove_created()
-            else:
+            if not is_unedited:
                 self._merge_back(incomplete)
-        except (OSError, ValueError) as exc:
-            self._left(incomplete, f"the restore failed ({exc})")
+        except Exception as exc:
+            # A boundary: one file's failure must not mask the enable failure that
+            # started the rollback or skip the entries still to be undone.
+            _logger.exception("Unexpected failure restoring %s", self.path)
+            self._left(incomplete, f"the restore failed ({exc!r})")
 
     def _left(self, incomplete: list[str], why: str) -> None:
         incomplete.append(f"{self.path}: {why}")
@@ -112,19 +144,6 @@ class UndoWrite:
             self.path.unlink(missing_ok=True)
         else:
             self.before.restore(self.path)
-
-    def _remove_created(self) -> None:
-        """Remove the lock file and directory this run created, if now empty."""
-        for made in self.created:
-            try:
-                if made.is_dir():
-                    made.rmdir()
-                else:
-                    made.unlink()
-            except FileNotFoundError:
-                continue
-            except OSError as exc:
-                _logger.debug("Left %s in place: %s", made, exc)
 
     @contextmanager
     def _locked(self) -> Generator[None]:

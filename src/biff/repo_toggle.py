@@ -49,11 +49,11 @@ class EnablementToggle:
             # Fail loud, identical to the CLI `biff enable` surface: enable
             # wrote nothing (marker included), so never claim success.
             return HOOKS_DIR_UNRESOLVED_NOTICE
-        return "\n".join(change.enable_report())
+        return "\n".join(change.tell_incomplete(change.enable_report()))
 
     def disable(
         self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
     ) -> str:
         """Disable biff in *root* and return the report."""
         change = RepoEnablement(root, self._plugins, scope).disable(opt_out=opt_out)
-        return "\n".join(change.disable_report())
+        return "\n".join(change.tell_incomplete(change.disable_report()))

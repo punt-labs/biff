@@ -3,31 +3,38 @@
 from __future__ import annotations
 
 import logging
-import sys
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
-from biff._enablement_rollback.undo import Capture, FileState, UndoWrite
+from biff._enablement_rollback.undo import (
+    Capture,
+    FileState,
+    IncompleteRestores,
+    UndoWrite,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from types import TracebackType
 
-__all__ = ["ActivationWrites", "capture_locked_write"]
+__all__ = ["ActivationWrites"]
 
-_logger = logging.getLogger("biff.enablement")
+_logger = logging.getLogger(__name__)
 
 
 class ActivationWrites(ExitStack):
     """Record local writes individually and undo them in reverse order.
 
-    A restore that cannot be completed is logged, collected, and summarised on
-    stderr as ``rollback incomplete: <file>: <why>; ...`` when the stack exits.
+    A restore that cannot be completed is logged and collected; :attr:`incomplete`
+    returns them for the caller to tell the user.
     """
 
     _incomplete: list[str]
+    # The journal and the files each writer may journal, for the current task.
+    _active: ClassVar[ContextVar[tuple[ActivationWrites, dict[Path, Path]] | None]] = (
+        ContextVar("_active", default=None)
+    )
 
     def __new__(cls) -> Self:
         """Create an empty journal."""
@@ -35,18 +42,10 @@ class ActivationWrites(ExitStack):
         self._incomplete = []
         return self
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> bool | None:
-        """Undo the writes, then say so on stderr if any could not be undone."""
-        handled = super().__exit__(exc_type, exc_value, traceback)
-        if self._incomplete:
-            summary = "; ".join(self._incomplete)
-            sys.stderr.write(f"rollback incomplete: {summary}\n")
-        return handled
+    @property
+    def incomplete(self) -> IncompleteRestores:
+        """The restores that could not be completed, once the stack has exited."""
+        return IncompleteRestores(tuple(self._incomplete))
 
     def apply[T](
         self, action: Callable[[], T], *paths: Path, lock: Path | None = None
@@ -67,11 +66,11 @@ class ActivationWrites(ExitStack):
         return self._apply_locked(action, locks)
 
     def _apply_locked[T](self, action: Callable[[], T], locks: dict[Path, Path]) -> T:
-        token = _locked_write.set((self, locks))
+        token = ActivationWrites._active.set((self, locks))
         try:
             return action()
         finally:
-            _locked_write.reset(token)
+            ActivationWrites._active.reset(token)
 
     def record(
         self,
@@ -79,7 +78,6 @@ class ActivationWrites(ExitStack):
         original: FileState | None,
         lock: Path | None = None,
         capture: Capture | None = None,
-        created: tuple[Path, ...] = (),
     ) -> None:
         try:
             written = FileState.read(path)
@@ -90,33 +88,27 @@ class ActivationWrites(ExitStack):
             return
         undo = capture.undo_by_rule if capture is not None else None
         self.callback(
-            UndoWrite(path, original, written, lock, undo, created).restore,
+            UndoWrite(path, original, written, lock, undo).restore,
             self._incomplete,
         )
 
+    @classmethod
+    @contextmanager
+    def capture_locked(cls, path: Path) -> Generator[Capture]:
+        """Journal an enrolled file while its writer holds the shared lock.
 
-_locked_write: ContextVar[tuple[ActivationWrites, dict[Path, Path]] | None] = (
-    ContextVar("_locked_write", default=None)
-)
-
-
-@contextmanager
-def capture_locked_write(
-    path: Path, created: tuple[Path, ...] = ()
-) -> Generator[Capture]:
-    """Journal an enrolled file while its writer holds the shared lock.
-
-    *created* are the lock file and directory this write made, removed after a
-    complete restore. The writer may set ``undo_by_rule`` on what is yielded so a
-    file edited since can be put right rule by rule.
-    """
-    capture = Capture()
-    active = _locked_write.get()
-    if active is None or (lock := active[1].get(path)) is None:
-        yield capture
-        return
-    original = FileState.read(path)
-    try:
-        yield capture
-    finally:
-        active[0].record(path, original, lock, capture, created)
+        The writer may call ``on_edit`` on what is yielded so a file edited since
+        can be put right rule by rule. The lock file is never removed on rollback:
+        other processes may hold or open it, and unlinking it would let two
+        writers lock different files.
+        """
+        capture = Capture()
+        active = cls._active.get()
+        if active is None or (lock := active[1].get(path)) is None:
+            yield capture
+            return
+        original = FileState.read(path)
+        try:
+            yield capture
+        finally:
+            active[0].record(path, original, lock, capture)

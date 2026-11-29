@@ -38,12 +38,13 @@ touch them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
+from biff._enablement_rollback.undo import IncompleteRestores
 from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -93,6 +94,11 @@ class EnablementChange:
     git_hooks_resolved: bool
     permissions: tuple[PermissionReport, ...] = ()
     closing: str = ""
+    incomplete: IncompleteRestores = field(default_factory=IncompleteRestores)
+
+    def tell_incomplete(self, lines: list[str]) -> list[str]:
+        """Return *lines*, then the rollback-incomplete line if the run left one."""
+        return [*lines, self.incomplete.summary()] if self.incomplete else lines
 
     @property
     def failed(self) -> bool:
@@ -174,10 +180,11 @@ class RepoEnablement:
            and the repo cleanly OFF. (``deploy_ci_workflow`` returning ``False``
            is a no-op "already current", not a failure -- real failures raise.)
            Every settings file the grant wrote is journaled, so the failure
-           restores each one's content and mode, and removes the ``.claude``
-           directory and lock file this run created. A file edited since is
+           restores each one's content and mode. The empty lock file stays,
+           because other processes may hold or open it. A file edited since is
            put right rule by rule; anything that cannot be restored is logged
-           and named in a ``rollback incomplete`` line on stderr.
+           and returned in ``EnablementChange.incomplete``, which both the CLI
+           and the MCP tool report.
         3. **Permissions refused.** Each tool's grant runs first; if one is
            refused (malformed file, symlink, home directory) the earlier
            grants are restored from the journal, nothing else is written, and
@@ -210,13 +217,19 @@ class RepoEnablement:
     def _activate(
         self, artifacts: CheckoutArtifacts, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        with ActivationWrites() as writes:
-            result = self._apply_activation(
-                artifacts, writes, refresh=refresh, clear=clear
-            )
-            if not result.failed:
-                writes.pop_all()
-            return result
+        writes = ActivationWrites()
+        try:
+            with writes:
+                result = self._apply_activation(
+                    artifacts, writes, refresh=refresh, clear=clear
+                )
+                if not result.failed:
+                    writes.pop_all()
+        except BaseException as exc:
+            if writes.incomplete:
+                exc.add_note(writes.incomplete.summary())
+            raise
+        return replace(result, incomplete=writes.incomplete)
 
     def _apply_activation(
         self,

@@ -14,15 +14,18 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
+from biff._enablement_rollback.undo import FileState
 from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
+from biff.repo_toggle import EnablementToggle
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
 from tests.test_plugins.test_contract import _Tool  # pyright: ignore[reportPrivateUsage]
 
@@ -239,7 +242,7 @@ class TestFailureEndState:
         assert [line for line in lines if "cannot check whether git tracks" in line]
         assert (repo / ".punt-labs" / "biff" / "enabled").exists()
 
-    def test_a_failed_project_enable_leaves_no_claude_directory_behind(
+    def test_a_failed_project_enable_leaves_no_settings_file_behind(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         home = tmp_path / "home"
@@ -251,7 +254,80 @@ class TestFailureEndState:
                 app, ["enable", "--scope", "project", "--start", str(bare)]
             )
         assert result.exit_code != 0
-        assert not (bare / ".claude").exists()
+        assert not (bare / ".claude" / "settings.json").exists()
+
+    def test_an_incomplete_rollback_reaches_stderr_and_fails_the_exit(
+        self, repo: Path
+    ) -> None:
+        registry = PluginRegistry()
+        registry.register("claude", ClaudeCodeInstaller())
+        registry.register("refuser", _Tool("refuser", [], refuses=True))
+        with (
+            patch.object(CliInvocation, "plugin_registry", return_value=registry),
+            patch.object(
+                FileState, "restore", side_effect=PermissionError(13, "denied")
+            ),
+        ):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(repo)]
+            )
+        assert result.exit_code == 1
+        assert "rollback incomplete:" in result.stderr
+        assert "rollback incomplete:" not in result.stdout
+
+    def test_a_failure_with_an_incomplete_rollback_names_it_in_the_message(
+        self, repo: Path
+    ) -> None:
+        with (
+            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch.object(
+                FileState, "restore", side_effect=PermissionError(13, "denied")
+            ),
+        ):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(repo)]
+            )
+        assert result.exit_code != 0
+        assert "boom" in result.output
+        assert "rollback incomplete:" in result.output
+
+    def test_the_mcp_toggle_returns_the_incomplete_rollback_in_its_text(
+        self, repo: Path
+    ) -> None:
+        registry = PluginRegistry()
+        registry.register("claude", ClaudeCodeInstaller())
+        registry.register("refuser", _Tool("refuser", [], refuses=True))
+        with patch.object(
+            FileState, "restore", side_effect=PermissionError(13, "denied")
+        ):
+            text = EnablementToggle(registry).enable(repo, scope=Scope.PROJECT)
+        assert text.splitlines()[-1].startswith("rollback incomplete: ")
+
+    def test_a_closed_stderr_does_not_replace_the_enable_failure(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        registry = PluginRegistry()
+        registry.register("claude", ClaudeCodeInstaller())
+        registry.register("refuser", _Tool("refuser", [], refuses=True))
+        real_echo = typer.echo
+
+        def echo(*args: object, **kwargs: bool) -> None:
+            if kwargs.get("err"):
+                raise BrokenPipeError
+            real_echo(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr("biff._cli_runtime.typer.echo", echo)
+        with (
+            patch.object(CliInvocation, "plugin_registry", return_value=registry),
+            patch.object(
+                FileState, "restore", side_effect=PermissionError(13, "denied")
+            ),
+        ):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(repo)]
+            )
+        assert result.exit_code == 1
+        assert result.exception is None or isinstance(result.exception, SystemExit)
 
     def test_local_failure_restores_the_whole_file(self, repo: Path) -> None:
         before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}

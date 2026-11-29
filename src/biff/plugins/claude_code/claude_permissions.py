@@ -22,7 +22,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
-from biff._enablement_rollback import capture_locked_write
+from biff._enablement_rollback import ActivationWrites
 from biff.plugins.claude_code.permission_change import SETTINGS_FILE, PermissionChange
 from biff.plugins.claude_code.settings_rules import SettingsRules
 
@@ -132,7 +132,7 @@ class ProjectPermissions:
                 for tier, owned in BIFF_RULES.items()
             }
             failures.append(self._update(self._root, tiers, add=True))
-        errors = [f.error for f in failures if f.error]
+        errors = list(dict.fromkeys(f.error for f in failures if f.error))
         if errors:
             raise ValueError("; ".join(errors))
 
@@ -174,12 +174,11 @@ class ProjectPermissions:
         if not any(rules.values()) and not any((strip or {}).values()):
             return PermissionChange()
         try:
-            made_dir = add and not (root / ".claude").exists(follow_symlinks=False)
             with self._claude_dir(create=add) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
                 changed, stripped = self._locked_apply(
-                    dir_fd, rules, add=add, strip=strip or {}, made_dir=made_dir
+                    dir_fd, rules, add=add, strip=strip or {}
                 )
                 return PermissionChange(
                     changed=changed,
@@ -246,7 +245,6 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
-        made_dir: bool,
     ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
         if not add and not self._exists(dir_fd, self._settings):
@@ -260,11 +258,6 @@ class ProjectPermissions:
             return (), ()  # nothing to strip: take no lock, create no lock file
         lock_name = f".{self._settings}.punt-import.lock"
         claude = self._root / ".claude"
-        made_lock = not self._exists(dir_fd, lock_name)
-        created = (
-            *((claude / lock_name,) if made_lock else ()),
-            *((claude,) if made_dir else ()),
-        )
         try:
             lock = os.open(
                 lock_name, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
@@ -276,12 +269,14 @@ class ProjectPermissions:
                 msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            with capture_locked_write(claude / self._settings, created) as capture:
+            with ActivationWrites.capture_locked(claude / self._settings) as capture:
                 changed, stripped = self._apply(dir_fd, rules, add=add, strip=strip)
-                capture.undo_by_rule = partial(
-                    self._undo,
-                    changed if add else (),
-                    (*stripped, *(() if add else changed)),
+                capture.on_edit(
+                    partial(
+                        self._undo,
+                        changed if add else (),
+                        (*stripped, *(() if add else changed)),
+                    )
                 )
                 return changed, stripped
         finally:
