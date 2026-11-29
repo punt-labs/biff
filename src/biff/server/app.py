@@ -1100,15 +1100,11 @@ class _LiveSession:
         state.bind(caller.routing)
         if state.dormant or self.attached:
             return
-        if state.served_by_biffd:
-            # biffd registered the session and keeps its row.  Only the poller
-            # that keeps the tool descriptions current runs here: it registers,
-            # heartbeats, reaps and releases nothing.
-            PollerSupervisor(self, mcp, state).start()
-            self.attached = True
-            return
         try:
-            await self._register_and_start(mcp, state)
+            if state.served_by_biffd:
+                await self._start_beside_biffd(mcp, state)
+            else:
+                await self._register_and_start(mcp, state)
         except BaseException as exc:
             logger.error(
                 "MCP session registration failed: %s at registration line %s",
@@ -1162,6 +1158,21 @@ class _LiveSession:
         self.registered_names.clear()
         self.shutdown = asyncio.Event()
         self.attached = False
+
+    async def _start_beside_biffd(
+        self, mcp: FastMCP[ServerState], state: ServerState
+    ) -> None:
+        """Start what a session biffd holds still needs in this process.
+
+        biffd registered the session and keeps its row, so nothing registers,
+        heartbeats, reaps or releases here.  The tty name is biffd's to give, and
+        the descriptions and their poller are this process's.
+        """
+        if name := await state.biffd_tty_name():
+            _descriptions.set_tty_name(name)
+            state.talk.set_tty_name(name)
+        await _descriptions.refresh_read_messages(mcp, state)
+        PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
 
     async def _register_and_start(
         self, mcp: FastMCP[ServerState], state: ServerState

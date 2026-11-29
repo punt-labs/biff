@@ -47,6 +47,7 @@ from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
+from biff.unread import read_session_unread
 from tests._mcp_golden import (
     STEPS,
     HistoryRelay,
@@ -288,6 +289,69 @@ async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
     text = await ack.channel_ack("0" * 32)
 
     assert (text, rig.asked, rig.connected) == (DISABLED_NOTICE, [], [])
+
+
+async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    """The status line and the tool descriptions use biffd's name, not an empty one."""
+    unread = tmp_path / "unread"
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        tmp_path / "named",
+        unread_dir=unread,
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = rig.link("kai")
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-named")
+    ) as client:
+        await client.call_tool("who", {})
+        path = SessionRouting("s-named").unread_path(unread)
+        deadline = asyncio.get_running_loop().time() + 5.0
+        while (shown := read_session_unread(path)) is None or not shown.tty_name:
+            assert asyncio.get_running_loop().time() < deadline, "no tty name shown"
+            await asyncio.sleep(0.02)
+
+    assert (shown.tty_name.startswith("tty"), get_tty_name() == shown.tty_name) == (
+        True,
+        True,
+    )
+
+
+async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    poster = await rig.client("eric")
+    await poster.call("wall", message="release at noon", duration="1h")
+    unread = tmp_path / "unread-wall"
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        rig.base,
+        unread_dir=unread,
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = rig.link("kai")
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-wall")
+    ) as client:
+        await client.call_tool("who", {})
+        path = SessionRouting("s-wall").unread_path(unread)
+        deadline = asyncio.get_running_loop().time() + 5.0
+        while not (
+            (shown := read_session_unread(path))
+            and any("release at noon" in i.text for i in shown.display_items)
+        ):
+            assert asyncio.get_running_loop().time() < deadline, "no wall shown"
+            await asyncio.sleep(0.02)
 
 
 async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: _Rig) -> None:

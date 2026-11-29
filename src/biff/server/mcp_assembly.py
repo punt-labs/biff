@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
+
+from fastmcp.exceptions import ToolError
 
 from biff.config import ResolvedConfig
 from biff.mcp_transport import McpTransport
 from biff.repo_transport import RepoTransport
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
+from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.daemon_talk_tools import DaemonTalkTools
@@ -27,6 +31,8 @@ if TYPE_CHECKING:
     from biff.server.state import RepoToggle, ServerState
 
 __all__ = ["McpAssembly"]
+
+logger = logging.getLogger(__name__)
 
 _FAMILIES: Final = (DaemonReadTools, DaemonWriteTools, DaemonTalkTools)
 _MOVED: Final = (
@@ -78,6 +84,7 @@ class McpAssembly:
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
             self.feed_channel_from(link, state)
+            self.name_session_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
         if link is not None:
@@ -96,6 +103,24 @@ class McpAssembly:
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
         return feed
+
+    @staticmethod
+    def name_session_from(link: McpLink, state: ServerState) -> None:
+        """Have *state* take its tty name from biffd, which gave the session one."""
+        calls = DaemonCalls(state, link)
+
+        async def tty_name() -> str:
+            try:
+                reply = await calls.ask("status")
+            except ToolError:  # biffd said why on the tool call; the name can wait
+                logger.warning(
+                    "biffd did not give the session's tty name", exc_info=True
+                )
+                return ""
+            data = reply.data
+            return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
+
+        object.__setattr__(state, "biffd_tty_name", tty_name)
 
     @staticmethod
     def answer_from(

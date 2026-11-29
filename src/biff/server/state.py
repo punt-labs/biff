@@ -24,7 +24,12 @@ from biff.talk_state import TalkState
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
+
+
+async def _unnamed() -> str:
+    """Return no tty name: the default of a server that has no biffd to ask."""
+    return ""
 
 
 class RepoToggle(Protocol):
@@ -89,6 +94,11 @@ class ServerState:
     # a client of biffd follows the session through it.
     session_bound: Callable[[SessionRouting], None] = field(
         default=lambda _routing: None, compare=False
+    )
+    # Asks biffd for the tty name it gave the bound session; empty when it
+    # cannot say.  Only a server whose session biffd holds has one.
+    biffd_tty_name: Callable[[], Awaitable[str]] = field(
+        default=_unnamed, compare=False
     )
     # The session this server is bound to, set once by ``bind`` on the first
     # identified call.  ``None`` until then.
