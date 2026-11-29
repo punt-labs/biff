@@ -174,8 +174,10 @@ class RepoEnablement:
            and the repo cleanly OFF. (``deploy_ci_workflow`` returning ``False``
            is a no-op "already current", not a failure -- real failures raise.)
            Every settings file the grant wrote is journaled, so the failure
-           restores each one byte for byte: the rules it added and any legacy
-           rule it stripped are back, and nothing is left half-cleaned.
+           restores each one's content and mode, and removes the ``.claude``
+           directory and lock file this run created. A file edited since is
+           put right rule by rule; anything that cannot be restored is logged
+           and named in a ``rollback incomplete`` line on stderr.
         3. **Permissions refused.** Each tool's grant runs first; if one is
            refused (malformed file, symlink, home directory) the earlier
            grants are restored from the journal, nothing else is written, and

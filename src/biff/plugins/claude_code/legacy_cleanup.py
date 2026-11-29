@@ -46,10 +46,10 @@ class LegacyCleanup:
         return replace(change, left_in_shared=left)
 
     def _project(self, change: PermissionChange) -> PermissionChange:
-        if not (self.root / _LOCAL).exists(follow_symlinks=False):
-            return change
         local = ProjectPermissions(self.root, local=True)
         try:
+            if not (self.root / _LOCAL).exists(follow_symlinks=False):
+                return change
             tracked = git_query(self.root, "ls-files", "--", f":(literal){_LOCAL}")
         except (OSError, subprocess.TimeoutExpired) as exc:
             why = f"cannot check whether git tracks it ({type(exc).__name__}: {exc})"

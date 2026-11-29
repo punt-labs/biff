@@ -18,11 +18,13 @@ import json
 import os
 import secrets
 import stat
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, cast, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from biff._enablement_rollback import capture_locked_write
 from biff.plugins.claude_code.permission_change import SETTINGS_FILE, PermissionChange
+from biff.plugins.claude_code.settings_rules import SettingsRules
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
@@ -111,7 +113,28 @@ class ProjectPermissions:
             if dir_fd is None or not self._exists(dir_fd, self._settings):
                 return ()
             settings = self._read(dir_fd, self._settings)[0]
-        return ProjectPermissions._strip(settings, _LEGACY_RULES)
+        return SettingsRules.strip(settings, _LEGACY_RULES)
+
+    def _undo(self, added: tuple[str, ...], removed: tuple[str, ...]) -> None:
+        """Take *added* rules back out and put *removed* ones back, by rule.
+
+        Raises:
+            ValueError: A settings file refuses the edit.
+        """
+        failures: list[PermissionChange] = []
+        if added:
+            failures.append(self.revoke(added))
+        if removed:
+            tiers = {
+                tier: tuple(
+                    r for r in removed if r in (*owned, *_LEGACY_RULES.get(tier, ()))
+                )
+                for tier, owned in BIFF_RULES.items()
+            }
+            failures.append(self._update(self._root, tiers, add=True))
+        errors = [f.error for f in failures if f.error]
+        if errors:
+            raise ValueError("; ".join(errors))
 
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
         """Remove *rules* (default: every biff and legacy rule); return them."""
@@ -151,11 +174,12 @@ class ProjectPermissions:
         if not any(rules.values()) and not any((strip or {}).values()):
             return PermissionChange()
         try:
+            made_dir = add and not (root / ".claude").exists(follow_symlinks=False)
             with self._claude_dir(create=add) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
                 changed, stripped = self._locked_apply(
-                    dir_fd, rules, add=add, strip=strip or {}
+                    dir_fd, rules, add=add, strip=strip or {}, made_dir=made_dir
                 )
                 return PermissionChange(
                     changed=changed,
@@ -222,6 +246,7 @@ class ProjectPermissions:
         *,
         add: bool,
         strip: dict[str, tuple[str, ...]],
+        made_dir: bool,
     ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
         if not add and not self._exists(dir_fd, self._settings):
@@ -230,10 +255,16 @@ class ProjectPermissions:
         # behind; the locked pass below re-validates.
         settings = self._read(dir_fd, self._settings)[0]
         for tier in (*rules, *strip):
-            ProjectPermissions._rule_list(settings, tier, create=False)
-        if not any(rules.values()) and not ProjectPermissions._strip(settings, strip):
+            SettingsRules.rule_list(settings, tier, create=False)
+        if not any(rules.values()) and not SettingsRules.strip(settings, strip):
             return (), ()  # nothing to strip: take no lock, create no lock file
         lock_name = f".{self._settings}.punt-import.lock"
+        claude = self._root / ".claude"
+        made_lock = not self._exists(dir_fd, lock_name)
+        created = (
+            *((claude / lock_name,) if made_lock else ()),
+            *((claude,) if made_dir else ()),
+        )
         try:
             lock = os.open(
                 lock_name, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
@@ -245,8 +276,14 @@ class ProjectPermissions:
                 msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            with capture_locked_write(self._root / ".claude" / self._settings):
-                return self._apply(dir_fd, rules, add=add, strip=strip)
+            with capture_locked_write(claude / self._settings, created) as capture:
+                changed, stripped = self._apply(dir_fd, rules, add=add, strip=strip)
+                capture.undo_by_rule = partial(
+                    self._undo,
+                    changed if add else (),
+                    (*stripped, *(() if add else changed)),
+                )
+                return changed, stripped
         finally:
             os.close(lock)
 
@@ -272,48 +309,14 @@ class ProjectPermissions:
         grant dropped, which are kept apart so a rollback revokes only the first.
         """
         settings, mode = self._read(dir_fd, self._settings)
-        stripped = ProjectPermissions._strip(settings, strip)
+        stripped = SettingsRules.strip(settings, strip)
         changed: tuple[str, ...] = ()
         for tier, owned in rules.items():
-            have = ProjectPermissions._rule_list(settings, tier, create=add)
-            changed += ProjectPermissions._edit(have, owned, add=add)
+            have = SettingsRules.rule_list(settings, tier, create=add)
+            changed += SettingsRules.edit(have, owned, add=add)
         if changed or stripped:
             self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
         return changed, stripped
-
-    @staticmethod
-    def _strip(
-        settings: dict[str, object], strip: dict[str, tuple[str, ...]]
-    ) -> tuple[str, ...]:
-        """Drop each tier's legacy rules in place; return the ones that were there."""
-        dropped: tuple[str, ...] = ()
-        for tier, legacy in strip.items():
-            have = ProjectPermissions._rule_list(settings, tier, create=False)
-            dropped += tuple(rule for rule in legacy if rule in have)
-            have[:] = [rule for rule in have if rule not in legacy]
-        return dropped
-
-    @staticmethod
-    def _edit(
-        have: list[object], owned: tuple[str, ...], *, add: bool
-    ) -> tuple[str, ...]:
-        """Add the missing *owned* rules to *have*, or remove the present ones."""
-        if add:
-            added = tuple(rule for rule in owned if rule not in have)
-            for rule in sorted(added):
-                position = next(
-                    (
-                        i
-                        for i, item in enumerate(have)
-                        if isinstance(item, str) and item > rule
-                    ),
-                    len(have),
-                )
-                have.insert(position, rule)
-            return added
-        removed = tuple(rule for rule in owned if rule in have)
-        have[:] = [rule for rule in have if rule not in removed]
-        return removed
 
     @staticmethod
     def _read(dir_fd: int, name: str = SETTINGS_FILE) -> tuple[dict[str, object], int]:
@@ -333,44 +336,7 @@ class ProjectPermissions:
                 msg = ".claude/settings.json is not a regular file"
                 raise ValueError(msg)
             raw = handle.read()
-        return ProjectPermissions._parse(raw), stat.S_IMODE(info.st_mode)
-
-    @staticmethod
-    def _parse(raw: bytes) -> dict[str, object]:
-        """Decode a settings file; refuse bad UTF-8, bad JSON and a non-object."""
-        try:
-            data: object = json.loads(raw.decode("utf-8"))
-        except json.JSONDecodeError as exc:
-            msg = f".claude/settings.json is not valid JSON ({exc.msg})"
-            raise ValueError(msg) from exc
-        except UnicodeDecodeError as exc:
-            msg = ".claude/settings.json is not valid UTF-8"
-            raise ValueError(msg) from exc
-        if not isinstance(data, dict):
-            msg = ".claude/settings.json is not a JSON object"
-            raise ValueError(msg)
-        return cast("dict[str, object]", data)
-
-    @staticmethod
-    def _rule_list(
-        settings: dict[str, object], tier: str, *, create: bool = True
-    ) -> list[object]:
-        """Return ``permissions.<tier>``, created if absent and *create*.
-
-        A ``permissions`` or tier list of the wrong type is the user's data, so it
-        is reported rather than overwritten. Containers created here are only
-        written when a rule changes.
-        """
-        permissions = settings.setdefault("permissions", {})
-        if not isinstance(permissions, dict):
-            msg = ".claude/settings.json 'permissions' is not an object"
-            raise ValueError(msg)
-        tiers = cast("dict[str, object]", permissions)
-        rules = tiers.setdefault(tier, []) if create else tiers.get(tier, [])
-        if not isinstance(rules, list):
-            msg = f".claude/settings.json 'permissions.{tier}' is not a list"
-            raise ValueError(msg)
-        return cast("list[object]", rules)
+        return SettingsRules.parse(raw), stat.S_IMODE(info.st_mode)
 
     def _write(self, dir_fd: int, text: str, mode: int) -> None:
         """Replace ``settings.json`` atomically inside the pinned ``.claude``."""

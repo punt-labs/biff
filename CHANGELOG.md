@@ -447,7 +447,10 @@
   where the project already enabled biff, a bare `biff enable` writes neither file,
   so run it with `--scope project`. `biff disable` removes them from the file of its
   own scope. A `Bash(biff serve --port 9000)` rule you added yourself stays. An
-  enable that fails after cleaning restores both settings files as they were.
+  enable that fails after cleaning restores both settings files' content and
+  removes the `.claude` directory and lock file it created; a file you edited in
+  the meantime is put right rule by rule, and anything that cannot be restored
+  is named on stderr (`rollback incomplete: ...`).
 
 ## [1.26.0] - 2026-11-26
 

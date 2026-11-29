@@ -239,6 +239,20 @@ class TestFailureEndState:
         assert [line for line in lines if "cannot check whether git tracks" in line]
         assert (repo / ".punt-labs" / "biff" / "enabled").exists()
 
+    def test_a_failed_project_enable_leaves_no_claude_directory_behind(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        with patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")):
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(bare)]
+            )
+        assert result.exit_code != 0
+        assert not (bare / ".claude").exists()
+
     def test_local_failure_restores_the_whole_file(self, repo: Path) -> None:
         before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
         with patch.object(
