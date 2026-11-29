@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.models import BiffConfig
-    from biff.relay_gate import RelayGate
 
 __all__ = ["RelaySelector"]
 
@@ -32,7 +31,7 @@ class RelaySelector:
         self._data_dir = data_dir
         return self
 
-    def select(self, *, dormant: bool, gate: RelayGate | None = None) -> Relay:
+    def select(self, *, dormant: bool) -> Relay:
         """Return the relay the configuration selects.
 
         A *dormant* repo gets :class:`~biff.relay.DormantRelay`; otherwise
@@ -49,6 +48,5 @@ class RelaySelector:
                 tls_handshake_first=config.relay_tls_handshake_first,
                 name=f"biff-{config.repo_name}-{config.user}",
                 repo_name=config.repo_name,
-                gate=gate,
             )
         return LocalRelay(data_dir=self._data_dir)

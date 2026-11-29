@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections import deque
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, cast, final
+from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
 from pydantic import ValidationError
 
@@ -19,13 +19,25 @@ if TYPE_CHECKING:
 
     from biff.frames import Event
 
-__all__ = ["ArrivalsSnapshot", "DaemonArrivals", "DaemonGate"]
+__all__ = ["ArrivalsSnapshot", "DaemonArrivals", "DaemonGate", "SnapshotSink"]
 
 logger = logging.getLogger(__name__)
 
 type WallKey = tuple[datetime, str, str]
 
 _INVITE_LOG = 256  # accepted invites remembered, to name a live one
+
+
+class SnapshotSink(Protocol):
+    """Where each snapshot biffd answers goes, to be shown."""
+
+    def ticket(self) -> int:
+        """Return the number of a request about to be made."""
+        ...
+
+    async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
+        """Show *snapshot*, unless one asked for after *ticket* was shown."""
+        ...
 
 
 @final
@@ -40,6 +52,10 @@ class ArrivalsSnapshot:
     talk_pending: int
     talk_lines: int
     mesg_on: bool
+    plan: str = ""
+    phase: str = "idle"
+    partner: str = ""
+    partner_tty: str = ""
 
     @classmethod
     def of(cls, data: dict[str, object]) -> Self:
@@ -59,6 +75,10 @@ class ArrivalsSnapshot:
                 talk_pending=int(cast("int", data["talk_pending"])),
                 talk_lines=int(cast("int", data.get("talk_lines", 0))),
                 mesg_on=bool(data.get("mesg", True)),
+                plan=str(data.get("plan", "")),
+                phase=str(data.get("phase", "idle")),
+                partner=str(data.get("partner", "")),
+                partner_tty=str(data.get("partner_tty", "")),
             )
         except (KeyError, TypeError) as exc:
             msg = f"biffd answered arrivals with {sorted(data)}"

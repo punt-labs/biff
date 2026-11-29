@@ -17,18 +17,14 @@ from biff.models import WallPost
 from biff.plan_marker import PlanMarker
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import (
-    refresh_read_messages,
-    refresh_wall,
-    set_biff_enabled,
-    set_tty_name,
-)
+from biff.server.tools._descriptions import set_tty_name
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
     from pydantic import JsonValue
 
+    from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.mcp_link import McpLink
     from biff.server.state import ServerState
 
@@ -62,20 +58,29 @@ class DaemonWriteTools:
     NAMES: ClassVar[tuple[str, ...]] = ("write", "plan", "mesg", "tty", "wall")
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_mcp", "_state")
+    __slots__ = ("_calls", "_descriptions", "_mcp", "_state")
 
     _state: ServerState
     _calls: DaemonCalls
+    _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
     def __new__(
-        cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
+        cls,
+        mcp: FastMCP[ServerState],
+        state: ServerState,
+        link: McpLink,
+        descriptions: DaemonDescriptions,
     ) -> Self:
-        """Serve the tools of *mcp* for *state*'s sessions through *link*."""
+        """Serve the tools of *mcp* for *state*'s sessions through *link*.
+
+        *descriptions* shows what biffd reports after a call changed something.
+        """
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
         self._calls = DaemonCalls(state, link)
+        self._descriptions = descriptions
         return self
 
     def register(self) -> None:
@@ -103,8 +108,9 @@ class DaemonWriteTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        await refresh_read_messages(self._mcp, self._state)
-        return (await self._calls.ask("write", to=to, message=message)).text
+        reply = await self._calls.ask("write", to=to, message=message)
+        await self._descriptions.refresh()
+        return reply.text
 
     async def plan(
         self,
@@ -137,7 +143,7 @@ class DaemonWriteTools:
             # The marker is keyed on this repository and session, which biffd
             # does not have; a kept manual plan is written back as it stands.
             PlanMarker.sync(str(data["plan"]), self._state.bound_session_id)
-        await refresh_read_messages(self._mcp, self._state)
+        await self._descriptions.refresh()
         return reply.text
 
     async def mesg(self, *, enabled: bool) -> str:
@@ -154,8 +160,7 @@ class DaemonWriteTools:
                 the message names the cause and the command that repairs it.
         """
         reply = await self._calls.ask("mesg", value="y" if enabled else "n")
-        set_biff_enabled(enabled=enabled)
-        await refresh_read_messages(self._mcp, self._state)
+        await self._descriptions.refresh()
         return reply.text
 
     async def tty(self, name: str = "") -> str:
@@ -176,11 +181,10 @@ class DaemonWriteTools:
         reply = await self._calls.ask("tty", name=name)
         data = reply.data
         if isinstance(data, dict) and "tty" in data:
-            # Talk invite hints and the status line render the name from here.
+            # The status line renders the name from here.
             claimed = str(data["tty"])
             set_tty_name(claimed)
-            self._state.talk.set_tty_name(claimed)
-        await refresh_read_messages(self._mcp, self._state)
+        await self._descriptions.refresh()
         return reply.text
 
     async def wall(
@@ -254,10 +258,10 @@ class DaemonWriteTools:
         """
         root = str(self._state.repo_common_root)
         if "text" not in data:
-            await refresh_wall(self._mcp, self._state, wall=None)
+            await self._descriptions.refresh()
             if clear_marker:
                 clear_wall_marker(root)
             return
         post = WallPost.model_validate(data)
-        await refresh_wall(self._mcp, self._state, wall=post)
+        await self._descriptions.refresh()
         write_wall_marker(root, post.text, post.expires_at)

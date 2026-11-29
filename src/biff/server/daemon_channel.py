@@ -10,12 +10,16 @@ from biff.client.connection import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.server.channel_emitter import ChannelEmitter
-from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
+from biff.server.daemon_arrivals import (
+    ArrivalsSnapshot,
+    DaemonArrivals,
+    DaemonGate,
+    SnapshotSink,
+)
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
-    from biff.relay_gate import RelayGate
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -59,11 +63,11 @@ class DaemonChannelFeed:
     __slots__ = (
         "_arrivals",
         "_emitter",
-        "_gate",
         "_link",
         "_logged",
         "_pass",
         "_retry",
+        "_sink",
         "_slow",
         "_stable",
         "_task",
@@ -73,7 +77,7 @@ class DaemonChannelFeed:
     )
 
     _link: McpLink
-    _gate: RelayGate | None
+    _sink: SnapshotSink | None
     _arrivals: DaemonArrivals
     _emitter: ChannelEmitter
     _retry: float
@@ -95,7 +99,6 @@ class DaemonChannelFeed:
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
         slow_retry_seconds: float = SLOW_RETRY_SECONDS,
-        gate: RelayGate | None = None,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
@@ -114,7 +117,7 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
-        self._gate = gate
+        self._sink = None
         self._slow = slow_retry_seconds
         self._logged = set()
         self._told = set()
@@ -129,6 +132,10 @@ class DaemonChannelFeed:
     def emitter(self) -> ChannelEmitter:
         """The emitter this feed drives; the server sends its events."""
         return self._emitter
+
+    def show_in(self, sink: SnapshotSink) -> None:
+        """Hand every snapshot biffd answers to *sink*, to be shown."""
+        self._sink = sink
 
     def poke(self) -> None:
         """Ask for a pass of the emitter: a gate opened, or a tool was called."""
@@ -205,8 +212,6 @@ class DaemonChannelFeed:
                 raise
             except Exception as exc:
                 if self._will_not_serve(exc):
-                    if self._gate is not None:
-                        self._gate.close()  # no dial until biffd agrees again
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
@@ -228,11 +233,6 @@ class DaemonChannelFeed:
                         self._told.add(cause)
                     await asyncio.sleep(self._slow)
                     continue
-                if self._gate is not None and not isinstance(exc, TimeoutError):
-                    # A lost subscription says nothing more of biffd's last hello:
-                    # no dial until a new subscription is accepted.  One request
-                    # that timed out leaves the gate as it was.
-                    self._gate.close()
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
@@ -271,8 +271,6 @@ class DaemonChannelFeed:
             await self._refresh(client)
             self._logged.clear()  # the next refusal is news again
             self._told.clear()
-            if self._gate is not None:
-                self._gate.open()  # biffd accepted this process's hello
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()
@@ -310,8 +308,18 @@ class DaemonChannelFeed:
             self._arrivals.count(event)
 
     async def _refresh(self, client: DaemonClient) -> None:
+        sink = self._sink
+        ticket = sink.ticket() if sink is not None else 0
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
-        self._arrivals.refresh(ArrivalsSnapshot.of(data))
+        snapshot = ArrivalsSnapshot.of(data)
+        self._arrivals.refresh(snapshot)
+        if sink is not None:
+            try:
+                await sink.show(snapshot, ticket)
+            except Exception:
+                # Showing is a side effect of the feed: a failure to draw must not
+                # end the subscription the channel events ride on.
+                logger.warning("could not show what biffd reported", exc_info=True)
 
     @staticmethod
     async def _data(client: DaemonClient, method: str) -> object:

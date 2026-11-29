@@ -175,7 +175,7 @@ async def _sync_unread_file(
     already-succeeded result. Each relay call here needs its own guard,
     independently of the primary operation's error handling.
     """
-    if state.unread_path is None or not state.relay_open:
+    if state.unread_path is None:
         return
     try:
         if summary is None:
@@ -203,7 +203,7 @@ async def _sync_unread_file(
     )
 
 
-async def _announce(state: ServerState) -> None:
+async def announce(state: ServerState) -> None:
     """Notify the client of a description change; wake the poller if that left a debt.
 
     The poller sleeps until a wake or its timers, and a debt owed by a tool call
@@ -251,8 +251,8 @@ async def refresh_read_messages(mcp: FastMCP[ServerState], state: ServerState) -
     attempted, so it reports success (there is nothing for a retry to fix).
     """
     tool = await mcp.get_tool("read_messages")
-    if tool is None or not state.relay_open:
-        return True  # nothing to retry: no relay call was allowed or made
+    if tool is None:
+        return True  # nothing to retry: no relay call was made
     try:
         combined = await state.relay.get_unread_summary(state.session_key)
     except Exception:
@@ -270,7 +270,7 @@ async def refresh_read_messages(mcp: FastMCP[ServerState], state: ServerState) -
             f"{notice}Check messages ({combined.count} unread). Marks all as read."
         )
     if tool.description != old_desc:
-        await _announce(state)
+        await announce(state)
     await _sync_unread_file(state, summary=combined)
     return True
 
@@ -287,7 +287,7 @@ async def _show_poller_state(mcp: FastMCP[ServerState], state: ServerState) -> N
     body = old_desc.removeprefix(_STOPPED_NOTICE)
     tool.description = (_STOPPED_NOTICE if state.wake.health.is_degraded else "") + body
     if tool.description != old_desc:
-        await _announce(state)
+        await announce(state)
 
 
 async def refresh_wall(
@@ -314,7 +314,7 @@ async def refresh_wall(
     from biff.server.tools.wall import WALL_BASE_DESCRIPTION  # noqa: PLC0415
 
     tool = await mcp.get_tool("wall")
-    if tool is None or not state.relay_open:
+    if tool is None:
         return
     current = await state.relay.get_wall() if isinstance(wall, _WallLookup) else wall
     old_desc = tool.description
@@ -351,7 +351,7 @@ async def refresh_wall(
             )
         )
     if tool.description != old_desc:
-        await _announce(state)
+        await announce(state)
         # Voice new walls via vox (L1 integration — no-op if vox absent).
         # Only speak when the wall CONTENT changes, not when the countdown
         # timer updates the description. The description changes every tick
@@ -463,7 +463,7 @@ async def refresh_talk(mcp: FastMCP[ServerState], state: ServerState) -> None:
     old_desc = tool.description
     tool.description = _talk_description(state.talk)
     if tool.description != old_desc:
-        await _announce(state)
+        await announce(state)
     await _sync_unread_file(state)
 
 

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from biff.models import BiffConfig
 from biff.relay import Relay
-from biff.relay_gate import RelayGate
 from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
@@ -20,7 +19,7 @@ class StateBlueprint:
     Relay selection (in priority order):
 
     1. An explicit *relay* always wins (used by tests).
-    2. When *dormant* is ``True``, uses
+    2. When *dormant* is ``True``, or biffd holds the session, uses
        :class:`~biff.relay.DormantRelay`.
     3. ``config.relay_url`` selects
        :class:`~biff.nats_relay.NatsRelay`.
@@ -49,12 +48,9 @@ class StateBlueprint:
     def build(self) -> ServerState:
         """Create the ``ServerState`` this blueprint describes."""
         tty, hostname, pwd = self._identity()
-        # A session biffd holds may dial a relay only once biffd accepted it.
-        gate = RelayGate(is_open=not self.served_by_biffd)
         return ServerState(
             config=self.config,
-            relay=self._selected_relay(gate),
-            relay_gate=gate,
+            relay=self._selected_relay(),
             repo_common_root=self._common_root(),
             tty=tty,
             hostname=hostname,
@@ -70,12 +66,17 @@ class StateBlueprint:
             toggle=self.toggle,
         )
 
-    def _selected_relay(self, gate: RelayGate) -> Relay:
-        """Return the explicit relay, or the one the configuration selects."""
+    def _selected_relay(self) -> Relay:
+        """Return the explicit relay, or the one the configuration selects.
+
+        A process whose session biffd holds opens no relay connection, so it gets
+        the relay that does nothing.
+        """
         if self.relay is not None:
             return self.relay
         return RelaySelector(self.config, self.data_dir).select(
-            dormant=self.dormant and not self.follow_enablement, gate=gate
+            dormant=self.served_by_biffd
+            or (self.dormant and not self.follow_enablement)
         )
 
     def _common_root(self) -> Path:

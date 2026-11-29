@@ -77,8 +77,6 @@ if TYPE_CHECKING:
     from nats.js.client import JetStreamContext
     from nats.js.kv import KeyValue
 
-    from biff.relay_gate import RelayGate
-
 logger = logging.getLogger(__name__)
 
 _KV_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB — shared bucket, all repos' sessions
@@ -446,10 +444,8 @@ class NatsRelay(InboxFetch):
         name: str = "biff",
         repo_name: str = "_default",
         stream_prefix: str = _DEFAULT_STREAM_PREFIX,
-        gate: RelayGate | None = None,
     ) -> None:
         self._url = url
-        self._gate = gate
         self._auth = auth
         self._tls_handshake_first = tls_handshake_first
         self._name = name
@@ -802,12 +798,6 @@ class NatsRelay(InboxFetch):
         ``RelayConnectError().__context__ is None``, not merely
         display-suppressed.
         """
-        if self._gate is not None:
-            try:
-                self._gate.require()  # before the credentials are even expanded
-            except RelayConnectError:
-                self._setup.finish("failed", "gate_closed")
-                raise
         auth_kwargs = self._auth_kwargs()
         error_kind: str | None = None
         nc = NatsClient()

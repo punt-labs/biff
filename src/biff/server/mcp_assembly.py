@@ -16,6 +16,7 @@ from biff.server.caller_policy import CallerPolicy
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.daemon_tools import DaemonReadTools
 from biff.server.daemon_write_tools import DaemonWriteTools
@@ -78,15 +79,15 @@ class McpAssembly:
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
         state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
-        link = None
+        link = feed = None
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
-            self.feed_channel_from(link, state)
+            feed = self.feed_channel_from(link, state)
             self.name_session_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
         if link is not None:
-            self.answer_from(link, server, state)
+            self.answer_from(link, server, state, feed)
         return server
 
     @staticmethod
@@ -97,9 +98,7 @@ class McpAssembly:
         loop serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
-        feed = DaemonChannelFeed(
-            link=link, check=state.channel_check, gate=state.relay_gate
-        )
+        feed = DaemonChannelFeed(link=link, check=state.channel_check)
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
         object.__setattr__(state, "activation_detached", feed.unbind)
@@ -119,12 +118,22 @@ class McpAssembly:
 
     @staticmethod
     def answer_from(
-        link: McpLink, server: ChannelServer[ServerState], state: ServerState
+        link: McpLink,
+        server: ChannelServer[ServerState],
+        state: ServerState,
+        feed: DaemonChannelFeed | None = None,
     ) -> None:
-        """Have *server* ask biffd, through *link*, for what its tools say."""
+        """Have *server* ask biffd, through *link*, for what its tools say.
+
+        The tool descriptions and the status file show what biffd reports: after
+        a tool call, and, when there is a *feed*, at each event it carries.
+        """
+        descriptions = DaemonDescriptions(server, state, DaemonCalls(state, link))
+        if feed is not None:
+            feed.show_in(descriptions)
         for family in _FAMILIES:
             for name in family.NAMES:
                 server.local_provider.remove_tool(name)
-            family(server, state, link).register()
+            family(server, state, link, descriptions).register()
         # ``channel_ack`` exists only while channel mode serves: biffd's answers it.
         server.attach_channel_tools(DaemonChannelAck(server, state, link).register)

@@ -1,0 +1,283 @@
+"""Show what biffd says has arrived: tool descriptions, status file, spoken wall."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Final, Self, cast, final
+
+from fastmcp.exceptions import ToolError
+
+from biff.formatting import (
+    format_remaining,
+    sanitized_sender,
+    terminal_safe,
+)
+from biff.models import UnreadSummary
+from biff.plugins.claude_code.unread_file import write_unread_file
+from biff.server.daemon_arrivals import ArrivalsSnapshot
+from biff.server.display_queue import DisplayItem
+from biff.server.tools import _descriptions
+from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.tty import format_address
+
+if TYPE_CHECKING:
+    from collections.abc import Coroutine
+
+    from fastmcp import FastMCP
+
+    from biff.models import WallPost
+    from biff.server.daemon_calls import DaemonCalls
+    from biff.server.state import ServerState
+
+__all__ = ["READ_MESSAGES_DESCRIPTION", "DaemonDescriptions"]
+
+logger = logging.getLogger(__name__)
+
+READ_MESSAGES_DESCRIPTION: Final = (
+    "Check your inbox for new messages. Marks all as read."
+)
+_MIN_WAIT: Final = 0.05  # a wall already due never spins the timer
+
+
+@final
+class DaemonDescriptions:
+    """Keeps the three tool descriptions and the status file as biffd reports.
+
+    biffd holds the session, so what has arrived is read from its ``arrivals``
+    snapshot, never from a relay of this process: the unread count on
+    ``read_messages``, the wall on ``wall``, an invite or a talk line on ``talk``,
+    and the status file the status line reads.  A snapshot comes from the channel
+    feed (each event biffd pushes) and from :meth:`refresh` (after a tool call).
+    A snapshot asked for earlier than one already shown is dropped, so an answer
+    that crossed a newer one on another connection never shows older news.
+    """
+
+    __slots__ = (
+        "_background",
+        "_calls",
+        "_deadline",
+        "_last",
+        "_lock",
+        "_mcp",
+        "_newest",
+        "_retry",
+        "_spoken",
+        "_state",
+        "_ticket",
+    )
+
+    _mcp: FastMCP[ServerState]
+    _state: ServerState
+    _calls: DaemonCalls
+    _lock: asyncio.Lock
+    _ticket: int
+    _newest: int
+    _last: ArrivalsSnapshot | None
+    _deadline: asyncio.TimerHandle | None
+    _retry: asyncio.TimerHandle | None
+    _spoken: tuple[str, str]
+    _background: set[asyncio.Task[None]]
+
+    def __new__(
+        cls, mcp: FastMCP[ServerState], state: ServerState, calls: DaemonCalls
+    ) -> Self:
+        """Show the arrivals of *state*'s session on *mcp*'s tools."""
+        self = super().__new__(cls)
+        self._mcp = mcp
+        self._state = state
+        self._calls = calls
+        self._lock = asyncio.Lock()
+        self._ticket = 0
+        self._newest = 0
+        self._last = None
+        self._deadline = None
+        self._retry = None
+        self._spoken = ("", "")
+        self._background = set()
+        return self
+
+    def ticket(self) -> int:
+        """Return the number of a request about to be made, for :meth:`show`."""
+        self._ticket += 1
+        return self._ticket
+
+    async def refresh(self) -> None:
+        """Ask biffd what has arrived and show it.
+
+        Best-effort: it runs after a tool's own work, and a biffd that cannot be
+        asked fails the next tool call in words of its own, so the descriptions
+        are left as they were.
+        """
+        ticket = self.ticket()
+        try:
+            reply = await self._calls.ask("arrivals")
+        except ToolError:
+            logger.debug("could not refresh the descriptions", exc_info=True)
+            return
+        data = reply.data
+        if isinstance(data, dict):
+            await self.show(
+                ArrivalsSnapshot.of(cast("dict[str, object]", data)), ticket
+            )
+
+    async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
+        """Show *snapshot*, unless one asked for later has been shown."""
+        async with self._lock:
+            if ticket < self._newest:
+                return
+            self._newest = ticket
+            self._last = snapshot
+            shown = {
+                "read_messages": self._inbox(snapshot),
+                "wall": self._wall(snapshot),
+                "talk": self._talk(snapshot),
+            }
+            changed = False
+            for name, text in shown.items():
+                tool = await self._mcp.get_tool(name)
+                if tool is not None and tool.description != text:
+                    tool.description = text
+                    changed = True
+            if changed:
+                await _descriptions.announce(self._state)
+            await _descriptions.handshake_delivery.flush_owed()
+            self._watch_owed()
+            self._speak(snapshot.wall)
+            self._write_status(snapshot)
+            self._arm(snapshot.wall)
+
+    @staticmethod
+    def _inbox(snapshot: ArrivalsSnapshot) -> str:
+        if snapshot.unread == 0:
+            return READ_MESSAGES_DESCRIPTION
+        return f"Check messages ({snapshot.unread} unread). Marks all as read."
+
+    def _wall(self, snapshot: ArrivalsSnapshot) -> str:
+        """Return the ``wall`` description, and keep the status line's wall in step."""
+        queue = self._state.display_queue
+        wall = snapshot.wall
+        if wall is None or wall.is_expired:
+            queue.remove_by_kind("wall")
+            return WALL_BASE_DESCRIPTION
+        # The wall's text and sender are another session's words: no terminal
+        # escapes, and one bound on the sender however long its parts are.
+        text = terminal_safe(wall.text)
+        sender = sanitized_sender(wall.from_user, wall.from_tty)
+        seconds = (wall.expires_at - datetime.now(UTC)).total_seconds()
+        queue.add(
+            DisplayItem(
+                kind="wall",
+                text=f"{sender}: {text}",
+                source_key=f"wall:{wall.posted_at.isoformat()}",
+                expires_at=queue.expires_from_now(max(0.0, seconds)),
+            )
+        )
+        return (
+            f"[WALL] {text} — {sender}, expires in "
+            f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
+        )
+
+    @staticmethod
+    def _talk(snapshot: ArrivalsSnapshot) -> str:
+        if snapshot.invites:
+            who = ", ".join(
+                terminal_safe(u) for u in sorted({u for u, _ in snapshot.invites})
+            )
+            return (
+                f"[TALK] {who} wants to talk — call talk_read to see it "
+                "and the command that accepts it."
+            )
+        if snapshot.talk_lines:
+            noun = "message" if snapshot.talk_lines == 1 else "messages"
+            return (
+                f"[TALK] {snapshot.talk_lines} new {noun} — call talk_read to see them."
+            )
+        if snapshot.phase == "connected":
+            partner = terminal_safe(snapshot.partner)
+            address = format_address(
+                partner, terminal_safe(snapshot.partner_tty) or None
+            )
+            return (
+                f"[TALK] connected to {partner} — talk {address} <message> "
+                "to reply, talk_end to close."
+            )
+        return _descriptions.TALK_BASE_DESCRIPTION
+
+    def _speak(self, wall: WallPost | None) -> None:
+        """Voice a new wall through vox; a countdown change is not a new wall."""
+        if wall is None or wall.is_expired:
+            self._spoken = ("", "")
+            return
+        key = (wall.text, wall.posted_at.isoformat())
+        if key == self._spoken:
+            return
+        self._spoken = key
+        from biff.integration.vox import (  # noqa: PLC0415
+            speak_fire_and_forget,
+            vibes_from_text,
+        )
+
+        spoken = terminal_safe(wall.text)
+        speak_fire_and_forget(
+            f"Wall from {sanitized_sender(wall.from_user)}: {spoken}",
+            vibe_tags=vibes_from_text(spoken),
+        )
+
+    def _write_status(self, snapshot: ArrivalsSnapshot) -> None:
+        """Write the status file the status line reads."""
+        state = self._state
+        if state.unread_path is None:
+            return
+        state.display_queue.advance_if_due()
+        write_unread_file(
+            state.unread_path,
+            UnreadSummary(count=snapshot.unread),
+            repo_name=state.config.repo_name,
+            user=state.config.user,
+            tty_name=_descriptions.get_tty_name(),
+            biff_enabled=snapshot.mesg_on,
+            display_items=state.display_queue.snapshot(),
+            plan=snapshot.plan,
+        )
+
+    def _arm(self, wall: WallPost | None) -> None:
+        """Show again when the wall expires; nothing else would clear it."""
+        if self._deadline is not None:
+            self._deadline.cancel()
+            self._deadline = None
+        if wall is None or wall.is_expired:
+            return
+        wait = max((wall.expires_at - datetime.now(UTC)).total_seconds(), _MIN_WAIT)
+        self._deadline = asyncio.get_running_loop().call_later(wait, self._expired)
+
+    def _expired(self) -> None:
+        """Show the last snapshot again, now that its wall has expired."""
+        self._deadline = None
+        if self._last is not None:
+            self._spawn(self.show(self._last, self.ticket()))
+
+    def _watch_owed(self) -> None:
+        """Retry a list-changed notification the client was not ready for."""
+        if self._retry is not None:
+            self._retry.cancel()
+            self._retry = None
+        wait = _descriptions.handshake_delivery.seconds_until_retry()
+        if wait is not None:
+            self._retry = asyncio.get_running_loop().call_later(
+                max(wait, _MIN_WAIT), self._flush
+            )
+
+    def _flush(self) -> None:
+        self._retry = None
+        self._spawn(self._send_owed())
+
+    async def _send_owed(self) -> None:
+        await _descriptions.handshake_delivery.flush_owed()
+        self._watch_owed()
+
+    def _spawn(self, work: Coroutine[object, object, None]) -> None:
+        task = asyncio.create_task(work)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)

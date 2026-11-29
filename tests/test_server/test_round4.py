@@ -301,14 +301,14 @@ class TestAnnouncingADebtWakesThePoller:
         delivery._pending_notify = True
         state = _state(tmp_path)
         await state.wake.wait(timeout=0.0, shutdown=None)  # drain
-        await _descriptions._announce(state)
+        await _descriptions.announce(state)
         outcome = await state.wake.wait(timeout=0.5, shutdown=None)
         assert outcome.is_arrival
 
     async def test_nothing_owed_wakes_nobody(self, tmp_path: Path) -> None:
         state = _state(tmp_path)
         await state.wake.wait(timeout=0.0, shutdown=None)  # drain
-        await _descriptions._announce(state)
+        await _descriptions.announce(state)
         outcome = await state.wake.wait(timeout=0.2, shutdown=None)
         assert not outcome.is_arrival
 
@@ -479,7 +479,7 @@ class TestACancelledSendStillWakesThePoller:
 
         monkeypatch.setattr(delivery, "notify", owes_then_hangs)
         await state.wake.wait(timeout=0.0, shutdown=None)  # drain
-        task = asyncio.create_task(_descriptions._announce(state))
+        task = asyncio.create_task(_descriptions.announce(state))
         await asyncio.sleep(0.05)
         task.cancel()
         with suppress(asyncio.CancelledError):
@@ -563,7 +563,7 @@ class TestACancelledSendWithAReadyLinkStillWakes:
 
         monkeypatch.setattr(delivery, "notify", owes_then_hangs)
         await state.wake.wait(timeout=0.0, shutdown=None)  # drain
-        task = asyncio.create_task(_descriptions._announce(state))
+        task = asyncio.create_task(_descriptions.announce(state))
         await asyncio.sleep(0.05)
         task.cancel()
         with suppress(asyncio.CancelledError):

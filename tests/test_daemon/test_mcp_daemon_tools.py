@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from biff.relay import Relay
 
 REPO = "_test-integration"
-READS = frozenset({"who", "finger", "last", "read"})
+READS = frozenset({"who", "finger", "last", "read", "arrivals"})
 
 
 @final
@@ -369,14 +369,11 @@ async def _down(identity: ClientIdentity) -> DaemonClient:
     raise DaemonUnreachableError(msg)
 
 
-@pytest.mark.parametrize(
-    ("how", "opened"),
-    [("refused", False), ("down", False), ("accepted", True)],
-)
-async def test_the_poller_reaches_the_relay_only_after_biffd_accepted_a_hello(
-    rig: _Rig, tmp_path: Path, how: str, opened: bool
+@pytest.mark.parametrize("how", ["refused", "down", "accepted"])
+async def test_a_daemon_held_server_never_reaches_the_relay(
+    rig: _Rig, tmp_path: Path, how: str
 ) -> None:
-    """Credentials go only to the relay biffd was seeded with: after it agreed."""
+    """Credentials go only to the relay biffd was seeded with: this opens none."""
     wire = _Tripwire()
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
@@ -401,7 +398,7 @@ async def test_the_poller_reaches_the_relay_only_after_biffd_accepted_a_hello(
             await client.call_tool("who", {})
         await asyncio.sleep(0)
 
-    assert bool(wire.touched) is opened
+    assert wire.touched == []
 
 
 async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
@@ -839,30 +836,6 @@ async def test_listening_with_nothing_to_hear_times_out_with_the_notice(
     assert (text, 0.8 < waited < 3.0) == ("No pending talk activity.", True)
 
 
-async def test_a_mesg_biffd_never_got_is_not_taken_as_set_here(
-    rig: _Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    flags: list[bool] = []
-
-    def record(*, enabled: bool) -> None:
-        flags.append(enabled)
-
-    monkeypatch.setattr("biff.server.daemon_write_tools.set_biff_enabled", record)
-
-    async def refused(_identity: ClientIdentity) -> DaemonClient:
-        msg = "biffd is not installed. Run: biff install"
-        raise DaemonUnreachableError(msg)
-
-    kai = await rig.client(
-        "kai", McpLink(user="kai", cwd="/work/repo", connect=refused)
-    )
-
-    with pytest.raises(ToolError):
-        await kai.call("mesg", enabled=False)
-
-    assert flags == []
-
-
 class _HeartbeatDown(LocalRelay):
     """A local relay whose presence heartbeat is refused once told to be."""
 
@@ -1037,43 +1010,6 @@ async def test_a_disabled_repository_is_not_announced_by_the_poll_status(
     text = await kai.call("get_poll_status")
 
     assert (text, rig.asked) == ("Polling: active, interval=2s (2s)", [])
-
-
-def _invite(state: ServerState, sender: str) -> None:
-    """Make *state*'s own subscription hold an invite from *sender*."""
-    state.talk.receive(
-        {
-            "type": "invite",
-            "from": sender,
-            "from_tty": f"{sender}tty",
-            "from_key": f"{sender}:key1",
-            "to_key": state.session_key,
-            "body": "",
-        }
-    )
-
-
-async def test_an_invite_only_this_process_heard_is_not_lost_to_a_quiet_daemon(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async with _talking(tmp_path, monkeypatch) as (rig, kai, _eric):
-        _invite(rig.states["kai"], "eric")
-
-        text = await kai.call("talk_read")
-
-    assert "eric wants to talk" in text
-
-
-async def test_talking_to_someone_answers_the_invite_this_process_held_from_them(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async with _talking(tmp_path, monkeypatch) as (rig, kai, _eric):
-        _invite(rig.states["kai"], "eric")
-        rig.states["kai"].talk.absorb_idle_invites()
-
-        await kai.call("talk", to="eric:erictty")
-
-    assert rig.states["kai"].talk.pending_invites == {}
 
 
 async def test_a_bare_acceptance_ends_the_wait_of_the_one_who_invited(

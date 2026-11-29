@@ -53,8 +53,8 @@ class ArrivalsReading:
         summary = await ctx.relay.get_unread_summary(ctx.session_key)
         return summary.count + len(self._session.outbox)
 
-    async def mesg(self) -> bool:
-        """Return whether the session takes messages, from its session record.
+    async def row(self) -> tuple[bool, str]:
+        """Return whether the session takes messages, and its plan, from its row.
 
         An absent record is not off, so events are not held for it; that is said
         once per session, since nothing else would show it.
@@ -62,7 +62,7 @@ class ArrivalsReading:
         ctx = self._session.context
         row = await ctx.relay.get_session(ctx.session_key)
         if row is not None:
-            return row.biff_enabled
+            return row.biff_enabled, row.plan
         if ctx.session_key not in ArrivalsReading._unrowed:
             ArrivalsReading._unrowed.add(ctx.session_key)
             logger.warning(
@@ -70,7 +70,7 @@ class ArrivalsReading:
                 "are not held",
                 ctx.session_key,
             )
-        return True
+        return True, ""
 
     def talk(self) -> tuple[list[dict[str, str]], int, int]:
         """Return the live invites, the frames queued, and the lines among them.
@@ -102,6 +102,8 @@ class ArrivalsReading:
         unread = await reading.unread()
         wall = await session.context.relay.get_wall()
         invites, talk_pending, talk_lines = reading.talk()
+        mesg, plan = await reading.row()
+        talk = session.context.talk
         data = {
             "mark": mark,
             "unread": unread,
@@ -109,6 +111,10 @@ class ArrivalsReading:
             "invites": invites,
             "talk_pending": talk_pending,
             "talk_lines": talk_lines,
-            "mesg": await reading.mesg(),
+            "mesg": mesg,
+            "plan": plan,
+            "phase": talk.phase.name.lower(),
+            "partner": talk.partner,
+            "partner_tty": talk.partner_tty,
         }
         return CommandResult(text=f"unread: {unread}", json_data=data)

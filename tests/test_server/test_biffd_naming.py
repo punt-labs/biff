@@ -5,24 +5,18 @@ from __future__ import annotations
 import logging
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.models import BiffConfig, RelayConnectError
+from biff.models import BiffConfig
 from biff.server.app import create_server
-from biff.server.poller_supervisor import PollerSupervisor
 from biff.server.state import ServerState
-from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import get_tty_name
 from biff.testing.caller import StampedClient, caller_for
 from tests._state import create_state
-
-if TYPE_CHECKING:
-    from fastmcp import FastMCP
 
 
 class _Biffd:
@@ -111,51 +105,3 @@ async def test_a_cause_that_came_back_after_a_success_is_said_again(
 
     said = [r for r in caplog.records if "has not accepted" in r.getMessage()]
     assert len(said) == 2
-
-
-async def test_a_failed_description_refresh_after_acceptance_is_retried(
-    state: ServerState, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Accepted, then the refresh raises: the next call finishes it, one poller."""
-    _wire(state, "tty1")
-    real = _descriptions.refresh_read_messages
-    failures = iter([RelayConnectError("relay down")])
-
-    async def flaky(mcp: FastMCP[ServerState], st: ServerState) -> bool:
-        if (exc := next(failures, None)) is not None:
-            raise exc
-        return await real(mcp, st)
-
-    monkeypatch.setattr(_descriptions, "refresh_read_messages", flaky)
-    started: list[int] = []
-    real_start = PollerSupervisor.start
-
-    def counting(self: PollerSupervisor) -> None:
-        started.append(1)
-        real_start(self)
-
-    monkeypatch.setattr(PollerSupervisor, "start", counting)
-
-    names = await _call(state, "sess-1", "sess-1")
-
-    assert (names, state.relay_open, len(started)) == (["tty1", "tty1"], True, 1)
-
-
-async def test_a_new_session_closes_the_gate_until_its_own_name_is_answered(
-    state: ServerState,
-) -> None:
-    _wire(state, "first", ToolError("biffd refused this session"))
-
-    await _call(state, "sess-1", "sess-2")
-
-    assert not state.relay_open
-
-
-async def test_the_new_session_reopens_the_gate_when_biffd_names_it(
-    state: ServerState,
-) -> None:
-    _wire(state, "first", "second")
-
-    await _call(state, "sess-1", "sess-2")
-
-    assert state.relay_open
