@@ -51,10 +51,11 @@ class _Sink:
         self.sent: list[tuple[str, dict[str, str]]] = []
         self.delay = 0.0
         self.entered = asyncio.Event()
+        self.open = True
 
     @property
     def is_open(self) -> bool:
-        return True
+        return self.open
 
     async def send(self, content: str, meta: Mapping[str, str]) -> None:
         self.entered.set()
@@ -114,12 +115,15 @@ class Rig:
         self.open_times: list[float] = []
         self.surprise_first = 0  # the first opens fail in a way nobody expects
         self.refuse_with: Exception | None = None  # every open fails with this
+        self.refuse_cycle: list[Exception] = []  # or with these, in turn
 
     async def _connect(self, identity: ClientIdentity) -> DaemonClient:
         self.opens += 1
         self.open_times.append(asyncio.get_running_loop().time())
         if self.refuse_with is not None:
             raise self.refuse_with
+        if self.refuse_cycle:
+            raise self.refuse_cycle[(self.opens - 1) % len(self.refuse_cycle)]
         if self.refuse_first >= self.opens:
             msg = "biffd is down"
             raise ConnectionError(msg)
@@ -672,3 +676,44 @@ async def test_a_refusal_that_is_fixed_lets_the_feed_resume(rig: Rig) -> None:
     rig.refuse_with = None  # biff daemon restart fixed it
 
     await rig.wait_for(lambda: "mail" in rig.sink.kinds())
+
+
+def _notices(rig: Rig) -> list[str]:
+    return [c for c, meta in rig.sink.sent if meta["kind"] == "notice"]
+
+
+async def test_a_notice_the_client_could_not_take_is_sent_when_it_can(rig: Rig) -> None:
+    rig.sink.open = False  # the channel connection is not open yet
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 3)  # tried, and the notice had no taker
+    assert _notices(rig) == []
+    rig.sink.open = True
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 1)
+
+
+async def test_a_new_conversation_with_the_same_cause_is_told_again(rig: Rig) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    await rig.start()
+    await rig.wait_for(lambda: len(_notices(rig)) == 1)
+
+    rig.feed.bind(SessionRouting("s-after-clear"))  # /clear: a new conversation
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 2)
+
+
+async def test_alternating_causes_are_each_logged_and_told_once(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_cycle = [
+        DaemonError(ErrorCode.BAD_HELLO, "cause one"),
+        DaemonError(ErrorCode.UNSUPPORTED_VERSION, "cause two"),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 6)  # each cause came round thrice
+
+    assert (len(await _errors(caplog)), len(_notices(rig))) == (2, 2)

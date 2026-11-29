@@ -59,6 +59,7 @@ class DaemonChannelFeed:
         "_arrivals",
         "_emitter",
         "_link",
+        "_logged",
         "_pass",
         "_retry",
         "_slow",
@@ -74,7 +75,8 @@ class DaemonChannelFeed:
     _emitter: ChannelEmitter
     _retry: float
     _slow: float
-    _told: str
+    _logged: set[str]
+    _told: set[str]
     _pass: asyncio.Event
     _task: asyncio.Task[None] | None
     _wait: float
@@ -109,7 +111,8 @@ class DaemonChannelFeed:
         )
         self._retry = retry_seconds
         self._slow = slow_retry_seconds
-        self._told = ""
+        self._logged = set()
+        self._told = set()
         self._wait = retry_seconds
         self._stable = stable_seconds
         self._up_since = None
@@ -135,6 +138,8 @@ class DaemonChannelFeed:
         must not record its mark against the new one.
         """
         previous = self._task
+        self._logged.clear()  # a new conversation has been told nothing
+        self._told.clear()
         self._task = asyncio.create_task(
             self._move(previous, routing.session_id), name="channel feed"
         )
@@ -189,17 +194,21 @@ class DaemonChannelFeed:
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
-                    if (cause := str(exc)) != self._told:
-                        self._told = cause
+                    cause = str(exc)
+                    if cause not in self._logged:
+                        self._logged.add(cause)
                         logger.exception(
                             "biffd will not serve this session: %s; channel events "
                             "are off until that is fixed, so poll with /biff:read 2m",
                             cause,
                         )
-                        await self._emitter.notice(
-                            f"biff: channels are not live ({cause}). "
-                            "Poll with /biff:read 2m."
-                        )
+                    # A notice the client could not take is sent again next cycle.
+                    notice = (
+                        f"biff: channels are not live ({cause}). "
+                        "Poll with /biff:read 2m."
+                    )
+                    if cause not in self._told and await self._emitter.notice(notice):
+                        self._told.add(cause)
                     await asyncio.sleep(self._slow)
                     continue
                 self._backoff_after_loss()
@@ -238,7 +247,8 @@ class DaemonChannelFeed:
             self._arrivals.is_whom(user, frozenset({tty, str(who["tty_name"])}))
             await client.subscribe()
             await self._refresh(client)
-            self._told = ""  # the next refusal is news again
+            self._logged.clear()  # the next refusal is news again
+            self._told.clear()
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()
