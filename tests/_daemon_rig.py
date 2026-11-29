@@ -281,8 +281,7 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
-        fields.setdefault("served_by_biffd", True)
-        if fields["served_by_biffd"]:
+        if fields.setdefault("served_by_biffd", True):
             # A state biffd serves has no relay of its own; a test seeds and reads
             # the one biffd holds, through the files it shares.
             fields.setdefault("relay", LocalRelay(where.data_dir))
