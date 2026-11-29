@@ -41,10 +41,10 @@
   "src/biff/_enablement_artifacts.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.38,
+    "avg_params": 0.5,
     "max_complexity": 9.0,
-    "avg_complexity": 3.25,
-    "module_size": 89.0,
+    "avg_complexity": 3.0,
+    "module_size": 102.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 1.0,
     "init_violations": 0.0,

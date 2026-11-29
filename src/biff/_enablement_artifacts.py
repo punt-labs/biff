@@ -13,6 +13,7 @@ from biff._stdlib import (
     Scope,
     enabled_marker_path,
     ensure_real_dir,
+    git_query,
     remove_enabled_marker,
     scope_dir,
     write_enabled_marker,
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _logger = logging.getLogger("biff.enablement")
+_LOCK_RULE = ".*.punt-import.lock"
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,21 +72,43 @@ class CheckoutArtifacts:
     def ignore_stray_locks(self) -> str:
         """Keep a lock file a failed project run left out of ``git status``.
 
+        It does the least that works: nothing when git already ignores every lock,
+        otherwise only the lock's own rule, never the whole set of project rules.
+
         Returns:
             Why it could not, or an empty string. It never raises: it runs while
             a failure is in flight, and its own error must not replace that one.
         """
-        claude = self._root / ".claude"
+        if self.scope != Scope.PROJECT:
+            return ""
         try:
-            if self.scope == Scope.PROJECT and any(claude.glob(".*.punt-import.lock")):
-                self.ignore_locks()
+            locks = sorted((self._root / ".claude").glob(".*.punt-import.lock"))
+            if any(not self._is_ignored(lock) for lock in locks):
+                self._append_ignore((_LOCK_RULE,))
         except (OSError, ValueError) as exc:
             _logger.warning("Could not ignore the settings lock file: %s", exc)
             return f"the settings lock file is not ignored by git ({exc})"
         return ""
 
+    def _is_ignored(self, path: Path) -> bool:
+        """Return whether git ignores *path*.
+
+        Raises:
+            ValueError: git cannot say.
+        """
+        relative = path.relative_to(self._root).as_posix()
+        result = git_query(self._root, "check-ignore", "-q", "--", relative)
+        if result.returncode not in {0, 1}:
+            msg = f"git check-ignore failed ({result.returncode}) for {relative}"
+            raise ValueError(msg)
+        return result.returncode == 0
+
     def ignore_locks(self) -> bool:
         """Append the local lock glob once, without following symlinks."""
+        return self._append_ignore(IGNORE_RULES)
+
+    def _append_ignore(self, rules: tuple[str, ...]) -> bool:
+        """Append the missing *rules* to ``.gitignore``, without following links."""
         flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC
         try:
             fd = os.open(self._root / ".gitignore", flags, 0o644)
@@ -96,8 +120,8 @@ class CheckoutArtifacts:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 return False
             text = handle.read().decode("utf-8", errors="replace")
-            rules = set(text.splitlines())
-            missing = [rule for rule in IGNORE_RULES if rule not in rules]
+            present = set(text.splitlines())
+            missing = [rule for rule in rules if rule not in present]
             if not missing:
                 return False
             sep = "\n" if text and not text.endswith("\n") else ""

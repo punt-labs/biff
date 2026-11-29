@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import subprocess
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
+from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import FileState
 from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
@@ -32,6 +34,7 @@ from tests.test_plugins.test_contract import _Tool  # pyright: ignore[reportPriv
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from types import TracebackType
 
 _STALE = ("Bash(biff serve)", "Bash(biff serve:*)")
 _MINE = "Bash(biff serve --port 9000)"
@@ -82,6 +85,81 @@ def _run(root: Path, *argv: str) -> list[str]:
 def _removed(lines: list[str], name: str) -> list[str]:
     prefix = f"Permission removed from .claude/{name}: "
     return [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
+
+
+@dataclass(frozen=True)
+class _RefusedProjectEnable:
+    """A project enable whose settings write is refused with a lock already there."""
+
+    bare: Path
+    exit_code: int
+    output: str
+    exit_types: list[type[BaseException] | None]
+    exclude_before: bytes
+
+    @classmethod
+    def run(
+        cls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, gitignore: str | None
+    ) -> _RefusedProjectEnable:
+        if os.geteuid() == 0:
+            pytest.skip("root ignores directory permissions")
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        bare = _make_repo(tmp_path / "bare")
+        claude = bare / ".claude"
+        claude.mkdir()
+        (claude / "settings.json").write_text("{}")
+        (claude / "settings.local.json").write_text("{}")
+        (claude / "notes.md").write_text("mine")
+        (claude / ".settings.json.punt-import.lock").write_text("")
+        if gitignore is not None:
+            (bare / ".gitignore").write_text(gitignore)
+        exclude = bare / ".git" / "info" / "exclude"
+        exclude_before = exclude.read_bytes() if exclude.exists() else b""
+        seen: list[type[BaseException] | None] = []
+        real_exit = ActivationWrites.__exit__
+
+        def spy(
+            self: ActivationWrites,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            tb: TracebackType | None,
+        ) -> bool | None:
+            seen.append(exc_type)
+            return real_exit(self, exc_type, exc, tb)
+
+        monkeypatch.setattr(ActivationWrites, "__exit__", spy)
+        claude.chmod(0o500)  # the lock opens, but the settings write is refused
+        try:
+            result = runner.invoke(
+                app, ["enable", "--scope", "project", "--start", str(bare)]
+            )
+        finally:
+            claude.chmod(0o755)
+        return cls(bare, result.exit_code, result.output, seen, exclude_before)
+
+    def status(self) -> str:
+        return subprocess.run(  # noqa: S603
+            [  # noqa: S607
+                "git",
+                "-C",
+                str(self.bare),
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    def gitignore(self) -> bytes:
+        return (self.bare / ".gitignore").read_bytes()
+
+    def exclude(self) -> bytes:
+        path = self.bare / ".git" / "info" / "exclude"
+        return path.read_bytes() if path.exists() else b""
 
 
 class TestBareEnable:
@@ -398,31 +476,39 @@ class TestFailureEndState:
     def test_a_returned_refusal_leaves_no_lock_for_git_to_stage(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        if os.geteuid() == 0:
-            pytest.skip("root ignores directory permissions")
-        home = tmp_path / "home"
-        home.mkdir()
-        monkeypatch.setenv("HOME", str(home))
-        bare = _make_repo(tmp_path / "bare")
-        claude = bare / ".claude"
-        claude.mkdir()
-        (claude / "settings.json").write_text("{}")
-        (claude / ".settings.json.punt-import.lock").write_text("")
-        claude.chmod(0o500)  # the lock opens, but the settings write is refused
-        try:
-            result = runner.invoke(
-                app, ["enable", "--scope", "project", "--start", str(bare)]
-            )
-        finally:
-            claude.chmod(0o755)
-        assert result.exit_code == 1
-        status = subprocess.run(  # noqa: S603
-            ["git", "-C", str(bare), "status", "--porcelain", "--untracked-files=all"],  # noqa: S607
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        assert "punt-import.lock" not in status
+        refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore=None)
+        assert refused.exit_code == 1
+        assert "punt-import.lock" not in refused.status()
+
+    def test_the_refusal_path_is_the_one_that_ran(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore=None)
+        # The journal exited without an exception: the installer returned the refusal.
+        assert refused.exit_types == [None]
+        assert "Permissions not changed:" in refused.output
+        assert "biff not enabled." in refused.output
+        assert "Error:" not in refused.output
+
+    def test_an_ignored_lock_leaves_gitignore_and_exclude_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rule = ".*.punt-import.lock\n"
+        refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore=rule)
+        assert (refused.gitignore(), refused.exclude()) == (
+            rule.encode(),
+            refused.exclude_before,
+        )
+        assert ".claude/notes.md" in refused.status()
+        assert ".claude/settings.local.json" in refused.status()
+
+    def test_an_unignored_lock_adds_only_its_own_rule(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore=None)
+        assert refused.gitignore() == b".*.punt-import.lock\n"
+        assert ".claude/notes.md" in refused.status()
+        assert ".claude/settings.local.json" in refused.status()
 
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
