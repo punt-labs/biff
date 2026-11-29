@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
+    from biff.server.channel_server import ChannelServer
     from tests._state import StateFields
 
 __all__ = [
@@ -172,6 +173,7 @@ class DaemonCaller:
     recording: SessionRecordingClient
     state: ServerState
     session_id: str
+    server: ChannelServer[ServerState]
 
     @property
     def transcript(self) -> Transcript:
@@ -266,6 +268,9 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
+        # The tests seed and read the relay biffd reads; a state without one of its
+        # own would take whatever the blueprint selects.
+        fields.setdefault("relay", LocalRelay(where.data_dir))
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
@@ -286,7 +291,7 @@ class DaemonRig:
         recording = SessionRecordingClient(
             client=stamped, transcript=self.transcript, user=user, session=session
         )
-        return DaemonCaller(user, stamped, recording, state, session)
+        return DaemonCaller(user, stamped, recording, state, session, server)
 
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""

@@ -5,15 +5,19 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CallerIdentity
+from biff.models import BiffConfig
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
+from biff.testing.caller import StampedClient
+from tests._daemon_rig import DaemonRig, rig
+
+__all__ = ["rig"]
 
 GOOD = {"session_id": "sess-1", "agent_id": "agent-1"}
 
@@ -121,18 +125,12 @@ async def test_malformed_caller_is_named_error(
     assert records[0].args == ()
 
 
-async def test_create_server_strips_and_refuses_on_a_real_tool(tmp_path: Path) -> None:
-    from biff.models import BiffConfig
-    from biff.server.app import create_server
-    from biff.testing.caller import StampedClient
-    from tests._state import create_state
-
-    state = create_state(
-        BiffConfig(user="rmh", repo_name="test"), tmp_path, dormant=True
+async def test_create_server_strips_and_refuses_on_a_real_tool(rig: DaemonRig) -> None:
+    kai = await rig.client(
+        "rmh", config=BiffConfig(user="rmh", repo_name="test"), dormant=True
     )
-    async with StampedClient(create_server(state)) as client:
-        ok = await client.call_tool("who")
-        assert not ok.is_error
-    async with StampedClient(create_server(state), caller=None) as client:
+    ok = await kai.client.call_tool("who")
+    assert not ok.is_error
+    async with StampedClient(kai.client.transport, caller=None) as client:
         with pytest.raises(ToolError, match="stamping hook"):
             await client.call_tool("who")
