@@ -5,17 +5,18 @@ from __future__ import annotations
 import base64
 import json
 from operator import attrgetter
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 from nats.aio.client import Client as NatsClient
 
 from biff.daemon.relay_identity import NO_IDENTITY, RELAY_PREFIX, RelayIdentity
+from biff.daemon.seed_key import SeedKey
 from biff.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 _KEY: Final = b"k" * 32
 _BEGIN: Final = "-----BEGIN NATS USER JWT-----"
@@ -141,3 +142,55 @@ def test_where_nats_py_would_sign_in_as_the_comments_jwt_biff_refuses(
     text = f"# BEGIN NATS USER JWT (comment)\n{_jwt(_A)}\n{_block(_jwt(_B))}"
     path = _file(tmp_path / "x.creds", text)
     assert (_nats_py_choice(path) == _jwt(_A), _id(path)) == (True, NO_IDENTITY)
+
+
+def _demo_path() -> Path:
+    return Path(__file__).parents[2] / "src" / "biff" / "data" / "demo.creds"
+
+
+def test_the_shipped_demo_creds_have_a_keyed_identity_and_nats_pys_jwt() -> None:
+    demo = _demo_path()
+    chosen = RelayIdentity.user_jwt(demo.read_bytes())
+    assert (chosen, _id(str(demo)).startswith(RELAY_PREFIX)) == (
+        _nats_py_choice(str(demo)),
+        True,
+    )
+
+
+def test_a_spill_against_the_demo_relay_keeps_its_identity_across_a_restart(
+    tmp_path: Path,
+) -> None:
+    config = BiffConfig(
+        user="kai",
+        repo_name="r",
+        relay_url="tls://connect.ngs.global",
+        relay_auth=RelayAuth(user_credentials=str(_demo_path())),
+    )
+    before = RelayIdentity(SeedKey(tmp_path / "relay-seed.key").load()).of(config)
+    after = RelayIdentity(SeedKey(tmp_path / "relay-seed.key").load()).of(
+        config
+    )  # restart
+    assert (before == after, before.startswith(RELAY_PREFIX)) == (True, True)
+
+
+@pytest.mark.parametrize(
+    "claims_jwt",
+    [
+        "e-_.eyJzdWIiOiJVLV8iLCJpc3MiOiJBLV8ifQ.s-_-",  # '-' and '_' in all three
+        "ey-J.eyJzdWIiOiJVU0VSIiwiaXNzIjoiQUNDIn0.sig_with-dash",
+    ],
+)
+def test_base64url_dashes_and_underscores_are_part_of_a_jwt(
+    claims_jwt: str, tmp_path: Path
+) -> None:
+    path = _file(tmp_path / "x.creds", _block(claims_jwt))
+    assert RelayIdentity.user_jwt(Path(path).read_bytes()) == _nats_py_choice(path)
+
+
+def test_a_jwt_line_cut_by_the_read_cap_has_no_identity(tmp_path: Path) -> None:
+    long_line = "a" * 20_000
+    path = _file(tmp_path / "x.creds", _block(long_line))
+    assert (RelayIdentity.user_jwt(RelayIdentity.head(path)), _id(path)) == (
+        None,
+        NO_IDENTITY,
+    )

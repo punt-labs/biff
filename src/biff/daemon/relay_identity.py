@@ -51,7 +51,7 @@ _DEFAULT_PORT: Final = 4222
 _PARTS: Final = ("relay servers", "credentials account", "repository")
 _MARKER: Final = b"BEGIN NATS USER JWT"
 _JWT_BYTES: Final = frozenset(
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.="
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.="
 )
 _READ_LIMIT: Final = 16 * 1024
 """A creds file is under 2 KB; what is read of any file is bounded, so a hostile one
@@ -157,10 +157,13 @@ class RelayIdentity:
         return "none"
 
     @staticmethod
-    def _head(path: str) -> bytes:
-        """Return the first 16 KB of the file at *path*."""
+    def head(path: str) -> bytes:
+        """Return the first 16 KB of the file at *path*, and one byte more if any.
+
+        The extra byte tells :meth:`user_jwt` that the file went on past the cap.
+        """
         with Path(path).open("rb") as handle:
-            return handle.read(_READ_LIMIT)
+            return handle.read(_READ_LIMIT + 1)
 
     @staticmethod
     def user_jwt(raw: bytes) -> str | None:
@@ -172,10 +175,13 @@ class RelayIdentity:
         refused, so biff never identifies a different JWT than the one signed in
         with.
         """
-        lines = io.BytesIO(raw).readlines()
+        cut = len(raw) > _READ_LIMIT
+        lines = io.BytesIO(raw[:_READ_LIMIT]).readlines()
         marked = [n for n, line in enumerate(lines) if _MARKER in line]
         if len(marked) != 1 or marked[0] + 1 >= len(lines):
             return None
+        if cut and marked[0] + 2 >= len(lines):
+            return None  # the JWT line runs past the cap: a part of it is not it
         jwt = lines[marked[0] + 1][:-1]
         if not jwt or any(b not in _JWT_BYTES for b in jwt):
             return None
@@ -185,7 +191,7 @@ class RelayIdentity:
     def _account_of_creds(path: str) -> str | None:
         """Return the user and account public keys of a ``.creds`` file's JWT."""
         try:
-            jwt = RelayIdentity.user_jwt(RelayIdentity._head(path))
+            jwt = RelayIdentity.user_jwt(RelayIdentity.head(path))
             if jwt is None:
                 return None
             payload = jwt.split(".")[1]
@@ -216,7 +222,7 @@ class RelayIdentity:
         """Return the public key an NKey seed file derives."""
         nkeys = cast("_Nkeys", import_module("nkeys"))
         try:
-            seed = RelayIdentity._head(path).strip()
+            seed = RelayIdentity.head(path).strip()
             return f"seed:{nkeys.from_seed(seed).public_key.decode()}"
         except (OSError, ValueError, nkeys.NkeysError):
             return None
