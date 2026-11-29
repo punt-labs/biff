@@ -54,7 +54,7 @@ class ClientEnvironment:
 
     @staticmethod
     def without_secrets(text: str, environ: Mapping[str, str]) -> str:
-        """Return *text* with the relay secrets *environ* sets protected.
+        r"""Return *text* with the relay secrets *environ* sets protected.
 
         The secrets are the token, the credential values, and the user and
         password of a ``BIFF_RELAY_URL``.  A message that comes back from biffd,
@@ -63,9 +63,9 @@ class ClientEnvironment:
 
         By length: a secret of eight or more is masked wherever the text shows it,
         in every quoting and over the original text; one cut off at the end is
-        masked from four characters.  A secret of four to seven is not masked,
+        masked from eight characters.  A secret of four to seven is not masked,
         since that would show where it was and how long it is; text that shows it
-        as a word (an escape such as ``%2F`` or ``\\n`` delimits; a letter does
+        as a word (an escape such as ``%2F`` or ``\n`` delimits; a letter does
         not), or ends partway through it, is withheld whole, naming the setting and
         the fix.  A secret under four cannot be told from ordinary text, so it is
         left alone.  A ``BIFF_RELAY_URL`` that cannot be parsed has a password

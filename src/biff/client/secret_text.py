@@ -38,7 +38,7 @@ class SecretText:
         return self
 
     def shows_as_word(self, secret: str) -> bool:
-        """Whether a form of *secret* stands as a word, not inside a longer one.
+        r"""Whether a form of *secret* stands as a word, not inside a longer one.
 
         Letters and digits on either side make it part of a longer word, unless
         they are an escape (``%2F``, ``\\n``, ``\\u0041``), which delimits.
@@ -95,8 +95,10 @@ class SecretText:
         return []
 
     def _cut_tail(self, secret: str) -> list[tuple[int, int]]:
-        """Return the tail of the text that is the start of *secret*, any mix of
-        raw and percent-encoded characters."""
+        """Return the tail of the text that begins *secret* (raw or encoded).
+
+        Each character may be raw or percent-encoded, in either case of hex.
+        """
         for kept in range(len(secret) - 1, _CUT_FROM - 1, -1):
             tail = self._tail(secret[:kept]).search(self._text)
             if tail:
