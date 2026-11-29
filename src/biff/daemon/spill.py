@@ -286,12 +286,20 @@ class Spill:
             sum(len(item.held) for item in shelved),
         )
         merged = dict(self._load())
+        staying: list[Spilled] = []
         for item in shelved:
             fresh = item.keeping([h.renewed() for h in item.held])
             earlier = merged.get(item.key)
-            merged[item.key] = fresh if earlier is None else earlier.merged_with(fresh)
-        if self._store(merged):
-            self._file.clear_shelf()
+            if item.never_replays or (
+                earlier is not None and not earlier.can_merge(item)
+            ):
+                staying.append(item)  # no relay it may be filed on, or another's entry
+            elif earlier is None:
+                merged[item.key] = fresh
+            else:
+                merged[item.key] = earlier.merged_with(fresh)
+        if self._store(merged) and not self._file.set_shelf(staying):
+            logger.error("could not rewrite the shelf; its mail may be filed twice")
 
     def _same_relay(self, earlier: Spilled | None, relay: str) -> Spilled | None:
         """Return *earlier* if new mail may join it, else set it aside and say none.

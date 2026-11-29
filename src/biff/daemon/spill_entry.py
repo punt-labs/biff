@@ -146,8 +146,24 @@ class Spilled(BaseModel):
         ids = {m.id for m in gone}
         return self.keeping([h for h in self.held if h.message.id not in ids])
 
+    def can_merge(self, other: Self) -> bool:
+        """Return whether *other*'s mail may ride out on this entry.
+
+        Only mail of one identified relay may: a merged entry carries one relay, so
+        mail of another would be filed where it does not belong.
+        """
+        return self.relay == other.relay and not self.never_replays
+
     def merged_with(self, other: Self) -> Self:
-        """Return this with what *other* holds that it does not, with their times."""
+        """Return this with what *other* holds that it does not, with their times.
+
+        Raises:
+            ValueError: The entries are of different relays, or of none that can
+                be identified.
+        """
+        if not self.can_merge(other):
+            msg = "spilled mail of different relays is never merged"
+            raise ValueError(msg)
         known = {h.message.id for h in self.held}
         extra = tuple(h for h in other.held if h.message.id not in known)
         return self.model_copy(update={"held": (*self.held, *extra)})

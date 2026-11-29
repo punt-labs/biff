@@ -934,8 +934,8 @@
     "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.795,
-    "avg_lcom": 0.795
+    "max_lcom": 0.816,
+    "avg_lcom": 0.816
   },
   "src/biff/daemon/subscription.py": {
     "efferent_coupling": 2.0,

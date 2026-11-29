@@ -643,6 +643,74 @@ async def test_the_log_and_the_status_say_what_class_of_thing_changed(
     ) == (True, True, False)
 
 
+def _other_relay(tmp_path: Path) -> str:
+    key = SeedKey(tmp_path / "relay-seed.key").load()
+    config = BiffConfig(user="kai", repo_name="test", relay_url="tls://other.example")
+    return RelayIdentity(key).of(config)
+
+
+def _shelved_bodies(tmp_path: Path) -> list[str]:
+    return sorted(
+        m.body for e in SpillFile(*_files(tmp_path)).take_shelf() for m in e.messages
+    )
+
+
+def _pending_bodies(tmp_path: Path) -> list[str]:
+    entries = SpillFile(*_files(tmp_path)).read().values()
+    return sorted(m.body for e in entries for m in e.messages)
+
+
+async def test_a_shelved_entry_and_a_fresh_one_of_another_relay_stay_apart(
+    harness: Harness, tmp_path: Path
+) -> None:
+    await _session(harness)
+    mine = _ours(tmp_path)
+    SpillFile(*_files(tmp_path)).shelve(
+        _spilled("s-one", "a").model_copy(update={"relay": mine})
+    )
+    other = _spilled("s-one", "b").model_copy(update={"relay": _other_relay(tmp_path)})
+    _seed(tmp_path, other)
+
+    spill = _spill(tmp_path)
+    for _ in range(2):  # a start, and a daily unshelve after it
+        await spill.resume(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert (
+        await _mailbox(harness),
+        _shelved_bodies(tmp_path),
+        _pending_bodies(tmp_path),
+    ) == ([], ["a"], ["b"])
+
+
+async def test_shelving_two_relays_for_one_session_keeps_two_entries(
+    tmp_path: Path,
+) -> None:
+    shelf = SpillFile(*_files(tmp_path))
+    one = _spilled("s-one", "a").model_copy(update={"relay": _ours(tmp_path)})
+    two = _spilled("s-one", "b").model_copy(update={"relay": _other_relay(tmp_path)})
+
+    shelf.shelve(one)
+    shelf.shelve(two)
+    shelf.shelve(two)  # the same entry again is not kept twice
+
+    assert (len(shelf.take_shelf()), shelf.shelved()) == (2, 2)
+
+
+async def test_a_shelved_entry_of_the_same_relay_still_merges_and_files(
+    harness: Harness, tmp_path: Path
+) -> None:
+    await _session(harness)
+    mine = _ours(tmp_path)
+    SpillFile(*_files(tmp_path)).shelve(
+        _spilled("s-one", "a").model_copy(update={"relay": mine})
+    )
+    _seed(tmp_path, _spilled("s-one", "b").model_copy(update={"relay": mine}))
+
+    await _spill(tmp_path).resume(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert await _mailbox(harness) == ["a", "b"]
+
+
 async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_nothing(
     harness: Harness, tmp_path: Path
 ) -> None:

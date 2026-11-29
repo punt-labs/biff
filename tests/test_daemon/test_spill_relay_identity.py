@@ -308,3 +308,38 @@ def test_a_hostile_creds_file_fails_closed_in_bounded_time(
 def test_a_valid_creds_file_still_parses_after_the_bound(tmp_path: Path) -> None:
     auth = _write(tmp_path / "ok.creds", "UUSER1", "AACCOUNTA")
     assert _id(_config(auth=auth)).startswith(RELAY_PREFIX)
+
+
+def _entry(relay: str, *bodies: str) -> Spilled:
+    held = [
+        {"message": {"from_user": "e", "to_user": "kai", "body": body}}
+        for body in bodies
+    ]
+    return Spilled.model_validate(
+        {
+            "session_id": "s",
+            "agent": False,
+            "cwd": "/w",
+            "user": "kai",
+            "relay": relay,
+            "held": held,
+        }
+    )
+
+
+def test_entries_of_one_relay_merge() -> None:
+    relay = _id(_config())
+    merged = _entry(relay, "a").merged_with(_entry(relay, "b"))
+    assert sorted(m.body for m in merged.messages) == ["a", "b"]
+
+
+def test_entries_of_different_relays_refuse_to_merge() -> None:
+    one, two = _id(_config("tls://a")), _id(_config("tls://b"))
+    with pytest.raises(ValueError, match="different relays"):
+        _entry(one, "a").merged_with(_entry(two, "b"))
+
+
+@pytest.mark.parametrize("relay", [NO_IDENTITY, "", "host:4222|repo"])
+def test_an_entry_that_never_replays_merges_with_nothing(relay: str) -> None:
+    with pytest.raises(ValueError, match="different relays"):
+        _entry(relay, "a").merged_with(_entry(relay, "b"))
