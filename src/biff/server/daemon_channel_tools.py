@@ -59,6 +59,6 @@ class DaemonChannelAck:
             token changes nothing and says so; in a repository that has not
             enabled biff, the notice that biff is disabled, and biffd is not asked.
         """
-        if self._state.dormant:  # biffd would open a session for a disabled repo
+        if self._state.checkout_off:  # biffd would open a session for a disabled repo
             return DISABLED_NOTICE
         return (await self._calls.ask("channel_ack", token=token)).text

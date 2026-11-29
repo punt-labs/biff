@@ -61,8 +61,12 @@ class DaemonSessionCloser:
         """Return the one for this host's biffd, started on demand."""
         return cls(HookDaemon.for_host())
 
-    async def end(self, data: dict[str, object]) -> EndOutcome:
+    async def end(self, data: dict[str, object], *, tidy: bool = True) -> EndOutcome:
         """End the session *data* names and say what came of it.
+
+        With *tidy* false a session biffd could not be asked about keeps its local
+        files (a checkout that is off ends only what it can reach, and a later run
+        may reach it).
 
         Only ``fallback`` leaves the sentinel cleanup to run: biffd was not
         reached (absent, too slow) or holds no such session.  A refusal of the
@@ -99,11 +103,11 @@ class DaemonSessionCloser:
             if sent and exc.code is not ErrorCode.SESSION_ENDED:
                 return self._uncertain(routing, exc)
             if not sent:
-                return self._not_ended(routing, exc)
+                return self._not_ended(routing, exc, tidy=tidy)
         except (ConnectionError, TimeoutError, ValueError) as exc:
             if sent:
                 return self._uncertain(routing, exc)
-            return self._not_ended(routing, exc)
+            return self._not_ended(routing, exc, tidy=tidy)
         daemon.forget(routing)
         return "ended"
 
@@ -119,7 +123,9 @@ class DaemonSessionCloser:
         self._tell(routing, f"may not have ended ({cause}); its files are kept")
         return "uncertain"
 
-    def _not_ended(self, routing: SessionRouting, cause: Exception) -> EndOutcome:
+    def _not_ended(
+        self, routing: SessionRouting, cause: Exception, *, tidy: bool
+    ) -> EndOutcome:
         """Settle a hello that failed before the end was sent.
 
         A refusal means biffd was reached and ended nothing: it reads no sentinels,
@@ -141,13 +147,15 @@ class DaemonSessionCloser:
             return "refused"
         # biffd reads no sentinels, so the status files and handle go now; the
         # marker stays for the sentinel cleanup the caller runs next.
-        self._daemon.forget(routing, marker=False)
+        if tidy:
+            self._daemon.forget(routing, marker=False)
         logger.warning(
-            "could not end session %s through biffd: %s (%s); removed its local "
-            "status files and using the sentinel cleanup",
+            "could not end session %s through biffd: %s (%s); %s and using the "
+            "sentinel cleanup",
             name,
             cause,
             type(cause).__name__,
+            "removed its local status files" if tidy else "left its local files",
         )
         return "fallback"
 

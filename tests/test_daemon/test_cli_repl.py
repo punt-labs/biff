@@ -399,10 +399,10 @@ async def test_a_refused_request_is_a_message_and_the_repl_goes_on(
     async def refuse(*_args: object, **_kwargs: object) -> Answer:
         raise DaemonError(ErrorCode.INTERNAL, "who failed in biffd")
 
-    monkeypatch.setattr(DaemonCommand, "call", refuse)
-    repl.typist.type("who")
-    await eventually(lambda: "who failed in biffd" in _err(repl))
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        patch.setattr(DaemonCommand, "call", refuse)
+        repl.typist.type("who")
+        await eventually(lambda: "who failed in biffd" in _err(repl))
     await repl.run("status", shows="unread:")
 
 

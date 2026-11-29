@@ -981,10 +981,12 @@ def cc_session_resume() -> None:
 @_cc_app.command("session-end")
 def cc_session_end() -> None:
     """SessionEnd — convert active sessions to sentinels for cleanup."""
-    if not _is_biff_enabled():
-        return
+    data = _read_hook_input()
     try:
-        handle_session_end(_read_hook_input())
+        if _is_biff_enabled():
+            handle_session_end(data)
+        else:
+            _lifecycle(data).end_known_daemon_session()
     except SessionNotEndedError:
         raise typer.Exit(1) from None  # the cause is on stderr and in the log
 

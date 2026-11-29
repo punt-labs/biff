@@ -14,10 +14,7 @@
 #
 # Reads this session's per-session unread file directly (DES-011a) and
 # nudges once per *change* in the unread count — not once per tool call —
-# by tracking the last-nudged count in a sibling ".nudged" file. No repo
-# marker check: unlike PreCompact/post-bash, this hook makes no `biff-hook`
-# call to gate, and the unread file's own absence is already the cheapest
-# possible no-op for "biff isn't in play for this session."
+# by tracking the last-nudged count in a sibling ".nudged" file.
 #
 # Honors `/mesg off` (biff_enabled: false in the unread file): mesg blocks
 # unsolicited notification the same way BSD mesg(1) blocks write(1)/wall(1),
@@ -59,6 +56,9 @@ if [[ "$_stdin" =~ $_re_session ]]; then
   fi
 fi
 
+# shellcheck source=plugin/hooks/repo-enabled.sh
+source "${BASH_SOURCE[0]%/*}/repo-enabled.sh"
+biff_checkout_enabled || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 
 _event=$(printf '%s' "$_stdin" | jq -r '.hook_event_name // empty' 2>/dev/null)

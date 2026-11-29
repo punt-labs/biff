@@ -10258,3 +10258,20 @@ when the tag differs is tracked as a Bug (repo:biff).
   container with no daemon path.
 - *Admitting a client that sets nothing.* It is served by the seed with nothing on
   the client side saying so, and a restarted biffd moves it to another relay.
+
+## DES-105: Project Policy and Checkout Activation Are Separate
+
+**Status:** Settled
+**Supersedes:** DES-052's single activation marker
+
+Project enablement retains the committed marker, guide, permissions, and CI
+workflow. Local enablement uses ignored files and no CI workflow or Git hooks.
+An opt-out takes precedence over a local disable, then the project marker,
+then the local marker. Missing ignore rules are installed in Git's local
+exclude file rather than editing a tracked file.
+
+Biff adopts the local default immediately, matching Ethos, Lux, Vox, and Punt
+Kit rather than staging the change over two releases as described in TED-32.
+Existing project activation stays in effect. Team provisioning and rollout
+scripts must select `--scope project` explicitly. The permission rules are
+unchanged and ordinary commands continue to work without new prompts.

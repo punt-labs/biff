@@ -62,6 +62,15 @@ class TestRegister:
         assert imp.register() is True
         assert host.read_text() == f"# My rules\n\nBe kind.\n{_LINE}\n"
 
+    def test_inserts_among_tool_imports_preserving_prose(self, tmp_path: Path) -> None:
+        host = tmp_path / "CLAUDE.md"
+        line = "@.punt-labs/local/biff/CLAUDE.md"
+        prefix = b"intro\r\n@.punt-labs/local/alpha/CLAUDE.md\r\ntext\r\n"
+        suffix = b"@.punt-labs/local/vox/CLAUDE.md\r\n"
+        host.write_bytes(prefix + suffix)
+        assert ClaudeMdImport(host, line).register()
+        assert host.read_bytes() == prefix + line.encode() + b"\r\n" + suffix
+
     def test_ensures_separating_newline(self, tmp_path: Path) -> None:
         host = tmp_path / "CLAUDE.md"
         host.write_text("no trailing newline")

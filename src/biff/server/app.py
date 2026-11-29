@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 from biff.caller_identity import CallerIdentity
 from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
 from biff.relay import PRESENCE_LIVENESS_SECONDS, LocalRelay
+from biff.server.caller_middleware import CheckoutMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.server.channel_server import ChannelServer
 from biff.server.poller_supervisor import (
@@ -997,7 +998,8 @@ async def _running_lifespan(
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, _signal_handler)
 
-    await _discover_org_repos(state)
+    if not state.checkout_off:
+        await _discover_org_repos(state)
 
     logger.info("Visible repos: count=%d", len(state.visible_repos))
 
@@ -1043,6 +1045,7 @@ class _LiveSession:
         self._gate = asyncio.Condition()
         self._in_flight = 0
         self._repointing = False
+        self._last_caller: CallerIdentity | None = None
 
     @asynccontextmanager
     async def call(
@@ -1054,15 +1057,29 @@ class _LiveSession:
         """Run one tool call pointed at *caller*'s session, start to finish."""
         async with self._gate:
             await self._gate.wait_for(lambda: not self._repointing)
+            self._last_caller = caller
+            off = state.checkout_off
             if (
-                state.bound_session_id != caller.session_id
-                or not (self.attached or state.dormant)
-                or (state.served_by_biffd and not (self.named or state.dormant))
+                (off and self.attached)
+                or (
+                    not off
+                    and (
+                        state.bound_session_id != caller.session_id or not self.attached
+                    )
+                )
+                or (
+                    not state.follow_enablement
+                    and state.bound_session_id != caller.session_id
+                )
+                or (state.served_by_biffd and not off and not self.named)
             ):
                 self._repointing = True
                 try:
                     await self._gate.wait_for(lambda: self._in_flight == 0)
-                    await self.attach(mcp, state, caller)
+                    if off and state.follow_enablement:
+                        await self._detach(state)
+                    else:
+                        await self.attach(mcp, state, caller)
                 finally:
                     self._repointing = False
                     self._gate.notify_all()
@@ -1101,12 +1118,12 @@ class _LiveSession:
         Runs with no call in flight: from :meth:`call` or at startup.
         """
         changed = state.bound_session_id != caller.session_id
-        if changed and not state.served_by_biffd:
+        if changed:
             # /clear or resume changed session_id in place: release the old
             # session before the server is pointed at the new one.
             await self._detach(state)
         state.bind(caller.routing)
-        if state.dormant:
+        if state.checkout_off:
             return
         if state.served_by_biffd:
             await self._attach_beside_biffd(mcp, state, changed=changed)
@@ -1136,11 +1153,37 @@ class _LiveSession:
             raise
         self.attached = True
 
+    async def watch_enablement(
+        self, mcp: FastMCP[ServerState], state: ServerState
+    ) -> None:
+        """Start or release presence when the checkout changes activation."""
+        while True:
+            await asyncio.sleep(2)
+            async with self._gate:
+                if self._in_flight or self._repointing:
+                    continue
+                try:
+                    await self._sync_activation(mcp, state)
+                except Exception:
+                    logger.exception("Could not reconcile checkout activation")
+
+    async def _sync_activation(
+        self, mcp: FastMCP[ServerState], state: ServerState
+    ) -> None:
+        if state.checkout_off:
+            await self._detach(state)
+        elif not self.attached and self._last_caller is not None:
+            with RelayLifecycle.startup():
+                await self.attach(mcp, state, self._last_caller)
+
     async def _detach(self, state: ServerState) -> None:
         """Stop the attached session's tasks and release what it registered."""
         if not self.attached:
             return
         self.shutdown.set()  # no poller restart from here on
+        if state.served_by_biffd:
+            await self._detach_beside_biffd(state)
+            return
         reaper = self.reaper
         tasks = [t for t in self.tasks if t is not reaper]
         old_key, old_tty_name = state.session_key, _descriptions.get_tty_name()
@@ -1151,9 +1194,6 @@ class _LiveSession:
             [
                 lambda: _append_logout_event(state),
                 lambda: _shutdown_tasks(self.shutdown, tasks),
-                lambda: _cleanup_action(
-                    lambda: _remove_unread_files(state.unread_path)
-                ),
                 lambda: _release_session(
                     state,
                     user=state.config.user,
@@ -1161,13 +1201,42 @@ class _LiveSession:
                     tty_name=old_tty_name,
                 ),
                 lambda: _cleanup_action(lambda: _remove_active_markers(state)),
+                lambda: self._finish_detach(state),
+                lambda: _cleanup_action(
+                    lambda: _remove_unread_files(state.unread_path)
+                ),
             ]
         )
+
+    async def _detach_beside_biffd(self, state: ServerState) -> None:
+        """Stop a daemon-held session's poller; biffd keeps its row and files."""
+        reaper = self.reaper
+        if reaper is not None:
+            reaper.cancel()
+            await asyncio.gather(reaper, return_exceptions=True)
+        tasks = [t for t in self.tasks if t is not reaper]
+        await _run_cleanup_steps(
+            [
+                lambda: _shutdown_tasks(self.shutdown, tasks),
+                lambda: self._finish_detach(state),
+            ]
+        )
+        self.named = False  # the next attach asks biffd for the name again
+
+    async def _finish_detach(self, state: ServerState) -> None:
         self.tasks.clear()
         self.reaper = None
         self.registered_names.clear()
         self.shutdown = asyncio.Event()
         self.attached = False
+        if state.follow_enablement:
+            try:
+                if state.activation_detached is not None:
+                    await state.activation_detached()
+                else:
+                    await state.emitter.reset()
+            finally:
+                object.__setattr__(state, "bound_session_id", None)
 
     async def _attach_beside_biffd(
         self, mcp: FastMCP[ServerState], state: ServerState, *, changed: bool
@@ -1245,7 +1314,7 @@ def create_server(
 
     @asynccontextmanager
     async def lifespan(_mcp: FastMCP[ServerState]) -> AsyncGenerator[ServerState]:
-        if state.dormant:
+        if state.dormant and not state.follow_enablement:
             try:
                 yield state
             finally:
@@ -1253,7 +1322,17 @@ def create_server(
             return
         async with _active_lifespan(state, live) as ctx:
             await live.start_declared(startup_policy)
-            yield ctx
+            observer = (
+                asyncio.create_task(live.watch_enablement(mcp, state))
+                if state.follow_enablement
+                else None
+            )
+            try:
+                yield ctx
+            finally:
+                if observer is not None:
+                    observer.cancel()
+                    await asyncio.gather(observer, return_exceptions=True)
 
     mcp = ChannelServer[ServerState](
         "biff",
@@ -1296,6 +1375,8 @@ def create_server(
         lambda caller: RelayLifecycle.tool_call(accept_caller(caller)), default_caller
     )
     mcp.configure_transport(state.tool_events, _SessionCaptureMiddleware(), policy)
+    if state.follow_enablement:
+        mcp.add_middleware(CheckoutMiddleware(state))
     mcp.attach_emitter(state.emitter)
     register_all_tools(mcp, state)
     mcp.attach_channel_tools(lambda: register_channel_tools(mcp, state))

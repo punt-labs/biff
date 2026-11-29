@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
+from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
@@ -96,15 +98,20 @@ def _first_non_empty(lines: list[str]) -> str:
 def _git_lines(repo_root: Path, *args: str) -> list[str]:
     """Return the stdout lines of ``git -C repo_root *args``; ``[]`` on any failure."""
     try:
-        result = subprocess.run(  # noqa: S603
-            ["git", "-C", str(repo_root), *args],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
+        result = git_query(repo_root, *args)
+    except (OSError, subprocess.TimeoutExpired):
         return []
-    return result.stdout.splitlines()
+    return os.fsdecode(result.stdout).splitlines()
+
+
+def git_query(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run a read-only Git query from *repo_root*, preserving raw path bytes."""
+    return subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo_root), *args],  # noqa: S607
+        capture_output=True,
+        check=False,
+        timeout=5,
+    )
 
 
 def display_repo_name(name: str) -> str:
@@ -233,6 +240,22 @@ def yaml_config_dir(repo_root: Path) -> Path:
     return repo_root / ".punt-labs" / "biff"
 
 
+class Scope(StrEnum):
+    """The deployment scope of an explicit repository toggle."""
+
+    PROJECT = "project"
+    LOCAL = "local"
+
+
+def scope_dir(repo_root: Path, scope: Scope) -> Path:
+    """Return the shared or checkout-private biff directory."""
+    return (
+        yaml_config_dir(repo_root)
+        if scope == Scope.PROJECT
+        else repo_root / ".punt-labs" / "local" / "biff"
+    )
+
+
 def enabled_marker_path(repo_root: Path) -> Path:
     """Path to the committed enablement marker ``.punt-labs/biff/enabled``.
 
@@ -257,18 +280,39 @@ def biff_on_path() -> bool:
 def is_enabled(repo_root: Path | None) -> bool:
     """Check whether biff is enabled for the repo.
 
-    Enabled ⟺ the committed marker ``.punt-labs/biff/enabled`` is a
-    **regular file** (not a symlink) AND the ``biff`` CLI is on
-    ``PATH``.  Returns ``False`` if *repo_root* is ``None``, the marker
-    is absent or a symlink, or biff is not installed.  Requiring a
-    regular file closes the symlinked-marker / symlinked-parent class:
-    a committed symlink at the marker path cannot silently redirect the
-    enablement signal.
+    The effective marker must enable this checkout and ``biff`` must be on
+    ``PATH``. Only regular marker files count.
     """
     if repo_root is None:
         return False
-    marker = enabled_marker_path(repo_root)
-    return marker.is_file() and not marker.is_symlink() and biff_on_path()
+    return effective_marker(repo_root)[0] and biff_on_path()
+
+
+def effective_marker(repo_root: Path) -> tuple[bool, Path]:
+    """Return the activation decision and its deciding marker."""
+    shared = scope_dir(repo_root, Scope.PROJECT)
+    local = scope_dir(repo_root, Scope.LOCAL)
+    for active, marker in (
+        (False, shared / "opt-out"),
+        (False, local / "disabled"),
+        (True, shared / "enabled"),
+        (True, local / "enabled"),
+    ):
+        if is_regular_file(marker):
+            return active, marker
+    return False, shared / "enabled"
+
+
+def enablement_status(repo_root: Path) -> str:
+    """Describe the effective marker and the separate shared guide."""
+    active, marker = effective_marker(repo_root)
+    state = "enabled" if active else "off"
+    suffix = ""
+    if marker.name == "disabled" and is_regular_file(enabled_marker_path(repo_root)):
+        suffix = " (the shared guide still loads)"
+    elif not is_regular_file(marker):
+        suffix = " (marker absent)"
+    return f"Biff checkout: {state} — {marker.relative_to(repo_root)}{suffix}"
 
 
 def ensure_real_dir(base: Path, target: Path) -> None:
@@ -331,7 +375,8 @@ def write_enabled_marker(repo_root: Path) -> Path:
     ensure_real_dir(repo_root, marker.parent)
     if marker.is_symlink():
         marker.unlink()
-    marker.touch()
+    if not marker.is_file():
+        marker.touch()
     return marker
 
 
@@ -439,10 +484,28 @@ def sentinel_dir(repo_name: str) -> Path:
 # ── Lux helpers ─────────────────────────────────────────────────────
 
 
+def _main_checkout(repo_root: Path) -> Path:
+    """Resolve the main checkout for a worktree, if it has one."""
+    if not (repo_root / ".git").is_file():
+        return repo_root
+    try:
+        result = git_query(repo_root, "worktree", "list", "--porcelain", "-z")
+    except (OSError, subprocess.TimeoutExpired):
+        return repo_root
+    head, _, attributes = os.fsdecode(result.stdout).partition("\0")
+    if (
+        result.returncode != 0
+        or not head.startswith("worktree ")
+        or attributes.startswith("bare\0")
+    ):
+        return repo_root
+    return Path(head.removeprefix("worktree "))
+
+
 def is_lux_enabled(repo_root: Path | None = None) -> bool:
     """Check whether lux display mode is enabled.
 
-    Reads ``.punt-labs/lux.md`` YAML frontmatter for ``display: "y"``.
+    Reads Lux's personal preference in the main checkout before legacy config.
     Returns ``False`` if the file is absent, malformed, or display is off.
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
@@ -451,7 +514,14 @@ def is_lux_enabled(repo_root: Path | None = None) -> bool:
         repo_root = find_git_root()
     if repo_root is None:
         return False
-    config = repo_root / ".punt-labs" / "lux.md"
+    main = _main_checkout(repo_root)
+    local = main / ".punt-labs" / "local" / "lux" / "display.local.md"
+    legacy = repo_root / ".punt-labs" / "lux.md"
+    config = (
+        local
+        if local.exists()
+        else (legacy if legacy.exists() else main / ".punt-labs" / "lux.md")
+    )
     try:
         text = config.read_text()
         # Parse YAML frontmatter: ---\ndisplay: "y"\n---
@@ -466,6 +536,6 @@ def is_lux_enabled(repo_root: Path | None = None) -> bool:
             if stripped.startswith("display:"):
                 value = stripped.split(":", 1)[1].strip().strip('"').strip("'")
                 return value == "y"
-    except OSError:
+    except (OSError, UnicodeError):
         pass
     return False

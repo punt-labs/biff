@@ -23,6 +23,7 @@ class StateFields(TypedDict, total=False):
     pwd: str | None
     dormant: bool
     served_by_biffd: bool
+    follow_enablement: bool
     repo_root: Path | None
     repo_common_root: Path | None
     org_repos: frozenset[str] | None

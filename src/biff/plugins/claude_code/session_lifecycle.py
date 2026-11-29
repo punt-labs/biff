@@ -109,6 +109,15 @@ class SessionLifecycle:
             return HookDaemon.routing_of(self._data)
         return None
 
+    def end_known_daemon_session(self) -> None:
+        """After disable, ask only a running daemon about a saved session."""
+        routing = HookDaemon.routing_of(self._data)
+        if routing is None:
+            return
+        daemon = HookDaemon.for_host(start=False)
+        if daemon.handles.read(routing):
+            asyncio.run(DaemonSessionCloser(daemon).end(self._data, tidy=False))
+
     def _transport(self) -> McpTransport:
         cwd = self._data.get("cwd")
         # The checkout's own root, as the MCP server reads it: a linked worktree

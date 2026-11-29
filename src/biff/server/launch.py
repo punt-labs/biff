@@ -31,6 +31,7 @@ class McpLaunch:
             unread_dir=UNREAD_DIR,
             dormant=not is_enabled(resolved.repo_root),
             served_by_biffd=served_by_biffd,
+            follow_enablement=True,
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,
         ).build()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Self, final
 
+from biff._stdlib import enablement_status
 from biff.commands._relay_counters import RelayCounters
 from biff.commands._relay_line import RelayLine
 from biff.commands._result import CommandResult
@@ -39,10 +40,13 @@ class StatusReport:
         wall = await ctx.relay.get_wall()
         relay = RelayLine.of(ctx.relay, ctx.config.relay_url)
         tty_name = session.tty_name if session else ""  # no row: no name
-        return CommandResult(
-            text=self._text(relay, session, tty_name, unread, wall),
-            json_data=self._data(relay, tty_name, unread, wall),
-        )
+        text = self._text(relay, session, tty_name, unread, wall)
+        data = self._data(relay, tty_name, unread, wall)
+        if ctx.repo_root is not None:
+            activation = enablement_status(ctx.repo_root)
+            text = f"{text}\n{activation}"
+            data["activation"] = activation
+        return CommandResult(text=text, json_data=data)
 
     def _text(
         self,

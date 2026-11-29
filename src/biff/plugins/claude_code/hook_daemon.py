@@ -68,11 +68,12 @@ class HookDaemon:
         return self
 
     @classmethod
-    def for_host(cls) -> Self:
-        """Return the hook's access to this host's biffd, started on demand."""
+    def for_host(cls, *, start: bool = True) -> Self:
+        """Return the hook's access to this host's biffd."""
         data_root = biff_data_dir()
+        connector = HostConnector.for_host()
         return cls(
-            connect=HostConnector.for_host().connect,
+            connect=connector.connect if start else connector.connect_running,
             unread_dir=data_root / "unread",
             handles=SessionHandleStore(data_root / "sessions"),
             deadline=DEADLINE_SECONDS,

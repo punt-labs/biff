@@ -4,6 +4,12 @@
 
 ### Added
 
+- `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
+  commands default to local scope immediately; use `--scope project` for team
+  activation or deactivation. Local scope
+  leaves tracked files alone, and project opt-out overrides either scope.
+  Status and doctor report the deciding marker.
+
 - biffd takes its `BIFF_RELAY_*` relay settings from the environment of the process
   that starts it (a `biff` command starting it where there is no service manager, as
   in a container). The values travel by environment only, never on a command line,
@@ -195,6 +201,9 @@
   `runner` with its backends; no other module changes.
 
 ### Fixed
+
+- Biff's Lux nudges honor the main checkout's personal display preference
+  before reading the legacy tracked setting (PL-1786).
 
 - A channel check request that biffd delivers again no longer makes a second
   `channel_check` event. The session remembers the last eight tokens it was

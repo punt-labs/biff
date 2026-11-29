@@ -7,6 +7,7 @@ import dataclasses
 import errno
 import json
 import logging
+import os
 import pathlib
 import stat
 import time
@@ -980,6 +981,8 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
             }
         )
     )
+    before = ahead - 10**9
+    os.utime(primary, ns=(before, before))
     _unreadable_by_io(monkeypatch, primary)
     daemon = SpillFile(primary, fallback)
     behind = ahead - 3_600 * 10**9  # the host booted with its clock an hour back
@@ -992,6 +995,39 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
     got = restarted.read()
 
     assert sorted(m.body for item in got.values() for m in item.messages) == ["FRESH"]
+
+    DurableFile.replace(
+        primary.parent,
+        primary.name,
+        json.dumps(
+            {
+                "seq": ahead + 1,
+                "spilled": [_spilled("s-three", "NEW").model_dump(mode="json")],
+            }
+        ),
+    )
+    current = SpillFile(primary, fallback).read()
+    assert sorted(m.body for item in current.values() for m in item.messages) == ["NEW"]
+
+
+def test_superseded_snapshot_still_quarantines_malformed_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    primary, fallback = _files(tmp_path)
+    bad = {"not": "a spilled session"}
+    primary.write_text(json.dumps({"seq": 1, "spilled": [bad]}))
+    with monkeypatch.context() as patch:
+        _unreadable_by_io(patch, primary)
+        spill = SpillFile(primary, fallback)
+        assert not spill.read()
+        spill.write({("fresh", False): _spilled("fresh", "fresh")})
+
+    restarted = SpillFile(primary, fallback)
+    fresh = restarted.read()
+    assert set(fresh) == {("fresh", False)}
+    restarted.write(fresh)
+    (aside,) = restarted.asides("corrupt")
+    assert json.loads(aside.read_text()) == {"spilled": [bad]}
 
 
 def test_an_unreadable_only_snapshot_is_left_in_place_and_logged(

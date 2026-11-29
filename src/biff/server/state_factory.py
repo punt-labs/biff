@@ -41,6 +41,7 @@ class StateBlueprint:
     pwd: str | None = None
     dormant: bool = False
     served_by_biffd: bool = False
+    follow_enablement: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
     org_repos: frozenset[str] | None = None
@@ -63,6 +64,7 @@ class StateBlueprint:
             owns_relay=self.relay is None,
             dormant=self.dormant,
             served_by_biffd=self.served_by_biffd,
+            follow_enablement=self.follow_enablement,
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
@@ -73,7 +75,7 @@ class StateBlueprint:
         if self.relay is not None:
             return self.relay
         return RelaySelector(self.config, self.data_dir).select(
-            dormant=self.dormant, gate=gate
+            dormant=self.dormant and not self.follow_enablement, gate=gate
         )
 
     def _common_root(self) -> Path:

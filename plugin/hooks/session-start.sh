@@ -3,6 +3,8 @@
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=plugin/hooks/repo-enabled.sh
+source "$PLUGIN_ROOT/hooks/repo-enabled.sh"
 COMMANDS_DIR="$HOME/.claude/commands"
 
 ACTIONS=()
@@ -40,11 +42,12 @@ if [[ "$IS_DEV" == "false" ]]; then
 fi
 
 # Permission rules and the status line are not set up here: SessionStart
-# never edits a settings file. `biff enable` adds biff's allow rules to the
-# repo's .claude/settings.json; `biff install-statusline` installs the status
+# never edits a settings file. `biff enable` adds biff's allow rules for the
+# selected scope; `biff install-statusline` installs the status
 # line (punt-kit permissions.md §6, plugins.md).
 
 # ── Notify Claude if anything was set up ─────────────────────────────
+biff_checkout_enabled || exit 0
 if [[ ${#ACTIONS[@]} -gt 0 ]]; then
   MSG="Biff plugin first-run setup complete."
   for action in "${ACTIONS[@]}"; do

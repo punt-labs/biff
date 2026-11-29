@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import errno
-import importlib.resources
 import logging
 import os
 import stat
@@ -11,16 +10,20 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from biff._stdlib import (
+    Scope,
     enabled_marker_path,
+    ensure_real_dir,
     remove_enabled_marker,
+    scope_dir,
     write_enabled_marker,
 )
+from biff._vendored_guide import VendoredGuide
+from biff.personal_targets import IGNORE_RULES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _logger = logging.getLogger("biff.enablement")
-_LOCK_IGNORE = "*.punt-import.lock"
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,15 +31,38 @@ class CheckoutArtifacts:
     """Own the ancillary guide and ignore artifacts for one checkout."""
 
     _root: Path
+    scope: Scope
+
+    @property
+    def directory(self) -> Path:
+        """Return the scope's tool-owned directory."""
+        return scope_dir(self._root, self.scope)
+
+    def put_flag(self, name: str) -> bool:
+        """Create a regular flag without touching a current one."""
+        ensure_real_dir(self._root, self.directory)
+        flag = self.directory / name
+        if flag.is_file(follow_symlinks=False):
+            return False
+        flag.unlink(missing_ok=True)
+        flag.touch(exist_ok=False)
+        return True
 
     def write_marker(self) -> bool:
         """Write the policy marker, reporting replacement of non-regular entries."""
+        if self.scope == Scope.LOCAL:
+            return self.put_flag("enabled")
         changed = not enabled_marker_path(self._root).is_file(follow_symlinks=False)
         write_enabled_marker(self._root)
         return changed
 
     def remove_marker(self) -> bool:
         """Remove the policy marker, reporting whether it was present."""
+        if self.scope == Scope.LOCAL:
+            marker = self.directory / "enabled"
+            changed = marker.exists(follow_symlinks=False)
+            marker.unlink(missing_ok=True)
+            return changed
         changed = enabled_marker_path(self._root).exists(follow_symlinks=False)
         remove_enabled_marker(self._root)
         return changed
@@ -54,25 +80,18 @@ class CheckoutArtifacts:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 return False
             text = handle.read().decode("utf-8", errors="replace")
-            if _LOCK_IGNORE in (line.strip() for line in text.splitlines()):
+            rules = set(text.splitlines())
+            missing = [rule for rule in IGNORE_RULES if rule not in rules]
+            if not missing:
                 return False
             sep = "\n" if text and not text.endswith("\n") else ""
-            handle.write(f"{sep}{_LOCK_IGNORE}\n".encode())
+            handle.write(f"{sep}{'\n'.join(missing)}\n".encode())
         return True
 
-    def deposit_guide(self) -> bool:
-        """Write the bundled guide only when its bytes differ."""
-        want = (
-            importlib.resources.files("biff.data")
-            .joinpath("user-claude.md")
-            .read_bytes()
-        )
-        guide = self._root / ".punt-labs" / "biff" / "CLAUDE.md"
-        if guide.is_file() and guide.read_bytes() == want:
-            return False
-        guide.parent.mkdir(parents=True, exist_ok=True)
-        guide.write_bytes(want)
-        return True
+    @property
+    def guide(self) -> VendoredGuide:
+        """Return the guide owned by this scope."""
+        return VendoredGuide(self._root, self.directory, self.scope == Scope.PROJECT)
 
     @staticmethod
     def report(operation: str, changes: dict[str, bool]) -> None:

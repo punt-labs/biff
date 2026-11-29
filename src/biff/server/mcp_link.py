@@ -135,6 +135,7 @@ class McpLink:
         "_lock",
         "_pending",
         "_settle_seconds",
+        "_settlements",
         "_user",
     )
 
@@ -144,6 +145,7 @@ class McpLink:
     _settle_seconds: float
     _clients: dict[str, DaemonClient]
     _pending: dict[str, _Pending]
+    _settlements: set[asyncio.Task[None]]
     _lock: asyncio.Lock
 
     def __new__(
@@ -162,6 +164,7 @@ class McpLink:
         self._settle_seconds = settle_seconds
         self._clients = {}
         self._pending = {}
+        self._settlements = set()
         self._lock = asyncio.Lock()
         return self
 
@@ -211,14 +214,18 @@ class McpLink:
         held = await self._request(session_id, "read", {})
         reply = Reply.parse(held.result)
         timer = asyncio.create_task(self._settle_later(session_id))
+        self._settlements.add(timer)
+        timer.add_done_callback(self._settlements.discard)
         self._pending[session_id] = _Pending(held, then, timer)
         return reply
 
-    async def close(self) -> None:
-        """Close every connection, leaving unconfirmed mail unread.
+    async def close(self, *, settle_reads: bool = False) -> None:
+        """Close every connection; on live detach, let pending reads settle.
 
         biffd detaches the sessions and keeps them.
         """
+        if settle_reads:
+            await asyncio.gather(*self._settlements, return_exceptions=True)
         for pending in self._pending.values():
             pending.timer.cancel()
         self._pending.clear()
