@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from contextlib import suppress
+from typing import TYPE_CHECKING, Final, final
+from urllib.parse import urlsplit
 
 from biff.relay_seed import RELAY_VARIABLES, RelaySeed
 
@@ -10,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 __all__ = ["ClientEnvironment"]
+
+_REDACTED: Final = "[redacted]"
 
 
 @final
@@ -30,6 +34,22 @@ class ClientEnvironment:
     def relay_seed(environ: Mapping[str, str]) -> RelaySeed:
         """Return the digests of the ``BIFF_RELAY_*`` values *environ* sets."""
         return RelaySeed.of(environ)
+
+    @staticmethod
+    def without_secrets(text: str, environ: Mapping[str, str]) -> str:
+        """Return *text* with the relay secrets *environ* sets masked.
+
+        The secrets are the ``BIFF_RELAY_TOKEN`` value and the password of a
+        ``BIFF_RELAY_URL`` that carries one.  A message that comes back from
+        biffd may quote what a parser or a relay client read; this is the last
+        place to keep it from the log and the model.
+        """
+        secrets = [environ.get("BIFF_RELAY_TOKEN", "")]
+        with suppress(ValueError):  # an unparseable URL has no password to mask
+            secrets.append(urlsplit(environ.get("BIFF_RELAY_URL", "")).password or "")
+        for secret in filter(None, secrets):
+            text = text.replace(secret, _REDACTED)
+        return text
 
     @staticmethod
     def carries_relay_settings(environ: Mapping[str, str]) -> bool:

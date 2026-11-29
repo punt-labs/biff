@@ -88,6 +88,10 @@ class DaemonError(Exception):
     code: ErrorCode
     message: str
 
+    def __post_init__(self) -> None:
+        """Mask this process's relay secrets in the daemon's message."""
+        self.message = ClientEnvironment.without_secrets(self.message, os.environ)
+
     def __str__(self) -> str:
         """Return the daemon's message."""
         return self.message

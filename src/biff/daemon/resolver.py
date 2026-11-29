@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, final
 
 import yaml
+from pydantic import ValidationError
 
 from biff.config import load_cli_config, load_mcp_config
 from biff.daemon.relays import ResolvedSession
@@ -60,10 +61,33 @@ class DiskResolver:
             msg = f"cannot resolve biff configuration for {hello.cwd}: {detail}"
             raise ResolveError(msg) from exc
         except (OSError, yaml.YAMLError, ValueError) as exc:  # ValueError: pydantic
-            msg = f"cannot resolve biff configuration for {hello.cwd}: {exc}"
+            msg = f"cannot resolve biff configuration for {hello.cwd}: "
+            msg += DiskResolver._without_values(exc)
             raise ResolveError(msg) from exc
         return ResolvedSession(
             config=resolved.config,
             data_dir=resolved.data_dir,
             repo_root=resolved.repo_root,
         )
+
+    @staticmethod
+    def _without_values(exc: Exception) -> str:
+        """Describe a configuration failure by place and reason, never by value.
+
+        The refusal crosses the wire into the client's log and the model's
+        context.  A parser or validator quotes what it read, and a config file
+        can hold a relay token, so neither the line snippet of a YAML error nor
+        the input of a validation error is repeated.
+        """
+        if isinstance(exc, ValidationError):
+            return "; ".join(
+                f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
+                for e in exc.errors(
+                    include_input=False, include_url=False, include_context=False
+                )
+            )
+        if isinstance(exc, yaml.MarkedYAMLError):
+            mark = exc.problem_mark
+            where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+            return f"{exc.problem or 'invalid YAML'}{where}"
+        return str(exc)
