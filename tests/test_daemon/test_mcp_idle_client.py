@@ -20,30 +20,19 @@ from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.session_routing import SessionRouting
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient, caller_for
+from tests._daemon_rig import REPO, DaemonRig, config, rig
 from tests._state import create_state
-from tests.test_daemon.test_mcp_daemon_tools import (
-    REPO,
-    _local,  # pyright: ignore[reportPrivateUsage]
-    _private_machine,  # noqa: F401  # pyright: ignore[reportUnusedImport,reportPrivateUsage]
-    _Rig,  # pyright: ignore[reportPrivateUsage]
-    _running,  # pyright: ignore[reportPrivateUsage]
-)
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
     from pathlib import Path
 
     from fastmcp import FastMCP
 
     from biff.server.state import ServerState
 
+__all__ = ["config", "rig"]
+
 _WITHIN = 5.0
-
-
-@pytest.fixture
-async def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_Rig]:
-    async with _running(tmp_path, monkeypatch, _local) as env:
-        yield env
 
 
 class _Idle:
@@ -68,7 +57,7 @@ class _Idle:
 
 
 async def _idle(
-    rig: _Rig, tmp_path: Path, tracker: NotificationTracker | None = None
+    rig: DaemonRig, tmp_path: Path, tracker: NotificationTracker | None = None
 ) -> tuple[_Idle, StampedClient]:
     """Start a held server for kai, bind its session with one call, and let it idle."""
     state = create_state(
@@ -95,7 +84,7 @@ async def _idle(
 
 
 async def test_a_wall_another_session_cleared_leaves_an_idle_client(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     poster = await rig.client("eric")
     await poster.call("wall", message="deploy freeze", duration="1h")
@@ -109,7 +98,7 @@ async def test_a_wall_another_session_cleared_leaves_an_idle_client(
 
 
 async def test_mail_read_in_a_terminal_leaves_an_idle_client(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     sender = await rig.client("eric")
     terminal = await rig.client("kai")
@@ -124,7 +113,7 @@ async def test_mail_read_in_a_terminal_leaves_an_idle_client(
 
 
 async def test_a_mail_arrival_tells_a_legacy_client_to_list_the_tools_again(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     sender = await rig.client("eric")
     tracker = NotificationTracker()
@@ -141,7 +130,7 @@ async def test_a_mail_arrival_tells_a_legacy_client_to_list_the_tools_again(
 
 
 async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     sender = await rig.client("eric")
     reader = await rig.client("kai")
@@ -168,7 +157,7 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
 
 
 async def test_a_clear_leaves_nothing_of_the_old_session_attached(
-    rig: _Rig, tmp_path: Path
+    rig: DaemonRig, tmp_path: Path
 ) -> None:
     _, stamped = await _idle(rig, tmp_path)
 
