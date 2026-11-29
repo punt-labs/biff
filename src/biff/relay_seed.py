@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, Self, final
 
+from biff.config_failure import ConfigFailure
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -375,7 +377,7 @@ class RelaySeed:
     @classmethod
     def _require_file(cls, name: RelayVariable, raw: str) -> tuple[int, int] | None:
         """Return the identity of the credentials file *raw* names, or refuse it."""
-        if not (Path(raw).is_absolute() and Path(raw).is_file()):
+        if not (Path(raw).is_absolute() and ConfigFailure.names_a_file(raw)):
             msg = f"{name} must be an absolute path to a file that exists"
             raise RelayConflictError(msg)
         return cls._identity(name, raw)

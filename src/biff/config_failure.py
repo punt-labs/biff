@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final, final
 
 import yaml
@@ -60,6 +61,19 @@ class ConfigFailure:
             )
         )
         return f"invalid value at {fields}"
+
+    @staticmethod
+    def names_a_file(raw: str) -> bool:
+        """Return whether *raw*, a setting's value, names an existing file.
+
+        A probe the filesystem refuses (a component over 255 bytes, a NUL, a
+        loop) answers no: the error text of such a probe holds the whole value,
+        which may be a credential put where a path belongs.
+        """
+        try:
+            return Path(raw).is_file()
+        except (OSError, ValueError):
+            return False
 
     @staticmethod
     def of_exit(exc: SystemExit) -> str:

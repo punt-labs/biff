@@ -416,3 +416,5 @@
 {"ts":"2026-11-29T04:57:14Z","commit":"d8a4a99","source":null,"files_scored":337,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/server/daemon_calls.py":{"max_lcom":[0.333,0.0],"avg_lcom":[0.333,0.0]}}}
 {"ts":"2026-11-29T04:57:41Z","commit":"7d827c1","source":null,"files_scored":337,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T04:58:37Z","commit":"1a386cd","source":null,"files_scored":337,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T04:59:46Z","commit":"3f4db9c","source":null,"files_scored":337,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: probe env-derived credential paths without leaking the value","deltas":{"src/biff/relay_seed.py":{"efferent_coupling":[0.0,1.0]}}}
+{"ts":"2026-11-29T04:59:46Z","commit":"3f4db9c","source":null,"files_scored":337,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

@@ -409,7 +409,9 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     ``BIFF_RELAY_USER_CREDENTIALS``) rather than deferring to an opaque NATS
     connect error later (docs/design/relay-env-overrides.md, open question 2).
     """
-    if auth_var in _AUTH_ENV_PATH_FIELDS and not Path(cast("str", path_value)).exists():
+    if auth_var in _AUTH_ENV_PATH_FIELDS and not ConfigFailure.names_a_file(
+        cast("str", path_value)
+    ):
         # The variable is named, not its value: a person may have put a secret
         # where a path belongs.
         raise SystemExit(f"{auth_var} must name a file that exists.")
