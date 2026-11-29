@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextvars import Context
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_context
 
 from biff.formatting import (
     format_remaining,
@@ -128,6 +130,7 @@ class DaemonDescriptions:
         are left as they were.
         """
         ticket = self.ticket()
+        await self._remember_client()
         try:
             reply = await self._calls.ask("arrivals")
         except ToolError:
@@ -138,6 +141,20 @@ class DaemonDescriptions:
             await self.show(
                 ArrivalsSnapshot.of(cast("dict[str, object]", data)), ticket
             )
+
+    @staticmethod
+    async def _remember_client() -> None:
+        """Keep the handshake session of the client calling, to notify it later.
+
+        A client of the legacy handshake can be told of a changed description only
+        on the session it initialised; the event that changes one arrives on the
+        feed, in no request, so a tool call is where the session is seen.
+        """
+        try:
+            ctx = get_context()
+        except RuntimeError:
+            return  # not inside a request
+        await _descriptions.handshake_delivery.capture_session(ctx.session)
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, unless one asked for later has been shown.
@@ -281,6 +298,8 @@ class DaemonDescriptions:
         self._watch_owed()
 
     def _spawn(self, work: Coroutine[object, object, None]) -> None:
-        task = asyncio.create_task(work)
+        # A fresh context: a timer set inside a request would otherwise carry that
+        # request, and a notification sent from it would go to a call that is over.
+        task = asyncio.create_task(work, context=Context())
         self._background.add(task)
         task.add_done_callback(self._background.discard)

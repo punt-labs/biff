@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextvars import Context
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff.client.connection import DaemonError
@@ -143,8 +144,12 @@ class DaemonChannelFeed:
         must not record its mark against the new one.
         """
         previous = self._task
+        # A fresh context: bind runs inside the first request, and a feed that
+        # carried it would notify the client through a call that is over.
         self._task = asyncio.create_task(
-            self._move(previous, routing.session_id), name="channel feed"
+            self._move(previous, routing.session_id),
+            name="channel feed",
+            context=Context(),
         )
         self._task.add_done_callback(self._ended)
 
