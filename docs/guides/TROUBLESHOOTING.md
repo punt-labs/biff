@@ -16,7 +16,7 @@ This runs ten checks (two required: plugin installed, NATS relay reachable; the 
 
 **Cause:** Biff is not enabled in the current repo.
 
-**Fix:** Run `/biff enable` (or `biff enable` from the CLI). This writes the committed `.punt-labs/biff/enabled` marker — commit it so biff is on for everyone who clones the repo.
+**Fix:** Run `/biff enable` (or `biff enable` from the CLI). This enables Biff for this checkout only. To activate it for everyone who clones the repo, use `biff enable --scope project` and commit the changes.
 
 ### Commands not available after install
 
@@ -68,12 +68,12 @@ cat ~/.punt-labs/biff/statusline-original.json
 
 ### Git hooks not firing
 
-**Cause:** `biff enable` deploys hooks to this clone's `.git/hooks/` (they are per-clone, never committed). If you cloned an already-enabled repo but never ran `biff enable` in it, the hooks are absent. If the hooks directory doesn't exist or permissions are wrong, hooks won't fire either.
+**Cause:** `biff enable --scope project` deploys hooks to this clone's `.git/hooks/` (they are per-clone, never committed). If you cloned an already-enabled repo but never ran `biff enable --scope project` in it, the hooks are absent. If the hooks directory doesn't exist or permissions are wrong, hooks won't fire either.
 
 **Fix:**
 
 ```bash
-biff enable     # Deploys this clone's hooks
+biff enable --scope project     # Deploys this clone's hooks
 ls -la .git/hooks/post-checkout .git/hooks/post-commit .git/hooks/pre-push
 ```
 

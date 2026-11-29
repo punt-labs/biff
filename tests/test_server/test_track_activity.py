@@ -6,7 +6,7 @@ from pathlib import Path
 
 from biff._stdlib import enabled_marker_path
 from biff.models import BiffConfig
-from biff.server.tools._activity import _DISABLED_NOTICE, track_activity
+from biff.server.tools._activity import DISABLED_NOTICE, track_activity
 from tests._state import create_state
 
 
@@ -50,7 +50,7 @@ class TestTrackActivity:
             return "ran"
 
         result = await tool()
-        assert result == _DISABLED_NOTICE
+        assert result == DISABLED_NOTICE
         assert ran is False
 
     async def test_dormant_writes_no_marker(self, tmp_path: Path) -> None:

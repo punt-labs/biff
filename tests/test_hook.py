@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -22,6 +22,7 @@ from biff.plugins.claude_code.hook import (
     _has_active_session,
     _read_hook_input,
     cc_pre_tool_use,
+    cc_session_end,
     check_plan_hint,
     check_wall_hint,
     handle_post_bash,
@@ -1533,6 +1534,54 @@ class TestZSpecSessionEndCleanup:
     These tests verify the hook layer. The lifespan layer is tested
     in the integration test suite.
     """
+
+    @pytest.mark.parametrize(
+        "handle_exists,transport,daemon_running",
+        [
+            (False, "daemon", True),
+            (True, "daemon", True),
+            (True, "inprocess", True),
+            (True, "inprocess", False),
+        ],
+    )
+    def test_off_checkout_ends_only_known_daemon_sessions(
+        self,
+        handle_exists: bool,
+        transport: str,
+        daemon_running: bool,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        monkeypatch.setenv("BIFF_MCP_TRANSPORT", transport)
+        data = {"session_id": "old-session"}
+        handle = tmp_path / ".punt-labs/biff/sessions/old-session/handle"
+        if handle_exists:
+            handle.parent.mkdir(parents=True)
+            handle.write_text("old")
+        client = AsyncMock()
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path),
+            patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
+            patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
+            patch(
+                "biff.client.host.DaemonClient.connect",
+                return_value=client,
+                side_effect=None if daemon_running else FileNotFoundError("no token"),
+            ) as connect,
+            patch("biff.client.host.DaemonNudge.for_host") as nudge,
+            patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
+        ):
+            cc_session_end()
+        regular_end.assert_not_called()
+        nudge.assert_not_called()
+        assert connect.await_count == int(handle_exists)
+        if handle_exists and daemon_running:
+            assert connect.call_args.kwargs["identity"].ends is True
+            client.request.assert_awaited_once_with("end")
+            assert not handle.exists()
+        else:
+            client.request.assert_not_awaited()
+            assert handle.exists() == handle_exists
 
     def test_session_end_removes_active_marker(self, tmp_path: Path) -> None:
         """Invariant 22-25: active session file is removed at end."""

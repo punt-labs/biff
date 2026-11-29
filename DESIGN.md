@@ -4158,13 +4158,41 @@ auth, poll interval); it no longer carries an `enabled` key.
 - **Non-GitHub remotes:** `_parse_repo_slug` handles any
   `host:owner/repo` URL. GitLab nested groups (`group/sub/repo`) fail
   the two-part check and return `None` — correct, no single owner.
-- **Devin Git proxy:** `git remote get-url origin` expands `insteadOf`
-  rewrites. **Decision:** unwrap the known HTTPS proxy route for GitHub
+- **Devin Git proxy:** an expanded remote URL (`git remote get-url
+  origin`, the fallback below) can carry the proxy route.
+  **Decision:** unwrap the known HTTPS proxy route for GitHub
   before the two-part check. **Alternatives:** keep falling back to the
   checkout name (loses org discovery), or take the last two segments of
   any nested path (can misidentify the owner). **Outcome:** direct and
   proxied clones share an org and relay namespace; other nested paths
   are still rejected.
+- **Git `insteadOf` rewrites (agent containers):** an agent container
+  rewrites github remotes through the model gateway, so
+  `git remote get-url origin` returns
+  `http://<gateway>/github/owner/repo`; the extra route segment fails the
+  two-part check and the checkout name was used, putting container
+  sessions in a different repo namespace than host sessions.
+  **Decision:** `get_repo_slug` parses the raw fetch URL, the first
+  usable `remote.origin.url` value (`git config --get-all`), because git
+  fetches from the first URL. An empty entry differs by Git version:
+  Git 2.43.0 (okinos, the agent image) does not reset the list, so
+  `git remote get-url origin` returns the first entry; Git 2.56.1 (CI)
+  does, so it returns the first entry after the empty one. The rule lets
+  Git decide: with no empty line in the raw list the first line is the
+  answer (the versions cannot differ, no extra subprocess); otherwise
+  `n` is the entry count of `git remote get-url --all origin` (Git's own
+  effective list), the last `n` raw entries are kept, and the first
+  non-empty one is the URL. Tests use Git's effective list as the oracle
+  and simulate both versions. It runs and parses the expanded
+  `git remote get-url origin` only when the raw value does not parse (a
+  shorthand such as `gh:owner/repo`), so the common case costs one git
+  subprocess. This supersedes the expand-first approach of the
+  Devin entry above. **Alternatives:** a gateway route-prefix parse
+  (hard-codes gateway knowledge; the raw value already holds the canonical
+  URL), or the raw value alone (loses shorthand aliases). **Outcome:**
+  container and host clones share a namespace. A clone made directly from
+  the gateway URL carries the gateway form in both values and still
+  resolves to `None`; no such clone has been observed.
 - **Multiple remotes:** only `origin` is read. `upstream` is ignored.
 
 ### Trust Assessment
@@ -4863,7 +4891,6 @@ the wedge. The regression test in ``tests/test_nats_reconnect.py``
 | ``EnsureConnected`` (from disconnected/connected; **not** halfOpen) | ``_ensure_connected``, ``_open_connection``, ``_provision``; fast-path ``_cached_handles`` | DES-019, DES-029 |
 | ``Disconnect`` (connected → disconnected) | ``disconnect()`` | DES-019 |
 | ``Close`` (→ closed; not from halfOpen) | ``close()`` | — |
-| ``ResetInfrastructure`` (clear cached handles) | ``reset_infrastructure()`` | DES-016 |
 | ``Request`` reqOk / reqTimeout (connected → connected / halfOpen) | ``get_unread_summary`` (``js.stream_info``), ``heartbeat``/``get_session`` (``kv.get``) | biff-tww |
 | ``WedgeDetected`` (halfOpen → reconnecting) | keepalive ``ping_interval=20``/``max_outstanding_pings=3`` → ``_on_disconnect`` clears handles | biff-tww, biff-wr3, DES-029 |
 | ``Reconnect`` (reconnecting → connected) | ``max_reconnect_attempts=-1`` auto-reconnect → ``_on_reconnect`` | DES-019, biff-wr3 |
@@ -9322,3 +9349,864 @@ fetched via `ethos handoff fetch-runtime`: cold clean run passes in 206.04 s
 (cache miss + `prehydrate` + full `make check` launch), warm clean run hits
 cache in 1.16 s, and a syntax error in `src/biff/__init__.py` blocks with exit
 status 2 in 14.39 s.
+
+## DES-097: Idle Time Follows Every Tool Call, Carried by the Heartbeat
+
+**Date:** 2026-11-26
+**Status:** SETTLED
+**Topic:** `/who` on another host showed a live session as hours idle
+**Amends:** DES-056
+
+**Context.** DES-056 made `last_tool_at` the idle clock and wrote it only from
+biff's own tool handlers. Observed 2026-11-26: a session on one host called
+Bash and Edit every few minutes, its own `/who` read 0m, and another host read
+9h. Nothing crossed hosts: the owner's `/who` refreshed the row because `who`
+is a biff call, and a session that never calls a biff tool never refreshes it.
+A revived row restarts at the revival time, so it was not stale carry-over; the
+`last_tool_at` timestamp is normalized to UTC on read, so it was not clock skew.
+
+**Decision.** The hook `plugin/hooks/unread-nudge.sh` already runs after every
+tool call. It now touches `<unread_dir>/<session_id>.active` first, a pure
+shell `touch` inside the hook's latency budget (before the `jq` check, so an
+install without `jq` still stamps), and only for a session biff already serves
+(the unread file exists). Three rules decide what counts as activity:
+
+- Only `PostToolUse` and `PostToolUseFailure` stamp. A prompt does not: it may
+  be a scheduled `/biff:read`, which is not work. A failed call is stamped and
+  never nudged.
+- biff's own inbox polls (`read_messages`, `talk_read`) do not stamp. An empty
+  poll must not move the activity clock that routes mail.
+- The stamp ignores the `mesg` and polling gates: activity is not a
+  notification.
+
+`HookActivity.heartbeat` runs on each heartbeat tick. It reads the stamp's
+mtime and passes it to `relay.heartbeat(session_key, at)`, and the relay
+advances `last_tool_at` inside its own read-modify-write of the row
+(`UserSession.beat`), forward only. There is no second whole-row write after
+the heartbeat, so the stamp cannot overwrite a concurrent `/plan`; a stale
+stamp never undoes a later biff call. The server removes the file with the
+unread file on exit.
+
+`LocalRelay` does this write under its lock. `NatsRelay.heartbeat` still reads
+and writes the row without a revision check, so a plan landing between the two
+can be lost; that window exists for `last_active` today and this change does not
+widen it. It is tracked as PL-1704.
+
+**Alternatives.**
+
+- *Run `biff-hook` from PostToolUse for every tool.* Rejected: a Python start
+  per tool call is about 0.3 s, over the hook budget.
+- *Make the heartbeat write `last_tool_at = now`.* Rejected: it restores the
+  always-zero column DES-056 fixed; idle must reflect real activity.
+
+**Consequence.** Idle is accurate to the heartbeat interval (60 s) on other
+hosts. A harness other than Claude Code has no such hook and still reads idle
+until it calls a biff tool. The Z models (`session-model.tex`) do not yet state
+this transition; extending them is follow-up work.
+
+## DES-098: biffd's Service Runs Through a Stand-In for punt-service
+
+**Date:** 2026-11-26
+**Status:** SETTLED until punt-service is published
+**Topic:** How biffd is installed, started and checked while punt-service
+(DES-095 item 2) is not on PyPI. Detail: `docs/design/installer.md` INS-012.
+
+**Problem.** DES-095 names `punt-service` for install, start, stop and diagnosis.
+Its newest release is unpublished: `uv pip install punt-service` finds nothing,
+and a path or git dependency on `../lux` would break `uv tool install punt-biff`
+and the marketplace plugin.
+
+**Decision.** `biff.supervision` holds a `ServiceSpec` and a `ServiceBackend`
+protocol with punt-service's field and method names, plus systemd and launchd
+backends written for biffd. Every caller depends on the spec, the protocol and
+`ServiceManager`, never on a backend class, so adopting punt-service replaces
+four modules and nothing else. The spec carries the table in `biffd.md`:
+`health_port` 8424, `restart_on_crash_only` true, log `~/.punt-labs/biff/logs/biff.log`.
+
+**Rejected.**
+
+- *Vendoring lux's package.* A copy drifts from the library that lux, quarry and
+  vox are meant to share.
+- *A path or git dependency.* It breaks both release channels.
+- *Waiting for the release.* The nudge, the doctor lines and the CLI do not
+  depend on which library supplies the backends, so they ship now.
+
+**Consequence.** Two implementations of a systemd unit and a plist exist until
+the swap. biff's backends carry no legacy-unit or binary sweeps, which
+punt-service provides and biffd has no use for yet.
+
+## DES-099: The `biff` Product Commands Run as Clients of biffd
+
+**Date:** 2026-11-26
+**Status:** SETTLED
+**Topic:** Migration step 2 of DES-095: how `biff who`, `finger`, `write`, `read`,
+`plan`, `last`, `wall`, `mesg`, `tty` and `status` reach biffd.
+
+**Decision.** Each command asks the daemon to run the command by name and prints
+the reply. The process holds no relay connection.
+
+1. **Replies carry the engine's text.** A reply is `{data, error, text}`; `text`
+   is what the command rendered, so every client prints the same words and the
+   display pipeline of `biff mcp` is not rebuilt from JSON in each client.
+   Rejected: rendering text in each client from `data`, which copies about 1,200
+   lines of formatting and lets clients drift.
+2. **A reply fits one frame, rows and text together.** A `read` reply holds the
+   rows and the table rendered from them. `ReadBatcher` (`daemon/read_batch.py`)
+   binary-searches the longest prefix whose reply measures at most the read
+   budget, half the frame limit, so the frame's own fields always fit in the
+   other half. Work is `ceil(log2(n + 1))` renders plus one measured clip for a
+   first message that cannot fit alone. The first design shrank the room in a
+   loop and rendered 280 times for two messages; rejected as unbounded work.
+   Message fields are bounded where a message is accepted, so a row has a known
+   maximum size: a user name 128 characters, a tty 128 (a session id's limit), an
+   address `user:tty` 257 (the two limits and the colon), an envelope field 256.
+   A reply is never smaller than one clipped message, so `FLOOR_BYTES` (8,192)
+   states the budget below which a lone message may exceed it; the daemon runs
+   at 512 KiB.
+3. **What only the calling process can do stays in it.** The plan-gate marker
+   is keyed on the caller's repository and harness session, and a bead id
+   expands against the caller's repository; a daemon has neither. The engine's
+   `plan` only sets the plan. `PlanMarker` (`plan_marker.py`) writes the marker,
+   and `DaemonCommand.plan` and `CallerPlan.set` call it. `tty` renames the
+   stored session record after the daemon reports the claimed name, and puts the
+   relay name back through the same connection when the record refuses it.
+4. **Session choice stays a client rule, without the relay.** `-s`/`BIFF_SESSION`
+   names a stored session; otherwise the repo's pointed session; otherwise a new
+   stored session whose tty name is the one the daemon claims for it. The daemon
+   creates the relay row from the hello. A new session is drafted in memory and
+   stored only once the daemon has named it, so a command that never reaches
+   biffd leaves no record and no pointer.
+5. **A result is confirmed after it was shown.** A `read` reply carries mail the
+   daemon marks read on the client's confirmation. `DaemonClient.request_held`
+   returns the result with the confirmation unsent; `Answer.deliver` shows the
+   result, flushes, and only then confirms. A reply that does not parse (a
+   daemon older than this biff lacks `text`; the client says so and names `biff
+   daemon restart`), or output that cannot be written (a closed pipe), leaves
+   the mail unread. Fields a newer daemon adds are ignored.
+6. **A backlog is said aloud.** A `read` batch that leaves mail behind prints
+   `N more unread; run biff read again`; with `--json` the output is
+   `{"messages": [...], "more": N}` in that case only, a bare list otherwise.
+7. **A daemon that is down is started.** Before connecting, the command calls
+   `DaemonNudge.for_host(run_dir).ensure_running()` on a worker thread and connects
+   to the port it returns, so a stale `serve.port` left by a crash on a custom
+   port does not hide a healthy daemon on 8424. It exits
+   1 with `biffd is not installed. Run: biff install` or `biffd is installed but
+   did not start within 5 seconds. Run: biff daemon status, then biff doctor`.
+
+8. **One named exception: a publish-only CI client.** `biff wall` holds a relay
+   connection of its own, and only when the environment carries `BIFF_RELAY_*`
+   settings. That is a CI runner (the `biff-notify` workflow in seven repos): it
+   has no session, no inbox and no daemon, and its relay and credentials arrive
+   in the environment, which biffd cannot carry (a daemon scrubs `BIFF_RELAY_*`
+   and a client refuses them). `ClientEnvironment.carries_relay_settings` owns
+   the decision; `DirectWall` (`cli_direct_wall.py`) runs the one wall command
+   against the relay it was handed and closes it: post and clear reach the
+   configured repo plus the repos its organizations contain (discovered as an
+   in-process CLI did), and show reads the configured repo's wall only. A relay that refuses a write is a non-zero exit carrying the
+   relay's error; `broadcast_wall_to_repos` now returns the failed repos and
+   the wall command reports them, for every path. No other command has a direct
+   path: with the same
+   environment `read`, `who` and the rest still go to biffd and still refuse the
+   settings. Without relay settings `wall` goes through biffd like every command.
+   Rejected: starting a daemon in each workflow (an edit in seven repos), and
+   carrying relay credentials in the hello (a trust-model decision).
+
+**Behavior changes.**
+
+- The harness-declared rung of the old five-rung ladder is dropped. It attached
+  to a harness session as a client only when the human user had a relay row for
+  it, which is rare (a `--user` override); a shell is now always a CLI session.
+- Session sweep (lapse a stale stored session to dormant, expire it past
+  retention) is not run by these commands. It moves into the daemon with the
+  `session` verbs.
+- A `read` that leaves mail behind gives it back to a relay that consumed it at
+  fetch (NATS), instead of holding it in the daemon alone: `biff session end`
+  drains the relay in the calling process, and mail only the daemon held was
+  unreachable after it (measured: 0 of 26 left-behind messages reachable on a
+  consuming relay, all 26 on the local relay). Filed again, the mail carries an
+  id derived from its own, so a repeat cannot copy it. Only the batch of an
+  unconfirmed reply stays held in the daemon; `session end` routed through the
+  daemon (A2) takes that batch too.
+- A presence heartbeat on the NATS relay writes the row only if no one changed
+  it since the read (a compare-and-set on the revision, retried), so a plan or
+  name saved in between is no longer overwritten by the idle-clock update that
+  every CLI attach now makes. The first CLI attach to a session, including one
+  whose row outlived a daemon restart, counts as activity like each later one.
+- Delivery of a `read` is at least once, never exactly once. The client confirms
+  after it printed, so a client that dies between the print and the confirmation
+  is shown the same mail again by the next read: a duplicate, not a loss. A
+  client that dies before the print keeps the mail unread, but only while the
+  session and the daemon live: the unconfirmed batch is held in the daemon alone,
+  so `session end` or a daemon crash before the next read loses it. Two
+  obligations close that. `session end` routed through the daemon refiles the held
+  batch before it drops the record: a hard requirement of A2. The daemon-crash
+  window, and the window between a consuming fetch and the refile of its
+  remainder, are PL-1753: acknowledge the relay only after the client has shown
+  the mail.
+- A refile whose write landed but was reported as a timeout, or whose read was
+  interrupted before the release, leaves the filed copy in the relay and the
+  original in the outbox. A refile is idempotent by id: `Message.refiled` gives a
+  stable derived id, and a second filing of the same message is one message (the
+  local relay compares ids; JetStream drops a repeated `Nats-Msg-Id` inside its
+  duplicate window). `Outbox.merge` closes the rest: a fetched message whose id is
+  the refiled id of a held one replaces it, so the two are never offered together.
+  If the original was already shown and confirmed, the copy is shown again: an
+  allowed at-least-once duplicate (`mail-refile.tex`, `ReadReplyTimedOut`).
+  In that window `more` counts the message twice (the held remainder and the landed
+  copy in the relay) until the next fetch reconciles them.
+  `more` is best-effort and promises no more than this. It can overcount, by the
+  number of timed-out refiles outstanding (each counted as the held original and
+  as its landed copy), and by a copy that lands late, until the next read
+  reconciles them. It leaves out the relay's backlog when counting that backlog
+  fails (`Methods._read` logs it and reports the held remainder only), so it can
+  also undercount then. Otherwise it does not undercount the unread mail. The
+  model states the bound for the case where the backlog count succeeds
+  (`mail-refile.tex`: `moreTruth <= moreOut <= moreTruth + moreSlack`). A refused
+  refile is not such a window: the remainder stays held, and `more` counts it once
+  (modelled and checked, `ReadReplyRefused`).
+- The idempotence of a refile by id is the relay's, and on NATS it is time-bound.
+  `NatsRelay.deliver` publishes with `Nats-Msg-Id` set to the message id and does
+  not check the id against the inbox, so JetStream drops a repeat only inside the
+  stream's duplicate window (the server default, 2 minutes; biff sets none). The
+  local relay compares the id with the inbox and has no window. The window matters
+  only when a landed copy stays unfetched for more than 2 minutes, behind more than
+  one fetch batch (`FETCH_BATCH`, 100 per inbox), and the daemon then files the
+  same held original again: a second copy is published. Fetched in the same read
+  the two collapse (the outbox is keyed by id); fetched in different reads the
+  second is shown again. That is an allowed at-least-once duplicate, not a loss, and
+  no cheap fix exists: checking the inbox for the id would need a fetch that does
+  not consume (PL-1753).
+- Mail is ordered by timestamp, ties by id, within one reply. Across replies the
+  order is not guaranteed: a refile appends behind mail that arrived during the
+  read, and a fetch pulls one bounded batch per inbox, so a later read can show a
+  newer message before an older refiled one. This is an ordering limit, not a loss.
+- A read cancelled between refiles leaves each message in the relay or in the
+  outbox, never both: `Methods._refile` releases each message from the outbox as
+  it is filed, not once after the loop. (Released once after the loop, a cancelled
+  read left one copy in each, and the next `more` counted both.)
+- These claims are machine-checked. `docs/specs/presence-heartbeat.tex` models the
+  heartbeat write; its frozen variant `presence-heartbeat-blindput.tex` (the blind
+  put) loses a plan written between the read and the write, and the
+  compare-and-set model reaches no such state in 32,918 states.
+  `docs/specs/mail-refile.tex` models the partial read, the refile and the
+  confirmation; `mail-refile-drop.tex` (no refile),
+  `mail-refile-confirm-early.tex` (confirm before print) and
+  `mail-refile-cancel-dup.tex` (release after the loop) are its negative
+  controls. `nats-relay.tex` and `session-model.tex` point at both.
+- Talk and the REPL attach to a Claude Code session through `cli_session_host`
+  as they did before this change; they move in A3.
+
+**`watch` (A2).** `biff watch` opens the same CLI session the other commands
+use (`DaemonCommand.open()`), subscribes, and prints each event as one JSON
+line `{"seq", "kind", "data"}` on stdout, flushed per line, and nothing else on
+stdout. An event carries counts and the active wall, never a message body; a
+watcher that wants bodies runs `biff read`. SIGINT, SIGTERM and a closed
+stdout end it with exit 0, and a reader that left is noticed every half second
+even with no event to print (`poll` reports an error on a pipe nobody reads); a lost connection says `biffd connection lost:
+<reason>` on stderr and exits 1. Two watchers are two connections, and each
+gets every event.
+
+**Who owns session records (A2).** The daemon owns them. The `session` verbs
+(`new`, `ls`, `use`, `end`) become the daemon methods `session_new`,
+`session_ls`, `session_use` and `session_end`, each replying `{data, error,
+text}` like every other method. The client keeps only the repo pointer (which
+session this repository points at) and the `-s`/`BIFF_SESSION` name it sends
+as `ref`. Reason: with the records in two places, the CLI and the daemon both
+write them and the `store.lifecycle` locks exist to referee that race; one
+owner removes the race, and `session ls` shows what the daemon holds. The
+sweep (lapse a stored session to dormant past `LEASE`, expire it past
+`RETENTION`, release its relay row) runs in the daemon, once at start and on a
+timer. Rejected: the client keeps the records and the daemon only the relay
+rows, because the daemon must then trust a client's claim about which sessions
+exist.
+
+Built as follows. The daemon methods `session_new`, `session_ls`,
+`session_use` and `session_end` (`daemon/session_methods.py`) run the existing
+`SessionVerbs` over the relay and repository of the session that asked. A verb
+raises `ValueError` for a refusal and the method turns it into a failed result,
+`Error: <reason>`. `new` and `use` no longer write the repo pointer: the reply
+names the session by `id` and `DaemonCommand.session_new` and `session_use`
+write the pointer, so the CLI is the one writer of it. A session verb runs as
+the invocation's session like every other command. In a repo with no session
+the invocation makes one to run as and `DaemonCommand` ends it before the verb
+runs, so `session ls` in a fresh repo lists nothing and the first name is free;
+`--repo` and `--as` select the repository and user the verbs act for.
+`SessionSweeper` (`daemon/session_sweep.py`) resolves each stored record's
+repository through the daemon's resolver, takes its relay from the pool, and
+runs `SessionHost.sweep_one`, so one sweep covers every repository the host
+has used; before, only the current repository's records were judged. A record
+whose repository no longer resolves is left alone and logged. A session a
+connection is attached to is renewed, not judged: a `biff watch` that runs for
+days would otherwise have its record expire under it, because the daemon's
+heartbeat refreshes the relay row and not the stored lease.
+
+Ending a session also retires it from the daemon: the mail the session's outbox
+held (a consuming relay removed it at fetch, so it exists nowhere else) is filed
+in the owner's mailbox, and every connection attached to it is closed with
+`session ended`, except those of the session that asked, whose connection ends
+with its command. A `watch` on the session shows `biffd connection lost:
+session ended`. A watcher that shares the asking session is not told.
+
+A `read` and an end (or an expiry) of the same session exclude each other
+(`Session.exclusive`): the read holds the session from its fetch to the merge into
+the outbox, the end holds it while it files the outbox back and drains the relay,
+so a read cannot fetch mail between the end's snapshot and its drain. A `read` that
+runs after the end is refused with `session_ended`. The sweep takes the same hold,
+and files back the outbox of a session it expires. `session use` only names a
+record and moves no mail, so it needs no hold. Retiring a session drops its
+entry in the table's lock map. `Session.exclusive` stops an end or an expiry from running between a read's
+fetch and its merge; it does not protect a read that is itself cancelled there (its
+connection closes) or a daemon that dies there, which `mail-refile.tex` still
+models as `SessionEndDuringRead` and PL-1753 tracks. An end names its target
+by session id before it waits and checks after the wait that the name still
+maps to that id; if it does not, it ends nothing and says the session changed. A generated session id is a valid tty name, so a stored CLI session may not be
+created or renamed to a name shaped like one (`cli-` and 16 hex digits;
+`CliSessionRecord.require_unaliased`), and a lookup takes an exact id match
+before any name match. The shape is defined once, in the session store. The
+shared `validate_tty_name` does not refuse it: an MCP session may have saved
+such an alias and keeps it on resume. The temporary session a verb makes to run as is
+deleted, not left ended, so `session ls --all` shows only sessions the user made.
+The session pointer module moved to `biff.daemon.session_pointer`; pi-tools'
+bridge imports the old path and must follow (PL-1756); there is no alias.
+
+The session store and its helpers moved from `biff/cli_session_*.py` and
+`biff/commands/session.py` into `biff/daemon/` (`session_store`, `session_lock`,
+`session_drain`, `session_host`, `session_select`, `session_pointer`,
+`session_verbs`). The daemon layer may not import the CLI layer, and relabelling
+the modules to the daemon layer is a layer policy change that must land alone, so
+the modules moved instead; two baselined violations (`commands.session` into the
+CLI) are gone.
+
+Still open for the next step: `DaemonCommand` itself reads and writes the same
+store (`attach`, `rename`, the draft it stores once biffd names it), so two
+writers remain, serialised by the store's per-session file lock. Removing the
+client's access needs the hello to carry the session name; that belongs with
+the PR that deletes the in-process path.
+
+**Talk and the REPL.**
+
+- **Talk is three methods and four notices, and text is pulled.** `talk`,
+  `talk_read` and `talk_end` run the engine's talk kernel in the daemon, which
+  holds each session's `TalkState` and, while a client is attached, the NATS
+  subscription that feeds it (`TalkFeed`, re-subscribing when the relay dials a
+  new client, per `nats-relay.tex` `talkSubGen`). The queue keeps the bound of
+  `talk.tex`: 100 frames, oldest dropped. A subscribed client receives
+  `talk_invite`, `talk_accept`, `talk_line` or `talk_end` as the frame arrives,
+  each `{"from", "tty", "pending"}`: who, and how many frames wait. **No event
+  carries text.** biff pulls bodies and pushes notice (DES-087), so the client
+  calls `talk_read` on each notice and latency is one round trip. Rejected: a
+  `talk_line` event with the line in its body, which would make the daemon push
+  what the channel rule says is pulled and put message text in every
+  subscriber's frame. `talk_accept` is a fourth notice, not in the first
+  sketch: the inviting client waits for it and an accept has no text to hide.
+  Notices are not replayed; a client that subscribes with a backlog calls
+  `talk_read` once.
+- **The REPL and `biff talk` are one conversation class on two consoles.**
+  `ReplSession` (`cli_repl.py`) and `TalkConversation` (`cli_talk.py`) hold no
+  relay and no `TalkState`: a command line is parsed by `dispatch.parse` into a
+  `Call` and run by name in biffd, arrivals come from the subscription, and a
+  talk is a modal loop over the same console. `biff talk` is now the ephemeral
+  protocol (invite, accept, lines, end) and no longer writes durable mail, so
+  the peer must accept; it exits 1 when biffd refuses, for instance on a relay
+  with no talk. A hang-up is sent however the loop ends, and biffd hangs up a talk
+  whose last client left without doing so (the simpler of that and keeping the
+  subscription running: a session with no client has nobody to read its lines,
+  and its peer would wait for ever). An invite carries no text: its opening
+  line waits in the talk state and is sent as a normal line once the accept
+  arrives, so a notice, an invite and the pending list never hold text.
+- **Talk frames are ephemeral, and the limits follow.** An invite to a session
+  that attached less than a couple of seconds ago can be lost: core NATS has no
+  replay and the session's subscription is confirmed by the server a moment after
+  attach. The sender waits for the length of the invite's life (five minutes),
+  is told `timed out: no one answered`, withdraws the invite, and may invite
+  again. An accept matches an invite by the inviter's session key, which a tty
+  rename does not change, so `talk bob:newname` still accepts it. A cancelled
+  invite sends the withdrawal and then an `end`: the `end` is dropped by a peer
+  that never accepted (`DrainForeignEnd` and the `DrainEnd` guard on
+  `phase = tpConnected` in `talk.tex`) and frees a peer that accepted before the
+  withdrawal arrived (`DrainEnd`, whose consent guard the inviter's key meets).
+  `talk.tex` is unchanged: its `LocalEnd` is emitted from the connected phase only,
+  so ending an invite that may have been accepted is behaviour the model does not
+  yet state, and extending the spec with a local cancel is a follow-up.
+- **A daemon session's context changes without losing its talk.**
+  `dataclasses.replace` on `CliContext` built a new, empty `TalkState`; the
+  session's heartbeat replaced its context on an org refresh and would have
+  dropped a conversation in progress. `with_tty_name` and `with_org_repos`
+  keep the held state.
+
+**Consequence.** The REPL and `talk` no longer open an in-process session, so
+`__main__.py` no longer imports `cli_session`. The in-process path itself is
+deleted in the last PR of the migration (`biff wall` keeps its direct CI path). `_suppress_nats_noise` stays: `biff daemon serve` and
+`biff mcp` run NATS in the process the same callback configures.
+
+## DES-101: `biff mcp` Goes Through biffd Behind `mcp.transport`
+
+**Date:** 2026-11-27
+**Status:** SETTLED
+**Topic:** Migration step 4 of DES-095: the opt-in setting, the read tools
+(`who`, `finger`, `last`, `read_messages`) and then the write and talk tools
+answered by biffd.
+
+**Decision.**
+
+1. **The setting.** `mcp.transport` in `config.yaml`, `inprocess` (the default)
+   or `daemon`; `BIFF_MCP_TRANSPORT` overrides it, an empty variable is absent. A
+   value that names neither is refused by name (`SystemExit`): falling back would
+   leave a person believing the daemon is in use. The setting and its override are
+   removed in the last PR of the migration, when the in-process server is deleted.
+2. **The oracle is the in-process text.** `tests/_mcp_golden.py` records what each
+   tool returns, and `plugin/hooks/suppress-output.sh` cuts the panel line and the
+   model's context from that text. A daemon-backed tool returns the reply's `text`
+   unchanged. The same golden conversation runs on both paths
+   (`tests/test_integration/test_mcp_text_golden.py`,
+   `tests/test_daemon/test_mcp_daemon_tools.py`). The tool list (names,
+   descriptions, parameter schemas, meta) is compared between the two servers.
+3. **One connection per session, opened on first use.** `DaemonLink` opens it at
+   the first request for a session id, starts biffd when it is down (as `biff`
+   does), and opens it again once, repeating the read, when it was lost. A biffd
+   that cannot be reached is a tool error carrying the nudge's own sentence.
+4. **`read_messages` is at-least-once, and confirmed late.** The tool asks for
+   the batch and returns its text. Nothing in the process can see the text reach
+   the client, so biffd is told the mail was delivered only when the process has
+   outlived the reply by five seconds (a failed send ends it well before) or the
+   session makes its next request. A process that dies first leaves the mail
+   unread, and the next read serves it again; a confirmation that fails is logged
+   and does the same. In-process the mail was marked read before the text was
+   built. Rejected: confirming when the tool returns, which loses the mail when
+   the send fails.
+5. **Hybrid until the channel step.** With `daemon` set the process still holds its
+   own relay connection for the tool descriptions, the status line and the
+   channel events; every tool's answer comes from biffd. Activity is biffd's:
+   it touches the session on each request but a poll.
+6. **Where it applies.** Only to the stdio server: `biff serve` has no caller
+   identity to give biffd and keeps its own relay. `--data-dir` and
+   `--relay-url` are refused with the daemon transport (biffd resolves the relay
+   from the repository, so reads and writes would use different relays); a
+   `BIFF_RELAY_*` variable set only in the process is refused by name when the
+   first request connects. A session that biffd holds on another relay (the
+   repository's relay changed) is refused with the command that lets it go,
+   `biff daemon restart`; ending a retained session needs a daemon method that
+   does not exist yet. `/clear` closes the old session's connection.
+7. **A fetch that fails halfway loses nothing.** `Inbox.unread` files the session
+   mail again when the broadcast inbox cannot be fetched after a consuming relay
+   already gave it up.
+
+**The write side (B2).** The same setting now serves the write and talk tools:
+`write`, `plan`, `mesg`, `tty`, `wall`, `talk`, `talk_read`, `talk_listen`,
+`talk_end`, plus `get_poll_status` (the cadence is this process's configuration,
+the counters are biffd's `status`). Each family registers from its `NAMES`
+(`server/daemon_tools.py`, `daemon_write_tools.py`, `daemon_talk_tools.py`) and
+`McpAssembly` replaces the in-process tools of the same names. What only this
+process can do it does around the call: the plan-gate marker and the expansion of
+a bead id (`plan`), the SessionStart wall marker, the display and the spoken wall
+(`wall`), the status-line flag (`mesg`), the claimed name for talk hints (`tty`).
+`talk_listen` looks at biffd every quarter second until something arrives; events
+replace the look in the channel step. After a talk call this process empties its
+own held talk state, so the description does not keep a `[TALK]` marker for mail
+biffd handed over (a pending invite from the one talked to is answered here too).
+A read that finds nothing at biffd reads what this process's own subscription
+holds, since a frame can arrive before biffd subscribed.
+
+Requests are repeated after a lost connection only when they are looks or a
+`read`; a `write`, `wall` or the like fails with a message that says it may have
+been carried out, because biffd may have done it and a repeat is a second
+message. The SessionStart wall marker is cleared only by a wall the caller
+cleared: a look finds this repo's wall alone. `get_poll_status` asks biffd only
+in an enabled repo, so a disabled one is not announced as a live session.
+
+Three behaviours moved into the engine because the MCP text won where the two
+differed: an empty `write` address is answered in text (`WriteRouter.find`), an
+invalid `tty` name reads `Error: ...`, and `wall` posts from the session's tty
+name and takes a `repo`. biffd now counts a request as the session's activity
+(`Methods.call`), so the tools no longer stamp it themselves.
+
+**Layers.** `server` may import `client`, as `docs/design/biffd.md` says
+("Package layout"); the policy change landed alone, as oo-ratchet requires.
+`server/mcp_link.py` has its own small reply type (`Reply`: text, data, how
+much mail is left) instead of the CLI's `WireResult`, which lives in the `cli`
+layer; the two can be one type when the in-process server is deleted.
+
+**Rejected.** Replacing each in-process tool's `fn` after registration: it keeps
+the descriptions without copying them, but swaps a function behind a built tool.
+The daemon tools register under the same names and descriptions, and the
+parameter documentation (the `Args:` blocks FastMCP reads) is copied until the
+in-process tools are deleted; a test fails if the two servers list a tool
+differently.
+
+## DES-100: biffd Gains What `biff mcp` Needs to Become a Thin Client
+
+**Date:** 2026-11-27
+**Status:** SETTLED
+**Topic:** The first group of daemon additions for the final switch of
+PL-1670: `plan` `source`, the heartbeat's activity stamp, relay counters on
+`status`. Detail: `docs/design/biffd.md` "Methods the `biff mcp` client needs".
+
+**Decision.**
+
+- `plan` takes `source` (`manual` default, `auto`). The engine owns the rule
+  that an auto plan never replaces a non-empty manual one, and says so with the
+  text the in-process tool returns (`Plan unchanged (manual):`) and
+  `"unchanged": true`. The in-process MCP text is the oracle (ruling F5).
+- The daemon's per-session heartbeat reads `<unread_dir>/<session_id>.active`
+  and passes its mtime to `relay.heartbeat(key, at)`, as `HookActivity` does in
+  process (DES-097). The daemon derives the path from the hello's session id and
+  its own unread directory; no client supplies a path (ruling F2). Moving the
+  heartbeat to the daemon without this would have brought DES-097's bug back:
+  the failing test is the DES-097 scenario (row ten minutes stale, stamp one
+  minute old, idle must read about one minute).
+- `status` reports `relay_counters` (`attempts`, `timeouts`) for relays that
+  count requests, replacing `get_poll_status`'s in-process read. The counters
+  are those of the daemon's relay for the repository, shared by its sessions.
+
+**Rejected.**
+
+- *A path param on the heartbeat or hello.* It would let a client make the daemon
+  `stat` an arbitrary file.
+- *Importing `HookActivity`.* It lives in `biff.server`, which the daemon layer
+  may not import; it is deleted with the in-process path, and `ActivityStamp`
+  replaces it.
+
+**Model.** `docs/specs/presence-heartbeat.tex` models both transitions.
+`HeartbeatCommit` is the compare-and-set that moves `last_tool_at` forward to
+the stamp only; `PlanWrite` and `PlanRefused` are the plan rule. Each is one
+compare-and-set on the row's revision, in the code as in the model:
+`Relay.update_session_if` reads the row, applies the change and writes it, and
+a manual plan that lands after an auto write read the row fails the write; the
+retry (three tries, then `SessionChangedError`) reads the manual plan and keeps
+it. The model's goal for the stamp is a heartbeat that moved the clock past the
+value it read (`beatAt > seenTool`), which no biff call can have caused, since
+a call between the read and the commit makes the commit fail.
+
+## DES-101: A Harness Session Ends in the Daemon, on Request or at Retention
+
+**Date:** 2026-11-27
+**Status:** SETTLED
+**Topic:** The `end` method and the retention sweep for harness sessions, the
+second group of daemon additions for PL-1670. Model:
+`docs/specs/claude-session-end.tex`. Detail: `docs/design/biffd.md`.
+
+**Decision.**
+
+- `end` (no params) ends the caller's own session. It first refuses new requests
+  and waits for those running (a request already running would write the row
+  back), then runs the effects in this order, each idempotent: forward the held
+  and unread mail to the user mailbox, delete the row (new mail stops routing
+  here), forward again (what was accepted while the row went), release the tty
+  name, append the logout. The record is dropped and marked ended only after all
+  of them. A failure, a failed logout included, leaves the record and lifts the
+  refusal, so there is no state in which a row outlives its record (`BadOrphan`),
+  and the next `end` finishes (`rsEnding` reaches `rsNone`).
+- Mail is forwarded at least once. A consuming relay gives up a message at fetch,
+  so it is held in the session's outbox until it is filed in the user mailbox
+  under an id derived from its own; a relay that drops in between leaves it held
+  for the next attempt. (This is the A2 requirement of DES-099: the unconfirmed
+  batch is forwarded before the record is dropped.)
+- The name is released by `Relay.release_tty_name_if(user, name, owner)`, a
+  compare-and-delete (a file lock locally, `kv.delete` at the revision the check
+  read in NATS), which is the model's owner-conditioned `ReleaseTty`: the model
+  keeps the old end before the new hello and checks that the owner condition alone
+  is enough when the order is not kept (`claude-session-end-unordered-owned.tex`
+  holds; releasing by name, `-unordered.tex`, frees the new session's name). The
+  shell session end uses it too. The in-process paths that still check and then release
+  (`session_registry`, `tty.py`) go with the in-process server.
+- A second `end`, or one queued behind the first, answers success and does
+  nothing: it compares the session object it was sent to, not the id, so an end
+  queued behind a hello that reopened the id cannot end the new session.
+- A connection of a replaced run is refused by the daemon's existing run check
+  before the method runs (`EndRefused`).
+- Retention: `ExpireClaude` runs in the session sweep for a session that is
+  dormant and has been for the row's lifetime. A hello that reattaches first wins
+  (the sweep re-checks under the session's guard).
+
+**Stops.** The spec has two kinds of daemon stop. A graceful stop
+(`GracefulStop`, `BiffDaemon.stop` calling `Handback.close_relays`) first lets
+the reads running finish: `Uncancellable.settle` waits at most 5 s
+(`Handback.SETTLE_SECONDS`) and only logs a warning for any that outlive it.
+It then gives every session's held outbox back (`HeldMail.refile`, by address:
+a broadcast message into the user's mailbox, a session message into the
+session's inbox) within 15 s in all (`Handback.REFILE_SECONDS`), and closes the
+relays in a `finally`. Both budgets sit inside the 30 s the restart command
+has (`Supervisor.run`). One message the relay refuses stays held and is
+logged; the others are still filed. The model counts all refiled mail in
+`sessN`, whatever its address, which changes no conservation count.
+
+A read makes two consuming fetches. `SessionFetch.unread` merges the session's
+own mail into the outbox before the next step can run, so that mail is never
+held by neither the relay nor the outbox (`MailFetch` in the spec goes
+straight to `outboxN`). The broadcast fetch takes the user's mail, which is in
+flight (`flightN`, `BroadcastFetch`) until the read hands it over
+(`MailHandOver`). The read holds the session's lock throughout, so an end or
+an expiry waits for it: `ExpireClaude` and `EndOwnSession` need `flightN = 0`.
+The plain retention statement "a dormant record at its retention enables
+`ExpireClaude`" is therefore false in the model (ProB shows it), and the spec
+states what holds: the expiry or the read's hand-over is enabled, and from
+every such state the expiry is reachable.
+
+Two windows remain, tracked by PL-1777. The settle timeout is modelled
+(`GracefulStop` with `settled? = zfalse`, `lastStop = sTimedOut`, `lostN`): a
+broadcast fetch that outlives the 5 s wait consumes the user's mail in a
+process that is about to exit. The other two are not modelled: the late
+broadcast fetch as a distinct step (the model has the loss only through the
+timeout), and the refile deadline, where a refile that spends its 15 s budget
+drops the held messages not yet filed (the stop logs the count). In the model
+`GracefulStop` files all held mail and never drops it at the deadline. Both
+are modelled with the PL-1777 fix, together with a spill transition that
+writes the remainder to local storage. The model also cannot represent a crash
+after the relay gave session mail up and before the daemon stored it: that is
+PL-1753, a documented limit of the spec.
+
+A process loss (`ProcessLoss`: a crash or kill) loses the outbox and any read in
+flight, as before (PL-1753); no code path can file mail back from a dead
+process. The conservation invariant counts in-flight mail, so a stop that
+skips the hand-back (`claude-session-end-nograceful.tex`) violates it, and a
+stop that drops a settled read's mail does too (`-noflight.tex`) or breaks
+`lastStop = sGraceful => stopLost = 0` when it counts the loss
+(`-noflight-counted.tex`).
+
+**Durable records.** The code keeps the records (PL-1771, done:
+`harness_records.py`, `session_restore.py`), so the spec's stops leave the
+record behind (`rsStopped`) and a start deals with each record once.
+`RestoreRecord` builds the session again, dormant, when its repository is
+there and the relay still lists its row; retention resumes from the stored
+dormant time, and a session that had a connection at the stop starts a fresh
+retention. `RestoreFail` keeps the record and counts the failed start (the
+code retries at 5, 15 and 45 s while it runs and at the next start).
+`DropRecord` removes it, with a cause: the repository directory is gone
+(`dRepoGone`, at once), the relay lists no row (`dRowGone`: the session ended
+and its record outlived the end, or the row aged out while down), or five
+starts in a row failed (`dFailedStarts`; the model bounds the count at 2).
+`HelloFirst` is a hello that arrives while a failed restore is being retried, and wins:
+`BiffDaemon.start` restores every record before it serves, so no hello can come first
+at the first attempt. `RestoreFail` does not depend on the row: the relay lookup
+itself can fail. The tty name ages out independently of the record, so under a
+stopped record it may already be gone. A restored session keeps its row's tty name and claims
+none (`PresenceRow.ensure` claims only for a missing row, and a missing row is a
+drop at restore), so it may hold a row without the name's reservation. A hello
+whose record cannot be written is refused, so no session exists without one.
+The spec's old forgetting stops (`GracefulStopForget`, `ProcessLossForget`)
+are the control `claude-session-end-nopersist.tex`: it strands mail with no
+drop behind it, which violates the invariant that mail is stranded only by a
+drop (`strandedN > 0` implies a drop cause).
+
+One limit is deliberate, and stated, not repaired: the mail waiting in the
+relay inbox of a dropped session stays there, because the relay is not stored
+in the record and so cannot be reached from it. The model counts it as
+`strandedN` (not conserved to the user), and only a drop strands. The spec's
+`AG ... EF` check on a stopped record is reachability only: no fairness is stated
+and no liveness is claimed. The model
+also pauses the retention age while the daemon is down; the code's clock,
+resumed from the stored dormant time, runs on.
+
+**Audit status.** `claude-session-end.audit.json` reports 20 of 21 clauses
+covered and one GAP (a crash during a read, which no test exercises), reconciled by reading the tests against each clause
+(the z-spec audit tool was not run); its rows name them. `ProcessLoss` with no
+read running is covered by an in-process kill (`_kill` in
+`test_durable_sessions.py`), not a process death, so its confidence is medium;
+its test kills after the read replied. Limits without a test: the
+refile deadline's remainder and the late broadcast fetch (PL-1777, the open
+residual: the remainder is dropped and logged, and a spill transition will be
+modelled with that fix), the pre-storage crash (PL-1753), and the stranded
+mail of a dropped session. The residual after this change is PL-1770: the
+unconditional tty name releases in the in-process paths (`session_registry`,
+`tty.py`), which go with the in-process server.
+
+**Rejected.**
+
+- *A path or session id in `end`.* Only the caller's own session ends; another
+  session's end is the sweep's.
+- *Releasing the tty name by name, or after a separate owner check.* It would free a name a new session took.
+
+## DES-102: The Daemon Carries the Channel Check, the Arrivals Reading and the Push
+
+**Date:** 2026-11-27
+**Status:** SETTLED
+**Topic:** The third group of daemon additions for PL-1670. Models:
+`docs/specs/channel-check.tex`, `docs/specs/notification-mail-event.tex`. Detail:
+`docs/design/biffd.md`.
+
+**Decision.**
+
+- The channel check crosses the daemon in four steps. A doctor's request on the
+  session's check subject is accepted by `CheckHop` (an inbox reply, at most one a
+  minute, a fresh 128-bit token). Every subscription of the session is sent one
+  `channel_check_request` event `{token}`, and one that starts while a token is
+  pending is sent it again: delivery to the client is at least once, and the
+  client makes one channel event per token. `channel_ack` spends the token and
+  relays one acknowledgement to the doctor's reply subject. `channel_check` lets
+  the doctor ask and wait through the daemon's relay.
+- `arrivals` is a read-only snapshot `{mark, unread, wall, invites, talk_pending}`
+  and the `mail` event carries `{count, mark}`. The count is the relay's plus the
+  mail the daemon holds; nothing is marked read.
+- Push and poll are one path. `PushFeed` turns the relay's wake pokes (mail to the
+  user, mail to the session, a wall) into a flag; `ArrivalPoll` runs the same pass
+  on the flag or its interval. A repeated poke changes nothing and a lost one is
+  covered by the interval.
+- The emitter's lock and per-kind fairness (PL-1769) were already in
+  `ChannelEmitter`; the tests that pin them (two wakes announce once, a bare pass
+  reads every kind, mail is announced while wall work competes and while a wall is
+  held) are in `tests/test_channel_emitter.py`.
+
+**Divergence from the model.** The channel check's daemon hop has the daemon hold
+the token, and the client's `SendEvent` dedup by token is the client's. The
+daemon's `CheckHop` duplicates the server's `ChannelCheck` because the daemon layer
+may not import the server; the server's copy goes with the in-process server.
+
+**Rejected.**
+
+- *One feed for the poll and the pushes, announcing from the push callback.* A NATS
+  callback must not send (it is unreliable); the push only sets a flag and the poll,
+  which already reads and decides, sends.
+- *Importing the server's `ChannelCheck`.* The daemon layer may not import the
+  server; the daemon's `CheckHop` is a second copy until the in-process server and
+  its copy are deleted.
+- *Acknowledging in the daemon on the event's delivery.* The acknowledgement is the
+  model's, through `channel_ack`; delivery proves nothing about the model.
+
+## DES-104: biffd Is Seeded With the Relay Settings of the Process That Starts It
+
+**Date:** 2026-11-28
+**Status:** SETTLED
+**Topic:** Amends DES-095 item 6 (identity and environment). Which `BIFF_RELAY_*`
+settings biffd serves, who may use them, and what a restart does to the sessions
+opened under them.
+
+**Problem.** biffd resolves every session in its own process, so it cannot see a
+client's `BIFF_RELAY_URL`, `BIFF_RELAY_TOKEN`, `BIFF_RELAY_NKEYS_SEED`,
+`BIFF_RELAY_USER_CREDENTIALS` or `BIFF_RELAY_TLS_HANDSHAKE_FIRST`. Until now biffd
+deleted those variables from its own environment at start and a client that set any
+of them was refused, so an agent container or a Devin session that hands biff its
+relay through the environment could not use the daemon at all.
+
+**Decision.**
+
+1. **The starter's environment is the seed.** A biffd started by a client (the
+   detached start used where there is no service manager, as in an agent
+   container) inherits that client's environment. biffd keeps its `BIFF_RELAY_*`
+   variables and the session resolver reads them as it always has, so the existing
+   repo gate (`relay.allow_env_override`, a committed relay wins) is unchanged.
+   `BIFF_USER` and `BIFF_OWNER` are still removed: those name a person. The secret
+   reaches biffd by environment only: the start command line is `biffd --port N`,
+   and no log line, error message or file carries a value or a digest of one.
+2. **The seed must be whole.** biffd refuses to start (exit status a unit does not
+   retry) when a credential has no `BIFF_RELAY_URL`, when more than one credential
+   is set, or when a key or credentials path is not an absolute path to an existing
+   file. The message names variables only. Credentials without a URL would
+   otherwise go to whichever relay a repository's committed configuration names.
+3. **Credentials go only to the seeded URL, on every path.** A session that holds a
+   seeded credential and whose relay URL is not the seeded `BIFF_RELAY_URL`
+   (compared in normal form: trimmed, no trailing slash, case folded) is refused.
+   The check lives in the one resolution step, `CredentialsHomeResolver`, which
+   wraps the resolver that the hello, the restore at start, the sweep and the spill
+   replay all use. A restore it refuses keeps the record dormant, a sweep leaves the
+   session alone and a replay leaves the mail unfiled, each with a log line that
+   names variables, never values. A key or credentials file is compared by its
+   resolved path (`os.path.realpath`, in the process that reads it, so a relative
+   path means the file under biffd's directory), so a symlink, `..` or relative
+   spelling of the seeded file is that file. biffd also records the (device, inode)
+   of each seeded file at start and stats a session's credential file when it
+   checks, so a hardlink, or a symlink re-pointed after the start, is the seeded
+   file too. A file that cannot be read is not the seeded one, and is logged by
+   variable name.
+4. **A client must equal the seed, in both directions.** `Hello.relay` maps each
+   `BIFF_RELAY_*` variable the client sets to a SHA-256 digest of its value in the
+   form the relay configuration reads (a TLS flag is its parsed true or false, and
+   a value the configuration ignores is no setting). The hello is left plain when
+   no variable is set. biffd admits a client only if its set of variables and every
+   value equal its own seed. Anything else is refused with `bad_hello`, naming the
+   variables biffd was started with, the ones the client sets and the ones that
+   differ, never a value. A client with no settings is refused by a seeded biffd,
+   because it would otherwise be served silently by relay settings it never chose.
+   On a host with no seed nothing changes. In an agent container every process
+   shares one environment, so every client matches; no agent-image change is needed.
+5. **The seed is visible.** The hello reply (`DaemonClient.relay_seed`),
+   `/health`, `biff daemon status` and `biff doctor` give the variable names and the
+   relay host (no userinfo, no value).
+6. **A hello that only ends a session is not compared.** It resolves no relay and
+   sends no credential: it attaches to the session on the relay it was opened on.
+   Refusing it would strand a session whose end hook runs in another environment
+   than the client that opened it.
+7. **A restart with other relay settings keeps the sessions opened under the old
+   ones.** biffd's seed identity is the variable names, a display form
+   `scheme://host[:port]` and one keyed HMAC over all the relay settings: the whole
+   normalised URL with its userinfo, path and query, the token, the resolved paths of
+   the credential files and the parsed TLS flag. The key is 32 random bytes in
+   `relay-seed.key` (0600) in the run directory, made through a flushed temporary
+   file and a link so a crash leaves no short file; a key that is missing, empty,
+   short, a link, another user's or open to others is replaced with a warning, and
+   the records then stay dormant because their hashes no longer match. What is shown
+   (logs, the hello reply, `/health`, `biff daemon status`) is the names and the
+   display form only. The display form is built from the text after the last `@`;
+   it is `unparseable` when a `/`, `?` or `#` comes before that `@`, or the host or
+   scheme has a character outside `[a-z0-9.:\[\]-]`, so userinfo and control
+   characters never reach it, and the HMAC still tells such URLs apart. biffd
+   writes the identity to `relay-seed` (0600) in its run directory. A start whose
+   identity differs from the file's logs a warning that names both display forms
+   when the names or host differ and says only `credentials or path differs`
+   otherwise, never a value. The old state in that note is rebuilt from a strict
+   parse of what the file holds, never copied: text that is not in the current format
+   (an older one, or edited by hand) yields only `the relay settings changed`. It
+   is reported in `/health`, `biff daemon status` and
+   `biff doctor`. Each harness session record carries the identity it was opened
+   under; `SessionRestore` keeps a record whose identity differs from the running
+   biffd's dormant, with a log line, and brings it back when biffd is started with
+   it again. A restore never reads "no row on this relay" as "the session ended"
+   when the relay is not the one the session lives on. A record kept dormant for the
+   seed starts a clock the first time it is seen, and is dropped, with a log line,
+   once it has been dormant for longer than a relay row lives
+   (`RETENTION_SECONDS`): the session is gone from any relay by then. Before this, a
+   unit-started biffd came up unseeded, or a client started it on another relay or
+   account, re-resolved every kept session there, found no row and deleted the
+   record.
+
+**Known limit.** A biffd started by a service manager (a systemd or launchd unit)
+does not inherit a client's environment, and exporting a token to the manager would
+expose it to every process of the user. Such a biffd is seeded with nothing, so a
+client that carries `BIFF_RELAY_*` is refused naming them. Run that client's relay
+through `.punt-labs/biff/config.local.yaml`, or stop the unit and run
+`biff daemon serve` from the environment that sets them.
+
+**Limits of the hash.** The HMAC protects copies of `relay-seed`, the records, logs
+and status output that leave the run directory; anyone who can read `relay-seed` can
+read `relay-seed.key` beside it, which is acceptable because both are the user's.
+Every hello carries a bare SHA-256 of each relay variable's value, over the
+authenticated loopback connection, so a client and biffd can compare settings. A
+per-connection nonce in the challenge with the client sending HMAC(nonce, value)
+would keep a bare digest of a token off the wire; that changes the protocol and is
+not done here.
+
+**Not covered.** The digest of a key or credentials path covers the path string,
+not the file, so a rotation under the same path is not noticed, and an open session
+is not admitted again after one until biffd restarts. Absolute and existing paths
+(item 2) remove the relative-path ambiguity. CLI session records carry no seed identity, so after retention a sweep under a
+changed seed resolves them on the new relay, releases there and expires the record
+while the original row waits for its relay TTL. Tagging them and skipping the sweep
+when the tag differs is tracked as a Bug (repo:biff).
+
+**Rejected.**
+
+- *Sending the values in the hello.* A secret would cross the socket and sit in a
+  frame biffd could log.
+- *One relay per session, resolved from the client's values.* biffd holds one relay
+  connection per target; per-session credentials are the per-user key design
+  (`docs/design/trust-model.md`), not this one.
+- *Keeping the refusal of every `BIFF_RELAY_*` client.* It left the agent
+  container with no daemon path.
+- *Admitting a client that sets nothing.* It is served by the seed with nothing on
+  the client side saying so, and a restarted biffd moves it to another relay.
+
+## DES-105: Project Policy and Checkout Activation Are Separate
+
+**Status:** Settled
+**Supersedes:** DES-052's single activation marker
+
+Project enablement retains the committed marker, guide, permissions, and CI
+workflow. Local enablement uses ignored files and no CI workflow or Git hooks.
+An opt-out takes precedence over a local disable, then the project marker,
+then the local marker. Missing ignore rules are installed in Git's local
+exclude file rather than editing a tracked file.
+
+Biff adopts the local default immediately, matching Ethos, Lux, Vox, and Punt
+Kit rather than staging the change over two releases as described in TED-32.
+Existing project activation stays in effect. Team provisioning and rollout
+scripts must select `--scope project` explicitly. The permission rules are
+unchanged and ordinary commands continue to work without new prompts.

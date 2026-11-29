@@ -19,13 +19,75 @@ from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
+from tests._state import create_state
 
 from .conftest import CallToolResult
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fastmcp import Client
 
+    from biff.models import BiffConfig
+
 _ERIC_TTY = "tty2"
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+async def test_mcp_tracks_checkout_markers_after_startup(
+    config: BiffConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    cleanup_fails: bool,
+) -> None:
+    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    repo = tmp_path / "repo"
+    local = repo / ".punt-labs/local/biff"
+    local.mkdir(parents=True)
+    state = create_state(
+        config, tmp_path / "data", repo_root=repo, follow_enablement=True
+    )
+    server = create_server(state)
+
+    async def wait_for_binding(*, bound: bool) -> None:
+        with anyio.fail_after(5):
+            while state.is_bound != bound:
+                await anyio.sleep(0.05)
+
+    async with StampedClient(FastMCPTransport(server)) as client:
+        assert "disabled in this repo" in _text(await client.call_tool("who", {}))
+        assert "Polling:" in _text(await client.call_tool("get_poll_status", {}))
+        assert "Poll interval set" in _text(
+            await client.call_tool("set_poll_interval", {"interval": "5s"})
+        )
+        assert "disabled in this repo" not in _text(
+            await client.call_tool("biff_relay", {"relay_type": "local", "local": True})
+        )
+        assert not state.is_bound
+        (local / "enabled").touch()
+        await wait_for_binding(bound=True)
+        assert "disabled in this repo" not in _text(await client.call_tool("who", {}))
+        disabled = local / "disabled"
+
+        async def failing_logout(_state: ServerState) -> None:
+            msg = "test logout failure"
+            raise OSError(msg)
+
+        with monkeypatch.context() as patch:
+            if cleanup_fails:
+                patch.setattr("biff.server.app._append_logout_event", failing_logout)
+            disabled.touch()
+            await wait_for_binding(bound=False)
+        if cleanup_fails:
+            assert "Could not reconcile checkout activation" in caplog.text
+        assert ".punt-labs/local/biff/disabled" in _text(
+            await client.call_tool("status", {})
+        )
+        assert "disabled in this repo" in _text(await client.call_tool("who", {}))
+        disabled.unlink()
+        await wait_for_binding(bound=True)
 
 
 @pytest.fixture
@@ -114,6 +176,7 @@ class TestToolListing:
             "last",
             "set_poll_interval",
             "get_poll_status",
+            "status",
         }
         assert names == expected
 

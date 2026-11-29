@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import stat
 from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, cast
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.daemon.server import BiffDaemon
+from biff.daemon.session_store import CliSessionStore
 from biff.run_dir import RunDir
 
 if TYPE_CHECKING:
@@ -44,15 +46,34 @@ def run_dir(tmp_path: Path) -> RunDir:
 
 
 @pytest.fixture
-async def daemon(run_dir: RunDir) -> AsyncIterator[BiffDaemon]:
-    daemon = BiffDaemon(run_dir=run_dir, port=0)
+def sessions(tmp_path: Path) -> CliSessionStore:
+    return CliSessionStore(tmp_path / "sessions")
+
+
+@pytest.fixture
+async def daemon(
+    run_dir: RunDir, sessions: CliSessionStore
+) -> AsyncIterator[BiffDaemon]:
+    daemon = BiffDaemon(run_dir=run_dir, port=0, sessions=sessions)
     await daemon.start()
     yield daemon
     await daemon.stop()
 
 
-async def test_health_answers_with_version_and_uptime_only(daemon: BiffDaemon) -> None:
-    assert set(await health(daemon.port)) == {"version", "uptime_seconds"}
+async def test_health_answers_with_version_uptime_pid_and_the_seed_names(
+    daemon: BiffDaemon,
+) -> None:
+    assert set(await health(daemon.port)) == {
+        "version",
+        "uptime_seconds",
+        "pid",
+        "relay_seed",
+        "relay_seed_note",
+    }
+
+
+async def test_health_reports_the_daemons_own_pid(daemon: BiffDaemon) -> None:
+    assert (await health(daemon.port))["pid"] == os.getpid()
 
 
 async def test_health_reports_the_package_version(daemon: BiffDaemon) -> None:
@@ -88,19 +109,23 @@ async def test_port_file_names_the_bound_port(
     assert run_dir.read_port() == daemon.port
 
 
-async def test_clean_shutdown_removes_the_port_file(run_dir: RunDir) -> None:
-    daemon = BiffDaemon(run_dir=run_dir, port=0)
+async def test_clean_shutdown_removes_the_port_file(
+    run_dir: RunDir, sessions: CliSessionStore
+) -> None:
+    daemon = BiffDaemon(run_dir=run_dir, port=0, sessions=sessions)
     await daemon.start()
     await daemon.stop()
     assert not run_dir.port_path.exists()
 
 
-async def test_token_survives_a_restart(run_dir: RunDir) -> None:
-    first = BiffDaemon(run_dir=run_dir, port=0)
+async def test_token_survives_a_restart(
+    run_dir: RunDir, sessions: CliSessionStore
+) -> None:
+    first = BiffDaemon(run_dir=run_dir, port=0, sessions=sessions)
     await first.start()
     token = run_dir.read_token()
     await first.stop()
-    second = BiffDaemon(run_dir=run_dir, port=0)
+    second = BiffDaemon(run_dir=run_dir, port=0, sessions=sessions)
     await second.start()
     try:
         assert run_dir.read_token() == token

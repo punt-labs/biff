@@ -314,10 +314,10 @@ class ChannelRig:
         hooks = self._repo / ".git" / "hooks"
         steps = (
             ["git", "init", "-q", "-b", "main"],
-            # A local hooks path, so ``biff enable`` never reads or writes a global one.
+            # A local hooks path, so project enable never reads or writes a global one.
             ["git", "config", "--local", "core.hooksPath", str(hooks)],
             ["git", "commit", "-q", "--allow-empty", "-m", "init"],
-            [self._shim, "--user", SENDER, "enable"],
+            [self._shim, "--user", SENDER, "enable", "--scope", "project"],
         )
         for argv in steps:
             subprocess.run(  # noqa: S603

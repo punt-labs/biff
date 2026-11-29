@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
+from biff._enablement_rollback import capture_locked_write
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -62,7 +64,6 @@ _LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)",)}
 
 _NEW_FILE_MODE: Final = 0o644
 _SETTINGS: Final = "settings.json"
-_LOCK: Final = ".settings.json.punt-import.lock"
 _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
 
 
@@ -79,17 +80,18 @@ class PermissionChange:
     changed: tuple[str, ...] = ()
     error: str = ""
     fix: str = ""
+    settings: str = _SETTINGS
 
     def lines(self, verb: str) -> list[str]:
         """Return one report line per changed rule, the refusal, or none."""
         if self.error:
             return [f"Permissions not changed: {self.error}"]
-        return [f"Permission {verb} .claude/settings.json: {r}" for r in self.changed]
+        return [f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed]
 
     @classmethod
-    def refused(cls, error: str) -> PermissionChange:
+    def refused(cls, error: str, settings: str = _SETTINGS) -> PermissionChange:
         """Return the change for a file left untouched because of *error*."""
-        return cls(error=error, fix="Fix .claude/settings.json")
+        return cls(error=error, fix=f"Fix .claude/{settings}", settings=settings)
 
 
 @final
@@ -106,14 +108,16 @@ class ProjectPermissions:
     and rule in the file is preserved.
     """
 
-    __slots__ = ("_root",)
+    __slots__ = ("_root", "_settings")
 
     _root: Path
+    _settings: str
 
-    def __new__(cls, root: Path) -> Self:
+    def __new__(cls, root: Path, *, local: bool = False) -> Self:
         """Create a permission manager for the repository."""
         self = super().__new__(cls)
         self._root = root
+        self._settings = "settings.local.json" if local else _SETTINGS
         return self
 
     def grant(self) -> PermissionChange:
@@ -141,8 +145,8 @@ class ProjectPermissions:
             add=False,
         )
 
-    @staticmethod
     def _update(
+        self,
         root: Path,
         rules: dict[str, tuple[str, ...]],
         *,
@@ -152,8 +156,8 @@ class ProjectPermissions:
         """Apply the grant or revoke under the lock, reporting any refusal."""
         if root.resolve() == Path.home().resolve():
             return PermissionChange.refused(
-                "the repo is the home directory, whose .claude/"
-                "settings.json is user-global"
+                "the repo is the home directory, whose .claude/settings is user-global",
+                self._settings,
             )
         if not any(rules.values()):
             return PermissionChange()
@@ -165,18 +169,23 @@ class ProjectPermissions:
                     return PermissionChange()
                 try:
                     return PermissionChange(
-                        changed=ProjectPermissions._locked_apply(
+                        changed=self._locked_apply(
                             dir_fd, rules, add=add, strip=strip or {}
-                        )
+                        ),
+                        settings=self._settings,
                     )
                 finally:
                     os.close(dir_fd)
             finally:
                 os.close(root_fd)
         except ValueError as exc:
-            return PermissionChange.refused(str(exc))
+            return PermissionChange.refused(
+                str(exc).replace(_SETTINGS, self._settings), self._settings
+            )
         except OSError as exc:
-            return PermissionChange.refused(exc.strerror or type(exc).__name__)
+            return PermissionChange.refused(
+                exc.strerror or type(exc).__name__, self._settings
+            )
 
     @staticmethod
     def _refuse_link(exc: OSError, name: str) -> ValueError:
@@ -208,8 +217,8 @@ class ProjectPermissions:
                 exc.errno = errno.ELOOP
             raise ProjectPermissions._refuse_link(exc, ".claude") from exc
 
-    @staticmethod
     def _locked_apply(
+        self,
         dir_fd: int,
         rules: dict[str, tuple[str, ...]],
         *,
@@ -217,25 +226,27 @@ class ProjectPermissions:
         strip: dict[str, tuple[str, ...]],
     ) -> tuple[str, ...]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
-        if not add and not ProjectPermissions._exists(dir_fd, _SETTINGS):
+        if not add and not self._exists(dir_fd, self._settings):
             return ()
         # Refuse a bad file before creating the lock, so a refusal leaves nothing
         # behind; the locked pass below re-validates.
-        settings = ProjectPermissions._read(dir_fd)[0]
+        settings = self._read(dir_fd, self._settings)[0]
         for tier in (*rules, *strip):
             ProjectPermissions._rule_list(settings, tier, create=False)
+        lock_name = f".{self._settings}.punt-import.lock"
         try:
             lock = os.open(
-                _LOCK, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
+                lock_name, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
             )
         except OSError as exc:
-            raise ProjectPermissions._refuse_link(exc, f".claude/{_LOCK}") from exc
+            raise self._refuse_link(exc, f".claude/{lock_name}") from exc
         try:
             if not stat.S_ISREG(os.fstat(lock).st_mode):
-                msg = f".claude/{_LOCK} is not a regular file"
+                msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            return ProjectPermissions._apply(dir_fd, rules, add=add, strip=strip)
+            with capture_locked_write(self._root / ".claude" / self._settings):
+                return self._apply(dir_fd, rules, add=add, strip=strip)
         finally:
             os.close(lock)
 
@@ -247,8 +258,8 @@ class ProjectPermissions:
             return False
         return True
 
-    @staticmethod
     def _apply(
+        self,
         dir_fd: int,
         rules: dict[str, tuple[str, ...]],
         *,
@@ -260,16 +271,14 @@ class ProjectPermissions:
         *strip* names legacy rules removed silently on a grant: they are not
         reported in the result, which lists only what the caller asked for.
         """
-        settings, mode = ProjectPermissions._read(dir_fd)
+        settings, mode = self._read(dir_fd, self._settings)
         is_dirty = ProjectPermissions._strip(settings, strip)
         changed: tuple[str, ...] = ()
         for tier, owned in rules.items():
             have = ProjectPermissions._rule_list(settings, tier, create=add)
             changed += ProjectPermissions._edit(have, owned, add=add)
         if changed or is_dirty:
-            ProjectPermissions._write(
-                dir_fd, json.dumps(settings, indent=2) + "\n", mode
-            )
+            self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
         return changed
 
     @staticmethod
@@ -290,26 +299,33 @@ class ProjectPermissions:
         """Add the missing *owned* rules to *have*, or remove the present ones."""
         if add:
             added = tuple(rule for rule in owned if rule not in have)
-            have.extend(added)
+            for rule in sorted(added):
+                position = next(
+                    (
+                        i
+                        for i, item in enumerate(have)
+                        if isinstance(item, str) and item > rule
+                    ),
+                    len(have),
+                )
+                have.insert(position, rule)
             return added
         removed = tuple(rule for rule in owned if rule in have)
         have[:] = [rule for rule in have if rule not in removed]
         return removed
 
     @staticmethod
-    def _read(dir_fd: int) -> tuple[dict[str, object], int]:
+    def _read(dir_fd: int, name: str = _SETTINGS) -> tuple[dict[str, object], int]:
         """Return the parsed settings and file mode; ``{}`` when absent.
 
         Refuses a symlink, a non-regular file, and a non-object.
         """
         try:
-            fd = os.open(
-                _SETTINGS, os.O_RDONLY | os.O_NONBLOCK | _NOFOLLOW, dir_fd=dir_fd
-            )
+            fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | _NOFOLLOW, dir_fd=dir_fd)
         except FileNotFoundError:
             return {}, _NEW_FILE_MODE
         except OSError as exc:
-            raise ProjectPermissions._refuse_link(exc, _SETTINGS) from exc
+            raise ProjectPermissions._refuse_link(exc, name) from exc
         with os.fdopen(fd, "rb") as handle:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode):
@@ -355,10 +371,9 @@ class ProjectPermissions:
             raise ValueError(msg)
         return cast("list[object]", rules)
 
-    @staticmethod
-    def _write(dir_fd: int, text: str, mode: int) -> None:
+    def _write(self, dir_fd: int, text: str, mode: int) -> None:
         """Replace ``settings.json`` atomically inside the pinned ``.claude``."""
-        tmp = f".settings.json.{secrets.token_hex(8)}.tmp"
+        tmp = f".{self._settings}.{secrets.token_hex(8)}.tmp"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW
         fd = os.open(tmp, flags, 0o600, dir_fd=dir_fd)
         try:
@@ -367,7 +382,7 @@ class ProjectPermissions:
                 handle.flush()
                 os.fchmod(handle.fileno(), mode)
                 os.fsync(handle.fileno())
-            os.replace(tmp, _SETTINGS, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            os.replace(tmp, self._settings, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(tmp, dir_fd=dir_fd)

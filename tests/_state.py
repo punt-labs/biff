@@ -22,6 +22,7 @@ class StateFields(TypedDict, total=False):
     hostname: str | None
     pwd: str | None
     dormant: bool
+    follow_enablement: bool
     repo_root: Path | None
     repo_common_root: Path | None
     org_repos: frozenset[str] | None

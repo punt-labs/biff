@@ -1,8 +1,11 @@
 # biffd: the Per-User Daemon
 
 Status: proposed design (DES-095). Migration step 1 is built: `biff daemon
-serve`, the frames and the session records below. Nothing routes through the
-daemon yet.
+serve`, the frames and the session records below. Step 2 is in progress
+(DES-099): the `biff` product commands (`who`, `finger`, `write`, `read`,
+`plan`, `last`, `wall`, `mesg`, `tty`, `status`) route through the daemon;
+`watch`, the `session` verbs, `talk` and the REPL, `biff mcp` and the hooks
+do not yet.
 
 `biffd` is one long-running process per operating-system user. It owns every
 connection and every piece of state that biff's clients would otherwise
@@ -48,7 +51,12 @@ connection per distinct target and the sessions of one repository share it.
 
 ## What stays in clients
 
-A client holds no relay connection and no private key. It sends requests,
+A client holds no relay connection and no private key, with one named exception:
+`biff wall` in a process whose environment carries `BIFF_RELAY_*` settings (a CI
+runner posting a build failure, with no session, inbox or daemon) posts, shows
+or clears the wall on the relay it was handed, on its configured repositories
+and those of its organizations, and closes it. No other command has a direct
+path (DES-099). It sends requests,
 receives replies and events, and renders them.
 
 | Client | Role |
@@ -103,12 +111,12 @@ Every frame is a JSON object with a protocol `version`.
 |-------|-----------|---------|
 | `challenge` | client to daemon, first frame | `client_nonce`: 128 random bits, fresh per connection. Nothing secret |
 | `proof` | daemon to client | `daemon_nonce` (128 random bits, fresh per connection, used once) and `mac` = HMAC-SHA256(token, `biffd-daemon-v1` + `client_nonce` + `daemon_nonce`), as hex |
-| `hello` | client to daemon, after the proof checks | `mac` = HMAC-SHA256(token, `biffd-client-v1` + `daemon_nonce` + `client_nonce`), as hex, in place of any token; client type (`mcp`, `cli`, `hook`, `plugin`), and the caller facts: `session_id`, `main_agent_id` (empty when the harness states none), `cwd` (the directory the client runs in, which names the repository and so the relay target) and an optional `user` override. The daemon answers a valid hello with a `reply` whose `id` is 0 |
+| `hello` | client to daemon, after the proof checks | `mac` = HMAC-SHA256(token, `biffd-client-v1` + `daemon_nonce` + `client_nonce`), as hex, in place of any token; client type (`mcp`, `cli`, `hook`, `plugin`), and the caller facts: `session_id`, `main_agent_id` (empty when the harness states none), `cwd` (the directory the client runs in, which names the repository and so the relay target) an optional `user` override, and an optional `ends` flag. With `ends` the client only means to end the session: the daemon attaches it to the session it holds, on the relay that session lives on, without resolving `cwd`, and creates or revives nothing; `main_agent_id` then names the run it ends for, and a run that is not the session's current one is refused `session_replaced`. A session the daemon does not hold is refused `session_ended`. The daemon answers a valid hello with a `reply` whose `id` is 0 |
 | `request` | client to daemon | `id`, `method`, `params`. One `method` per command object in `commands/` |
 | `reply` | daemon to client | `id` and either `result` (plain `wire` data) or `error` (a code and an actionable message). A command's `result` is `{"data": <the command's JSON payload>, "error": <bool>}` |
 | `ack` | client to daemon | `id` of a request. Sent after the client received that request's reply, when the reply set `needs_ack` (a `read` that carries mail). The daemon marks the mail read only on this frame |
-| `subscribe` | client to daemon | `id`. Starts the arrival subscription for the connection's session. The daemon replies to `id` with `{"subscribed": true}`, or with `already_subscribed` or `session_replaced` |
-| `event` | daemon to client | One arrival summary, with a per-daemon `seq`. `kind` is `unread`, `mail`, `wall`, `degraded` (the relay stopped answering) or `recovered` |
+| `subscribe` | client to daemon | `id`. Starts the arrival subscription for the connection's session. The daemon replies to `id` with `{"subscribed": true}`, or with `already_subscribed` or `session_replaced`. A `read` of an ended session is refused with `session_ended` |
+| `event` | daemon to client | One arrival summary, with a per-daemon `seq`. `kind` is `unread`, `mail`, `wall`, `degraded` (the relay stopped answering), `recovered`, or a talk notice: `talk_invite`, `talk_accept`, `talk_line`, `talk_end`. A talk notice carries `from`, `tty` and `pending` (frames waiting), never text; the client pulls the text with `talk_read` |
 
 **The token never crosses the wire.** The client's port is a guess (8424
 when no port file exists), and any local process can bind a port biffd is not
@@ -208,6 +216,36 @@ the client recovers the active wall, and a wall that a newer one replaced
 during the disconnect is not recovered. Talk frames are ephemeral: a frame that arrives while
 the daemon is down is not recovered, as with today's relay reconnect.
 
+### Talk
+
+A talk is a conversation, so it is three methods and four notices, not one
+request and reply. The daemon holds each session's `TalkState` and, while a
+client is attached, one NATS subscription that feeds it (`TalkFeed`); the
+subscription is released when the last client detaches and re-made when the
+relay dials a new client (`nats-relay.tex` `talkSubGen`). `talk.tex` bounds the
+queue at 100 frames with drop-oldest, and the daemon keeps that bound and counts
+what it drops. An invite carries no text; the opening line of `talk` waits in the
+talk state and goes out as a normal line once the accept arrives. When the last
+client of a session detaches mid-talk the daemon hangs up (end or withdraw, best
+effort) and resets, so a client that died leaves neither a peer waiting nor a
+session refused as already in a talk.
+
+| Method | Params | `data` |
+|--------|--------|--------|
+| `talk` | `to` (`user:tty`), `message` (may be empty) | the engine's result: invite sent, invite accepted, or line sent |
+| `talk_read` | none | `lines` (the rendered text, one entry per line), `messages` (`kind`, `label`, `body`), `invites` (`from`, `tty`, `accept`), `ended`, `accept_published`, `opening` (the line an accepted invite carried, sent by this read), `opening_unsent`, `dropped` (frames the full queue lost since the last read), `phase`, `peer` |
+| `talk_end` | none | `{"ended": bool}`: true when a talk or an outstanding invite was closed |
+
+A notice is `talk_invite`, `talk_accept`, `talk_line` or `talk_end`, each with
+`data` `{"from": str, "tty": str, "pending": int}`. Text never travels in an
+event: biff pulls bodies and pushes notice. A client that wants the text calls
+`talk_read`, which drains the held state, so latency is one round trip after the
+notice. A notice is pushed as the frame arrives; mail and wall arrivals are still
+found by polling. A client that subscribes with a backlog calls `talk_read` once
+to collect it, because notices are not replayed. A relay that carries no talk (the
+local relay) answers `talk` and `talk_read` with `Talk requires a NATS relay
+connection.`
+
 ## Supervision
 
 biffd runs as a user-level service, with no `sudo`:
@@ -238,7 +276,7 @@ Commands:
 | `biff install` | Installs biffd's service as part of the two-phase install, after provisioning the home tree |
 | `biff daemon install`, `uninstall` | Install or remove the unit alone |
 | `biff daemon start`, `stop`, `restart` | Control the running service |
-| `biff daemon status` | Installed, loaded, port, version, relay connections, attached clients |
+| `biff daemon status` | Installed, loaded, port, version and uptime. Relay connections and attached clients print as "not reported by biffd yet": biffd has no method that returns them, and `biff doctor` checks the relay in the meantime |
 | `biff daemon serve` | Run in the foreground; what the unit and the container autostart execute |
 
 `biff doctor` gains daemon checks, each a `punt-service` doctor result:
@@ -249,9 +287,18 @@ Commands:
 4. `/health` answers within one second.
 5. The token file exists at mode 0600.
 6. The daemon version equals the client version.
-7. Each relay connection is up, or names why it is not.
+7. Each relay connection is up, or names why it is not. Until biffd has a method that returns its relay connections without opening a session (an opened session takes part in mail routing), this line says the relay is not reported and only checks that biffd answers.
 
 Each failing check names the command that repairs it.
+
+**Restart policy.** A crash restarts biffd; a clean stop stays stopped. A
+failure that no restart can cure, such as a port that is taken or a run directory
+that is not private, exits with status 78 (`EX_CONFIG`) after writing its reason
+to `~/.punt-labs/biff/logs/biff.log`. The systemd unit does not restart on 78
+and limits any other crash loop to five starts a minute; the LaunchAgent has a
+30-second `ThrottleInterval`, because launchd cannot skip a restart by status.
+Both units start biffd with an explicit `--port 8424`, so `serve.port` records
+a port but never decides where the unit listens.
 
 ## When the daemon is absent
 
@@ -259,7 +306,9 @@ A client never hangs and never silently does nothing (R-D.7). The sequence:
 
 1. Read the port from `~/.punt-labs/biff/run/serve.port` (8424 when the file
    is absent, so a `--port` override reaches every client), then connect to
-   `127.0.0.1:<port>` with a 1-second timeout.
+   `127.0.0.1:<port>` with a 1-second timeout. A record left by a crash can name
+   a port nothing listens on, so the client also tries 8424, the port the unit
+   starts biffd on, before it starts anything.
 2. On refusal, nudge: start the unit (`launchctl kickstart`, `systemctl --user
    start`), or start a detached `biffd` where no manager exists, then poll
    `/health` until it answers or 5 seconds pass.
@@ -270,9 +319,10 @@ A client never hangs and never silently does nothing (R-D.7). The sequence:
    - Installed but down: `biffd is installed but did not start within 5
      seconds. Run: biff daemon status, then biff doctor`
 
-A hook that cannot reach the daemon within its time limit exits without
-blocking the harness and records the failure in
-`~/.punt-labs/biff/hook-errors.log`. An MCP tool call returns the same error
+A hook that cannot reach the daemon within its time limit (8 s for the session
+hooks, under the 10 s the SessionEnd script allows) exits without blocking the
+harness and records the failure in the hook's durable log,
+`~/.punt-labs/biff/logs/biff.log`. An MCP tool call returns the same error
 text as a tool error, so the model and the user both see the cause.
 
 ## Sessions across concurrent clients
@@ -304,6 +354,91 @@ unchanged:
 A second client attaching must not disturb the first: its `hello` neither
 changes another session's record nor interrupts another connection's
 subscription. This is an acceptance test (see Migration).
+
+### Methods the `biff mcp` client needs
+
+These additions let `biff mcp` carry the in-process tools' behaviour through the
+daemon. The in-process MCP text is the oracle for every text a method returns.
+
+| Method | Param or field | Meaning |
+|--------|----------------|---------|
+| `plan` | `source` (`manual`, the default, or `auto`) | A hook sets `auto`. The engine refuses to replace a non-empty manual plan with an auto one and replies `Plan unchanged (manual):` with `data` `{"plan": <the kept plan>, "unchanged": true}`; the client then rewrites the plan-gate marker, which a new session clears. Bead-id expansion and the marker stay in the client. Any other `source` is refused as `invalid_params`. |
+| `status` | `relay_counters` | `{"attempts": int, "timeouts": int}` for a relay that counts its requests (NATS), `null` for the local relay. The counters are the daemon's relay for the session's repository, shared by every session on it, so they count since the relay was opened, not since one client started. The status text is unchanged. |
+| `end` | none | Ends the caller's own harness session (`claude-session-end.tex`, `EndOwnSession`). A connection of the current run only: one of a replaced run is refused `session_replaced` and nothing changes; a shell session is refused `invalid_params` and ends with `session_end`. New requests are refused and those running are waited for, then, each idempotent: held and unread mail is forwarded to the user mailbox (a consuming relay's mail is held in the outbox until forwarded, so a relay that drops keeps it), the row is deleted, mail accepted meanwhile is forwarded, the tty name is released by compare-and-delete, a `logout` is appended. The record is dropped only when all are done; a step that fails leaves it and lifts the refusal, and the next `end` finishes. Afterwards every request of the session answers `session_ended`, and a second `end` succeeds and does nothing. |
+| `arrivals` | none | The snapshot a client starts from or checks against, read-only (`notification-mail-event.tex`: it marks no mail read): `data` `{mark, unread, wall, invites, talk_pending}`. `mark` is the high-water mark of the session's inbox; `unread` is the relay's count plus the mail the daemon holds; `wall` is the active wall or `null`; `invites` lists `{from, tty}` of pending talk invites and `talk_pending` counts queued talk frames. The `mail` event now carries `{count, mark}`; the mark orders what a client was told. |
+| `channel_ack` | `token` | The model's acknowledgement of a channel check (`channel-check.tex`, `Acknowledge`). The pending token is spent and one acknowledgement is relayed to the doctor's reply subject; a wrong or repeated token changes nothing and answers `biff channel token not accepted; nothing changed.` A relayed acknowledgement answers `biff channel live.` |
+| `channel_check` | `to` (`user:tty`), `seconds` (at most 25) | The doctor's ask: publish a request to the session's check subject through the daemon's relay and wait for its acknowledgement. `data` `{"confirmed": bool}`. A relay without NATS answers an error. |
+
+**The heartbeat carries the activity stamp.** The PostToolUse hook touches
+`<unread_dir>/<session_id>.active` after every tool call, and DES-097 has the
+heartbeat pass that time to `relay.heartbeat(key, at)` so `/who` idle follows
+every tool call. The daemon's heartbeat (`Heartbeat`, reading `ActivityStamp`) does the same: the
+daemon derives the path from the hello's session id and its own unread directory
+(`~/.punt-labs/biff/unread`), and never takes a path from a client, so a client
+cannot make the daemon read any other file. The session id has passed the id
+charset, so it cannot climb out of that directory. A missing stamp means no
+activity is claimed; a stamp older than the row's `last_tool_at` moves nothing.
+
+**Retention.** A harness session with no connection for `RETENTION_SECONDS` (the
+lifetime of its relay row, three days) is ended by the session sweep with the same
+effects (`ExpireClaude`); a hello that reattaches first restarts the clock. A relay
+failure leaves the record and the next sweep retries. The daemon keeps each
+harness session's record on disk (`~/.punt-labs/biff/harness-sessions/<session id>.json`,
+mode 0600, written and synced when the session opens): the hello's client, session id,
+main agent, directory and user, when its last connection left (`dormant_since`, null
+while one is on it) and how many starts in a row failed to restore it. A session that
+cannot be recorded is refused its hello. The record is removed last when the session
+ends or expires; a record that cannot be deleted is logged, and a restart drops it when
+the relay no longer lists the session.
+
+At start, before it listens, the daemon builds every kept session again, dormant, each
+bounded by the attach timeout and none able to stop the start. Retention resumes from
+`dormant_since`; a session that had a connection when the daemon died starts a fresh
+period. The mail waiting in its relay inbox is drained into the user's mailbox by an
+end or by retention, as for any session, and a hello reattaches it. A session the
+relay could not serve is tried again after 5, 15 and 45 seconds, and at each start,
+until five starts in a row have failed. A record whose repository is gone, whose relay
+row is gone (the session ended, or aged out while the daemon was down), or that failed
+five starts is dropped and logged; its mail stays in the relay inbox, since forwarding
+it needs the relay the record can no longer reach. A crash still loses the batch held
+in the outbox (PL-1753).
+
+**Push and poll are one path.** The relay publishes a wake poke when mail or a
+wall arrives (a frame to the user's repository subject, the repository's wall
+subject, or the recipient session's talk subject). The daemon's `PushFeed`
+subscribes to those subjects for each attached session and sets a wake flag in
+its `Wakes`; the session's poll (`ArrivalPoll`) waits on that flag or on its
+interval, and runs the same pass either way: read the mark and the wall, announce
+what rose. A poke repeated changes nothing (a flag, not a count), a poke lost is
+covered by the interval, and the pass reads every kind, so a kind that keeps
+arriving cannot starve another (`PushWake` and `PollWake` in
+`notification-mail-event.tex`). The feed subscribes again when the relay dials a
+new client, as the talk feed does.
+
+**The channel check hop.** A doctor's request reaches the daemon on the session's
+check subject (`PushFeed`). `CheckHop` accepts it as `Request` does: a reply that is
+an inbox, at most one request a minute, a fresh 128-bit token that retires the
+older. Every subscription of the session is sent one `channel_check_request` event
+`{"token"}`; a subscription that starts while a token is pending is sent it too,
+so delivery to the client is at least once, and the client makes one channel event
+per token. `channel_ack` spends the token and relays the acknowledgement once; a
+request frame replayed after the acknowledgement makes no event and no second
+acknowledgement, because the token is spent.
+
+**Channel events on the daemon transport.** With `mcp.transport: daemon`, `biff mcp`
+opens a connection of its own to the session (beside the one its tools use),
+subscribes, and follows each event with one `arrivals` request and a pass of the
+channel emitter. The emitter is the in-process one, so its rate limit, held kinds,
+retry and the channel link are unchanged; only what it reads differs. Mail is
+ordered by the snapshot's `mark`, a wall by its key, an invite by a counter of
+`talk_invite` events checked against the snapshot's live `invites`, and a talk line
+by a counter of `talk_line` events while `talk_pending` is above zero. The snapshot
+carries `mesg`, which holds events while it is off. Each pass starts from a fresh
+snapshot. A `channel_check_request` event owes one channel event for biffd's token
+(no rate slot), and the `channel_ack` tool sends the token to biffd. A lost
+connection is opened again, and the summary biffd sends on the new subscription
+announces what came meanwhile. A new session id (`/clear`, a resume) moves the feed
+to that session.
 
 ## Z specification obligations
 
@@ -422,7 +557,7 @@ R-P ids are covered by [trust-model.md](trust-model.md).
 | R-D.7 | When the daemon is absent | |
 | R-D.8 | Migration | |
 | R-CC.1 | What stays in clients; Migration | `biff mcp` keeps tool descriptions, `tools/list_changed`, the status line and the display pipeline; parity is the acceptance test |
-| R-CC.2 | Dropped | Stale: Claude Code channels shipped (DES-087) and the ruling is that channel events carry message bodies; trust display is in trust-model.md |
+| R-CC.2 | Dropped | Stale: Claude Code channels shipped (DES-087) and the ruling is that channel events are arrival notices and bodies are pulled by a tool call; trust display is in trust-model.md |
 | R-CC.3 | Dropped | Done: channels are adopted as a delivery change (DES-087) |
 | R-CC.4 | Supervision | biffd ships inside `punt-biff`, so the two release channels are unchanged |
 | R-OC.1 | Harness adapters | |

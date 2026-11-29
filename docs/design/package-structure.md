@@ -31,20 +31,26 @@ From the bottom up:
 
 | Package | Holds | May import |
 |---------|-------|------------|
-| `kernel` | Small helpers with no biff dependencies: session ids, locks, chunking, logging setup, usage counters, NATS connection helpers; the bundled data files and the ProB gate script (`prob_gate`), which imports nothing from biff | nothing in biff |
+| `kernel` | Small helpers with no biff dependencies: session ids, locks, chunking, logging setup, usage counters, NATS connection helpers; the bundled data files and the ProB gate script (`prob_gate`), which imports nothing from biff; `supervision`, the service manager that installs, starts and probes biffd and uses only the standard library | nothing in biff |
 | `wire` | The data types biff passes around: messages, sessions, talk records, session routing, unread summaries | `kernel` |
 | `engine` | The relays (local and NATS), talk state, session registry, identity, configuration, tty names; the arrival summaries and the `DeliverySink` interface they are handed to | `kernel`, `wire` |
 | `render` | Text formatting that both the command line and the MCP server print: tables, `finger` output, message lists | `kernel`, `wire`, `engine` |
 | `commands` | One command object per biff operation, plus the context each command receives | `kernel`, `wire`, `engine`, `render` |
-| `server` | The MCP server and its tools, the same for every AI tool that connects | `kernel`, `wire`, `engine`, `render`, `commands` |
+| `server` | The MCP server and its tools, the same for every AI tool that connects | `kernel`, `wire`, `engine`, `render`, `commands`, `client` |
 | `plugins` | The plugin contract (`plugins/contract.py`): the `Installer` and `SessionStart` interfaces, and the registry that holds each tool's adapter | `kernel`, `wire`, `engine` |
 | `service` | Install, enable, `biff doctor`, git hooks, the CI notification workflow, optional integrations such as vox | `kernel`, `wire`, `engine`, `render`, `plugins` |
-| `plugins/<tool>` | One Python adapter per AI tool: `claude_code`, `codex`, `opencode`, `pi`, `devin`. Each implements the parts of the contract its tool needs, and may own that tool's console script (Claude Code's `biff-hook`) | `kernel`, `wire`, `engine`, `render`, `commands`, `plugins`, `service`; never `server`, `cli` or another tool's adapter |
+| `plugins/<tool>` | One Python adapter per AI tool: `claude_code`, `codex`, `opencode`, `pi`, `devin`. Each implements the parts of the contract its tool needs, and may own that tool's console script (Claude Code's `biff-hook`) | `kernel`, `wire`, `engine`, `render`, `commands`, `plugins`, `service`, `client`; never `server`, `cli` or another tool's adapter |
 | `cli` | The `biff` command, the interactive shell, command-line sessions; registers each tool's adapter at startup | every package above |
 
 `testing` (the test helpers in `biff.testing`) is outside this stack. It may
 import `kernel`, `wire`, `engine`, `render`, `commands` and `server`; no
 production layer may import it.
+
+`server` imports `client` as `biff mcp` becomes a client of biffd
+([biffd.md](biffd.md), "Package layout"); that allowance is permanent. What ends
+is the server's import of `engine`: it stays while the in-process server exists,
+and the last step of the migration deletes that path, so that no client-side
+package imports `engine`.
 
 `cli` sits on top because it starts every other piece, including `biff mcp`,
 and it is the one place that knows which adapters exist.
@@ -223,8 +229,12 @@ Widening a layer's `imports`, or removing a violation by relabeling, is a policy
 change. Widening fails `--check` unless the change lands alone with
 `--allow-config-change`. In CI, a reviewer adds the pull request label
 `layers-policy-change`; the ratchet step then passes that flag. The label is
-read from the event payload and never reaches the shell as text. The main-branch
-check never passes it. Locally, `LAYERS_BASE` (and the other `*_BASE` variables)
+read from the event payload and never reaches the shell as text. The
+main-branch check passes it only for the pull request whose merge commit is the
+pushed commit, so the change the pull-request job accepted does not fail again
+once it lands; `tools/layers_allowance.py` decides, and a label on any other pull
+request does not count. If the pull request cannot be read, the check stays
+strict. Locally, `LAYERS_BASE` (and the other `*_BASE` variables)
 set in the environment is ignored; pass `LAYERS_BASE=...` on the `make` command
 line to use it. `make check-layers` always scans `src/biff`, whatever `SRC` is.
 
