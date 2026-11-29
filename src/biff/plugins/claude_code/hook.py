@@ -835,7 +835,8 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
     Otherwise, or when biffd could not be asked, active-session markers become
     sentinels for the reaper.  Only sessions of the **current repo** are
     processed, so ending one Claude Code session never reaps sessions of
-    unrelated repos.
+    unrelated repos; under the daemon transport only the payload's own session
+    is, so a live window of the same checkout keeps its row.
 
     Returns the number of sessions cleaned up.
 
@@ -844,9 +845,11 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
         SessionNotEndedError: biffd refused the end, or did not confirm it (then
             the outcome is unknown: biffd may have ended the session).
     """
-    ended = _lifecycle(data or {}).end_through_biffd()
+    lifecycle = _lifecycle(data or {})
+    ended = lifecycle.end_through_biffd()
     if ended is not None:
         return ended
+    only = lifecycle.only_session()
     from biff._stdlib import (  # noqa: PLC0415
         active_dir,
         find_git_root,
@@ -877,8 +880,12 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
         except OSError:
             continue
 
-        # Only clean up sessions for THIS repo.
-        if repo_name != current_repo:
+        # Only clean up sessions for THIS repo.  Under biffd a sibling window of
+        # this checkout is live, so take only the closing session's own marker.
+        is_sibling = (
+            only is not None and session_key.rpartition(":")[2] != only.routing_id
+        )
+        if repo_name != current_repo or is_sibling:
             continue
 
         # Write sentinel so the reaper deletes the KV entry.

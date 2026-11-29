@@ -15,6 +15,7 @@ from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.repo_transport import RepoTransport
+from biff.session_routing import SessionRouting
 
 __all__ = ["SessionLifecycle"]
 
@@ -96,6 +97,17 @@ class SessionLifecycle:
             )
             raise SessionNotEndedError(msg)
         return 1
+
+    def only_session(self) -> SessionRouting | None:
+        """Return the one session a sentinel cleanup may take, or ``None`` for all.
+
+        With the daemon transport a window of the same checkout may be live, so
+        the cleanup that follows a missing biffd is limited to the payload's own
+        session.  The in-process transport has no such limit.
+        """
+        if self._transport() is McpTransport.DAEMON:
+            return HookDaemon.routing_of(self._data)
+        return None
 
     def _transport(self) -> McpTransport:
         cwd = self._data.get("cwd")

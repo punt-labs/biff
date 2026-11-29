@@ -396,3 +396,5 @@
 {"ts":"2026-11-29T01:08:57Z","commit":"8019452","source":null,"files_scored":329,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: repair wording for admission refusals","deltas":{"src/biff/server/daemon_channel.py":{"max_lcom":[0.513,0.538],"avg_lcom":[0.513,0.538]}}}
 {"ts":"2026-11-29T01:08:57Z","commit":"8019452","source":null,"files_scored":329,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T01:09:54Z","commit":"7824531","source":null,"files_scored":329,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T01:11:19Z","commit":"75b4055","source":null,"files_scored":329,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: scope the biffd fallback cleanup to the closing session","deltas":{"src/biff/plugins/claude_code/session_lifecycle.py":{"efferent_coupling":[7.0,8.0]}}}
+{"ts":"2026-11-29T01:11:20Z","commit":"75b4055","source":null,"files_scored":329,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
