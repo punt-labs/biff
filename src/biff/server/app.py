@@ -39,6 +39,7 @@ from biff.relay import PRESENCE_LIVENESS_SECONDS, LocalRelay
 from biff.server.caller_middleware import CheckoutMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.server.channel_server import ChannelServer
+from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.poller_supervisor import (
     PollerSupervisor,
     SentinelReaper,
@@ -1266,8 +1267,8 @@ class _LiveSession:
         are those: until the tty name has come back, nothing here touches a relay.
 
         Raises:
-            ToolError: biffd did not accept this process, so the call fails once
-                with biffd's own words; the next call asks again.
+            BiffdRefusedError: biffd did not accept this process, so the call fails
+                once with biffd's own words; the next call asks again.
         """
         if changed:
             self.named = False  # a new session has a new name
@@ -1278,7 +1279,7 @@ class _LiveSession:
                 if str(exc) != self.refusal:  # once per cause, until one succeeds
                     logger.warning("biffd has not accepted this session: %s", exc)
                     self.refusal = str(exc)
-                raise
+                raise BiffdRefusedError(str(exc)) from exc
             self.refusal = ""
             state.accept_biffd()
             if name:  # no row yet answers "": never name it, ask again next call

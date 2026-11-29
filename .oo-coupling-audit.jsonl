@@ -442,3 +442,7 @@
 {"ts":"2026-11-29T06:28:13Z","commit":"3b4d74b","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T06:39:59Z","commit":"b239595","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T06:41:37Z","commit":"3cb122f","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T06:44:41Z","commit":"300bcd0","source":null,"files_scored":338,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: settings tools run while biffd refuses","deltas":{"src/biff/server/app.py":{"efferent_coupling":[14.0,15.0]}}}
+{"ts":"2026-11-29T06:44:42Z","commit":"300bcd0","source":null,"files_scored":338,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: settings tools run while biffd refuses","deltas":{"src/biff/server/daemon_calls.py":{"public_names":[1.0,2.0]}}}
+{"ts":"2026-11-29T06:44:42Z","commit":"300bcd0","source":null,"files_scored":338,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: settings tools run while biffd refuses","deltas":{"src/biff/server/caller_middleware.py":{"efferent_coupling":[2.0,3.0]}}}
+{"ts":"2026-11-29T06:44:43Z","commit":"300bcd0","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

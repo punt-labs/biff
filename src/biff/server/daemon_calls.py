@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from biff.server.mcp_link import Action, McpLink, Reply
     from biff.server.state import ServerState
 
-__all__ = ["DaemonCalls"]
+__all__ = ["BiffdRefusedError", "DaemonCalls"]
 
 _NO_SESSION: Final = (
     "this call named no session; run biff doctor, then restart the session"
@@ -26,6 +26,10 @@ _HELD_ELSEWHERE: Final = (
     "; biffd keeps the session on the relay it first used until it restarts: "
     "run biff daemon restart"
 )
+
+
+class BiffdRefusedError(ToolError):
+    """biffd did not accept this process, so a tool that needs it cannot run."""
 
 
 @final
