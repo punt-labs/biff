@@ -34,19 +34,9 @@ class SessionAddress:
     def find(self, user: str, tty: str) -> UserSession | None:
         """Return *user*'s session on *tty*, or ``None`` if there is none.
 
-        Tries the exact hex tty first, then the friendly ``tty_name``; when
-        several sessions share that name across repos, prefers the local one.
+        Tries the exact hex tty first, then the friendly ``tty_name``.
         """
-        session = next(
-            (s for s in self.sessions if s.user == user and s.tty == tty), None
-        )
-        if session is not None:
-            return session
-        candidates = [s for s in self.sessions if s.user == user and s.tty_name == tty]
-        if not candidates:
-            return None
-        local = [s for s in candidates if s.repo == self.local_repo]
-        return local[0] if self.local_repo and local else candidates[0]
+        return self._by_tty(user, tty) or self._by_name(user, tty)
 
     def talk_target(
         self, user: str, tty: str | None, *, sender_key: str
@@ -63,11 +53,28 @@ class SessionAddress:
         """
         if not tty:
             raise ValueError(_NO_SESSION_HINT)
-        session = self.find(user, tty)
-        if session is not None:
-            key = build_session_key(session.user, session.tty)
-        else:
-            key = f"{user}:{tty}"
+        key = self._key(user, tty)
         if key == sender_key:
             raise ValueError(_SELF_TALK)
         return key, f"{user}:{tty}"
+
+    def _key(self, user: str, tty: str) -> str:
+        """Return the key of the session found, else the address as given."""
+        session = self.find(user, tty)
+        if session is None:
+            return f"{user}:{tty}"
+        return build_session_key(session.user, session.tty)
+
+    def _by_tty(self, user: str, tty: str) -> UserSession | None:
+        return next((s for s in self.sessions if s.user == user and s.tty == tty), None)
+
+    def _by_name(self, user: str, name: str) -> UserSession | None:
+        """Return the session of *user* named *name*, the local repo's on a tie."""
+        named = [s for s in self.sessions if s.user == user and s.tty_name == name]
+        return self._local_first(named)[0] if named else None
+
+    def _local_first(self, sessions: list[UserSession]) -> list[UserSession]:
+        """Put the sessions of the local repo before the rest, keeping their order."""
+        if not self.local_repo:
+            return sessions
+        return sorted(sessions, key=lambda s: s.repo != self.local_repo)
