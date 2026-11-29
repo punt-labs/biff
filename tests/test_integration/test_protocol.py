@@ -95,9 +95,9 @@ async def tracked_client(
     state: ServerState,
 ) -> AsyncIterator[tuple[Client[Any], NotificationTracker]]:
     """MCP client with notification tracking."""
-    from biff.server.tools._descriptions import _reset_session
+    from tests._session_reset import reset_session
 
-    _reset_session()
+    reset_session()
     tracker = NotificationTracker()
     mcp = create_server(state)
     # These tests exercise the initialize handshake and its unsolicited back-channel.
@@ -105,7 +105,7 @@ async def tracked_client(
         FastMCPTransport(mcp), message_handler=tracker, mode="legacy"
     ) as client:
         yield client, tracker
-    _reset_session()
+    reset_session()
 
 
 def _text(result: CallToolResult) -> str:
@@ -127,11 +127,11 @@ class TestSessionCapture:
         SessionCaptureMiddleware captures it during on_initialize, corresponding
         to CaptureSession in notification.tex §6, so push works without a request.
         """
-        import biff.server.tools._descriptions as desc
+        from biff.server.process_session import PROCESS_SESSION
 
         # No tool call has been made — only initialize has fired.
         # The middleware should have captured the session.
-        assert desc.handshake_delivery._session is not None
+        assert PROCESS_SESSION.handshake_delivery._session is not None
 
     async def test_suspenders_path_before_first_tool_call(
         self,
@@ -144,12 +144,12 @@ class TestSessionCapture:
         """
         import asyncio
 
-        import biff.server.tools._descriptions as desc
+        from biff.server.process_session import PROCESS_SESSION
 
         _, tracker = tracked_client
         before = tracker.tool_list_changed_count
         # Simulate what the poller does: send notification outside tool context
-        await desc.handshake_delivery.notify()
+        await PROCESS_SESSION.handshake_delivery.notify()
         await asyncio.sleep(0.05)
         assert tracker.tool_list_changed_count > before
 
@@ -479,19 +479,17 @@ class TestPendingNotifyRecoveryProtocol:
         from unittest.mock import AsyncMock, patch
 
         from biff.models import Message
-        from biff.server.tools import _descriptions
-        from biff.server.tools._descriptions import (
-            _reset_session,
-            refresh_read_messages,
-        )
+        from biff.server.process_session import PROCESS_SESSION
+        from biff.server.tools._descriptions import refresh_read_messages
         from biff.testing import NotificationTracker
+        from tests._session_reset import reset_session
 
-        _reset_session()
+        reset_session()
         mcp = create_server(state)
         try:
             async with StampedClient(FastMCPTransport(mcp), mode="legacy"):
-                assert _descriptions.handshake_delivery._session is not None
-                live_session = _descriptions.handshake_delivery._session
+                assert PROCESS_SESSION.handshake_delivery._session is not None
+                live_session = PROCESS_SESSION.handshake_delivery._session
 
                 await state.relay.deliver(
                     Message(from_user="eric", to_user=state.session_key, body="hi")
@@ -508,7 +506,7 @@ class TestPendingNotifyRecoveryProtocol:
                     ),
                 ):
                     await refresh_read_messages(mcp, state)
-                assert _descriptions.handshake_delivery._pending_notify
+                assert PROCESS_SESSION.handshake_delivery._pending_notify
             # First client disconnects here; the drop above was never
             # delivered to it — nothing in this test asserts on that
             # client's tracker, because there is nothing more for it to see.
@@ -527,6 +525,6 @@ class TestPendingNotifyRecoveryProtocol:
                     "reconnect must flush the notification the first "
                     "client's session never received"
                 )
-                assert not _descriptions.handshake_delivery._pending_notify
+                assert not PROCESS_SESSION.handshake_delivery._pending_notify
         finally:
-            _reset_session()
+            reset_session()

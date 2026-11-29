@@ -164,7 +164,8 @@ class TalkState:
         The single source for the ``reply_to`` address an invite body carries,
         so both front-ends render the same ``talk user:ttyN`` hint (canonical
         bare address, no ``@``) without one reaching for the
-        server-global ``get_tty_name`` and the other for ``CliContext.tty_name``.
+        process-wide ``PROCESS_SESSION.tty_name`` and the other for
+        ``CliContext.tty_name``.
         """
         return self._my_tty_name
 

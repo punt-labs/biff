@@ -466,10 +466,10 @@ class TestTalkSelfEchoFilter:
         """A frame with from_key == session_key must NOT enter the held state."""
         from biff.models import BiffConfig
         from biff.server.app import create_server
-        from biff.server.tools._descriptions import _reset_session
+        from tests._session_reset import reset_session
         from tests._state import create_state
 
-        _reset_session()
+        reset_session()
         repo = f"_test-selfecho-{id(self)}"
         cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
         state = create_state(
@@ -500,7 +500,7 @@ class TestTalkSelfEchoFilter:
 
             assert state.talk.queued == 0, "Self-echo was not rejected"
 
-        _reset_session()
+        reset_session()
 
     async def test_other_session_accepted(
         self,
@@ -511,10 +511,10 @@ class TestTalkSelfEchoFilter:
         """A frame targeted at this session enters the held state."""
         from biff.models import BiffConfig
         from biff.server.app import create_server
-        from biff.server.tools._descriptions import _reset_session
+        from tests._session_reset import reset_session
         from tests._state import create_state
 
-        _reset_session()
+        reset_session()
         repo = f"_test-selfecho-accept-{id(self)}"
         cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
         state = create_state(
@@ -554,4 +554,4 @@ class TestTalkSelfEchoFilter:
             assert [m.nfrom for m in messages] == ["eric"], messages
             assert [m.nfrom_key for m in messages] == ["eric:tty2"], messages
 
-        _reset_session()
+        reset_session()

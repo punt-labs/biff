@@ -10,13 +10,13 @@ duration-based persistence and explicit clearing.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from biff.commands.wall_broadcast import broadcast_wall_to_repos
 from biff.formatting import (
     format_wall,
     format_wall_confirmation,
@@ -24,12 +24,11 @@ from biff.formatting import (
     sanitize_wall_message,
 )
 from biff.models import WallPost
-from biff.nats_relay import NatsRelay
-from biff.relay import Relay
 from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import refresh_wall
 from biff.server.tools._session import update_current_session
 from biff.server.tools._tasks import fire_and_forget
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -37,13 +36,6 @@ if TYPE_CHECKING:
     from biff.server.state import ServerState
 
 _log = logging.getLogger(__name__)
-
-
-WALL_BASE_DESCRIPTION = (
-    "Broadcast a message to the whole team. "
-    "The message appears on every teammate's status bar and tool list. "
-    "Use clear=True to remove an active wall."
-)
 
 
 def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
@@ -160,43 +152,6 @@ async def _broadcast_wall(
     await broadcast_wall_to_repos(
         state.relay, state.visible_repos, wall=wall, target_repo=target_repo
     )
-
-
-async def broadcast_wall_to_repos(
-    relay: Relay,
-    visible_repos: frozenset[str],
-    *,
-    wall: WallPost | None,
-    target_repo: str | None,
-) -> dict[str, BaseException]:
-    """Shared wall broadcast logic for MCP tool and CLI paths.
-
-    Uses ``return_exceptions=True`` so a failure on one repo does not
-    cancel writes to other repos.  Failures are logged and returned by
-    repo, so a caller that must not report a lost write as delivered can
-    say so; an empty result means every write landed.
-    """
-    if target_repo is not None:
-        if isinstance(relay, NatsRelay):
-            await relay.set_wall_for_repo(target_repo, wall)
-        else:
-            await relay.set_wall(wall)
-        return {}
-    # Broadcast to all visible repos
-    if isinstance(relay, NatsRelay):
-        repos = [r for r in visible_repos if r]  # skip empty (LocalRelay compat)
-        tasks = [relay.set_wall_for_repo(r, wall) for r in repos]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        failed = {
-            repo: result
-            for repo, result in zip(repos, results, strict=True)
-            if isinstance(result, BaseException)
-        }
-        for repo, error in failed.items():
-            _log.warning("Wall broadcast failed for repo %s: %s", repo, error)
-        return failed
-    await relay.set_wall(wall)
-    return {}
 
 
 def _update_wall_marker(state: ServerState, wall: WallPost | None) -> None:

@@ -35,8 +35,9 @@ from biff.relay_errors import RelayLog
 from biff.sender_text import SenderText
 from biff.server.channel_check_sub import ChannelCheckSub
 from biff.server.display_queue import DisplayItem
-from biff.server.handshake_delivery import HandshakeDelivery
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.talk_latch import LatchMessages, TalkNotifyLatch
 from biff.talk_types import TalkNotification
 
@@ -96,12 +97,6 @@ _WALL_NOTIFY_RESUBSCRIBE_MESSAGES = LatchMessages(
     recovery="Wall-notify wake pokes recovered — re-subscribed",
 )
 
-handshake_delivery = HandshakeDelivery()
-
-
-# Set by the ``tty`` tool so the unread file includes the session name.
-_tty_name: str = ""
-
 # Set by the ``mesg`` tool so the unread file includes availability state.
 _biff_enabled: bool = True
 
@@ -122,31 +117,16 @@ def _set_last_spoken_wall_key(key: tuple[str, str]) -> None:
     _spoken_wall_key = key
 
 
-def get_tty_name() -> str:
-    """Return the module-level TTY name."""
-    return _tty_name
-
-
-def set_tty_name(name: str) -> None:
-    """Update the module-level TTY name for unread file writes."""
-    global _tty_name
-    _tty_name = name
-
-
 def set_biff_enabled(*, enabled: bool) -> None:
     """Update the module-level biff_enabled flag for unread file writes."""
     global _biff_enabled
     _biff_enabled = enabled
 
 
-def _reset_session() -> None:
-    """Reset process globals for test isolation."""
-    global handshake_delivery, _tty_name, _biff_enabled, _spoken_wall_key, _tick_log
-    handshake_delivery, _tick_log = (
-        HandshakeDelivery(),
-        RelayLog(logger),
-    )
-    _tty_name = ""
+def _reset_poller_state() -> None:
+    """Reset the poller's process globals for test isolation."""
+    global _biff_enabled, _spoken_wall_key, _tick_log
+    _tick_log = RelayLog(logger)
     _biff_enabled = True
     _spoken_wall_key = ("", "")
 
@@ -189,7 +169,11 @@ async def _sync_unread_file(
         logger.debug("_sync_unread_file: relay call failed", exc_info=True)
         return
     StatusDisplay.write(
-        state, summary, biff_enabled=_biff_enabled, plan=plan, tty_name=_tty_name
+        state,
+        summary,
+        biff_enabled=_biff_enabled,
+        plan=plan,
+        tty_name=PROCESS_SESSION.tty_name,
     )
 
 
@@ -253,9 +237,9 @@ async def _announce(state: ServerState) -> None:
     and arms the one-shot wake for the end of the back-off.
     """
     try:
-        await handshake_delivery.notify(state.tool_events)
+        await PROCESS_SESSION.handshake_delivery.notify(state.tool_events)
     finally:  # a cancelled send keeps its debt, so it must still wake the poller
-        if handshake_delivery.seconds_until_retry() is not None:
+        if PROCESS_SESSION.handshake_delivery.seconds_until_retry() is not None:
             state.wake.wake()
 
 
@@ -353,7 +337,6 @@ async def refresh_wall(
     the current wall (e.g. :func:`poll_inbox`).
     """
     from biff.formatting import format_remaining  # noqa: PLC0415
-    from biff.server.tools.wall import WALL_BASE_DESCRIPTION  # noqa: PLC0415
 
     tool = await mcp.get_tool("wall")
     if tool is None:
@@ -1121,7 +1104,7 @@ async def poll_inbox(
                 for w in (
                     nats.remaining(),
                     watch.remaining(),
-                    handshake_delivery.seconds_until_retry(),
+                    PROCESS_SESSION.handshake_delivery.seconds_until_retry(),
                 )
                 if w is not None
             ]
@@ -1140,7 +1123,7 @@ async def poll_inbox(
             if reap is not None:
                 await _safe_reap(reap)
             # Owed notifications retry every iteration, not only on tick work.
-            await handshake_delivery.flush_owed()
+            await PROCESS_SESSION.handshake_delivery.flush_owed()
             # After the tick: its relay calls can trigger the wedge teardown
             # that orphans the SUBs, and reconciling here rebinds them at once.
             await subs.reconcile()
