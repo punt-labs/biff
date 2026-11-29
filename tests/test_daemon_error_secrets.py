@@ -160,20 +160,20 @@ def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
     assert _said("saw AAAABBBBCCCC here") == "saw [redacted] here"
 
 
-def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_four_characters(
+def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     token = "abcdefghijklmnop"
     _set(monkeypatch, BIFF_RELAY_TOKEN=token)
 
     cut = _said("closed: abcdefghij")
-    four = _said("closed: abcd")
-    three = _said("closed: abc")
+    eight = _said("closed: abcdefgh")
+    seven = _said("closed: abcdefg")
 
-    assert (cut, four, three) == (
+    assert (cut, eight, seven) == (
         "closed: [redacted]",
         "closed: [redacted]",
-        "closed: abc",
+        "closed: abcdefg",
     )
 
 
@@ -198,12 +198,35 @@ def test_a_partial_percent_encoding_is_masked(
     )
 
 
-def test_a_cut_tail_under_eight_characters_is_masked_from_four(
+_CUT: Final = "Tok3n/Secret99"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("r: Tok3n/Sec", "r: [redacted]"),  # after a delimiter
+        ("xxTok3n/Sec", "xx[redacted]"),  # glued to the letters before it
+        ("error:Tok3n/Secre", "error:[redacted]"),
+        ("r: Tok3n%2FSec", "r: [redacted]"),  # partly percent-encoded, cut off
+        ("r: Tok3n%2fSecr", "r: [redacted]"),  # lowercase hex
+        ("r: Tok3n/S", "r: Tok3n/S"),  # seven: cannot be told from other text
+        ("xxTok3n", "xxTok3n"),
+    ],
+)
+def test_a_long_secrets_cut_tail_is_masked_from_eight_whatever_precedes_it(
+    text: str, expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_CUT)
+
+    assert _said(text) == expected
+
+
+def test_a_medium_secret_is_not_masked_by_the_cut_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN="Tok3n/Secret99")
+    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
 
-    assert (_said("r: Tok3n/S"), _said("r: Tok")) == ("r: [redacted]", "r: Tok")
+    assert _said("xxpas and Tok3n/Sec") == "xxpas and Tok3n/Sec"
 
 
 def test_the_cut_start_of_a_short_secret_at_the_end_withholds(
