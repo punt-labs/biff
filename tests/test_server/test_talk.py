@@ -91,7 +91,7 @@ class TestFormatAgentDrain:
         ).rendered()
         # bare user, no dangling colon; body renders its fallback line
         expected = (
-            f"{HEADER_PREFIX}eric: hi\n"
+            f'{HEADER_PREFIX}"eric:\\x00\\x1b\\x07": hi\n'
             f"{HEADER_PREFIX}eric:tty2: "
             "(message contained no printable text)"
         )

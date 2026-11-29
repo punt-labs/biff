@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from typing import final
 
 __all__ = ["SenderText"]
 
 _SENDER_WIDTH = 40
 _BODY_WIDTH = 200
+_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+"""A handle, host or tty name: one token with no room for a sentence."""
+_PATH = re.compile(r"[A-Za-z0-9._~/+@%:,=-]{1,60}")
+"""A directory: no space, so no sentence."""
 
 
 @final
@@ -32,7 +37,11 @@ class SenderText:
         This shows them as escapes, so two names that differ differ on screen too.
         """
         return "".join(
-            ch if ch.isprintable() else ch.encode("unicode_escape").decode()
+            "\\\\"
+            if ch == "\\"
+            else ch
+            if ch.isprintable()
+            else ch.encode("unicode_escape").decode()
             for ch in text
         )
 
@@ -49,6 +58,21 @@ class SenderText:
         one_line = one_line.replace('"', "'")
         clipped = one_line if len(one_line) <= width else one_line[: width - 1] + "…"
         return f'"{clipped}"'
+
+    @staticmethod
+    def token(raw: str) -> str:
+        """Return *raw* as it is when it is one token (a handle, host), else quoted."""
+        return raw if _TOKEN.fullmatch(raw) else SenderText.quoted(raw, 30)
+
+    @staticmethod
+    def path(raw: str) -> str:
+        """Return *raw* as it is when it is a path with no space, else quoted."""
+        return raw if _PATH.fullmatch(raw) else SenderText.quoted(raw, 30)
+
+    @staticmethod
+    def sender(user: str, tty: str = "") -> str:
+        """Return a poster's name, and tty if any, quoted, from the raw text."""
+        return SenderText.quoted(f"{user} ({tty})" if tty else user)
 
     @staticmethod
     def body(raw: str) -> str:

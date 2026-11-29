@@ -15,7 +15,6 @@ from fastmcp.server.dependencies import get_context
 
 from biff.formatting import (
     format_remaining,
-    sanitized_sender,
     terminal_safe,
 )
 from biff.models import UnreadSummary
@@ -278,7 +277,7 @@ class DaemonDescriptions:
         # The wall's text and sender are another session's words: no terminal
         # escapes, and one bound on the sender however long its parts are.
         text = terminal_safe(wall.text)
-        sender = sanitized_sender(wall.from_user, wall.from_tty)
+        sender = SenderText.sender(wall.from_user, wall.from_tty)
         seconds = (wall.expires_at - datetime.now(UTC)).total_seconds()
         queue.add(
             DisplayItem(
@@ -289,7 +288,7 @@ class DaemonDescriptions:
             )
         )
         return (
-            f"[WALL] {SenderText.body(wall.text)} — {SenderText.quoted(sender)}, "
+            f"[WALL] {SenderText.body(wall.text)} — {sender}, "
             "expires in "
             f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
         )

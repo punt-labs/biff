@@ -375,8 +375,9 @@ async def refresh_wall(
         # label just as unboundable.
         wall_text = terminal_safe(current.text)
         sender = sanitized_sender(current.from_user, current.from_tty)
+        quoted_sender = SenderText.sender(current.from_user, current.from_tty)
         tool.description = (
-            f"[WALL] {SenderText.body(current.text)} — {SenderText.quoted(sender)}, "
+            f"[WALL] {SenderText.body(current.text)} — {quoted_sender}, "
             f"expires in {remaining}. Use wall(clear=True) to remove."
         )
         # Duration arithmetic: wall-clock difference → monotonic expiry.

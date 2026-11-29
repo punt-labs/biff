@@ -10353,8 +10353,13 @@ either fails; the description, `talk_read` and the terminal banner print it only
 it is not empty, and key their once-only announcement on the sender and tty, never on
 the command. `SenderText` (render layer) quotes names in the descriptions and in the
 `talk_read` header. The `who`, `finger`, `last`, `read_messages` and wall-read
-renderers still print sender names bare in their tables; quoting them is a separate
-change. Every identifier regex of the package is applied with `fullmatch`, because
+renderers print an address bare only when the raw text, before any filter, fits the
+`user:tty` grammar and is 40 cells or fewer; otherwise the raw text is quoted with
+non-printable characters written out (`kai` plus a zero-width mark shows as
+`"kai​"`, and a typed backslash is doubled so it cannot pass for an escape).
+Host, launcher, directory, display name and kind in `finger`, and the HOST column of
+`who` and `last`, are bare only when they are one token or one path with no space,
+and quoted otherwise. Every identifier regex of the package is applied with `fullmatch`, because
 `$` also matches before a final newline.
 
 **Invalidation.** biffd's arrival poll says `unread` (the count now), with no notice

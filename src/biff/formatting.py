@@ -165,11 +165,10 @@ def address_label(user: str, tty: str = "") -> str:
     stays bare.  Any other is another user's free text: it is shown quoted, bounded
     and on one line, where it cannot read as a sentence to a model.
     """
-    clean_user, clean_tty = terminal_safe(user), terminal_safe(tty)
-    address = format_address(clean_user, clean_tty or None)
-    if is_talk_address(clean_user, clean_tty) and visible_width(address) <= 40:
-        return address
-    return SenderText.quoted(sanitized_address(user, tty))
+    address = format_address(user, tty or None)
+    if is_talk_address(user, tty) and visible_width(address) <= _MAX_LABEL_WIDTH:
+        return address  # the raw text fits the grammar, so nothing was hidden in it
+    return SenderText.quoted(address)
 
 
 def sanitized_address(from_user: str, from_tty: str = "") -> str:
@@ -341,7 +340,7 @@ def _format_who_name(s: UserSession) -> str:
     *fixed* :data:`WHO_SPECS` column, so an unbounded value here would
     widen every row in the table, not just the forged session's own row.
     """
-    tty = terminal_safe(s.tty_name) or (s.tty[:8] if s.tty else "")
+    tty = s.tty_name or (s.tty[:8] if s.tty else "")
     return address_label(s.user, tty)
 
 
@@ -382,7 +381,7 @@ def format_who(
             format_idle(s.last_tool_at),
             "+" if s.biff_enabled else "-",
             "+" if s.plan else "-",
-            _truncate(terminal_safe(s.hostname), _MAX_LABEL_WIDTH) or "-",
+            SenderText.token(s.hostname) if s.hostname else "-",
         ]
         for s, extra in zip(sessions, extras, strict=True)
     ]
@@ -447,20 +446,37 @@ def format_user_header(session: UserSession) -> str:
     of the intended fixed-width two-column layout. Each composed piece is
     clipped before padding.
     """
-    user = terminal_safe(session.user)
-    login_label = user
+    login_label = SenderText.token(session.user)
     if session.kind:
-        login_label = f"{user} [{terminal_safe(session.kind)}]"
-    left = _truncate(f"Login: {login_label}", _LOGIN_COL_WIDTH)
+        login_label = f"{login_label} [{SenderText.token(session.kind)}]"
+    # each part is bounded already; clipping the whole would cut a closing quote
+    left = f"Login: {login_label}"
+    if visible_width(left) >= _LOGIN_COL_WIDTH:
+        left += " "
     mesg = "on" if session.biff_enabled else "off"
     if session.display_name:
-        name = _truncate(terminal_safe(session.display_name), _MAX_LABEL_WIDTH)
+        name = SenderText.quoted(session.display_name)
         right = f"Name: {name}"
         line1 = f"▶  {fmt_cell(left, _LOGIN_COL_WIDTH, 'left')}{right}"
         line2 = f"   Messages: {mesg}"
         return f"{line1}\n{line2}"
     right = f"Messages: {mesg}"
     return f"▶  {fmt_cell(left, _LOGIN_COL_WIDTH, 'left')}{right}"
+
+
+def _host_dir_lines(session: UserSession) -> list[str]:
+    """Return the Host/Dir lines, one when they fit and two when they do not.
+
+    A part is never wrapped: a wrap would split a quote across lines.
+    """
+    if not (session.hostname or session.pwd):
+        return []
+    host = SenderText.token(session.hostname) if session.hostname else "?"
+    pwd = SenderText.path(session.pwd) if session.pwd else "?"
+    both = f"Host: {host}  Dir: {pwd}"
+    fits = visible_width(both) <= _ROW_TEXT_WIDTH
+    parts = [both] if fits else [f"Host: {host}", f"Dir: {pwd}"]
+    return [ROW_PREFIX + part for part in parts]
 
 
 def format_tty_block(session: UserSession) -> str:
@@ -473,20 +489,15 @@ def format_tty_block(session: UserSession) -> str:
     """
     idle = _format_finger_idle(session.last_tool_at)
     since = session.last_active.strftime("%a %b %d %H:%M (%Z)")
-    tty_label = terminal_safe(session.tty_name) or (
-        session.tty[:8] if session.tty else "?"
+    tty_label = SenderText.token(
+        session.tty_name or (session.tty[:8] if session.tty else "?")
     )
 
     lines = [f"   On since {since} on {tty_label}, idle {idle}"]
     if session.launched_by:
-        launched = _truncate(terminal_safe(session.launched_by), _MAX_LABEL_WIDTH)
+        launched = SenderText.token(session.launched_by)
         lines.append(f"   Launched by: {launched}")
-    if session.hostname or session.pwd:
-        host = terminal_safe(session.hostname) or "?"
-        pwd = terminal_safe(session.pwd) or "?"
-        host_line = f"Host: {host}  Dir: {pwd}"
-        chunks = wrap_cells(host_line, _ROW_TEXT_WIDTH, preserve_whitespace=True)
-        lines.extend(ROW_PREFIX + chunk for chunk in chunks)
+    lines.extend(_host_dir_lines(session))
     plan = SenderText.quoted(session.plan, _PLAN_QUOTED_WIDTH) if session.plan else ""
     if plan:
         lines.append("   Plan:")
@@ -624,10 +635,10 @@ def format_last(
     """
     rows: list[list[str]] = []
     for login, logout in pairs:
-        tty = terminal_safe(login.tty_name) or (login.tty[:8] if login.tty else "")
+        tty = login.tty_name or (login.tty[:8] if login.tty else "")
         name = address_label(login.user, tty)
         repo = display_repo_name(login.repo) or "-"
-        host = _truncate(terminal_safe(login.hostname), _MAX_LABEL_WIDTH) or "-"
+        host = SenderText.token(login.hostname) if login.hostname else "-"
         login_str = _format_timestamp(login.timestamp)
         if logout is not None:
             logout_str = _format_timestamp(logout.timestamp)
@@ -682,7 +693,7 @@ def format_wall(wall: WallPost) -> str:
     label — otherwise a forged sender renders one unbounded header line.
     """
     remaining = format_remaining(wall.expires_at)
-    sender = SenderText.quoted(sanitized_sender(wall.from_user, wall.from_tty))
+    sender = SenderText.sender(wall.from_user, wall.from_tty)
     text = visible_text(wall.text)
     chunks = wrap_cells(text, _ROW_TEXT_WIDTH, preserve_whitespace=True) or [""]
     body = "\n".join(ROW_PREFIX + chunk for chunk in chunks)
@@ -730,7 +741,7 @@ def format_wall_status_line(post: WallPost) -> str:
     this function exists to prevent.
     """
     remaining = format_remaining(post.expires_at)
-    sender = SenderText.quoted(sanitized_sender(post.from_user))
+    sender = SenderText.sender(post.from_user)
     text = visible_text(post.text)
     prefix = f"wall: {sender}: "
     suffix = f" ({remaining})"

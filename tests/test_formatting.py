@@ -883,7 +883,7 @@ class TestRenderSanitization:
         )
         out = format_last([(login, None)], {"evil:tty9"})
         assert "\x1b[2K" not in out
-        assert re.search(r"ev\[2Kil", out) is not None
+        assert re.search(r"ev\\x1b\[2Kil", out) is not None  # shown, not deleted
 
 
 class TestSanitizedLabelCharBound:
