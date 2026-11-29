@@ -16,6 +16,7 @@ from biff.client.connection import (
     DaemonError,
 )
 from biff.client.host import HostConnector
+from biff.server.mcp_looks import McpLooks
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -133,7 +134,7 @@ class McpLink:
         "_connect",
         "_cwd",
         "_lock",
-        "_observers",
+        "_looks",
         "_pending",
         "_settle_seconds",
         "_settlements",
@@ -145,7 +146,7 @@ class McpLink:
     _connect: Connect
     _settle_seconds: float
     _clients: dict[str, DaemonClient]
-    _observers: dict[str, DaemonClient]
+    _looks: McpLooks
     _pending: dict[str, _Pending]
     _settlements: set[asyncio.Task[None]]
     _lock: asyncio.Lock
@@ -165,7 +166,7 @@ class McpLink:
         self._connect = connect
         self._settle_seconds = settle_seconds
         self._clients = {}
-        self._observers = {}
+        self._looks = McpLooks(self.open)
         self._pending = {}
         self._settlements = set()
         self._lock = asyncio.Lock()
@@ -216,15 +217,11 @@ class McpLink:
                 server cannot read.
             DaemonError: biffd refused the request.
         """
-        async with self._lock:
-            client = self._observers.get(session_id)
-            if client is None:
-                client = self._observers[session_id] = await self.open(session_id)
-        try:
-            return Reply.parse(await client.request(method, **params))
-        except ConnectionLostError:
-            self._observers.pop(session_id, None)
-            raise
+        return Reply.parse(await self._looks.look(session_id, method, **params))
+
+    async def release(self, *, keep: str) -> None:
+        """Close the looking connections of every session but *keep*."""
+        await self._looks.release(keep=keep)
 
     async def read(self, session_id: str, then: Action) -> Reply:
         """Read *session_id*'s mail; it counts delivered later (see the class).
@@ -254,8 +251,8 @@ class McpLink:
         for pending in self._pending.values():
             pending.timer.cancel()
         self._pending.clear()
-        clients = [*self._clients.values(), *self._observers.values()]
-        self._clients, self._observers = {}, {}
+        clients, self._clients = list(self._clients.values()), {}
+        await self._looks.close()
         await asyncio.gather(*(c.close() for c in clients), return_exceptions=True)
 
     async def _request(

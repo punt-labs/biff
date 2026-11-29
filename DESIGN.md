@@ -10331,6 +10331,22 @@ read-only path (`McpLink.look`), a connection beside the tools' own, because bif
 counts a read delivered at the session's next request on the tools' connection: a
 timer, a feed event or a refresh must never settle mail the process may still lose.
 
+**Looking connections.** `McpLink.look` keeps one connection per session id beside
+the tools'. A look for another session, and the feed's move to a new session, close
+the old session's: an open connection is an attachment, and biffd neither expires nor
+hangs up a session that has one. A link closed while a look was opening closes that
+connection instead of keeping it, and a late failure closes only the connection that
+failed, never one that replaced it.
+
+**What a sender may write in a description.** The model reads descriptions as
+instructions, so words another session chose (a partner, an inviter, a wall's sender
+and text) appear only inside quotes, on one line, bounded (40 characters; a wall's
+text 200), never as bare sentence text. A `talk` address to run is given only when
+the user and tty fit the grammar the `talk` tool resolves (a handle token, and a tty
+name or routing id as `biff.tty` validates them); otherwise the hint says a partner
+is connected and quotes the label. The description of an unreadable wall logs the
+field names and error kinds, never the text, once per cause.
+
 **Invalidation.** biffd's arrival poll says `unread` (the count now), with no notice
 or voice, when the count falls with the mark unchanged (mail read elsewhere) or an
 active wall goes. It reuses the existing kind because an older client's event model

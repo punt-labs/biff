@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 _MAX_COUNT = 10**9
 _MAX_TEXT = 200  # characters of a plan or a name that are kept
 _MAX_INVITES = 100  # biffd queues no more talk frames than this
+_WALL_TOLD: set[str] = set()  # the unreadable-wall causes already said
 
 
 class SnapshotSink(Protocol):
@@ -147,8 +148,18 @@ class ArrivalsSnapshot:
             return None
         try:
             return WallPost.model_validate(raw)
-        except ValidationError:
-            logger.warning("biffd sent a malformed wall; ignored", exc_info=True)
+        except ValidationError as exc:
+            # Say which fields, never what was in them: a wall is another session's
+            # text, and the error would quote it.
+            errors = exc.errors(
+                include_input=False, include_url=False, include_context=False
+            )
+            cause = ", ".join(
+                sorted({f"{'.'.join(map(str, e['loc']))}: {e['type']}" for e in errors})
+            )
+            if cause not in _WALL_TOLD:
+                _WALL_TOLD.add(cause)
+                logger.warning("biffd sent a wall this client cannot read (%s)", cause)
             return None
 
 

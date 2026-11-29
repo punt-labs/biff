@@ -221,7 +221,7 @@ def test_a_malformed_wall_is_logged_and_skipped_not_fatal(
 
     assert snapshot.wall is None
     assert snapshot.mark == 1  # the rest of the snapshot is kept
-    assert "malformed wall" in caplog.text
+    assert "cannot read" in caplog.text
 
 
 def test_forgetting_a_session_clears_what_was_sent_and_what_was_known() -> None:

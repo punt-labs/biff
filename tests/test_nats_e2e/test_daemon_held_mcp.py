@@ -177,7 +177,8 @@ class _Rig:
         async with asyncio.timeout(_WITHIN):
             await self.heard.wait()
         self.stack.push_async_callback(feed.close)
-        return _Held(server, state, SessionRouting(session_id).unread_path(unread))
+        path = SessionRouting(session_id).unread_path(unread)
+        return _Held(server, state, path, stamped)
 
 
 @dataclass(frozen=True)
@@ -185,6 +186,7 @@ class _Held:
     server: FastMCP[ServerState]
     state: ServerState
     unread_file: Path
+    stamped: StampedClient
 
     async def description(self, tool: str) -> str:
         found = await self.server.get_tool(tool)
@@ -263,7 +265,7 @@ async def test_a_talk_invite_shows_in_the_talk_description(rig: _Rig) -> None:
 
     await eric.request("talk", to=f"kai:{get_tty_name()}", message="got a minute?")
 
-    await kai.eventually("talk", "[TALK] eric wants to talk")
+    await kai.eventually("talk", '[TALK] "eric" wants to talk')
 
 
 async def test_a_wall_shows_in_the_description_and_the_status_file(rig: _Rig) -> None:
@@ -307,4 +309,27 @@ async def test_a_second_client_attaches_without_disturbing_the_first(
     await eric.request("talk", to=f"kai:{get_tty_name()}", message="and a talk")
 
     await kai.eventually("read_messages", "(1 unread)")
-    await kai.eventually("talk", "[TALK] eric wants to talk")
+    await kai.eventually("talk", '[TALK] "eric" wants to talk')
+
+
+async def test_a_clear_hangs_up_the_talk_of_the_session_it_left(rig: _Rig) -> None:
+    kai = await rig.held_server("kai", "s-kai")
+    eric = await rig.peer("eric", "s-eric")
+    status = cast("dict[str, object]", await eric.request("status"))["data"]
+    eric_tty = cast("dict[str, str]", status)["tty_name"]
+    await eric.request("talk", to=f"kai:{get_tty_name()}", message="hello")
+    beside = rig.link("kai")  # a second client of kai's session accepts the invite
+    await beside.ask("s-kai", "talk", to=f"eric:{eric_tty}")
+    await beside.close()
+
+    for session in ("s-b", "s-c", "s-d"):  # /clear, three times
+        await kai.stamped.call_tool("who", {"_caller": caller_for(session)})
+
+    async with asyncio.timeout(_WITHIN):
+        while True:
+            reply = cast(
+                "dict[str, dict[str, object]]", await eric.request("talk_read")
+            )
+            if reply["data"].get("phase") == "idle":
+                break
+            await asyncio.sleep(0.1)

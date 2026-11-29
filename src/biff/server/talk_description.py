@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.formatting import sanitized_sender, terminal_safe
+from biff.formatting import terminal_safe
+from biff.server.sender_text import SenderText
 from biff.talk_types import TalkPhase
 from biff.tty import format_address
 
@@ -13,8 +14,6 @@ if TYPE_CHECKING:
     from biff.talk_state import TalkState
 
 __all__ = ["TALK_BASE_DESCRIPTION", "TalkDescription"]
-
-_MAX_ADDRESS = 120  # characters of a runnable talk address that are kept
 
 TALK_BASE_DESCRIPTION = (
     "Start a real-time conversation with a teammate or agent. "
@@ -44,14 +43,17 @@ class TalkDescription:
         invites = talk.pending_invites
         if invites:
             ordered = sorted(invites.values(), key=lambda inv: inv.user)
-            who = ", ".join(terminal_safe(inv.user) for inv in ordered)
+            who = ", ".join(SenderText.quoted(inv.user) for inv in ordered)
+            first = ordered[0]
+            accept = (
+                f", then {terminal_safe(first.accept_command)} to accept"
+                if SenderText.is_address(first.user, first.tty)
+                else ""
+            )
             # Direct talk_read/accept, not talk_end: there is no active session to
             # close, and talk_end returns "No active talk session" and clears
             # nothing when idle with only pending invites.
-            return (
-                f"[TALK] {who} wants to talk — call talk_read to see it, then "
-                f"{terminal_safe(ordered[0].accept_command)} to accept."
-            )
+            return f"[TALK] {who} wants to talk — call talk_read to see it{accept}."
         connected = talk.phase is TalkPhase.CONNECTED
         return TalkDescription._standing(
             talk.queued_invite_users,
@@ -75,7 +77,7 @@ class TalkDescription:
     def _standing(inviters: tuple[str, ...], lines: int, partner: str, tty: str) -> str:
         """Describe undrained invites, undrained lines, or the partner of a talk."""
         if inviters:
-            who = ", ".join(sanitized_sender(user) for user in inviters)
+            who = ", ".join(SenderText.quoted(user) for user in inviters)
             # An undrained invite: talk_read moves it into pendingInvites and prints
             # the runnable accept hint, so direct the agent there rather than
             # mislabelling it as a new message.
@@ -89,16 +91,16 @@ class TalkDescription:
             # by talk_read; talk_end is a no-op with nothing to close here.
             noun = "message" if lines == 1 else "messages"
             return f"[TALK] {lines} new {noun} — call talk_read to see them."
-        if partner:
-            # The label is for the eye and is clipped; the address is what the
-            # `talk` tool resolves, so it carries the whole handle (bounded).
-            who = sanitized_sender(partner)
-            address = format_address(terminal_safe(partner), terminal_safe(tty) or None)
-            if len(address) > _MAX_ADDRESS:
-                address = address[: _MAX_ADDRESS - 1] + "…"
+        if partner and SenderText.is_address(partner, tty):
+            address = format_address(partner, tty or None)
             return (
-                f"[TALK] connected to {who} — talk {address} <message> "
+                f"[TALK] connected to {partner} — talk {address} <message> "
                 "to reply, talk_end to close."
+            )
+        if partner:  # a name that is no address: shown quoted, with nothing to run
+            return (
+                f"[TALK] a talk partner is connected, {SenderText.quoted(partner)}, "
+                "talk_end to close."
             )
         return TALK_BASE_DESCRIPTION
 

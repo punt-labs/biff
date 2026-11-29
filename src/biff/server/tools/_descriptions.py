@@ -35,6 +35,7 @@ from biff.relay_errors import RelayLog
 from biff.server.channel_check_sub import ChannelCheckSub
 from biff.server.display_queue import DisplayItem
 from biff.server.handshake_delivery import HandshakeDelivery
+from biff.server.sender_text import SenderText
 from biff.server.talk_description import TalkDescription
 from biff.talk_latch import LatchMessages, TalkNotifyLatch
 from biff.talk_types import TalkNotification
@@ -375,9 +376,8 @@ async def refresh_wall(
         wall_text = terminal_safe(current.text)
         sender = sanitized_sender(current.from_user, current.from_tty)
         tool.description = (
-            f"[WALL] {wall_text} — {sender}, "
-            f"expires in {remaining}. "
-            "Use wall(clear=True) to remove."
+            f"[WALL] {SenderText.body(current.text)} — {SenderText.quoted(sender)}, "
+            f"expires in {remaining}. Use wall(clear=True) to remove."
         )
         # Duration arithmetic: wall-clock difference → monotonic expiry.
         # Safe because we convert to a relative seconds delta, not an

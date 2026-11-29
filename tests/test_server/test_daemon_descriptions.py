@@ -141,7 +141,7 @@ async def test_a_wall_is_cleared_from_the_description_when_it_expires(
         while await rig.said("wall") != WALL_BASE_DESCRIPTION:
             await asyncio.sleep(0.05)
 
-    assert "[WALL] freeze" in shown
+    assert '[WALL] "freeze"' in shown
 
 
 _OLD_BIFFD_REPLY: dict[str, object] = {
@@ -182,7 +182,7 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     async def expired(_self: DaemonCalls, _method: str) -> Reply:
         return cast("Reply", _Reply())
 
-    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
     monkeypatch.setattr(DaemonCalls, "look", expired)
     snapshot = _snapshot(invites=[{"from": "eric", "tty": "tty1"}])
 
@@ -192,7 +192,7 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     async with asyncio.timeout(3):
         while await rig.said("talk") != TALK_BASE_DESCRIPTION:
             await asyncio.sleep(0.05)
-    assert shown.startswith("[TALK] eric wants to talk")
+    assert shown.startswith('[TALK] "eric" wants to talk')
 
 
 def test_a_reply_with_fields_this_client_does_not_know_is_read() -> None:

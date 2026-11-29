@@ -143,7 +143,6 @@ class DaemonChannelFeed:
         a new session may start lower, and a send still running for the old one
         must not record its mark against the new one.
         """
-        self._hub.open()
         previous = self._task
         # A fresh context: bind runs in a request that a notification must not use.
         self._task = asyncio.create_task(
@@ -165,6 +164,8 @@ class DaemonChannelFeed:
         if previous is not None:
             previous.cancel()
             await asyncio.gather(previous, return_exceptions=True)
+        self._hub.open()  # only now: nothing of the old session is still drawing
+        await self._link.release(keep=session_id)  # and its looks end with it
         # Only now: the old feed may have been inside a notice that landed after
         # bind() cleared these, and would have left its cause marked as told.
         self._logged.clear()

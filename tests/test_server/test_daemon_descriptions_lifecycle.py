@@ -100,7 +100,7 @@ async def test_a_wall_and_an_invite_expire_though_biffd_cannot_be_asked(
 ) -> None:
     asked: list[str] = []
     _answering(monkeypatch, ToolError("biffd is not running"), asked)
-    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
 
     await rig.shown.show(
         _snapshot(wall=_wall_for(0.5), invites=[{"from": "eric", "tty": "tty1"}]),
@@ -128,7 +128,7 @@ async def test_a_closed_display_writes_nothing_and_asks_nothing(
 ) -> None:
     asked: list[str] = []
     _answering(monkeypatch, _Answer(_QUIET), asked)
-    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
     await rig.shown.show(
         _snapshot(wall=_wall_for(0.3), invites=[{"from": "eric", "tty": "tty1"}]),
         rig.shown.ticket(),
@@ -248,7 +248,7 @@ async def test_mail_arriving_does_not_start_an_invites_wait_again(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _answering(monkeypatch, _Answer(_QUIET))
-    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.6)
+    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.6)
     invite = [{"from": "eric", "tty": "tty1"}]
     await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
     await asyncio.sleep(0.4)
@@ -300,6 +300,48 @@ async def test_a_mark_past_a_billion_is_a_place_in_a_stream_not_a_count(
             mark,
             True,
         )
+
+
+async def test_an_invite_biffd_keeps_listing_is_asked_about_a_few_times_not_in_a_loop(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sender who invites again just before the first invite's end is still live."""
+    invite = [{"from": "alice", "tty": "tty1"}]
+    asked: list[str] = []
+    _answering(monkeypatch, _Answer({**_QUIET, "invites": invite}), asked)
+    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.3)
+    await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
+    await asyncio.sleep(0.25)
+    await rig.shown.show(_snapshot(invites=invite, unread=1), rig.shown.ticket())
+
+    flickered = False
+    end = asyncio.get_running_loop().time() + 1.2
+    while asyncio.get_running_loop().time() < end:
+        flickered = flickered or await rig.said("talk") == TALK_BASE_DESCRIPTION
+        await asyncio.sleep(0.02)
+
+    assert (len(asked) <= 6, flickered) == (True, False)  # a 50 ms loop asks ~24
+
+
+async def test_a_show_still_drawing_the_old_session_draws_nothing_once_a_new_one_begins(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = asyncio.Event()
+    get_tool = rig.server.get_tool
+
+    async def slow(name: str) -> object:
+        await gate.wait()
+        return await get_tool(name)
+
+    monkeypatch.setattr(rig.server, "get_tool", slow)
+    old = asyncio.create_task(rig.shown.show(_snapshot(unread=3), rig.shown.ticket()))
+    await asyncio.sleep(0.05)  # it is drawing, and holds the display
+
+    rig.shown.open()  # /clear: a new session begins
+    gate.set()
+    await old
+
+    assert not rig.unread.exists()
 
 
 async def test_a_runnable_talk_address_keeps_the_whole_handle(rig: _Rig) -> None:

@@ -165,3 +165,16 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
     again = await rig.link("kai").read("kai-session", nothing)
 
     assert ("hello" in first.text, "hello" in again.text) == (True, True)
+
+
+async def test_a_clear_leaves_nothing_of_the_old_session_attached(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    _, stamped = await _idle(rig, tmp_path)
+
+    for session in ("s-b", "s-c", "s-d"):  # /clear, three times
+        await stamped.call_tool("who", {"_caller": caller_for(session)})
+    await asyncio.sleep(0.3)  # the closes are asked for, not awaited, by the tools
+
+    attached = {s.session_id: s.attached for s in rig.daemon.status().sessions}
+    assert [attached.get(sid, 0) for sid in ("s-held", "s-b", "s-c")] == [0, 0, 0]

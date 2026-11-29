@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from contextvars import Context
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -22,11 +21,12 @@ from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
+from biff.server.invite_clock import InviteClock
+from biff.server.sender_text import SenderText
 from biff.server.talk_description import TalkDescription
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
-from biff.talk_state import PENDING_INVITE_TTL
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -45,7 +45,6 @@ logger = logging.getLogger(__name__)
 READ_MESSAGES_DESCRIPTION: Final = (
     "Check your inbox for new messages. Marks all as read."
 )
-_MAX_WALL: Final = 512  # characters of a wall that are shown
 _MIN_WAIT: Final = 0.05  # a wall already due never spins the timer
 
 
@@ -67,7 +66,8 @@ class DaemonDescriptions:
         "_calls",
         "_closed",
         "_deadline",
-        "_first_seen",
+        "_epoch",
+        "_invites",
         "_last",
         "_lock",
         "_mcp",
@@ -92,9 +92,10 @@ class DaemonDescriptions:
     _spoken: tuple[str, str]
     _background: set[asyncio.Task[None]]
     _closed: bool
+    _epoch: int
     _told: str
     _rename: str
-    _first_seen: dict[tuple[str, str], float]
+    _invites: InviteClock
 
     def __new__(
         cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
@@ -113,9 +114,10 @@ class DaemonDescriptions:
         self._spoken = ("", "")
         self._background = set()
         self._closed = False
+        self._epoch = 0
         self._told = ""
         self._rename = ""
-        self._first_seen = {}
+        self._invites = InviteClock()
         return self
 
     async def tty_name(self) -> str:
@@ -194,7 +196,9 @@ class DaemonDescriptions:
         self._told = ""
         self._rename = ""
         self._spoken = ("", "")
-        self._first_seen = {}
+        self._invites.forget()
+        self._epoch += 1  # a show still drawing the old session stops at its next step
+        self._newest = self._ticket + 1  # and an answer asked for before is dropped
 
     @staticmethod
     async def _remember_client() -> None:
@@ -218,8 +222,15 @@ class DaemonDescriptions:
         """
         try:
             await self._show(snapshot, ticket)
-        except Exception:
-            logger.warning("could not show what biffd reported", exc_info=True)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            RuntimeError,
+            ToolError,
+        ) as exc:
+            logger.warning("could not show what biffd reported: %s", type(exc).__name__)
 
     async def _show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         async with self._lock:
@@ -227,10 +238,8 @@ class DaemonDescriptions:
                 return
             self._newest = ticket
             self._last = snapshot
-            now = time.monotonic()
-            self._first_seen = {
-                i: self._first_seen.get(i, now) for i in snapshot.invites
-            }
+            epoch = self._epoch
+            self._invites.see(snapshot.invites)
             shown = {
                 "read_messages": self._inbox(snapshot),
                 "wall": self._wall(snapshot),
@@ -242,6 +251,8 @@ class DaemonDescriptions:
                 if tool is not None and tool.description != text:
                     tool.description = text
                     changed = True
+            if epoch != self._epoch:
+                return  # a new session began while this one was drawn: draw no more
             if changed:
                 await _descriptions.handshake_delivery.notify(self._state.tool_events)
             await _descriptions.handshake_delivery.flush_owed()
@@ -265,7 +276,7 @@ class DaemonDescriptions:
             return WALL_BASE_DESCRIPTION
         # The wall's text and sender are another session's words: no terminal
         # escapes, and one bound on the sender however long its parts are.
-        text = terminal_safe(wall.text)[:_MAX_WALL]
+        text = terminal_safe(wall.text)
         sender = sanitized_sender(wall.from_user, wall.from_tty)
         seconds = (wall.expires_at - datetime.now(UTC)).total_seconds()
         queue.add(
@@ -277,7 +288,8 @@ class DaemonDescriptions:
             )
         )
         return (
-            f"[WALL] {text} — {sender}, expires in "
+            f"[WALL] {SenderText.body(wall.text)} — {SenderText.quoted(sender)}, "
+            "expires in "
             f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
         )
 
@@ -322,8 +334,7 @@ class DaemonDescriptions:
         if self._deadline is not None:
             self._deadline.cancel()
             self._deadline = None
-        now = time.monotonic()
-        waits = [self._expires(invite) - now for invite in snapshot.invites]
+        waits = [self._invites.wait()]
         wall = snapshot.wall
         if wall is not None and not wall.is_expired:
             waits.append((wall.expires_at - datetime.now(UTC)).total_seconds())
@@ -331,10 +342,6 @@ class DaemonDescriptions:
             self._deadline = asyncio.get_running_loop().call_later(
                 max(min(waits), _MIN_WAIT), self._expired
             )
-
-    def _expires(self, invite: tuple[str, str]) -> float:
-        """Return when biffd's lifetime of *invite* ends, by this client's clock."""
-        return self._first_seen.get(invite, time.monotonic()) + PENDING_INVITE_TTL
 
     def _expired(self) -> None:
         """Show again what has run out: ask biffd while invites are listed."""
@@ -352,8 +359,7 @@ class DaemonDescriptions:
         last = self._last
         if last is None:
             return
-        now = time.monotonic()
-        live = tuple(i for i in last.invites if self._expires(i) > now)
+        live = self._invites.live(last.invites)
         await self.show(replace(last, invites=live), self._newest)
 
     def _watch_owed(self) -> None:
