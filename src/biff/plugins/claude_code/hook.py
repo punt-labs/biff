@@ -10,7 +10,6 @@ Layer 2: Git hooks — capture code lifecycle events.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -20,9 +19,14 @@ import select
 import subprocess
 import sys
 from contextlib import suppress
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import typer
+
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
+
+if TYPE_CHECKING:
+    from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 logger = logging.getLogger(__name__)
 
@@ -710,21 +714,33 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
     return collisions
 
 
-def _open_session(data: dict[str, object]) -> None:
+def _lifecycle(data: dict[str, object]) -> SessionLifecycle:
+    """Return the handler of a session hook payload (lazy: it loads biffd's client)."""
+    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
+        SessionLifecycle,
+    )
+
+    return SessionLifecycle(data)
+
+
+def _open_session(data: dict[str, object]) -> str:
     """Register the Claude session named by the SessionStart payload.
 
     SessionStart is the harness declaring ``session_id`` to biff, so this is
-    where the durable record is opened (relay row, unread file, active
-    marker, handle).  Best-effort: a failure forfeits presence until the
-    first tool call opens the session instead, but must never break session
-    startup, so it is logged and swallowed.
+    where the durable record is opened.  A failure must never break session
+    startup: it is logged, and returned as one sentence for the model, because
+    the hook's stderr goes nowhere and a session that did not open has no
+    presence until something repairs it.  An empty string means it opened.
     """
-    from biff.session_open import open_session_from_payload  # noqa: PLC0415
-
     try:
-        asyncio.run(open_session_from_payload(data))
-    except Exception:
+        _lifecycle(data).open()
+    except Exception as exc:
         logger.warning("Failed to open session at SessionStart", exc_info=True)
+        return (
+            f"biff could not open this session ({type(exc).__name__}: {exc}). "
+            "Run biff doctor; biff install installs and starts biffd."
+        )
+    return ""
 
 
 def handle_session_start(data: dict[str, object] | None = None) -> str:
@@ -812,15 +828,28 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
     return "Biff session resumed after compaction. Check /read for unread messages."
 
 
-def handle_session_end() -> int:
-    """Convert active-session markers to sentinels for cleanup.
+def handle_session_end(data: dict[str, object] | None = None) -> int:
+    """End the session of the SessionEnd payload through biffd, or reap markers.
 
-    Only processes sessions belonging to the **current repo** — other
-    repos' sessions are left untouched.  This prevents ending one
-    Claude Code session from reaping sessions in unrelated repos.
+    With ``mcp.transport: daemon`` biffd ends the one session the payload names.
+    Otherwise, or when biffd could not be asked, active-session markers become
+    sentinels for the reaper.  Only sessions of the **current repo** are
+    processed, so ending one Claude Code session never reaps sessions of
+    unrelated repos; under the daemon transport only the payload's own session
+    is, so a live window of the same checkout keeps its row.
 
     Returns the number of sessions cleaned up.
+
+    Raises:
+        SystemExit: The ``mcp.transport`` setting is invalid.
+        SessionNotEndedError: biffd refused the end, or did not confirm it (then
+            the outcome is unknown: biffd may have ended the session).
     """
+    lifecycle = _lifecycle(data or {})
+    ended = lifecycle.end_through_biffd()
+    if ended is not None:
+        return ended
+    only = lifecycle.only_session()
     from biff._stdlib import (  # noqa: PLC0415
         active_dir,
         find_git_root,
@@ -851,8 +880,12 @@ def handle_session_end() -> int:
         except OSError:
             continue
 
-        # Only clean up sessions for THIS repo.
-        if repo_name != current_repo:
+        # Only clean up sessions for THIS repo.  Under biffd a sibling window of
+        # this checkout is live, so take only the closing session's own marker.
+        is_sibling = (
+            only is not None and session_key.rpartition(":")[2] != only.routing_id
+        )
+        if repo_name != current_repo or is_sibling:
             continue
 
         # Write sentinel so the reaper deletes the KV entry.
@@ -924,8 +957,10 @@ def _run_session_start(*, resume: bool) -> None:
     from biff.plugins.claude_code.session_output import SessionOutput  # noqa: PLC0415
 
     data = _read_hook_input()
-    _open_session(data)
+    note = _open_session(data) or ""
     context = handle_session_resume() if resume else handle_session_start(data)
+    if note:
+        context = f"{context} {note}"
     _emit(SessionOutput.warned(_hook_context("SessionStart", context), data))
 
 
@@ -943,12 +978,30 @@ def cc_session_resume() -> None:
         _run_session_start(resume=True)
 
 
+def run_session_end() -> bool:
+    """End the session the hook payload names; return whether it was left open.
+
+    An enabled checkout ends it as always.  A disabled one ends only a session
+    biffd already holds, so mail waiting for a user who disabled biff and left is
+    forwarded to the mailbox at exit, not at retention cleanup.  The installed
+    entry point and the Typer command both route through here.
+    """
+    data = _read_hook_input()
+    try:
+        if _is_biff_enabled():
+            handle_session_end(data)
+        else:
+            _lifecycle(data).end_known_daemon_session()
+    except SessionNotEndedError:
+        return True  # the cause is on stderr and in the log already
+    return False
+
+
 @_cc_app.command("session-end")
 def cc_session_end() -> None:
     """SessionEnd — convert active sessions to sentinels for cleanup."""
-    if not _is_biff_enabled():
-        return
-    handle_session_end()
+    if run_session_end():
+        raise typer.Exit(1)
 
 
 @_cc_app.command("pre-compact")

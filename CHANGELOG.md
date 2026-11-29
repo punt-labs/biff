@@ -2,11 +2,573 @@
 
 ## [Unreleased]
 
+### Added
+
+- `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
+  commands default to local scope immediately; use `--scope project` for team
+  activation or deactivation. Local scope
+  leaves tracked files alone, and project opt-out overrides either scope.
+  Status and doctor report the deciding marker.
+
+- biffd takes its `BIFF_RELAY_*` relay settings from the environment of the process
+  that starts it (a `biff` command starting it where there is no service manager, as
+  in a container). The values travel by environment only, never on a command line,
+  in a log or in a file. A client is admitted only if its own `BIFF_RELAY_*` equal
+  biffd's, compared by digest in both directions; otherwise it is refused naming the
+  variables biffd was started with, the ones it sets and the ones that differ. Under a
+  systemd or launchd unit biffd has no such environment and refuses a client that
+  carries them. biffd refuses to start with a credential and no `BIFF_RELAY_URL`, two
+  credentials, or a credentials path that is not an absolute existing file, and sends
+  seeded credentials only to the seeded URL on every path that opens a relay
+  (hello, restore, sweep, spill replay), comparing credential files by resolved path. The hello reply, `/health`,
+  `biff daemon status` and `biff doctor` show the seeded variable names and relay host.
+  A restart with other relay settings logs a warning, and sessions opened under the
+  old ones are kept dormant instead of dropped.
+- With `mcp.transport: daemon`, `biff mcp` sends Claude Code's channel events
+  (mail, wall, talk invite, talk message, channel check) from biffd's subscription
+  instead of a relay of its own. The emitter, its rate limit, held kinds and retry
+  are the in-process ones; it reads biffd's `arrivals` snapshot and events. The
+  `channel_ack` tool tells biffd, which made the check token. The `arrivals`
+  snapshot carries `mesg` and lists an invite as live as soon as it is queued.
+- With `mcp.transport: daemon`, the Claude Code SessionStart and SessionEnd hooks
+  go through biffd. SessionStart sends a hello as client `hook`, asks `status` for
+  the session key and tty name biffd chose, and writes the active marker, unread
+  status file and handle; SessionEnd sends `end`, then removes those files. Each
+  call has an 8 s deadline, and a failure is logged without breaking the session.
+  `session-end.sh` now hands the hook payload to its detached call, with a read
+  bounded at 2 s, so the call knows which session ended. SessionEnd ends the
+  session for every reason (`/resume` inside a session switches to another
+  session id), and the run check protects a session that is really reopened: the
+  end hello is attached with its own run and not admitted, so a newer run admitted
+  meanwhile gets the end refused. The hook's budget (15 s) counts from its
+  process start, under the script's 20 s kill limit; biffd runs an end it has
+  begun to the finish even if the caller goes away. When biffd cannot be reached
+  or refuses the end hello (an older biffd), the failure is logged at WARNING and
+  the sentinel cleanup runs; once the end was sent the outcome is uncertain, so
+  local files are kept and the retention sweep finishes it. A session opened
+  partly (a write failed, the deadline passed) is ended again. The sentinel path
+  stays for the in-process transport.
+- The hello frame has an optional `ends` flag. A client that sets it only ends
+  the session: biffd attaches it to the session it holds, on the relay that
+  session lives on, and creates or revives nothing. The SessionEnd hook uses it,
+  so a relay changed mid-session, or presence the MCP server already removed,
+  neither strands mail nor records a false login, and an end from a run that is
+  not the current one leaves the session alone.
+- biffd carries the channel check: a doctor's request on a session's check subject
+  becomes one `channel_check_request` event (a 128-bit token, at most one request a
+  minute), the new `channel_ack` method relays one acknowledgement to the doctor,
+  and `biff doctor` sends its check through the daemon's `channel_check` method,
+  starting biffd when it is down; the doctor holds no relay for the send itself.
+  A line says why when biffd could not send it.
+- biffd pushes the arrival notice: it subscribes to the relay's wake pokes for mail
+  and walls, so a mail or wall event reaches a subscribed client at once instead
+  of at the next poll. A repeated or lost push changes nothing; the poll still
+  runs on its interval.
+- The biffd `arrivals` method answers `{mark, unread, wall, invites, talk_pending}`
+  without marking any mail read. The `mail` event, and so `biff watch`, now carries
+  the inbox's high-water `mark` next to the `count`.
+- The biffd `end` method ends the caller's own harness session: it files the mail
+  the session holds back, drains its inbox into the user mailbox, releases its
+  tty name (only if it still holds it), deletes its row and appends a logout. A
+  connection of a replaced run is refused. Mail is forwarded at least once, and
+  the tty name is released only if the session still holds it (a compare-and-delete
+  on the relay, also used by `session end`). A step that fails, a logout that
+  cannot be recorded included, leaves the session, and the next `end` finishes it. A harness session with no connection for three
+  days is ended by the daemon's sweep the same way.
+- `mcp.transport: daemon` in `.punt-labs/biff/config.yaml` (or
+  `BIFF_MCP_TRANSPORT=daemon`) makes `biff mcp` answer `who`, `finger`, `last`
+  and `read_messages` through biffd, and, since the write side moved too,
+  `write`, `plan`, `mesg`, `tty`, `wall`, `talk`, `talk_read`, `talk_listen`,
+  `talk_end` and `get_poll_status`. The text is the same, character for
+  character. `read_messages` tells biffd the mail was read five seconds after
+  the tool returned it, or at the session's next request, so a reply that never
+  reached the client leaves the mail unread instead of losing it. The default
+  stays `inprocess`; the server still keeps its own relay for the descriptions
+  and the status line until the channel step. Only the stdio server uses the setting (`biff serve`
+  keeps its relay), and it is refused with `--data-dir` or `--relay-url`,
+  which biffd would not follow. A value that names neither transport stops the
+  server with a message that names the setting.
+- `write` with an empty address answers `Empty user: give a user or user:tty to
+  write to.` (the MCP tool raised a validation error), and `wall` from `biff`
+  now names the session it posts from, as `write` does, instead of `cli`. A
+  wall aimed at one repo (`repo`) and a wall the relay refused are reported by
+  biffd's `wall`. An invalid name for `biff tty` now reads `Error: ...`, as the
+  MCP tool always said.
+- A request that is not a look or a `read` is not repeated when the connection
+  to biffd drops while it is in flight: the tool says it may have been carried
+  out, so a `write` cannot become two messages.
+- Every biffd request except `status` and `talk_read` counts as the session's
+  activity (`last_tool_at`); a `read` counts when it finds mail. A poll that
+  finds nothing does not (DES-097).
+- `biff read` and `read_messages` no longer lose the session's mail when the
+  broadcast inbox cannot be fetched after a NATS fetch already consumed it: the
+  mail is filed again and the next read serves it.
+- The biffd `plan` method takes `source`, `manual` (the default) or `auto`. An
+  auto plan from a hook never replaces a non-empty manual one: the reply reads
+  `Plan unchanged (manual):` and carries `"unchanged": true`, so the client
+  rewrites its plan-gate marker. Any other source is refused. The check and
+  the write are one compare-and-set on the row (`Relay.update_session_if`), so
+  a manual plan that lands in between is never overwritten.
+- biffd's heartbeat keeps refreshing presence when the unread directory cannot
+  be read; the error is logged once per episode.
+- The biffd `status` method (and `biff status --json`) reports `relay_counters`,
+  the relay's request and timeout counts for a NATS relay and `null` for the
+  local relay. The status text does not change.
+- `biff watch` subscribes to biffd and prints one JSON line per arrival
+  summary: `{"seq": 4, "kind": "mail", "data": {...}}`, with `kind` one of
+  `unread`, `mail`, `wall`, `degraded` and `recovered`. Lines carry counts and
+  the active wall, never a message body. It ends with exit 0 on Ctrl-C,
+  SIGTERM or a closed pipe, and with exit 1 when the connection to biffd is
+  lost. It also ends when its reader leaves, within half a second, even when
+  no event is waiting (`biff watch | head -n 1`).
+- biffd runs talk. The methods `talk`, `talk_read` and `talk_end` accept an
+  invite, send a line or invite, read what arrived, and end the conversation.
+  The daemon holds each session's talk queue (bounded at 100 frames, oldest
+  dropped) and one NATS subscription that feeds it while a client is attached,
+  and re-subscribes when the relay dials a new client. A subscribed client gets
+  a `talk_invite`, `talk_accept`, `talk_line` or `talk_end` event as the frame
+  arrives; the event names the sender and how many frames wait and never carries
+  the text, which the client pulls with `talk_read`.
+
+- `biff install` installs biffd as a user service (systemd user unit `biffd`,
+  macOS LaunchAgent `com.punt-labs.biffd`) and `biff uninstall` removes it.
+  `biff daemon install`, `uninstall`, `start`, `stop`, `restart` and `status`
+  manage the service alone. A new `biffd` executable runs the daemon in the
+  foreground, as the unit executes it. A crash restarts biffd; a clean stop
+  stays stopped. A host with no service manager, such as a container, reports
+  that and exits 3; `biff install` still succeeds there.
+- `biff doctor` checks biffd in seven lines: unit installed, process running,
+  port owner, `/health`, token file mode, daemon version against client
+  version, and relay (reported as not available yet: asking biffd opens a
+  session, which would take part in mail routing). Each failing line names the command that
+  repairs it. They are informational until the daemon is the default path.
+- `biff.client.nudge.DaemonNudge` starts biffd for a client that finds it
+  down: it checks `/health` for one second, starts the unit or a detached
+  `biffd`, and polls for five seconds. It raises `DaemonNotInstalledError`
+  (`biffd is not installed. Run: biff install`) or `DaemonDidNotStartError`
+  (`biffd is installed but did not start within 5 seconds. Run: biff daemon
+  status, then biff doctor`). `ensure_running()` returns the port that
+  answered, which differs from the recorded one after a crash on a `--port`
+  override. Nothing calls it yet.
+- biffd exits with status 78 when no restart can cure its failure (port taken,
+  run directory not private) and writes the reason to
+  `~/.punt-labs/biff/logs/biff.log`. The unit does not restart on 78, limits a
+  crash loop to five starts a minute, and passes `--port 8424` explicitly; the
+  LaunchAgent writes its output to the same log and throttles restarts to 30
+  seconds.
+- `biff install` and `biff daemon install` prove biffd answers `/health`
+  before they report success, remove the unit when a step fails or the daemon
+  never answers, and carry the
+  supervisor's stderr into the error. `biff uninstall` removes the unit only
+  after the service is stopped and disabled. A hung or unwritable service
+  manager is an error message, not a traceback, and does not skip the rest of
+  uninstall. `biffd` is found on `PATH` as well as in `~/.local/bin`.
+- `biff doctor` fails on a version mismatch or a port held by another program
+  once biffd's unit is installed; otherwise its biffd lines are advisory and say
+  so. A client that finds a stale `serve.port` also tries 8424.
+- `biff install` and the `install.sh` bootstrap install the service; `biff
+  daemon install` refuses to register a unit while a biffd it does not
+  supervise answers on the port. The unit file follows `XDG_CONFIG_HOME`, and
+  `biffd` is found beside the running interpreter as well as in
+  `~/.local/bin` and on `PATH`. On macOS the service needs a GUI session; over
+  SSH without one, install says why. `biff uninstall` fails, naming the
+  command to run, when a unit file exists and the service manager cannot be
+  reached.
+- `biff daemon status` prints relay connections and attached clients as not
+  reported yet, because biffd has no method that returns them.
+- `biff daemon install`, `start` and `restart` wait 30 seconds, not 5, for
+  `/health`; `BIFF_DAEMON_HEALTH_WAIT` (seconds, above 0, at most 600) sets the
+  wait. `start` and `restart` now wait for `/health` too, and refuse, as
+  `install` does, a port held by a biffd the service does not supervise. A
+  timeout says how long the wait was, whether the supervisor shows biffd
+  running now, and the supervisor's report (state, run count and last exit code
+  from `launchctl print`; the first lines of `systemctl --user status`). The
+  client nudge keeps its 5 seconds. A wait longer than 3 seconds prints one
+  `still waiting for biffd to answer /health` line to stderr.
+- `biff daemon install`, `start` and `restart` exit 4 with `still starting after
+  N seconds (machine load average X); it is running, not crashed` when the
+  supervisor shows biffd running as a pid whose `biffd starting` line is in
+  `biff.log` but `/health` has not answered; `install` keeps the service then.
+  A service that is not running, or has no startup line, fails as before.
+- `/health` reports biffd's `pid`, and `biff daemon status` prints it.
+- biffd writes `biffd starting: version=... pid=... port=... run_dir=...
+  python=...` to `~/.punt-labs/biff/logs/biff.log` before it loads the relay
+  stack, and `biffd listening on 127.0.0.1:<port>` once it listens. `biff.daemon`
+  no longer re-exports `BiffDaemon`; import it from `biff.daemon.server`.
+- The service code lives in `biff.supervision` behind a `ServiceBackend`
+  protocol that mirrors punt-service, which is not yet on PyPI. Moving to
+  punt-service replaces `biff.supervision.systemd`, `launchd`, `host` and
+  `runner` with its backends; no other module changes.
+
+### Fixed
+
+- A `biff mcp` process that biffd holds opens no relay connection until biffd has
+  accepted its hello. The gate closes again when biffd refuses a hello, when the
+  connection is lost, and when a new session starts (`/clear`), and reopens at the
+  next accepted hello. One call that times out leaves it open, so unread counts keep
+  updating. A closed gate refuses with "biffd has not accepted this process" and
+  names `biff daemon status`.
+- A spilled message's relay is recorded as keyed digests of the canonical server
+  list, the credential's account and the repository, so mail spilled under private
+  credentials is never filed on the public demo relay that shares its host. A
+  credentials file is identified by the user and account public keys in its JWT (an
+  NKey seed file by the public key it derives), not by its bytes, path or inode: a
+  renewed JWT or a moved file keeps its mail, and creds of another account written
+  into the same path do not. Servers are compared with the scheme and host in lower
+  case, user and password as written, the default port 4222 dropped for `nats` and
+  `tls`, and the list sorted; `nats://` and `tls://` stay different relays. The spill
+  file and the log hold nothing of the URL or a credential. A relay that cannot be
+  identified (no scheme, no host, an unreadable creds file or key) never matches any
+  relay. Mail kept because the relay changed is logged with the class of change
+  (relay servers, credentials account, repository, or everything, as when the key
+  was regenerated) and `biff status` shows `kept: ... changed`; `biff doctor` does
+  not show it. Spill files written by an earlier biff, or with no relay field, name
+  the relay by text only: on the next start biffd shelves their mail once and logs it
+  once. The shelf is `handback-spill.undeliverable` beside `handback-spill.json`
+  under `~/.punt-labs/biff/`; there is no command for it, so read the messages in
+  that file and delete it to discard them.
+- An unexpected failure while biffd reads a repository's configuration is logged at
+  ERROR with its class and the file and line where it was raised, never its text.
+- A checkout's enablement is followed live: a two-second watcher starts or releases
+  presence when the activation marker changes, and the disabled notice no longer
+  tells the user to restart the session. A reconcile that keeps failing is logged once
+  per cause.
+- Biff's Lux nudges honor the main checkout's personal display preference
+  before reading the legacy tracked setting (PL-1786).
+
+- A channel check request that biffd delivers again no longer makes a second
+  `channel_check` event. The session remembers the last eight tokens it was
+  owed, so a replay, also after the `channel_ack`, sends nothing and cannot
+  re-arm the token for a second acknowledgement.
+- A graceful stop of biffd no longer loses mail a consuming relay had already given
+  up. As soon as the stop has sealed the outboxes it writes everything it holds to
+  `~/.punt-labs/biff/handback-spill.json` (0600, synced; a second copy goes to the
+  run directory if that cannot be written), then files it back and removes what it
+  filed, so a process killed at any point after that has the mail on disk. A read
+  still fetching delivers late into the file too. The stop bounds its wait for the
+  listener and the closing of the relays (they close in parallel), and the launchd
+  plist sets `ExitTimeOut` above the whole stop budget (a restart waits longer than
+  that), and the `systemctl` and `launchctl` calls that wait for the stop (stop,
+  restart, install, uninstall) give it 60 s, so an install no longer rolls the unit
+  back in the middle of the hand-back; the systemd unit sets `TimeoutStopSec=45` to
+  match, and an existing LaunchAgent or unit keeps its old kill timeout until
+  `biff daemon install` rewrites it. The next start files the spill back
+  before it serves, a running daemon keeps trying (after 5, 15 and 45 s, then every
+  five minutes), and mail goes to `handback-spill.undeliverable` only after 20
+  failed tries and seven days of failing (days with the daemon off do not count);
+  the shelf is tried again at every start and once a day. A file that cannot be
+  parsed is set aside under a new name, never overwritten, and counted; one that
+  cannot be read for an I/O reason is left where it is and logged, and the
+  snapshots written meanwhile outrank it, so it cannot replay mail already filed
+  or hide mail spilled since. Delivery is at
+  least once: a refile after a restart can still duplicate a message the relay
+  already took, beyond its duplicate window, which a newly created inbox stream
+  now keeps for 15 minutes instead of 2. `biff status` shows how many spilled,
+  shelved and set-aside files there are.
+- `biff doctor` strips control and escape characters from every reason a
+  channel check was not sent, including the text of a refusal biffd relays, so
+  relay-derived bytes no longer reach the terminal.
+- A session the biffd presence row registers first saves its tty reclaim hint, so
+  the MCP server that attaches next keeps the same tty address.
+- `biff doctor`'s channel check through biffd no longer always fails with
+  "seconds must be an integer": the doctor sent its 30.0 s wait as a float. It
+  sends whole seconds and biffd caps the wait at 25.
+- A channel check biffd refuses (a second request inside a minute, or a reply that
+  is not an inbox) is logged by biffd and answered to the doctor, which prints
+  `refused: rate-limited (60 s)` instead of waiting 25 s and blaming the channel.
+  A closed reply subscription reads as a lost relay, not as silence, and an
+  unreadable acknowledgement is logged.
+- `channel_ack` no longer says the channel is live when its reply to the doctor was
+  not published: the token is pending again, the answer is an error, and the
+  model's retry is accepted.
+- A subscription whose client has left ends quietly: the poll no longer advances
+  past a notice that was not delivered, nor reports the dead connection as a relay
+  outage.
+- A missing inbox stream no longer reads as an empty inbox: it is warned about once
+  per episode and the arrival poll reports `degraded`.
+- Reading an expired NATS wall deletes it at the revision that was read, so a wall
+  posted between the read and the delete is kept and returned instead of lost.
+- A client can wait longer than the request timeout for a method that waits itself
+  (`DaemonClient.request_within`); a channel check holds its reply up to 25 s.
+- The biffd protocol is version 2. Version 1 clients rejected the new
+  `channel_check_request` event and dropped the connection mid-stream; they are now
+  refused at the hello with a message naming both versions and the fix.
+- A NATS read confirms each ack with the server, all at once, before it deletes
+  its consumer. Acks were plain publishes the server could still be processing
+  at that moment, so a large inbox came back from the next read: messages were
+  read twice and `more` overstated what was left. A message whose ack is not
+  confirmed is still returned, so mail is delivered at least once. A caller
+  cancelled mid-fetch no longer loses the mail the server already removed: the
+  fetch runs on and files it back, and closing the relay waits for that. A
+  malformed frame's termination is confirmed too, and a failed session drain
+  restores the mail it consumed even when some of the batch was still queued,
+  without filing a second copy of mail it had already forwarded.
+- A daemon restart no longer forgets harness sessions, which stranded the mail
+  waiting in their relay inbox. biffd keeps each harness session's record on disk
+  (`~/.punt-labs/biff/harness-sessions/`), builds the sessions again at start, and
+  an end or the retention sweep then drains that mail into the user's mailbox.
+- biffd's heartbeat carries the plugin hook's per-session activity stamp
+  (`~/.punt-labs/biff/unread/<session_id>.active`) into `last_tool_at`, as the
+  in-process server does. Without it, a session working through Bash and Edit
+  read as hours idle on other hosts once its client was a thin biffd client
+  (DES-097).
+- `biff talk` and the shell no longer end with a traceback when biffd dies while a
+  request to it is in flight. The talk ends as lost (exit 1, "biffd connection
+  lost" on stderr) however the loss is noticed; the shell prints it and keeps its
+  prompt.
+- A refused `biff daemon install`, `start` or `restart` (another program holds
+  biffd's port) names the program, `held by python3 (pid 4930), not biffd`, when
+  `lsof` or `ss` can say, and writes one WARNING line to `biff.log`.
+- `biff daemon status` reads `unit: <path> (installed, not loaded)` for a launchd
+  job that `stop` booted out, and biffd logs `biffd stopping: signal=... pid=...`.
+- A connect-and-close on biffd's port (a port probe) no longer writes an ERROR
+  with a traceback to `biff.log`, and a real client's bad handshake is one
+  WARNING line, written once: biffd's stderr handler, which a LaunchAgent
+  redirects into the same file, duplicated every WARNING and above.
+- The supervisor report in a failed start no longer repeats `state` and
+  `active count` taken from launchd's nested blocks.
+- A `biff wall` that a relay refuses (an authorization error, an unreachable
+  server, a repository whose write failed) now exits 1 and prints the relay's
+  error; it used to log the failure and report success. This holds for every
+  path, not only a CI runner.
+- A CI `biff wall` reaches every repository of the configured organizations again.
+- A presence heartbeat no longer overwrites a plan or tty name saved between its
+  read and its write; the first command of a CLI session counts as activity.
+- Mail a daemon `read` left behind is given back to a relay that consumed it, so
+  `biff session end` moves it to your user mailbox instead of stranding it.
+- A service failure message no longer runs its last sentence into the pointer
+  to the log (`... biff daemon serve See ~/.punt-labs/...`): the pointer is its
+  own sentence.
+
 ### Changed
+
+- `biff mcp` and the Claude Code SessionStart and SessionEnd hooks go through biffd
+  by default: `mcp.transport` (and `BIFF_MCP_TRANSPORT`) defaults to `daemon`.
+  Set `inprocess` to keep the in-process server for now; it is deleted in the next
+  release of the migration, with the setting. `--data-dir` and `--relay-url` are
+  refused with the daemon transport (biffd resolves the relay from the repository);
+  set `mcp.transport: inprocess` to use them until then.
+  `BIFF_RELAY_*` variables in the environment work under the default: biffd is
+  seeded with the ones of the process that starts it and admits a client whose own
+  equal them, so the Devin plugin no longer pins `inprocess`. A hook that cannot
+  open or end its session through biffd logs why, tells the model in the start
+  context, and cleans up its local files. A channel feed that biffd refuses
+  (its relay settings differ, or it speaks another protocol) or cannot find (not
+  installed, a corrupt port file) logs each cause once, tells the model in one
+  `notice` event that channels are not live and to poll with `/biff:read 2m`, and
+  retries every 60 s. A SessionEnd that biffd refuses, or sends and cannot confirm,
+  removes nothing, runs no sentinel cleanup, writes the cause to stderr and the log,
+  and makes `biff-hook claude-code session-end` exit 1. `session-end.sh` detaches
+  the call and discards its output and status (Claude Code cancels a SessionEnd hook
+  that is still running), so the place to look is `biff.log`, or a run by hand. `biff mcp --data-dir` and
+  `--relay-url` say that the default transport changed and how to choose the relay.
+- `biff session new`, `ls`, `use` and `end` run in biffd, which now owns the
+  session records. The CLI keeps only the repo pointer and the `-s` name. biffd
+  sweeps stale records once at start and every 10 minutes, for every repository
+  the host has used: a session idle for 8 hours goes dormant, and a dormant or
+  ended one is removed after 3 days with its relay row released. A session a
+  connection is attached to, such as a running `biff watch`, is renewed instead
+  of judged. Ending a session files the mail biffd held for it in your mailbox
+  and closes the connections attached to it with `session ended`. A session verb
+  runs as this repo's session; in a repo with none it makes one to run as and
+  ends it before the verb runs.
+  Ending a session waits for a read of it that is in flight and refuses later
+  reads with `session_ended`. The session pointer moved to
+  `biff.daemon.session_pointer`; pi-tools must follow, tracked in PL-1756.
+  `session new --tty` and a rename of a CLI session refuse a name shaped like a
+  generated session id (`cli-` and 16 hex digits), and a session looked up by
+  id is never confused with one named like it.
+- `biff` (the interactive shell) and `biff talk` run as clients of biffd and hold
+  no relay connection. Mail, walls and talk arrive as events on one standing
+  connection; a talk line costs one round trip after its notice. `biff talk` is
+  now a real talk (invite, accept, lines, end) instead of durable mail, so the
+  peer must accept; it exits 1 when the relay carries no talk. A hang-up is sent
+  however the shell or `biff talk` ends, and biffd hangs up a talk whose last
+  client left without doing so: the peer gets the end frame and the session is
+  idle again. `biff talk` exits 1 when the connection to biffd is lost. An
+  invite's opening line is sent as a normal line once the invite is accepted;
+  `talk` to someone whose invite is unread accepts it; a queue that overflows
+  reports how many lines it lost. A talk call waits up to 2 seconds for the relay to confirm the session's
+  subscription and answers "not ready" if it has not; attaching and every
+  command that does not talk never wait on it. `talk bob:tty2` invites tty2 even when
+  tty1 has an unread invite, and a hang-up sends `end` as well as the withdrawal so
+  a peer that already accepted is freed. `talk_read` returns what biffd holds even while the subscription is unconfirmed and
+  says so in `ready`, and the shell reads again until it is; an invite nobody answers
+  times out after five minutes and is withdrawn; Ctrl-D during a talk ends the shell instead of leaving it waiting.
+  The MCP `talk_read` text is unchanged.
+- `biff who`, `finger`, `write`, `read`, `plan`, `last`, `wall`, `mesg`, `tty`
+  and `status` run through biffd, starting it first when it is down. They print the
+  same text as before. `plan` and `tty` still write the plan-gate
+  marker and rename the stored session in the calling process. A shell is
+  always a CLI session: the old rung that attached to a harness session as a
+  client is dropped, and stale stored sessions are no longer swept by these
+  commands (that moves into biffd).
+- `biff wall` posts, shows or clears the wall straight on the relay when the
+  environment carries `BIFF_RELAY_*` settings (a CI runner with no biffd), on the
+  configured repositories and those of its organizations; it is the only command
+  with a direct path. Every other command, and `wall` without those settings, goes
+  through biffd.
+- biffd's replies carry the engine's display text (`text`) beside `data` and
+  `error`, so a client prints the words the engine rendered instead of
+  rebuilding them. A `read` reply's rows and text are fitted to one budget
+  (half the frame limit) with bounded work, so a full batch can no longer
+  exceed a frame and wedge the inbox. `plan` in biffd no longer writes the
+  plan-gate marker, which belongs to the calling process.
+- A message's `from_user` (128 characters), `from_tty` (128), `to_user` (257,
+  `user:tty`) and encryption-envelope fields (256) are bounded where a message is
+  accepted. A stored message that fails validation is logged at ERROR with its id
+  and kept in the mailbox file.
+- `biff read` shows `N more unread; run biff read again` when a batch leaves mail
+  behind (with `--json`, `{"messages": [...], "more": N}` in that case), and
+  confirms mail read only after it was printed, so a closed pipe or an
+  unreadable reply loses nothing.
+
+## [1.26.0] - 2026-11-26
+
+### Added
+
+- A `read` reply that carries mail asks the client to confirm it (`ack` frame,
+  `needs_ack` on the reply); biffd marks the mail read only then. A client that
+  timed out, or a connection that dropped, no longer consumes mail it never
+  received. Two residuals, both at-least-once delivery: an abandoned read still
+  consumes mail from a consuming relay (NATS), which the next `read` serves
+  from the daemon's outbox, and mail held in that outbox is lost if the daemon
+  dies first.
+- biffd keeps a session record per session id and role, so a shell and an
+  agent that share a session id no longer share an inbox; a `read` of a shared
+  broadcast inbox no longer serves a message another session already read, and
+  its `more` counts mail a consuming relay still holds behind one pull.
+- `biff daemon serve` runs biffd in the foreground. It listens on
+  `127.0.0.1:8424` (`--port` overrides; `--port 0` picks a free port), answers
+  an unauthenticated `GET /health` with its version and uptime, keeps a bearer
+  token in `~/.punt-labs/biff/run/serve.token` (mode 0600, created once) and
+  records its port in `serve.port`, which a clean shutdown removes. Nothing
+  uses the daemon yet; `biff mcp`, the CLI and the hooks still run in-process.
+- biffd speaks JSON frames (`hello`, `request`, `reply`, `subscribe`, `event`,
+  each with a protocol `version`) over that WebSocket and serves `who`,
+  `finger`, `write`, `read`, `plan`, `last`, `wall`, `mesg`, `tty` and
+  `status`. It holds one relay connection per relay target however many
+  sessions share it, binds each connection to the one session its hello named,
+  and closes any connection that does not open with a valid challenge and a
+  hello carrying the right MAC. `biff.client` is the matching client; it imports no relay.
+- The biffd token never crosses the wire. Client and daemon prove they hold it
+  with a mutual challenge-response over two fresh 128-bit nonces: the client
+  sends a nonce, the daemon answers with its own nonce and an HMAC of both
+  under the token, and only then does the client send a hello whose HMAC (a
+  different label, the nonces in the other order) replaces the token. A hello
+  MAC works on one connection only, so a process that merely bound the port, or
+  one that records a hello, gets nothing it can reuse. A relay that sits on a
+  live connection can still read it; closing that needs a Unix socket or TLS.
+  The client also refuses a run directory that is not 0700, or a token file
+  that is not 0600 or not owned by the current user, and prints the `chmod`
+  that repairs it.
+- biffd no longer hangs or dies silently. A relay outage is retried: the
+  subscription tells its client `degraded` once and `recovered` once and logs
+  one line per outage. A bug in a request becomes an `internal` reply that
+  names the method and the log. Requests run concurrently and time out; the
+  client's `connect`, `request`, `subscribe` and `next_event` raise
+  `DaemonUnreachableError`, `RequestTimeoutError` or `ConnectionLostError`
+  (with the close code and reason) instead of waiting forever. `subscribe`
+  is answered, a second one is refused, and a run replaced by a newer run is
+  closed. `biff daemon serve` prints one actionable line when its port is
+  taken or its run directory is not private.
+- The biffd token file must hold a 43-character token; an empty or short file
+  is refused instead of becoming an empty MAC key. The token and port files
+  are written atomically.
+- biffd drops `BIFF_USER` and `BIFF_OWNER` from its own environment at start and
+  says so; a client carries its `BIFF_USER`. It keeps its `BIFF_RELAY_*` variables
+  as the relay settings it serves, and a client whose own differ is refused, by
+  name. A session's hook and its MCP server resolve the same user.
+- The daemon keeps one relay per relay server, credentials and repository.
+  Two repositories on one NATS server get two relays, each scoped to its own
+  repository, so one repository's mail, presence and wall stay in its own
+  namespace.
+- `biff key init`, `biff key agent`, `biff key attest` and `biff key show`:
+  each person and each agent gets one Nostr key (secp256k1, BIP-340 Schnorr).
+  The owner signs an agent's public key with a NIP-OA attestation that
+  expires (24 hours by default, 7 days with `--image`, or
+  `BIFF_ATTESTATION_HOURS`); a receiver checks the expiry on its own clock.
+  Private keys rest in the OS keyring, never in the repository or an ethos
+  ext file. The owner key sits behind a keychain item that trusts no
+  application (macOS) or a passphrase-encrypted file (Linux), and an agent
+  process cannot create it or sign with it. The keychain write sends the
+  secret to `security -i` on stdin, never on a command line. Signing and key
+  derivation run in `nostr-sdk` (Rust secp256k1); only verification, which
+  takes public inputs, is pure Python. Every agent key read is logged.
+  `biff key attest` refuses a released owner secret that is not the key
+  recorded at `biff key init`. On macOS the owner key's access list is read
+  before every use and an item that trusts an application (after "Always
+  Allow") is refused. The Linux passphrase is at least 12 characters,
+  confirmed twice, read only from `/dev/tty`, and sealed with scrypt at
+  N=2^17, with the parameters stored in the file. Publishing never overwrites
+  an unreadable file, and with ethos present a refusal is an error, never a
+  silent local copy. The `biff who` NPUB column shows `?` for an invalid
+  npub or a failed lookup.
+  Public keys and attestations go in the identity's ext `nostr` namespace,
+  or in `~/.punt-labs/biff/nostr.yaml` when ethos is absent. With ethos
+  present, reads use ethos alone, so an older local file cannot mix a stale
+  key into a current one.
+  `biff key init` run again after a failed first run finishes the setup with
+  the stored owner secret instead of stranding it. When this machine holds no
+  key for an agent, `biff key attest` signs the npub in the shared directory
+  only if the owner confirms it with `--npub`; the directory is
+  unauthenticated, so without the flag it prints the npub and signs nothing.
+  It refuses when the published npub differs from the local key. The first `biff key` command on a
+  machine records whether agent keys live in the OS keyring or in files
+  (`~/.punt-labs/biff/keys/agent-backend`); a later session that cannot reach
+  the keyring is an error, not a second key. The owner's public key is
+  recorded in the clear in `~/.punt-labs/biff/keys/owner/<handle>.pub`, so
+  `biff key show` verifies an attestation with no passphrase and no keyring;
+  `biff --json key show` carries the verdict: `valid`/`expired` only when the
+  owner key matched the local pin, `unpinned`/`unpinned-expired` when the
+  signature verifies but no pin exists for the owner. A recorded key that cannot be
+  read leaves the attestation unverified, and a corrupt one is invalid.
+- `biff who` adds an NPUB column with each user's short published npub. It is
+  the key published under that name, not proof the session holds it.
+  `biff key show` checks an attestation against the owner key recorded on this
+  machine and prints the owner's short npub; an owner with no recorded key is
+  labelled as published under that name only, and a directory key that
+  differs from the recorded one is invalid.
+
+### Changed
+
+- `docs/specs/nats-relay.tex` and `docs/specs/session-model.tex` model the
+  per-user daemon (DES-095): client attached, detached and daemon absent; the
+  daemon owns the one relay handle; per-session attachment, run replacement and
+  restart-to-dormant.
 
 - `/who` no longer prints the "N sessions stopped responding (last seen ...)"
   footnote under the table. Sessions that died without deregistering are
   logged to biff.log at INFO instead.
+
+### Fixed
+
+- `biff key show` refuses a malformed published npub and neutralises every
+  string it prints or returns from the shared directory (npub, owner, handles,
+  ethos error text), so a published entry cannot write control sequences into
+  your terminal; the `biff who` NPUB column shows the canonical npub or `?`.
+- npubs must be all-lowercase or all-uppercase ASCII (BIP-173), so a mixed-case
+  or lookalike spelling is refused by `show`, `attest` and `who`; `show`
+  refuses a directory entry whose field names collide once neutralised.
+- `biff key show` says what the owner pin proves: the pin is a file your user
+  can write, so a match is not proof against code running as you.
+- In an agent container, git rewrites github remotes through the model gateway
+  (`url.<gateway>.insteadOf`), and `git remote get-url origin` returns the
+  gateway form with an extra route segment. The repo slug failed to parse and
+  fell back to the directory name, so container sessions sat in repo
+  `punt-labs` while host sessions sat in `punt-labs/punt-labs`. The slug is now
+  read from the raw first `remote.origin.url` value, which holds the
+  canonical clone URL; the expanded URL is the fallback for shorthand
+  aliases such as `gh:owner/repo`.
+
+### Removed
+
+- `NatsRelay.reset_infrastructure()`. It cleared the cached KV and stream
+  handles while keeping the connection, so a relay could report a connected
+  transport with no handles. It had no caller; its docstring named test
+  cleanup. The `ResetInfrastructure` operation is gone from
+  `docs/specs/nats-relay.tex` with it, which closes the handle-validity finding
+  without changing the invariant (PL-1702).
 
 ## [1.25.0] - 2026-11-25
 
@@ -236,6 +798,13 @@
 
 ### Fixed
 
+- `/who` and `/finger` on another host no longer show a live session as hours
+  idle. Idle time advanced only when the session called a biff tool, so an
+  agent working in Bash and Edit read as idle to every other host, while its
+  own `/who` read 0m because `who` is itself a biff call. The plugin's
+  `unread-nudge.sh` hook now stamps `<session_id>.active` in the unread
+  directory on every prompt and tool call, and the server's heartbeat carries
+  that time into the shared `last_tool_at`. It only moves forward.
 - `read_messages` no longer loses mail when recording activity fails after the
   fetch: on NATS the fetch has already consumed the messages, so the result is
   returned and the failure is logged. A failed presence refresh no longer stops

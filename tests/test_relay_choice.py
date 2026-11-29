@@ -169,12 +169,12 @@ class TestRelayConfigErrors:
         ("config", "message"),
         [
             ("relay:\n  type: nats\n", "type: nats requires"),
-            ("relay:\n  type: docker\n", "Unknown relay type 'docker'"),
+            ("relay:\n  type: docker\n", "Unknown relay type in config.yaml"),
             ("relay: nats://x\n", "'relay' must be a mapping"),
             ("relay:\n  - url: x\n", "'relay' must be a mapping"),
             ("relay:\n  url: [1]\n", "relay.url must be a string"),
             ("relay:\n  url: 5\n", "relay.url must be a string"),
-            ("relay:\n  urll: nats://x\n", "unknown key.*urll"),
+            ("relay:\n  urll: nats://x\n", "1 unknown key"),
             ("relays:\n  url: nats://x\n", "unknown key 'relays'"),
             (
                 "relay:\n  url: nats://x\n  tls_handshake_first: yes-please\n",
@@ -257,6 +257,11 @@ def _git(cwd: Path, *args: str) -> None:
         **os.environ,
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_SYSTEM": os.devnull,
+        # Drop env-injected config too: a signing host (an agent session with
+        # provenance, or a developer) injects commit.gpgsign=true through these
+        # channels, and these throwaway repos have no signing key.
+        "GIT_CONFIG_PARAMETERS": "",
+        "GIT_CONFIG_COUNT": "0",
         "GIT_AUTHOR_NAME": "t",
         "GIT_AUTHOR_EMAIL": "t@example.com",
         "GIT_COMMITTER_NAME": "t",

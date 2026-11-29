@@ -73,12 +73,14 @@ class PollerSupervisor:
     def start(self) -> None:
         """Start a poller and watch it."""
         state = self._state
+        # Under biffd a sentinel names a session biffd holds: nothing here reaps.
+        reaps = not state.served_by_biffd
         poll = _descriptions.poll_inbox(
             self._mcp,
             state,
             shutdown=self._shutdown,
-            reap=lambda: SentinelReaper.reap(state),
-            watch_dirs=(sentinel_dir(state.config.repo_name),),
+            reap=(lambda: SentinelReaper.reap(state)) if reaps else None,
+            watch_dirs=(sentinel_dir(state.config.repo_name),) if reaps else (),
         )
         task = asyncio.create_task(poll, context=Context())
         self._live.reaper = task

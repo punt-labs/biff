@@ -14,6 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from biff.server.tools._descriptions import _reset_session
+from tests.test_supervision.patching import host_has
 from tools.test_quarantine import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -56,6 +57,19 @@ def _restore_logging() -> Iterator[None]:  # pyright: ignore[reportUnusedFunctio
 def disable_usage_capture(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never write usage to the operator's store from ordinary tests."""
     monkeypatch.setenv("PUNT_TELEMETRY", "off")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_service_manager(  # pyright: ignore[reportUnusedFunction]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Never let a test register a unit with the developer's systemd or launchd.
+
+    ``biff install`` and the ``biff daemon`` commands act on whatever
+    ``ServiceHost`` finds; with none, they report the host as manager-less.
+    A test that needs a manager patches ``ServiceHost.backend`` itself.
+    """
+    host_has(monkeypatch, None)
 
 
 _AMBIENT_GIT_REPOSITORY = (
@@ -121,7 +135,10 @@ def _clear_claude_session_env(  # pyright: ignore[reportUnusedFunction]
 # not change what the default suite tests; BIFF_TEST_* (opt-in hosted tiers)
 # and BIFF_RELAY_IMAGE (release image under test) are test inputs, kept.
 _AMBIENT_BIFF_SETTINGS = (
+    "BIFF_ATTESTATION_HOURS",
     "BIFF_CHANNEL_MODE",
+    "BIFF_DAEMON_HEALTH_WAIT",
+    "BIFF_MCP_TRANSPORT",
     "BIFF_OWNER",
     "BIFF_USER",
     "BIFF_RELAY_NKEYS_SEED",
@@ -144,8 +161,16 @@ def strip_ambient_biff_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 def _no_ambient_biff_settings(  # pyright: ignore[reportUnusedFunction]
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Strip biff's own settings so every test starts from the defaults."""
+    """Strip biff's own settings so every test starts from the defaults.
+
+    One default is not the product's: ``biff mcp`` and the hooks go through biffd
+    unless told otherwise, and a test that did so would start a real biffd on the
+    machine.  The suite pins the in-process transport, which its server and hook
+    tests exercise; a test of the daemon transport sets ``daemon`` itself, and the
+    default is tested on the settings alone (``tests/test_mcp_transport.py``).
+    """
     strip_ambient_biff_settings(monkeypatch)
+    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "inprocess")
 
 
 @pytest.fixture(autouse=True)

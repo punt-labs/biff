@@ -760,18 +760,28 @@ class TestTimer:
 
     async def test_the_timer_really_fires_and_sends(self, rig: _Rig) -> None:
         """O7: with a real clock, the one-shot sends the held event."""
+        # The interval must outlast anything a loaded runner does between the two
+        # checks, or the second one sends instead of being held and no timer arms.
+        # One second is ten times the stall simulated below; the same limiter logic
+        # is covered without a real clock by the tests around this one.
         real = ChannelEmitter(
-            rig.source, lambda: None, limit=RateLimit(per_kind=0.05, limit=10, span=60)
+            rig.source, lambda: None, limit=RateLimit(per_kind=1.0, limit=10, span=60)
         )
         real.serve(rig.link)
         real.initialized()
         await rig.mail()
         await real.check()
+        await asyncio.sleep(0.1)  # a slow runner between the two checks
         await rig.mail()
         await real.check()
         assert real.is_timer_armed()
 
-        await asyncio.sleep(0.3)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        # Wait for the delivery itself: the timer clears its handle before the
+        # deferred send runs, so a disarmed timer does not yet mean a sent event.
+        while len(rig.sink.metas) < 2 and loop.time() < deadline:
+            await asyncio.sleep(0.02)
 
         assert [m["count"] for m in rig.sink.metas] == ["1", "2"]
         assert not real.is_timer_armed()
@@ -1875,6 +1885,7 @@ class TestChannelCheck:
     """``docs/specs/channel-check.tex``: an accepted request sends exactly one event."""
 
     _REPLY = "_INBOX.doctor1"
+    _TOKEN = "b" * 32
 
     async def test_a_request_sends_exactly_one_check_event(self, rig: _Rig) -> None:
         rig.open()
@@ -1922,8 +1933,144 @@ class TestChannelCheck:
         assert sorted(m["kind"] for m in rig.sink.metas) == ["channel_check", "mail"]
         assert rig.emitter.held == frozenset()
 
+    async def test_the_same_request_delivered_twice_emits_one_event(
+        self, rig: _Rig
+    ) -> None:
+        """biffd delivers a request at least once: a replay is not a new check."""
+        rig.open()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        assert rig.sink.metas == [{"kind": "channel_check"}]
+
+    async def test_a_request_held_by_the_gate_is_emitted_once_when_released(
+        self, rig: _Rig
+    ) -> None:
+        """Owed is not emitted: a held request, replayed while held, goes out once."""
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        rig.emitter.owe_check(self._TOKEN)  # the replay arrives while it is held
+        await rig.emitter.check()
+        assert rig.sink.metas == []
+
+        rig.open()
+        await rig.emitter.check()
+        await rig.emitter.check()
+        assert rig.sink.metas == [{"kind": "channel_check"}]
+
+    async def test_a_request_replayed_after_the_ack_emits_nothing(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        assert rig.check.acknowledge(self._TOKEN) is not None
+
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+
+        assert rig.sink.metas == [{"kind": "channel_check"}]
+
+    async def test_a_repeated_ack_after_a_replay_changes_nothing(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        rig.check.acknowledge(self._TOKEN)
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+
+        assert rig.check.acknowledge(self._TOKEN) is None
+
+    async def test_a_new_request_is_owed_after_an_older_one_replays(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        rig.emitter.owe_check("f" * 32)
+        await rig.emitter.check()
+        rig.emitter.owe_check(self._TOKEN)  # the first request, redelivered late
+        await rig.emitter.check()
+        assert len(rig.sink.metas) == 2
+
+    async def test_a_new_session_owes_a_token_the_old_one_spent(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        rig.check.reset()
+        rig.emitter.owe_check(self._TOKEN)
+        await rig.emitter.check()
+        assert len(rig.sink.metas) == 2
+
 
 def test_the_instructions_do_not_tell_the_model_to_distrust_bodies() -> None:
     """Teammates' messages are acted on, not refused, until signed trust lands."""
     assert_no_trust_phrase(INSTRUCTIONS)
     assert "channel events" in INSTRUCTIONS.lower()
+
+
+def test_the_instructions_do_not_send_the_model_polling_through_a_refusal() -> None:
+    """Polling uses the refused connection, so a refusal gets a repair, not a poll."""
+    refusal = INSTRUCTIONS.partition("refused this session")[2]
+    assert ("cannot help" in refusal, "biff doctor" in refusal) == (True, True)
+    assert "/biff:read" not in refusal
+
+
+# -- The mail event: two wakes, and competing wall work (notification-mail-event.tex) --
+
+
+class TestWakes:
+    """ReadBegin under the lock, PollWake, and the per-kind fairness."""
+
+    async def test_two_wakes_at_once_announce_an_arrival_once(self, rig: _Rig) -> None:
+        """ReadBegin takes the lock: the push's pass and the poll's do not both send."""
+        rig.open()
+        rig.sink.on_send.append(_yield)  # a send gives the other pass its chance
+        await rig.mail()
+        await asyncio.gather(rig.emitter.check(), rig.emitter.check())
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
+
+    async def test_a_pass_reads_every_kind_with_no_push(self, rig: _Rig) -> None:
+        """PollWake needs nothing: mail and a wall both go out from one bare pass."""
+        rig.open()
+        await rig.mail()
+        await rig.wall()
+        await rig.emitter.check()
+        assert {m["kind"] for m in rig.sink.metas} == {"mail", "wall"}
+
+    async def test_mail_pending_is_announced_while_wall_work_competes(
+        self, rig: _Rig
+    ) -> None:
+        """Fairness: a wall that changes before every pass never starves the mail."""
+        rig.open()
+        for turn in range(4):
+            await rig.wall(text=f"wall {turn}")
+            await rig.mail()
+            rig.clock.advance(120)  # each kind's window is open again
+            await rig.emitter.check()
+            sent = [m["kind"] for m in rig.sink.metas[-2:]]
+            assert sorted(sent) == ["mail", "wall"], f"turn {turn}: {sent}"
+        kinds = [m["kind"] for m in rig.sink.metas]
+        assert (kinds.count("mail"), kinds.count("wall")) == (4, 4)
+
+    async def test_mail_goes_out_while_a_wall_is_held_by_its_rate_window(
+        self, rig: _Rig
+    ) -> None:
+        """The wall's window is closed, the mail's is open: mail is not held for it."""
+        rig.open()
+        await rig.wall(text="first")
+        await rig.emitter.check()
+        await rig.wall(text="second")  # held: the wall sent a moment ago
+        await rig.mail()
+        await rig.emitter.check()
+        assert [m["kind"] for m in rig.sink.metas] == ["wall", "mail"]
+        assert EventKind.WALL in rig.emitter.held
+
+
+async def _yield() -> None:
+    await asyncio.sleep(0)

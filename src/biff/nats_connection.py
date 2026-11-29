@@ -64,12 +64,14 @@ class Scrub:
         A NATS URL may embed ``user:pass@`` and may be a comma-separated
         cluster list. Never log or embed userinfo in a message -- log lines,
         warnings, and exception text must use this instead of the raw
-        (credential-bearing) URL. Unparseable input yields a placeholder
-        rather than echoing the raw URL.
+        (credential-bearing) URL. Input without a ``scheme://`` or that does
+        not parse yields a placeholder rather than echoing the raw URL.
         """
         first = url.split(",", 1)[0].strip()
-        if "//" not in first:  # urlsplit needs a // authority to find creds/host
-            first = "//" + first
+        if "://" not in first:
+            # Without a scheme a mistyped secret is indistinguishable from a
+            # host, so nothing of it is shown.
+            return "<unknown host>"
         try:
             parts = urlsplit(first)
             host, port = parts.hostname, parts.port

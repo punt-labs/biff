@@ -39,7 +39,9 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
+from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
+from biff.relay_seed import RelaySeed, SecretStrength
 
 # Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
@@ -105,7 +107,7 @@ def load_yaml_config(repo_root: Path) -> dict[str, object]:
         return load_yaml(path)
     except yaml.YAMLError as exc:
         raise SystemExit(
-            f"Failed to parse {path}:\n{exc}\n"
+            f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
             "Fix or remove this file before starting biff."
         ) from exc
 
@@ -375,9 +377,6 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     )
 
 
-_TLS_TRUE_VALUES = frozenset({"1", "true", "yes"})
-_TLS_FALSE_VALUES = frozenset({"0", "false", "no"})
-
 _AUTH_ENV_FIELDS: dict[str, str] = {
     "BIFF_RELAY_TOKEN": "token",
     "BIFF_RELAY_NKEYS_SEED": "nkeys_seed",
@@ -410,14 +409,20 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     ``BIFF_RELAY_USER_CREDENTIALS``) rather than deferring to an opaque NATS
     connect error later (docs/design/relay-env-overrides.md, open question 2).
     """
-    if auth_var in _AUTH_ENV_PATH_FIELDS and not Path(cast("str", path_value)).exists():
-        raise SystemExit(
-            f"{auth_var} points to a file that does not exist: {path_value}"
-        )
+    if auth_var in _AUTH_ENV_PATH_FIELDS:
+        problem = ConfigFailure.file_problem(cast("str", path_value))
+        if problem is not FileProblem.NONE:
+            # The variable is named, not its value: a person may have put a
+            # secret where a path belongs.
+            raise SystemExit(f"{auth_var} {problem.value}")
     # Wholesale replace -- never merge with the file-resolved RelayAuth
     # (Sec 2): a token from a file and an nkeys_seed from the environment
     # must never combine into one RelayAuth instance, which would violate
     # RelayAuth's own single-field invariant.
+    if auth_var == "BIFF_RELAY_TOKEN":
+        SecretStrength.warn(
+            "BIFF_RELAY_TOKEN", SecretStrength.weakness(cast("str", path_value))
+        )
     return RelayAuth(**{_AUTH_ENV_FIELDS[auth_var]: path_value})
 
 
@@ -428,12 +433,7 @@ def _tls_env_override() -> bool | None:
     unlike the boolean's default, absence (``None``) means "leave whatever
     value the URL/file resolution already settled on."
     """
-    normalized = os.environ.get("BIFF_RELAY_TLS_HANDSHAKE_FIRST", "").strip().casefold()
-    if normalized in _TLS_TRUE_VALUES:
-        return True
-    if normalized in _TLS_FALSE_VALUES:
-        return False
-    return None
+    return RelaySeed.tls_value(os.environ.get("BIFF_RELAY_TLS_HANDSHAKE_FIRST", ""))
 
 
 def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:

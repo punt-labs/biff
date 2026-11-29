@@ -26,6 +26,7 @@ from biff.plugins.claude_code.statusline import (
     _int_field,
     _is_biff_statusline,
     _parse_session_data,
+    _read_unread,
     _resolve_original_command,
     _run_original,
     install,
@@ -1131,3 +1132,15 @@ class TestCLI:
             result = runner.invoke(app, ["uninstall-statusline"])
         assert result.exit_code == 1
         assert "Not installed" in result.output
+
+
+def test_a_dead_sessions_unread_file_is_not_shown_to_another_session(
+    tmp_path: Path,
+) -> None:
+    """The status line reads the file of the session id it is given, no other."""
+    unread_dir = tmp_path / "unread"
+    _write_session_unread(unread_dir, "kai", 7, "tty1")  # the dead session's file
+
+    live = _read_unread({"session_id": "a-different-live-session"}, unread_dir)
+
+    assert live is None
