@@ -1025,9 +1025,9 @@ class TestSessionIndependence:
         self, rig: _Rig
     ) -> None:
         """O13: the sender reads no handshake session."""
-        from biff.server.tools import _descriptions
+        from biff.server.process_session import PROCESS_SESSION
 
-        _descriptions.handshake_delivery._session = None
+        PROCESS_SESSION.handshake_delivery._session = None
         rig.open()
         await rig.mail()
         await rig.emitter.check()

@@ -39,8 +39,8 @@ from biff.server.app import create_server
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.tools._activity import DISABLED_NOTICE
-from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
 from biff.testing import Transcript
 from biff.testing.caller import StampedClient, caller_for
@@ -200,7 +200,10 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
             assert asyncio.get_running_loop().time() < deadline, "no tty name shown"
             await asyncio.sleep(0.02)
 
-    assert (shown.tty_name.startswith("tty"), get_tty_name() == shown.tty_name) == (
+    assert (
+        shown.tty_name.startswith("tty"),
+        PROCESS_SESSION.tty_name == shown.tty_name,
+    ) == (
         True,
         True,
     )
@@ -563,7 +566,7 @@ async def test_a_tty_name_is_claimed_by_biffd_and_kept_here_for_the_hints(
 
     text = await kai.call("tty", name="kaitty")
 
-    assert (text, rig.asked.count("tty"), get_tty_name()) == (
+    assert (text, rig.asked.count("tty"), PROCESS_SESSION.tty_name) == (
         "TTY: kaitty",
         1,
         "kaitty",

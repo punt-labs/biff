@@ -35,9 +35,9 @@ from fastmcp.client.transports import FastMCPTransport
 from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
-from biff.server.tools._descriptions import _reset_session
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -138,7 +138,7 @@ async def _cleanup_nats(  # pyright: ignore[reportUnusedFunction]
     background poller to prevent stale cross-test state.
     """
     yield
-    _reset_session()
+    reset_session()
     await kai_relay.purge_data()
     await eric_relay.purge_data()
 

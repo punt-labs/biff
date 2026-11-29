@@ -27,8 +27,10 @@ from biff.server import app, channel, poller_supervisor
 from biff.server.app import create_server
 from biff.server.channel import ChannelLink, ChannelUnavailableError
 from biff.server.poller_supervisor import PollerSupervisor
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -74,7 +76,7 @@ def _fast_restarts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(poller_supervisor, "_RESTART_CAP", 0.05)
     monkeypatch.setattr(poller_supervisor, "_DEGRADED_AFTER", 3)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    _descriptions._reset_session()
+    reset_session()
 
 
 class TestTheMarkerIsState:
@@ -255,7 +257,7 @@ class TestAnOwedDebtWakesTheQuietPoller:
     def _link(monkeypatch: pytest.MonkeyPatch, backoff: float) -> ChannelLink:
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-        _descriptions.handshake_delivery.serve_single_connection(link)
+        PROCESS_SESSION.handshake_delivery.serve_single_connection(link)
         monkeypatch.setattr(channel, "CHANNEL_BACKOFF", backoff)
         return link
 
@@ -263,13 +265,13 @@ class TestAnOwedDebtWakesTheQuietPoller:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self._link(monkeypatch, 0.2)
-        assert _descriptions.handshake_delivery.seconds_until_retry() is None
+        assert PROCESS_SESSION.handshake_delivery.seconds_until_retry() is None
 
     async def test_the_debt_is_retried_when_the_backoff_expires(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         link = self._link(monkeypatch, 0.4)
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         session = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
         session.send_tool_list_changed = AsyncMock()
         await delivery.capture_session(session)
@@ -294,7 +296,7 @@ class TestAnnouncingADebtWakesThePoller:
     ) -> None:
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery.serve_single_connection(link)
         monkeypatch.setattr(channel, "CHANNEL_BACKOFF", 30.0)
         link.failed("send", TimeoutError())
@@ -324,7 +326,7 @@ class TestADebtInsideTheHandshakeWindowWakesOnce:
         monkeypatch.setattr(channel, "HANDSHAKE_WINDOW", 2.5)
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery.serve_single_connection(link)
         delivery._pending_notify = True  # owed, and no session was captured
         loop = asyncio.get_running_loop()
@@ -467,7 +469,7 @@ class TestACancelledSendStillWakesThePoller:
     ) -> None:
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery.serve_single_connection(link)
         monkeypatch.setattr(channel, "CHANNEL_BACKOFF", 30.0)
         link.failed("send", TimeoutError())
@@ -495,7 +497,7 @@ def _owing_link(
     monkeypatch.setattr(channel, "CHANNEL_BACKOFF", backoff)
     link = ChannelLink()
     link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-    _descriptions.handshake_delivery.serve_single_connection(link)
+    PROCESS_SESSION.handshake_delivery.serve_single_connection(link)
     return link
 
 
@@ -505,13 +507,13 @@ class TestOnlyAPlausibleRetryIsArmed:
     ) -> None:
         link = _owing_link(monkeypatch, window=0.0, backoff=5.0)
         link.failed("send", ChannelUnavailableError("no session"))  # a back-off runs
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery._pending_notify = True
         assert delivery.seconds_until_retry() is None
 
     def test_a_closed_link_arms_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         link = _owing_link(monkeypatch, backoff=5.0)
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery._pending_notify = True
         delivery._session = MagicMock(spec=ServerSession)
         link.failed("send", TimeoutError())
@@ -523,7 +525,7 @@ class TestOnlyAPlausibleRetryIsArmed:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         _owing_link(monkeypatch, backoff=0.0)
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         session = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
         session.send_tool_list_changed = AsyncMock(side_effect=TimeoutError)
         await delivery.capture_session(session)
@@ -542,7 +544,7 @@ class TestOnlyAPlausibleRetryIsArmed:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _owing_link(monkeypatch, backoff=5.0)
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery._pending_notify = True
         delivery._session = MagicMock(spec=ServerSession)
         assert delivery.seconds_until_retry() == 0.0
@@ -553,7 +555,7 @@ class TestACancelledSendWithAReadyLinkStillWakes:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _owing_link(monkeypatch, backoff=30.0)
-        delivery = _descriptions.handshake_delivery
+        delivery = PROCESS_SESSION.handshake_delivery
         delivery._session = MagicMock(spec=ServerSession)
         state = _state(tmp_path)
 
