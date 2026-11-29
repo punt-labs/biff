@@ -54,6 +54,33 @@ async def test_a_session_nobody_is_attached_to_expires_at_retention(
     assert logouts == [s.key]
 
 
+_SUFFIXES = (".json", ".nudged", ".active", ".polling")
+
+
+def _leave_files(harness: Harness, session_id: str) -> list[str]:
+    """Create the files a session's hook and server leave in the unread directory."""
+    harness.unread_dir.mkdir(parents=True, exist_ok=True)
+    for suffix in _SUFFIXES:
+        (harness.unread_dir / f"{session_id}{suffix}").write_text("x")
+    return sorted(p.name for p in harness.unread_dir.iterdir())
+
+
+async def test_an_expired_session_takes_its_status_files_with_it(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing else removes them once the session died without a SessionEnd."""
+    s = await seat(harness, "s-killed")
+    _leave_files(harness, "s-killed")
+    other = _leave_files(harness, "s-someone-else")
+    await s.client.close()  # kill -9: the connection goes, no hook ran
+    await until(lambda: _is_dormant(harness))
+
+    await _sweep(harness, monkeypatch, 0.0)
+
+    kept = sorted(p.name for p in harness.unread_dir.iterdir())
+    assert kept == [n for n in other if n.startswith("s-someone-else")]
+
+
 async def test_a_session_with_a_connection_never_expires(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -8,11 +8,11 @@ other tool still runs in the server's own process.  Both reach one local relay.
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -23,11 +23,13 @@ from biff.client.connection import (
     ClientIdentity,
     ConnectionLostError,
     DaemonClient,
+    DaemonError,
     DaemonUnreachableError,
 )
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
+from biff.frame_reply import ErrorCode
 from biff.markers import (
     clear_plan_marker,
     read_plan_marker,
@@ -42,10 +44,12 @@ from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.state import ServerState
+from biff.server.tools._activity import DISABLED_NOTICE
 from biff.server.tools._descriptions import get_tty_name
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
+from biff.unread import read_session_unread
 from tests._mcp_golden import (
     STEPS,
     HistoryRelay,
@@ -295,6 +299,140 @@ async def test_channel_ack_asks_biffd(rig: _Rig, tmp_path: Path) -> None:
 
     # biffd, not this process, holds the check: a local relay cannot carry one.
     assert "no NATS relay" in text
+
+
+async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack", dormant=True
+    )
+    state.bind(SessionRouting("s-ack-dormant"))
+    ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
+
+    text = await ack.channel_ack("0" * 32)
+
+    assert (text, rig.asked, rig.connected) == (DISABLED_NOTICE, [], [])
+
+
+async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    """The status line and the tool descriptions use biffd's name, not an empty one."""
+    unread = tmp_path / "unread"
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        tmp_path / "named",
+        unread_dir=unread,
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = rig.link("kai")
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-named")
+    ) as client:
+        await client.call_tool("who", {})
+        path = SessionRouting("s-named").unread_path(unread)
+        deadline = asyncio.get_running_loop().time() + 5.0
+        while (shown := read_session_unread(path)) is None or not shown.tty_name:
+            assert asyncio.get_running_loop().time() < deadline, "no tty name shown"
+            await asyncio.sleep(0.02)
+
+    assert (shown.tty_name.startswith("tty"), get_tty_name() == shown.tty_name) == (
+        True,
+        True,
+    )
+
+
+class _Tripwire:
+    """A relay stand-in that records every attribute anything reaches for."""
+
+    def __init__(self) -> None:
+        self.touched: list[str] = []
+
+    def __getattr__(self, name: str) -> object:
+        self.touched.append(name)
+        raise AttributeError(name)
+
+
+async def _refuses(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    raise DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's")
+
+
+async def _down(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    msg = "biffd is not running"
+    raise DaemonUnreachableError(msg)
+
+
+@pytest.mark.parametrize(
+    ("how", "opened"),
+    [("refused", False), ("down", False), ("accepted", True)],
+)
+async def test_the_poller_reaches_the_relay_only_after_biffd_accepted_a_hello(
+    rig: _Rig, tmp_path: Path, how: str, opened: bool
+) -> None:
+    """Credentials go only to the relay biffd was seeded with: after it agreed."""
+    wire = _Tripwire()
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        tmp_path / "gated",
+        relay=cast("Relay", wire),
+        unread_dir=tmp_path / "unread-gated",
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = {
+        "refused": McpLink(user="kai", cwd="/w", connect=_refuses, settle_seconds=0.1),
+        "down": McpLink(user="kai", cwd="/w", connect=_down, settle_seconds=0.1),
+        "accepted": rig.link("kai"),
+    }[how]
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-gated")
+    ) as client:
+        with suppress(ToolError):  # a refused or absent biffd fails the tool itself
+            await client.call_tool("who", {})
+        await asyncio.sleep(0)
+
+    assert bool(wire.touched) is opened
+
+
+async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    poster = await rig.client("eric")
+    await poster.call("wall", message="release at noon", duration="1h")
+    unread = tmp_path / "unread-wall"
+    state = create_state(
+        BiffConfig(user="kai", repo_name=REPO),
+        rig.base,
+        unread_dir=unread,
+        served_by_biffd=True,
+    )
+    server = create_server(state)
+    link = rig.link("kai")
+    McpAssembly.name_session_from(link, state)
+    McpAssembly.answer_from(link, server, state)
+
+    async with StampedClient(
+        FastMCPTransport(server), caller=caller_for("s-wall")
+    ) as client:
+        await client.call_tool("who", {})
+        path = SessionRouting("s-wall").unread_path(unread)
+        deadline = asyncio.get_running_loop().time() + 5.0
+        while not (
+            (shown := read_session_unread(path))
+            and any("release at noon" in i.text for i in shown.display_items)
+        ):
+            assert asyncio.get_running_loop().time() < deadline, "no wall shown"
+            await asyncio.sleep(0.02)
 
 
 async def test_mail_stays_unread_until_the_tool_has_returned_it(rig: _Rig) -> None:
@@ -605,8 +743,12 @@ async def test_a_relay_set_only_in_this_process_is_refused_by_name(
     monkeypatch.setenv("BIFF_RELAY_URL", "nats://elsewhere:4222")
     kai = await rig.client("kai")
 
-    with pytest.raises(ToolError, match="BIFF_RELAY_URL"):
+    with pytest.raises(ToolError, match="BIFF_RELAY_URL") as caught:
         await kai.call("who")
+
+    # Loud and actionable: biffd names what it was started with and the way out.
+    assert "must equal biffd's" in str(caught.value)
+    assert "Set the same environment here" in str(caught.value)
 
 
 class _CountingRelay(LocalRelay):

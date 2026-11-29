@@ -8,6 +8,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 
 from biff.server.caller_policy import CallerPolicy
+from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.tools._activity import DISABLED_NOTICE
 
 if TYPE_CHECKING:
@@ -15,6 +16,9 @@ if TYPE_CHECKING:
 
     from biff.server.state import ServerState
 
+
+_LOCAL_TOOLS = {"biff", "biff_relay"}
+"""The tools that read or write settings files and need no biffd."""
 
 _DORMANT_TOOLS = {
     "biff",
@@ -48,7 +52,17 @@ class CallerIdentityMiddleware(Middleware):
             ToolError: The caller identity is missing or malformed, or the tool fails.
         """
         caller = self._policy.resolve(context.message.arguments)
-        async with self._policy.bind(caller):
+        entered = False
+        try:
+            async with self._policy.bind(caller):
+                entered = True
+                return await call_next(context)
+        except BiffdRefusedError:
+            # The settings tools need the caller's identity only: a person whose
+            # biffd refuses this process must still be able to disable biff or
+            # change the relay.  A refusal after the tool began is the tool's own.
+            if entered or context.message.name not in _LOCAL_TOOLS:
+                raise
             return await call_next(context)
 
 

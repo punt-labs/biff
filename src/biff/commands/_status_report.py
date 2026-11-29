@@ -39,7 +39,7 @@ class StatusReport:
         unread = (await ctx.relay.get_unread_summary(ctx.session_key)).count
         wall = await ctx.relay.get_wall()
         relay = RelayLine.of(ctx.relay, ctx.config.relay_url)
-        tty_name = session.tty_name if session else "cli"
+        tty_name = session.tty_name if session else ""  # no row: no name
         text = self._text(relay, session, tty_name, unread, wall)
         data = self._data(relay, tty_name, unread, wall)
         if ctx.repo_root is not None:
@@ -65,7 +65,7 @@ class StatusReport:
                 f"biff {pkg_version('punt-biff')}",
                 relay.text,
                 f"user: {ctx.user}",
-                f"session: {tty_name} ({ctx.tty[:8]}), idle {idle}",
+                f"session: {tty_name or 'cli'} ({ctx.tty[:8]}), idle {idle}",
                 f"unread: {unread} message{plural}",
                 wall_line,
             ]

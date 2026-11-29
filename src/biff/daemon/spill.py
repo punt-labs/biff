@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, cast, final
 
 from biff.commands._result import CommandResult
 from biff.daemon.mail_transfer import MailTransfer
+from biff.daemon.relay_identity import NO_IDENTITY, RelayIdentity
 from biff.daemon.spill_entry import Held, Spilled, SpillKey, Tries
 from biff.daemon.spill_file import SpillFile
 from biff.relay_errors import RELAY_ERRORS
@@ -20,8 +21,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.daemon.connection import DaemonCore
+    from biff.daemon.seed_key import SeedKey
     from biff.daemon.sessions import Session
-    from biff.models import Message
+    from biff.models import BiffConfig, Message
     from biff.relay import Relay
 
 __all__ = ["Spill"]
@@ -47,7 +49,16 @@ class Spill:
     start files the rest back, and a running daemon keeps trying.
     """
 
-    __slots__ = ("_file", "_pending", "_unsaved", "_unshelved_at")
+    __slots__ = (
+        "_file",
+        "_identity",
+        "_pending",
+        "_seed_key",
+        "_told",
+        "_unsaved",
+        "_unshelved_at",
+        "_why",
+    )
 
     REFILE_SECONDS: ClassVar[float] = 15.0
     """The most all sessions' refiling may take in one pass."""
@@ -66,14 +77,25 @@ class Spill:
     _pending: dict[SpillKey, Spilled] | None
     _unsaved: bool
     _unshelved_at: float
+    _told: set[str]
+    _why: dict[str, str]
+    _seed_key: SeedKey
+    _identity: RelayIdentity | None
 
-    def __new__(cls, path: Path, fallback: Path) -> Self:
-        """Keep the spill in *path*, and in *fallback* if *path* cannot be written."""
+    def __new__(cls, path: Path, fallback: Path, seed_key: SeedKey) -> Self:
+        """Keep the spill in *path*, and in *fallback* if *path* cannot be written.
+
+        *seed_key* keys the identity of the relay each session's mail came from.
+        """
         self = super().__new__(cls)
+        self._seed_key = seed_key
+        self._identity = None
         self._file = SpillFile(path, fallback)
         self._pending = None
         self._unsaved = False
         self._unshelved_at = time.monotonic()
+        self._told = set()
+        self._why = {}
         return self
 
     def pending(self) -> int:
@@ -102,6 +124,8 @@ class Spill:
         if not counts:
             return status
         lines = [_STATUS_LINES[name].format(n) for name, n in counts.items()]
+        if self._why:
+            lines.append(f"kept: {'; '.join(sorted(set(self._why.values())))} changed")
         data = status.json_data
         merged: object = data
         if isinstance(data, dict):
@@ -126,13 +150,14 @@ class Spill:
             merged = dict(self._load())
             key = (session.session_id, session.is_agent)
             config = session.context.config
-            spilled = merged.get(key) or Spilled(
+            relay = self._relay_of(config)
+            spilled = self._same_relay(merged.get(key), relay) or Spilled(
                 session_id=session.session_id,
                 agent=session.is_agent,
                 cwd=session.cwd,
                 user=session.context.user,
                 session_key=session.context.session_key,
-                relay=Spilled.relay_id(config.relay_url, config.repo_name),
+                relay=relay,
                 held=(),
             )
             merged[key] = spilled.with_mail(messages)
@@ -261,12 +286,55 @@ class Spill:
             sum(len(item.held) for item in shelved),
         )
         merged = dict(self._load())
+        staying: list[Spilled] = []
         for item in shelved:
             fresh = item.keeping([h.renewed() for h in item.held])
             earlier = merged.get(item.key)
-            merged[item.key] = fresh if earlier is None else earlier.merged_with(fresh)
-        if self._store(merged):
-            self._file.clear_shelf()
+            if item.never_replays or (
+                earlier is not None and not earlier.can_merge(item)
+            ):
+                staying.append(item)  # no relay it may be filed on, or another's entry
+            elif earlier is None:
+                merged[item.key] = fresh
+            else:
+                merged[item.key] = earlier.merged_with(fresh)
+        if self._store(merged) and not self._file.set_shelf(staying):
+            logger.error("could not rewrite the shelf; its mail may be filed twice")
+
+    def _same_relay(self, earlier: Spilled | None, relay: str) -> Spilled | None:
+        """Return *earlier* if new mail may join it, else set it aside and say none.
+
+        Mail never joins an entry recorded under another relay identity: it would
+        be filed where the earlier mail belongs.  The earlier entry keeps its
+        identity on the shelf; if it cannot be shelved it is kept, and its mail
+        and the new mail become unidentified, which never replays.
+        """
+        if earlier is None or earlier.relay == relay:
+            return earlier
+        if self._file.shelve(earlier):
+            return None
+        return earlier.model_copy(update={"relay": NO_IDENTITY})
+
+    def _relay_of(self, config: BiffConfig) -> str:
+        """Return the identity of the relay *config* names, keyed with biffd's key.
+
+        Without the key no identity can be made, and none is invented: the mail
+        is recorded as coming from a relay that matches nothing.
+        """
+        if self._identity is None:
+            try:
+                self._identity = RelayIdentity(self._seed_key.load())
+            except (OSError, ValueError):
+                logger.exception("cannot read the key that identifies relays")
+                return NO_IDENTITY
+        try:
+            return self._identity.of(config)
+        except Exception:
+            # Nothing in identifying a relay may stop mail from being spilled: the
+            # failure is logged and the mail is recorded as unidentified, so it
+            # never replays.
+            logger.exception("could not identify the relay")
+            return NO_IDENTITY
 
     def _store(self, items: Mapping[SpillKey, Spilled]) -> bool:
         """Make *items* the spill, in memory first; say whether the file has it."""
@@ -288,6 +356,18 @@ class Spill:
         item: Spilled,
     ) -> None:
         """File *item* back; what was filed is recorded even if the budget cuts in."""
+        if item.never_replays and self._file.shelve(item):
+            del pending[key]
+            self._store(pending)
+            if item.session_id not in self._told:
+                self._told.add(item.session_id)
+                logger.error(
+                    "the mail of session %s was spilled before relays were told "
+                    "apart by a keyed identity, or from a URL no relay matches: "
+                    "shelved, not filed",
+                    item.session_id,
+                )
+            return
         tries = Tries()
         try:
             await self._file_back(core, item, tries)
@@ -305,17 +385,16 @@ class Spill:
         try:
             async with asyncio.timeout(core.attach_timeout):
                 resolved = await core.resolver.resolve(item.hello())
-                now = Spilled.relay_id(
-                    resolved.config.relay_url, resolved.config.repo_name
-                )
-                if item.relay and item.relay != now:
+                now = self._relay_of(resolved.config)
+                if item.never_replays or now == NO_IDENTITY or item.relay != now:
                     tries.session_failed = True
+                    why = RelayIdentity.changed(item.relay, now)
+                    self._why[item.session_id] = why
                     logger.error(
-                        "the mail of session %s came from relay %s, which is not the "
-                        "one the repository names now (%s): kept, not filed",
+                        "the mail of session %s came from a relay that is not the "
+                        "one the repository names now (changed: %s): kept, not filed",
                         item.session_id,
-                        item.relay,
-                        now,
+                        why,
                     )
                 else:
                     await self._deliver(core.pool.acquire(resolved), item, tries)

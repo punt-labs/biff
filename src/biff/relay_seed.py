@@ -7,8 +7,11 @@ import hmac
 import logging
 import os
 import re
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, Self, final
+
+from biff.config_failure import ConfigFailure, FileProblem
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -18,12 +21,32 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "MIN_SECRET_LENGTH",
     "NO_RELAY_SETTINGS",
     "RELAY_VARIABLES",
+    "UNPROTECTED_BELOW",
     "RelayConflictError",
     "RelaySeed",
     "RelayVariable",
+    "SecretStrength",
+    "WeakLevel",
 ]
+
+MIN_SECRET_LENGTH: Final = 8
+"""The fewest characters a relay secret needs to be masked in a message.
+
+A secret of eight or more is masked where a message shows it.  One of four to
+seven cannot be masked without showing where it was and how long it is, so text
+that shows it as a word is withheld whole.  One under four cannot be told from
+ordinary text, so it is left alone.  A short secret is still a valid setting:
+nothing refuses it at startup, and ``SecretStrength.warn`` says once that it is
+weak.
+"""
+
+UNPROTECTED_BELOW: Final = 4
+"""A secret shorter than this gives no protection at all."""
+
+_WARNED: set[str] = set()
 
 type RelayVariable = Literal[
     "BIFF_RELAY_NKEYS_SEED",
@@ -69,6 +92,48 @@ _CREDENTIAL_PATHS: Final[tuple[RelayVariable, ...]] = (
 
 class RelayConflictError(ValueError):
     """A client's relay settings differ from the ones biffd was started with."""
+
+
+class WeakLevel(Enum):
+    """How little a secret's length protects it."""
+
+    NONE = "none"
+    WEAK = "weak"
+    UNPROTECTED = "unprotected"
+
+
+_WEAK_TEXT: Final = {
+    WeakLevel.UNPROTECTED: (
+        "%s is shorter than 4 characters and gives no protection; use a longer token"
+    ),
+    WeakLevel.WEAK: (
+        "%s is shorter than 8 characters, which is weak: text that shows it is "
+        "withheld and it cannot be masked; use a longer token"
+    ),
+}
+"""One fixed message per level; the only argument is the setting's name."""
+
+
+@final
+class SecretStrength:
+    """Says, once per process, that a configured secret is too short to protect."""
+
+    @staticmethod
+    def weakness(secret: str) -> WeakLevel:
+        """Return how weak *secret* is, from its length alone."""
+        if len(secret) >= MIN_SECRET_LENGTH:
+            return WeakLevel.NONE
+        if len(secret) < UNPROTECTED_BELOW:
+            return WeakLevel.UNPROTECTED
+        return WeakLevel.WEAK
+
+    @staticmethod
+    def warn(setting: RelayVariable, level: WeakLevel) -> None:
+        """Log that *setting* is weak at *level*, once per process per setting."""
+        if level is WeakLevel.NONE or setting in _WARNED:
+            return
+        _WARNED.add(setting)
+        logger.warning(_WEAK_TEXT[level], setting)
 
 
 @final
@@ -330,8 +395,12 @@ class RelaySeed:
     @classmethod
     def _require_file(cls, name: RelayVariable, raw: str) -> tuple[int, int] | None:
         """Return the identity of the credentials file *raw* names, or refuse it."""
-        if not (Path(raw).is_absolute() and Path(raw).is_file()):
+        problem = ConfigFailure.file_problem(raw)
+        if not Path(raw).is_absolute() or problem is FileProblem.MISSING:
             msg = f"{name} must be an absolute path to a file that exists"
+            raise RelayConflictError(msg)
+        if problem is FileProblem.DENIED:
+            msg = f"{name} {problem.value}"
             raise RelayConflictError(msg)
         return cls._identity(name, raw)
 

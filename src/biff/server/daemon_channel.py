@@ -6,12 +6,16 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
+from biff.client.connection import DaemonError
+from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
+from biff.frame_reply import ErrorCode
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
+    from biff.relay_gate import RelayGate
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -28,6 +32,15 @@ MAX_RETRY_SECONDS: Final = 10.0
 
 STABLE_SECONDS: Final = 30.0
 """How long a subscription must stay up before its loss starts the backoff afresh."""
+
+SLOW_RETRY_SECONDS: Final = 60.0
+"""How long the feed waits between tries while biffd will not serve this process."""
+
+_REFUSALS: Final = frozenset({ErrorCode.BAD_HELLO, ErrorCode.UNSUPPORTED_VERSION})
+"""What biffd answers when it will not serve this process, until that is changed."""
+
+_UNFINDABLE: Final = (DaemonNotInstalledError, DaemonPortFileError)
+"""Failures to find biffd that a quick retry cannot mend."""
 
 
 @final
@@ -46,19 +59,27 @@ class DaemonChannelFeed:
     __slots__ = (
         "_arrivals",
         "_emitter",
+        "_gate",
         "_link",
+        "_logged",
         "_pass",
         "_retry",
+        "_slow",
         "_stable",
         "_task",
+        "_told",
         "_up_since",
         "_wait",
     )
 
     _link: McpLink
+    _gate: RelayGate | None
     _arrivals: DaemonArrivals
     _emitter: ChannelEmitter
     _retry: float
+    _slow: float
+    _logged: set[str]
+    _told: set[str]
     _pass: asyncio.Event
     _task: asyncio.Task[None] | None
     _wait: float
@@ -73,6 +94,8 @@ class DaemonChannelFeed:
         retry_seconds: float = RETRY_SECONDS,
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
+        slow_retry_seconds: float = SLOW_RETRY_SECONDS,
+        gate: RelayGate | None = None,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
@@ -91,6 +114,10 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
+        self._gate = gate
+        self._slow = slow_retry_seconds
+        self._logged = set()
+        self._told = set()
         self._wait = retry_seconds
         self._stable = stable_seconds
         self._up_since = None
@@ -133,6 +160,10 @@ class DaemonChannelFeed:
         if previous is not None:
             previous.cancel()
             await asyncio.gather(previous, return_exceptions=True)
+        # Only now: the old feed may have been inside a notice that landed after
+        # bind() cleared these, and would have left its cause marked as told.
+        self._logged.clear()
+        self._told.clear()
         await self._emitter.reset()
         self._arrivals.forget()
         await self._follow(session_id)
@@ -173,6 +204,35 @@ class DaemonChannelFeed:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                if self._will_not_serve(exc):
+                    if self._gate is not None:
+                        self._gate.close()  # no dial until biffd agrees again
+                    # Said once per cause, to the log and to the model; the feed
+                    # keeps trying slowly, so a repair (biff daemon restart, biff
+                    # install) brings the events back without a new session.
+                    cause = str(exc)
+                    if cause not in self._logged:
+                        self._logged.add(cause)
+                        logger.exception(
+                            "biffd will not serve this session: %s; channel events "
+                            "and biff tools are off until that is fixed (biff doctor)",
+                            cause,
+                        )
+                    # A notice the client could not take is sent again next cycle.
+                    notice = (
+                        f"biff: biffd will not serve this session ({cause}); "
+                        "do not poll, biff tools use the same connection. "
+                        "Tell the user to run `biff doctor`."
+                    )
+                    if cause not in self._told and await self._emitter.notice(notice):
+                        self._told.add(cause)
+                    await asyncio.sleep(self._slow)
+                    continue
+                if self._gate is not None and not isinstance(exc, TimeoutError):
+                    # A lost subscription says nothing more of biffd's last hello:
+                    # no dial until a new subscription is accepted.  One request
+                    # that timed out leaves the gate as it was.
+                    self._gate.close()
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
@@ -182,6 +242,13 @@ class DaemonChannelFeed:
                 )
                 await asyncio.sleep(self._wait)
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)
+
+    @staticmethod
+    def _will_not_serve(exc: Exception) -> bool:
+        """Return whether *exc* is biffd's refusal, or biffd cannot be found."""
+        if isinstance(exc, DaemonError):
+            return exc.code in _REFUSALS
+        return isinstance(exc, _UNFINDABLE)
 
     def _backoff_after_loss(self) -> None:
         """Start the wait afresh if the lost subscription had stayed up long enough.
@@ -202,6 +269,10 @@ class DaemonChannelFeed:
             self._arrivals.is_whom(user, frozenset({tty, str(who["tty_name"])}))
             await client.subscribe()
             await self._refresh(client)
+            self._logged.clear()  # the next refusal is news again
+            self._told.clear()
+            if self._gate is not None:
+                self._gate.open()  # biffd accepted this process's hello
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()

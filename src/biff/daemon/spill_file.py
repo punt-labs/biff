@@ -147,6 +147,18 @@ class SpillFile:
         """Return what the shelf holds, for another try; the shelf is left as is."""
         return self._read_one(self._shelf())
 
+    def set_shelf(self, items: Sequence[Spilled]) -> bool:
+        """Make *items* the whole shelf, none removing it; say whether it was done."""
+        if not items:
+            self.clear_shelf()
+            return True
+        try:
+            self._replace(self._shelf(), list(items), 0)
+        except OSError:
+            logger.exception("could not rewrite the shelf")
+            return False
+        return True
+
     def clear_shelf(self) -> None:
         """Remove the shelf, whose mail is in the spill again."""
         self._drop(self._shelf())
@@ -195,17 +207,37 @@ class SpillFile:
         raise error
 
     def shelve(self, item: Spilled) -> bool:
-        """Keep *item* for good on the shelf beside the spill; say whether it was."""
+        """Keep *item* for good on the shelf beside the spill; say whether it was.
+
+        An entry of the same session and relay is merged into; one of another relay
+        (or that never replays) stays beside it, so the shelf may hold several
+        entries for one session.
+        """
         shelf = self._shelf()
-        held = {i.key: i for i in self._read_one(shelf)}
-        earlier = held.get(item.key)
-        held[item.key] = item if earlier is None else earlier.merged_with(item)
+        held = self._read_one(shelf)
+        for i, earlier in enumerate(held):
+            if earlier.key == item.key and earlier.can_merge(item):
+                held[i] = earlier.merged_with(item)
+                break
+        else:
+            if not any(self._same_mail(e, item) for e in held):
+                held.append(item)
         try:
-            self._replace(shelf, list(held.values()), 0)
+            self._replace(shelf, held, 0)
         except OSError:
             logger.exception("could not shelve the mail of session %s", item.session_id)
             return False
         return True
+
+    @staticmethod
+    def _same_mail(one: Spilled, other: Spilled) -> bool:
+        """Return whether two entries are one session's, relay's and mail."""
+        ids = {h.message.id for h in one.held}
+        return (
+            one.key == other.key
+            and one.relay == other.relay
+            and ids == {h.message.id for h in other.held}
+        )
 
     def shelved(self) -> int:
         """Return how many messages are on the shelf; a read that moves nothing."""

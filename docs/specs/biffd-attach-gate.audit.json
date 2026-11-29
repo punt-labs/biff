@@ -1,0 +1,70 @@
+{
+  "specification": "docs/specs/biffd-attach-gate.tex",
+  "testDirectory": "tests/",
+  "timestamp": "2026-11-29T00:00:00Z",
+  "tooling": "fuzz -t: OK; probcli (make prob): 83 states, 470 transitions, no counter example, no uncovered operation. The mapping below was written by hand, not by /z-spec:audit.",
+  "summary": {
+    "covered": 8,
+    "total": 8,
+    "gaps": 0,
+    "percentage": 100
+  },
+  "constraints": [
+    {
+      "text": "Invariant: the gate is open only while the last hello was accepted",
+      "category": "invariant",
+      "source": "GateInv",
+      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_a_refusal_after_an_accept_closes_the_gate_and_the_next_accept_opens_it; tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate",
+      "confidence": "high"
+    },
+    {
+      "text": "Invariant: no session is past unattached before biffd has answered",
+      "category": "invariant",
+      "source": "GateInv",
+      "coveredBy": "tests/test_server/test_biffd_gates_relay.py::test_no_tool_and_no_channel_feed_opens_a_relay_before_biffd_agrees",
+      "confidence": "high"
+    },
+    {
+      "text": "Accept: an accepted hello opens the gate and attaches an unattached session",
+      "category": "effect",
+      "source": "Accept",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_the_new_session_reopens_the_gate_when_biffd_names_it; tests/test_daemon/test_channel_feed.py::test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it; tests/test_daemon/test_channel_feed.py::test_a_refusal_that_is_fixed_reopens_the_gate",
+      "confidence": "high"
+    },
+    {
+      "text": "Refuse: a refused hello closes the gate and leaves the session where it is",
+      "category": "effect",
+      "source": "Refuse",
+      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate; tests/test_daemon/test_channel_feed.py::test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it",
+      "confidence": "high"
+    },
+    {
+      "text": "Lose: a lost connection closes the gate; one request that times out does not",
+      "category": "effect",
+      "source": "Lose",
+      "coveredBy": "tests/test_server/test_biffd_gate_follows_hello.py::test_only_a_refusal_or_a_lost_connection_closes_the_gate; tests/test_daemon/test_channel_feed.py::test_a_lost_subscription_closes_the_gate_and_a_new_one_reopens_it",
+      "confidence": "high"
+    },
+    {
+      "text": "ChangeSession: a new session detaches the old and closes the gate until its hello is answered",
+      "category": "effect",
+      "source": "ChangeSession",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_new_session_closes_the_gate_until_its_own_name_is_answered; tests/test_server/test_biffd_naming.py::test_a_new_session_after_a_clear_is_named_again",
+      "confidence": "high"
+    },
+    {
+      "text": "StartPolling: the poller starts only after an accept, with the gate open",
+      "category": "effect",
+      "source": "StartPolling",
+      "coveredBy": "tests/test_server/test_biffd_naming.py::test_a_failed_description_refresh_after_acceptance_is_retried; tests/test_server/test_served_by_biffd.py::test_calls_and_a_repoint_leave_the_rows_biffd_wrote",
+      "confidence": "medium"
+    },
+    {
+      "text": "Dial and TurnAway: a relay dial needs the gate open; a closed gate refuses it before any connection or credential is touched",
+      "category": "effect",
+      "source": "Dial, TurnAway",
+      "coveredBy": "tests/test_server/test_biffd_gates_relay.py::test_a_closed_gate_stops_the_relay_before_it_dials_and_an_open_one_dials; tests/test_server/test_biffd_gate_follows_hello.py::test_a_refusal_after_an_accept_closes_the_gate_and_the_next_accept_opens_it",
+      "confidence": "high"
+    }
+  ]
+}

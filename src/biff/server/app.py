@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
@@ -38,6 +39,7 @@ from biff.relay import PRESENCE_LIVENESS_SECONDS, LocalRelay
 from biff.server.caller_middleware import CheckoutMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.server.channel_server import ChannelServer
+from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.poller_supervisor import (
     PollerSupervisor,
     SentinelReaper,
@@ -858,9 +860,11 @@ async def _startup_cleanup(
         if close_relay and state.owns_relay:
             await RelayLifecycle.close(state, _TEARDOWN_STEP_TIMEOUT)
 
-    steps: list[Callable[[], Awaitable[None]]] = [
-        lambda: _cleanup_action(lambda: _remove_unread_files(state.unread_path))
-    ]
+    steps: list[Callable[[], Awaitable[None]]] = []
+    if not state.served_by_biffd:  # under biffd the session's hooks own these
+        steps.append(
+            lambda: _cleanup_action(lambda: _remove_unread_files(state.unread_path))
+        )
     if registered_names:
         steps.extend(
             [
@@ -880,6 +884,8 @@ async def _startup_cleanup(
 
 async def _discover_org_repos(state: ServerState) -> None:
     """Discover repos for configured orgs (DES-034), before anything registers."""
+    if state.served_by_biffd:
+        return  # biffd resolves the session's relay; this process opens none
     if not (state.config.orgs and isinstance(state.relay, NatsRelay)):
         return
     org_repos = await state.relay.discover_repos_for_orgs(state.config.orgs)
@@ -957,7 +963,10 @@ async def _running_lifespan(
                     b"biff: signal cleanup: session delete failed\n",
                 )
             )
-        _run_signal_cleanup_steps(steps)
+        # Under biffd the row, its files and its sentinel belong to biffd's own
+        # end: a sentinel written here would make a sibling's reaper delete it.
+        if not state.served_by_biffd:
+            _run_signal_cleanup_steps(steps)
         # signal.signal() replaces the platform's default terminate
         # disposition, so returning here leaves the process running —
         # the signal has been fully "handled" as far as the OS is
@@ -999,7 +1008,7 @@ async def _running_lifespan(
         yield state
     finally:
         live.shutdown.set()  # no poller restart from here on
-        if live.attached and live.reaper is not None:
+        if live.attached and live.reaper is not None and not state.served_by_biffd:
             await _finish_cleanup(
                 _lifespan_cleanup(
                     state,
@@ -1027,6 +1036,10 @@ class _LiveSession:
         self.tasks: list[asyncio.Task[None]] = []
         self.reaper: asyncio.Task[None] | None = None
         self.attached = False
+        # A session biffd holds: whether its tty name has come from biffd, and
+        # the last cause biffd gave for not accepting it (said once).
+        self.named = False
+        self.refusal = ""
         # Calls run inside ``call``; a re-point waits for the running ones to
         # finish and holds new ones back, so a tool never sees its session
         # change underneath it.
@@ -1059,6 +1072,7 @@ class _LiveSession:
                     not state.follow_enablement
                     and state.bound_session_id != caller.session_id
                 )
+                or (state.served_by_biffd and not off and not self.named)
             ):
                 self._repointing = True
                 try:
@@ -1104,12 +1118,18 @@ class _LiveSession:
 
         Runs with no call in flight: from :meth:`call` or at startup.
         """
-        if state.bound_session_id != caller.session_id:
+        changed = state.bound_session_id != caller.session_id
+        if changed:
             # /clear or resume changed session_id in place: release the old
             # session before the server is pointed at the new one.
             await self._detach(state)
         state.bind(caller.routing)
-        if state.checkout_off or self.attached:
+        if state.checkout_off:
+            return
+        if state.served_by_biffd:
+            await self._attach_beside_biffd(mcp, state, changed=changed)
+            return
+        if self.attached:
             return
         try:
             await self._register_and_start(mcp, state)
@@ -1137,7 +1157,12 @@ class _LiveSession:
     async def watch_enablement(
         self, mcp: FastMCP[ServerState], state: ServerState
     ) -> None:
-        """Start or release presence when the checkout changes activation."""
+        """Start or release presence when the checkout changes activation.
+
+        A failure that repeats every pass is logged once per distinct cause, and
+        again after a pass that succeeds.
+        """
+        told: tuple[type[Exception], str] | None = None
         while True:
             await asyncio.sleep(2)
             async with self._gate:
@@ -1145,8 +1170,13 @@ class _LiveSession:
                     continue
                 try:
                     await self._sync_activation(mcp, state)
-                except Exception:
-                    logger.exception("Could not reconcile checkout activation")
+                except Exception as exc:
+                    cause = (type(exc), str(exc))
+                    if cause != told:
+                        told = cause
+                        logger.exception("Could not reconcile checkout activation")
+                else:
+                    told = None
 
     async def _sync_activation(
         self, mcp: FastMCP[ServerState], state: ServerState
@@ -1162,6 +1192,9 @@ class _LiveSession:
         if not self.attached:
             return
         self.shutdown.set()  # no poller restart from here on
+        if state.served_by_biffd:
+            await self._detach_beside_biffd(state)
+            return
         reaper = self.reaper
         tasks = [t for t in self.tasks if t is not reaper]
         old_key, old_tty_name = state.session_key, _descriptions.get_tty_name()
@@ -1186,6 +1219,26 @@ class _LiveSession:
             ]
         )
 
+    async def _detach_beside_biffd(self, state: ServerState) -> None:
+        """Stop a daemon-held session's poller; biffd keeps its row and files.
+
+        The relay gate closes with it: the next session's hello has not been
+        answered, so no dial may ride on the old session's accept.
+        """
+        state.relay_gate.close()
+        reaper = self.reaper
+        if reaper is not None:
+            reaper.cancel()
+            await asyncio.gather(reaper, return_exceptions=True)
+        tasks = [t for t in self.tasks if t is not reaper]
+        await _run_cleanup_steps(
+            [
+                lambda: _shutdown_tasks(self.shutdown, tasks),
+                lambda: self._finish_detach(state),
+            ]
+        )
+        self.named = False  # the next attach asks biffd for the name again
+
     async def _finish_detach(self, state: ServerState) -> None:
         self.tasks.clear()
         self.reaper = None
@@ -1200,6 +1253,43 @@ class _LiveSession:
                     await state.emitter.reset()
             finally:
                 object.__setattr__(state, "bound_session_id", None)
+
+    async def _attach_beside_biffd(
+        self, mcp: FastMCP[ServerState], state: ServerState, *, changed: bool
+    ) -> None:
+        """Give a session biffd holds what it still needs in this process.
+
+        biffd registered the session and keeps its row, so nothing registers,
+        heartbeats, reaps or releases here.  The tty name is biffd's to give, and
+        is asked again for every new session; the descriptions and their poller
+        are this process's.  Credentials go only to the relay biffd was seeded
+        with, and only a hello biffd accepted proves this process's relay settings
+        are those: until the tty name has come back, nothing here touches a relay.
+
+        Raises:
+            BiffdRefusedError: biffd did not accept this process, so the call fails
+                once with biffd's own words; the next call asks again.
+        """
+        if changed:
+            self.named = False  # a new session has a new name
+        if not self.named:
+            try:
+                name = await state.biffd_tty_name()
+            except ToolError as exc:
+                if str(exc) != self.refusal:  # once per cause, until one succeeds
+                    logger.warning("biffd has not accepted this session: %s", exc)
+                    self.refusal = str(exc)
+                raise BiffdRefusedError(str(exc)) from exc
+            self.refusal = ""
+            state.accept_biffd()
+            if name:  # no row yet answers "": never name it, ask again next call
+                _descriptions.set_tty_name(name)
+                state.talk.set_tty_name(name)
+                self.named = True
+        if not self.attached:
+            await _descriptions.refresh_read_messages(mcp, state)
+            PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
+            self.attached = True
 
     async def _register_and_start(
         self, mcp: FastMCP[ServerState], state: ServerState

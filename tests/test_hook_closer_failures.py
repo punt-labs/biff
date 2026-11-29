@@ -89,11 +89,10 @@ def _leave_handle(tmp_path: Path) -> SessionHandleStore:
         ConnectionLostError("biffd closed the connection"),
         ConnectionError("biffd is not installed"),
         TimeoutError(),
-        DaemonError(ErrorCode.BAD_HELLO, "an older biffd does not know ends"),
         DaemonError(ErrorCode.SESSION_ENDED, "biffd holds no session sess-1"),
     ],
 )
-async def test_a_hello_biffd_refuses_is_logged_and_left_to_the_fallback(
+async def test_biffd_not_reached_is_logged_and_left_to_the_fallback(
     tmp_path: Path, failure: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     handles = _leave_handle(tmp_path)
@@ -102,9 +101,12 @@ async def test_a_hello_biffd_refuses_is_logged_and_left_to_the_fallback(
     with caplog.at_level(logging.WARNING):
         settled = await closer.end(_PAYLOAD)
 
-    assert settled is False
-    assert handles.read(SessionRouting("sess-1")) == "kai:abc"  # nothing wiped
+    assert settled == "fallback"
     assert "could not end session sess-1" in caplog.text
+    # biffd reads no sentinels, so the status files go here; the marker stays for
+    # the sentinel cleanup that follows.
+    assert handles.read(SessionRouting("sess-1")) is None
+    assert "removed its local status files" in caplog.text
 
 
 async def test_a_refusal_for_a_newer_run_is_a_warning_and_leaves_the_files(
@@ -117,7 +119,7 @@ async def test_a_refusal_for_a_newer_run_is_a_warning_and_leaves_the_files(
     with caplog.at_level(logging.WARNING):
         settled = await closer.end(_PAYLOAD)
 
-    assert settled is True  # a newer run owns the session; no cleanup may touch it
+    assert settled == "ended"  # a newer run owns it; no cleanup may touch it
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"
     assert "newer run" in caplog.text
 
@@ -134,7 +136,7 @@ async def test_a_connection_lost_mid_end_is_uncertain_so_no_reaper_and_no_wipe(
 
     # biffd may have finished the end, or a newer run may own the session: the
     # sentinel reaper could reap that run's row, so it does not run.
-    assert settled is True
+    assert settled == "uncertain"
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"
     assert "may or may not have ended" in caplog.text
 
@@ -146,7 +148,7 @@ async def test_a_session_biffd_reports_already_ended_is_cleared(
     ended = DaemonError(ErrorCode.SESSION_ENDED, "session sess-1 ended")
     closer = DaemonSessionCloser(_daemon(tmp_path, _connecting(ended)))
 
-    assert await closer.end(_PAYLOAD) is True
+    assert await closer.end(_PAYLOAD) == "ended"
     assert handles.read(SessionRouting("sess-1")) is None
 
 
@@ -161,6 +163,34 @@ async def test_the_deadline_counts_the_time_the_process_took_to_start(
     daemon = _daemon(tmp_path, slow, deadline=8.0, started=time.time() - 100)
     start = time.monotonic()
 
-    assert await DaemonSessionCloser(daemon).end(_PAYLOAD) is False
+    assert await DaemonSessionCloser(daemon).end(_PAYLOAD) == "fallback"
 
     assert time.monotonic() - start < 5.0
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        DaemonError(ErrorCode.BAD_HELLO, "an older biffd does not know ends"),
+        DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's"),
+        DaemonError(ErrorCode.UNSUPPORTED_VERSION, "client speaks protocol 1"),
+    ],
+)
+async def test_a_refusal_keeps_the_local_state_and_says_so_where_the_user_looks(
+    refusal: DaemonError,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    handles = _leave_handle(tmp_path)
+    closer = DaemonSessionCloser(_daemon(tmp_path, _refusing(refusal)))
+
+    with caplog.at_level(logging.WARNING):
+        outcome = await closer.end(_PAYLOAD)
+
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert outcome == "refused"
+    assert handles.read(SessionRouting("sess-1")) == "kai:abc"  # nothing was removed
+    assert "removed its local status files" not in caplog.text
+    assert [str(refusal) in e for e in errors] == [True]
+    assert str(refusal) in capsys.readouterr().err

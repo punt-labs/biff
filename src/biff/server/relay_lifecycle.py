@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING
 
+from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
@@ -29,7 +30,7 @@ class RelayLifecycle:
         """Allow MCP discovery even when initial session registration fails."""
         try:
             yield
-        except (RelayConnectError, TimeoutError, MCPError):
+        except (RelayConnectError, TimeoutError, MCPError, ToolError):
             # An MCPError here is attach's report of a registration failure
             # (it names the path of an unusable file); the first tool call
             # attaches again and returns it to the client.
