@@ -15,7 +15,6 @@ from biff.formatting import (
     terminal_safe,
 )
 from biff.models import UnreadSummary
-from biff.plugins.claude_code.unread_file import write_unread_file
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.display_queue import DisplayItem
 from biff.server.tools import _descriptions
@@ -229,31 +228,17 @@ class DaemonDescriptions:
         if key == self._spoken:
             return
         self._spoken = key
-        from biff.integration.vox import (  # noqa: PLC0415
-            speak_fire_and_forget,
-            vibes_from_text,
-        )
-
-        spoken = terminal_safe(wall.text)
-        speak_fire_and_forget(
-            f"Wall from {sanitized_sender(wall.from_user)}: {spoken}",
-            vibe_tags=vibes_from_text(spoken),
-        )
+        _descriptions.speak_wall(wall)
 
     def _write_status(self, snapshot: ArrivalsSnapshot) -> None:
         """Write the status file the status line reads."""
         state = self._state
         if state.unread_path is None:
             return
-        state.display_queue.advance_if_due()
-        write_unread_file(
-            state.unread_path,
+        _descriptions.write_status(
+            state,
             UnreadSummary(count=snapshot.unread),
-            repo_name=state.config.repo_name,
-            user=state.config.user,
-            tty_name=_descriptions.get_tty_name(),
             biff_enabled=snapshot.mesg_on,
-            display_items=state.display_queue.snapshot(),
             plan=snapshot.plan,
         )
 

@@ -188,17 +188,25 @@ async def _sync_unread_file(
     except Exception:
         logger.debug("_sync_unread_file: relay call failed", exc_info=True)
         return
+    write_status(state, summary, biff_enabled=_biff_enabled, plan=plan)
+
+
+def write_status(
+    state: ServerState, summary: UnreadSummary, *, biff_enabled: bool, plan: str
+) -> None:
+    """Write the status file from the display queue, rotating it if due."""
+    if state.unread_path is None:
+        return
     # Rotation is computed here, when the queue is read, not by a timer.
     state.display_queue.advance_if_due()
-    items = state.display_queue.snapshot()
     write_unread_file(
         state.unread_path,
         summary,
         repo_name=state.config.repo_name,
         user=state.config.user,
         tty_name=_tty_name,
-        biff_enabled=_biff_enabled,
-        display_items=items,
+        biff_enabled=biff_enabled,
+        display_items=state.display_queue.snapshot(),
         plan=plan,
     )
 
@@ -361,21 +369,26 @@ async def refresh_wall(
             wall_content_key = (current.text, current.posted_at.isoformat())
             if wall_content_key != _last_spoken_wall_key():
                 _set_last_spoken_wall_key(wall_content_key)
-                from biff.integration.vox import (  # noqa: PLC0415
-                    speak_fire_and_forget,
-                    vibes_from_text,
-                )
-
-                spoken = terminal_safe(current.text)
-                # from_user has no max_length on the wire; sanitized_sender
-                # bounds it before it reaches subprocess argv.
-                speak_fire_and_forget(
-                    f"Wall from {sanitized_sender(current.from_user)}: {spoken}",
-                    vibe_tags=vibes_from_text(spoken),
-                )
+                speak_wall(current)
         else:
             _set_last_spoken_wall_key(("", ""))
     await _sync_unread_file(state)
+
+
+def speak_wall(current: WallPost) -> None:
+    """Voice a wall through vox (L1 integration, a no-op if vox is absent)."""
+    from biff.integration.vox import (  # noqa: PLC0415
+        speak_fire_and_forget,
+        vibes_from_text,
+    )
+
+    spoken = terminal_safe(current.text)
+    # from_user has no max_length on the wire; sanitized_sender bounds it before
+    # it reaches subprocess argv.
+    speak_fire_and_forget(
+        f"Wall from {sanitized_sender(current.from_user)}: {spoken}",
+        vibe_tags=vibes_from_text(spoken),
+    )
 
 
 TALK_BASE_DESCRIPTION = (
