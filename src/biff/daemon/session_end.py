@@ -12,6 +12,7 @@ from biff.daemon.held_mail import HeldMail
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
+from biff.daemon.unread_files import UnreadFiles
 from biff.frame_reply import ErrorCode
 from biff.models import SessionEvent
 from biff.relay import SESSION_TTL_SECONDS
@@ -155,6 +156,8 @@ class SessionEnd:
             await ctx.relay.release_tty_name_if(ctx.user, ctx.tty_name, ctx.session_key)
             await self._logout(session)
             session.mark_ended()
+            # A hook that never ran leaves these; an ended session needs none.
+            UnreadFiles(session.session_id).remove()
 
     @staticmethod
     async def _forward(session: Session) -> None:

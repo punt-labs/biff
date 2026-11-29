@@ -202,6 +202,37 @@
 
 ### Fixed
 
+- A `biff mcp` process that biffd holds opens no relay connection until biffd has
+  accepted its hello. The gate closes again when biffd refuses a hello, when the
+  connection is lost, and when a new session starts (`/clear`), and reopens at the
+  next accepted hello. One call that times out leaves it open, so unread counts keep
+  updating. A closed gate refuses with "biffd has not accepted this process" and
+  names `biff daemon status`.
+- A spilled message's relay is recorded as keyed digests of the canonical server
+  list, the credential's account and the repository, so mail spilled under private
+  credentials is never filed on the public demo relay that shares its host. A
+  credentials file is identified by the user and account public keys in its JWT (an
+  NKey seed file by the public key it derives), not by its bytes, path or inode: a
+  renewed JWT or a moved file keeps its mail, and creds of another account written
+  into the same path do not. Servers are compared with the scheme and host in lower
+  case, user and password as written, the default port 4222 dropped for `nats` and
+  `tls`, and the list sorted; `nats://` and `tls://` stay different relays. The spill
+  file and the log hold nothing of the URL or a credential. A relay that cannot be
+  identified (no scheme, no host, an unreadable creds file or key) never matches any
+  relay. Mail kept because the relay changed is logged with the class of change
+  (relay servers, credentials account, repository, or everything, as when the key
+  was regenerated) and `biff status` shows `kept: ... changed`; `biff doctor` does
+  not show it. Spill files written by an earlier biff, or with no relay field, name
+  the relay by text only: on the next start biffd shelves their mail once and logs it
+  once. The shelf is `handback-spill.undeliverable` beside `handback-spill.json`
+  under `~/.punt-labs/biff/`; there is no command for it, so read the messages in
+  that file and delete it to discard them.
+- An unexpected failure while biffd reads a repository's configuration is logged at
+  ERROR with its class and the file and line where it was raised, never its text.
+- A checkout's enablement is followed live: a two-second watcher starts or releases
+  presence when the activation marker changes, and the disabled notice no longer
+  tells the user to restart the session. A reconcile that keeps failing is logged once
+  per cause.
 - Biff's Lux nudges honor the main checkout's personal display preference
   before reading the legacy tracked setting (PL-1786).
 
@@ -311,6 +342,26 @@
 
 ### Changed
 
+- `biff mcp` and the Claude Code SessionStart and SessionEnd hooks go through biffd
+  by default: `mcp.transport` (and `BIFF_MCP_TRANSPORT`) defaults to `daemon`.
+  Set `inprocess` to keep the in-process server for now; it is deleted in the next
+  release of the migration, with the setting. `--data-dir` and `--relay-url` are
+  refused with the daemon transport (biffd resolves the relay from the repository);
+  set `mcp.transport: inprocess` to use them until then.
+  `BIFF_RELAY_*` variables in the environment work under the default: biffd is
+  seeded with the ones of the process that starts it and admits a client whose own
+  equal them, so the Devin plugin no longer pins `inprocess`. A hook that cannot
+  open or end its session through biffd logs why, tells the model in the start
+  context, and cleans up its local files. A channel feed that biffd refuses
+  (its relay settings differ, or it speaks another protocol) or cannot find (not
+  installed, a corrupt port file) logs each cause once, tells the model in one
+  `notice` event that channels are not live and to poll with `/biff:read 2m`, and
+  retries every 60 s. A SessionEnd that biffd refuses, or sends and cannot confirm,
+  removes nothing, runs no sentinel cleanup, writes the cause to stderr and the log,
+  and makes `biff-hook claude-code session-end` exit 1. `session-end.sh` detaches
+  the call and discards its output and status (Claude Code cancels a SessionEnd hook
+  that is still running), so the place to look is `biff.log`, or a run by hand. `biff mcp --data-dir` and
+  `--relay-url` say that the default transport changed and how to choose the relay.
 - `biff session new`, `ls`, `use` and `end` run in biffd, which now owns the
   session records. The CLI keeps only the repo pointer and the `-s` name. biffd
   sweeps stale records once at start and every 10 minutes, for every repository
@@ -424,10 +475,10 @@
 - The biffd token file must hold a 43-character token; an empty or short file
   is refused instead of becoming an empty MAC key. The token and port files
   are written atomically.
-- biffd drops `BIFF_USER`, `BIFF_OWNER` and `BIFF_RELAY_*` from its own
-  environment at start and says so; a client carries its `BIFF_USER` and is
-  refused, by name, if it sets a `BIFF_RELAY_*` variable biffd cannot carry
-  yet. A session's hook and its MCP server resolve the same user.
+- biffd drops `BIFF_USER` and `BIFF_OWNER` from its own environment at start and
+  says so; a client carries its `BIFF_USER`. It keeps its `BIFF_RELAY_*` variables
+  as the relay settings it serves, and a client whose own differ is refused, by
+  name. A session's hook and its MCP server resolve the same user.
 - The daemon keeps one relay per relay server, credentials and repository.
   Two repositories on one NATS server get two relays, each scoped to its own
   repository, so one repository's mail, presence and wall stay in its own

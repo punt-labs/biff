@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -9,10 +10,12 @@ import pytest
 from biff.client.connection import ClientIdentity, DaemonClient
 from biff.daemon.held_mail import HeldMail
 from biff.daemon.outbox import Outbox
+from biff.daemon.relay_identity import RelayIdentity
+from biff.daemon.seed_key import SeedKey
 from biff.daemon.server import BiffDaemon
 from biff.daemon.spill_entry import Held, Spilled
 from biff.daemon.spill_file import SpillFile
-from biff.models import Message
+from biff.models import BiffConfig, Message
 from biff.run_dir import RunDir
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay
@@ -31,6 +34,12 @@ def _spill_path(harness: Harness) -> Path:
 
 async def _start(harness: Harness, tmp_path: Path) -> BiffDaemon:
     """Start a daemon over the harness's relays and session store."""
+    # A restarted biffd keeps the key that identifies its relays.
+    restarted_dir = tmp_path / "run-restarted"
+    restarted_dir.mkdir(mode=0o700, exist_ok=True)
+    key = harness.run_dir.path / "relay-seed.key"
+    if key.exists():
+        shutil.copy2(key, restarted_dir / "relay-seed.key")
     factory = CountingFactory()
     factory.relay_type = ConsumingRelay
     daemon = BiffDaemon(
@@ -144,11 +153,13 @@ async def test_the_status_counts_the_spilled_mail_that_could_not_be_filed(
     harness: Harness, tmp_path: Path
 ) -> None:
     await harness.daemon.stop()
+    key = SeedKey(tmp_path / "run-restarted" / "relay-seed.key").load()
     stuck = Spilled(
         session_id="bad id!",  # no relay can be found for it
         agent=False,
         cwd="/work/repo",
         user="kai",
+        relay=RelayIdentity(key).of(BiffConfig(user="kai", repo_name="test")),
         held=(Held(message=_message("stuck")),),
     )
     fallback = tmp_path / "run-restarted" / "handback-spill.json"

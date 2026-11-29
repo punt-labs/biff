@@ -13,7 +13,9 @@ from biff.mcp_transport import McpTransport
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.repo_transport import RepoTransport
+from biff.session_routing import SessionRouting
 
 __all__ = ["SessionLifecycle"]
 
@@ -54,28 +56,58 @@ class SessionLifecycle:
 
             asyncio.run(open_session_from_payload(self._data))
 
-    def end_through_biffd(self) -> bool:
+    def end_through_biffd(self) -> int | None:
         """End the session the payload names through biffd, if the transport says so.
 
-        Returns whether biffd's path settled it, so the caller skips the in-process
-        cleanup; ``False`` leaves that cleanup to run.  It is ``False`` for the
-        in-process transport, and when biffd could not be asked.  A payload with no
-        usable session id is logged and settled here: biffd may hold the session,
-        and the sentinel reaper would take a row it still serves.
+        Returns how many sessions biffd's path ended (one, or none when the
+        payload names no session), so the caller skips the in-process cleanup;
+        ``None`` leaves that cleanup to run.  It is ``None`` for the in-process
+        transport, and when biffd could not be asked or holds no such session.  A
+        payload with no usable session id is logged and settled here: biffd may
+        hold the session, and the sentinel reaper would take a row it still serves.
+        A refused hello, or an end sent and not confirmed, does not return: it
+        raises (below).
 
         Raises:
             SystemExit: A transport setting is invalid.
+            SessionNotEndedError: biffd refused the end hello (nothing was
+                ended or removed), or the end was sent and not confirmed (the
+                outcome is unknown: biffd may have ended the session; the local
+                files were kept).
         """
         if self._transport() is not McpTransport.DAEMON:
-            return False
+            return None
         if HookDaemon.routing_of(self._data) is None:
             logger.warning(
                 "SessionEnd payload has no usable session_id (payload keys: %s); "
                 "nothing was ended and the sentinel reaper was not run",
                 sorted(self._data),
             )
-            return True
-        return asyncio.run(DaemonSessionCloser.for_host().end(self._data))
+            return 0
+        outcome = asyncio.run(DaemonSessionCloser.for_host().end(self._data))
+        if outcome == "fallback":
+            return None
+        if outcome == "refused":
+            msg = "biffd refused the session end; nothing was ended or removed"
+            raise SessionNotEndedError(msg)
+        if outcome != "ended":
+            msg = (
+                "the session end was sent and biffd did not confirm it; the "
+                "outcome is unknown and the local files were kept"
+            )
+            raise SessionNotEndedError(msg)
+        return 1
+
+    def only_session(self) -> SessionRouting | None:
+        """Return the one session a sentinel cleanup may take, or ``None`` for all.
+
+        With the daemon transport a window of the same checkout may be live, so
+        the cleanup that follows a missing biffd is limited to the payload's own
+        session.  The in-process transport has no such limit.
+        """
+        if self._transport() is McpTransport.DAEMON:
+            return HookDaemon.routing_of(self._data)
+        return None
 
     def end_known_daemon_session(self) -> None:
         """After disable, ask only a running daemon about a saved session."""
@@ -84,7 +116,7 @@ class SessionLifecycle:
             return
         daemon = HookDaemon.for_host(start=False)
         if daemon.handles.read(routing):
-            asyncio.run(DaemonSessionCloser(daemon).end(self._data))
+            asyncio.run(DaemonSessionCloser(daemon).end(self._data, tidy=False))
 
     def _transport(self) -> McpTransport:
         cwd = self._data.get("cwd")

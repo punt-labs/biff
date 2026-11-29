@@ -415,8 +415,8 @@ class TestNoContentLeak:
     def test_scheme_less_url_with_credentials_is_never_logged(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        # relay_url is free-form config: a scheme is not required, so a
-        # scheme-less "user:pass@host" form is reachable and must not leak.
+        # A URL without a scheme cannot be told from a mistyped secret, so no
+        # part of it is shown.
         health = _ConnectionHealth("user:sup3rsecret@host.example:4222")
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         health.record_connected(5.0, is_new_connection=True)
@@ -425,7 +425,7 @@ class TestNoContentLeak:
         message = record.getMessage()
         assert "sup3rsecret" not in message
         assert "user:" not in message
-        assert "host.example:4222" in message
+        assert "<unknown host>" in message
 
     def test_cluster_url_does_not_crash_and_logs_first_host(
         self, caplog: pytest.LogCaptureFixture
@@ -444,8 +444,8 @@ class TestNoContentLeak:
     @pytest.mark.parametrize(
         ("url", "expected"),
         [
-            # scheme-less creds: strip userinfo, keep host:port
-            ("user:sup3rsecret@host.example:4222", "host.example:4222"),
+            # no scheme: could be a secret in the wrong key, so it is never shown
+            ("user:sup3rsecret@host.example:4222", "<unknown host>"),
             # comma-separated cluster: first server only
             ("tls://h1.example:4222,tls://h2.example:5222", "h1.example:4222"),
             # IPv6 with port: brackets + port

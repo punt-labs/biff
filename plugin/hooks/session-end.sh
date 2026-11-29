@@ -5,7 +5,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
 biff_checkout_enabled || [[ -d "$HOME/.punt-labs/biff/sessions" ]] || exit 0
 # Detach the cleanup call. `biff-hook claude-code session-end` clears this
-# session's biff presence. With mcp.transport: daemon it asks biffd to end the
+# session's biff presence. By default (mcp.transport: daemon) it asks biffd to end the
 # session named in the payload, then removes the local files; otherwise it
 # writes reap sentinels and removes the local active markers (the relay KV
 # delete happens later, when a running relay reaps the sentinel). Its cost is

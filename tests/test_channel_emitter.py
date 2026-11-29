@@ -2014,6 +2014,13 @@ def test_the_instructions_do_not_tell_the_model_to_distrust_bodies() -> None:
     assert "channel events" in INSTRUCTIONS.lower()
 
 
+def test_the_instructions_do_not_send_the_model_polling_through_a_refusal() -> None:
+    """Polling uses the refused connection, so a refusal gets a repair, not a poll."""
+    refusal = INSTRUCTIONS.partition("refused this session")[2]
+    assert ("cannot help" in refusal, "biff doctor" in refusal) == (True, True)
+    assert "/biff:read" not in refusal
+
+
 # -- The mail event: two wakes, and competing wall work (notification-mail-event.tex) --
 
 

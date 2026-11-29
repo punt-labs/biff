@@ -16,8 +16,16 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.channel_check_wire import CheckAck, CheckRequest
-from biff.client.connection import ClientIdentity, ConnectionLostError, DaemonClient
+from biff.client.connection import (
+    ClientIdentity,
+    ConnectionLostError,
+    DaemonClient,
+    DaemonError,
+)
+from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
+from biff.frame_reply import ErrorCode
 from biff.frames import Event
+from biff.relay_gate import RelayGate
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -44,14 +52,19 @@ class _Sink:
         self.sent: list[tuple[str, dict[str, str]]] = []
         self.delay = 0.0
         self.entered = asyncio.Event()
+        self.gate: asyncio.Event | None = None  # holds a send until it is set
+        self.open = True
 
     @property
     def is_open(self) -> bool:
-        return True
+        return self.open
 
     async def send(self, content: str, meta: Mapping[str, str]) -> None:
         self.entered.set()
-        await asyncio.sleep(self.delay)
+        if self.gate is not None:
+            await self.gate.wait()
+        if self.delay:
+            await asyncio.sleep(self.delay)
         self.sent.append((content, dict(meta)))
 
     def kinds(self) -> list[str]:
@@ -92,12 +105,15 @@ class Rig:
         self.bus = bus
         self.sink = _Sink()
         self.link = McpLink(user="kai", cwd="/work/repo", connect=self._connect)
+        self.gate = RelayGate(is_open=False)
         self.feed = DaemonChannelFeed(
             link=self.link,
+            gate=self.gate,
             check=ChannelCheck(),
             retry_seconds=0.05,
             limit=limit,
             stable_seconds=stable_seconds,
+            slow_retry_seconds=0.15,
         )
         self.opens = 0
         self.refuse_first = 0
@@ -105,10 +121,16 @@ class Rig:
         self.drop_lives = 0.0  # how long such a subscription lasts
         self.open_times: list[float] = []
         self.surprise_first = 0  # the first opens fail in a way nobody expects
+        self.refuse_with: Exception | None = None  # every open fails with this
+        self.refuse_cycle: list[Exception] = []  # or with these, in turn
 
     async def _connect(self, identity: ClientIdentity) -> DaemonClient:
         self.opens += 1
         self.open_times.append(asyncio.get_running_loop().time())
+        if self.refuse_with is not None:
+            raise self.refuse_with
+        if self.refuse_cycle:
+            raise self.refuse_cycle[(self.opens - 1) % len(self.refuse_cycle)]
         if self.refuse_first >= self.opens:
             msg = "biffd is down"
             raise ConnectionError(msg)
@@ -598,3 +620,177 @@ async def test_a_move_during_a_slow_deferred_send_does_not_carry_its_record_over
         assert [m.get("count") for _, m in rig.sink.sent] == ["1", "1"]
     finally:
         await rig.feed.close()
+
+
+async def _errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+async def test_a_refusal_is_logged_once_and_told_to_the_model_while_it_retries_slowly(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = DaemonError(
+        ErrorCode.BAD_HELLO, "this process's relay settings must equal biffd's"
+    )
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 3)  # it keeps trying, slowly
+        await rig.wait_for(lambda: bool(rig.sink.sent))
+
+    errors = await _errors(caplog)
+    assert len(errors) == 1  # one cause, said once
+    assert "biff doctor" in errors[0]
+    content, meta = rig.sink.sent[0]
+    # The model is told the cause and the repair, and not to poll: the read tools
+    # go through the same refused connection, so a poll would be refused as well.
+    assert (
+        len(rig.sink.sent),
+        "must equal biffd's" in content,
+        "biff doctor" in content,
+        "do not poll" in content,
+        "/biff:read" in content,
+    ) == (1, True, True, True, False)
+    assert meta["kind"] == "notice"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        DaemonNotInstalledError("biffd is not installed"),
+        DaemonPortFileError("the port file is corrupt"),
+    ],
+)
+async def test_a_biffd_that_cannot_be_found_is_logged_once_and_told_to_the_model(
+    rig: Rig, failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = failure
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 3)
+        await rig.wait_for(lambda: bool(rig.sink.sent))
+
+    errors = await _errors(caplog)
+    assert (len(errors), len(rig.sink.sent)) == (1, 1)
+    content = rig.sink.sent[0][0]
+    assert (
+        str(failure) in content,
+        "biff doctor" in content,
+        "/biff:read" in content,
+    ) == (
+        True,
+        True,
+        False,
+    )
+
+
+async def test_a_refusal_that_is_fixed_lets_the_feed_resume(rig: Rig) -> None:
+    eric = await _eric(rig)
+    await rig.harness.connect("s-kai", "kai", client="mcp")
+    await eric.request("write", to="kai", message="waiting")
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 2)
+    rig.refuse_with = None  # biff daemon restart fixed it
+
+    await rig.wait_for(lambda: "mail" in rig.sink.kinds())
+
+
+def _notices(rig: Rig) -> list[str]:
+    return [c for c, meta in rig.sink.sent if meta["kind"] == "notice"]
+
+
+async def test_a_notice_the_client_could_not_take_is_sent_when_it_can(rig: Rig) -> None:
+    rig.sink.open = False  # the channel connection is not open yet
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 3)  # tried, and the notice had no taker
+    assert _notices(rig) == []
+    rig.sink.open = True
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 1)
+
+
+async def test_a_new_conversation_with_the_same_cause_is_told_again(rig: Rig) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    await rig.start()
+    await rig.wait_for(lambda: len(_notices(rig)) == 1)
+
+    rig.feed.bind(SessionRouting("s-after-clear"))  # /clear: a new conversation
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 2)
+
+
+async def test_alternating_causes_are_each_logged_and_told_once(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_cycle = [
+        DaemonError(ErrorCode.BAD_HELLO, "cause one"),
+        DaemonError(ErrorCode.UNSUPPORTED_VERSION, "cause two"),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 6)  # each cause came round thrice
+
+    assert (len(await _errors(caplog)), len(_notices(rig))) == (2, 2)
+
+
+async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_new(
+    rig: Rig,
+) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    rig.sink.gate = asyncio.Event()
+    await rig.start()
+    await asyncio.wait_for(rig.sink.entered.wait(), timeout=3.0)  # mid-notice
+
+    rig.sink.gate.set()  # the old notice lands, after bind() has cleared the sets...
+    rig.feed.bind(SessionRouting("s-after-clear"))  # ...and before the old feed stops
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 2)
+
+
+async def test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it(
+    rig: Rig,
+) -> None:
+    await rig.start()
+    await rig.wait_for(lambda: rig.gate.is_open)
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    rig.feed.bind(SessionRouting("s-after-clear"))  # a new subscription is tried
+
+    await rig.wait_for(lambda: not rig.gate.is_open)
+
+    assert not rig.gate.is_open
+
+
+async def test_a_refusal_that_is_fixed_reopens_the_gate(rig: Rig) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    await rig.start()
+    await rig.wait_for(lambda: rig.opens >= 2)
+    closed = not rig.gate.is_open
+    rig.refuse_with = None
+
+    await rig.wait_for(lambda: rig.gate.is_open)
+
+    assert (closed, rig.gate.is_open) == (True, True)
+
+
+async def test_a_lost_subscription_closes_the_gate_and_a_new_one_reopens_it(
+    rig: Rig,
+) -> None:
+    rig.drop_first = 1
+    rig.drop_lives = 0.2  # the first subscription is live, then biffd goes away
+    await rig.start()
+    await rig.wait_for(lambda: rig.gate.is_open)
+    rig.refuse_with = ConnectionError("biffd is down")  # and does not come back yet
+
+    await rig.wait_for(lambda: not rig.gate.is_open)
+    closed = not rig.gate.is_open
+    rig.refuse_with = None  # biffd is back
+
+    await rig.wait_for(lambda: rig.gate.is_open)
+
+    assert (closed, rig.gate.is_open) == (True, True)

@@ -158,3 +158,43 @@ async def test_every_config_failure_is_a_resolve_error_naming_the_directory(
     monkeypatch.setattr(resolver_module, "load_cli_config", _failing(exc))
     with pytest.raises(ResolveError, match="/work/repo"):
         await DiskResolver().resolve(_hello("cli"))
+
+
+_TOKEN = "tok-config-0123456789"
+
+
+def _token_validation_error() -> ValidationError:
+    """A validation error whose input value is a relay token, as pydantic shows it."""
+    try:
+        _Shape.model_validate({"count": _TOKEN})
+    except ValidationError as exc:
+        return exc
+    msg = "validation unexpectedly passed"
+    raise AssertionError(msg)
+
+
+def _token_yaml_error() -> yaml.YAMLError:
+    """A parse error whose snippet is the config line holding the token."""
+    try:
+        yaml.safe_load(f"relay:\n  token: {_TOKEN}: extra\n")
+    except yaml.YAMLError as exc:
+        return exc
+    msg = "yaml unexpectedly parsed"
+    raise AssertionError(msg)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [_token_validation_error(), _token_yaml_error()],
+    ids=["pydantic", "yaml"],
+)
+async def test_a_config_failure_never_carries_a_value_from_the_config(
+    exc: BaseException, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refusal reaches the model and the log: it names the place, not the value."""
+    monkeypatch.setattr(resolver_module, "load_cli_config", _failing(exc))
+
+    with pytest.raises(ResolveError) as refused:
+        await DiskResolver().resolve(_hello("cli"))
+
+    assert _TOKEN not in str(refused.value)

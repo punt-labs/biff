@@ -7,6 +7,7 @@ from pathlib import Path
 
 from biff.models import BiffConfig
 from biff.relay import Relay
+from biff.relay_gate import RelayGate
 from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
@@ -39,6 +40,7 @@ class StateBlueprint:
     hostname: str | None = None
     pwd: str | None = None
     dormant: bool = False
+    served_by_biffd: bool = False
     follow_enablement: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
@@ -47,9 +49,12 @@ class StateBlueprint:
     def build(self) -> ServerState:
         """Create the ``ServerState`` this blueprint describes."""
         tty, hostname, pwd = self._identity()
+        # A session biffd holds may dial a relay only once biffd accepted it.
+        gate = RelayGate(is_open=not self.served_by_biffd)
         return ServerState(
             config=self.config,
-            relay=self._selected_relay(),
+            relay=self._selected_relay(gate),
+            relay_gate=gate,
             repo_common_root=self._common_root(),
             tty=tty,
             hostname=hostname,
@@ -58,18 +63,19 @@ class StateBlueprint:
             unread_dir=self.unread_dir,
             owns_relay=self.relay is None,
             dormant=self.dormant,
+            served_by_biffd=self.served_by_biffd,
             follow_enablement=self.follow_enablement,
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
         )
 
-    def _selected_relay(self) -> Relay:
+    def _selected_relay(self, gate: RelayGate) -> Relay:
         """Return the explicit relay, or the one the configuration selects."""
         if self.relay is not None:
             return self.relay
         return RelaySelector(self.config, self.data_dir).select(
-            dormant=self.dormant and not self.follow_enablement
+            dormant=self.dormant and not self.follow_enablement, gate=gate
         )
 
     def _common_root(self) -> Path:

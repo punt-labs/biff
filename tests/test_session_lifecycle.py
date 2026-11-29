@@ -9,22 +9,27 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.plugins.claude_code.daemon_session_end import EndOutcome
+
 
 class _Recording:
     """A closer that records what it was asked and answers as configured."""
 
-    def __init__(self, *, settles: bool = True) -> None:
-        self.ended: list[dict[str, object]] = []
-        self._settles = settles
+    _outcome: EndOutcome
 
-    async def end(self, data: dict[str, object]) -> bool:
+    def __init__(self, outcome: EndOutcome = "ended") -> None:
+        self.ended: list[dict[str, object]] = []
+        self._outcome = outcome
+
+    async def end(self, data: dict[str, object]) -> EndOutcome:
         self.ended.append(data)
-        return self._settles
+        return self._outcome
 
 
 def _checkout(path: Path, transport: str) -> Path:
@@ -50,7 +55,7 @@ def test_a_daemon_checkout_ends_through_biffd(
     root = _checkout(tmp_path / "a", "daemon")
     data: dict[str, object] = {"session_id": "s1", "cwd": str(root)}
 
-    assert SessionLifecycle(data).end_through_biffd() is True
+    assert SessionLifecycle(data).end_through_biffd() == 1
     assert closer.ended == [data]
 
 
@@ -61,7 +66,7 @@ def test_a_checkout_that_chose_in_process_is_left_to_the_sentinel_path(
 
     assert (
         SessionLifecycle({"session_id": "s1", "cwd": str(root)}).end_through_biffd()
-        is False
+        is None
     )
     assert closer.ended == []
 
@@ -76,7 +81,7 @@ def test_every_reason_ends_the_session(
     root = _checkout(tmp_path / "a", "daemon")
     data: dict[str, object] = {"session_id": "s1", "cwd": str(root), "reason": reason}
 
-    assert SessionLifecycle(data).end_through_biffd() is True
+    assert SessionLifecycle(data).end_through_biffd() == 1
     assert closer.ended == [data]
 
 
@@ -84,7 +89,7 @@ def test_a_closer_that_could_not_settle_leaves_the_sentinel_cleanup_to_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.delenv("BIFF_MCP_TRANSPORT", raising=False)
-    recording = _Recording(settles=False)
+    recording = _Recording("fallback")
     monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: recording)
     root = _checkout(tmp_path / "a", "daemon")
 
@@ -92,7 +97,7 @@ def test_a_closer_that_could_not_settle_leaves_the_sentinel_cleanup_to_run(
         {"session_id": "s1", "cwd": str(root)}
     ).end_through_biffd()
 
-    assert handled is False
+    assert handled is None
 
 
 def test_a_payload_without_a_session_id_is_logged_and_runs_no_reaper(
@@ -103,6 +108,32 @@ def test_a_payload_without_a_session_id_is_logged_and_runs_no_reaper(
     with caplog.at_level(logging.WARNING):
         handled = SessionLifecycle({"cwd": str(root)}).end_through_biffd()
 
-    assert handled is True  # biffd may hold the session; the reaper must not run
+    assert handled == 0  # biffd may hold the session; the reaper must not run
     assert closer.ended == []
     assert "no usable session_id" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("outcome", "said", "not_said"),
+    [
+        ("uncertain", "outcome is unknown", "nothing was ended"),
+        ("refused", "refused the session end", "unknown"),
+    ],
+)
+def test_an_end_biffd_did_not_confirm_raises_and_no_reaper_runs(
+    outcome: EndOutcome,
+    said: str,
+    not_said: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.delenv("BIFF_MCP_TRANSPORT", raising=False)
+    recording = _Recording(outcome)
+    monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: recording)
+    root = _checkout(tmp_path / "a", "daemon")
+
+    with pytest.raises(SessionNotEndedError) as caught:
+        SessionLifecycle({"session_id": "s1", "cwd": str(root)}).end_through_biffd()
+
+    # An unconfirmed end is not a failed end: biffd may have taken it.
+    assert (said in str(caught.value), not_said in str(caught.value)) == (True, False)

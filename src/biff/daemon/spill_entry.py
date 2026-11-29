@@ -8,14 +8,15 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from biff.daemon.relay_identity import RELAY_PREFIX
 from biff.frame_client import ClientType, Hello
 from biff.models import Message
-from biff.nats_connection import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 __all__ = ["Held", "SpillKey", "Spilled", "Tries"]
+
 
 _NO_MAC: Final = "0" * 64
 """A spilled session has no connection, so no proof; the field only has a shape."""
@@ -93,14 +94,19 @@ class Spilled(BaseModel):
     session_key: str = ""
     """The session's relay key; empty when it is not known."""
     relay: str = ""
-    """Which relay the mail came from (see :meth:`relay_id`); empty: not known."""
+    """Which relay the mail came from, as a :class:`RelayIdentity`; empty: not known."""
     held: tuple[Held, ...]
 
-    @staticmethod
-    def relay_id(relay_url: str | None, repo_name: str) -> str:
-        """Return what tells one relay from another: a host and port, no secret."""
-        host = "local" if relay_url is None else Scrub.relay_url(relay_url)
-        return f"{host}|{repo_name}"
+    @property
+    def never_replays(self) -> bool:
+        """Return whether this mail's relay can never be told from another.
+
+        Only a keyed identity names a relay.  An older file's ``host|repo``,
+        ``<unknown host>``, the marker of a relay that could not be identified and
+        an empty field (a hand-made or truncated file) all name it by text or not
+        at all, so the mail is never filed on whatever relay the repository names.
+        """
+        return not self.relay.startswith(RELAY_PREFIX)
 
     @property
     def key(self) -> SpillKey:
@@ -140,8 +146,24 @@ class Spilled(BaseModel):
         ids = {m.id for m in gone}
         return self.keeping([h for h in self.held if h.message.id not in ids])
 
+    def can_merge(self, other: Self) -> bool:
+        """Return whether *other*'s mail may ride out on this entry.
+
+        Only mail of one identified relay may: a merged entry carries one relay, so
+        mail of another would be filed where it does not belong.
+        """
+        return self.relay == other.relay and not self.never_replays
+
     def merged_with(self, other: Self) -> Self:
-        """Return this with what *other* holds that it does not, with their times."""
+        """Return this with what *other* holds that it does not, with their times.
+
+        Raises:
+            ValueError: The entries are of different relays, or of none that can
+                be identified.
+        """
+        if not self.can_merge(other):
+            msg = "spilled mail of different relays is never merged"
+            raise ValueError(msg)
         known = {h.message.id for h in self.held}
         extra = tuple(h for h in other.held if h.message.id not in known)
         return self.model_copy(update={"held": (*self.held, *extra)})

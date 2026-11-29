@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,7 @@ from biff.mcp_transport import McpTransport
 from biff.repo_transport import RepoTransport
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
+from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.daemon_talk_tools import DaemonTalkTools
@@ -28,11 +30,16 @@ if TYPE_CHECKING:
 
 __all__ = ["McpAssembly"]
 
+logger = logging.getLogger(__name__)
+
 _FAMILIES: Final = (DaemonReadTools, DaemonWriteTools, DaemonTalkTools)
 _MOVED: Final = (
-    "mcp.transport: daemon cannot be used with --data-dir or --relay-url: biffd "
-    "resolves the relay from the repository, so the read tools would read another "
-    "relay than the write tools. Drop the option, or set mcp.transport: inprocess"
+    "--data-dir and --relay-url cannot be used with the daemon transport (biff mcp's "
+    "default now, whether chosen or not): biffd resolves the relay from the "
+    "repository, so the read tools would read another relay than the write tools. "
+    "Drop the flag; to choose the relay, set BIFF_RELAY_* in the environment that "
+    "starts biffd (or set mcp.transport: inprocess to keep the in-process server "
+    "for now)"
 )
 
 
@@ -70,11 +77,12 @@ class McpAssembly:
         )
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
-        state = McpLaunch(self.resolved, self.toggle).state()
+        state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
         link = None
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
             self.feed_channel_from(link, state)
+            self.name_session_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
         if link is not None:
@@ -89,11 +97,25 @@ class McpAssembly:
         loop serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
-        feed = DaemonChannelFeed(link=link, check=state.channel_check)
+        feed = DaemonChannelFeed(
+            link=link, check=state.channel_check, gate=state.relay_gate
+        )
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
         object.__setattr__(state, "activation_detached", feed.unbind)
         return feed
+
+    @staticmethod
+    def name_session_from(link: McpLink, state: ServerState) -> None:
+        """Have *state* take its tty name from biffd, which gave the session one."""
+        calls = DaemonCalls(state, link)
+
+        async def tty_name() -> str:
+            reply = await calls.ask("status")  # ToolError: biffd did not accept us
+            data = reply.data
+            return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
+
+        object.__setattr__(state, "biffd_tty_name", tty_name)
 
     @staticmethod
     def answer_from(

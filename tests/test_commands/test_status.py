@@ -44,6 +44,16 @@ class TestStatus:
         assert isinstance(json_data, dict)
         assert json_data["relay_dir"] is None
 
+    async def test_status_with_no_session_row_names_no_tty(
+        self, ctx: CliContext
+    ) -> None:
+        """No row means no name: a harness session must never be called "cli"."""
+        result = await status(ctx)
+
+        json_data = result.json_data
+        assert isinstance(json_data, dict)
+        assert (json_data["tty_name"], "session: cli" in result.text) == ("", True)
+
     async def test_status_with_session(
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
