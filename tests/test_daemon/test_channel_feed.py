@@ -776,3 +776,21 @@ async def test_a_refusal_that_is_fixed_reopens_the_gate(rig: Rig) -> None:
     await rig.wait_for(lambda: rig.gate.is_open)
 
     assert (closed, rig.gate.is_open) == (True, True)
+
+
+async def test_a_lost_subscription_closes_the_gate_and_a_new_one_reopens_it(
+    rig: Rig,
+) -> None:
+    rig.drop_first = 1
+    rig.drop_lives = 0.2  # the first subscription is live, then biffd goes away
+    await rig.start()
+    await rig.wait_for(lambda: rig.gate.is_open)
+    rig.refuse_with = ConnectionError("biffd is down")  # and does not come back yet
+
+    await rig.wait_for(lambda: not rig.gate.is_open)
+    closed = not rig.gate.is_open
+    rig.refuse_with = None  # biffd is back
+
+    await rig.wait_for(lambda: rig.gate.is_open)
+
+    assert (closed, rig.gate.is_open) == (True, True)

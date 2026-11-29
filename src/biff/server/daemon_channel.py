@@ -228,6 +228,11 @@ class DaemonChannelFeed:
                         self._told.add(cause)
                     await asyncio.sleep(self._slow)
                     continue
+                if self._gate is not None and not isinstance(exc, TimeoutError):
+                    # A lost subscription says nothing more of biffd's last hello:
+                    # no dial until a new subscription is accepted.  One request
+                    # that timed out leaves the gate as it was.
+                    self._gate.close()
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
