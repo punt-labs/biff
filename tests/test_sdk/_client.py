@@ -81,14 +81,13 @@ def _make_options(
         mcp_servers={
             "biff": {
                 "type": "stdio",
-                # The provider key is for Claude only, never biff.
+                # The provider key is for Claude only, never biff.  The
+                # sessions share state through --data-dir, which only the
+                # in-process server takes; biffd, the default, refuses it.
                 "command": "env",
                 "args": [
                     "-u",
                     "ANTHROPIC_API_KEY",
-                    # These sessions share one data directory through the
-                    # in-process server; the daemon transport refuses
-                    # --data-dir.  Remove with the in-process transport.
                     "BIFF_MCP_TRANSPORT=inprocess",
                     "uv",
                     "run",

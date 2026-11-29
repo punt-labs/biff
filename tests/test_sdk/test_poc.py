@@ -41,9 +41,12 @@ class TestSDKCanCallBiffTools:
         from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
 
+        # In process, as the SDK sessions run: biffd refuses --data-dir.
         transport = StdioTransport(
-            command="uv",
+            command="env",
             args=[
+                "BIFF_MCP_TRANSPORT=inprocess",
+                "uv",
                 "run",
                 "biff",
                 "mcp",
@@ -52,10 +55,6 @@ class TestSDKCanCallBiffTools:
                 "--data-dir",
                 str(kai.data_dir),
             ],
-            # Same server as eric's session: in-process, because the daemon
-            # transport refuses --data-dir.  Remove with the in-process
-            # transport.
-            env={"BIFF_MCP_TRANSPORT": "inprocess"},
         )
         async with Client(transport) as client:
             await client.call_tool("plan", {"message": "working on SDK spike"})
