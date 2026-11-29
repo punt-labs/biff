@@ -13,8 +13,8 @@ from mcp.shared.exceptions import MCPError
 
 from biff.models import BiffConfig
 from biff.server.app import create_server
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
-from biff.server.tools._descriptions import get_tty_name
 from biff.testing.caller import StampedClient, caller_for
 from tests._state import create_state
 
@@ -58,7 +58,7 @@ async def _call(state: ServerState, *sessions: str) -> list[str | None]:
         for session in sessions:
             with suppress(ToolError, MCPError):  # a refused call is under test
                 await client.call_tool("who", {"_caller": caller_for(session)})
-            names.append(get_tty_name())
+            names.append(PROCESS_SESSION.tty_name)
     return names
 
 

@@ -30,7 +30,7 @@ from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import poll_inbox
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.testing.caller import StampedClient, caller_for
 from tests._state import create_state
 

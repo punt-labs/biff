@@ -11,9 +11,6 @@
   "biff.commands.finger": [
     "biff.server.tools._session"
   ],
-  "biff.commands.wall": [
-    "biff.server.tools.wall"
-  ],
   "biff.commands.write": [
     "biff.server.tools._write_target"
   ],

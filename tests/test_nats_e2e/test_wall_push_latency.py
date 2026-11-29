@@ -19,8 +19,8 @@ from fastmcp.client.transports import FastMCPTransport
 from biff.models import BiffConfig, WallPost
 from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
-from biff.server.tools._descriptions import _reset_session
 from biff.testing.caller import StampedClient
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -143,7 +143,7 @@ async def kai_wall_latency(
     nats_server: str, tmp_path: Path
 ) -> AsyncIterator[Client[Any]]:
     """A ``kai`` MCP server with a fast poll_interval, so detection is waitable."""
-    _reset_session()
+    reset_session()
     config = BiffConfig(
         user="kai",
         repo_name=_TEST_REPO,
@@ -156,7 +156,7 @@ async def kai_wall_latency(
     mcp = create_server(state)
     async with StampedClient(FastMCPTransport(mcp)) as client:
         yield client
-    _reset_session()
+    reset_session()
 
 
 @pytest.fixture

@@ -1830,7 +1830,8 @@ was type-checked with fuzz (zero errors) and compiled to PDF.
 
 #### Implementation
 
-**`_SessionCaptureMiddleware`** (`src/biff/server/app.py`):
+**`_SessionCaptureMiddleware`** (`src/biff/server/app.py`; as built then. It is now
+`SessionCaptureMiddleware` in `src/biff/server/session_capture.py`):
 
 ```python
 class _SessionCaptureMiddleware(Middleware):

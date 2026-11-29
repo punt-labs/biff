@@ -21,6 +21,7 @@ from biff.server import channel
 from biff.server.app import create_server
 from biff.server.channel import ChannelLink
 from biff.server.channel_handshake import ChannelHandshake
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
 from biff.server.tools._activity import track_activity
@@ -239,8 +240,8 @@ class TestSecondInitializeWithADebt:
         session = MagicMock(
             protocol_version="2025-06-18", send_tool_list_changed=AsyncMock()
         )
-        await _descriptions.handshake_delivery.capture_session(session)
-        _descriptions.handshake_delivery._pending_notify = True
+        await PROCESS_SESSION.handshake_delivery.capture_session(session)
+        PROCESS_SESSION.handshake_delivery._pending_notify = True
         await state.relay.deliver(
             Message(from_user="eric", to_user=state.session_key, body="hi")
         )
@@ -248,7 +249,7 @@ class TestSecondInitializeWithADebt:
         request, notify = ChannelHandshake.watch(state.emitter, on_request, on_notify)
 
         await request(MagicMock(), "initialize", {})
-        await _descriptions.handshake_delivery.capture_session(session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(session)
         await state.emitter.check()
         assert wired.sink.frames == []
 

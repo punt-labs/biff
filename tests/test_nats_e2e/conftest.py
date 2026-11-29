@@ -20,9 +20,9 @@ from biff.caller_identity import CallerIdentity
 from biff.models import BiffConfig
 from biff.server.app import create_server
 from biff.server.state import ServerState
-from biff.server.tools._descriptions import _reset_session
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
+from tests._session_reset import reset_session
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -133,7 +133,7 @@ async def kai_tracked(
     nats_server: str, shared_data_dir: Path
 ) -> AsyncIterator[tuple[Client[Any], NotificationTracker, ServerState]]:
     """MCP client for kai with notification tracking and NatsRelay."""
-    _reset_session()
+    reset_session()
     tracker = NotificationTracker()
     config = BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
     state = create_state(
@@ -147,7 +147,7 @@ async def kai_tracked(
     ) as client:
         await client.call_tool("who", {})
         yield client, tracker, state
-    _reset_session()
+    reset_session()
 
 
 @pytest.fixture
