@@ -39,6 +39,7 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
+from biff.config_failure import ConfigFailure
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed
 
@@ -106,7 +107,7 @@ def load_yaml_config(repo_root: Path) -> dict[str, object]:
         return load_yaml(path)
     except yaml.YAMLError as exc:
         raise SystemExit(
-            f"Failed to parse {path}:\n{exc}\n"
+            f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
             "Fix or remove this file before starting biff."
         ) from exc
 

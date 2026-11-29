@@ -215,6 +215,7 @@ prefixes = [
     "_stdlib",
     "caller_identity",
     "chunking",
+    "config_failure",
     "data",
     "failure_log",
     "log_hint",

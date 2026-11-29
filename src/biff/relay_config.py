@@ -99,7 +99,7 @@ class RelayFile:
             return "nats" if self.url_text() else "local"
         if declared not in RELAY_TYPES:
             raise SystemExit(
-                f"Unknown relay type {declared!r} in {self.name}.\n"
+                f"Unknown relay type in {self.name}.\n"
                 f"Set type to one of: {', '.join(RELAY_TYPES)}."
             )
         return str(declared)
@@ -143,7 +143,9 @@ class RelayFile:
     def _check_types(self) -> None:
         url = self.section.get("url")
         if url is not None and not isinstance(url, str):
-            raise SystemExit(f"{self.name}: relay.url must be a string, not {url!r}.")
+            raise SystemExit(
+                f"{self.name}: relay.url must be a string, not {type(url).__name__}."
+            )
         for key in self._BOOL_KEYS:
             if key in self.section and not isinstance(self.section[key], bool):
                 raise SystemExit(f"{self.name}: relay.{key} must be true or false.")

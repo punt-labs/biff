@@ -169,7 +169,7 @@ class TestRelayConfigErrors:
         ("config", "message"),
         [
             ("relay:\n  type: nats\n", "type: nats requires"),
-            ("relay:\n  type: docker\n", "Unknown relay type 'docker'"),
+            ("relay:\n  type: docker\n", "Unknown relay type in config.yaml"),
             ("relay: nats://x\n", "'relay' must be a mapping"),
             ("relay:\n  - url: x\n", "'relay' must be a mapping"),
             ("relay:\n  url: [1]\n", "relay.url must be a string"),
