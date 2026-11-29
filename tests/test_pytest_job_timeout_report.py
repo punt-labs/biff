@@ -76,6 +76,11 @@ async def run_step(
     make = tmp_path / "make"
     make.write_text('#!/bin/sh\nexec sh -c "$FAKE_MAKE"\n')
     make.chmod(0o755)
+    # The steps read the clock with `date +%s`; the test owns it, so the elapsed
+    # time a step prints is exact and cannot change when a real second ticks over.
+    clock = tmp_path / "date"
+    clock.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_NOW"\n')
+    clock.chmod(0o755)
     if TIMEOUT is not None and not (tmp_path / "timeout").exists():
         (tmp_path / "timeout").symlink_to(TIMEOUT)
     summary = tmp_path / "summary.md"
@@ -88,6 +93,7 @@ async def run_step(
         "GITHUB_STEP_SUMMARY": str(summary),
         "GITHUB_ENV": str(github_env),
         "FAKE_MAKE": fake_make,
+        "FAKE_NOW": str(NOW),
         **step.literal_env,
         **env,
     }
@@ -115,8 +121,13 @@ async def run_step(
     )
 
 
+TIME_BIN = shutil.which("date") or "/bin/date"
+# The fixed epoch every step sees as "now" (2027-01-15), so elapsed times are exact.
+NOW = 1_800_000_000
+
+
 def job_started(seconds_ago: int) -> str:
-    return str(int(time.time()) - seconds_ago)
+    return str(NOW - seconds_ago)
 
 
 def every_message(outcome: Outcome) -> str:
@@ -183,6 +194,8 @@ async def test_the_coverage_deadline_stops_the_suite_and_says_timeout(
     assert "make coverage-ci" in message
     assert "::error" in outcome.stdout
     assert "TIMEOUT" in outcome.summary
+    assert "stopped at its 3s deadline" in message
+    assert "0s used before it started" in message
 
 
 @pytest.mark.asyncio
@@ -203,7 +216,10 @@ async def test_the_coverage_deadline_precedes_the_job_deadline_after_a_slow_setu
     )
     assert outcome.code != 0
     assert outcome.seconds < 20
-    assert "TIMEOUT" in every_message(outcome)
+    message = every_message(outcome)
+    assert "TIMEOUT" in message
+    assert "stopped at its 1s deadline" in message
+    assert "1080s used before it started" in message
 
 
 @pytest.mark.asyncio
@@ -260,6 +276,7 @@ async def test_an_early_cancel_is_cancelled_and_not_a_time_limit(
     message = every_message(outcome)
     assert "CANCELLED" in message
     assert "TIMEOUT" not in message
+    assert "cancelled at 200s" in message
     assert "20 minute" in message
     assert "CANCELLED" in outcome.summary
 
@@ -289,7 +306,7 @@ async def test_the_coverage_tests_skip_with_a_reason_when_gnu_timeout_is_absent(
         "pytest",
         "tests/test_pytest_job_timeout_report.py",
         "-k",
-        "not linux_runs and not skip_with_a_reason",
+        "not linux_runs and not skip_with_a_reason and not clock_is",
         "-rs",
         "-q",
         "-p",
@@ -307,3 +324,34 @@ async def test_the_coverage_tests_skip_with_a_reason_when_gnu_timeout_is_absent(
     skipped = sum(int(n) for n in re.findall(r"^SKIPPED \[(\d+)\]", report, re.M))
     assert skipped == 5, report
     assert "F" not in report.split("\n")[0], report
+
+
+@pytest.mark.asyncio
+async def test_the_report_clock_is_the_tests_not_the_hosts(tmp_path: Path) -> None:
+    """A host `date` that is one second ahead, as at a second rollover, changes nothing.
+
+    The steps read the clock through the PATH, so the harness must supply its own
+    `date` or the elapsed times it asserts depend on when the second ticks over.
+    """
+    hostile = tmp_path / "hostile"
+    hostile.mkdir()
+    clock = hostile / "date"
+    clock.write_text(f'#!/bin/sh\necho $(( $("{TIME_BIN}" +%s) + 1 ))\n')
+    clock.chmod(0o755)
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "pytest",
+        "tests/test_pytest_job_timeout_report.py",
+        "-k",
+        "cancel",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        cwd=ROOT,
+        env={**os.environ, "PATH": f"{hostile}:{os.environ['PATH']}"},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    stdout, _ = await process.communicate()
+    assert process.returncode == 0, stdout.decode()
