@@ -170,7 +170,7 @@ relay:
     # credentials: "/path/to/user.creds"      # JWT + NKey creds (Synadia Cloud)
 ```
 
-Any token length works, and the `"s3cret"` above is only an example. Use at least 8 characters for a real relay: biff masks a longer token wherever an error message would show it, but cannot protect a shorter one (it warns once at startup naming the setting).
+Any token length works, and the `"s3cret"` above is only an example. Use at least 8 characters for a real relay. For a token set in the `BIFF_RELAY_TOKEN` environment variable, biff masks a longer token wherever an error message would show it and warns once at startup about a shorter one, naming the setting. A token written in `config.local.yaml` gets neither the masking nor the warning.
 
 Use `nats://` for unencrypted local connections, `tls://` for encrypted remote connections.
 
