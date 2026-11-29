@@ -174,7 +174,7 @@ class TestRelayConfigErrors:
             ("relay:\n  - url: x\n", "'relay' must be a mapping"),
             ("relay:\n  url: [1]\n", "relay.url must be a string"),
             ("relay:\n  url: 5\n", "relay.url must be a string"),
-            ("relay:\n  urll: nats://x\n", "unknown key.*urll"),
+            ("relay:\n  urll: nats://x\n", "1 unknown key"),
             ("relays:\n  url: nats://x\n", "unknown key 'relays'"),
             (
                 "relay:\n  url: nats://x\n  tls_handshake_first: yes-please\n",

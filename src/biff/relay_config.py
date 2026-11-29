@@ -133,11 +133,12 @@ class RelayFile:
         return RelayAuth(**present) if present else None
 
     def _check_keys(self) -> None:
-        unknown = sorted(str(key) for key in self.section.keys() - self._KEYS)
+        unknown = self.section.keys() - self._KEYS
         if unknown:
+            # The count only: a misplaced token can be a key, and a key is text.
             raise SystemExit(
-                f"{self.name}: unknown key(s) in relay section: "
-                f"{', '.join(unknown)}.\nAllowed: {', '.join(sorted(self._KEYS))}."
+                f"{self.name}: {len(unknown)} unknown key(s) in relay section."
+                f"\nAllowed: {', '.join(sorted(self._KEYS))}."
             )
 
     def _check_types(self) -> None:

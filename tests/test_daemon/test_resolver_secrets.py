@@ -20,6 +20,7 @@ _BAD_CONFIGS: Final = {
     "yaml-syntax": f"relay:\n  token: {_SECRET}: oops\n",
     "url-not-a-string": f"relay:\n  url: [{_SECRET}]\n",
     "unknown-type": f"relay:\n  type: {_SECRET}\n",
+    "unknown-key": f"relay:\n  {_SECRET}: x\n",
 }
 
 
