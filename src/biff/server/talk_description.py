@@ -9,6 +9,7 @@ from biff.talk_types import TalkPhase
 from biff.tty import format_address
 
 if TYPE_CHECKING:
+    from biff.server.arrivals_snapshot import ArrivalsSnapshot
     from biff.talk_state import TalkState
 
 __all__ = ["TALK_BASE_DESCRIPTION", "TalkDescription"]
@@ -49,9 +50,30 @@ class TalkDescription:
                 f"[TALK] {who} wants to talk — call talk_read to see it, then "
                 f"{terminal_safe(ordered[0].accept_command)} to accept."
             )
-        queued_inviters = talk.queued_invite_users
-        if queued_inviters:
-            who = ", ".join(terminal_safe(user) for user in queued_inviters)
+        connected = talk.phase is TalkPhase.CONNECTED
+        return TalkDescription._standing(
+            talk.queued_invite_users,
+            talk.queued,
+            talk.partner if connected else "",
+            talk.partner_tty,
+        )
+
+    @staticmethod
+    def of_snapshot(snapshot: ArrivalsSnapshot) -> str:
+        """Build the ``talk`` description from biffd's snapshot of the session."""
+        connected = snapshot.phase == "connected"
+        return TalkDescription._standing(
+            tuple(sorted({user for user, _ in snapshot.invites})),
+            snapshot.talk_lines,
+            snapshot.partner if connected else "",
+            snapshot.partner_tty,
+        )
+
+    @staticmethod
+    def _standing(inviters: tuple[str, ...], lines: int, partner: str, tty: str) -> str:
+        """Describe undrained invites, undrained lines, or the partner of a talk."""
+        if inviters:
+            who = ", ".join(terminal_safe(user) for user in inviters)
             # An undrained invite: talk_read moves it into pendingInvites and prints
             # the runnable accept hint, so direct the agent there rather than
             # mislabelling it as a new message.
@@ -59,18 +81,17 @@ class TalkDescription:
                 f"[TALK] {who} wants to talk — call talk_read to see it "
                 "and the command that accepts it."
             )
-        if talk.queued:
+        if lines:
             # Reached only when no invite is queued, so every queued frame is a chat
             # message.  Direct talk_read, not talk_end: queued messages are drained
             # by talk_read; talk_end is a no-op with nothing to close here.
-            noun = "message" if talk.queued == 1 else "messages"
-            return f"[TALK] {talk.queued} new {noun} — call talk_read to see them."
-        if talk.phase is TalkPhase.CONNECTED:
-            partner = terminal_safe(talk.partner)
-            tty = terminal_safe(talk.partner_tty)
-            address = format_address(partner, tty or None)
+            noun = "message" if lines == 1 else "messages"
+            return f"[TALK] {lines} new {noun} — call talk_read to see them."
+        if partner:
+            who = terminal_safe(partner)
+            address = format_address(who, terminal_safe(tty) or None)
             return (
-                f"[TALK] connected to {partner} — talk {address} <message> "
+                f"[TALK] connected to {who} — talk {address} <message> "
                 "to reply, talk_end to close."
             )
         return TALK_BASE_DESCRIPTION

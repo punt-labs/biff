@@ -461,3 +461,4 @@
 {"ts":"2026-11-29T07:56:02Z","commit":"0331ae2","source":null,"files_scored":1,"files_improved":0,"files_regressed":0,"verdict":"rebaseline-files","reason":"SnapshotHub joined ArrivalsSnapshot and SnapshotSink in the snapshot module","deltas":{},"improved":{}}
 {"ts":"2026-11-29T07:56:02Z","commit":"0331ae2","source":null,"files_scored":1,"files_improved":1,"files_regressed":0,"verdict":"rebaseline-files","reason":"ServerState imports the snapshot hub its new field holds","deltas":{},"improved":{"src/biff/server/state.py":{"max_lcom":[0.75,0.619],"avg_lcom":[0.75,0.619]}}}
 {"ts":"2026-11-29T07:56:04Z","commit":"0331ae2","source":null,"files_scored":341,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-11-29T07:58:42Z","commit":"8e4afc3","source":null,"files_scored":341,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}

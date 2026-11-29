@@ -18,12 +18,11 @@ from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
-from biff.server.talk_description import TALK_BASE_DESCRIPTION
+from biff.server.talk_description import TalkDescription
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
 from biff.talk_state import PENDING_INVITE_TTL
-from biff.tty import format_address
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -160,7 +159,7 @@ class DaemonDescriptions:
             shown = {
                 "read_messages": self._inbox(snapshot),
                 "wall": self._wall(snapshot),
-                "talk": self._talk(snapshot),
+                "talk": TalkDescription.of_snapshot(snapshot),
             }
             changed = False
             for name, text in shown.items():
@@ -206,32 +205,6 @@ class DaemonDescriptions:
             f"[WALL] {text} — {sender}, expires in "
             f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
         )
-
-    @staticmethod
-    def _talk(snapshot: ArrivalsSnapshot) -> str:
-        if snapshot.invites:
-            who = ", ".join(
-                terminal_safe(u) for u in sorted({u for u, _ in snapshot.invites})
-            )
-            return (
-                f"[TALK] {who} wants to talk — call talk_read to see it "
-                "and the command that accepts it."
-            )
-        if snapshot.talk_lines:
-            noun = "message" if snapshot.talk_lines == 1 else "messages"
-            return (
-                f"[TALK] {snapshot.talk_lines} new {noun} — call talk_read to see them."
-            )
-        if snapshot.phase == "connected":
-            partner = terminal_safe(snapshot.partner)
-            address = format_address(
-                partner, terminal_safe(snapshot.partner_tty) or None
-            )
-            return (
-                f"[TALK] connected to {partner} — talk {address} <message> "
-                "to reply, talk_end to close."
-            )
-        return TALK_BASE_DESCRIPTION
 
     def _speak(self, wall: WallPost | None) -> None:
         """Voice a new wall through vox; a countdown change is not a new wall."""
