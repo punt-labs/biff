@@ -252,6 +252,9 @@ class TestMcpCommand:
         mock_config.assert_called_once()
         assert mock_config.call_args.kwargs["user_override"] == "kai"
 
+    @patch("biff.server.mcp_assembly.create_server")
+    @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
+    @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
     def test_no_user_delegates_to_config(
         self,
         mock_config: MagicMock,
