@@ -4,12 +4,8 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast, final
 
-from pydantic import ValidationError
-
-from biff.models import WallPost
 from biff.server.channel_content import ChannelEvent, EventKind, Sender
 from biff.server.channel_gate import Gate
 from biff.server.channel_reading import Reading
@@ -18,62 +14,15 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from biff.frames import Event
+    from biff.server.arrivals_snapshot import ArrivalsSnapshot
 
-__all__ = ["ArrivalsSnapshot", "DaemonArrivals", "DaemonGate"]
+__all__ = ["DaemonArrivals", "DaemonGate"]
 
 logger = logging.getLogger(__name__)
 
 type WallKey = tuple[datetime, str, str]
 
 _INVITE_LOG = 256  # accepted invites remembered, to name a live one
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ArrivalsSnapshot:
-    """The reply to biffd's ``arrivals``: what is true of the session now."""
-
-    mark: int
-    unread: int
-    wall: WallPost | None
-    invites: tuple[tuple[str, str], ...]
-    talk_pending: int
-    talk_lines: int
-    mesg_on: bool
-
-    @classmethod
-    def of(cls, data: dict[str, object]) -> Self:
-        """Return the snapshot *data*, the reply's ``data``, describes.
-
-        Raises:
-            ValueError: *data* is not an ``arrivals`` reply.
-        """
-        try:
-            wall = cls._wall(data["wall"])
-            invites = cast("list[dict[str, str]]", data["invites"])
-            return cls(
-                mark=int(cast("int", data["mark"])),
-                unread=int(cast("int", data["unread"])),
-                wall=wall,
-                invites=tuple((i["from"], i["tty"]) for i in invites),
-                talk_pending=int(cast("int", data["talk_pending"])),
-                talk_lines=int(cast("int", data.get("talk_lines", 0))),
-                mesg_on=bool(data.get("mesg", True)),
-            )
-        except (KeyError, TypeError) as exc:
-            msg = f"biffd answered arrivals with {sorted(data)}"
-            raise ValueError(msg) from exc
-
-    @staticmethod
-    def _wall(raw: object) -> WallPost | None:
-        """Return the wall *raw* describes; a malformed one is logged and skipped."""
-        if raw is None:
-            return None
-        try:
-            return WallPost.model_validate(raw)
-        except ValidationError:
-            logger.warning("biffd sent a malformed wall; ignored", exc_info=True)
-            return None
 
 
 @final
@@ -257,7 +206,7 @@ class DaemonArrivals:
                 fingerprint=None,
                 is_newer=False,
                 event=None,
-                commit=_nothing,
+                commit=self._nothing,
             )
         key: WallKey = (wall.posted_at, wall.from_user, wall.from_tty)
         own = wall.from_user == self._user and wall.from_tty in self._names
@@ -273,6 +222,10 @@ class DaemonArrivals:
             event,
             lambda: self._walls_sent.add(key),
         )
+
+    @staticmethod
+    def _nothing() -> None:
+        """Advance no record."""
 
     def _invite(self) -> Reading:
         live: set[tuple[str, str]] = (
@@ -348,7 +301,3 @@ class DaemonGate:
         if mesg is None:
             return Gate.UNREADABLE  # biffd has not answered yet: try again
         return Gate.OPEN if mesg else Gate.CLOSED
-
-
-def _nothing() -> None:
-    """Advance no record."""

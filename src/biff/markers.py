@@ -49,7 +49,7 @@ def _identity_component(identity: str | None) -> str:
     pre-scoping behavior, preserved for headless/CI/SDK contexts that
     never see a Claude ``session_id`` at all.
     """
-    if identity and _SAFE_IDENTITY_RE.match(identity):
+    if identity and _SAFE_IDENTITY_RE.fullmatch(identity):
         return identity
     logger.debug(
         "identity %r outside safe charset or absent; using shared bucket",

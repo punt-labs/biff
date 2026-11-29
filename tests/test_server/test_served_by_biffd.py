@@ -8,6 +8,7 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig
+from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.session_registry import register_session
@@ -21,6 +22,7 @@ def state(tmp_path: Path) -> ServerState:
     return create_state(
         BiffConfig(user="kai", repo_name="_test-biffd"),
         tmp_path / "data",
+        relay=LocalRelay(tmp_path / "data"),  # stands in for the rows biffd writes
         hostname="h",
         pwd="/p",
         unread_dir=tmp_path / "unread",

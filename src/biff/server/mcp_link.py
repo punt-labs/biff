@@ -16,6 +16,7 @@ from biff.client.connection import (
     DaemonError,
 )
 from biff.client.host import HostConnector
+from biff.server.mcp_looks import McpLooks
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -133,6 +134,7 @@ class McpLink:
         "_connect",
         "_cwd",
         "_lock",
+        "_looks",
         "_pending",
         "_settle_seconds",
         "_settlements",
@@ -144,6 +146,7 @@ class McpLink:
     _connect: Connect
     _settle_seconds: float
     _clients: dict[str, DaemonClient]
+    _looks: McpLooks
     _pending: dict[str, _Pending]
     _settlements: set[asyncio.Task[None]]
     _lock: asyncio.Lock
@@ -163,6 +166,7 @@ class McpLink:
         self._connect = connect
         self._settle_seconds = settle_seconds
         self._clients = {}
+        self._looks = McpLooks(self.open)
         self._pending = {}
         self._settlements = set()
         self._lock = asyncio.Lock()
@@ -201,6 +205,24 @@ class McpLink:
         await held.confirm()
         return Reply.parse(held.result)
 
+    async def look(self, session_id: str, method: str, **params: JsonValue) -> Reply:
+        """Run the read-only *method* on a connection that settles no mail.
+
+        biffd counts mail read at the session's next request, so a look made on
+        the connection the tools use would confirm a read the process may still
+        lose.  This one has a connection of its own, attached beside the others.
+
+        Raises:
+            ConnectionError: biffd is absent, cannot start, or sent a reply this
+                server cannot read.
+            DaemonError: biffd refused the request.
+        """
+        return Reply.parse(await self._looks.look(session_id, method, **params))
+
+    async def release(self, *, keep: str) -> None:
+        """Close the looking connections of every session but *keep*."""
+        await self._looks.release(keep=keep)
+
     async def read(self, session_id: str, then: Action) -> Reply:
         """Read *session_id*'s mail; it counts delivered later (see the class).
 
@@ -230,6 +252,7 @@ class McpLink:
             pending.timer.cancel()
         self._pending.clear()
         clients, self._clients = list(self._clients.values()), {}
+        await self._looks.close()
         await asyncio.gather(*(c.close() for c in clients), return_exceptions=True)
 
     async def _request(

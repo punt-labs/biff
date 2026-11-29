@@ -46,7 +46,7 @@ def validate_tty_name(name: str) -> str | None:
     (a Claude ``session_id`` or hex fallback) is validated separately by
     :func:`validate_routing_id`, which admits the 36-char UUID shape.
     """
-    if not _TTY_NAME_RE.match(name):
+    if not _TTY_NAME_RE.fullmatch(name):
         return (
             f"Invalid tty name {name!r}: "
             "only letters, digits, hyphens, and underscores are allowed."
@@ -69,7 +69,7 @@ def validate_routing_id(routing_id: str) -> str | None:
     Distinct from :func:`validate_tty_name`: routing tokens may be long
     and hyphen-rich, display aliases must be short and escape-safe.
     """
-    if not _ROUTING_ID_RE.match(routing_id):
+    if not _ROUTING_ID_RE.fullmatch(routing_id):
         return (
             f"Invalid routing id {routing_id!r}: "
             "only hex digits and hyphens are allowed (max 64 chars)."
@@ -111,6 +111,24 @@ def build_session_key(user: str, tty: str) -> str:
     return f"{user}:{tty}"
 
 
+_HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+"""A user handle an address may carry: one token, with no space, quote or colon."""
+
+
+def is_talk_address(user: str, tty: str = "") -> bool:
+    """Return whether ``user[:tty]`` is an address the ``talk`` tool resolves.
+
+    The user is a handle token; the tty, when there is one, is a display name or a
+    routing id as :func:`validate_tty_name` and :func:`validate_routing_id` accept
+    them.  Neither has room for free text, so an address that passes can be shown
+    as something to run whoever chose its parts.
+    """
+    named = (
+        not tty or validate_tty_name(tty) is None or validate_routing_id(tty) is None
+    )
+    return bool(_HANDLE_RE.fullmatch(user)) and named
+
+
 def format_address(user: str, tty: str | None = None) -> str:
     """Render a canonical biff address: bare ``user:ttyN`` (or bare ``user``).
 
@@ -137,7 +155,7 @@ def next_tty_name(existing_names: list[str]) -> str:
     """Return the lowest ``ttyN`` not already in use."""
     used: set[int] = set()
     for name in existing_names:
-        m = _TTY_SEQ_RE.match(name)
+        m = _TTY_SEQ_RE.fullmatch(name)
         if m:
             used.add(int(m.group(1)))
     n = 1

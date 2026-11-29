@@ -9,10 +9,11 @@ import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
 from biff.formatting import (
     HEADER_PREFIX,
+    address_label,
     format_talk_end,
-    terminal_safe,
     visible_text,
 )
+from biff.sender_text import SenderText
 from biff.talk_reading import TalkReading, TalkStanding
 from biff.talk_types import TalkPhase
 from biff.talk_wire import WireInvite, WireMessage
@@ -104,16 +105,23 @@ class TalkReadout:
         something arrived.
         """
         lines: list[str] = [
-            f"{HEADER_PREFIX}{terminal_safe(invite.user)} wants to talk — "
-            f"{terminal_safe(invite.accept_command)} to accept"
+            f"{HEADER_PREFIX}{SenderText.quoted(invite.user)} wants to talk — "
+            + (
+                f"{invite.accept_command} to accept"
+                if invite.accept_command
+                else "its address is not one `talk` accepts: run who"
+            )
             for _user, invite in sorted(self.drain.pending.items())
         ]
         for notif in self.drain.messages:
             if notif.is_end:
-                lines.append(format_talk_end(notif.sender_label))
+                lines.append(
+                    format_talk_end(address_label(notif.nfrom, notif.nfrom_tty))
+                )
             elif notif.nbody:
                 body = visible_text(notif.nbody)
-                lines.append(f"{HEADER_PREFIX}{notif.sender_label}: {body}")
+                label = address_label(notif.nfrom, notif.nfrom_tty)
+                lines.append(f"{HEADER_PREFIX}{label}: {body}")
         return "\n".join(lines)
 
     def text(self) -> str:
@@ -126,7 +134,7 @@ class TalkReadout:
         if notif is not None and notif.nfrom_tty:
             partner = f"{notif.nfrom}:{notif.nfrom_tty}"
         warning = (
-            f"⚠ Couldn't confirm {terminal_safe(partner)} joined the talk — they "
+            f"⚠ Couldn't confirm {SenderText.quoted(partner)} joined the talk — they "
             "may not have connected; send a message or talk_end and retry."
         )
         return f"{shown}\n{warning}"
@@ -166,13 +174,14 @@ class TalkReadout:
                 "from": invite.user,
                 "tty": invite.tty,
                 "label": self._label(invite),
-                "accept": invite.accept_command,
+                "accept": invite.accept_command or None,
+                "key": invite.session_key,
             }
         )
 
     @staticmethod
     def _label(invite: PendingInvite) -> str:
-        user, tty = terminal_safe(invite.user), terminal_safe(invite.tty)
+        user, tty = SenderText.escaped(invite.user), SenderText.escaped(invite.tty)
         return f"{user}:{tty}" if tty else user
 
     @staticmethod

@@ -12,14 +12,14 @@ import asyncio
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from biff.commands.talk_read import TalkReadout
-from biff.server.daemon_calls import DaemonCalls
+from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import TALK_BASE_DESCRIPTION, refresh_talk
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
-    from biff.server.mcp_link import McpLink, Reply
+    from biff.server.daemon_descriptions import DaemonDescriptions
+    from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
 
 __all__ = ["DaemonTalkTools"]
@@ -45,20 +45,20 @@ class DaemonTalkTools:
     NAMES: ClassVar[tuple[str, ...]] = ("talk", "talk_read", "talk_listen", "talk_end")
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_mcp", "_state")
+    __slots__ = ("_descriptions", "_mcp", "_state")
 
     _state: ServerState
-    _calls: DaemonCalls
+    _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
     def __new__(
-        cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
+        cls, mcp: FastMCP[ServerState], state: ServerState, shown: DaemonDescriptions
     ) -> Self:
-        """Serve the tools of *mcp* for *state*'s sessions through *link*."""
+        """Serve the tools of *mcp* for *state*'s sessions, shown through *shown*."""
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = DaemonCalls(state, link)
+        self._descriptions = shown
         return self
 
     def register(self) -> None:
@@ -99,10 +99,9 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.ask("talk", to=to, message=message)
-        # An invite from the one just talked to is answered now, here and at biffd.
-        self._state.talk.consume_pending_invite(to.removeprefix("@").partition(":")[0])
-        return await self._shown(reply, changed=True)
+        return await self._shown(
+            await self._descriptions.ask("talk", to=to, message=message)
+        )
 
     async def talk_read(self) -> str:
         """Read pending talk invitations and consume queued talk messages.
@@ -121,7 +120,7 @@ class DaemonTalkTools:
                 the message names the cause and the command that repairs it.
         """
         # Reading is not work: replying with `talk` stamps activity, a poll does not.
-        return await self._heard(await self._calls.ask("talk_read"))
+        return await self._shown(await self._descriptions.ask("talk_read"))
 
     async def talk_listen(self, timeout: int = 30) -> str:
         """Wait for talk traffic before consuming the pending state.
@@ -145,14 +144,17 @@ class DaemonTalkTools:
         deadline = loop.time() + float(timeout)
         standing = ""
         while True:
-            reply = await self._calls.ask("talk_read")
+            reply = await self._descriptions.ask("talk_read")
             data = reply.data
             phase = str(data.get("phase", "")) if isinstance(data, dict) else ""
             standing = standing or phase
             # An acceptance renders no line, but it moves the conversation on.
-            heard = phase != standing or self._state.talk.has_pending_traffic
-            if reply.error or reply.text != TalkReadout.NO_ACTIVITY or heard:
-                return await self._heard(reply)
+            if (
+                reply.error
+                or reply.text != TalkReadout.NO_ACTIVITY
+                or phase != standing
+            ):
+                return await self._shown(reply)
             if loop.time() >= deadline:
                 return await self._shown(reply)
             await asyncio.sleep(min(_LISTEN_EVERY, deadline - loop.time()))
@@ -171,30 +173,9 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return await self._shown(await self._calls.ask("talk_end"), changed=True)
+        return await self._shown(await self._descriptions.ask("talk_end"))
 
-    async def _heard(self, reply: Reply) -> str:
-        """Return what a read of the talk found, here or at biffd.
-
-        This process's own subscription can hold what biffd missed (a frame that
-        came before biffd subscribed); when biffd has nothing, that is what is read.
-        """
-        state = self._state
-        quiet = not reply.error and reply.text == TalkReadout.NO_ACTIVITY
-        if quiet and state.talk.has_pending_traffic:
-            text = (await TalkReadout.take(state)).text()
-            await refresh_talk(self._mcp, state)
-            return text
-        return await self._shown(reply)
-
-    async def _shown(self, reply: Reply, *, changed: bool = False) -> str:
-        """Return *reply*'s text after emptying this process's mirror of the talk.
-
-        The mirror is emptied when the conversation changed (a talk call) or the
-        reply carried something biffd consumed; an answer of "nothing" leaves it
-        alone, since a frame this process has and biffd lacks is still news.
-        """
-        if changed or reply.text != TalkReadout.NO_ACTIVITY:
-            self._state.talk.drain_for_agent()
-        await refresh_talk(self._mcp, self._state)
+    async def _shown(self, reply: Reply) -> str:
+        """Return *reply*'s text after showing what biffd now holds of the talk."""
+        await self._descriptions.refresh()
         return reply.text

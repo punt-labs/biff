@@ -16,7 +16,7 @@ from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 from biff._stdlib import Scope, is_enabled
 from biff.models import BiffConfig
 from biff.relay import Relay
-from biff.relay_gate import RelayGate
+from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.display_queue import DisplayQueue
@@ -28,12 +28,6 @@ from biff.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-
-
-async def _no_biffd() -> str:
-    """Fail: the default of a server that has no biffd to ask."""
-    msg = "this server has no biffd to ask"
-    raise ToolError(msg)
 
 
 class RepoToggle(Protocol):
@@ -66,6 +60,12 @@ class RepoToggle(Protocol):
 class ServerState:
     """Immutable container for all server-wide shared state."""
 
+    @staticmethod
+    async def _no_biffd() -> str:
+        """Fail: the default of a server that has no biffd to ask."""
+        msg = "this server has no biffd to ask"
+        raise ToolError(msg)
+
     config: BiffConfig
     relay: Relay
     # Parent of ``git rev-parse --git-common-dir``: the same absolute path from
@@ -89,11 +89,8 @@ class ServerState:
     unread_path: Path | None = None
     owns_relay: bool = True
     # biffd holds this session's presence row, so this process registers,
-    # heartbeats, reaps and releases nothing of it.
+    # heartbeats, reaps and releases nothing of it, and opens no relay connection.
     served_by_biffd: bool = False
-    # Closed until biffd accepted a hello of this process, which proves its relay
-    # settings equal the seed; until then no relay of its own may dial.
-    relay_gate: RelayGate = field(default_factory=RelayGate, compare=False)
     dormant: bool = False
     follow_enablement: bool = False
     repo_root: Path | None = None
@@ -108,14 +105,15 @@ class ServerState:
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
     # Sends channel events; dormant until channel mode gives it a link (DES-087).
     emitter: ChannelEmitter = field(init=False)
+    # Where the channel feed of a client of biffd offers each snapshot it takes.
+    snapshots: SnapshotHub = field(default_factory=SnapshotHub, compare=False)
     # Called with the session ``bind`` points the server at; the channel feed of
     # a client of biffd follows the session through it.
     session_bound: Callable[[SessionRouting], None] = field(
         default=lambda _routing: None, compare=False
     )
     # Asks biffd for the tty name it gave the bound session.  It raises
-    # ToolError unless biffd accepted the hello, which proves this
-    # process's relay settings equal the ones biffd was seeded with.
+    # ToolError when biffd refuses this process.
     biffd_tty_name: Callable[[], Awaitable[str]] = field(
         default=_no_biffd, compare=False
     )
@@ -161,19 +159,6 @@ class ServerState:
             "emitter",
             ChannelEmitter(self, self.wake.wake, check=self.channel_check),
         )
-
-    @property
-    def relay_open(self) -> bool:
-        """Whether this process may open a relay connection of its own.
-
-        A server whose session biffd holds must first have a hello accepted: its
-        credentials go only to the relay biffd was seeded with.
-        """
-        return self.relay_gate.is_open
-
-    def accept_biffd(self) -> None:
-        """Record that biffd accepted a hello of this process."""
-        self.relay_gate.open()
 
     @property
     def session_key(self) -> str:

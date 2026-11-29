@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextvars import Context
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff.client.connection import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
+from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
 from biff.server.channel_emitter import ChannelEmitter
-from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
-    from biff.relay_gate import RelayGate
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -59,7 +60,7 @@ class DaemonChannelFeed:
     __slots__ = (
         "_arrivals",
         "_emitter",
-        "_gate",
+        "_hub",
         "_link",
         "_logged",
         "_pass",
@@ -73,8 +74,8 @@ class DaemonChannelFeed:
     )
 
     _link: McpLink
-    _gate: RelayGate | None
     _arrivals: DaemonArrivals
+    _hub: SnapshotHub
     _emitter: ChannelEmitter
     _retry: float
     _slow: float
@@ -94,8 +95,8 @@ class DaemonChannelFeed:
         retry_seconds: float = RETRY_SECONDS,
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
+        hub: SnapshotHub | None = None,
         slow_retry_seconds: float = SLOW_RETRY_SECONDS,
-        gate: RelayGate | None = None,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
@@ -105,6 +106,7 @@ class DaemonChannelFeed:
         self = super().__new__(cls)
         self._link = link
         self._arrivals = DaemonArrivals()
+        self._hub = hub or SnapshotHub()
         self._emitter = ChannelEmitter(
             None,
             self.poke,
@@ -114,7 +116,6 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
-        self._gate = gate
         self._slow = slow_retry_seconds
         self._logged = set()
         self._told = set()
@@ -143,8 +144,11 @@ class DaemonChannelFeed:
         must not record its mark against the new one.
         """
         previous = self._task
+        # A fresh context: bind runs in a request that a notification must not use.
         self._task = asyncio.create_task(
-            self._move(previous, routing.session_id), name="channel feed"
+            self._move(previous, routing.session_id),
+            name="channel feed",
+            context=Context(),
         )
         self._task.add_done_callback(self._ended)
 
@@ -160,6 +164,8 @@ class DaemonChannelFeed:
         if previous is not None:
             previous.cancel()
             await asyncio.gather(previous, return_exceptions=True)
+        self._hub.open()  # only now: nothing of the old session is still drawing
+        await self._link.release(keep=session_id)  # and its looks end with it
         # Only now: the old feed may have been inside a notice that landed after
         # bind() cleared these, and would have left its cause marked as told.
         self._logged.clear()
@@ -178,8 +184,10 @@ class DaemonChannelFeed:
         """Stop following; the connection closes with the task.
 
         A feed that already died has its error logged, not raised here; a
-        cancellation aimed at the caller is the caller's own and propagates.
+        cancellation aimed at the caller is the caller's own and propagates.  What
+        the display would still draw (a timer, a pending snapshot) stops with it.
         """
+        self._hub.close()
         task, self._task = self._task, None
         if task is None:
             return
@@ -205,8 +213,6 @@ class DaemonChannelFeed:
                 raise
             except Exception as exc:
                 if self._will_not_serve(exc):
-                    if self._gate is not None:
-                        self._gate.close()  # no dial until biffd agrees again
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
@@ -228,11 +234,6 @@ class DaemonChannelFeed:
                         self._told.add(cause)
                     await asyncio.sleep(self._slow)
                     continue
-                if self._gate is not None and not isinstance(exc, TimeoutError):
-                    # A lost subscription says nothing more of biffd's last hello:
-                    # no dial until a new subscription is accepted.  One request
-                    # that timed out leaves the gate as it was.
-                    self._gate.close()
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
@@ -271,8 +272,6 @@ class DaemonChannelFeed:
             await self._refresh(client)
             self._logged.clear()  # the next refusal is news again
             self._told.clear()
-            if self._gate is not None:
-                self._gate.open()  # biffd accepted this process's hello
             self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()
@@ -310,8 +309,19 @@ class DaemonChannelFeed:
             self._arrivals.count(event)
 
     async def _refresh(self, client: DaemonClient) -> None:
+        ticket = self._hub.ticket()
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
-        self._arrivals.refresh(ArrivalsSnapshot.of(data))
+        try:
+            snapshot = ArrivalsSnapshot.of(data)
+        except ValueError as exc:
+            # A reply this client cannot read must not end a healthy subscription:
+            # the last good display stays, and each cause is said once.
+            if str(exc) not in self._logged:
+                self._logged.add(str(exc))
+                logger.warning("biffd sent arrivals that cannot be read: %s", exc)
+            return
+        self._arrivals.refresh(snapshot)
+        await self._hub.show(snapshot, ticket)
 
     @staticmethod
     async def _data(client: DaemonClient, method: str) -> object:

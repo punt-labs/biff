@@ -155,7 +155,7 @@ STEPS: Final[tuple[Step, ...]] = (
         "   On since <DATE> (UTC) on erictty, idle <0:00-0:01>\n"
         "   Host: test-host  Dir: /test\n"
         "   Plan:\n"
-        "    eric plan",
+        '    "eric plan"',
         ("date", "idle"),
     ),
     Step(
@@ -225,7 +225,7 @@ STEPS: Final[tuple[Step, ...]] = (
         "kai",
         "wall",
         {},
-        "▶  WALL from kai (kaitty) (<58-60>m remaining)\n   freeze now",
+        '▶  WALL from "kai (kaitty)" (<58-60>m remaining)\n   freeze now',
         ("minutes_left",),
     ),
     Step(

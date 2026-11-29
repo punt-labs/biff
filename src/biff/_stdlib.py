@@ -397,7 +397,7 @@ def expand_bead_id(message: str) -> str:
     the title, returns the expanded form.  Otherwise returns the
     original message unchanged.
     """
-    if not _BEAD_ID_RE.match(message):
+    if not _BEAD_ID_RE.fullmatch(message):
         return message
     try:
         result = subprocess.run(  # noqa: S603

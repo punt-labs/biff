@@ -25,7 +25,7 @@ from biff.client.connection import (
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.frames import Event
-from biff.relay_gate import RelayGate
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -105,10 +105,8 @@ class Rig:
         self.bus = bus
         self.sink = _Sink()
         self.link = McpLink(user="kai", cwd="/work/repo", connect=self._connect)
-        self.gate = RelayGate(is_open=False)
         self.feed = DaemonChannelFeed(
             link=self.link,
-            gate=self.gate,
             check=ChannelCheck(),
             retry_seconds=0.05,
             limit=limit,
@@ -753,44 +751,26 @@ async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_
     await rig.wait_for(lambda: len(_notices(rig)) == 2)
 
 
-async def test_a_subscription_opens_the_gate_and_a_later_refusal_closes_it(
-    rig: Rig,
+async def test_a_reply_that_cannot_be_read_does_not_end_a_healthy_subscription(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.WARNING, logger="biff.server.daemon_channel")
+    real = ArrivalsSnapshot.of
+    calls = itertools.count()
+
+    def flaky(data: dict[str, object]) -> ArrivalsSnapshot:
+        if next(calls) < 1:  # the first reply after the subscription starts
+            msg = "an arrivals reply this client cannot read: unread is not a count"
+            raise ValueError(msg)
+        return real(data)
+
+    monkeypatch.setattr(ArrivalsSnapshot, "of", staticmethod(flaky))
     await rig.start()
-    await rig.wait_for(lambda: rig.gate.is_open)
-    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
-    rig.feed.bind(SessionRouting("s-after-clear"))  # a new subscription is tried
+    eric = await _eric(rig)
+    await eric.request("write", to="kai", message="one")
+    await eric.request("write", to="kai", message="two")
 
-    await rig.wait_for(lambda: not rig.gate.is_open)
+    await rig.wait_for(lambda: "mail" in rig.sink.kinds())
 
-    assert not rig.gate.is_open
-
-
-async def test_a_refusal_that_is_fixed_reopens_the_gate(rig: Rig) -> None:
-    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
-    await rig.start()
-    await rig.wait_for(lambda: rig.opens >= 2)
-    closed = not rig.gate.is_open
-    rig.refuse_with = None
-
-    await rig.wait_for(lambda: rig.gate.is_open)
-
-    assert (closed, rig.gate.is_open) == (True, True)
-
-
-async def test_a_lost_subscription_closes_the_gate_and_a_new_one_reopens_it(
-    rig: Rig,
-) -> None:
-    rig.drop_first = 1
-    rig.drop_lives = 0.2  # the first subscription is live, then biffd goes away
-    await rig.start()
-    await rig.wait_for(lambda: rig.gate.is_open)
-    rig.refuse_with = ConnectionError("biffd is down")  # and does not come back yet
-
-    await rig.wait_for(lambda: not rig.gate.is_open)
-    closed = not rig.gate.is_open
-    rig.refuse_with = None  # biffd is back
-
-    await rig.wait_for(lambda: rig.gate.is_open)
-
-    assert (closed, rig.gate.is_open) == (True, True)
+    said = [r for r in caplog.records if "cannot be read" in r.getMessage()]
+    assert (rig.opens, len(said)) == (1, 1)  # one subscription, one cause said once

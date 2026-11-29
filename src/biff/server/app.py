@@ -1127,7 +1127,7 @@ class _LiveSession:
         if state.checkout_off:
             return
         if state.served_by_biffd:
-            await self._attach_beside_biffd(mcp, state, changed=changed)
+            await self._attach_beside_biffd(state)
             return
         if self.attached:
             return
@@ -1220,24 +1220,15 @@ class _LiveSession:
         )
 
     async def _detach_beside_biffd(self, state: ServerState) -> None:
-        """Stop a daemon-held session's poller; biffd keeps its row and files.
+        """Forget a daemon-held session here; biffd keeps its row and files.
 
-        The relay gate closes with it: the next session's hello has not been
-        answered, so no dial may ride on the old session's accept.
+        Nothing runs in this process for it (the channel feed follows the session
+        and is stopped by the activation hook), so only the bookkeeping resets.
         """
-        state.relay_gate.close()
-        reaper = self.reaper
-        if reaper is not None:
-            reaper.cancel()
-            await asyncio.gather(reaper, return_exceptions=True)
-        tasks = [t for t in self.tasks if t is not reaper]
-        await _run_cleanup_steps(
-            [
-                lambda: _shutdown_tasks(self.shutdown, tasks),
-                lambda: self._finish_detach(state),
-            ]
-        )
+        # First, so a detach that fails halfway still leaves no name behind.
+        _descriptions.set_tty_name("")  # the old name is not the next one's
         self.named = False  # the next attach asks biffd for the name again
+        await self._finish_detach(state)
 
     async def _finish_detach(self, state: ServerState) -> None:
         self.tasks.clear()
@@ -1254,24 +1245,19 @@ class _LiveSession:
             finally:
                 object.__setattr__(state, "bound_session_id", None)
 
-    async def _attach_beside_biffd(
-        self, mcp: FastMCP[ServerState], state: ServerState, *, changed: bool
-    ) -> None:
-        """Give a session biffd holds what it still needs in this process.
+    async def _attach_beside_biffd(self, state: ServerState) -> None:
+        """Give a session biffd holds the tty name biffd gave it.
 
         biffd registered the session and keeps its row, so nothing registers,
-        heartbeats, reaps or releases here.  The tty name is biffd's to give, and
-        is asked again for every new session; the descriptions and their poller
-        are this process's.  Credentials go only to the relay biffd was seeded
-        with, and only a hello biffd accepted proves this process's relay settings
-        are those: until the tty name has come back, nothing here touches a relay.
+        heartbeats, reaps or releases here, and this process opens no relay
+        connection: the tool descriptions and the status file come from biffd's
+        snapshots, through the channel feed.  The tty name is biffd's to give, and
+        is asked again for every new session.
 
         Raises:
             BiffdRefusedError: biffd did not accept this process, so the call fails
                 once with biffd's own words; the next call asks again.
         """
-        if changed:
-            self.named = False  # a new session has a new name
         if not self.named:
             try:
                 name = await state.biffd_tty_name()
@@ -1281,15 +1267,10 @@ class _LiveSession:
                     self.refusal = str(exc)
                 raise BiffdRefusedError(str(exc)) from exc
             self.refusal = ""
-            state.accept_biffd()
             if name:  # no row yet answers "": never name it, ask again next call
                 _descriptions.set_tty_name(name)
-                state.talk.set_tty_name(name)
                 self.named = True
-        if not self.attached:
-            await _descriptions.refresh_read_messages(mcp, state)
-            PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
-            self.attached = True
+        self.attached = True
 
     async def _register_and_start(
         self, mcp: FastMCP[ServerState], state: ServerState

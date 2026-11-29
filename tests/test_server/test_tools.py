@@ -305,7 +305,7 @@ class TestFingerTool:
         )
         fn = await _get_tool_fn(state, "finger")
         result = await fn(user="eric")
-        assert "Name: Eric Alvarez" in result
+        assert 'Name: "Eric Alvarez"' in result
         assert "Login: eric" in result
         assert "Messages: on" in result
 
@@ -370,7 +370,7 @@ class TestFingerTool:
         fn = await _get_tool_fn(state, "finger")
         result = await fn(user="eric")
         assert result.count("Login: eric") == 1
-        assert result.count("Name: Eric Alvarez") == 1
+        assert result.count('Name: "Eric Alvarez"') == 1
         assert "coding" in result
         assert "reviewing" in result
 

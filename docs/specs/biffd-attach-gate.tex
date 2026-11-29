@@ -1,9 +1,8 @@
 %
 % biffd-attach-gate.tex
 %
-% Z Specification for the relay gate of a biff mcp process that biffd holds:
-% when the process may open a relay connection of its own, and the states a
-% session passes through between biffd's accepted hello and its local polling.
+% Z Specification for a biff mcp process that biffd holds: it opens no relay
+% connection at all, and shows what biffd reports in the order biffd reported it.
 %
 
 \documentclass[a4paper,10pt,fleqn]{article}
@@ -13,29 +12,24 @@
 \begin{document}
 
 \title{Biffd Attach Gate: A Z Specification}
-\author{Hello, Gate, Poller and Relay Dial}
+\author{Hello, Snapshot and Display of a Daemon-Held Process}
 \date{November 2026}
 \maketitle
 
 \section{Introduction}
 
-A \texttt{biff mcp} process whose session biffd holds registers nothing and
-heartbeats nothing, but it still keeps the tool descriptions current with a
-poller that reads the relay.  Credentials may go only to the relay biffd was
-seeded with, and only a hello that biffd accepted proves that this process's
-relay settings are those.  The process therefore holds a \emph{gate}: closed
-until biffd accepts a hello, closed again when biffd refuses one, when the
-connection is lost, and when the session changes, and open again at the next
-accepted hello.  A relay dial asks the gate first.
+A \texttt{biff mcp} process whose session biffd holds registers nothing,
+heartbeats nothing and \emph{never dials}: it has no relay connection of its own.
+What it shows (the tool descriptions, the status file) is read from biffd's
+\emph{arrivals} snapshots, which reach it on the channel feed's subscription and
+after each tool call.  Two snapshots asked for in one order can be answered in the
+other, because they ride two connections, so each request takes a ticket and a
+snapshot asked for earlier than one already shown is dropped.
 
 \section{Basic Types}
 
 \begin{zed}
-  Phase ::= unattached | accepted | polling
-\end{zed}
-
-\begin{zed}
-  Gate ::= gateOpen | gateClosed
+  Phase ::= unattached | attached
 \end{zed}
 
 \begin{zed}
@@ -43,159 +37,155 @@ accepted hello.  A relay dial asks the gate first.
 \end{zed}
 
 \begin{axdef}
-  maxDials : \nat_1
+  maxAsked : \nat_1
 \where
-  maxDials = 2
+  maxAsked = 2
 \end{axdef}
 
-The counters stop at \emph{maxDials}, the bound that lets ProB exhaust the
+The ticket counter stops at \emph{maxAsked}, the bound that lets ProB exhaust the
 state space.
 
 \section{State}
 
-The \emph{phase} is where the session stands in this process: not attached, or
-accepted by biffd with the poller still starting, or polling.  \emph{lastAnswer} is
-biffd's last answer to this process.  \emph{dialled} counts relay dials made
-and \emph{turnedAway} counts dials the gate refused.
+The \emph{phase} is where the session stands in this process.  \emph{lastAnswer}
+is biffd's last answer to this process.  \emph{connections} counts the relay
+connections this process holds.  \emph{asked} is the number of the last request for
+a snapshot and \emph{shown} is the number of the newest snapshot shown.
 
-\begin{schema}{GateState}
+\begin{schema}{ArrivalState}
   phase : Phase \\
-  gate : Gate \\
   lastAnswer : Hello \\
-  dialled : \nat \\
-  turnedAway : \nat
+  connections : \nat \\
+  asked : \nat \\
+  shown : \nat
 \where
-  dialled \leq maxDials \\
-  turnedAway \leq maxDials
+  asked \leq maxAsked \\
+  shown \leq asked
 \end{schema}
 
-The properties are stated in a schema of their own, which $Invariant$
-installs as the checked state invariant, so that a step breaking one is
-enabled and is reported.
+The properties are stated in a schema of their own, which $Invariant$ installs
+as the checked state invariant, so that a step breaking one is enabled and is
+reported.
 
-\begin{schema}{GateInv}
-  GateState
+\begin{schema}{ArrivalInv}
+  ArrivalState
 \where
-  gate = gateOpen \implies lastAnswer = helloAccepted \\
+  connections = 0 \\
   phase \neq unattached \implies lastAnswer \neq noHello
 \end{schema}
 
-The gate is open only while the last hello was accepted, and a session is
-never past \emph{unattached} before biffd has answered at all.  No operation
-below dials while the gate is closed: \emph{Dial} requires the gate open, and a
-dial that finds it closed is \emph{TurnAway}, which changes no relay state.
+A daemon-held process never dials: no operation below changes
+\emph{connections}.  A session is never past \emph{unattached} before biffd has
+answered at all.
 
 \begin{schema}{Invariant}
-  GateInv
+  ArrivalInv
 \end{schema}
 
 \begin{schema}{Init}
-  GateState~'
+  ArrivalState~'
 \where
   phase' = unattached \\
-  gate' = gateClosed \\
   lastAnswer' = noHello \\
-  dialled' = 0 \\
-  turnedAway' = 0
+  connections' = 0 \\
+  asked' = 0 \\
+  shown' = 0
 \end{schema}
 
 \section{Operations}
 
 \subsection{Hello}
 
-An accepted hello opens the gate; a session not yet attached is now accepted.
+An accepted hello attaches a session not yet attached.
 
 \begin{schema}{Accept}
-  \Delta GateState
+  \Delta ArrivalState
 \where
-  gate' = gateOpen \\
   lastAnswer' = helloAccepted \\
-  phase = unattached \implies phase' = accepted \\
-  phase \neq unattached \implies phase' = phase \\
-  dialled' = dialled \\
-  turnedAway' = turnedAway
+  phase' = attached \\
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
 \end{schema}
 
-A refusal or a lost connection closes the gate and leaves the session where it
-is: the poller, if it runs, finds the gate closed.
+A refusal or a lost connection leaves the session where it is; the next request
+is answered, or fails, in biffd's own words.
 
 \begin{schema}{Refuse}
-  \Delta GateState
+  \Delta ArrivalState
 \where
-  gate' = gateClosed \\
   lastAnswer' = helloRefused \\
   phase' = phase \\
-  dialled' = dialled \\
-  turnedAway' = turnedAway
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
 \end{schema}
 
 \begin{schema}{Lose}
-  \Delta GateState
+  \Delta ArrivalState
 \where
-  gate' = gateClosed \\
   lastAnswer' = helloLost \\
   phase' = phase \\
-  dialled' = dialled \\
-  turnedAway' = turnedAway
+  connections' = connections \\
+  asked' = asked \\
+  shown' = shown
 \end{schema}
 
-A new session (\texttt{/clear}, a resume) detaches the old one and closes the
-gate: its hello has not been answered.
+A new session (\texttt{/clear}, a resume) detaches the old one; what was shown of
+it is forgotten.
 
 \begin{schema}{ChangeSession}
-  \Delta GateState
+  \Delta ArrivalState
 \where
   phase' = unattached \\
-  gate' = gateClosed \\
   lastAnswer' = noHello \\
-  dialled' = dialled \\
-  turnedAway' = turnedAway
+  connections' = connections \\
+  asked' = 0 \\
+  shown' = 0
 \end{schema}
 
-\subsection{Poller}
+\subsection{Snapshots}
 
-The poller starts after biffd's accept, with the gate open.
+A request for a snapshot takes the next ticket.
 
-\begin{schema}{StartPolling}
-  \Delta GateState
+\begin{schema}{Ask}
+  \Delta ArrivalState
 \where
-  phase = accepted \\
-  gate = gateOpen \\
-  phase' = polling \\
-  gate' = gate \\
-  lastAnswer' = lastAnswer \\
-  dialled' = dialled \\
-  turnedAway' = turnedAway
-\end{schema}
-
-\subsection{Relay dial}
-
-\begin{schema}{Dial}
-  \Delta GateState
-\where
-  gate = gateOpen \\
-  dialled < maxDials \\
-  dialled' = dialled + 1 \\
+  phase = attached \\
+  asked < maxAsked \\
+  asked' = asked + 1 \\
   phase' = phase \\
-  gate' = gate \\
   lastAnswer' = lastAnswer \\
-  turnedAway' = turnedAway
+  connections' = connections \\
+  shown' = shown
 \end{schema}
 
-\begin{schema}{TurnAway}
-  \Delta GateState
+A snapshot is shown when no snapshot asked for later was shown first.
+
+\begin{schema}{Show}
+  \Delta ArrivalState \\
+  ticket? : \nat
 \where
-  gate = gateClosed \\
-  turnedAway < maxDials \\
-  turnedAway' = turnedAway + 1 \\
+  ticket? > shown \\
+  ticket? \leq asked \\
+  shown' = ticket? \\
   phase' = phase \\
-  gate' = gate \\
   lastAnswer' = lastAnswer \\
-  dialled' = dialled
+  connections' = connections \\
+  asked' = asked
+\end{schema}
+
+A snapshot that crossed a newer one is dropped, and changes nothing.
+
+\begin{schema}{DropStale}
+  \Xi ArrivalState \\
+  ticket? : \nat
+\where
+  ticket? \leq shown
 \end{schema}
 
 \begin{schema}{Idle}
-  \Xi GateState
+  \Xi ArrivalState
 \end{schema}
 
 \end{document}

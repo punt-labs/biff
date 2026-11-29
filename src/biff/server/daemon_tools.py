@@ -11,15 +11,14 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from fastmcp.exceptions import ToolError
 
-from biff.server.daemon_calls import DaemonCalls
+from biff.server.daemon_descriptions import READ_MESSAGES_DESCRIPTION
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import refresh_read_messages
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
-    from biff.server.mcp_link import McpLink
+    from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.state import ServerState
 
 __all__ = ["DaemonReadTools"]
@@ -29,7 +28,6 @@ __all__ = ["DaemonReadTools"]
 WHO_DESCRIPTION = "List all active team members and what they're working on."
 FINGER_DESCRIPTION = "Check what a user is working on and their availability."
 LAST_DESCRIPTION = "Show session login/logout history (like Unix last)."
-READ_MESSAGES_DESCRIPTION = "Check your inbox for new messages. Marks all as read."
 READ_MESSAGES_META = {"anthropic/alwaysLoad": True}
 
 
@@ -46,20 +44,20 @@ class DaemonReadTools:
     )
     """The tools it registers: the in-process tools it replaces."""
 
-    __slots__ = ("_calls", "_mcp", "_state")
+    __slots__ = ("_descriptions", "_mcp", "_state")
 
     _state: ServerState
-    _calls: DaemonCalls
+    _descriptions: DaemonDescriptions
     _mcp: FastMCP[ServerState]
 
     def __new__(
-        cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
+        cls, mcp: FastMCP[ServerState], state: ServerState, shown: DaemonDescriptions
     ) -> Self:
-        """Serve the tools of *mcp* for *state*'s sessions through *link*."""
+        """Serve the tools of *mcp* for *state*'s sessions, shown through *shown*."""
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = DaemonCalls(state, link)
+        self._descriptions = shown
         return self
 
     def register(self) -> None:
@@ -92,8 +90,9 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        await refresh_read_messages(self._mcp, self._state)
-        return (await self._calls.ask("who")).text
+        reply = await self._descriptions.ask("who")
+        await self._descriptions.refresh()
+        return reply.text
 
     async def finger(self, user: str) -> str:
         """Inspect a teammate's sessions, availability, and current plan.
@@ -111,10 +110,11 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        await refresh_read_messages(self._mcp, self._state)
         for address in user.split():
             parse_address(address)
-        return (await self._calls.ask("finger", user=user)).text
+        reply = await self._descriptions.ask("finger", user=user)
+        await self._descriptions.refresh()
+        return reply.text
 
     async def last(self, user: str = "", count: int = 25) -> str:
         """Inspect recent login and logout history.
@@ -131,7 +131,7 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return (await self._calls.ask("last", user=user, count=count)).text
+        return (await self._descriptions.ask("last", user=user, count=count)).text
 
     async def read_messages(self) -> str:
         """Return unread durable mail for the current session.
@@ -148,13 +148,13 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._calls.read(self._delivered)
+        reply = await self._descriptions.read(self._delivered)
         if reply.more > 0:
             return f"{reply.text}\n{reply.more} more unread; call read_messages again"
         return reply.text
 
     async def _delivered(self) -> None:
-        await refresh_read_messages(self._mcp, self._state)
+        await self._descriptions.refresh()
 
     async def get_poll_status(self) -> str:
         """Inspect the current polling cadence and the relay's timeout counters.
@@ -181,7 +181,7 @@ class DaemonReadTools:
             # biffd would announce a session that cannot receive in this repository.
             return status
         try:
-            reply = await self._calls.ask("status")
+            reply = await self._descriptions.ask("status")
         except ToolError as exc:
             return f"{status}\nbiffd: {exc}"
         data = reply.data

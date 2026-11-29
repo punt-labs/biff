@@ -120,6 +120,17 @@ async def test_arrivals_reports_whether_the_session_takes_messages(
     assert (await _arrivals(kai))["mesg"] is False
 
 
+async def test_arrivals_reports_the_plan_and_where_the_talk_stands(
+    harness: Harness,
+) -> None:
+    kai = await harness.connect("s-kai", "kai")
+
+    await kai.request("plan", message="fixing the poller")
+    data = await _arrivals(kai)
+
+    assert (data["plan"], data["phase"]) == ("fixing the poller", "idle")
+
+
 async def test_an_invite_nobody_has_read_yet_is_listed_as_live(
     harness: Harness, bus: object
 ) -> None:
@@ -153,3 +164,34 @@ async def test_a_session_whose_row_is_gone_is_logged_once_as_mesg_on(
 
     assert first["mesg"] is True and second["mesg"] is True
     assert caplog.text.count("has no session row") == 1
+
+
+def _what_an_older_client_reads(data: dict[str, object]) -> dict[str, object]:
+    """The parser of the client that shipped before ``plan`` and the talk standing.
+
+    A copy of its field set, kept as it was: it reads these fields and nothing else,
+    so a reply it cannot read means a current biffd broke an older client.
+    """
+    wall = data["wall"]
+    invites = cast("list[dict[str, str]]", data["invites"])
+    return {
+        "mark": int(cast("int", data["mark"])),
+        "unread": int(cast("int", data["unread"])),
+        "wall": wall,
+        "invites": tuple((i["from"], i["tty"]) for i in invites),
+        "talk_pending": int(cast("int", data["talk_pending"])),
+        "talk_lines": int(cast("int", data.get("talk_lines", 0))),
+        "mesg_on": bool(data.get("mesg", True)),
+    }
+
+
+async def test_an_older_client_reads_a_current_arrivals_reply(
+    harness: Harness,
+) -> None:
+    kai = await harness.connect("s-kai", "kai")
+    eric = await harness.connect("s-eric", "eric")
+    await eric.request("write", to="kai", message="one")
+
+    seen = _what_an_older_client_reads(await _arrivals(kai))
+
+    assert (seen["unread"], seen["wall"], seen["mesg_on"]) == (1, None, True)

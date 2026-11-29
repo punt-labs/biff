@@ -148,7 +148,7 @@ class EthosTeams:
     @staticmethod
     def _name(raw: object) -> str:
         """Return *raw* when it is a valid name, else ``""``."""
-        if isinstance(raw, str) and _NAME_RE.match(raw):
+        if isinstance(raw, str) and _NAME_RE.fullmatch(raw):
             return raw
         return ""
 

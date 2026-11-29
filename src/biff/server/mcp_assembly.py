@@ -13,9 +13,9 @@ from biff.mcp_transport import McpTransport
 from biff.repo_transport import RepoTransport
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.daemon_tools import DaemonReadTools
 from biff.server.daemon_write_tools import DaemonWriteTools
@@ -82,7 +82,6 @@ class McpAssembly:
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
             self.feed_channel_from(link, state)
-            self.name_session_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
         if link is not None:
@@ -98,7 +97,7 @@ class McpAssembly:
         server binds to.
         """
         feed = DaemonChannelFeed(
-            link=link, check=state.channel_check, gate=state.relay_gate
+            link=link, check=state.channel_check, hub=state.snapshots
         )
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
@@ -106,25 +105,20 @@ class McpAssembly:
         return feed
 
     @staticmethod
-    def name_session_from(link: McpLink, state: ServerState) -> None:
-        """Have *state* take its tty name from biffd, which gave the session one."""
-        calls = DaemonCalls(state, link)
-
-        async def tty_name() -> str:
-            reply = await calls.ask("status")  # ToolError: biffd did not accept us
-            data = reply.data
-            return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
-
-        object.__setattr__(state, "biffd_tty_name", tty_name)
-
-    @staticmethod
     def answer_from(
         link: McpLink, server: ChannelServer[ServerState], state: ServerState
-    ) -> None:
-        """Have *server* ask biffd, through *link*, for what its tools say."""
+    ) -> DaemonDescriptions:
+        """Have *server* ask biffd, through *link*; return what shows its answers.
+
+        biffd also gives the session its tty name, which *state* asks it for.
+        """
+        descriptions = DaemonDescriptions(server, state, link)
+        state.snapshots.show_in(descriptions)
+        object.__setattr__(state, "biffd_tty_name", descriptions.tty_name)
         for family in _FAMILIES:
             for name in family.NAMES:
                 server.local_provider.remove_tool(name)
-            family(server, state, link).register()
+            family(server, state, descriptions).register()
         # ``channel_ack`` exists only while channel mode serves: biffd's answers it.
         server.attach_channel_tools(DaemonChannelAck(server, state, link).register)
+        return descriptions

@@ -351,6 +351,12 @@ unchanged:
   session by the existing command-line session store (PL-245, PL-246), carried
   in `hello` as client type `cli`.
 
+A test that wants a second client of the same session must therefore use the same
+role as the first (for an MCP server, a second `McpLink` with its session id); a
+`cli` client given the same id is another session, with another session key and tty
+name, and an invite or mail sent to the first never reaches it. A test written with
+a `cli` peer that "is the same session" passes or fails for the wrong reason.
+
 A second client attaching must not disturb the first: its `hello` neither
 changes another session's record nor interrupts another connection's
 subscription. This is an acceptance test (see Migration).

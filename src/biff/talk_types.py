@@ -16,7 +16,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING, Self
 
 from biff._formatting import terminal_safe
-from biff.tty import format_address
+from biff.tty import format_address, is_talk_address
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -166,10 +166,16 @@ class PendingInvite:
         printed hint is exactly what the recipient types.  Falls back to the
         session key when the frame carried no display tty (still a runnable
         ``talk user:tty`` by the ``HintNamesSession`` invariant).
+
+        Built only from parts that fit the address grammar of the ``talk`` tool
+        (:func:`biff.tty.is_talk_address`), never from the sender's text as sent:
+        a name or tty that does not fit gives ``""``, and a caller prints no
+        command.
         """
-        if self.tty:
-            return f"talk {format_address(self.user, self.tty)}"
-        return f"talk {self.session_key}"
+        tty = self.tty or self.session_key.partition(":")[2]
+        if tty and is_talk_address(self.user, tty):
+            return f"talk {format_address(self.user, tty)}"
+        return ""
 
 
 @dataclass(frozen=True, slots=True)

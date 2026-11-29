@@ -9,10 +9,11 @@ import pytest
 
 from biff.frames import Event
 from biff.models import WallPost
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_content import EventKind
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.channel_gate import Gate
-from biff.server.daemon_arrivals import ArrivalsSnapshot, DaemonArrivals, DaemonGate
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 
 
 class _Sink:
@@ -63,6 +64,27 @@ def _event(kind: str, sender: str = "eric", tty: str = "tty1") -> Event:
         kind=kind,  # type: ignore[arg-type]
         data={"from": sender, "tty": tty, "pending": 1},
     )
+
+
+@pytest.mark.parametrize("mark", [1_000_000_001, 2**31, 2**63])
+async def test_mail_is_announced_when_the_stream_position_is_huge(mark: int) -> None:
+    """The mark is a stream sequence, not a count: no cap may drop the arrival."""
+    arrivals = DaemonArrivals()
+    arrivals.refresh(
+        ArrivalsSnapshot.of(
+            {
+                "mark": mark,
+                "unread": 1,
+                "wall": None,
+                "invites": [],
+                "talk_pending": 0,
+            }
+        )
+    )
+
+    reading = await arrivals.reading(EventKind.MAIL)
+
+    assert (reading.is_owed, reading.event is not None) == (True, True)
 
 
 async def test_mail_is_owed_when_the_mark_passes_the_last_sent_one() -> None:
@@ -199,7 +221,7 @@ def test_a_malformed_wall_is_logged_and_skipped_not_fatal(
 
     assert snapshot.wall is None
     assert snapshot.mark == 1  # the rest of the snapshot is kept
-    assert "malformed wall" in caplog.text
+    assert "cannot read" in caplog.text
 
 
 def test_forgetting_a_session_clears_what_was_sent_and_what_was_known() -> None:

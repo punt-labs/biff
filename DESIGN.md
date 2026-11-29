@@ -10119,7 +10119,7 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    and opens its own relay connection for the tool descriptions, the status line and
    the display queue (the tools and the channel events come from biffd, DES-102).
    Dropping that connection is the first change of the PR that deletes the
-   in-process server, not this one.
+   in-process server, not this one. DES-106 drops it.
 
 **Rejected.**
 
@@ -10278,3 +10278,118 @@ Kit rather than staging the change over two releases as described in TED-32.
 Existing project activation stays in effect. Team provisioning and rollout
 scripts must select `--scope project` explicitly. The permission rules are
 unchanged and ordinary commands continue to work without new prompts.
+
+## DES-106: A Daemon-Held `biff mcp` Process Opens No Relay Connection
+
+**Date:** 2026-11-28
+**Status:** SETTLED
+**Topic:** Part 2a of DES-103 item 6. Where the tool descriptions, the status file
+and the spoken wall of a session biffd holds come from, and what that deletes.
+`docs/specs/biffd-attach-gate.tex` models it (fuzz type-checks it; ProB: 22 states,
+161 transitions, no counter example).
+
+**Decision.**
+
+1. **What arrived is biffd's to say.** `DaemonDescriptions` sets the
+   `read_messages`, `wall` and `talk` descriptions, writes the status file and speaks
+   a new wall from an `ArrivalsSnapshot`, the reply of biffd's `arrivals`. A snapshot
+   comes from the channel feed on each event biffd pushes (the feed subscribes for
+   every bound session, with channel mode on or off) and from a request after each
+   tool call. The process's relay is `DormantRelay`, so nothing in it can dial.
+2. **Snapshots are ordered by ticket.** The feed's connection and the tools'
+   connection answer in either order, so each request takes a ticket and a snapshot
+   asked for earlier than one shown is dropped (`DropStale` in the spec).
+3. **`arrivals` grew `plan`, `phase`, `partner`, `partner_tty`.** The status file's
+   plan and the connected-conversation description used to come from the relay and
+   from the process's own talk subscription.
+4. **Deleted:** `RelayGate` and every place it was passed (`DaemonCalls`,
+   `DaemonChannelFeed`, `NatsRelay`, `RelaySelector`), `ServerState.relay_open` and
+   `accept_biffd`, the poller of a daemon-held session, and the mirror of the talk
+   state its tools kept. With no dial there is nothing to gate: the earlier rule that
+   credentials go only to the seeded relay (DES-104) holds because this process
+   holds none.
+5. **Kept:** `mcp.transport: inprocess` and its poller, unchanged; its removal is
+   the next part.
+
+**Rejected.**
+
+- *A relay adapter that answers `get_unread_summary` and `get_wall` from the
+  snapshot, so the old poller runs on it.* The poller is built on subscriptions and
+  filesystem watches of a relay; faking those keeps the poller and hides that
+  biffd already pushes the events.
+- *Polling `arrivals` on a timer.* The feed already receives the push; a timer
+  adds latency or load for nothing.
+- *Having biffd write the status file.* It belongs to the harness's hooks and the
+  status line reads it by session id; moving it changes the file's owner, which is a
+  separate decision.
+
+**Refresh rule.** Every daemon tool that reads or changes what the display shows
+(`who`, `finger`, `last`, `write`, `plan`, `mesg`, `tty`, `wall`, `read_messages`)
+refreshes AFTER its own call, never before, so a failed call has no display side
+effect and the display shows the state the call left. The refresh uses the
+read-only path (`McpLink.look`), a connection beside the tools' own, because biffd
+counts a read delivered at the session's next request on the tools' connection: a
+timer, a feed event or a refresh must never settle mail the process may still lose.
+
+**Looking connections.** `McpLink.look` keeps one connection per session id beside
+the tools'. A look for another session, and the feed's move to a new session, close
+the old session's: an open connection is an attachment, and biffd neither expires nor
+hangs up a session that has one. A link closed while a look was opening closes that
+connection instead of keeping it, and a late failure closes only the connection that
+failed, never one that replaced it.
+
+**What a sender may write in a description.** The model reads descriptions as
+instructions, so words another session chose (a partner, an inviter, a wall's sender
+and text) appear only inside quotes, on one line, bounded (40 characters; a wall's
+text 200), never as bare sentence text. A `talk` address to run is given only when
+the user and tty fit the grammar the `talk` tool resolves (a handle token, and a tty
+name or routing id as `biff.tty` validates them); otherwise the hint says a partner
+is connected and quotes the label. The description of an unreadable wall logs the
+field names and error kinds, never the text, once per cause.
+
+The accept command is built once, in `PendingInvite.accept_command`, from the user
+handle and the tty or routing id after `biff.tty.is_talk_address`, and is empty when
+either fails; the description, `talk_read` and the terminal banner print it only when
+it is not empty, and key their once-only announcement on the sender and tty, never on
+the command. `SenderText` (render layer) quotes names in the descriptions and in the
+`talk_read` header. The `who`, `finger`, `last`, `read_messages` and wall-read
+renderers print an address bare only when the raw text, before any filter, fits the
+`user:tty` grammar and is 40 cells or fewer; otherwise the raw text is quoted with
+non-printable characters written out (`kai` plus a zero-width mark shows as
+`"kai​"`, and a typed backslash is doubled so it cannot pass for an escape).
+Host, launcher, directory, display name and kind in `finger`, and the HOST column of
+`who` and `last`, are bare only when they are one token or one path with no space,
+and quoted otherwise. Every identifier regex of the package is applied with `fullmatch`, because
+`$` also matches before a final newline.
+
+**Invalidation.** biffd's arrival poll says `unread` (the count now), with no notice
+or voice, when the count falls with the mark unchanged (mail read elsewhere) or an
+active wall goes. It reuses the existing kind because an older client's event model
+rejects an unknown one. A client answers any event by reading the session again.
+
+**Expiry.** biffd sends no event when a talk invite expires. The display keeps the
+time each listed invite was first seen and sets one timer at the earliest end among
+the wall and those invites (`PENDING_INVITE_TTL`, 300 s, after first sight: an invite
+is listed no earlier than it was queued, so it has expired by then). Mail arriving
+meanwhile does not start the wait again. When the timer fires with invites listed the
+display asks biffd; if biffd cannot be asked or its reply cannot be read, it redraws
+the held snapshot with the expired invites and wall removed and sets the timer again.
+A session change or a close forgets the held snapshot, so nothing of the old session
+is ever redrawn. The inbox mark is a stream position and is not capped; counts are.
+A name the user gave with `tty` wins over a held snapshot's older name until biffd's
+row shows it.
+
+**Limits.** With two talk partners the `talk` description shows only the one
+`partner` biffd reports. A reply of the wrong type or with a field missing is logged
+once per cause and the last good display is kept, as a failure to ask is. Every text
+field is cleaned of terminal escapes and bounded (200 characters; a wall 512), and a
+count is a whole number up to a billion. The display stops with the feed (`close`)
+and draws again when the feed follows a session (`open`).
+
+**Mixed versions.** biffd and the plugin ship together, but a user can run an old
+biffd until `biff daemon restart`. A newer client reading an older biffd's `arrivals`
+reply finds no `plan`, `phase`, `partner` or `partner_tty`: the plan is empty in the
+status file, the `talk` description shows an idle talk (no "connected to"), and
+everything else is shown as usual. An older client reading a newer reply ignores the
+fields it does not know. Both are tested (`ArrivalsSnapshot.of` reads every new field
+with a default and no unknown key).
