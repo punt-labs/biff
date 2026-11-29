@@ -156,7 +156,8 @@ class ServerState:
         self.talk.rebind(
             tty=routing.routing_id, session_key=routing.session_key(self.config.user)
         )
-        self.session_bound(routing)
+        if not self.dormant:  # a repo that has not enabled biff opens nothing in biffd
+            self.session_bound(routing)
 
     @property
     def visible_repos(self) -> frozenset[str]:
