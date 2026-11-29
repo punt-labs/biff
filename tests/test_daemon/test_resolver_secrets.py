@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from biff.daemon import resolver as resolver_module
 from biff.daemon.resolver import DiskResolver, ResolveError
 from biff.frame_client import Hello
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _SECRET: Final = "SECRETTOKEN123"
@@ -178,3 +181,43 @@ async def test_a_conversion_or_limit_failure_is_refused_without_the_secret(
 
     said = str(refused.value)
     assert [w for w in _windows(_Q) if w in said] == []
+
+
+def _loader(failure: BaseException) -> Callable[..., object]:
+    def load(*, user_override: str | None, start: Path) -> object:
+        del user_override, start
+        raise failure
+
+    return load
+
+
+async def test_a_programming_bug_in_loading_is_logged_by_kind_and_place_only(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(
+        resolver_module, "load_cli_config", _loader(KeyError(_Q.lower()))
+    )
+
+    with (
+        caplog.at_level(logging.WARNING, logger="biff.daemon.resolver"),
+        pytest.raises(ResolveError),
+    ):
+        await DiskResolver().resolve(_hello(repo))
+
+    lines = [r for r in caplog.records if r.name == "biff.daemon.resolver"]
+    said = "\n".join(f"{r.getMessage()}\n{r.exc_text or ''}" for r in lines)
+    assert (
+        len(lines),
+        "KeyError" in said,
+        ".py:" in said,
+        [w for w in _windows(_Q) if w in said],
+    ) == (1, True, True, [])
+
+
+async def test_a_memory_error_in_loading_is_not_turned_into_a_refusal(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(resolver_module, "load_cli_config", _loader(MemoryError()))
+
+    with pytest.raises(MemoryError):
+        await DiskResolver().resolve(_hello(repo))

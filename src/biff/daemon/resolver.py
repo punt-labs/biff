@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, final
 
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
     from biff.frame_client import Hello
 
 __all__ = ["DiskResolver", "ResolveError", "SessionResolver"]
+
+logger = logging.getLogger(__name__)
 
 
 class ResolveError(ValueError):
@@ -57,8 +61,11 @@ class DiskResolver:
         except BaseException as exc:
             # Whatever loading raises (a conversion error, a recursion limit, a
             # missing key) is reported by its kind alone, never by its text.
-            if isinstance(exc, KeyboardInterrupt | asyncio.CancelledError):
+            if isinstance(
+                exc, KeyboardInterrupt | asyncio.CancelledError | MemoryError
+            ):
                 raise
+            self._log(exc)
             msg = f"cannot resolve biff configuration for {hello.cwd}: "
             msg += ConfigFailure.describe(exc)
             raise ResolveError(msg) from None
@@ -66,4 +73,13 @@ class DiskResolver:
             config=resolved.config,
             data_dir=resolved.data_dir,
             repo_root=resolved.repo_root,
+        )
+
+    @staticmethod
+    def _log(exc: BaseException) -> None:
+        """Say which kind of failure happened and where, never what it said."""
+        where = traceback.extract_tb(exc.__traceback__)[-1:]
+        place = f"{where[0].filename}:{where[0].lineno}" if where else "unknown"
+        logger.warning(
+            "resolving a configuration failed: %s at %s", type(exc).__name__, place
         )
