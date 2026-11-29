@@ -177,7 +177,7 @@ version.
 
 #### Both Channels Ship Together
 
-The marketplace plugin ships config (hooks, commands, plugin.json) but the `biff` CLI binary that it invokes (`biff serve`) comes from PyPI. If only the marketplace updates, users get new hooks calling old code. **Both channels must release on every version bump.**
+The marketplace plugin ships config (hooks, commands, plugin.json) but the `biff` CLI binary that it invokes (`biff mcp`) comes from PyPI. If only the marketplace updates, users get new hooks calling old code. **Both channels must release on every version bump.**
 
 #### Channel 1: Plugin Marketplace
 

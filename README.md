@@ -309,7 +309,6 @@ Setup and maintenance commands:
 | `biff uninstall-statusline` | Restore your original status line |
 | `biff uninstall` | Remove the plugin, biffd's service and this clone's biff git hooks |
 | `biff mcp` | Start the MCP server over stdio (the plugin runs this) |
-| `biff serve` | Start the MCP server over HTTP (default `127.0.0.1:8419`) |
 | `biff version` | Print the package version, and the plugin version if installed |
 
 The MCP server remains available for initialization and tool discovery when the

@@ -431,6 +431,13 @@
   confirms mail read only after it was printed, so a closed pipe or an
   unreadable reply loses nothing.
 
+### Removed
+
+- `biff serve` is gone, with its `--host` and `--port` options: `biff mcp` is the one
+  command that starts the MCP server, and the plugin and the docs launch it. A repo's
+  `.claude/settings.json` that still holds the `Bash(biff serve)` and
+  `Bash(biff serve:*)` ask rules is cleaned by `biff enable` and `biff disable`.
+
 ## [1.26.0] - 2026-11-26
 
 ### Added

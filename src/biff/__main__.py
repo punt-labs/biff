@@ -8,7 +8,7 @@ Two modes, one session lifecycle::
 Product commands (``biff who``, ``biff finger``, ``biff write``,
 ``biff read``, ``biff plan``, ``biff last``, ``biff wall``, ``biff mesg``,
 ``biff tty``, ``biff status``, ``biff talk``), admin commands
-(``biff serve``, ``biff enable``, ``biff disable``, ``biff install``,
+(``biff enable``, ``biff disable``, ``biff install``,
 ``biff doctor``, ``biff uninstall``), and status line management.
 
 Every product command is also available as an MCP tool — the CLI is the
