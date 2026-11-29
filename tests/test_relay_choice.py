@@ -99,12 +99,12 @@ class TestRelayType:
     def test_url_without_type_is_nats_and_unchanged(self, tmp_path: Path) -> None:
         repo = _repo(
             tmp_path,
-            "relay:\n  url: tls://relay.example\n  auth:\n    token: s3cret-token\n"
+            "relay:\n  url: tls://relay.example\n  auth:\n    token: s3cret\n"
             "  tls_handshake_first: true\n",
         )
         assert resolve_relay_config(repo) == (
             "tls://relay.example",
-            RelayAuth(token="s3cret-token"),
+            RelayAuth(token="s3cret"),
             True,
         )
 
@@ -120,11 +120,11 @@ class TestRelayType:
         repo = _repo(
             tmp_path,
             "relay:\n  url: tls://relay.example\n",
-            local="relay:\n  auth:\n    token: mine-token\n",
+            local="relay:\n  auth:\n    token: mine\n",
         )
         assert resolve_relay_config(repo) == (
             "tls://relay.example",
-            RelayAuth(token="mine-token"),
+            RelayAuth(token="mine"),
             False,
         )
 
@@ -158,7 +158,7 @@ class TestPerFilePrecedence:
     ) -> None:
         repo = _repo(
             tmp_path,
-            "relay:\n  url: nats://shared:4222\n  auth:\n    token: team-token\n",
+            "relay:\n  url: nats://shared:4222\n  auth:\n    token: team\n",
             local="relay:\n  url: nats://mine:4222\n",
         )
         assert resolve_relay_config(repo) == ("nats://mine:4222", None, False)
@@ -189,19 +189,16 @@ class TestRelayConfigErrors:
                 "allow_env_override must be true or false",
             ),
             ("relay:\n  type: demo\n  url: nats://x\n", "type: demo.*url"),
-            ("relay:\n  type: demo\n  token: mine-token\n", "type: demo.*auth"),
+            ("relay:\n  type: demo\n  token: mine\n", "type: demo.*auth"),
             ("relay:\n  type: demo\n  nkeys_seed: /k\n", "type: demo.*auth"),
             ("relay:\n  type: demo\n  user_credentials: /c\n", "type: demo.*auth"),
-            (
-                "relay:\n  type: demo\n  auth:\n    token: mine-token\n",
-                "type: demo.*auth",
-            ),
+            ("relay:\n  type: demo\n  auth:\n    token: mine\n", "type: demo.*auth"),
             (
                 "relay:\n  type: demo\n  tls_handshake_first: true\n",
                 "type: demo.*tls_handshake_first",
             ),
             ("relay:\n  type: local\n  url: nats://x\n", "type: local.*url"),
-            ("relay:\n  type: local\n  token: local-token\n", "type: local.*auth"),
+            ("relay:\n  type: local\n  token: t\n", "type: local.*auth"),
         ],
     )
     def test_named_error(self, tmp_path: Path, config: str, message: str) -> None:
@@ -220,13 +217,13 @@ class TestRelayConfigErrors:
         repo = _repo(
             tmp_path,
             "relay:\n  type: demo\n",
-            local="relay:\n  auth:\n    token: mine-token\n",
+            local="relay:\n  auth:\n    token: mine\n",
         )
         with pytest.raises(SystemExit, match="public demo relay"):
             resolve_relay_config(repo)
 
     def test_credentials_with_no_relay_chosen_is_an_error(self, tmp_path: Path) -> None:
-        repo = _repo(tmp_path, local="relay:\n  token: mine-token\n")
+        repo = _repo(tmp_path, local="relay:\n  token: mine\n")
         with pytest.raises(SystemExit, match="no relay type or url"):
             resolve_relay_config(repo)
 
@@ -250,7 +247,7 @@ class TestEnvOverrides:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         (tmp_path / ".git").mkdir()
-        monkeypatch.setenv("BIFF_RELAY_TOKEN", "secret-token")
+        monkeypatch.setenv("BIFF_RELAY_TOKEN", "secret")
         with pytest.raises(SystemExit, match="ignored by the local relay"):
             resolve_relay_config(tmp_path)
 
@@ -419,7 +416,7 @@ class TestDemoRelayNeverGetsEnvCredentials:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         repo = _repo(tmp_path, "relay:\n  type: demo\n  allow_env_override: true\n")
-        monkeypatch.setenv("BIFF_RELAY_TOKEN", "private-token")
+        monkeypatch.setenv("BIFF_RELAY_TOKEN", "private")
         with pytest.raises(SystemExit, match="public demo relay"):
             resolve_relay_config(repo)
 
@@ -428,10 +425,10 @@ class TestDemoRelayNeverGetsEnvCredentials:
     ) -> None:
         repo = _repo(tmp_path, "relay:\n  type: demo\n  allow_env_override: true\n")
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://mine:4222")
-        monkeypatch.setenv("BIFF_RELAY_TOKEN", "private-token")
+        monkeypatch.setenv("BIFF_RELAY_TOKEN", "private")
         assert resolve_relay_config(repo) == (
             "tls://mine:4222",
-            RelayAuth(token="private-token"),
+            RelayAuth(token="private"),
             False,
         )
 

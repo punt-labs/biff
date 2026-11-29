@@ -27,10 +27,11 @@ __all__ = [
 ]
 
 MIN_SECRET_LENGTH: Final = 8
-"""The fewest characters a relay secret may have.
+"""The fewest characters a relay secret needs to be masked in a message.
 
-A shorter one cannot be masked in a message without showing where it was and
-how long it is, so one is refused where it is configured.
+A shorter one cannot be masked in place without showing where it was and how
+long it is, so text that holds one is withheld whole.  A short secret is still a
+valid setting: nothing refuses it at startup.
 """
 
 type RelayVariable = Literal[

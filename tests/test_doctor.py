@@ -185,13 +185,13 @@ class TestResolveRelayConfig:
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text(
-            "relay:\n  url: nats://custom:4222\n  auth:\n    token: s3cret-token\n"
+            "relay:\n  url: nats://custom:4222\n  auth:\n    token: s3cret\n"
         )
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
             url, auth, tls_handshake_first = _resolve_relay_config()
         assert url == "nats://custom:4222"
         assert auth is not None
-        assert auth.token == "s3cret-token"
+        assert auth.token == "s3cret"
         assert tls_handshake_first is False
 
     def test_reads_tls_handshake_first(self, tmp_path: Path) -> None:
@@ -200,7 +200,7 @@ class TestResolveRelayConfig:
         (biff_dir / "config.yaml").write_text(
             "relay:\n"
             "  url: tls://relay.example.com:4222\n"
-            "  auth:\n    token: s3cret-token\n"
+            "  auth:\n    token: s3cret\n"
             "  tls_handshake_first: true\n"
         )
         with patch("biff.doctor.find_git_root", return_value=tmp_path):

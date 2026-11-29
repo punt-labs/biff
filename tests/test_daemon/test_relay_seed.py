@@ -176,17 +176,17 @@ async def test_a_client_with_another_token_is_refused_naming_the_variable(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BIFF_RELAY_URL", _SEEDED["BIFF_RELAY_URL"])
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B-secret")
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B")
     with pytest.raises(DaemonError, match="BIFF_RELAY_TOKEN") as refused:
         await harness.connect("s-eric", "eric")
     assert "tok-A" not in str(refused.value)
-    assert "tok-B-secret" not in str(refused.value)
+    assert "tok-B" not in str(refused.value)
 
 
 async def test_a_refused_client_leaves_no_session(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B-secret")
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok-B")
     with pytest.raises(DaemonError):
         await harness.connect("s-eric", "eric")
     assert harness.daemon.status().sessions == ()

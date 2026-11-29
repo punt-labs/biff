@@ -62,13 +62,14 @@ class ClientEnvironment:
         is the last place to keep it from the log and the model.  Each secret is
         masked in the forms it is quoted in (raw, percent-encoded, as ``repr``
         and as JSON shows it), the longest first so one inside another leaves no
-        tail.  A secret too short to mask without rewriting ordinary words has
-        the whole text withheld instead.
+        tail.  Text that holds a secret too short to mask without showing where it
+        was is withheld whole instead; text that does not is left as it is.
         """
         secrets = ClientEnvironment._secrets(environ)
-        if any(len(secret) < MIN_SECRET_LENGTH for secret in secrets):
+        short = {s for s in secrets if len(s) < MIN_SECRET_LENGTH}
+        if any(form in text for secret in short for form in _forms(secret)):
             return _WITHHELD
-        forms = {form for secret in secrets for form in _forms(secret)}
+        forms = {form for secret in secrets - short for form in _forms(secret)}
         for form in sorted(forms, key=len, reverse=True):
             text = text.replace(form, _REDACTED)
         return text

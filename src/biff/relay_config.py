@@ -21,7 +21,6 @@ from typing import Self, cast
 
 from biff._stdlib import find_git_root, get_repo_common_root
 from biff.models import RelayAuth
-from biff.relay_seed import MIN_SECRET_LENGTH
 
 DEMO_RELAY_URL = "tls://connect.ngs.global"
 DEMO_CREDS_PATH = Path(str(importlib.resources.files("biff.data") / "demo.creds"))
@@ -130,11 +129,6 @@ class RelayFile:
                 f"Conflicting auth in relay section of {self.name}: "
                 f"{', '.join(sorted(present))}\n"
                 "Set at most one of 'token', 'nkeys_seed', or 'user_credentials'."
-            )
-        if len(present.get("token") or "x" * MIN_SECRET_LENGTH) < MIN_SECRET_LENGTH:
-            raise SystemExit(
-                f"{self.name}: relay.token must be at least "
-                f"{MIN_SECRET_LENGTH} characters."
             )
         return RelayAuth(**present) if present else None
 

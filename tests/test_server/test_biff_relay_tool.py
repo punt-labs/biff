@@ -103,7 +103,7 @@ class TestBiffRelayKeepsTheConfigUsable:
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         shared = "relay:\n  type: nats\n  url: nats://team:4222\n"
-        personal = "relay:\n  auth:\n    token: mine-token\n"
+        personal = "relay:\n  auth:\n    token: mine\n"
         (biff_dir / "config.yaml").write_text(shared)
         (biff_dir / "config.local.yaml").write_text(personal)
         fn = await _tool(tmp_path)
