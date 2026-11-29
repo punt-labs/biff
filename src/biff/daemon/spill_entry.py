@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar, Final, Self
@@ -98,8 +99,19 @@ class Spilled(BaseModel):
 
     @staticmethod
     def relay_id(relay_url: str | None, repo_name: str) -> str:
-        """Return what tells one relay from another: a host and port, no secret."""
-        host = "local" if relay_url is None else Scrub.relay_url(relay_url)
+        """Return what tells one relay from another, with no secret in it.
+
+        A URL with a scheme is its first server's host and port, the form old
+        spill files hold.  A URL without one is shown nowhere, so the display
+        text would be the same for all of them; it is told apart by a hash.
+        """
+        if relay_url is None:
+            host = "local"
+        elif "://" in relay_url.split(",", 1)[0]:
+            host = Scrub.relay_url(relay_url)
+        else:
+            first = relay_url.split(",", 1)[0].strip().encode()
+            host = f"no-scheme-{hashlib.sha256(first).hexdigest()[:16]}"
         return f"{host}|{repo_name}"
 
     @property
