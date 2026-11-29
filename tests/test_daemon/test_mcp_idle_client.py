@@ -16,7 +16,7 @@ from biff.models import BiffConfig
 from biff.server.app import create_server
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.session_routing import SessionRouting
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient, caller_for

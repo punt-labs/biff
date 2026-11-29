@@ -16,7 +16,7 @@ from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_link import McpLink
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
 from tests._state import create_state
 

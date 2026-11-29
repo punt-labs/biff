@@ -2232,7 +2232,7 @@ $staleWithdrawHit$ uses for the talk channel's reordering defect.
 $CaptureSession$ (Section~\ref{sec:sessioncapture}) is guarded to the
 server's startup window---$natsConn = natsDisconnected$---and cannot
 fire again once NATS is up.  But the real
-\texttt{\_SessionCaptureMiddleware} runs \texttt{capture\_session()} on
+\texttt{SessionCaptureMiddleware} runs \texttt{capture\_session()} on
 \emph{every} client \texttt{initialize}, not only the first: a client
 that reconnects mid-session (a fresh MCP transport, the same NATS
 connection underneath) re-arrives here.  $RecaptureSession$ below is

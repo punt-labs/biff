@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
 from biff.channel_check_pending import CheckLostError, CheckRefusedError
 from biff.commands._result import CommandResult
+from biff.commands.channel_ack_text import LIVE, NOT_ACCEPTED
 from biff.relay_errors import RELAY_ERRORS
 
 if TYPE_CHECKING:
@@ -16,12 +17,10 @@ if TYPE_CHECKING:
     from biff.daemon.session_verbs import SessionVerbs
     from biff.daemon.sessions import Session
 
-__all__ = ["LIVE", "NOT_ACCEPTED", "ChannelCheckMethods"]
+__all__ = ["ChannelCheckMethods"]
 
 logger = logging.getLogger(__name__)
 
-LIVE = "biff channel live."
-NOT_ACCEPTED = "biff channel token not accepted; nothing changed."
 CHECK_WAIT_SECONDS = 25
 """The longest a doctor's ask waits; the daemon's request timeout is longer."""
 

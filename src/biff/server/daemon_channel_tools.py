@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from biff.commands.channel_ack_text import CHANNEL_ACK_DESCRIPTION
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.tools._activity import DISABLED_NOTICE
-from biff.server.tools.channel_ack import CHANNEL_ACK_DESCRIPTION
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP

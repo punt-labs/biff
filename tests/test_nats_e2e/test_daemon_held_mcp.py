@@ -34,7 +34,7 @@ from biff.server.app import create_server
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
-from biff.server.tools._descriptions import get_tty_name
+from biff.server.process_session import PROCESS_SESSION
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
@@ -263,7 +263,9 @@ async def test_a_talk_invite_shows_in_the_talk_description(rig: _Rig) -> None:
     kai = await rig.held_server("kai", "s-kai")
     eric = await rig.peer("eric", "s-eric")
 
-    await eric.request("talk", to=f"kai:{get_tty_name()}", message="got a minute?")
+    await eric.request(
+        "talk", to=f"kai:{PROCESS_SESSION.tty_name}", message="got a minute?"
+    )
 
     await kai.eventually("talk", '[TALK] "eric" wants to talk')
 
@@ -306,7 +308,9 @@ async def test_a_second_client_attaches_without_disturbing_the_first(
     eric = await rig.peer("eric", "s-eric")
     await rig.link("kai").ask("s-kai", "status")  # the same session, a second client
     await eric.request("write", to="kai", message="after the second client")
-    await eric.request("talk", to=f"kai:{get_tty_name()}", message="and a talk")
+    await eric.request(
+        "talk", to=f"kai:{PROCESS_SESSION.tty_name}", message="and a talk"
+    )
 
     await kai.eventually("read_messages", "(1 unread)")
     await kai.eventually("talk", '[TALK] "eric" wants to talk')
@@ -317,7 +321,7 @@ async def test_a_clear_hangs_up_the_talk_of_the_session_it_left(rig: _Rig) -> No
     eric = await rig.peer("eric", "s-eric")
     status = cast("dict[str, object]", await eric.request("status"))["data"]
     eric_tty = cast("dict[str, str]", status)["tty_name"]
-    await eric.request("talk", to=f"kai:{get_tty_name()}", message="hello")
+    await eric.request("talk", to=f"kai:{PROCESS_SESSION.tty_name}", message="hello")
     beside = rig.link("kai")  # a second client of kai's session accepts the invite
     await beside.ask("s-kai", "talk", to=f"eric:{eric_tty}")
     await beside.close()
