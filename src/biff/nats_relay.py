@@ -29,14 +29,13 @@ import ssl
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
 from nats.errors import Error as NatsError
 from nats.js.api import (
-    ConsumerConfig,
     RetentionPolicy,
     StreamConfig,
 )
@@ -49,7 +48,8 @@ from nats.js.errors import (
 )
 from pydantic import ValidationError
 
-from biff.channel_check_wire import CheckAck, CheckWire, PendingCheck
+from biff.channel_check_pending import CheckRefusal, PendingCheck
+from biff.channel_check_wire import CheckAck, CheckWire
 from biff.models import (
     Message,
     RelayAuth,
@@ -60,6 +60,9 @@ from biff.models import (
     WallPost,
 )
 from biff.nats_connection import NatsSupport, Scrub
+from biff.nats_inbox_fetch import InboxFetch
+from biff.nats_missing import MissingStore, StoreMissingError
+from biff.session_edit import SessionChangedError, SessionEdit
 from biff.tty import (
     SID_HINT_NAMESPACE,
     build_session_key,
@@ -67,9 +70,6 @@ from biff.tty import (
     validate_routing_id,
 )
 from biff.wtmp_reader import (
-    CONSUMER_INACTIVE_THRESHOLD,
-    FETCH_BATCH,
-    FETCH_TIMEOUT,
     WtmpReader,
 )
 
@@ -81,11 +81,17 @@ logger = logging.getLogger(__name__)
 
 _KV_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB — shared bucket, all repos' sessions
 _STREAM_MAX_BYTES = 100 * 1024 * 1024  # 100 MiB — shared stream, all repos' messages
+# The window in which the server drops a publish whose Nats-Msg-Id it has seen.
+# The daemon's spill files mail back under an id derived from the original's, and
+# retries run every few minutes, so the default 2 minutes is too short.  A stream
+# that already exists keeps the window it was created with.
+_INBOX_DUPLICATE_WINDOW_SECONDS = 15 * 60.0
 _WTMP_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
 _CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
 # disconnected connection can't hold _connect_lock forever and wedge every
 # relay caller
 _INITIAL_CONNECT_TIMEOUT = 5
+_FETCH_SETTLE_TIMEOUT = 5.0  # close() waits this long for mail a fetch consumed
 _TEARDOWN_TIMEOUT = 5.0  # bound nc.close()'s wait_closed() so a half-open socket
 # can't hold _connect_lock (taken by _force_reconnect) and freeze the poller
 # and heartbeat; the client is being discarded, so abandoning it is safe
@@ -419,13 +425,15 @@ class _ConnectionHealth:
         return f"{time.monotonic() - self._last_ok:.0f}s"
 
 
-class NatsRelay:
+class NatsRelay(InboxFetch):
     """NATS-backed relay with JetStream messages and KV sessions.
 
     All infrastructure (KV bucket, stream) is provisioned lazily on the
     first method call via :meth:`_ensure_connected`.  Repeated calls are
     idempotent.
     """
+
+    consumes_on_fetch = True  # fetch acks every frame and the work queue deletes it
 
     def __init__(
         self,
@@ -460,6 +468,7 @@ class NatsRelay:
         self._wtmp_prefix = f"{stream_prefix}.{repo_name}.wtmp"
         self._names_bucket = f"{stream_prefix}-names"
         self._nc: NatsClient | None = None
+        self._fetches: set[asyncio.Task[object]] = set()
         self._js: JetStreamContext | None = None
         self._kv: KeyValue | None = None
         self._names_kv: KeyValue | None = None
@@ -491,6 +500,7 @@ class NatsRelay:
         # ``is_connected`` does not.
         self._reconnect_epoch = 0
         self._reconnect_listeners: list[Callable[[], None]] = []
+        self._missing = MissingStore(logger)
         # Session keys for which heartbeat() has already logged a missing-
         # session warning -- caps the warning at once per key rather than
         # once per heartbeat tick, which runs on a fixed interval forever.
@@ -543,9 +553,8 @@ class NatsRelay:
     async def _ensure_connected(self) -> tuple[JetStreamContext, KeyValue]:
         """Lazily connect and provision infrastructure.
 
-        Reuses an existing NATS connection if available (e.g. after
-        :meth:`reset_infrastructure`).  Only creates a new connection
-        when none exists or the previous one was closed.
+        Reuses an existing NATS connection if available.  Only creates a
+        new connection when none exists or the previous one was closed.
 
         Rejects a terminally-closed relay in two places, not one: the
         fast-path check below fails immediately for the common case (no
@@ -926,6 +935,7 @@ class NatsRelay:
             subjects=[f"{self._stream_prefix}.*.inbox.>"],
             retention=RetentionPolicy.WORK_QUEUE,
             max_bytes=_STREAM_MAX_BYTES,
+            duplicate_window=_INBOX_DUPLICATE_WINDOW_SECONDS,
         )
         try:
             await js.add_stream(config=stream_config)  # pyright: ignore[reportUnknownMemberType]
@@ -1051,16 +1061,6 @@ class NatsRelay:
         _, kv = await self._ensure_connected()
         return kv
 
-    def reset_infrastructure(self) -> None:
-        """Clear cached KV/stream handles, forcing re-provisioning.
-
-        Call after external deletion of the KV bucket or stream
-        (e.g. test cleanup) to ensure the next operation re-creates
-        them.  The underlying NATS connection is preserved.
-        """
-        self._js = self._kv = self._names_kv = None
-        self._wtmp_available = False
-
     async def purge_data(self) -> None:
         """Purge this repo's data from shared streams without deleting infrastructure.
 
@@ -1151,6 +1151,7 @@ class NatsRelay:
         right here; a reconnect that arrives after sees ``_closed`` set
         inside the lock and never dials at all).
         """
+        await self._settle_fetches(_FETCH_SETTLE_TIMEOUT)
         async with self._connect_lock:
             self._closed = True
             if self._nc is not None:
@@ -1291,8 +1292,8 @@ class NatsRelay:
         what ``biff doctor`` calls: it sends the request and waits up to 30
         seconds with :meth:`PendingCheck.confirmed`.
         """
-        wire = CheckWire(await self.get_nc())
-        return await wire.request(self.channel_check_subject(session_key), session_key)
+        subject = self.channel_check_subject(session_key)
+        return await PendingCheck.start(await self.get_nc(), subject, session_key)
 
     async def publish_channel_check_ack(
         self, reply: str, session_key: str, token: str
@@ -1300,6 +1301,11 @@ class NatsRelay:
         """Tell the doctor listening on *reply* that *session_key* saw the check."""
         wire = CheckWire(await self._live_nc_or_reconnect())
         await wire.acknowledge(reply, CheckAck(session_key, token))
+
+    async def publish_channel_check_refusal(self, reply: str, reason: str) -> None:
+        """Tell the doctor listening on *reply* why its request was refused."""
+        wire = CheckWire(await self._live_nc_or_reconnect())
+        await wire.refuse(reply, CheckRefusal(reason).to_payload())
 
     def inbox_notify_subject(self, repo: str, user: str) -> str:
         """NATS core subject for a broadcast-message wake poke to *user* in *repo*.
@@ -1614,81 +1620,6 @@ class NatsRelay:
         """
         return f"{self._repo_name}-inbox-{session_key.replace(':', '-')}"
 
-    async def _fetch_from_subject(
-        self, js: JetStreamContext, subject: str, durable: str
-    ) -> list[Message]:
-        """Pull valid frames, ack them, and delete the consumer for a subject.
-
-        Shared implementation for :meth:`fetch` (TTY inbox) and
-        :meth:`fetch_user_inbox` (user broadcast inbox).  A valid frame is
-        acked (WORK_QUEUE deletes it); a malformed frame is ``term()``ed —
-        never acked — so a wire-integrity fault is not silently destroyed as
-        if delivered.  Acks are fire-and-forget in nats.py, so we
-        flush before deleting the consumer to ensure the server has processed
-        all acks.
-        """
-        sub = await js.pull_subscribe(
-            subject,
-            durable=durable,
-            stream=self._stream_name,
-            config=ConsumerConfig(inactive_threshold=CONSUMER_INACTIVE_THRESHOLD),
-        )
-        try:
-            try:
-                raw_msgs = await sub.fetch(batch=FETCH_BATCH, timeout=FETCH_TIMEOUT)
-            except TimeoutError:
-                raw_msgs = []
-            finally:
-                await sub.unsubscribe()
-
-            messages: list[Message] = []
-            for raw in raw_msgs:
-                try:
-                    msg = Message.model_validate_json(raw.data)
-                except (ValidationError, ValueError) as exc:
-                    # A malformed frame must never be acked: ack removes it from
-                    # the WORK_QUEUE as if delivered, silently destroying the
-                    # evidence of a wire-integrity fault.  term() is JetStream's
-                    # poison-message signal — it stops redelivery (no nak DoS
-                    # loop on a persistently-bad frame) and emits a
-                    # MSG_TERMINATED advisory so the drop is observable off-box.
-                    #
-                    # Never interpolate str(exc): ValidationError.__str__ embeds
-                    # input_value == the raw frame body (private plaintext), and
-                    # term() then deletes the only other copy.  Log field
-                    # locations and error types only, with input/url/context
-                    # scrubbed (PII guard).
-                    logger.error(
-                        "Terminating malformed NATS frame in %s inbox (%d bytes): %s",
-                        ("user", "session")[
-                            subject.removeprefix(self._subject_prefix + ".").count(".")
-                        ],
-                        len(raw.data),
-                        Scrub.validation_error(exc),
-                    )
-                    await raw.term()
-                    continue
-                messages.append(msg)
-                await raw.ack()
-
-            # Acks are fire-and-forget publishes in nats.py.  Flush
-            # ensures the server has received all acks before we delete
-            # the consumer — otherwise the WORK_QUEUE message removal
-            # can race with consumer deletion.
-            if raw_msgs and self._nc is not None:
-                await self._nc.flush()
-
-            return messages
-        finally:
-            # Delete consumer after use — frees the server-side slot.
-            # Broad except: any delete_consumer failure must not prevent
-            # returning already-acked messages (WORK_QUEUE deletes on ack).
-            # inactive_threshold provides backup cleanup.
-            try:
-                await js.delete_consumer(self._stream_name, durable)
-            except (NatsError, TimeoutError):
-                logger.debug("Consumer cleanup failed (will expire)")
-
     async def fetch(self, session_key: str) -> list[Message]:
         """Pull and ack all messages — WORK_QUEUE deletes them on ack."""
         js, _ = await self._ensure_connected()
@@ -1696,6 +1627,7 @@ class NatsRelay:
             js,
             subject=self._subject_for_key(session_key),
             durable=self._durable_name(session_key),
+            stream=self._stream_name,
         )
 
     async def mark_read(self, session_key: str, ids: Sequence[UUID]) -> None:
@@ -1711,6 +1643,7 @@ class NatsRelay:
             js,
             subject=self._user_subject(user),
             durable=self._user_durable_name(user),
+            stream=self._stream_name,
         )
 
     async def mark_read_user_inbox(self, user: str, ids: Sequence[UUID]) -> None:
@@ -1749,8 +1682,7 @@ class NatsRelay:
         tty_subject = self._subject_for_key(session_key)
         user_subject = self._user_subject(user)
 
-        tty_count = 0
-        user_count = 0
+        tty_count = user_count = 0
         try:
             tty_info = await self._tracked(
                 "stream_info",
@@ -1758,8 +1690,8 @@ class NatsRelay:
             )
             if tty_info.state.subjects:
                 tty_count = tty_info.state.subjects.get(tty_subject, 0)
-        except NotFoundError:
-            pass
+        except NotFoundError as exc:
+            self._require_stream(exc)
         # Re-anchor to the current connection: the first _tracked's await
         # may have let a concurrent loop rebuild self._nc, leaving `js`
         # stale.  Fast path returns cached handles, so `owner = self._nc` at
@@ -1775,9 +1707,20 @@ class NatsRelay:
             )
             if user_info.state.subjects:
                 user_count = user_info.state.subjects.get(user_subject, 0)
-        except NotFoundError:
-            pass
+        except NotFoundError as exc:
+            self._require_stream(exc)
+        self._missing.found(self._stream_name)
         return UnreadSummary(count=tty_count + user_count)
+
+    def _require_stream(self, exc: NotFoundError) -> None:
+        """Raise when *exc* says the inbox stream is gone; an absent subject is empty.
+
+        An empty inbox is normal, but a purged stream reads the same, so it is
+        warned about once and fails the read, which a poll reports as degraded.
+        """
+        if self._missing.gone(exc, self._stream_name):
+            msg = f"stream {self._stream_name} is missing"
+            raise StoreMissingError(msg) from exc
 
     def add_reconnect_listener(self, callback: Callable[[], None]) -> None:
         """Call *callback* after each in-place reconnect, once subscriptions are live.
@@ -1807,10 +1750,12 @@ class NatsRelay:
                 raw = await self._tracked(
                     "get_last_msg", js.get_last_msg(self._stream_name, subject)
                 )
-            except (NotFoundError, BucketNotFoundError):
+            except NotFoundError as exc:
+                self._require_stream(exc)
                 logger.debug("no inbox message on %s in %s", subject, self._repo_name)
                 continue
             seqs.append(raw.seq or 0)
+        self._missing.found(self._stream_name)
         return max(seqs)
 
     # -- Presence --
@@ -1866,50 +1811,31 @@ class NatsRelay:
             self._heartbeat_missing_warned.add(session_key)
             logger.warning("Heartbeat found no session; skipping")
 
-    async def heartbeat(self, session_key: str) -> None:
-        """Update ``last_active`` for an existing session.
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
+        """Update ``last_active`` for an existing session; skip a missing one.
 
-        If the session is missing from KV (expired, deleted, or not yet
-        created), the heartbeat is skipped.  Writing a bare
-        ``UserSession(user, tty)`` would destroy tty_name, plan,
-        hostname, and other fields that only the lifespan or tool
-        handlers know how to set.  The 3-day TTL means one skipped
-        heartbeat is harmless; overwriting with a bare session is not.
-
-        Deliberately touches only ``last_active`` (liveness) — never
-        ``last_tool_at``, the idle time ``/who``/``/finger`` display.
-        ``model_copy(update=...)`` below only overwrites the keys named
-        in its ``update`` mapping, so ``last_tool_at`` on the existing
-        session survives unchanged.
+        A missing row (expired, deleted, not yet created) is skipped: writing a
+        bare ``UserSession`` would destroy tty_name, plan and hostname.  Only
+        ``last_active`` moves, and ``last_tool_at`` only forward to *at*.  The
+        write fails if the row changed since the read and is retried, so a plan
+        saved in between survives; one skipped tick is harmless (3-day TTL).
         """
-        kv_key = self._kv_key(session_key)
-        _, kv = await self._ensure_connected()
         try:
-            entry = await self._tracked("kv.get", kv.get(kv_key))
-            if entry.value is None:
-                self._warn_heartbeat_missing_once(session_key)
-                return  # No session to heartbeat
-            existing = UserSession.model_validate_json(entry.value)
-        except (KeyNotFoundError, BucketNotFoundError):
-            self._warn_heartbeat_missing_once(session_key)
-            return  # Session not found — nothing to heartbeat
+            existing = await self.update_session_if(
+                SessionEdit(session_key, lambda row: row.beat(at))
+            )
         except (ValidationError, ValueError):
-            # INFO: heartbeat runs in the background loop; a skipped tick is
-            # harmless (3-day TTL) and must not print into the interactive
-            # REPL.  biff.log records the anomaly.
+            # INFO: runs in the background loop and must not print into the
+            # interactive REPL; biff.log records the anomaly.
             logger.info("Corrupt session, skip heartbeat")
             return
+        except SessionChangedError:
+            logger.info("Session changed concurrently, skip heartbeat")
+            return
+        if existing is None:
+            self._warn_heartbeat_missing_once(session_key)
+            return  # No session to heartbeat
         self._heartbeat_missing_warned.discard(session_key)
-        updated = existing.model_copy(update={"last_active": datetime.now(UTC)})
-        # Re-anchor to the current connection: the kv.get above may have let a
-        # concurrent loop rebuild self._nc, leaving `kv` stale.  Fast path
-        # returns cached handles, so `owner = self._nc` at _tracked entry
-        # matches the connection this awaitable runs on — and the put runs on a
-        # live handle.
-        _, kv = await self._ensure_connected()
-        await self._tracked(
-            "kv.put", kv.put(kv_key, updated.model_dump_json().encode())
-        )
         # Refresh TTY name reservation to prevent TTL expiry (DES-035).
         if existing.tty_name:
             try:
@@ -1917,9 +1843,8 @@ class NatsRelay:
                     existing.user, existing.tty_name, session_key
                 )
             except Exception:
-                # INFO: reservation refresh runs inside the background
-                # heartbeat; a transient failure retries next tick and must
-                # not print into the interactive REPL.
+                # INFO: runs inside the background heartbeat; a transient
+                # failure retries next tick.
                 logger.info("Failed to refresh TTY name reservation", exc_info=True)
 
     async def get_sessions(self) -> list[UserSession]:
@@ -2295,7 +2220,10 @@ class NatsRelay:
             if entry.value is None:
                 return None
             wall = WallPost.model_validate_json(entry.value)
-        except (KeyNotFoundError, BucketNotFoundError, ValidationError, ValueError):
+        except BucketNotFoundError as exc:
+            self._missing.gone(exc, self._kv_bucket)
+            return None
+        except (KeyNotFoundError, ValidationError, ValueError):
             return None
         if wall.is_expired:
             # Re-resolve the handle immediately before use (the same
@@ -2305,9 +2233,11 @@ class NatsRelay:
             # outer ``kv`` is bound to, stranding this delete on a closed
             # connection instead of rebuilding.
             _, kv = await self._ensure_connected()
-            with suppress(KeyNotFoundError, BucketNotFoundError):
-                await kv.delete(key)
-            return None
+            # Delete at the revision read: a wall posted since then is not
+            # ours to remove, so read again and return that one.
+            if await self._delete_at(kv, key, entry.revision):
+                return None
+            return await self.get_wall(repo=repo)
         return wall
 
     async def set_wall_for_repo(self, repo: str, wall: WallPost | None) -> None:

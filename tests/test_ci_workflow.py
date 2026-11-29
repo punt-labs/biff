@@ -211,6 +211,7 @@ class TestNotifyWorkflowRender:
         rendered = NotifyWorkflow(repo).render()
         assert "workflows: []" in rendered
         assert "No sibling workflows" in rendered  # explanatory comment
+        assert "`biff enable --scope project --replace-workflow`" in rendered
 
     def test_empty_when_only_self_present(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
@@ -301,6 +302,7 @@ class TestDeployIdempotencyAcrossNameChanges:
 
         _write_workflow(repo, "ci.yml", "Unit Tests")  # rename the workflow
         assert check_ci_workflow(repo) is False  # deposited file now stale
+        assert check_ci_workflow(repo, allow_stale_triggers=True)
         assert deploy_ci_workflow(repo) is True  # re-rendered
         target = repo / ".github" / "workflows" / _WORKFLOW_NAME
         assert 'workflows: ["Unit Tests"]' in target.read_text()
@@ -310,6 +312,33 @@ class TestDeployIdempotencyAcrossNameChanges:
         _write_workflow(repo, "ci.yml", "Build")
         deploy_ci_workflow(repo)
         assert check_ci_workflow(repo) is True
+
+    def test_crlf_render_is_current(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        _write_workflow(repo, "ci.yml", "Build")
+        deploy_ci_workflow(repo)
+        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
+        target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+        assert check_ci_workflow(repo)
+        assert not deploy_ci_workflow(repo)
+
+    @pytest.mark.parametrize(
+        "legacy_command", [b"biff enable", b"biff enable --scope project"]
+    )
+    def test_legacy_empty_trigger_instructions_are_current(
+        self, tmp_path: Path, legacy_command: bytes
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        deploy_ci_workflow(repo)
+        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
+        original = target.read_bytes()
+        legacy = original.replace(
+            b"`biff enable --scope project --replace-workflow`",
+            b"`" + legacy_command + b"`",
+        )
+        assert legacy != original
+        target.write_bytes(legacy)
+        assert check_ci_workflow(repo)
 
 
 # ── deploy_ci_workflow ─────────────────────────────────────────────

@@ -73,15 +73,19 @@ class TestGrant:
     def test_creates_settings_with_every_rule(self, tmp_path: Path) -> None:
         change = ProjectPermissions(tmp_path).grant()
         assert change == PermissionChange(changed=_ALL)
-        assert _allow(tmp_path) == list(_ALLOW)
-        assert _tier(tmp_path, "ask") == list(_ASK)
+        assert _allow(tmp_path) == sorted(_ALLOW)
+        assert _tier(tmp_path, "ask") == sorted(_ASK)
 
     def test_keeps_other_settings_and_rules(self, tmp_path: Path) -> None:
         _write(tmp_path, {"env": {"A": "1"}, "permissions": {"allow": ["Read"]}})
         ProjectPermissions(tmp_path).grant()
         data = json.loads(_settings(tmp_path).read_text())
         assert data["env"] == {"A": "1"}
-        assert data["permissions"]["allow"] == ["Read", *_ALLOW]
+        assert data["permissions"]["allow"] == [
+            "Bash(biff:*)",
+            "Read",
+            *sorted(_ALLOW[1:]),
+        ]
 
     def test_adds_only_missing_rules(self, tmp_path: Path) -> None:
         _write(tmp_path, {"permissions": {"allow": [_ALLOW[0]], "ask": [_ASK[0]]}})
@@ -345,15 +349,15 @@ class TestHardening:
         moved = tmp_path / "moved"
         real_read = ProjectPermissions._read
 
-        def swap_then_read(dir_fd: int) -> tuple[dict[str, object], int]:
+        def swap_then_read(dir_fd: int, settings: str) -> tuple[dict[str, object], int]:
             if not moved.exists():
                 (repo / ".claude").rename(moved)
                 (repo / ".claude").symlink_to(outside, target_is_directory=True)
-            return real_read(dir_fd)
+            return real_read(dir_fd, settings)
 
         monkeypatch.setattr(ProjectPermissions, "_read", staticmethod(swap_then_read))
         change = ProjectPermissions(repo).grant()
         assert change.changed == _ALL
         assert list(outside.iterdir()) == []
         allow = json.loads((moved / "settings.json").read_text())["permissions"]
-        assert allow["allow"] == list(_ALLOW)
+        assert allow["allow"] == sorted(_ALLOW)

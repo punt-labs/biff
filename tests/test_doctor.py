@@ -159,7 +159,7 @@ class TestCheckGitHooks:
         ):
             result = _check_git_hooks()
         assert result.passed is False
-        assert "biff enable" in result.message
+        assert "biff enable --scope project" in result.message
         # Hooks come from enable, the repo-level verb — not from machine-scope install.
         assert "biff install" not in result.message
 

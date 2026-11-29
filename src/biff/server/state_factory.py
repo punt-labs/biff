@@ -39,6 +39,7 @@ class StateBlueprint:
     hostname: str | None = None
     pwd: str | None = None
     dormant: bool = False
+    follow_enablement: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
     org_repos: frozenset[str] | None = None
@@ -57,6 +58,7 @@ class StateBlueprint:
             unread_dir=self.unread_dir,
             owns_relay=self.relay is None,
             dormant=self.dormant,
+            follow_enablement=self.follow_enablement,
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
@@ -66,7 +68,9 @@ class StateBlueprint:
         """Return the explicit relay, or the one the configuration selects."""
         if self.relay is not None:
             return self.relay
-        return RelaySelector(self.config, self.data_dir).select(dormant=self.dormant)
+        return RelaySelector(self.config, self.data_dir).select(
+            dormant=self.dormant and not self.follow_enablement
+        )
 
     def _common_root(self) -> Path:
         """Return the repo's common root, falling back as the loader does.

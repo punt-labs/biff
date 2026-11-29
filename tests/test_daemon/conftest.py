@@ -1,0 +1,198 @@
+"""Fixtures: a running daemon on an ephemeral port over local relays."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, final
+
+import pytest
+
+from biff.client.connection import ClientIdentity, DaemonClient
+from biff.daemon.relays import ResolvedSession
+from biff.daemon.resolver import ResolveError
+from biff.daemon.server import BiffDaemon
+from biff.daemon.session_store import CliSessionStore
+from biff.models import BiffConfig
+from biff.relay import LocalRelay
+from biff.relay_seed import RelaySeed
+from biff.run_dir import RunDir
+from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Callable
+
+    from biff.frame_client import ClientType, Hello
+    from biff.relay import Relay
+
+
+@final
+class FakeResolver:
+    """Maps a hello to a local relay under ``base / <cwd basename>``.
+
+    Two hellos with the same working directory name share a relay target; the
+    user comes from the hello, so one test can seat several users.
+    """
+
+    def __init__(self, base: Path) -> None:
+        self._base = base
+
+    async def resolve(self, hello: Hello) -> ResolvedSession:
+        if Path(hello.cwd).name == "missing":
+            msg = f"{hello.cwd} is not a biff repository"
+            raise ResolveError(msg)
+        name = Path(hello.cwd).name
+        if name.startswith("org-"):  # a repo of an org whose repos are discovered
+            return ResolvedSession(
+                config=BiffConfig(
+                    user=hello.user or "kai", repo_name=name, orgs=("acme",)
+                ),
+                data_dir=self._base / name,
+                repo_root=None,
+            )
+        if name.startswith("nats-"):  # many repos, one relay server
+            config = BiffConfig(
+                user=hello.user or "kai", repo_name=name, relay_url="nats://fake"
+            )
+            return ResolvedSession(
+                config=config, data_dir=self._base / "nats", repo_root=None
+            )
+        return ResolvedSession(
+            config=BiffConfig(user=hello.user or "kai", repo_name="test"),
+            data_dir=self._base / name,
+            repo_root=None,
+        )
+
+
+@final
+class CountingFactory:
+    """Builds local relays and counts how many it was asked for."""
+
+    def __init__(self) -> None:
+        self.built: list[Path] = []
+        self.repos: list[str] = []
+        self.relay_type: Callable[[Path], Relay] = LocalRelay
+
+    def __call__(self, resolved: ResolvedSession) -> Relay:
+        # A fake NATS relay is one directory per repo, as NatsRelay is one
+        # subject namespace per repo on a shared server.
+        directory = resolved.data_dir
+        if resolved.config.relay_url:
+            directory = directory / resolved.config.repo_name
+        self.built.append(directory)
+        self.repos.append(resolved.config.repo_name)
+        return self.relay_type(directory)
+
+
+@dataclass
+class Harness:
+    """A running daemon plus the clients a test opened against it."""
+
+    daemon: BiffDaemon
+    run_dir: RunDir
+    factory: CountingFactory
+    sessions: CliSessionStore
+    unread_dir: Path
+    relays_dir: Path
+    clients: list[DaemonClient] = field(default_factory=list[DaemonClient])
+
+    async def connect(
+        self,
+        session_id: str,
+        user: str = "kai",
+        *,
+        main_agent_id: str = "m1",
+        cwd: str = "/work/repo",
+        client: ClientType = "cli",
+    ) -> DaemonClient:
+        connected = await DaemonClient.connect(
+            run_dir=self.run_dir,
+            port=self.daemon.port,
+            identity=ClientIdentity(
+                client=client,
+                session_id=session_id,
+                main_agent_id=main_agent_id,
+                cwd=cwd,
+                user=user,
+            ),
+        )
+        self.clients.append(connected)
+        return connected
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A git repository the command runs in, with its own home directory."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    path = tmp_path / "work" / "test"
+    path.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)  # noqa: S603, S607
+    monkeypatch.chdir(path)
+    return path
+
+
+@pytest.fixture
+def bus(harness: Harness) -> TalkBus:
+    """Make every relay the daemon builds carry talk over one shared bus."""
+    shared = TalkBus()
+
+    def build(path: Path) -> Relay:
+        return TalkBusRelay(path, shared)
+
+    harness.factory.relay_type = build
+    return shared
+
+
+@pytest.fixture
+def relay_seed() -> RelaySeed:
+    """The relay settings the daemon is started with; a module overrides this."""
+    return RelaySeed.of({})
+
+
+@pytest.fixture
+async def harness(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    relay_seed: RelaySeed,
+) -> AsyncIterator[Harness]:
+    """Run a daemon; ``indirect`` parametrization sets its request timeout."""
+    run_dir = RunDir(tmp_path / "run")
+    factory = CountingFactory()
+    # The daemon finds the session store and the hook's activity stamps under
+    # the user's home directory, so the test's home is the one it builds below.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    biff_home = tmp_path / "home" / ".punt-labs" / "biff"
+    sessions = CliSessionStore(biff_home / "sessions")
+    unread_dir = biff_home / "unread"
+    daemon = BiffDaemon(
+        run_dir=run_dir,
+        port=0,
+        sessions=sessions,
+        resolver=FakeResolver(tmp_path / "relays"),
+        relay_factory=factory,
+        heartbeat_interval=0.05,
+        poll_interval=0.02,
+        attach_timeout=0.5,
+        request_timeout=getattr(request, "param", 0.5),
+        read_budget=4000,
+        org_refresh_interval=0.05,
+        relay_seed=relay_seed,
+    )
+    await daemon.start()
+    env = Harness(
+        daemon=daemon,
+        run_dir=run_dir,
+        factory=factory,
+        sessions=sessions,
+        unread_dir=unread_dir,
+        relays_dir=tmp_path / "relays",
+    )
+    yield env
+    for connected in env.clients:
+        await connected.close()
+    await daemon.stop()
