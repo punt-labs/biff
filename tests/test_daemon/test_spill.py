@@ -500,6 +500,70 @@ async def test_the_mismatch_log_does_not_name_either_relay(
     assert ("old-server" in caplog.text, "local|repo" in caplog.text) == (False, False)
 
 
+def _unreadable_key(tmp_path: Path) -> SeedKey:
+    """A key that cannot be read: the directory it lives in is a file."""
+    (tmp_path / "blocker").write_text("not a directory")
+    return SeedKey(tmp_path / "blocker" / "relay-seed.key")
+
+
+async def test_mail_spilled_while_the_key_is_unreadable_never_replays_once_it_returns(
+    harness: Harness, tmp_path: Path
+) -> None:
+    session = await _session(harness)
+    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+    blind.hold(session, [_message("m1")])
+
+    (recorded,) = SpillFile(*_files(tmp_path)).read().values()
+    sighted = _spill(tmp_path)
+    await sighted.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert (
+        recorded.relay,
+        recorded.never_replays,
+        await _mailbox(harness),
+        sighted.pending(),
+    ) == ("no-scheme", True, [], 0)
+
+
+async def test_a_key_unreadable_at_replay_delivers_nothing_and_keeps_the_mail(
+    harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    session = await _session(harness)
+    _spill(tmp_path).hold(session, [_message("m1")])
+    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+        await blind.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    kept = [r for r in caplog.records if "kept, not filed" in r.getMessage()]
+    assert (await _mailbox(harness), blind.pending(), len(kept)) == ([], 1, 1)
+
+
+async def test_two_unidentified_relays_never_match_even_when_shelving_fails(
+    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _session(harness)
+    monkeypatch.setattr(SpillFile, "shelve", lambda _self, _item: False)
+    entry = _spilled("s-moved", "stays").model_copy(update={"relay": "no-scheme"})
+    _seed(tmp_path, entry)
+    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+
+    await blind.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert (await _mailbox(harness), blind.pending()) == ([], 1)
+
+
+async def test_a_readable_key_and_the_same_relay_still_replay(
+    harness: Harness, tmp_path: Path
+) -> None:
+    session = await _session(harness)
+    _spill(tmp_path).hold(session, [_message("m1")])
+
+    await _spill(tmp_path).refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
+
+    assert await _mailbox(harness) == ["m1"]
+
+
 async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_nothing(
     harness: Harness, tmp_path: Path
 ) -> None:

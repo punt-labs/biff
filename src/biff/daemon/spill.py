@@ -351,7 +351,9 @@ class Spill:
             async with asyncio.timeout(core.attach_timeout):
                 resolved = await core.resolver.resolve(item.hello())
                 now = self._relay_of(resolved.config)
-                if item.relay and item.relay != now:
+                if item.relay and (
+                    item.never_replays or now == NO_IDENTITY or item.relay != now
+                ):
                     tries.session_failed = True
                     logger.error(
                         "the mail of session %s came from a relay that is not the "
