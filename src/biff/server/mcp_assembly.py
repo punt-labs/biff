@@ -92,6 +92,7 @@ class McpAssembly:
         feed = DaemonChannelFeed(link=link, check=state.channel_check)
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
+        object.__setattr__(state, "activation_detached", feed.unbind)
         return feed
 
     @staticmethod

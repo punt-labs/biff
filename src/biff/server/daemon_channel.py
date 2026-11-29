@@ -121,6 +121,13 @@ class DaemonChannelFeed:
         )
         self._task.add_done_callback(self._ended)
 
+    async def unbind(self) -> None:
+        """Detach the channel and tool connections when activation is withdrawn."""
+        await self.close()
+        await self._link.close(settle_reads=True)
+        await self._emitter.reset()
+        self._arrivals.forget()
+
     async def _move(self, previous: asyncio.Task[None] | None, session_id: str) -> None:
         """Stop the old session's feed and sends, forget it, then follow the new."""
         if previous is not None:

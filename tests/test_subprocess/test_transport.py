@@ -108,6 +108,7 @@ class TestServerStartup:
             "plan",
             "read_messages",
             "set_poll_interval",
+            "status",
             "talk",
             "talk_end",
             "talk_listen",

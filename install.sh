@@ -263,7 +263,8 @@ if [ "$SKIP_PLUGIN" = "1" ]; then
   printf 'The biff CLI and MCP server are installed. Next steps:\n'
   printf '  biff doctor   # re-check installation health\n'
   printf '  biff install  # register the Claude Code plugin (machine scope)\n'
-  printf '  biff enable   # enable biff in a git repo: committed marker + CI workflow + this clone'\''s git hooks\n'
+  printf '  biff enable   # enable biff in this checkout only\n'
+  printf '  biff enable --scope project   # enable biff for the team: shared marker, CI workflow, and this clone'\''s git hooks\n'
   printf '  biff mcp      # stdio MCP server to register with your harness\n\n'
   printf 'To add the Claude Code plugin later:\n'
   printf '  claude plugin marketplace add %s\n' "$MARKETPLACE_REPO"

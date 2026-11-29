@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from typing import cast
 
@@ -61,6 +63,25 @@ class TestHooksJsonWiring:
             script = _HOOKS_DIR / command.replace(_PREFIX, "")
             assert script.is_file(), f"hooks.json references missing script: {script}"
             assert os.access(script, os.X_OK), f"script is not executable: {script}"
+
+    def test_sessionstart_bootstraps_commands_silently_while_off(
+        self, tmp_path: Path
+    ) -> None:
+        plugin = tmp_path / "plugin"
+        shutil.copytree(_HOOKS_DIR.parent, plugin)
+        manifest = plugin / ".claude-plugin" / "plugin.json"
+        data = json.loads(manifest.read_text())
+        data["name"] = "biff"
+        manifest.write_text(json.dumps(data))
+        result = subprocess.run(  # noqa: S603
+            [str(plugin / "hooks" / "session-start.sh")],
+            cwd=tmp_path,
+            env={**os.environ, "HOME": str(tmp_path)},
+            capture_output=True,
+            check=True,
+        )
+        assert result.stdout == b""
+        assert (tmp_path / ".claude" / "commands" / "biff.md").is_file()
 
 
 # Scripts that open the engine session (``cc_session_start`` /

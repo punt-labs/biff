@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from biff._stdlib import effective_marker, enabled_marker_path, enablement_status
 from biff.config import find_git_root, is_enabled, resolve_relay_config
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
@@ -273,21 +274,14 @@ def _check_biff_file() -> CheckResult:
 
 
 def _check_enabled() -> CheckResult:
-    """Check whether the committed ``.punt-labs/biff/enabled`` marker exists.
-
-    Informational.
-    """
+    """Report effective checkout activation and the marker that decided it."""
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Enabled", False, "not in a git repo", required=False)
-    if is_enabled(repo_root):
-        return CheckResult(
-            "Enabled", True, "yes (.punt-labs/biff/enabled)", required=False
-        )
     return CheckResult(
         "Enabled",
-        False,
-        "no (run 'biff enable' to activate)",
+        effective_marker(repo_root)[0],
+        enablement_status(repo_root),
         required=False,
     )
 
@@ -297,11 +291,13 @@ def _check_git_hooks() -> CheckResult:
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Git hooks", False, "not in a git repo", required=False)
-    if not is_enabled(repo_root):
+    if not is_enabled(repo_root) or effective_marker(repo_root)[
+        1
+    ] != enabled_marker_path(repo_root):
         return CheckResult(
             "Git hooks",
             True,
-            "skipped (biff not enabled)",
+            "skipped (project scope not active)",
             required=False,
         )
     from biff.git_hooks import check_git_hooks
@@ -312,7 +308,7 @@ def _check_git_hooks() -> CheckResult:
     return CheckResult(
         "Git hooks",
         False,
-        f"missing: {', '.join(missing)} (run 'biff enable')",
+        f"missing: {', '.join(missing)} (run 'biff enable --scope project')",
         required=False,
     )
 
@@ -327,11 +323,13 @@ def _check_ci_workflow() -> CheckResult:
             "not in a git repo",
             required=False,
         )
-    if not is_enabled(repo_root):
+    if not is_enabled(repo_root) or effective_marker(repo_root)[
+        1
+    ] != enabled_marker_path(repo_root):
         return CheckResult(
             "CI workflow",
             True,
-            "skipped (biff not enabled)",
+            "skipped (project scope not active)",
             required=False,
         )
     from biff.ci_workflow import check_ci_workflow
@@ -341,7 +339,7 @@ def _check_ci_workflow() -> CheckResult:
     return CheckResult(
         "CI workflow",
         False,
-        "missing or outdated (run 'biff enable')",
+        "missing or outdated (run 'biff enable --scope project')",
         required=False,
     )
 

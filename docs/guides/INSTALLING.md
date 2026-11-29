@@ -67,13 +67,15 @@ biff doctor
 The status bar is opt-in: run `biff install-statusline` to wrap your existing
 status line (`biff uninstall-statusline` restores it). Neither `biff install`
 nor the SessionStart hook touches it, and SessionStart grants no permissions --
-`biff enable` adds biff's allow rules to the repo's `.claude/settings.json`.
+`biff enable` grants permissions in `.claude/settings.local.json`; project scope
+uses `.claude/settings.json`.
 
 All files are deployed to `~/.claude/plugins/biff/`. The MCP server runs automatically when Claude Code starts.
 
 ## Enabling Biff in a Repo
 
-Biff starts dormant in every repo. To enable it:
+Biff is dormant in repos without an active marker. To enable it just in your
+checkout:
 
 ```text
 > /biff enable
@@ -85,15 +87,19 @@ Or from the CLI:
 biff enable
 ```
 
-This fully activates biff in one verb: it writes the two committed enablement artifacts (commit them so biff is on for everyone who clones the repo) — the `.punt-labs/biff/enabled` marker and the `.github/workflows/biff-notify.yml` CI workflow — **and** deploys this clone's local git hooks. It is exactly equivalent to `/biff enable` in Claude Code; `biff disable` / `/biff disable` remove all three.
+Local scope writes ignored checkout files only and installs no CI workflow or
+Git hooks. To enable Biff for everyone who clones the repository, use
+`biff enable --scope project` or `/biff enable project` and commit the resulting
+changes. Bare enable and disable affect only this checkout. Use `biff status` or `biff doctor` to see which marker is in effect.
 
-The per-clone git hooks (deployed by `biff enable`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
+The per-clone git hooks (deployed by `biff enable --scope project`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
 
 - **post-checkout** --- updates your plan when you switch branches
 - **post-commit** --- updates your plan with the latest commit message
 - **pre-push** --- suggests a `/wall` announcement when pushing to main
 
-All hooks coexist with existing git hooks, gate on the committed marker, and are silent when biff is not enabled.
+All hooks coexist with existing git hooks, use the effective checkout marker,
+and are silent when biff is off.
 
 ## Team Configuration
 

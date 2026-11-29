@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
+from biff._stdlib import Scope, is_enabled
 from biff.models import BiffConfig
 from biff.relay import Relay
 from biff.server.channel_check import ChannelCheck
@@ -24,7 +25,7 @@ from biff.talk_state import TalkState
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
 
 class RepoToggle(Protocol):
@@ -34,11 +35,21 @@ class RepoToggle(Protocol):
     code of its own.
     """
 
-    def enable(self, root: Path) -> str:
+    def enable(
+        self,
+        root: Path,
+        *,
+        scope: Scope = Scope.LOCAL,
+        refresh: bool = False,
+        clear_opt_out: bool = False,
+        replace_workflow: bool = False,
+    ) -> str:
         """Enable biff in *root* and return the report."""
         ...
 
-    def disable(self, root: Path) -> str:
+    def disable(
+        self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
+    ) -> str:
         """Disable biff in *root* and return the report."""
         ...
 
@@ -70,6 +81,7 @@ class ServerState:
     unread_path: Path | None = None
     owns_relay: bool = True
     dormant: bool = False
+    follow_enablement: bool = False
     repo_root: Path | None = None
     org_repos: frozenset[str] = field(default_factory=lambda: frozenset[str]())
     # ``time.monotonic()`` of the last org-repos refresh attempt (success or
@@ -87,12 +99,22 @@ class ServerState:
     session_bound: Callable[[SessionRouting], None] = field(
         default=lambda _routing: None, compare=False
     )
+    activation_detached: Callable[[], Awaitable[None]] | None = field(
+        default=None, compare=False
+    )
     # The session this server is bound to, set once by ``bind`` on the first
     # identified call.  ``None`` until then.
     bound_session_id: str | None = None
     # Directory the unread status file lives in; ``bind`` resolves the
     # per-session file name inside it once the session is known.
     unread_dir: Path | None = None
+
+    @property
+    def checkout_off(self) -> bool:
+        """Use the current markers for real MCP processes."""
+        return (
+            not is_enabled(self.repo_root) if self.follow_enablement else self.dormant
+        )
 
     def __post_init__(self) -> None:
         """Compose the shared ephemeral talk state from this server's identity.

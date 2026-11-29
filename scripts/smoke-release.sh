@@ -110,7 +110,7 @@ sys.exit(0 if any(m["from_user"] == "alice" and m["body"] == body for m in messa
 PY
 printf 'PASS: punt-biff %s from %s (installed CLI write → read)\n' "$version" "$channel"
 
-"${biff[@]}" enable >/dev/null || fail "Installed CLI could not enable biff in the repo"
+"${biff[@]}" enable --scope project >/dev/null || fail "Installed CLI could not enable biff in the repo"
 mcp_body="The MCP canary lives in the red lighthouse."
 "${biff[@]}" --user alice write bob "$mcp_body" >/dev/null || fail "Installed CLI could not send the MCP message"
 "${isolated[@]}" "$python" -I - "$work/venv/bin/biff" "$mcp_body" <<'PY' ||

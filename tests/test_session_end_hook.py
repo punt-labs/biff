@@ -264,3 +264,22 @@ class TestSessionEndGatesUnchanged:
         assert not sentinel.exists(), (
             "biff-hook ran despite no enabled marker — the gate was bypassed"
         )
+
+    def test_disabled_checkout_dispatches_daemon_cleanup(self, tmp_path: Path) -> None:
+        repo = _enabled_repo(tmp_path / "repo")
+        disabled = repo / ".punt-labs" / "local" / "biff" / "disabled"
+        disabled.parent.mkdir(parents=True)
+        disabled.touch()
+        record = tmp_path / "payload.json"
+        env = _payload_recording_biff_hook_on_path(tmp_path / "bin", record=record)
+        handle = Path(env["HOME"]) / ".punt-labs/biff/sessions/sess-1/handle"
+        handle.parent.mkdir(parents=True)
+        handle.write_text("stored-handle")
+        payload = '{"session_id": "sess-1", "reason": "clear"}'
+
+        _run_hook(repo, env, payload)
+
+        deadline = time.monotonic() + _STUB_SLEEP
+        while time.monotonic() < deadline and not record.exists():
+            time.sleep(0.05)
+        assert record.read_text().strip() == payload

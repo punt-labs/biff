@@ -31,6 +31,7 @@ from typing import Annotated
 import typer
 
 from biff._cli_runtime import CliInvocation
+from biff._stdlib import Scope
 from biff.cli_app import CliApp
 from biff.cli_daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli_direct_wall import DirectWall
@@ -435,45 +436,39 @@ def enable(
         Path | None,
         typer.Option(help="Repo root (default: auto-detect)."),
     ] = None,
+    scope: Annotated[
+        Scope, typer.Option(help="Project or local checkout.")
+    ] = Scope.LOCAL,
+    refresh: Annotated[bool, typer.Option(help="Refresh the deposited guide.")] = False,
+    clear_opt_out: Annotated[
+        bool, typer.Option(help="Lift a project opt-out.")
+    ] = False,
+    replace_workflow: Annotated[
+        bool, typer.Option(help="Replace an existing notify workflow.")
+    ] = False,
 ) -> None:
-    """Enable biff in the current git repo — fully activates this clone.
+    """Enable Biff for the project or just this checkout.
 
-    Writes the two committed enablement artifacts (DES-052): the marker
-    ``.punt-labs/biff/enabled`` and the CI notify workflow
-    ``.github/workflows/biff-notify.yml``, AND deploys this clone's local
-    ``.git/hooks`` biff dispatchers so the repo is active here in one verb
-    (the beads ``bd setup`` model), and allows biff's MCP tools and commands
-    in this repo's ``.claude/settings.json``, printing each rule added.
-    Equivalent to the MCP ``/biff enable`` toggle — both do exactly this.
-    Idempotent.  The committed files are tracked: commit them via a PR so
-    every contributor participates; the git hooks are per-clone and never
-    committed.  Invokes git only read-only (to
-    resolve the hooks directory) and never creates commits.
+    Bare enable changes only ignored checkout files. Use --scope project
+    to write shared settings and deploy CI and Git hooks.
     """
     repo_root = find_git_root(start)
     if repo_root is None:
         raise SystemExit("Not in a git repository. Run this from inside a repo.")
 
     from biff.enablement import RepoEnablement
-    from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
-    from biff.relay_check import LocalRelayCheck
 
-    change = RepoEnablement(repo_root, CliInvocation.plugin_registry()).enable()
-    if not change.git_hooks_resolved:
-        # Fail loud, not silent: enable wrote nothing (the marker included), so
-        # do NOT claim success. Emit the same NOTICE the install path uses and
-        # exit non-zero. Mirrors the MCP `/biff enable` surface verbatim.
-        print(HOOKS_DIR_UNRESOLVED_NOTICE)
-        raise typer.Exit(code=1)
-    if change.ci_workflow_changed:
-        print("CI workflow: .github/workflows/biff-notify.yml")
-    if change.git_hooks_changed:
-        print(f"Git hooks: {', '.join(change.git_hooks_changed)}")
-    for line in change.enable_report():
-        print(line)
-    print(LocalRelayCheck.enable_note(repo_root), end="")
-    if change.failed:
-        raise typer.Exit(code=1)
+    try:
+        change = RepoEnablement(
+            repo_root, CliInvocation.plugin_registry(), scope
+        ).enable(
+            refresh=refresh,
+            clear_opt_out=clear_opt_out,
+            replace_workflow=replace_workflow,
+        )
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from None
+    CliInvocation.report_enablement(repo_root, change, enabling=True)
 
 
 @app.command()
@@ -482,17 +477,15 @@ def disable(
         Path | None,
         typer.Option(help="Repo root (default: auto-detect)."),
     ] = None,
+    scope: Annotated[
+        Scope, typer.Option(help="Project or local checkout.")
+    ] = Scope.LOCAL,
+    opt_out: Annotated[bool, typer.Option(help="Record a project opt-out.")] = False,
 ) -> None:
-    """Disable biff in the current git repo — deactivates this clone.
+    """Disable Biff for the project or just this checkout.
 
-    Removes exactly what ``enable`` added: the committed marker
-    ``.punt-labs/biff/enabled`` and CI workflow
-    ``.github/workflows/biff-notify.yml``, AND this clone's local
-    ``.git/hooks`` biff dispatchers and ``.claude/settings.json`` allow
-    rules.  Equivalent to the MCP ``/biff disable``
-    toggle.  Idempotent.  Commit the removal of the tracked files via a PR
-    for it to take effect for every contributor.  Invokes git only read-only
-    (to resolve the hooks directory) and never creates commits.
+    Bare disable affects only this checkout, leaving project settings,
+    hooks, and CI workflow intact. Use --scope project to remove shared activation.
     """
     repo_root = find_git_root(start)
     if repo_root is None:
@@ -500,15 +493,13 @@ def disable(
 
     from biff.enablement import RepoEnablement
 
-    change = RepoEnablement(repo_root, CliInvocation.plugin_registry()).disable()
-    if change.ci_workflow_changed:
-        print("CI workflow removed: biff-notify.yml")
-    if change.git_hooks_changed:
-        print(f"Git hooks removed: {', '.join(change.git_hooks_changed)}")
-    for line in change.disable_report():
-        print(line)
-    if change.failed:
-        raise typer.Exit(code=1)
+    try:
+        change = RepoEnablement(
+            repo_root, CliInvocation.plugin_registry(), scope
+        ).disable(opt_out=opt_out)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from None
+    CliInvocation.report_enablement(repo_root, change, enabling=False)
 
 
 _PLUGIN_ID = "biff@punt-labs"
@@ -585,10 +576,10 @@ def uninstall_cmd() -> None:
     else:
         print("claude CLI not found; skipping plugin uninstall.")
 
-    # Per-clone git hooks (deployed by `biff install` or `biff enable`) are
+    # Per-clone git hooks (deployed by `biff enable --scope project`) are
     # local machinery, so uninstall removes them for this clone. The committed
-    # marker/CI workflow are repo policy — left untouched; `biff disable` owns
-    # those (it also removes this clone's hooks).
+    # marker/CI workflow are repo policy — left untouched. Project disable
+    # removes those as well as this clone's hooks.
     _remove_repo_git_hooks()
     plugin_failed |= MachineScope.deprovision()
 
