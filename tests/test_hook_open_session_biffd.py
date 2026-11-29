@@ -6,10 +6,14 @@ from typing import TYPE_CHECKING
 
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
+from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook import _open_session
+from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 
@@ -103,3 +107,61 @@ def test_the_start_context_carries_the_note(
     hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
 
     assert "SESSION NOT OPENED" in capsys.readouterr().out
+
+
+def _repo_with(tmp_path: Path, config: str) -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    if config:
+        biff_dir = repo / ".punt-labs" / "biff"
+        biff_dir.mkdir(parents=True)
+        (biff_dir / "config.yaml").write_text(config)
+    return repo
+
+
+def _note(repo: Path) -> str:
+    return SessionLifecycle({"cwd": str(repo)}).stale_transport_note()
+
+
+def test_a_start_with_no_transport_setting_adds_no_note(tmp_path: Path) -> None:
+    assert _note(_repo_with(tmp_path, "")) == ""
+
+
+def test_a_config_key_is_named_in_the_note_without_its_value(tmp_path: Path) -> None:
+    note = _note(_repo_with(tmp_path, "mcp:\n  transport: inprocess\n"))
+
+    assert note.startswith("mcp.transport set but ignored")
+    assert "inprocess" not in note
+
+
+def test_the_variable_is_named_in_the_note_without_its_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "carrier-pigeon")
+
+    note = _note(_repo_with(tmp_path, ""))
+
+    assert note.startswith("BIFF_MCP_TRANSPORT set but ignored")
+    assert "carrier-pigeon" not in note
+
+
+def test_a_malformed_config_adds_no_note(tmp_path: Path) -> None:
+    assert _note(_repo_with(tmp_path, "mcp: [unclosed\n")) == ""
+
+
+def _opened(_data: dict[str, object]) -> str:
+    return ""
+
+
+def test_the_start_context_carries_the_transport_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo_with(tmp_path, "mcp:\n  transport: inprocess\n")
+    monkeypatch.setattr(
+        hook, "_read_hook_input", lambda: {"session_id": "sid-1", "cwd": str(repo)}
+    )
+    monkeypatch.setattr(hook, "_open_session", _opened)
+
+    hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
+
+    assert "mcp.transport set but ignored" in capsys.readouterr().out

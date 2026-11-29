@@ -76,6 +76,7 @@ def test_the_channel_check_waits_until_the_other_lines_were_taken() -> None:
 
     lines = iter(DoctorChecks(_NOWHERE, {}, None, target).all())
     next(lines)  # the status line
+    next(lines)  # the transport line
     next(lines)  # the Channels gate line
     assert waited == []
     next(lines)  # the channel check
@@ -91,3 +92,43 @@ def test_the_user_override_reaches_the_target() -> None:
 
     tuple(DoctorChecks(_NOWHERE, {}, "zed", target).all())
     assert seen == ["zed"]
+
+
+def test_nothing_set_means_biffd(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    check = DoctorChecks(_NOWHERE, {}).transport()
+    assert (check.name, check.passed, check.message) == (
+        "MCP transport",
+        True,
+        "biffd (always)",
+    )
+
+
+def test_a_repo_config_key_is_reported_without_its_value(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".git").mkdir()
+    config = tmp_path / ".punt-labs" / "biff" / "config.yaml"
+    config.parent.mkdir(parents=True)
+    config.write_text("mcp:\n  transport: inprocess\n")
+    monkeypatch.chdir(tmp_path)
+
+    check = DoctorChecks(_NOWHERE, {}).transport()
+
+    assert (check.passed, check.required) == (False, False)
+    assert check.message.startswith("mcp.transport set but ignored")
+    assert "inprocess" not in check.message
+
+
+def test_the_variable_is_reported_as_ignored(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")
+
+    check = DoctorChecks(_NOWHERE, {}).transport()
+
+    assert check.message.startswith("BIFF_MCP_TRANSPORT set but ignored")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
@@ -14,6 +15,7 @@ from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionIdError, SessionRouting
+from biff.tty import is_talk_address
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
 
 __all__ = ["DEADLINE_SECONDS", "HookDaemon"]
+
+logger = logging.getLogger(__name__)
 
 DEADLINE_SECONDS: Final = 15.0
 """Seconds from the hook process's start by which it must be done.
@@ -123,11 +127,41 @@ class HookDaemon:
         *key* is the session key when the caller knows it; else the handle names it.
         """
         if (key := key or self._handles.read(routing)) is not None:
-            remove_active_session(key)
+            if self._is_key_of(routing, key):
+                remove_active_session(key)
+            else:
+                logger.warning(
+                    "the handle of session %s is a malformed session key; "
+                    "its active marker was left",
+                    routing.session_id,
+                )
         unread = routing.unread_path(self._unread_dir)
         for path in (unread, *map(unread.with_suffix, (".nudged", ".active"))):
             path.unlink(missing_ok=True)
         self._handles.remove(routing)
+
+    def newer_run_holds(self, routing: SessionRouting) -> bool:
+        """Return whether a run that began after this hook wrote *routing*'s handle.
+
+        ``claude --resume`` reuses the session id, so the files this hook would
+        remove may be the resumed run's.  A handle written after this process
+        started cannot be the one the ending run left.
+        """
+        try:
+            written = self._handles.path(routing).stat().st_mtime
+        except FileNotFoundError:
+            return False
+        return written > self._started
+
+    @staticmethod
+    def _is_key_of(routing: SessionRouting, key: str) -> bool:
+        """Return whether *key* is ``{user}:{routing id}`` of *routing*'s session.
+
+        A handle is a file in a directory the user owns, but its contents become
+        a path under ``active/``, so only the one shape the opener writes is used.
+        """
+        user, _, tty = key.partition(":")
+        return tty == routing.routing_id and is_talk_address(user, tty)
 
     @staticmethod
     def routing_of(data: dict[str, object]) -> SessionRouting | None:

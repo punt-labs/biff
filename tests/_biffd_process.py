@@ -59,4 +59,8 @@ def running_biffd(home: Path, environment: Mapping[str, str]) -> Generator[Biffd
         yield Biffd(run, proc, home)
     finally:
         proc.send_signal(signal.SIGTERM)
-        proc.wait(timeout=10)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()  # a hung biffd must not outlive the test
+            proc.wait(timeout=10)

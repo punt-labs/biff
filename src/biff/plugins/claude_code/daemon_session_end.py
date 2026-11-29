@@ -146,16 +146,23 @@ class DaemonSessionCloser:
                 routing, f"biffd refused to end it ({cause}); nothing was removed"
             )
             return "refused"
-        if tidy:
+        keeps = self._daemon.newer_run_holds(routing)
+        if tidy and not keeps:
             self._daemon.forget(routing)
         logger.warning(
             "could not end session %s through biffd: %s (%s); %s",
             name,
             cause,
             type(cause).__name__,
-            "removed its local files" if tidy else "left its local files",
+            self._what_became_of_the_files(tidy=tidy, keeps=keeps),
         )
         return "fallback"
+
+    @staticmethod
+    def _what_became_of_the_files(*, tidy: bool, keeps: bool) -> str:
+        if keeps:
+            return "left its local files: a newer run of the session holds them"
+        return "removed its local files" if tidy else "left its local files"
 
     @staticmethod
     def _tell(routing: SessionRouting, what: str) -> None:

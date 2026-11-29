@@ -168,6 +168,15 @@ class _Server:
     def wait(self) -> int:
         return self._proc.wait(timeout=_TIMEOUT)
 
+    @property
+    def pid(self) -> int:
+        """The process id of the ``biff mcp`` child."""
+        return self._proc.pid
+
+    def send_signal(self, number: int) -> None:
+        """Deliver signal *number* to the ``biff mcp`` child."""
+        self._proc.send_signal(number)
+
     def kill(self) -> None:
         if self._proc.poll() is None:
             self._proc.kill()

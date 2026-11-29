@@ -23,6 +23,7 @@ from biff.config import (
 )
 from biff.identity import GitHubIdentity
 from biff.models import RelayAuth
+from biff.stale_transport import StaleTransport
 
 from ._config_fields import extract_biff_fields
 from ._identity_fixtures import write_gitmodules_ethos
@@ -337,6 +338,30 @@ def _write_bot_identity_fixture(repo_root: Path, handle: str = "claude") -> None
     (identities / f"{handle}.yaml").write_text(
         f"handle: {handle}\nname: Claude Agento\nkind: agent\ngithub: claude-puntlabs\n"
     )
+
+
+class TestStaleTransportWarning:
+    """A repo still naming ``mcp.transport`` is warned about once per process."""
+
+    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    def test_loading_config_twice_logs_one_line(
+        self,
+        _mock_gh: object,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        (tmp_path / ".git").mkdir()
+        biff_dir = tmp_path / ".punt-labs" / "biff"
+        biff_dir.mkdir(parents=True)
+        (biff_dir / "config.yaml").write_text("mcp:\n  transport: inprocess\n")
+        StaleTransport._log.cache_clear()  # pyright: ignore[reportPrivateUsage]
+
+        with caplog.at_level(logging.INFO, logger="biff.stale_transport"):
+            load_cli_config(start=tmp_path)
+            load_cli_config(start=tmp_path)
+
+        lines = [r.getMessage() for r in caplog.records if "is gone" in r.getMessage()]
+        assert lines == ["mcp.transport is gone; biff mcp always uses biffd (ignored)"]
 
 
 class TestLoadCliConfig:

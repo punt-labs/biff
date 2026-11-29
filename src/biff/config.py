@@ -42,6 +42,7 @@ from biff._stdlib import (
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed, SecretStrength
+from biff.stale_transport import StaleTransport
 
 # Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
@@ -337,21 +338,6 @@ def _owner_orgs(repo_root: Path) -> tuple[str, ...]:
     return (owner,) if owner else ()
 
 
-def _warn_if_transport_set(merged: dict[str, object]) -> None:
-    """Log once that ``mcp.transport`` and ``BIFF_MCP_TRANSPORT`` no longer do anything.
-
-    ``biff mcp`` always goes through biffd; a repo that still names a transport
-    keeps starting, because refusing would break a config nothing else reads.
-    The value is never echoed: it came from a file or the environment.
-    """
-    if "mcp" in merged:
-        logger.warning("mcp.transport is gone; biff mcp always uses biffd (ignored)")
-    if os.environ.get("BIFF_MCP_TRANSPORT"):
-        logger.warning(
-            "BIFF_MCP_TRANSPORT is gone; biff mcp always uses biffd (ignored)"
-        )
-
-
 def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     """Resolve config fields from ``config.yaml`` and ``config.local.yaml``.
 
@@ -362,7 +348,7 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     yaml_shared = load_yaml_config(repo_root)
     yaml_local = load_yaml_local(repo_root)
     merged = merge_config(yaml_shared, yaml_local)
-    _warn_if_transport_set(merged)
+    StaleTransport.from_settings(merged, os.environ).log_once()
     relay = relay_config.RelayLayers.of(
         [("config.yaml", yaml_shared), ("config.local.yaml", yaml_local)]
     ).resolve()

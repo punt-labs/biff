@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+from pathlib import Path
 from typing import Self, final
 
+from biff._stdlib import find_git_root
+from biff.checkout_transport import CheckoutTransport
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
@@ -73,6 +77,20 @@ class SessionLifecycle:
             )
             raise SessionNotEndedError(msg)
         return 1
+
+    def stale_transport_note(self) -> str:
+        """Return one sentence when this checkout or shell still sets a transport.
+
+        Names the setting, never its value.  A malformed config says nothing
+        here: the checks that need it say so themselves.
+        """
+        cwd = self._data.get("cwd")
+        root = find_git_root(Path(cwd) if isinstance(cwd, str) and cwd else None)
+        try:
+            stale = CheckoutTransport.stale(root, os.environ)
+        except SystemExit:
+            return ""
+        return f"{stale.describe()}." if stale.found else ""
 
     def end_known_daemon_session(self) -> None:
         """After disable, ask only a running daemon about a saved session."""

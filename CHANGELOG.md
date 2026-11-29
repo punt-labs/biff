@@ -212,7 +212,8 @@
 - `mcp.transport` and `BIFF_MCP_TRANSPORT` are gone, with the in-process choice
   they selected. A repo config that still sets `mcp.transport`, or an environment
   that still sets `BIFF_MCP_TRANSPORT`, keeps working: biff logs one warning per
-  load ("biff mcp always uses biffd") and ignores the value.
+  process ("biff mcp always uses biffd"), `biff doctor` lists the setting under
+  "MCP transport", and the value is ignored.
 - `biff mcp --data-dir` and `--relay-url` are gone; passing either is a usage
   error (exit 2). Choose the relay with `BIFF_RELAY_*` in the environment that
   starts biffd, or with the repo config
@@ -368,7 +369,10 @@
   through biffd; nothing falls back to an in-process server. When biffd cannot be
   reached at SessionEnd, the hook removes the session's local files and its
   presence row waits for biffd's retention sweep (it no longer writes reap
-  sentinels).
+  sentinels). It leaves the files alone when a resumed run of the same session
+  wrote them after the hook started, and it removes the active marker only when
+  the session's handle holds that session's own key. The SessionStart note to the
+  model also names a leftover `mcp.transport` or `BIFF_MCP_TRANSPORT`.
   `BIFF_RELAY_*` variables in the environment work under the default: biffd is
   seeded with the ones of the process that starts it and admits a client whose own
   equal them, so the Devin plugin no longer pins `inprocess`. A hook that cannot

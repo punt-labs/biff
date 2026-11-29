@@ -244,6 +244,8 @@ imports = ["kernel"]
 prefixes = [
     "caller_stamp",
     "config",
+    "stale_transport",
+    "checkout_transport",
     "ethos_team",
     "abandoned_canaries",
     "arrival_handler",

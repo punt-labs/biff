@@ -635,7 +635,8 @@ def _open_session_files(home: Path, session_id: str, repo: str) -> str:
     key = routing.session_key("kai")
     write_active_session(repo, key, worktree_root=str(home / repo))
     data_root = home / ".punt-labs" / "biff"
-    SessionHandleStore(data_root / "sessions").write(routing, key)
+    handle = SessionHandleStore(data_root / "sessions").write(routing, key)
+    os.utime(handle, (1, 1))  # left by a run that began before this hook did
     unread = routing.unread_path(data_root / "unread")
     unread.parent.mkdir(parents=True, exist_ok=True)
     unread.write_text("{}")
