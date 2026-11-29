@@ -59,12 +59,13 @@ class SessionLifecycle:
         """End the session the payload names through biffd, if the transport says so.
 
         Returns how many sessions biffd's path ended (one, or none when the
-        payload names no session, biffd refused the hello, or the end was not
-        confirmed), so the caller skips the in-process cleanup; ``None`` leaves
-        that cleanup to run.  It is ``None`` for the in-process transport, and
-        when biffd could not be asked or holds no such session.  A payload with no
-        usable session id is logged and settled here: biffd may hold the session,
-        and the sentinel reaper would take a row it still serves.
+        payload names no session), so the caller skips the in-process cleanup;
+        ``None`` leaves that cleanup to run.  It is ``None`` for the in-process
+        transport, and when biffd could not be asked or holds no such session.  A
+        payload with no usable session id is logged and settled here: biffd may
+        hold the session, and the sentinel reaper would take a row it still serves.
+        A refused hello, or an end sent and not confirmed, does not return: it
+        raises (below).
 
         Raises:
             SystemExit: A transport setting is invalid.

@@ -416,8 +416,10 @@ _SECRET_VARIABLES = (
     "BIFF_RELAY_NKEYS_SEED",
     "BIFF_RELAY_USER_CREDENTIALS",
 )
-# NAME=value in a script, unless the value starts with a variable ($X, ${X}).
-_ASSIGNMENT = re.compile(rf"\b({'|'.join(_SECRET_VARIABLES)})=(?![\"']?\$)\S")
+# NAME=value in a script, where the value is not exactly one variable reference
+# ($X or ${X}, bare or quoted): ``${X}literal`` and ``$X-literal`` are literals too.
+_REFERENCE = r"""(?:"(?:\$\{\w+\}|\$\w+)"|'\$\w+'|\$\{\w+\}|\$\w+)(?![\w${}\-./:+=@])"""
+_ASSIGNMENT = re.compile(rf"\b({'|'.join(_SECRET_VARIABLES)})=(?!{_REFERENCE})(?=\S)")
 
 
 def _strings(node: object) -> Iterator[str]:
@@ -446,8 +448,11 @@ def _env_blocks(node: object) -> Iterator[dict[str, object]]:
 def literal_relay_secrets(document: object) -> list[str]:
     """Name each relay secret in *document* that is a literal, not a ``${...}``.
 
+    Scope: the two JSON manifests of the Devin surface (``.mcp.json``, ``hooks.json``).
     An ``env`` block may name a relay secret only as a placeholder; an inline script
-    may not assign one a value that is not a variable.
+    may not assign one a value that is not exactly one variable reference.  The
+    surface's ``rules`` and ``skills`` are Markdown prose, scanned by their own test
+    for the same assignments.
     """
     found = [
         f"env {name}"
@@ -510,3 +515,35 @@ def test_placeholders_and_variables_pass(variable: str) -> None:
     }
 
     assert literal_relay_secrets(document) == []
+
+
+@pytest.mark.parametrize("variable", _SECRET_VARIABLES)
+@pytest.mark.parametrize(
+    "value",
+    ["${X}literal", "$X-literal", '"${X}"literal', "${X}${Y}", "$X.suffix"],
+)
+def test_a_value_that_is_more_than_one_reference_is_a_literal(
+    variable: str, value: str
+) -> None:
+    document = {"mcpServers": {"biff": {"args": ["-c", f"{variable}={value} biff"]}}}
+
+    assert literal_relay_secrets(document) == [f"script assigns {variable}"]
+
+
+@pytest.mark.parametrize("variable", _SECRET_VARIABLES)
+@pytest.mark.parametrize("value", ["${X}", "$X", '"${X}"', '"$X"', "'$X'"])
+def test_exactly_one_reference_is_not_a_literal(variable: str, value: str) -> None:
+    document = {"mcpServers": {"biff": {"args": ["-c", f"{variable}={value} biff"]}}}
+
+    assert literal_relay_secrets(document) == []
+
+
+def test_the_rules_and_skills_assign_no_relay_secret() -> None:
+    texts = [
+        path.read_text()
+        for folder in ("rules", "skills")
+        for path in sorted((_SURFACE / folder).rglob("*"))
+        if path.is_file()
+    ]
+
+    assert literal_relay_secrets({"text": texts}) == []

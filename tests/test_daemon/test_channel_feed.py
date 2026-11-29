@@ -51,6 +51,7 @@ class _Sink:
         self.sent: list[tuple[str, dict[str, str]]] = []
         self.delay = 0.0
         self.entered = asyncio.Event()
+        self.gate: asyncio.Event | None = None  # holds a send until it is set
         self.open = True
 
     @property
@@ -59,7 +60,10 @@ class _Sink:
 
     async def send(self, content: str, meta: Mapping[str, str]) -> None:
         self.entered.set()
-        await asyncio.sleep(self.delay)
+        if self.gate is not None:
+            await self.gate.wait()
+        if self.delay:
+            await asyncio.sleep(self.delay)
         self.sent.append((content, dict(meta)))
 
     def kinds(self) -> list[str]:
@@ -717,3 +721,17 @@ async def test_alternating_causes_are_each_logged_and_told_once(
         await rig.wait_for(lambda: rig.opens >= 6)  # each cause came round thrice
 
     assert (len(await _errors(caplog)), len(_notices(rig))) == (2, 2)
+
+
+async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_new(
+    rig: Rig,
+) -> None:
+    rig.refuse_with = DaemonError(ErrorCode.BAD_HELLO, "relay settings differ")
+    rig.sink.gate = asyncio.Event()
+    await rig.start()
+    await asyncio.wait_for(rig.sink.entered.wait(), timeout=3.0)  # mid-notice
+
+    rig.sink.gate.set()  # the old notice lands, after bind() has cleared the sets...
+    rig.feed.bind(SessionRouting("s-after-clear"))  # ...and before the old feed stops
+
+    await rig.wait_for(lambda: len(_notices(rig)) == 2)

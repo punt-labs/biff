@@ -138,8 +138,6 @@ class DaemonChannelFeed:
         must not record its mark against the new one.
         """
         previous = self._task
-        self._logged.clear()  # a new conversation has been told nothing
-        self._told.clear()
         self._task = asyncio.create_task(
             self._move(previous, routing.session_id), name="channel feed"
         )
@@ -150,6 +148,10 @@ class DaemonChannelFeed:
         if previous is not None:
             previous.cancel()
             await asyncio.gather(previous, return_exceptions=True)
+        # Only now: the old feed may have been inside a notice that landed after
+        # bind() cleared these, and would have left its cause marked as told.
+        self._logged.clear()
+        self._told.clear()
         await self._emitter.reset()
         self._arrivals.forget()
         await self._follow(session_id)
