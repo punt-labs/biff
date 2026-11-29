@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 from importlib import import_module
 from typing import TYPE_CHECKING, Final, cast
 
@@ -274,3 +275,36 @@ def test_changed_names_the_class_and_never_a_value(tmp_path: Path) -> None:
     assert said[0] == "relay servers"
     assert said[1] == "credentials account"
     assert said[2].startswith("everything")
+
+
+def _timed_id(path: Path) -> tuple[str, float]:
+    started = time.perf_counter()
+    identity = _id(_config(auth=RelayAuth(user_credentials=str(path))))
+    return identity, time.perf_counter() - started
+
+
+@pytest.mark.parametrize(
+    "hostile",
+    [
+        "-" * 1_000_000,
+        " \n" * 500_000,
+        ("-----BEGIN NATS USER JWT-----" + " " * 30) * 30_000,
+        "-----BEGIN NATS USER JWT-----\n" + "a" * 1_000_000,
+        "-----BEGIN NATS USER JWT-----\n" + "-" * 1_000_000,
+    ],
+    ids=["dashes", "whitespace", "repeated-begin", "huge-jwt", "jwt-of-dashes"],
+)
+def test_a_hostile_creds_file_fails_closed_in_bounded_time(
+    hostile: str, tmp_path: Path
+) -> None:
+    path = tmp_path / "hostile.creds"
+    path.write_text(hostile)
+
+    identity, seconds = _timed_id(path)
+
+    assert (identity, seconds < 0.05) == (NO_IDENTITY, True)
+
+
+def test_a_valid_creds_file_still_parses_after_the_bound(tmp_path: Path) -> None:
+    auth = _write(tmp_path / "ok.creds", "UUSER1", "AACCOUNTA")
+    assert _id(_config(auth=auth)).startswith(RELAY_PREFIX)

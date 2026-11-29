@@ -50,8 +50,12 @@ _LOCAL: Final = "local"
 _DEFAULT_PORT: Final = 4222
 _PARTS: Final = ("relay servers", "credentials account", "repository")
 _JWT: Final = re.compile(
-    r"-----BEGIN NATS USER JWT-----\s*(?P<jwt>[\w.\-]+)\s*-+END NATS USER JWT-+"
+    r"-----BEGIN NATS USER JWT-----\s*+(?P<jwt>[A-Za-z0-9_.=]++)\s*+"
+    r"-+END NATS USER JWT-+"
 )
+_READ_LIMIT: Final = 16 * 1024
+"""A creds file is under 2 KB; what is read of any file is bounded, so a hostile one
+cannot hold the parse."""
 
 
 @final
@@ -152,10 +156,16 @@ class RelayIdentity:
         return "none"
 
     @staticmethod
+    def _head(path: str) -> str:
+        """Return the first 16 KB of the file at *path*."""
+        with Path(path).open(encoding="utf-8", errors="replace") as handle:
+            return handle.read(_READ_LIMIT)
+
+    @staticmethod
     def _account_of_creds(path: str) -> str | None:
         """Return the user and account public keys of a ``.creds`` file's JWT."""
         try:
-            found = _JWT.search(Path(path).read_text())
+            found = _JWT.search(RelayIdentity._head(path))
             if found is None:
                 return None
             payload = found["jwt"].split(".")[1]
@@ -178,7 +188,7 @@ class RelayIdentity:
         """Return the public key an NKey seed file derives."""
         nkeys = cast("_Nkeys", import_module("nkeys"))
         try:
-            seed = Path(path).read_text().strip().encode()
+            seed = RelayIdentity._head(path).strip().encode()
             return f"seed:{nkeys.from_seed(seed).public_key.decode()}"
         except (OSError, ValueError, nkeys.NkeysError):
             return None
