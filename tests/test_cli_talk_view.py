@@ -190,6 +190,19 @@ class TestBanners:
         assert "run who" in text
         assert " to accept" not in text.replace("accepts", "")
 
+    def test_an_invite_from_an_older_biffd_with_an_empty_accept_is_announced(
+        self,
+    ) -> None:
+        """A biffd started before the upgrade sends ``accept: ""`` for it."""
+        old = WireInvite.model_validate(
+            {"from": "J F", "tty": "tty1", "label": "J F:tty1", "accept": ""}
+        )
+
+        lines = _view().banners(_reading(invites=(old,)))
+
+        assert len(lines) == 1
+        assert "its address is not one `talk` accepts: run who" in _strip_ansi(lines[0])
+
     def test_message_shows_sender_prefix(self) -> None:
         lines = _view().banners(_reading((_message("message", body="hi there"),)))
         assert len(lines) == 1
