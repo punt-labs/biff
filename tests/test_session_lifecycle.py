@@ -9,10 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
-from biff.plugins.claude_code.session_lifecycle import (
-    SessionLifecycle,
-    SessionNotEndedError,
-)
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
+from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 if TYPE_CHECKING:
     from pathlib import Path

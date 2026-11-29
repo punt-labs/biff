@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
+
 if TYPE_CHECKING:
     from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
@@ -973,10 +975,6 @@ def cc_session_end() -> None:
     """SessionEnd — convert active sessions to sentinels for cleanup."""
     if not _is_biff_enabled():
         return
-    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
-        SessionNotEndedError,
-    )
-
     try:
         handle_session_end(_read_hook_input())
     except SessionNotEndedError:

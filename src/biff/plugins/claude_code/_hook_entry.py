@@ -22,6 +22,8 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
+
 
 def main() -> None:
     """Dispatch hook commands via sys.argv — no typer overhead for simple cases."""
@@ -63,9 +65,6 @@ def _cc_session_end() -> None:
     from biff.plugins.claude_code.hook import (  # noqa: PLC0415
         _read_hook_input,
         handle_session_end,
-    )
-    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
-        SessionNotEndedError,
     )
 
     try:

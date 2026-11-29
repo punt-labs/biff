@@ -13,20 +13,12 @@ from biff.mcp_transport import McpTransport
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.repo_transport import RepoTransport
 
-__all__ = ["SessionLifecycle", "SessionNotEndedError"]
+__all__ = ["SessionLifecycle"]
 
 logger = logging.getLogger(__name__)
-
-
-class SessionNotEndedError(RuntimeError):
-    """biffd refused the end, or may or may not have taken it.
-
-    Raised after the closer has logged and written the cause to stderr; the hook
-    turns it into a non-zero exit status, so a caller that looks at the status
-    (a hand run, a test, a wrapper that keeps it) sees that nothing was confirmed.
-    """
 
 
 @final

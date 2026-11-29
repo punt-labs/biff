@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 
 class _Closer:
+    _outcome: EndOutcome
+
     def __init__(self, outcome: EndOutcome) -> None:
         self._outcome = outcome
 
