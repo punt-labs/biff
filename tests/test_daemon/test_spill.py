@@ -543,7 +543,11 @@ async def test_two_unidentified_relays_never_match_even_when_shelving_fails(
     harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _session(harness)
-    monkeypatch.setattr(SpillFile, "shelve", lambda _self, _item: False)
+
+    def refuse(_self: SpillFile, _item: Spilled) -> bool:
+        return False
+
+    monkeypatch.setattr(SpillFile, "shelve", refuse)
     entry = _spilled("s-moved", "stays").model_copy(update={"relay": "no-scheme"})
     _seed(tmp_path, entry)
     blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
