@@ -77,37 +77,69 @@ def _python_launches(tree: ast.AST) -> bool:
     return False
 
 
-def _python_pins_in_process(tree: ast.AST) -> bool:
-    """Whether the code sets ``BIFF_MCP_TRANSPORT`` to ``inprocess``."""
-    for node in ast.walk(tree):
-        if _is_const(node, f"{_VAR}=inprocess"):
-            return True
-        if isinstance(node, ast.Dict) and any(
+def _is_pin_in_argv(node: ast.AST) -> bool:
+    """A ``VAR=inprocess`` element of the list that is the ``biff mcp`` argv."""
+    return (
+        isinstance(node, ast.List | ast.Tuple)
+        and "mcp" in _strings(node.elts)
+        and f"{_VAR}=inprocess" in _strings(node.elts)
+    )
+
+
+def _is_pin_in_mapping(node: ast.AST) -> bool:
+    """``{VAR: "inprocess"}`` or ``dict(VAR="inprocess")``, an environment."""
+    if isinstance(node, ast.Dict):
+        return any(
             _is_const(k, _VAR) and _is_const(v, "inprocess")
             for k, v in zip(node.keys, node.values, strict=True)
-        ):
-            return True
-        if isinstance(node, ast.keyword) and (
-            node.arg == _VAR and _is_const(node.value, "inprocess")
-        ):
-            return True
-        if (
-            isinstance(node, ast.Assign)
-            and _is_const(node.value, "inprocess")
-            and any(
-                isinstance(t, ast.Subscript) and _is_const(t.slice, _VAR)
-                for t in node.targets
-            )
-        ):
-            return True
-        if (
-            isinstance(node, ast.Call)
-            and len(node.args) >= 2
-            and _is_const(node.args[0], _VAR)
-            and _is_const(node.args[1], "inprocess")
-        ):
-            return True
-    return False
+        )
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "dict"
+        and any(
+            k.arg == _VAR and _is_const(k.value, "inprocess") for k in node.keywords
+        )
+    )
+
+
+def _is_pin_by_assignment(node: ast.AST) -> bool:
+    """``env[VAR] = "inprocess"``."""
+    return (
+        isinstance(node, ast.Assign)
+        and _is_const(node.value, "inprocess")
+        and any(
+            isinstance(t, ast.Subscript) and _is_const(t.slice, _VAR)
+            for t in node.targets
+        )
+    )
+
+
+def _is_pin_by_setenv(node: ast.AST) -> bool:
+    """``monkeypatch.setenv(VAR, "inprocess")`` and its siblings."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"setenv", "setdefault", "putenv"}
+        and len(node.args) >= 2
+        and _is_const(node.args[0], _VAR)
+        and _is_const(node.args[1], "inprocess")
+    )
+
+
+def _python_pins_in_process(tree: ast.AST) -> bool:
+    """Whether code sets ``BIFF_MCP_TRANSPORT=inprocess`` where a child sees it.
+
+    The string alone does not count: in a log or assertion message, a docstring
+    or an unrelated list it reaches no child process.
+    """
+    checks = (
+        _is_pin_in_argv,
+        _is_pin_in_mapping,
+        _is_pin_by_assignment,
+        _is_pin_by_setenv,
+    )
+    return any(check(node) for node in ast.walk(tree) for check in checks)
 
 
 def _shell_lines(text: str) -> list[str]:
@@ -173,11 +205,11 @@ def test_the_guard_finds_the_launches_it_guards() -> None:
 
 _LAUNCHES = {
     "argv_list.py": 'ARGV = ["uv", "run", "biff", "mcp", "--data-dir", "d"]\n',
+    # Only `command` names the program in these two, so the keyword and dict
+    # handling in the detector is what finds them.
     "command_and_args_call.py": (
         "from fastmcp.client.transports import StdioTransport\n"
-        "t = StdioTransport(\n"
-        '    command="uv", args=["run", "biff", "mcp", "--data-dir", "d"]\n'
-        ")\n"
+        't = StdioTransport(command="biff", args=["mcp", "--data-dir", "x"])\n'
     ),
     "command_and_args_dict.py": (
         'CONFIG = {"command": "biff", "args": ["mcp", "--relay-url", ""]}\n'
@@ -214,10 +246,12 @@ def test_the_detector_ignores_what_is_not_a_launch(tmp_path: Path, name: str) ->
 
 
 _PINS = {
-    "env_prefix.py": 'ARGS = ["env", "BIFF_MCP_TRANSPORT=inprocess", "uv"]\n',
+    "env_prefix.py": (
+        'ARGS = ["env", "BIFF_MCP_TRANSPORT=inprocess", "uv", "run", "biff", "mcp"]\n'
+    ),
     "dict.py": 'env = {"BIFF_MCP_TRANSPORT": "inprocess"}\n',
     "subscript.py": 'env["BIFF_MCP_TRANSPORT"] = "inprocess"\n',
-    "keyword.py": 'run(env=dict(BIFF_MCP_TRANSPORT="inprocess"))\n',
+    "dict_call.py": 'run(env=dict(BIFF_MCP_TRANSPORT="inprocess"))\n',
     "setenv.py": 'monkeypatch.setenv("BIFF_MCP_TRANSPORT", "inprocess")\n',
     "shell.sh": "BIFF_MCP_TRANSPORT=inprocess biff mcp --data-dir d\n",
     "workflow.yml": "env:\n  BIFF_MCP_TRANSPORT: inprocess\n",
@@ -227,7 +261,17 @@ _NOT_PINS = {
     "comment_in_list.py": (
         'ARGS = [\n    # "BIFF_MCP_TRANSPORT=inprocess",\n    "uv",\n]\n'
     ),
-    "daemon_prefix.py": 'ARGS = ["env", "BIFF_MCP_TRANSPORT=daemon", "uv"]\n',
+    # The string reaches no child process in these.
+    "log_message.py": 'logger.info("BIFF_MCP_TRANSPORT=inprocess")\n',
+    "assert_message.py": 'assert ok, "BIFF_MCP_TRANSPORT=inprocess"\n',
+    "print_message.py": 'print("BIFF_MCP_TRANSPORT=inprocess")\n',
+    "fail_message.py": 'pytest.fail("BIFF_MCP_TRANSPORT=inprocess")\n',
+    "docstring.py": '"""Set BIFF_MCP_TRANSPORT=inprocess."""\n',
+    "unrelated_list.py": 'NOTES = ["BIFF_MCP_TRANSPORT=inprocess", "x"]\n',
+    "keyword_on_a_call.py": 'logger.info("m", BIFF_MCP_TRANSPORT="inprocess")\n',
+    "daemon_prefix.py": (
+        'ARGS = ["env", "BIFF_MCP_TRANSPORT=daemon", "uv", "run", "biff", "mcp"]\n'
+    ),
     "daemon_dict.py": 'env = {"BIFF_MCP_TRANSPORT": "daemon"}\n',
     "daemon_setenv.py": 'monkeypatch.setenv("BIFF_MCP_TRANSPORT", "daemon")\n',
     "comment.sh": "# BIFF_MCP_TRANSPORT=inprocess\nbiff mcp --data-dir d\n",
