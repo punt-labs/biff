@@ -52,6 +52,10 @@ class TestSDKCanCallBiffTools:
                 "--data-dir",
                 str(kai.data_dir),
             ],
+            # Same server as eric's session: in-process, because the daemon
+            # transport refuses --data-dir.  Remove with the in-process
+            # transport.
+            env={"BIFF_MCP_TRANSPORT": "inprocess"},
         )
         async with Client(transport) as client:
             await client.call_tool("plan", {"message": "working on SDK spike"})

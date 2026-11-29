@@ -86,6 +86,10 @@ def _make_options(
                 "args": [
                     "-u",
                     "ANTHROPIC_API_KEY",
+                    # These sessions share one data directory through the
+                    # in-process server; the daemon transport refuses
+                    # --data-dir.  Remove with the in-process transport.
+                    "BIFF_MCP_TRANSPORT=inprocess",
                     "uv",
                     "run",
                     "biff",
