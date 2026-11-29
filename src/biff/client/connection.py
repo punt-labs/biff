@@ -303,7 +303,7 @@ class DaemonClient:
 
     @staticmethod
     def _closed_text(code: int | None, reason: str | None) -> str:
-        why = reason or "no reason given"
+        why = ClientEnvironment.without_secrets(reason or "no reason given", os.environ)
         return f"biffd closed the connection (code {code}: {why})"
 
     @staticmethod

@@ -289,6 +289,21 @@ async def test_a_close_names_its_code_and_reason(run_dir: RunDir) -> None:
             await asyncio.wait_for(client.next_event(), _WAIT)
 
 
+async def test_a_close_reason_never_repeats_a_relay_secret(
+    run_dir: RunDir, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "tok-close-0123456789"
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", token)
+
+    async def script(ws: ServerConnection) -> None:
+        await ws.close(1008, f"bad credential {token}")
+
+    async for client in _client_of(run_dir, script):
+        with pytest.raises(ConnectionLostError) as lost:
+            await asyncio.wait_for(client.next_event(), _WAIT)
+        assert (token in str(lost.value), "1008" in str(lost.value)) == (False, True)
+
+
 async def test_a_close_during_hello_names_its_code_and_reason(
     run_dir: RunDir,
 ) -> None:

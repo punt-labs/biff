@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import suppress
 from typing import TYPE_CHECKING, Final, final
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from biff.relay_seed import RELAY_VARIABLES, RelaySeed
 
@@ -14,6 +15,23 @@ if TYPE_CHECKING:
 __all__ = ["ClientEnvironment"]
 
 _REDACTED: Final = "[redacted]"
+_WITHHELD: Final = "details withheld: a relay secret is too short to mask safely"
+_MIN_MASKABLE: Final = 8
+_SECRET_VARIABLES: Final = (
+    "BIFF_RELAY_TOKEN",
+    "BIFF_RELAY_NKEYS_SEED",
+    "BIFF_RELAY_USER_CREDENTIALS",
+)
+
+
+def _forms(secret: str) -> set[str]:
+    """Return the ways *secret* appears in text: raw, quoted, ``repr``, JSON."""
+    return {
+        secret,
+        quote(secret, safe=""),
+        repr(secret)[1:-1],
+        json.dumps(secret)[1:-1],
+    }
 
 
 @final
@@ -39,17 +57,34 @@ class ClientEnvironment:
     def without_secrets(text: str, environ: Mapping[str, str]) -> str:
         """Return *text* with the relay secrets *environ* sets masked.
 
-        The secrets are the ``BIFF_RELAY_TOKEN`` value and the password of a
-        ``BIFF_RELAY_URL`` that carries one.  A message that comes back from
-        biffd may quote what a parser or a relay client read; this is the last
-        place to keep it from the log and the model.
+        The secrets are the token, the credential values, and the user and
+        password of a ``BIFF_RELAY_URL``.  A message that comes back from biffd,
+        or a close reason, may quote what a parser or a relay client read; this
+        is the last place to keep it from the log and the model.  Each secret is
+        masked in the forms it is quoted in (raw, percent-encoded, as ``repr``
+        and as JSON shows it), the longest first so one inside another leaves no
+        tail.  A secret too short to mask without rewriting ordinary words has
+        the whole text withheld instead.
         """
-        secrets = [environ.get("BIFF_RELAY_TOKEN", "")]
-        with suppress(ValueError):  # an unparseable URL has no password to mask
-            secrets.append(urlsplit(environ.get("BIFF_RELAY_URL", "")).password or "")
-        for secret in filter(None, secrets):
-            text = text.replace(secret, _REDACTED)
+        secrets = ClientEnvironment._secrets(environ)
+        if any(len(secret) < _MIN_MASKABLE for secret in secrets):
+            return _WITHHELD
+        forms = {form for secret in secrets for form in _forms(secret)}
+        for form in sorted(forms, key=len, reverse=True):
+            text = text.replace(form, _REDACTED)
         return text
+
+    @staticmethod
+    def _secrets(environ: Mapping[str, str]) -> set[str]:
+        """Return the values of *environ* that must never be shown, empty ones out."""
+        found = {environ.get(name, "") for name in _SECRET_VARIABLES}
+        with suppress(ValueError):  # an unparseable URL has no userinfo to mask
+            url = urlsplit(environ.get("BIFF_RELAY_URL", ""))
+            # With a password the user name is only a name; alone it is the token.
+            secret = url.password or url.username or ""
+            found |= {secret, unquote(secret)}
+        found.discard("")
+        return found
 
     @staticmethod
     def carries_relay_settings(environ: Mapping[str, str]) -> bool:
