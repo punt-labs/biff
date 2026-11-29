@@ -12,7 +12,7 @@ from biff.client.connection import ConnectionLostError
 from biff.models import BiffConfig
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient
-from biff.testing.caller import caller_for
+from biff.testing.caller import StampedClient, caller_for
 from tests._daemon_rig import (
     REPO,
     DaemonCaller,
@@ -38,8 +38,6 @@ from tests._daemon_rig import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from fastmcp import Client
 
     from biff.server.state import ServerState
     from biff.testing import Transcript
@@ -160,9 +158,9 @@ async def test_the_old_fixture_names_are_the_rigs(
     eric: DaemonCaller,
     kai_state: ServerState,
     eric_state: ServerState,
-    kai_client: Client[object],
-    eric_client: Client[object],
-    biff_client: Client[object],
+    kai_client: StampedClient,
+    eric_client: StampedClient,
+    biff_client: StampedClient,
     recorder: RecordingClient,
     shared_data_dir: Path,
     config: BiffConfig,
