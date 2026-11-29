@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final
 
 import psutil
@@ -17,9 +18,11 @@ import pytest
 from fastmcp.client.transports import StdioTransport
 
 from biff.config import get_repo_slug, sanitize_repo_name
+from biff.models import WallPost
 from biff.nats_relay import NatsRelay
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
+from biff.unread import read_session_unread
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -92,15 +95,24 @@ def _sentinels(home: Path, repo: Path, key: str) -> list[Path]:
     return [p for p in where.iterdir() if p.is_file() and p.read_text() == key]
 
 
-async def _until(still_present: Callable[[], list[Path]], what: str) -> None:
-    """Wait, within the patience, for *still_present* to come back empty."""
+async def _until(done: Callable[[], bool], what: str) -> None:
+    """Wait, within the patience, for *done* to be true."""
     deadline = time.monotonic() + _PATIENCE
-    while still_present():
+    while not done():
         assert time.monotonic() < deadline, what
         await asyncio.sleep(0.1)
 
 
-async def test_a_servers_exit_leaves_its_row_while_a_sibling_reaps(
+def _shows(home: Path, session_id: str, text: str) -> bool:
+    """Whether the session's status file shows *text*: its poller ran a pass."""
+    path = SessionRouting(session_id).unread_path(
+        home / ".punt-labs" / "biff" / "unread"
+    )
+    shown = read_session_unread(path)
+    return shown is not None and any(text in i.text for i in shown.display_items)
+
+
+async def test_a_servers_exit_leaves_its_row_while_a_sibling_runs_its_passes(
     shared_data_dir: Path, repo: Path, nats_server: str, watcher: NatsRelay
 ) -> None:
     key_a = SessionRouting("a-session").session_key("kai")
@@ -118,13 +130,24 @@ async def test_a_servers_exit_leaves_its_row_while_a_sibling_reaps(
             # What Claude Code does to its servers when the window closes.
             closing_server.terminate()
             closing_server.wait(timeout=_PATIENCE)
-        # The server has exited.  Whatever it left for the sibling's reaper is
-        # gone once the reaper has run, so the row's fate is settled.
+        # The server has exited.  A wall wakes the sibling's poller; once the
+        # sibling shows it, its poller has made a pass after the close, and a
+        # reaper that was going to act on what the close left has acted.
+        now = datetime.now(UTC)
+        await watcher.set_wall(
+            WallPost(
+                text="settle",
+                from_user="kai",
+                posted_at=now,
+                expires_at=now + timedelta(hours=1),
+            )
+        )
         await _until(
-            lambda: _sentinels(shared_data_dir, repo, key_a),
-            "the sibling's reaper never took the closing server's sentinel",
+            lambda: _shows(shared_data_dir, "b-session", "settle"),
+            "the sibling's poller made no pass after the close",
         )
         after = key_a in await _keys(watcher)
         logouts = await _logouts(watcher, key_a)
+        left = _sentinels(shared_data_dir, repo, key_a)
 
-    assert (before, after, logouts) == (True, True, [])
+    assert (before, after, logouts, left) == (True, True, [], [])
