@@ -173,6 +173,7 @@
   "biff.relay_check": "service",
   "biff.relay_config": "engine",
   "biff.relay_errors": "engine",
+  "biff.relay_gate": "wire",
   "biff.relay_seed": "wire",
   "biff.relay_select": "engine",
   "biff.repl_display": "cli",

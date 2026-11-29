@@ -138,4 +138,4 @@ async def test_a_failed_description_refresh_after_acceptance_is_retried(
 
     names = await _call(state, "sess-1", "sess-1")
 
-    assert (names, state.biffd_accepted, len(started)) == (["tty1", "tty1"], True, 1)
+    assert (names, state.relay_open, len(started)) == (["tty1", "tty1"], True, 1)
