@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Final
+from urllib.parse import quote
 
 import pytest
 
@@ -112,3 +114,61 @@ def test_a_secret_too_short_to_mask_withholds_the_text_instead(
     said = _said("banana failed")
 
     assert ("banana" in said, "withheld" in said) == (False, True)
+
+
+def test_a_slash_in_the_token_is_masked_as_urllib_quotes_it_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "abc/def+ghi-jkl"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+
+    said = _said(f"saw {quote(token)} and {quote(token, safe='')}")
+
+    assert ("abc" in said, "def" in said) == (False, False)
+
+
+def test_a_lowercase_percent_encoding_is_masked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "abc/def+ghi-jkl"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    lowered = re.sub(
+        r"%[0-9A-F]{2}", lambda m: m.group().lower(), quote(token, safe="")
+    )
+
+    assert "def" not in _said(f"saw {lowered}")
+
+
+def test_a_json_string_escaped_twice_is_masked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = 'tok"en\\0123456789'
+    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    twice = json.dumps(json.dumps(token))[1:-1]
+
+    assert "0123456789" not in _said(f"saw {twice}")
+
+
+def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Taking one out first left "[redacted]CCCC" of the second.
+    _set(
+        monkeypatch,
+        BIFF_RELAY_TOKEN="AAAABBBB",
+        BIFF_RELAY_NKEYS_SEED="BBBBCCCC",
+    )
+
+    assert _said("saw AAAABBBBCCCC here") == "saw [redacted] here"
+
+
+def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "abcdefghijklmnop"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+
+    cut = _said("closed: abcdefghij")
+    short = _said("closed: abcdefg")
+
+    assert (cut, short) == ("closed: [redacted]", "closed: abcdefg")

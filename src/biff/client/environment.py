@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from contextlib import suppress
 from typing import TYPE_CHECKING, Final, final
 from urllib.parse import quote, unquote, urlsplit
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
 __all__ = ["ClientEnvironment"]
 
 _REDACTED: Final = "[redacted]"
+_MIN_CUT: Final = 8
+_UPPER_HEX: Final = re.compile(r"%[0-9A-F]{2}")
 _WITHHELD: Final = "details withheld: a relay secret is too short to mask safely"
 _SECRET_VARIABLES: Final = (
     "BIFF_RELAY_TOKEN",
@@ -24,13 +27,49 @@ _SECRET_VARIABLES: Final = (
 
 
 def _forms(secret: str) -> set[str]:
-    """Return the ways *secret* appears in text: raw, quoted, ``repr``, JSON."""
-    return {
+    """Return the ways *secret* appears in text.
+
+    Raw; percent-encoded with urllib's default and with nothing kept, in either
+    case of hex digit; as ``repr`` and as JSON show it; and each of those escaped
+    once more, as a message that quotes a message does.
+    """
+    once = {
         secret,
+        quote(secret),
         quote(secret, safe=""),
         repr(secret)[1:-1],
         json.dumps(secret)[1:-1],
     }
+    lowered = {_UPPER_HEX.sub(lambda m: m.group().lower(), form) for form in once}
+    again = {json.dumps(form)[1:-1] for form in once} | {
+        repr(form)[1:-1] for form in once
+    }
+    return once | lowered | again
+
+
+def _spans(text: str, forms: set[str]) -> list[tuple[int, int]]:
+    """Return where *forms* are in *text*, merged, a cut one at the end included.
+
+    A close reason is clipped to a length, so the text may end partway through a
+    secret; a tail of at least ``_MIN_CUT`` characters that begins one is counted.
+    """
+    found: list[tuple[int, int]] = []
+    for form in forms:
+        at = text.find(form)
+        while at != -1:
+            found.append((at, at + len(form)))
+            at = text.find(form, at + 1)
+        for kept in range(min(len(form) - 1, len(text)), _MIN_CUT - 1, -1):
+            if text.endswith(form[:kept]):
+                found.append((len(text) - kept, len(text)))
+                break
+    merged: list[tuple[int, int]] = []
+    for begin, stop in sorted(found):
+        if merged and begin <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], stop))
+        else:
+            merged.append((begin, stop))
+    return merged
 
 
 @final
@@ -61,18 +100,23 @@ class ClientEnvironment:
         or a close reason, may quote what a parser or a relay client read; this
         is the last place to keep it from the log and the model.  Each secret is
         masked in the forms it is quoted in (raw, percent-encoded, as ``repr``
-        and as JSON shows it), the longest first so one inside another leaves no
-        tail.  Text that holds a secret too short to mask without showing where it
-        was is withheld whole instead; text that does not is left as it is.
+        and as JSON shows it, and those escaped again), over the original text,
+        so overlapping secrets leave no tail; a secret cut at the end of the
+        string is masked from eight characters.  Text that holds a secret too
+        short to mask without showing where it was is withheld whole instead;
+        text that does not is left as it is.
         """
         secrets = ClientEnvironment._secrets(environ)
         short = {s for s in secrets if len(s) < MIN_SECRET_LENGTH}
         if any(form in text for secret in short for form in _forms(secret)):
             return _WITHHELD
         forms = {form for secret in secrets - short for form in _forms(secret)}
-        for form in sorted(forms, key=len, reverse=True):
-            text = text.replace(form, _REDACTED)
-        return text
+        masked: list[str] = []
+        at = 0
+        for begin, stop in _spans(text, forms):
+            masked += [text[at:begin], _REDACTED]
+            at = stop
+        return "".join([*masked, text[at:]])
 
     @staticmethod
     def _secrets(environ: Mapping[str, str]) -> set[str]:

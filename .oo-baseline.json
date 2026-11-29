@@ -494,14 +494,14 @@
     "future_annotations": 1.0
   },
   "src/biff/client/environment.py": {
-    "method_ratio": 0.833,
+    "method_ratio": 0.714,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.43,
     "max_complexity": 9.0,
-    "avg_complexity": 3.17,
-    "module_size": 53.0,
+    "avg_complexity": 4.29,
+    "module_size": 83.0,
     "classes_per_module": 1.0,
-    "class_to_func_ratio": 0.5,
+    "class_to_func_ratio": 0.333,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
