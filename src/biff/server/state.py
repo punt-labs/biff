@@ -16,6 +16,7 @@ from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 from biff._stdlib import Scope, is_enabled
 from biff.models import BiffConfig
 from biff.relay import Relay
+from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.display_queue import DisplayQueue
@@ -104,6 +105,8 @@ class ServerState:
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
     # Sends channel events; dormant until channel mode gives it a link (DES-087).
     emitter: ChannelEmitter = field(init=False)
+    # Where the channel feed of a client of biffd offers each snapshot it takes.
+    snapshots: SnapshotHub = field(default_factory=SnapshotHub, compare=False)
     # Called with the session ``bind`` points the server at; the channel feed of
     # a client of biffd follows the session through it.
     session_bound: Callable[[SessionRouting], None] = field(

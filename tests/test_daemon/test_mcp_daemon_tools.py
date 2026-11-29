@@ -328,7 +328,6 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
     )
     server = create_server(state)
     link = rig.link("kai")
-    McpAssembly.name_session_from(link, state)
     McpAssembly.answer_from(link, server, state)
 
     async with StampedClient(
@@ -388,7 +387,6 @@ async def test_a_daemon_held_server_never_reaches_the_relay(
         "down": McpLink(user="kai", cwd="/w", connect=_down, settle_seconds=0.1),
         "accepted": rig.link("kai"),
     }[how]
-    McpAssembly.name_session_from(link, state)
     McpAssembly.answer_from(link, server, state)
 
     async with StampedClient(
@@ -415,7 +413,6 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
     )
     server = create_server(state)
     link = rig.link("kai")
-    McpAssembly.name_session_from(link, state)
     McpAssembly.answer_from(link, server, state)
 
     async with StampedClient(

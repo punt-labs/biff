@@ -13,7 +13,6 @@ from biff.mcp_transport import McpTransport
 from biff.repo_transport import RepoTransport
 from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.daemon_descriptions import DaemonDescriptions
@@ -79,16 +78,14 @@ class McpAssembly:
         if asks_biffd and any(o is not None for o in self.overrides):
             raise SystemExit(_MOVED)
         state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=asks_biffd)
-        daemon = None
+        link = None
         if asks_biffd:
             link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
-            daemon = (link, self.feed_channel_from(link, state))
-            self.name_session_from(link, state)
+            self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user, self.transport)
         server = create_server(state, default_caller=caller)
-        if daemon is not None:
-            link, feed = daemon
-            feed.show_in(self.answer_from(link, server, state))
+        if link is not None:
+            self.answer_from(link, server, state)
         return server
 
     @staticmethod
@@ -99,30 +96,25 @@ class McpAssembly:
         loop serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
-        feed = DaemonChannelFeed(link=link, check=state.channel_check)
+        feed = DaemonChannelFeed(
+            link=link, check=state.channel_check, hub=state.snapshots
+        )
         object.__setattr__(state, "emitter", feed.emitter)
         object.__setattr__(state, "session_bound", feed.bind)
         object.__setattr__(state, "activation_detached", feed.unbind)
         return feed
 
     @staticmethod
-    def name_session_from(link: McpLink, state: ServerState) -> None:
-        """Have *state* take its tty name from biffd, which gave the session one."""
-        calls = DaemonCalls(state, link)
-
-        async def tty_name() -> str:
-            reply = await calls.ask("status")  # ToolError: biffd did not accept us
-            data = reply.data
-            return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
-
-        object.__setattr__(state, "biffd_tty_name", tty_name)
-
-    @staticmethod
     def answer_from(
         link: McpLink, server: ChannelServer[ServerState], state: ServerState
     ) -> DaemonDescriptions:
-        """Have *server* ask biffd, through *link*; return what shows its answers."""
-        descriptions = DaemonDescriptions(server, state, DaemonCalls(state, link))
+        """Have *server* ask biffd, through *link*; return what shows its answers.
+
+        biffd also gives the session its tty name, which *state* asks it for.
+        """
+        descriptions = DaemonDescriptions(server, state, link)
+        state.snapshots.show_in(descriptions)
+        object.__setattr__(state, "biffd_tty_name", descriptions.tty_name)
         for family in _FAMILIES:
             for name in family.NAMES:
                 server.local_provider.remove_tool(name)

@@ -18,7 +18,7 @@ from biff.formatting import HEADER_PREFIX
 from biff.models import BiffConfig, Message, UserSession
 from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
-from biff.server.tools._descriptions import _talk_description
+from biff.server.talk_description import TalkDescription
 from biff.server.tools._session import resolve_talk_target
 from biff.talk_state import TalkState
 from biff.talk_types import AgentDrain, PendingInvite, TalkNotification, TalkPhase
@@ -483,7 +483,7 @@ class TestDoTalk:
         state.talk.drain_idle()  # record the pending invite
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.partner_tty == "tty6"
-        hint = _talk_description(state.talk)
+        hint = TalkDescription.of(state.talk)
         assert "talk jfreeman:tty6" in hint
         assert "75abc665" not in hint
 
@@ -950,7 +950,7 @@ class TestTalkDescriptionActions:
             }
         )
         talk.drain_idle()
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
         assert "[TALK]" in desc
         assert "talk_read" in desc
         assert "talk_end" not in desc
@@ -966,7 +966,7 @@ class TestTalkDescriptionActions:
                 "to_key": "kai:kaihex01",
             }
         )
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
         assert "[TALK]" in desc
         assert "talk_read" in desc
         assert "talk_end" not in desc

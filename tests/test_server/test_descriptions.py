@@ -26,6 +26,7 @@ from biff.server import handshake_delivery
 from biff.server.app import create_server
 from biff.server.display_queue import DisplayItem, DisplayQueue
 from biff.server.state import ServerState
+from biff.server.talk_description import TalkDescription
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import (
     _READ_MESSAGES_BASE,
@@ -37,13 +38,11 @@ from biff.server.tools._descriptions import (
     _reconcile_wall_notify_sub,
     _Seen,
     _sync_unread_file,
-    _talk_description,
     poll_inbox,
     refresh_read_messages,
     subscribe_inbox_notify,
     subscribe_talk,
     subscribe_wall_notify,
-    talk_signal,
 )
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
 from biff.talk_latch import TalkNotifyLatch
@@ -367,10 +366,10 @@ class TestTalkSignal:
         talk = self._talk(tmp_path)
         talk.receive(self._invite("eric:aaa"))
         talk.drain_idle()
-        before = talk_signal(talk)
+        before = TalkDescription.signal(talk)
         talk.receive(self._invite("eric:bbb"))  # supersedes; count stays 1
         talk.drain_idle()
-        after = talk_signal(talk)
+        after = TalkDescription.signal(talk)
         assert len(talk.pending_invites) == 1
         assert before != after
 
@@ -400,7 +399,7 @@ class TestTalkDescriptionAcceptHint:
         )
         talk.drain_idle()  # records the pending invite
 
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
 
         assert "talk jfreeman:tty6" in desc
         assert "75abc665" not in desc
@@ -436,7 +435,7 @@ class TestTalkDescriptionQueuedInvite:
             }
         )  # left undrained — still in the queue, not yet in pendingInvites
 
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
 
         assert "[TALK]" in desc
         assert "eric wants to talk" in desc
@@ -458,7 +457,7 @@ class TestTalkDescriptionQueuedInvite:
             }
         )
 
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
 
         assert "[TALK]" in desc
         assert "1 new message" in desc
@@ -481,7 +480,7 @@ class TestTalkDescriptionConnectedHint:
             partner="jfreeman", partner_tty="tty6", partner_key="jfreeman:75abc665"
         )
 
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
 
         assert "talk jfreeman:tty6" in desc
         assert "talk jfreeman <" not in desc
@@ -496,7 +495,7 @@ class TestTalkDescriptionConnectedHint:
             partner="jfreeman", partner_tty="", partner_key="jfreeman:75abc665"
         )
 
-        desc = _talk_description(talk)
+        desc = TalkDescription.of(talk)
 
         assert "talk jfreeman <message>" in desc
 

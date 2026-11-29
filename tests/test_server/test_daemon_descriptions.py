@@ -12,10 +12,9 @@ from biff.client.connection import ClientIdentity, DaemonClient
 from biff.models import BiffConfig, WallPost
 from biff.server.app import create_server
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_link import McpLink
-from biff.server.tools._descriptions import TALK_BASE_DESCRIPTION
+from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
 from tests._state import create_state
@@ -56,9 +55,7 @@ class _Rig:
         )
         self.server: FastMCP[ServerState] = create_server(self.state)
         link = McpLink(user="kai", cwd="/w", connect=_no_biffd)
-        self.shown = DaemonDescriptions(
-            self.server, self.state, DaemonCalls(self.state, link)
-        )
+        self.shown = DaemonDescriptions(self.server, self.state, link)
 
     async def said(self, tool: str) -> str:
         found = await self.server.get_tool(tool)

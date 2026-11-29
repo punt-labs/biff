@@ -215,6 +215,7 @@
   "biff.server.state": "server",
   "biff.server.state_factory": "server",
   "biff.server.tool_list_send": "server",
+  "biff.server.talk_description": "server",
   "biff.server.tools": "server",
   "biff.server.tools._activity": "server",
   "biff.server.tools._descriptions": "server",

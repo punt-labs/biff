@@ -9,14 +9,13 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 from biff.client.connection import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
-    from biff.server.arrivals_snapshot import SnapshotSink
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
@@ -60,11 +59,11 @@ class DaemonChannelFeed:
     __slots__ = (
         "_arrivals",
         "_emitter",
+        "_hub",
         "_link",
         "_logged",
         "_pass",
         "_retry",
-        "_sink",
         "_slow",
         "_stable",
         "_task",
@@ -74,8 +73,8 @@ class DaemonChannelFeed:
     )
 
     _link: McpLink
-    _sink: SnapshotSink | None
     _arrivals: DaemonArrivals
+    _hub: SnapshotHub
     _emitter: ChannelEmitter
     _retry: float
     _slow: float
@@ -95,6 +94,7 @@ class DaemonChannelFeed:
         retry_seconds: float = RETRY_SECONDS,
         limit: RateLimit | None = None,
         stable_seconds: float = STABLE_SECONDS,
+        hub: SnapshotHub | None = None,
         slow_retry_seconds: float = SLOW_RETRY_SECONDS,
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
@@ -105,6 +105,7 @@ class DaemonChannelFeed:
         self = super().__new__(cls)
         self._link = link
         self._arrivals = DaemonArrivals()
+        self._hub = hub or SnapshotHub()
         self._emitter = ChannelEmitter(
             None,
             self.poke,
@@ -114,7 +115,6 @@ class DaemonChannelFeed:
             gate=DaemonGate(self._arrivals),
         )
         self._retry = retry_seconds
-        self._sink = None
         self._slow = slow_retry_seconds
         self._logged = set()
         self._told = set()
@@ -129,10 +129,6 @@ class DaemonChannelFeed:
     def emitter(self) -> ChannelEmitter:
         """The emitter this feed drives; the server sends its events."""
         return self._emitter
-
-    def show_in(self, sink: SnapshotSink) -> None:
-        """Hand every snapshot biffd answers to *sink*, to be shown."""
-        self._sink = sink
 
     def poke(self) -> None:
         """Ask for a pass of the emitter: a gate opened, or a tool was called."""
@@ -305,12 +301,10 @@ class DaemonChannelFeed:
             self._arrivals.count(event)
 
     async def _refresh(self, client: DaemonClient) -> None:
-        sink = self._sink
-        ticket = sink.ticket() if sink is not None else 0
+        ticket = self._hub.ticket()
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
         self._arrivals.refresh(snapshot := ArrivalsSnapshot.of(data))
-        if sink is not None:
-            await sink.show(snapshot, ticket)
+        await self._hub.show(snapshot, ticket)
 
     @staticmethod
     async def _data(client: DaemonClient, method: str) -> object:

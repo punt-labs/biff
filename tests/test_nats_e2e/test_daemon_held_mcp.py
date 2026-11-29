@@ -166,9 +166,8 @@ class _Rig:
         )
         link = self.link(user)
         feed = McpAssembly.feed_channel_from(link, state)
-        McpAssembly.name_session_from(link, state)
         server = create_server(state)
-        feed.show_in(McpAssembly.answer_from(link, server, state))
+        McpAssembly.answer_from(link, server, state)
         stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session_id))
         await self.stack.enter_async_context(stamped)
         await stamped.call_tool("who", {})  # the first call binds the session

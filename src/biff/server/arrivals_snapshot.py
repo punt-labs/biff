@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from biff.models import WallPost
 
-__all__ = ["ArrivalsSnapshot", "SnapshotSink"]
+__all__ = ["ArrivalsSnapshot", "SnapshotHub", "SnapshotSink"]
 
 logger = logging.getLogger(__name__)
 
@@ -81,3 +81,36 @@ class ArrivalsSnapshot:
         except ValidationError:
             logger.warning("biffd sent a malformed wall; ignored", exc_info=True)
             return None
+
+
+@final
+class SnapshotHub:
+    """Hands each snapshot the channel feed takes to whatever shows them.
+
+    The feed is made before the server whose tools show the snapshots, so the two
+    meet here: the feed asks for a ticket and offers the snapshot, and the display,
+    once there is one, takes both.
+    """
+
+    __slots__ = ("_sink",)
+
+    _sink: SnapshotSink | None
+
+    def __new__(cls) -> Self:
+        """Create a hub with nothing to show to."""
+        self = super().__new__(cls)
+        self._sink = None
+        return self
+
+    def show_in(self, sink: SnapshotSink) -> None:
+        """Hand every snapshot offered from now on to *sink*."""
+        self._sink = sink
+
+    def ticket(self) -> int:
+        """Return the number of a request for a snapshot about to be made."""
+        return 0 if self._sink is None else self._sink.ticket()
+
+    async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
+        """Show *snapshot*, if there is anything to show it."""
+        if self._sink is not None:
+            await self._sink.show(snapshot, ticket)

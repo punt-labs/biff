@@ -16,7 +16,9 @@ from biff.formatting import (
 )
 from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
+from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
@@ -29,8 +31,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.models import WallPost
-    from biff.server.daemon_calls import DaemonCalls
-    from biff.server.mcp_link import Action, Reply
+    from biff.server.mcp_link import Action, McpLink, Reply
     from biff.server.state import ServerState
 
 __all__ = ["READ_MESSAGES_DESCRIPTION", "DaemonDescriptions"]
@@ -83,13 +84,13 @@ class DaemonDescriptions:
     _background: set[asyncio.Task[None]]
 
     def __new__(
-        cls, mcp: FastMCP[ServerState], state: ServerState, calls: DaemonCalls
+        cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
     ) -> Self:
-        """Show the arrivals of *state*'s session on *mcp*'s tools."""
+        """Show the arrivals of *state*'s session on *mcp*'s tools, via *link*."""
         self = super().__new__(cls)
         self._mcp = mcp
         self._state = state
-        self._calls = calls
+        self._calls = DaemonCalls(state, link)
         self._lock = asyncio.Lock()
         self._ticket = 0
         self._newest = 0
@@ -99,6 +100,11 @@ class DaemonDescriptions:
         self._spoken = ("", "")
         self._background = set()
         return self
+
+    async def tty_name(self) -> str:
+        """Return the tty name biffd gave the session; ToolError if biffd refuses us."""
+        data = (await self._calls.ask("status")).data
+        return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
 
     async def ask(self, method: str, **params: JsonValue) -> Reply:
         """Run *method* for the current session at biffd; see ``DaemonCalls.ask``."""
@@ -223,7 +229,7 @@ class DaemonDescriptions:
                 f"[TALK] connected to {partner} — talk {address} <message> "
                 "to reply, talk_end to close."
             )
-        return _descriptions.TALK_BASE_DESCRIPTION
+        return TALK_BASE_DESCRIPTION
 
     def _speak(self, wall: WallPost | None) -> None:
         """Voice a new wall through vox; a countdown change is not a new wall."""

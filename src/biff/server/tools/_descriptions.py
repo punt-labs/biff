@@ -35,9 +35,9 @@ from biff.relay_errors import RelayLog
 from biff.server.channel_check_sub import ChannelCheckSub
 from biff.server.display_queue import DisplayItem
 from biff.server.handshake_delivery import HandshakeDelivery
+from biff.server.talk_description import TalkDescription
 from biff.talk_latch import LatchMessages, TalkNotifyLatch
-from biff.talk_types import TalkNotification, TalkPhase
-from biff.tty import format_address
+from biff.talk_types import TalkNotification
 
 
 class _WallLookup(Enum):
@@ -53,7 +53,6 @@ if TYPE_CHECKING:
 
     from biff.models import UnreadSummary, WallPost
     from biff.server.state import ServerState
-    from biff.talk_state import TalkState
 
 logger = logging.getLogger(__name__)
 
@@ -409,74 +408,6 @@ async def refresh_wall(
     await _sync_unread_file(state)
 
 
-TALK_BASE_DESCRIPTION = (
-    "Start a real-time conversation with a teammate or agent. "
-    "Incoming messages appear on the status bar automatically. "
-    "Use /write to reply. Use talk_end to close."
-)
-
-
-def _talk_description(talk: TalkState) -> str:
-    """Build the ``talk`` tool description from the held ephemeral state.
-
-    Prompts the model to call ``talk_read`` when there is undrained
-    activity (an invite the human sent, or queued messages), and reflects
-    a connected conversation otherwise.  Reads only — never drains.
-
-    An invite is rendered as "wants to talk" whether it has already drained
-    into ``pendingInvites`` or is still queued and undrained — an unsolicited
-    invite is shown with the command that accepts it, never as a chat message.
-    """
-    invites = talk.pending_invites
-    if invites:
-        ordered = sorted(invites.values(), key=lambda inv: inv.user)
-        who = ", ".join(terminal_safe(inv.user) for inv in ordered)
-        # Direct talk_read/accept, not talk_end: there is no active session to
-        # close, and talk_end returns "No active talk session" and clears
-        # nothing when idle with only pending invites.
-        return (
-            f"[TALK] {who} wants to talk — call talk_read to see it, then "
-            f"{terminal_safe(ordered[0].accept_command)} to accept."
-        )
-    queued_inviters = talk.queued_invite_users
-    if queued_inviters:
-        who = ", ".join(terminal_safe(user) for user in queued_inviters)
-        # An undrained invite: talk_read moves it into pendingInvites and prints
-        # the runnable accept hint, so direct the agent there rather than
-        # mislabelling it as a new message.
-        return (
-            f"[TALK] {who} wants to talk — call talk_read to see it "
-            "and the command that accepts it."
-        )
-    if talk.queued:
-        # Reached only when no invite is queued, so every queued frame is a chat
-        # message.  Direct talk_read, not talk_end: queued messages are drained
-        # by talk_read; talk_end is a no-op with nothing to close here.
-        noun = "message" if talk.queued == 1 else "messages"
-        return f"[TALK] {talk.queued} new {noun} — call talk_read to see them."
-    if talk.phase is TalkPhase.CONNECTED:
-        partner = terminal_safe(talk.partner)
-        tty = terminal_safe(talk.partner_tty)
-        address = format_address(partner, tty or None)
-        return (
-            f"[TALK] connected to {partner} — talk {address} <message> "
-            "to reply, talk_end to close."
-        )
-    return TALK_BASE_DESCRIPTION
-
-
-def talk_signal(talk: TalkState) -> tuple[tuple[str, ...], int, str]:
-    """Return a change key for the held talk state (pending, queued, phase).
-
-    The pending element is each invite's session key, not a bare count, so a
-    same-count churn — one inviter's session superseded by another's within a
-    single poll window — still changes the key and forces a description
-    refresh, never leaving a stale accept-hint teaser.
-    """
-    pending = tuple(sorted(inv.session_key for inv in talk.pending_invites.values()))
-    return (pending, talk.queued, talk.phase.name)
-
-
 async def refresh_talk(mcp: FastMCP[ServerState], state: ServerState) -> None:
     """Update the ``talk`` tool description from the held ``TalkState``.
 
@@ -492,7 +423,7 @@ async def refresh_talk(mcp: FastMCP[ServerState], state: ServerState) -> None:
     if tool is None:
         return
     old_desc = tool.description
-    tool.description = _talk_description(state.talk)
+    tool.description = TalkDescription.of(state.talk)
     if tool.description != old_desc:
         await _announce(state)
     await _sync_unread_file(state)
@@ -952,7 +883,7 @@ async def _active_tick(
     # Refresh talk tool description when the held TalkState changes
     # (new invite, queued message, phase transition).  Reading the state
     # ages out a stale invite (``TalkState.expire_stale_invites``).
-    talk_key = talk_signal(state.talk)
+    talk_key = TalkDescription.signal(state.talk)
     if talk_key != last_talk or due:
         last_talk = talk_key
         await refresh_talk(mcp, state)
