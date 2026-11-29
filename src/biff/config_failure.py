@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import Enum
 from pathlib import Path
 from typing import Final, final
 
@@ -13,7 +14,10 @@ import yaml.reader
 import yaml.scanner
 from pydantic import ValidationError
 
-__all__ = ["ConfigFailure"]
+__all__ = [
+    "ConfigFailure",
+    "FileProblem",
+]
 
 # Most specific first; the words are ours, so they cannot carry the file's text.
 _YAML_PHRASES: Final[tuple[tuple[type[yaml.YAMLError], str], ...]] = (
@@ -23,6 +27,14 @@ _YAML_PHRASES: Final[tuple[tuple[type[yaml.YAMLError], str], ...]] = (
     (yaml.composer.ComposerError, "invalid YAML alias or anchor"),
     (yaml.constructor.ConstructorError, "invalid YAML tag"),
 )
+
+
+class FileProblem(Enum):
+    """What is wrong with a file a setting names."""
+
+    NONE = ""
+    MISSING = "must name a file that exists."
+    DENIED = "names a file that biff has no permission to read."
 
 
 @final
@@ -63,17 +75,20 @@ class ConfigFailure:
         return f"invalid value at {fields}"
 
     @staticmethod
-    def names_a_file(raw: str) -> bool:
-        """Return whether *raw*, a setting's value, names an existing file.
+    def file_problem(raw: str) -> FileProblem:
+        """Return what is wrong with the file *raw*, a setting's value, names.
 
         A probe the filesystem refuses (a component over 255 bytes, a NUL, a
-        loop) answers no: the error text of such a probe holds the whole value,
-        which may be a credential put where a path belongs.
+        loop) is a missing file: the error text of such a probe holds the whole
+        value, which may be a credential put where a path belongs.  Only a refusal
+        for want of permission is told apart.
         """
         try:
-            return Path(raw).is_file()
+            return FileProblem.NONE if Path(raw).is_file() else FileProblem.MISSING
+        except PermissionError:
+            return FileProblem.DENIED
         except (OSError, ValueError):
-            return False
+            return FileProblem.MISSING
 
     @staticmethod
     def is_bug(exc: BaseException) -> bool:

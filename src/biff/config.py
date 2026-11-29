@@ -39,7 +39,7 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
-from biff.config_failure import ConfigFailure
+from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed, SecretStrength
 
@@ -409,12 +409,12 @@ def _resolved_auth_override(auth_var: str, path_value: str | None) -> RelayAuth:
     ``BIFF_RELAY_USER_CREDENTIALS``) rather than deferring to an opaque NATS
     connect error later (docs/design/relay-env-overrides.md, open question 2).
     """
-    if auth_var in _AUTH_ENV_PATH_FIELDS and not ConfigFailure.names_a_file(
-        cast("str", path_value)
-    ):
-        # The variable is named, not its value: a person may have put a secret
-        # where a path belongs.
-        raise SystemExit(f"{auth_var} must name a file that exists.")
+    if auth_var in _AUTH_ENV_PATH_FIELDS:
+        problem = ConfigFailure.file_problem(cast("str", path_value))
+        if problem is not FileProblem.NONE:
+            # The variable is named, not its value: a person may have put a
+            # secret where a path belongs.
+            raise SystemExit(f"{auth_var} {problem.value}")
     # Wholesale replace -- never merge with the file-resolved RelayAuth
     # (Sec 2): a token from a file and an nkeys_seed from the environment
     # must never combine into one RelayAuth instance, which would violate

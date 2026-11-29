@@ -429,3 +429,5 @@
 {"ts":"2026-11-29T05:20:15Z","commit":"4ed26a2","source":null,"files_scored":338,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/spill_entry.py":{"public_names":[6.0,4.0]}},"backfilled":["src/biff/daemon/relay_identity.py"]}
 {"ts":"2026-11-29T05:20:30Z","commit":"4ed26a2","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T05:21:12Z","commit":"adc2c36","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-11-29T05:22:19Z","commit":"d7467e1","source":null,"files_scored":338,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: tell a permission problem from a missing credentials file","deltas":{"src/biff/config_failure.py":{"public_names":[1.0,2.0]}}}
+{"ts":"2026-11-29T05:22:20Z","commit":"d7467e1","source":null,"files_scored":338,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
