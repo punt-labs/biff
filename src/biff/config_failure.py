@@ -63,7 +63,11 @@ class ConfigFailure:
 
     @staticmethod
     def of_exit(exc: SystemExit) -> str:
-        """Return the text of an exit the loader raised, which names no value."""
+        """Return the text of an exit the loader raised.
+
+        Every ``SystemExit`` message of the loaders is authored in biff and
+        names a variable or a file kind, never a value, so it is shown as is.
+        """
         return "no usable configuration" if exc.code is None else str(exc.code)
 
     @staticmethod
