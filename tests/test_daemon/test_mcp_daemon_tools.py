@@ -37,10 +37,10 @@ from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import DISABLED_NOTICE
 from biff.session_routing import SessionRouting
 from biff.testing import Transcript
 from biff.testing.caller import StampedClient, caller_for

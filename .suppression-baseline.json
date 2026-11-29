@@ -1,7 +1,7 @@
 {
-  "total": 193,
+  "total": 192,
   "by_category": {
-    "noqa": 114,
+    "noqa": 113,
     "type_ignore": 9,
     "pylint_disable": 0,
     "pyright_ignore": 28,
@@ -79,7 +79,7 @@
       "noqa": 1
     },
     "src/biff/server/tools/_descriptions.py": {
-      "noqa": 10,
+      "noqa": 9,
       "pyright_ignore": 5
     },
     "src/biff/server/tools/biff_relay.py": {
@@ -147,5 +147,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-11-29T20:37:17Z"
+  "updated_at": "2026-11-29T22:55:56Z"
 }

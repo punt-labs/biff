@@ -21,10 +21,10 @@ from biff.server import channel
 from biff.server.app import create_server
 from biff.server.channel import ChannelLink
 from biff.server.channel_handshake import ChannelHandshake
+from biff.server.dormant_guard import track_activity
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
-from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import (
     _InboxPokeGate,
     _reconcile_always_on_sub,

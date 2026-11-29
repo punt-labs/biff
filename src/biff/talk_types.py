@@ -162,7 +162,7 @@ class PendingInvite:
         """A runnable command that accepts this invite by naming the session.
 
         Prefers the inviter's display tty name (``talk user:ttyN``) — the
-        form ``/who`` shows and ``resolve_talk_target`` matches — so the
+        form ``/who`` shows and ``SessionAddress.talk_target`` matches — so the
         printed hint is exactly what the recipient types.  Falls back to the
         session key when the frame carried no display tty (still a runnable
         ``talk user:tty`` by the ``HintNamesSession`` invariant).

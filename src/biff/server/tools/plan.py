@@ -14,7 +14,7 @@ from biff._stdlib import expand_bead_id
 from biff.formatting import format_talk_echo
 from biff.models import PLAN_MAX_LENGTH, validate_plan
 from biff.plan_marker import PlanMarker
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import get_or_create_session, update_current_session
 

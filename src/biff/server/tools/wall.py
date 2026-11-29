@@ -24,7 +24,7 @@ from biff.formatting import (
     sanitize_wall_message,
 )
 from biff.models import WallPost
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._descriptions import refresh_wall
 from biff.server.tools._session import update_current_session
 from biff.server.tools._tasks import fire_and_forget

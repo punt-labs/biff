@@ -15,6 +15,7 @@ from biff.server.transport_runtime import McpLifecycle, McpServerBuilder
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.state import RepoToggle, ServerState
+    from biff.server.status_display import StatusDisplay
 
 _User = Annotated[
     str | None, typer.Option(help="Your username. Auto-detected from GitHub CLI.")
@@ -28,19 +29,25 @@ class McpServerOptions:
     user: str | None
 
     def create_server(
-        self, toggle: RepoToggle, *, default_user: str | None = None
+        self,
+        toggle: RepoToggle,
+        display: StatusDisplay,
+        *,
+        default_user: str | None = None,
     ) -> ChannelServer[ServerState]:
         """Resolve configuration and build an unbound MCP server."""
         resolved = load_mcp_config(user_override=self.user or default_user)
 
-        return McpServerBuilder(resolved, self, toggle).create_server()
+        return McpServerBuilder(resolved, self, toggle, display).create_server()
 
     def _observed_server(self, ctx: typer.Context) -> ChannelServer[ServerState]:
         invocation = ctx.find_object(McpInvocation)
         if invocation is None:
             msg = "the root CLI callback did not register an MCP invocation"
             raise RuntimeError(msg)
-        server = self.create_server(invocation.toggle, default_user=invocation.user)
+        server = self.create_server(
+            invocation.toggle, invocation.display, default_user=invocation.user
+        )
         server.observe_usage(invocation.usage)
         return server
 

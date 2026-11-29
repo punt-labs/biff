@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING
 import biff.commands.talk as talk_commands
 from biff.commands.talk_read import TalkReadout
 from biff.nats_relay import NatsRelay
+from biff.server.dormant_guard import track_activity
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import refresh_talk
 from biff.server.tools._session import update_current_session
 

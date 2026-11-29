@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING, Any
 
 from biff.chunking import chunk_message
 from biff.commands._messaging import deliver_with_retry
+from biff.commands.write_routing import WriteRouter
 from biff.formatting import format_read
 from biff.models import Message
+from biff.server.dormant_guard import track_activity
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import get_or_create_session, update_current_session
-from biff.server.tools._write_target import WriteRouter
 from biff.tty import parse_address
 
 if TYPE_CHECKING:

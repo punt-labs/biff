@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from biff.commands.write_routing import Presence
 from biff.models import UserSession
-from biff.server.tools._presence import Presence
 
 
 def _now() -> datetime:

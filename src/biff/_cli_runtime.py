@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import typer
 from punt_observe.logging import Role
 
+from biff.cli_display import CliDisplay
 from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.enablement import EnablementChange
+    from biff.server.status_display import StatusDisplay
 
 _ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
 
@@ -34,6 +36,7 @@ class McpInvocation:
     user: str | None
     usage: UsageCapture
     toggle: RepoToggle
+    display: StatusDisplay
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,9 @@ class CliInvocation:
         usage = UsageCapture.open(enabled=not self.no_telemetry)
         ctx.call_on_close(usage.telemetry.shutdown)
         if role is Role.MCP:
-            ctx.obj = McpInvocation(self.user, usage, self.repo_toggle())
+            ctx.obj = McpInvocation(
+                self.user, usage, self.repo_toggle(), CliDisplay.status_display()
+            )
         else:
             usage.record_cli_invocation(command)
 
