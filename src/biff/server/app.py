@@ -1033,6 +1033,10 @@ class _LiveSession:
         self.tasks: list[asyncio.Task[None]] = []
         self.reaper: asyncio.Task[None] | None = None
         self.attached = False
+        # A session biffd holds: whether its tty name has come from biffd, and
+        # the last cause biffd gave for not accepting it (said once).
+        self.named = False
+        self.refusal = ""
         # Calls run inside ``call``; a re-point waits for the running ones to
         # finish and holds new ones back, so a tool never sees its session
         # change underneath it.
@@ -1050,8 +1054,10 @@ class _LiveSession:
         """Run one tool call pointed at *caller*'s session, start to finish."""
         async with self._gate:
             await self._gate.wait_for(lambda: not self._repointing)
-            if state.bound_session_id != caller.session_id or not (
-                self.attached or state.dormant
+            if (
+                state.bound_session_id != caller.session_id
+                or not (self.attached or state.dormant)
+                or (state.served_by_biffd and not (self.named or state.dormant))
             ):
                 self._repointing = True
                 try:
@@ -1094,19 +1100,21 @@ class _LiveSession:
 
         Runs with no call in flight: from :meth:`call` or at startup.
         """
-        if state.bound_session_id != caller.session_id and not state.served_by_biffd:
+        changed = state.bound_session_id != caller.session_id
+        if changed and not state.served_by_biffd:
             # /clear or resume changed session_id in place: release the old
             # session before the server is pointed at the new one.
             await self._detach(state)
         state.bind(caller.routing)
-        if state.dormant or self.attached:
+        if state.dormant:
+            return
+        if state.served_by_biffd:
+            await self._attach_beside_biffd(mcp, state, changed=changed)
+            return
+        if self.attached:
             return
         try:
-            if state.served_by_biffd:
-                if not await self._start_beside_biffd(mcp, state):
-                    return  # the next call asks again
-            else:
-                await self._register_and_start(mcp, state)
+            await self._register_and_start(mcp, state)
         except BaseException as exc:
             logger.error(
                 "MCP session registration failed: %s at registration line %s",
@@ -1161,31 +1169,42 @@ class _LiveSession:
         self.shutdown = asyncio.Event()
         self.attached = False
 
-    async def _start_beside_biffd(
-        self, mcp: FastMCP[ServerState], state: ServerState
-    ) -> bool:
-        """Start what a session biffd holds still needs; say whether biffd agreed.
+    async def _attach_beside_biffd(
+        self, mcp: FastMCP[ServerState], state: ServerState, *, changed: bool
+    ) -> None:
+        """Give a session biffd holds what it still needs in this process.
 
         biffd registered the session and keeps its row, so nothing registers,
         heartbeats, reaps or releases here.  The tty name is biffd's to give, and
-        the descriptions and their poller are this process's.  Credentials go only
-        to the relay biffd was seeded with, and only a hello biffd accepted proves
-        this process's relay settings are those: until the tty name has come back,
-        nothing here touches a relay, so a biffd that is down or refuses leaves
-        the poller unstarted and the next call asks again.
+        is asked again for every new session; the descriptions and their poller
+        are this process's.  Credentials go only to the relay biffd was seeded
+        with, and only a hello biffd accepted proves this process's relay settings
+        are those: until the tty name has come back, nothing here touches a relay.
+
+        Raises:
+            ToolError: biffd did not accept this process, so the call fails once
+                with biffd's own words; the next call asks again.
         """
-        try:
-            name = await state.biffd_tty_name()
-        except ToolError as exc:
-            logger.warning("biffd has not accepted this session: %s", exc)
-            return False
-        state.accept_biffd()
-        if name:
-            _descriptions.set_tty_name(name)
-            state.talk.set_tty_name(name)
-        await _descriptions.refresh_read_messages(mcp, state)
-        PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
-        return True
+        if changed:
+            self.named = False  # a new session has a new name
+        if not self.named:
+            try:
+                name = await state.biffd_tty_name()
+            except ToolError as exc:
+                if str(exc) != self.refusal:  # once per cause, until one succeeds
+                    logger.warning("biffd has not accepted this session: %s", exc)
+                    self.refusal = str(exc)
+                raise
+            self.refusal = ""
+            state.accept_biffd()
+            if name:  # no row yet answers "": never name it, ask again next call
+                _descriptions.set_tty_name(name)
+                state.talk.set_tty_name(name)
+                self.named = True
+        if not self.attached:
+            await _descriptions.refresh_read_messages(mcp, state)
+            PollerSupervisor(self, mcp, state).start()  # its first pass shows a wall
+            self.attached = True
 
     async def _register_and_start(
         self, mcp: FastMCP[ServerState], state: ServerState

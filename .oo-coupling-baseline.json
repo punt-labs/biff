@@ -1641,8 +1641,8 @@
     "efferent_coupling": 13.0,
     "public_names": 2.0,
     "circular_imports": 1.0,
-    "max_lcom": 0.476,
-    "avg_lcom": 0.476
+    "max_lcom": 0.286,
+    "avg_lcom": 0.286
   },
   "src/biff/server/caller_middleware.py": {
     "efferent_coupling": 1.0,

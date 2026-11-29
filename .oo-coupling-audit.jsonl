@@ -420,3 +420,4 @@
 {"ts":"2026-11-29T03:32:10Z","commit":"7d930e6","source":null,"files_scored":331,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"PL-1670 PR 689 review: relay tokens under 8 characters are refused at load","deltas":{"src/biff/relay_seed.py":{"public_names":[5.0,6.0]}}}
 {"ts":"2026-11-29T03:32:11Z","commit":"7d930e6","source":null,"files_scored":331,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-11-29T03:45:44Z","commit":"15e8cb8","source":null,"files_scored":331,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/relay_config.py":{"efferent_coupling":[3.0,2.0]}}}
+{"ts":"2026-11-29T03:50:27Z","commit":"5143818","source":null,"files_scored":331,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/server/app.py":{"max_lcom":[0.476,0.286],"avg_lcom":[0.476,0.286]}}}

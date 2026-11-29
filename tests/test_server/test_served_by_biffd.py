@@ -47,6 +47,10 @@ async def _biffd_registers(state: ServerState, session_id: str) -> str:
 async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
     state: ServerState, tmp_path: Path
 ) -> None:
+    async def accepts() -> str:
+        return "tty1"
+
+    object.__setattr__(state, "biffd_tty_name", accepts)
     first = await _biffd_registers(state, "sess-1")
     second = await _biffd_registers(state, "sess-2")
 
