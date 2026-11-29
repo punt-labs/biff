@@ -13,7 +13,7 @@ import logging
 from typing import TYPE_CHECKING, Self
 
 from biff.models import UserSession
-from biff.server.tools._descriptions import get_tty_name, set_tty_name
+from biff.server.process_session import PROCESS_SESSION
 from biff.tty import claim_tty_name
 
 if TYPE_CHECKING:
@@ -41,7 +41,7 @@ class SessionRevival:
         keeps ``tty_name`` non-empty, as ``/who`` requires.
         """
         state = self._state
-        stashed = get_tty_name()
+        stashed = PROCESS_SESSION.tty_name
         if stashed:
             logger.warning(
                 "Session reaped mid-run; resurrecting with default "
@@ -77,7 +77,7 @@ class SessionRevival:
             name = await claim_tty_name(state.relay, user, key, preferred=name)
         except ValueError:  # taken while this session's row was gone
             name = await claim_tty_name(state.relay, user, key)
-        set_tty_name(name)
+        PROCESS_SESSION.set_tty_name(name)
         state.talk.set_tty_name(name)
         await state.relay.set_session_tty_hint(user, state.tty, name)
         return name

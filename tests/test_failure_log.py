@@ -126,8 +126,9 @@ class TestThroughTheCallers:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         from biff.server.tools import _descriptions
+        from tests._session_reset import reset_session
 
-        _descriptions._reset_session()
+        reset_session()
         calls = [TimeoutError("slow"), KeyError("bug"), KeyError("bug")]
 
         async def tick(*_args: object, **_kwargs: object) -> None:
@@ -172,8 +173,9 @@ class TestThePollerTreatsANatsOutageAsTransport:
         import nats.errors
 
         from biff.server.tools import _descriptions
+        from tests._session_reset import reset_session
 
-        _descriptions._reset_session()
+        reset_session()
 
         async def tick(*_args: object, **_kwargs: object) -> None:
             raise nats.errors.ConnectionClosedError

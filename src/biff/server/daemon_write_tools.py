@@ -15,9 +15,9 @@ from biff._stdlib import expand_bead_id
 from biff.markers import clear_wall_marker, write_wall_marker
 from biff.models import WallPost
 from biff.plan_marker import PlanMarker
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import set_tty_name
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -172,7 +172,7 @@ class DaemonWriteTools:
         if isinstance(data, dict) and "tty" in data:
             # The status line renders the name from here.
             claimed = str(data["tty"])
-            set_tty_name(claimed)
+            PROCESS_SESSION.set_tty_name(claimed)
             self._descriptions.renamed(claimed)
         await self._descriptions.refresh()
         return reply.text

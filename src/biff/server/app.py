@@ -19,7 +19,6 @@ from traceback import extract_tb
 from typing import TYPE_CHECKING
 
 from fastmcp.exceptions import ToolError
-from fastmcp.server.middleware import Middleware
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
@@ -30,8 +29,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastmcp import FastMCP
-    from fastmcp.server.middleware import CallNext, MiddlewareContext
-    from mcp.types import InitializeRequest, InitializeResult
 
 from biff.caller_identity import CallerIdentity
 from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
@@ -44,7 +41,10 @@ from biff.server.poller_supervisor import (
     PollerSupervisor,
     SentinelReaper,
 )
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.relay_lifecycle import RelayLifecycle
+from biff.server.server_instructions import SERVER_INSTRUCTIONS
+from biff.server.session_capture import SessionCaptureMiddleware
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions, register_all_tools, register_channel_tools
 from biff.tty import build_session_key
@@ -133,22 +133,6 @@ _ORG_REPOS_REFRESH_INTERVAL = 600.0  # seconds
 # wedged connection into a slow-but-finite teardown instead of the tier
 # hanging indefinitely.
 _TEARDOWN_STEP_TIMEOUT = 3.0
-
-
-class _SessionCaptureMiddleware(Middleware):
-    """Capture the handshake-era session before the first tool call.
-
-    Corresponds to ``CaptureSession`` in the Z model (notification.tex).
-    """
-
-    async def on_initialize(
-        self,
-        context: MiddlewareContext[InitializeRequest],
-        call_next: CallNext[InitializeRequest, InitializeResult | None],
-    ) -> InitializeResult | None:
-        result = await call_next(context)
-        await ChannelServer.capture_handshake_session(context.fastmcp_context)
-        return result
 
 
 def _write_sentinel(repo_name: str, session_key: str) -> None:
@@ -545,7 +529,7 @@ async def _append_logout_event(state: ServerState) -> None:
         event="logout",
         user=state.config.user,
         tty=state.tty,
-        tty_name=_descriptions.get_tty_name(),
+        tty_name=PROCESS_SESSION.tty_name,
         hostname=state.hostname,
         pwd=state.pwd,
         timestamp=datetime.now(UTC),
@@ -707,7 +691,7 @@ async def _release_relay(state: ServerState) -> None:
             state,
             user=state.config.user,
             session_key=state.session_key,
-            tty_name=_descriptions.get_tty_name(),
+            tty_name=PROCESS_SESSION.tty_name,
         )
 
     async def close() -> None:
@@ -1197,7 +1181,7 @@ class _LiveSession:
             return
         reaper = self.reaper
         tasks = [t for t in self.tasks if t is not reaper]
-        old_key, old_tty_name = state.session_key, _descriptions.get_tty_name()
+        old_key, old_tty_name = state.session_key, PROCESS_SESSION.tty_name
         if reaper is not None:
             reaper.cancel()
             await asyncio.gather(reaper, return_exceptions=True)
@@ -1226,7 +1210,7 @@ class _LiveSession:
         and is stopped by the activation hook), so only the bookkeeping resets.
         """
         # First, so a detach that fails halfway still leaves no name behind.
-        _descriptions.set_tty_name("")  # the old name is not the next one's
+        PROCESS_SESSION.set_tty_name("")  # the old name is not the next one's
         self.named = False  # the next attach asks biffd for the name again
         await self._finish_detach(state)
 
@@ -1268,7 +1252,7 @@ class _LiveSession:
                 raise BiffdRefusedError(str(exc)) from exc
             self.refusal = ""
             if name:  # no row yet answers "": never name it, ask again next call
-                _descriptions.set_tty_name(name)
+                PROCESS_SESSION.set_tty_name(name)
                 self.named = True
         self.attached = True
 
@@ -1276,7 +1260,7 @@ class _LiveSession:
         self, mcp: FastMCP[ServerState], state: ServerState
     ) -> None:
         final_name = await RelayLifecycle.register(state, self.registered_names.append)
-        _descriptions.set_tty_name(final_name)
+        PROCESS_SESSION.set_tty_name(final_name)
         state.talk.set_tty_name(final_name)
         logger.info("Session ready: %s (%s)", state.tty, final_name)
 
@@ -1333,32 +1317,7 @@ def create_server(
 
     mcp = ChannelServer[ServerState](
         "biff",
-        instructions=(
-            "Biff is a communication tool for software engineers. "
-            "Use these tools to send messages, check presence, "
-            "and coordinate with your team.\n\n"
-            "All biff tool output is pre-formatted plain text using unicode "
-            "characters for alignment. Always emit biff output verbatim — "
-            "never reformat, never convert to markdown tables, never wrap "
-            "in code fences or boxes.\n\n"
-            "HOW YOU RECEIVE (biff is passive/pull). Incoming talk invites, "
-            "talk messages, and /write mail are held on the server and surface "
-            "by MUTATING TOOL DESCRIPTIONS: the `talk` tool gains a leading "
-            "'[TALK] ...' and `read_messages` gains '(N unread)'. Both fire "
-            "tools/list_changed. NOTHING wakes you between turns — you only "
-            "notice a changed description on your NEXT activity.\n\n"
-            "One command, multiple forms: `/biff:read 5m` starts polling every "
-            "5m (sets the server cadence and schedules a recurring model check); "
-            "`/biff:read n` stops; `/biff:read status` shows config; bare "
-            "`/biff:read` checks now. Run `/biff:read 1m` once to stay "
-            "responsive. The no-arg check inspects those two descriptions and "
-            "pulls ONLY when a marker is present — a description-check, not a "
-            "blind call. When `talk` shows '[TALK]', call `talk_read` (pending "
-            "invites + real-time messages); when `read_messages` shows "
-            "'(N unread)', call `read_messages` (mail). Reply with `talk` or "
-            "`write`. Cadence: talk is real-time (~1m); mail is async "
-            "(~5-10m)."
-        ),
+        instructions=SERVER_INSTRUCTIONS,
         lifespan=lifespan,
     )
 
@@ -1371,7 +1330,7 @@ def create_server(
     policy = CallerPolicy(
         lambda caller: RelayLifecycle.tool_call(accept_caller(caller)), default_caller
     )
-    mcp.configure_transport(state.tool_events, _SessionCaptureMiddleware(), policy)
+    mcp.configure_transport(state.tool_events, SessionCaptureMiddleware(), policy)
     if state.follow_enablement:
         mcp.add_middleware(CheckoutMiddleware(state))
     mcp.attach_emitter(state.emitter)

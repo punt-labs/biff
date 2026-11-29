@@ -25,6 +25,7 @@ from biff.relay import LocalRelay
 from biff.server import handshake_delivery
 from biff.server.app import create_server
 from biff.server.display_queue import DisplayItem, DisplayQueue
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.talk_description import TalkDescription
 from biff.server.tools import _descriptions
@@ -44,7 +45,7 @@ from biff.server.tools._descriptions import (
     subscribe_talk,
     subscribe_wall_notify,
 )
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.talk_latch import TalkNotifyLatch
 from biff.talk_state import TalkState
 from tests._state import create_state
@@ -1917,7 +1918,7 @@ class TestStartupNotificationRace:
     The lifespan calls ``refresh_read_messages`` before the MCP client has
     sent ``initialize`` — so ``_session`` is ``None`` and the
     ``tools/list_changed`` notification is silently dropped.  By the time
-    ``_SessionCaptureMiddleware`` stores ``_session``, the tool description
+    ``SessionCaptureMiddleware`` stores ``_session``, the tool description
     text is already correct, so subsequent refreshes see no change and never
     re-notify.  The client never learns about the unread messages.
     """
@@ -1953,7 +1954,7 @@ class TestStartupNotificationRace:
 
         fake_session = MagicMock(spec=ServerSession)
         fake_session.send_tool_list_changed = AsyncMock()
-        await _descriptions.handshake_delivery.capture_session(fake_session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(fake_session)
 
         fake_session.send_tool_list_changed.assert_awaited_once()
 
@@ -1970,8 +1971,8 @@ class TestStartupNotificationRace:
 
         modern = MagicMock(spec=ServerSession, protocol_version="2026-07-28")
         legacy = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
-        await _descriptions.handshake_delivery.capture_session(modern)
-        await _descriptions.handshake_delivery.capture_session(legacy)
+        await PROCESS_SESSION.handshake_delivery.capture_session(modern)
+        await PROCESS_SESSION.handshake_delivery.capture_session(legacy)
 
         modern.send_tool_list_changed.assert_not_awaited()
         legacy.send_tool_list_changed.assert_awaited_once()
@@ -1991,7 +1992,7 @@ class TestStartupNotificationRace:
         monkeypatch.setattr(handshake_delivery, "_NOTIFY_SEND_TIMEOUT", 0.05)
         monkeypatch.setattr(state.tool_events, "publish", fail_publish)
         session = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
-        await _descriptions.handshake_delivery.capture_session(session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(session)
         mcp = create_server(state)
         await state.relay.deliver(
             Message(from_user="eric", to_user=_KAI_SESSION, body="hello")
@@ -2022,7 +2023,7 @@ class TestStartupNotificationRace:
 
         fake_session = MagicMock(spec=ServerSession)
         fake_session.send_tool_list_changed = AsyncMock()
-        await _descriptions.handshake_delivery.capture_session(fake_session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(fake_session)
 
         fake_session.send_tool_list_changed.reset_mock()
         await refresh_read_messages(mcp, state)
@@ -2045,7 +2046,7 @@ class TestStartupNotificationRace:
 
         fake_session = MagicMock(spec=ServerSession)
         fake_session.send_tool_list_changed = AsyncMock()
-        await _descriptions.handshake_delivery.capture_session(fake_session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(fake_session)
 
         fake_session.send_tool_list_changed.assert_not_awaited()
 
@@ -2074,10 +2075,10 @@ class TestStartupNotificationRace:
         fake_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        await _descriptions.handshake_delivery.capture_session(fake_session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(fake_session)
 
-        assert _descriptions.handshake_delivery._session is None
-        assert _descriptions.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._session is None
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
 
 
 class TestMidSessionDropRecovery:
@@ -2105,7 +2106,7 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
         dying_session.send_tool_list_changed.assert_awaited_once()
@@ -2113,22 +2114,23 @@ class TestMidSessionDropRecovery:
         # session reference cleared — nothing must observe
         # _pending_notify=True alongside a stale, still-set _session.
         # Read _session through an ``object``-typed local rather than
-        # comparing `_descriptions.handshake_delivery._session is None` directly: mypy
-        # narrows the direct `_descriptions.handshake_delivery._session = dying_session`
+        # comparing `PROCESS_SESSION.handshake_delivery._session is None`
+        # directly: mypy narrows the direct
+        # `PROCESS_SESSION.handshake_delivery._session = dying_session`
         # assignment above as persisting past the intervening await (it
         # does not know ``refresh_read_messages`` mutates that module
         # attribute), so a same-function `is None` comparison is deemed
         # statically unreachable and poisons every statement after it.
-        assert _descriptions.handshake_delivery._pending_notify
-        session_after_drop: object = _descriptions.handshake_delivery._session
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        session_after_drop: object = PROCESS_SESSION.handshake_delivery._session
         assert session_after_drop is None
 
         reconnected = MagicMock(spec=ServerSession)
         reconnected.send_tool_list_changed = AsyncMock()
-        await _descriptions.handshake_delivery.capture_session(reconnected)
+        await PROCESS_SESSION.handshake_delivery.capture_session(reconnected)
 
         reconnected.send_tool_list_changed.assert_awaited_once()
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_drop_then_belt_tool_call_flushes(self, state: ServerState) -> None:
         """A suspenders send failure followed by an in-request (belt-path)
@@ -2147,10 +2149,10 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
-        assert _descriptions.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
 
         sent: list[object] = []
 
@@ -2165,12 +2167,12 @@ class TestMidSessionDropRecovery:
             "fastmcp.server.dependencies.get_context", lambda: _FakeContext()
         )
         try:
-            await _descriptions.handshake_delivery.notify()  # belt path fires
+            await PROCESS_SESSION.handshake_delivery.notify()  # belt path fires
         finally:
             monkeypatch.undo()
 
         assert len(sent) == 1
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_drop_then_suspenders_success_flushes(
         self, state: ServerState
@@ -2191,11 +2193,11 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
-        assert _descriptions.handshake_delivery._pending_notify
-        session_after_drop: object = _descriptions.handshake_delivery._session
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        session_after_drop: object = PROCESS_SESSION.handshake_delivery._session
         assert session_after_drop is None
 
         # A later suspenders send succeeds on its own terms — no request
@@ -2203,12 +2205,12 @@ class TestMidSessionDropRecovery:
         # session again.
         recovered = MagicMock(spec=ServerSession)
         recovered.send_tool_list_changed = AsyncMock()
-        _descriptions.handshake_delivery._session = recovered
+        PROCESS_SESSION.handshake_delivery._session = recovered
 
-        await _descriptions.handshake_delivery.notify()
+        await PROCESS_SESSION.handshake_delivery.notify()
 
         recovered.send_tool_list_changed.assert_awaited_once()
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_belt_flush_does_not_double_send(self, state: ServerState) -> None:
         """The belt path's flush is folded into its own single send — a
@@ -2227,14 +2229,14 @@ class TestMidSessionDropRecovery:
         monkeypatch.setattr(
             "fastmcp.server.dependencies.get_context", lambda: _FakeContext()
         )
-        _descriptions.handshake_delivery._pending_notify = True
+        PROCESS_SESSION.handshake_delivery._pending_notify = True
         try:
-            await _descriptions.handshake_delivery.notify()
+            await PROCESS_SESSION.handshake_delivery.notify()
         finally:
             monkeypatch.undo()
 
         assert len(sent) == 1  # exactly one send, not two
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_no_op_refresh_after_drop_leaves_pending_notify_set(
         self, state: ServerState
@@ -2259,10 +2261,10 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
-        assert _descriptions.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
 
         dying_session.send_tool_list_changed.reset_mock()
         await refresh_read_messages(mcp, state)  # no-op: unread count unchanged
@@ -2270,7 +2272,7 @@ class TestMidSessionDropRecovery:
         # The change-gate skipped notify entirely — nothing was sent, and
         # nothing about the recorded drop moved.
         dying_session.send_tool_list_changed.assert_not_awaited()
-        assert _descriptions.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_drop_then_genuine_belt_refresh_flushes(
         self, state: ServerState
@@ -2292,10 +2294,10 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
 
         await refresh_read_messages(mcp, state)  # drops the notification
-        assert _descriptions.handshake_delivery._pending_notify
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
 
         # Genuinely change the count/description — mark the message read,
         # exactly as the read_messages tool does — rather than synthesizing
@@ -2324,7 +2326,7 @@ class TestMidSessionDropRecovery:
         assert tool is not None
         assert tool.description == _READ_MESSAGES_BASE  # count genuinely dropped to 0
         assert len(sent) == 1  # description change's own send carries the flush
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
     async def test_concurrent_suspenders_fail_and_belt_send_do_not_clobber_pending(
         self, state: ServerState
@@ -2374,7 +2376,7 @@ class TestMidSessionDropRecovery:
         belt_context = contextvars.copy_context()
         belt_context.run(_current_context.set, cast("Context", _SlowContext()))
         belt_task = asyncio.create_task(
-            _descriptions.handshake_delivery.notify(), context=belt_context
+            PROCESS_SESSION.handshake_delivery.notify(), context=belt_context
         )
         await belt_send_started.wait()  # belt now holds _notify_lock, mid-send
 
@@ -2382,7 +2384,7 @@ class TestMidSessionDropRecovery:
         dying_session.send_tool_list_changed = AsyncMock(
             side_effect=anyio.ClosedResourceError("transport closed")
         )
-        _descriptions.handshake_delivery._session = dying_session
+        PROCESS_SESSION.handshake_delivery._session = dying_session
         suspenders_task = asyncio.create_task(refresh_read_messages(mcp, state))
         # Give the suspenders task every opportunity to run to completion
         # before releasing belt — a single scheduler turn is not enough
@@ -2405,8 +2407,8 @@ class TestMidSessionDropRecovery:
         # drop — the lock forces it to apply only after the belt's success
         # is durable, so it must win: not be silently clobbered back to
         # False by the belt send's own unconditional flush-clear.
-        assert _descriptions.handshake_delivery._pending_notify
-        session_after_race: object = _descriptions.handshake_delivery._session
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        session_after_race: object = PROCESS_SESSION.handshake_delivery._session
         assert session_after_race is None
 
 
@@ -2444,33 +2446,33 @@ class TestNotifySendTimeout:
             await never_set.wait()
 
         wedged_session.send_tool_list_changed = AsyncMock(side_effect=_hang)
-        _descriptions.handshake_delivery._session = wedged_session
+        PROCESS_SESSION.handshake_delivery._session = wedged_session
 
         # Wrapped in an outer wait_for as a safety net only: if the inner
         # timeout failed to bound the send, this call would hang forever
         # instead of failing the test with a clear timeout error.
-        await asyncio.wait_for(_descriptions.handshake_delivery.notify(), timeout=5.0)
+        await asyncio.wait_for(PROCESS_SESSION.handshake_delivery.notify(), timeout=5.0)
 
         wedged_session.send_tool_list_changed.assert_awaited_once()
         # Re-armed exactly like a raised send failure — the timeout routes
         # into the same failure->re-arm path, not a new one.
-        assert _descriptions.handshake_delivery._pending_notify
-        session_after_timeout: object = _descriptions.handshake_delivery._session
+        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        session_after_timeout: object = PROCESS_SESSION.handshake_delivery._session
         assert session_after_timeout is None  # dead/wedged session cleared
 
         # Prove the lock was released, not left held by the timed-out
         # send: it must not be locked, and a fresh notify (capture_session's
         # flush, since _pending_notify is set) must complete immediately
         # rather than blocking behind a wedged holder.
-        assert not _descriptions.handshake_delivery._lock.locked()
+        assert not PROCESS_SESSION.handshake_delivery._lock.locked()
         reconnected = MagicMock(spec=ServerSession)
         reconnected.send_tool_list_changed = AsyncMock()
         await asyncio.wait_for(
-            _descriptions.handshake_delivery.capture_session(reconnected), timeout=5.0
+            PROCESS_SESSION.handshake_delivery.capture_session(reconnected), timeout=5.0
         )
 
         reconnected.send_tool_list_changed.assert_awaited_once()
-        assert not _descriptions.handshake_delivery._pending_notify
+        assert not PROCESS_SESSION.handshake_delivery._pending_notify
 
 
 class TestWallDescriptionHasNoTrustLabel:

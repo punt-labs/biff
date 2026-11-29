@@ -23,10 +23,10 @@ from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription
-from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -212,7 +212,7 @@ class DaemonDescriptions:
             ctx = get_context()
         except RuntimeError:
             return  # not inside a request
-        await _descriptions.handshake_delivery.capture_session(ctx.session)
+        await PROCESS_SESSION.handshake_delivery.capture_session(ctx.session)
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, unless one asked for later has been shown.
@@ -254,8 +254,8 @@ class DaemonDescriptions:
             if epoch != self._epoch:
                 return  # a new session began while this one was drawn: draw no more
             if changed:
-                await _descriptions.handshake_delivery.notify(self._state.tool_events)
-            await _descriptions.handshake_delivery.flush_owed()
+                await PROCESS_SESSION.handshake_delivery.notify(self._state.tool_events)
+            await PROCESS_SESSION.handshake_delivery.flush_owed()
             self._watch_owed()
             self._speak(snapshot.wall)
             self._write_status(snapshot)
@@ -321,7 +321,7 @@ class DaemonDescriptions:
         """Return the session's name: the user's rename until biffd's row shows it."""
         if self._rename and snapshot.tty_name == self._rename:
             self._rename = ""
-        return self._rename or snapshot.tty_name or _descriptions.get_tty_name()
+        return self._rename or snapshot.tty_name or PROCESS_SESSION.tty_name
 
     def _arm(self, snapshot: ArrivalsSnapshot) -> None:
         """Show again at the earliest end among the wall and the listed invites.
@@ -370,7 +370,7 @@ class DaemonDescriptions:
         if self._retry is not None:
             self._retry.cancel()
             self._retry = None
-        wait = _descriptions.handshake_delivery.seconds_until_retry()
+        wait = PROCESS_SESSION.handshake_delivery.seconds_until_retry()
         if wait is not None:
             self._retry = asyncio.get_running_loop().call_later(
                 max(wait, _MIN_WAIT), self._flush
@@ -381,7 +381,7 @@ class DaemonDescriptions:
         self._spawn(self._send_owed())
 
     async def _send_owed(self) -> None:
-        await _descriptions.handshake_delivery.flush_owed()
+        await PROCESS_SESSION.handshake_delivery.flush_owed()
         self._watch_owed()
 
     def _spawn(self, work: Coroutine[object, object, None]) -> None:

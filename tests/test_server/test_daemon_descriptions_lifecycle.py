@@ -14,7 +14,7 @@ from biff.models import WallPost
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
 from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 

@@ -8,12 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import (
-    get_tty_name,
-    refresh_read_messages,
-    set_tty_name,
-)
+from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import update_current_session
 from biff.tty import rename_tty, validate_tty_name
 
@@ -58,7 +55,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
                 return f"Error: {error}"
 
         # Claim new name, then release old on success (DES-035).
-        old_name = get_tty_name()
+        old_name = PROCESS_SESSION.tty_name
         try:
             claimed = await rename_tty(
                 state.relay,
@@ -72,7 +69,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         except RuntimeError:
             return "Error: failed to claim TTY name after retries."
 
-        set_tty_name(claimed)
+        PROCESS_SESSION.set_tty_name(claimed)
         # Keep the shared TalkState in sync with the rename: talk invite reply
         # hints render from state.talk.my_tty_name, so a stale name here would
         # embed the old tty in the hint and the partner's suggested address would

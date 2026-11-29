@@ -16,8 +16,9 @@ from biff.chunking import chunk_message
 from biff.commands._messaging import deliver_with_retry
 from biff.formatting import format_read
 from biff.models import Message
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.tools._activity import track_activity
-from biff.server.tools._descriptions import get_tty_name, refresh_read_messages
+from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import get_or_create_session, update_current_session
 from biff.server.tools._write_target import WriteRouter
 from biff.tty import parse_address
@@ -143,7 +144,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         delivery = await deliver_with_retry(
             state.relay,
             from_user=state.config.user,
-            from_tty=get_tty_name(),
+            from_tty=PROCESS_SESSION.tty_name,
             session_key=state.session_key,
             to_user=target.relay_key,
             target_repo=target.target_repo,
