@@ -208,16 +208,25 @@
   next accepted hello. One call that times out leaves it open, so unread counts keep
   updating. A closed gate refuses with "biffd has not accepted this process" and
   names `biff daemon status`.
-- A spilled message's relay is recorded as a keyed digest of the whole server list,
-  the credential (a token, or the file a path names by device and inode) and the
-  repository, so mail spilled under private credentials is never filed on the public
-  demo relay that shares its host. The spill file and the log hold nothing of the URL
-  or a credential. A relay URL with no scheme or no host never matches any relay.
-  Spill files written by an earlier biff hold only a host and port: on the next start
-  biffd shelves their mail once and logs it once. The shelf is
-  `handback-spill.undeliverable` beside `handback-spill.json` under
-  `~/.punt-labs/biff/`; there is no command for it, so read the messages in that
-  file and delete it to discard them.
+- A spilled message's relay is recorded as keyed digests of the canonical server
+  list, the credential's account and the repository, so mail spilled under private
+  credentials is never filed on the public demo relay that shares its host. A
+  credentials file is identified by the user and account public keys in its JWT (an
+  NKey seed file by the public key it derives), not by its bytes, path or inode: a
+  renewed JWT or a moved file keeps its mail, and creds of another account written
+  into the same path do not. Servers are compared with the scheme and host in lower
+  case, user and password as written, the default port 4222 dropped for `nats` and
+  `tls`, and the list sorted; `nats://` and `tls://` stay different relays. The spill
+  file and the log hold nothing of the URL or a credential. A relay that cannot be
+  identified (no scheme, no host, an unreadable creds file or key) never matches any
+  relay. Mail kept because the relay changed is logged with the class of change
+  (relay servers, credentials account, repository, or everything, as when the key
+  was regenerated) and `biff status` shows `kept: ... changed`; `biff doctor` does
+  not show it. Spill files written by an earlier biff, or with no relay field, name
+  the relay by text only: on the next start biffd shelves their mail once and logs it
+  once. The shelf is `handback-spill.undeliverable` beside `handback-spill.json`
+  under `~/.punt-labs/biff/`; there is no command for it, so read the messages in
+  that file and delete it to discard them.
 - An unexpected failure while biffd reads a repository's configuration is logged at
   ERROR with its class and the file and line where it was raised, never its text.
 - A checkout's enablement is followed live: a two-second watcher starts or releases
