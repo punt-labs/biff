@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastmcp import FastMCP
-    from pydantic import JsonValue
 
     from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
@@ -180,11 +179,11 @@ class _Reply:
 async def test_an_invite_that_expired_stops_showing_without_another_event(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def expired(_self: DaemonCalls, _method: str, **_params: JsonValue) -> Reply:
+    async def expired(_self: DaemonCalls, _method: str) -> Reply:
         return cast("Reply", _Reply())
 
     monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.2)
-    monkeypatch.setattr(DaemonCalls, "ask", expired)
+    monkeypatch.setattr(DaemonCalls, "look", expired)
     snapshot = _snapshot(invites=[{"from": "eric", "tty": "tty1"}])
 
     await rig.shown.show(snapshot, rig.shown.ticket())

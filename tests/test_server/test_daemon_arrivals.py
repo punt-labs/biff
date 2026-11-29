@@ -66,6 +66,27 @@ def _event(kind: str, sender: str = "eric", tty: str = "tty1") -> Event:
     )
 
 
+@pytest.mark.parametrize("mark", [1_000_000_001, 2**31, 2**63])
+async def test_mail_is_announced_when_the_stream_position_is_huge(mark: int) -> None:
+    """The mark is a stream sequence, not a count: no cap may drop the arrival."""
+    arrivals = DaemonArrivals()
+    arrivals.refresh(
+        ArrivalsSnapshot.of(
+            {
+                "mark": mark,
+                "unread": 1,
+                "wall": None,
+                "invites": [],
+                "talk_pending": 0,
+            }
+        )
+    )
+
+    reading = await arrivals.reading(EventKind.MAIL)
+
+    assert (reading.is_owed, reading.event is not None) == (True, True)
+
+
 async def test_mail_is_owed_when_the_mark_passes_the_last_sent_one() -> None:
     arrivals = DaemonArrivals()
     arrivals.refresh(_snapshot(mark=3, unread=2))

@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from biff.relay import Relay
 
 REPO = "_test-integration"
-READS = frozenset({"who", "finger", "last", "read", "arrivals"})
+READS = frozenset({"who", "finger", "last", "read"})
 
 
 @final
@@ -957,7 +957,8 @@ async def test_a_read_is_asked_again_after_a_handshake_that_dropped(rig: _Rig) -
 
     text = await kai.call("who")
 
-    assert ("kai" in text, len(attempts)) == (True, 2)
+    # the tool's connection, opened again, and the one that looks beside it
+    assert ("kai" in text, len(attempts)) == (True, 3)
 
 
 async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(

@@ -64,6 +64,17 @@ class DaemonCalls:
             raise ToolError(self._said(exc)) from exc
         return reply
 
+    async def look(self, method: str) -> Reply:
+        """Run the read-only *method* for the current session, settling no mail.
+
+        Raises:
+            ToolError: biffd cannot be reached or refused the request.
+        """
+        try:
+            return await self._link.look(self.session(), method)
+        except (*FAILURES, DaemonError) as exc:
+            raise ToolError(self._said(exc)) from exc
+
     async def read(self, then: Action) -> Reply:
         """Read the current session's mail; *then* runs once it is confirmed.
 

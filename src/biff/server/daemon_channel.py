@@ -310,7 +310,16 @@ class DaemonChannelFeed:
     async def _refresh(self, client: DaemonClient) -> None:
         ticket = self._hub.ticket()
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
-        self._arrivals.refresh(snapshot := ArrivalsSnapshot.of(data))
+        try:
+            snapshot = ArrivalsSnapshot.of(data)
+        except ValueError as exc:
+            # A reply this client cannot read must not end a healthy subscription:
+            # the last good display stays, and each cause is said once.
+            if str(exc) not in self._logged:
+                self._logged.add(str(exc))
+                logger.warning("biffd sent arrivals that cannot be read: %s", exc)
+            return
+        self._arrivals.refresh(snapshot)
         await self._hub.show(snapshot, ticket)
 
     @staticmethod

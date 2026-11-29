@@ -34,7 +34,8 @@ class _Reading:
 
     mark: int
     wall: WallPost | None
-    count: int | None  # the unread count, read only when the mark rose
+    count: int  # the unread count; read while the mark rose or mail is unread
+    rose: bool = False  # the mark rose since the last reading
 
 
 @final
@@ -108,24 +109,25 @@ class ArrivalPoll:
             logger.debug("client left; the arrival poll ends")
 
     async def _announce_forever(self) -> None:
-        mark, wall, count = await self._baseline()
-        await self._emit("unread", {"count": count})
-        if wall is not None:
-            await self._emit("wall", wall.model_dump(mode="json"))
+        seen = await self._baseline()
+        await self._emit("unread", {"count": seen.count})
+        if seen.wall is not None:
+            await self._emit("wall", seen.wall.model_dump(mode="json"))
         self._summarized.set()
         while True:
             with suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), self._interval)
             self._wake.clear()
             try:
-                reading = await self._read(mark)
+                reading = await self._read(seen)
             except RELAY_ERRORS as exc:
                 await self._outage(exc)
                 continue
             await self._recovered()
-            mark, wall = await self._announce(reading, mark, wall)
+            await self._announce(reading, seen)
+            seen = reading
 
-    async def _baseline(self) -> tuple[int, WallPost | None, int]:
+    async def _baseline(self) -> _Reading:
         """Read the starting point, retrying through an outage."""
         relay = self._session.context.relay
         while True:
@@ -138,31 +140,37 @@ class ArrivalPoll:
                 await asyncio.sleep(self._interval)
             else:
                 await self._recovered()
-                return mark, wall, count
+                return _Reading(mark, wall, count)
 
-    async def _read(self, mark: int) -> _Reading:
-        """Read the relay: the mark, the wall, and the count if the mark rose."""
+    async def _read(self, seen: _Reading) -> _Reading:
+        """Read the relay: the mark, the wall, and the count while it can change.
+
+        A read can lower the mark, so only a rise is an arrival; the count can fall
+        with the mark where it was (mail read elsewhere), so it is read while any
+        mail is unread, and not otherwise, which spares the relay a read per pass.
+        """
         current = await self._reading.mark()
         posted = await self._session.context.relay.get_wall()
-        # A read can lower the mark; only a rise is an arrival.
-        count = await self._reading.unread() if current > mark else None
-        return _Reading(current, posted, count)
+        rose = current > seen.mark
+        count = await self._reading.unread() if rose or seen.count else seen.count
+        return _Reading(current, posted, count, rose)
 
-    async def _announce(
-        self, reading: _Reading, mark: int, wall: WallPost | None
-    ) -> tuple[int, WallPost | None]:
-        """Emit what *reading* finds new; advance each baseline once it was sent.
+    async def _announce(self, reading: _Reading, seen: _Reading) -> None:
+        """Emit what *reading* finds new, against what *seen* last.
 
         A send that fails ends the poll with the error, so an arrival whose
         notice was not delivered is never counted as announced.  A send is the
         client's business, not the relay's: it is never reported as an outage.
+        A fall of the count, or a wall that went, is no arrival: it is said as an
+        ``unread`` event, which a client answers by reading the session again and
+        which no notice or voice follows.
         """
-        if reading.count is not None:
+        if reading.rose:
             await self._emit("mail", {"count": reading.count, "mark": reading.mark})
-        mark = reading.mark
-        if reading.wall is not None and reading.wall != wall:
+        elif reading.count < seen.count or (reading.wall is None and seen.wall):
+            await self._emit("unread", {"count": reading.count})
+        if reading.wall is not None and reading.wall != seen.wall:
             await self._emit("wall", reading.wall.model_dump(mode="json"))
-        return mark, reading.wall
 
     async def _outage(self, exc: Exception) -> None:
         self._log.failed(_WHAT, exc)

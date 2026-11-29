@@ -10323,12 +10323,30 @@ and the spoken wall of a session biffd holds come from, and what that deletes.
   status line reads it by session id; moving it changes the file's owner, which is a
   separate decision.
 
-**Expiry.** biffd sends no event when a talk invite expires, so while the snapshot
-lists an invite this process asks biffd again after `PENDING_INVITE_TTL` (300 s,
-biffd's own bound; an invite is listed no earlier than it was queued, so it has
-expired by then) and the `talk` description drops `[TALK]` with no other event or tool
-call. A wall expiry is re-rendered from the last snapshot, the wall's own end being
-known.
+**Refresh rule.** Every daemon tool that reads or changes what the display shows
+(`who`, `finger`, `last`, `write`, `plan`, `mesg`, `tty`, `wall`, `read_messages`)
+refreshes AFTER its own call, never before, so a failed call has no display side
+effect and the display shows the state the call left. The refresh uses the
+read-only path (`McpLink.look`), a connection beside the tools' own, because biffd
+counts a read delivered at the session's next request on the tools' connection: a
+timer, a feed event or a refresh must never settle mail the process may still lose.
+
+**Invalidation.** biffd's arrival poll says `unread` (the count now), with no notice
+or voice, when the count falls with the mark unchanged (mail read elsewhere) or an
+active wall goes. It reuses the existing kind because an older client's event model
+rejects an unknown one. A client answers any event by reading the session again.
+
+**Expiry.** biffd sends no event when a talk invite expires. The display keeps the
+time each listed invite was first seen and sets one timer at the earliest end among
+the wall and those invites (`PENDING_INVITE_TTL`, 300 s, after first sight: an invite
+is listed no earlier than it was queued, so it has expired by then). Mail arriving
+meanwhile does not start the wait again. When the timer fires with invites listed the
+display asks biffd; if biffd cannot be asked or its reply cannot be read, it redraws
+the held snapshot with the expired invites and wall removed and sets the timer again.
+A session change or a close forgets the held snapshot, so nothing of the old session
+is ever redrawn. The inbox mark is a stream position and is not capped; counts are.
+A name the user gave with `tty` wins over a held snapshot's older name until biffd's
+row shows it.
 
 **Limits.** With two talk partners the `talk` description shows only the one
 `partner` biffd reports. A reply of the wrong type or with a field missing is logged

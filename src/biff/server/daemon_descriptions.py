@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextvars import Context
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
@@ -65,10 +67,12 @@ class DaemonDescriptions:
         "_calls",
         "_closed",
         "_deadline",
+        "_first_seen",
         "_last",
         "_lock",
         "_mcp",
         "_newest",
+        "_rename",
         "_retry",
         "_spoken",
         "_state",
@@ -89,6 +93,8 @@ class DaemonDescriptions:
     _background: set[asyncio.Task[None]]
     _closed: bool
     _told: str
+    _rename: str
+    _first_seen: dict[tuple[str, str], float]
 
     def __new__(
         cls, mcp: FastMCP[ServerState], state: ServerState, link: McpLink
@@ -108,6 +114,8 @@ class DaemonDescriptions:
         self._background = set()
         self._closed = False
         self._told = ""
+        self._rename = ""
+        self._first_seen = {}
         return self
 
     async def tty_name(self) -> str:
@@ -138,43 +146,55 @@ class DaemonDescriptions:
         ticket = self.ticket()
         await self._remember_client()
         try:
-            data = (await self._calls.ask("arrivals")).data
+            data = (await self._calls.look("arrivals")).data
             snapshot = (
                 ArrivalsSnapshot.of(cast("dict[str, object]", data))
                 if isinstance(data, dict)
                 else None
             )
         except (ToolError, ValueError) as exc:
-            # Nothing came: keep the last good display, with what has expired
-            # since taken off it, and keep the timer going.
+            # Nothing readable came: keep the last good display, with what has
+            # expired since taken off it, and keep the timer going.
             self._say(exc)
-            await self.show(self._last, self._newest) if self._last else None
+            await self._rerender()
             return
         self._told = ""
         if snapshot is not None:
             await self.show(snapshot, ticket)
 
     def _say(self, exc: Exception) -> None:
-        """Log a reply biffd gave that this client cannot read, once per cause."""
-        if isinstance(exc, ValueError) and str(exc) != self._told:
+        """Warn of a failure to refresh, once per cause until a refresh succeeds."""
+        if str(exc) != self._told:
             self._told = str(exc)
-            logger.warning("could not read biffd's arrivals: %s", exc)
-        else:
-            logger.debug("could not refresh the descriptions: %s", exc)
+            logger.warning("could not refresh the descriptions: %s", exc)
+
+    def renamed(self, name: str) -> None:
+        """Remember a name the user gave the session, until biffd's row shows it."""
+        self._rename = name
 
     def open(self) -> None:
-        """Draw again: a session is followed."""
+        """Draw again: a session is followed, and nothing of the last one is kept."""
+        self._forget()
         self._closed = False
 
     def close(self) -> None:
         """Draw nothing more, and stop the timers and tasks that would draw later."""
+        self._forget()
         self._closed = True
+
+    def _forget(self) -> None:
+        """Drop what was held of a session: its snapshot, timers and what was said."""
         for timer in (self._deadline, self._retry):
             if timer is not None:
                 timer.cancel()
         self._deadline = self._retry = None
         for task in tuple(self._background):
             task.cancel()
+        self._last = None
+        self._told = ""
+        self._rename = ""
+        self._spoken = ("", "")
+        self._first_seen = {}
 
     @staticmethod
     async def _remember_client() -> None:
@@ -207,6 +227,10 @@ class DaemonDescriptions:
                 return
             self._newest = ticket
             self._last = snapshot
+            now = time.monotonic()
+            self._first_seen = {
+                i: self._first_seen.get(i, now) for i in snapshot.invites
+            }
             shown = {
                 "read_messages": self._inbox(snapshot),
                 "wall": self._wall(snapshot),
@@ -278,22 +302,29 @@ class DaemonDescriptions:
             UnreadSummary(count=snapshot.unread),
             biff_enabled=snapshot.mesg_on,
             plan=snapshot.plan,
-            tty_name=snapshot.tty_name or _descriptions.get_tty_name(),
+            tty_name=self._name(snapshot),
         )
 
+    def _name(self, snapshot: ArrivalsSnapshot) -> str:
+        """Return the session's name: the user's rename until biffd's row shows it."""
+        if self._rename and snapshot.tty_name == self._rename:
+            self._rename = ""
+        return self._rename or snapshot.tty_name or _descriptions.get_tty_name()
+
     def _arm(self, snapshot: ArrivalsSnapshot) -> None:
-        """Show again when the wall expires or a listed invite may have expired.
+        """Show again at the earliest end among the wall and the listed invites.
 
         Nothing would clear either: biffd sends no event for an expiry.  A wall's
-        end is known; an invite's is biffd's (``PENDING_INVITE_TTL`` after it was
-        queued, so no later than that after it was first listed), when biffd is
-        asked again.
+        end is known.  An invite's is ``PENDING_INVITE_TTL`` after biffd queued it,
+        so no later than that after it was first listed here; it is kept per
+        invite, so mail arriving meanwhile does not start the wait again.
         """
         if self._deadline is not None:
             self._deadline.cancel()
             self._deadline = None
+        now = time.monotonic()
+        waits = [self._expires(invite) - now for invite in snapshot.invites]
         wall = snapshot.wall
-        waits = [PENDING_INVITE_TTL] if snapshot.invites else []
         if wall is not None and not wall.is_expired:
             waits.append((wall.expires_at - datetime.now(UTC)).total_seconds())
         if waits:
@@ -301,18 +332,29 @@ class DaemonDescriptions:
                 max(min(waits), _MIN_WAIT), self._expired
             )
 
+    def _expires(self, invite: tuple[str, str]) -> float:
+        """Return when biffd's lifetime of *invite* ends, by this client's clock."""
+        return self._first_seen.get(invite, time.monotonic()) + PENDING_INVITE_TTL
+
     def _expired(self) -> None:
-        """Show again what has run out: ask biffd for invites, else re-render."""
+        """Show again what has run out: ask biffd while invites are listed."""
         self._deadline = None
+        last = self._last
+        if last is not None:
+            self._spawn(self.refresh() if last.invites else self._rerender())
+
+    async def _rerender(self) -> None:
+        """Draw the held snapshot as of now: expired invites and wall are gone.
+
+        Takes no ticket of its own, so an answer asked for earlier and newer in
+        content is not dropped for it.
+        """
         last = self._last
         if last is None:
             return
-        if last.invites:
-            self._spawn(self.refresh())
-        else:
-            # The snapshot held, drawn again as of now: no ticket of its own, so
-            # an answer asked for earlier and newer in content is not dropped.
-            self._spawn(self.show(last, self._newest))
+        now = time.monotonic()
+        live = tuple(i for i in last.invites if self._expires(i) > now)
+        await self.show(replace(last, invites=live), self._newest)
 
     def _watch_owed(self) -> None:
         """Retry a list-changed notification the client was not ready for."""

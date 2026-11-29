@@ -25,6 +25,7 @@ from biff.client.connection import (
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.frames import Event
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -748,3 +749,28 @@ async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_
     rig.feed.bind(SessionRouting("s-after-clear"))  # ...and before the old feed stops
 
     await rig.wait_for(lambda: len(_notices(rig)) == 2)
+
+
+async def test_a_reply_that_cannot_be_read_does_not_end_a_healthy_subscription(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING, logger="biff.server.daemon_channel")
+    real = ArrivalsSnapshot.of
+    calls = itertools.count()
+
+    def flaky(data: dict[str, object]) -> ArrivalsSnapshot:
+        if next(calls) < 1:  # the first reply after the subscription starts
+            msg = "an arrivals reply this client cannot read: unread is not a count"
+            raise ValueError(msg)
+        return real(data)
+
+    monkeypatch.setattr(ArrivalsSnapshot, "of", staticmethod(flaky))
+    await rig.start()
+    eric = await _eric(rig)
+    await eric.request("write", to="kai", message="one")
+    await eric.request("write", to="kai", message="two")
+
+    await rig.wait_for(lambda: "mail" in rig.sink.kinds())
+
+    said = [r for r in caplog.records if "cannot be read" in r.getMessage()]
+    assert (rig.opens, len(said)) == (1, 1)  # one subscription, one cause said once

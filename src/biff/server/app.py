@@ -1225,9 +1225,10 @@ class _LiveSession:
         Nothing runs in this process for it (the channel feed follows the session
         and is stopped by the activation hook), so only the bookkeeping resets.
         """
-        await self._finish_detach(state)
-        _descriptions.set_tty_name("")  # the old session's name is not the next one's
+        # First, so a detach that fails halfway still leaves no name behind.
+        _descriptions.set_tty_name("")  # the old name is not the next one's
         self.named = False  # the next attach asks biffd for the name again
+        await self._finish_detach(state)
 
     async def _finish_detach(self, state: ServerState) -> None:
         self.tasks.clear()

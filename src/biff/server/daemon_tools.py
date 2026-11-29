@@ -90,8 +90,9 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
+        reply = await self._descriptions.ask("who")
         await self._descriptions.refresh()
-        return (await self._descriptions.ask("who")).text
+        return reply.text
 
     async def finger(self, user: str) -> str:
         """Inspect a teammate's sessions, availability, and current plan.
@@ -109,10 +110,11 @@ class DaemonReadTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        await self._descriptions.refresh()
         for address in user.split():
             parse_address(address)
-        return (await self._descriptions.ask("finger", user=user)).text
+        reply = await self._descriptions.ask("finger", user=user)
+        await self._descriptions.refresh()
+        return reply.text
 
     async def last(self, user: str = "", count: int = 25) -> str:
         """Inspect recent login and logout history.

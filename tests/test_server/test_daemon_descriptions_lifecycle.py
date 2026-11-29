@@ -21,8 +21,6 @@ from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pydantic import JsonValue
-
     from biff.server.mcp_link import Reply
 
 
@@ -61,14 +59,14 @@ def _wall_for(seconds: float) -> dict[str, object]:
 def _answering(
     monkeypatch: pytest.MonkeyPatch, answer: object, asked: list[str] | None = None
 ) -> None:
-    async def ask(_self: DaemonCalls, method: str, **_params: JsonValue) -> Reply:
+    async def look(_self: DaemonCalls, method: str) -> Reply:
         if asked is not None:
             asked.append(method)
         if isinstance(answer, Exception):
             raise answer
         return cast("Reply", answer)
 
-    monkeypatch.setattr(DaemonCalls, "ask", ask)
+    monkeypatch.setattr(DaemonCalls, "look", look)
 
 
 async def _until(rig: _Rig, tool: str, text: str) -> None:
@@ -82,11 +80,11 @@ async def test_a_timer_does_not_drop_an_answer_asked_for_before_it(
 ) -> None:
     release = asyncio.Event()
 
-    async def held(_self: DaemonCalls, _method: str, **_params: JsonValue) -> Reply:
+    async def held(_self: DaemonCalls, _method: str) -> Reply:
         await release.wait()
         return cast("Reply", _Answer({**_QUIET, "unread": 1}))
 
-    monkeypatch.setattr(DaemonCalls, "ask", held)
+    monkeypatch.setattr(DaemonCalls, "look", held)
     await rig.shown.show(_snapshot(wall=_wall_for(0.3)), rig.shown.ticket())
     refreshing = asyncio.create_task(rig.shown.refresh())
 
@@ -110,7 +108,8 @@ async def test_a_wall_and_an_invite_expire_though_biffd_cannot_be_asked(
     )
 
     await _until(rig, "wall", WALL_BASE_DESCRIPTION)
-    assert len(asked) >= 2  # the timer was set again after the first failure
+    await _until(rig, "talk", TALK_BASE_DESCRIPTION)  # no redraw shows the invite
+    assert len(asked) >= 1
 
 
 async def test_the_tty_name_of_the_old_session_is_never_written_for_the_new(
@@ -229,3 +228,85 @@ async def test_a_wall_text_is_bounded_in_the_description(rig: _Rig) -> None:
 
     assert len(await rig.said("wall")) < 700
     assert await rig.said("talk") == TALK_BASE_DESCRIPTION
+
+
+async def test_a_failed_refresh_after_a_new_session_redraws_nothing_of_the_old_one(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await rig.shown.show(_snapshot(unread=3), rig.shown.ticket())
+    rig.unread.unlink()
+    rig.shown.close()  # /clear: the feed closes, then follows the new session
+    rig.shown.open()
+    _answering(monkeypatch, ToolError("biffd hiccuped"))
+
+    await rig.shown.refresh()
+
+    assert not rig.unread.exists()
+
+
+async def test_mail_arriving_does_not_start_an_invites_wait_again(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _answering(monkeypatch, _Answer(_QUIET))
+    monkeypatch.setattr("biff.server.daemon_descriptions.PENDING_INVITE_TTL", 0.6)
+    invite = [{"from": "eric", "tty": "tty1"}]
+    await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
+    await asyncio.sleep(0.4)
+    await rig.shown.show(_snapshot(invites=invite, unread=1), rig.shown.ticket())
+
+    async with asyncio.timeout(0.4):  # its own deadline is 0.2 s away, not 0.6
+        while await rig.said("talk") != TALK_BASE_DESCRIPTION:
+            await asyncio.sleep(0.02)
+
+
+async def test_a_rename_the_user_made_beats_a_held_snapshots_older_name(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await rig.shown.show(_snapshot(tty_name="old"), rig.shown.ticket())
+    rig.shown.renamed("new")
+    _answering(monkeypatch, ToolError("biffd hiccuped"))
+
+    await rig.shown.refresh()
+    held = read_session_unread(rig.unread)
+    _answering(monkeypatch, _Answer({**_QUIET, "tty_name": "new"}))
+    await rig.shown.refresh()
+    await rig.shown.show(_snapshot(tty_name="elsewhere"), rig.shown.ticket())
+    after = read_session_unread(rig.unread)
+
+    assert (held and held.tty_name, after and after.tty_name) == ("new", "elsewhere")
+
+
+async def test_a_reply_that_cannot_be_read_is_said_once_per_cause(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("WARNING", logger="biff.server.daemon_descriptions")
+    for bad in ({"unread": "x"}, {"unread": "y"}, {"mark": "z"}):
+        _answering(monkeypatch, _Answer({**_QUIET, **bad}))
+        await rig.shown.refresh()
+    words = [r.getMessage() for r in caplog.records]
+
+    assert len(words) == 2  # unread twice is one cause; mark is another
+    assert any("unread" in w for w in words)
+    assert any("mark" in w for w in words)
+
+
+async def test_a_mark_past_a_billion_is_a_place_in_a_stream_not_a_count(
+    rig: _Rig,
+) -> None:
+    for mark in (1_000_000_001, 2**63):
+        snapshot = ArrivalsSnapshot.of({**_QUIET, "mark": mark, "unread": 1})
+        await rig.shown.show(snapshot, rig.shown.ticket())
+        assert (snapshot.mark, "(1 unread)" in await rig.said("read_messages")) == (
+            mark,
+            True,
+        )
+
+
+async def test_a_runnable_talk_address_keeps_the_whole_handle(rig: _Rig) -> None:
+    handle = "platform-observability-incident-response-bot"  # 44 characters
+    await rig.shown.show(
+        _snapshot(phase="connected", partner=handle, partner_tty="tty1"),
+        rig.shown.ticket(),
+    )
+
+    assert f"talk {handle}:tty1 <message>" in await rig.said("talk")

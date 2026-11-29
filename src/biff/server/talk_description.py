@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 __all__ = ["TALK_BASE_DESCRIPTION", "TalkDescription"]
 
+_MAX_ADDRESS = 120  # characters of a runnable talk address that are kept
+
 TALK_BASE_DESCRIPTION = (
     "Start a real-time conversation with a teammate or agent. "
     "Incoming messages appear on the status bar automatically. "
@@ -88,8 +90,12 @@ class TalkDescription:
             noun = "message" if lines == 1 else "messages"
             return f"[TALK] {lines} new {noun} — call talk_read to see them."
         if partner:
+            # The label is for the eye and is clipped; the address is what the
+            # `talk` tool resolves, so it carries the whole handle (bounded).
             who = sanitized_sender(partner)
-            address = format_address(who, sanitized_sender(tty) or None)
+            address = format_address(terminal_safe(partner), terminal_safe(tty) or None)
+            if len(address) > _MAX_ADDRESS:
+                address = address[: _MAX_ADDRESS - 1] + "…"
             return (
                 f"[TALK] connected to {who} — talk {address} <message> "
                 "to reply, talk_end to close."

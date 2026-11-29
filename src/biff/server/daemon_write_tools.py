@@ -173,6 +173,7 @@ class DaemonWriteTools:
             # The status line renders the name from here.
             claimed = str(data["tty"])
             set_tty_name(claimed)
+            self._descriptions.renamed(claimed)
         await self._descriptions.refresh()
         return reply.text
 
@@ -219,6 +220,7 @@ class DaemonWriteTools:
         # process's: biffd has none of them.
         if clear or message.strip() or "text" not in data:
             await self._show_wall(data, clear_marker=clear)
+        await self._descriptions.refresh()
         return reply.text
 
     async def _shown_as_held(self, *, clear_marker: bool) -> None:
@@ -235,11 +237,12 @@ class DaemonWriteTools:
             return
         if isinstance(held, dict):
             await self._show_wall(held, clear_marker=clear_marker)
+        await self._descriptions.refresh()
 
     async def _show_wall(
         self, data: dict[str, JsonValue], *, clear_marker: bool = False
     ) -> None:
-        """Show *data*, a wall or the news that there is none, here.
+        """Record *data*, a wall or the news that there is none, in the marker.
 
         The SessionStart marker is cleared only when the caller cleared the wall:
         a look finds this repo's wall alone, and a wall posted to another repo
@@ -247,10 +250,8 @@ class DaemonWriteTools:
         """
         root = str(self._state.repo_common_root)
         if "text" not in data:
-            await self._descriptions.refresh()
             if clear_marker:
                 clear_wall_marker(root)
             return
         post = WallPost.model_validate(data)
-        await self._descriptions.refresh()
         write_wall_marker(root, post.text, post.expires_at)

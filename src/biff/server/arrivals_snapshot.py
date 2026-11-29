@@ -72,59 +72,70 @@ class ArrivalsSnapshot:
         """
         try:
             return cls(
-                mark=cls._count(data["mark"]),
-                unread=cls._count(data["unread"]),
+                mark=cls._position("mark", data["mark"]),
+                unread=cls._count("unread", data["unread"]),
                 wall=cls._wall(data["wall"]),
                 invites=cls._invites(data["invites"]),
-                talk_pending=cls._count(data["talk_pending"]),
-                talk_lines=cls._count(data.get("talk_lines", 0)),
-                mesg_on=cls._flag(data.get("mesg", True)),
-                plan=cls._text(data.get("plan", "")),
-                phase=cls._text(data.get("phase", "idle")),
-                partner=cls._text(data.get("partner", "")),
-                partner_tty=cls._text(data.get("partner_tty", "")),
-                tty_name=cls._text(data.get("tty_name", "")),
+                talk_pending=cls._count("talk_pending", data["talk_pending"]),
+                talk_lines=cls._count("talk_lines", data.get("talk_lines", 0)),
+                mesg_on=cls._flag("mesg", data.get("mesg", True)),
+                plan=cls._text("plan", data.get("plan", "")),
+                phase=cls._text("phase", data.get("phase", "idle")),
+                partner=cls._text("partner", data.get("partner", "")),
+                partner_tty=cls._text("partner_tty", data.get("partner_tty", "")),
+                tty_name=cls._text("tty_name", data.get("tty_name", "")),
             )
-        except (KeyError, TypeError, ValueError) as exc:
-            msg = f"an arrivals reply this client cannot read ({len(data)} fields)"
+        except KeyError as exc:
+            msg = f"an arrivals reply this client cannot read: {exc.args[0]} is missing"
+            raise ValueError(msg) from exc
+        except (TypeError, ValueError) as exc:
+            msg = f"an arrivals reply this client cannot read: {exc}"
             raise ValueError(msg) from exc
 
     @staticmethod
-    def _count(raw: object) -> int:
+    def _position(name: str, raw: object) -> int:
+        """Return a place in a stream: any whole number from 0, as large as it is."""
+        if type(raw) is not int or raw < 0:
+            msg = f"{name} is not a whole number from 0"
+            raise TypeError(msg)
+        return raw
+
+    @staticmethod
+    def _count(name: str, raw: object) -> int:
         if type(raw) is not int or not 0 <= raw <= _MAX_COUNT:
-            msg = "a count is a whole number from 0 to a billion"
+            msg = f"{name} is not a whole number from 0 to a billion"
             raise TypeError(msg)
         return raw
 
     @staticmethod
-    def _flag(raw: object) -> bool:
+    def _flag(name: str, raw: object) -> bool:
         if type(raw) is not bool:
-            msg = "a flag is true or false"
+            msg = f"{name} is not true or false"
             raise TypeError(msg)
         return raw
 
     @staticmethod
-    def _text(raw: object) -> str:
+    def _text(name: str, raw: object) -> str:
         if type(raw) is not str:
-            msg = "a name or a plan is text"
+            msg = f"{name} is not text"
             raise TypeError(msg)
         return terminal_safe(raw[: _MAX_TEXT * 4])[:_MAX_TEXT]
 
     @staticmethod
     def _invites(raw: object) -> tuple[tuple[str, str], ...]:
         if not isinstance(raw, list):
-            msg = "the invites are a list"
+            msg = "invites is not a list"
             raise TypeError(msg)
         listed = cast("list[object]", raw)[:_MAX_INVITES]
         invites: list[tuple[str, str]] = []
         for item in listed:
             if not isinstance(item, dict):
-                msg = "an invite is a sender and a tty"
+                msg = "an invite is not a sender and a tty"
                 raise TypeError(msg)
             entry = cast("dict[str, object]", item)
             sender, tty = entry["from"], entry["tty"]
             if type(sender) is not str or type(tty) is not str:
-                msg = "an invite's sender and tty are text"
+                msg = "an invite's sender or tty is not text"
                 raise TypeError(msg)
             invites.append((sender, tty))
         return tuple(invites)

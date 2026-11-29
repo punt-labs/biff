@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
+from fastmcp.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
@@ -13,6 +16,7 @@ from biff.server import state as state_module
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.server.tools._activity import DISABLED_NOTICE
+from biff.server.tools._descriptions import get_tty_name
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
@@ -93,3 +97,35 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
         [],
     )
     assert routing.session_key("kai") in keys
+
+
+async def test_a_detach_that_fails_halfway_still_lets_the_next_session_ask_its_name(
+    state: ServerState, switch: _Switch
+) -> None:
+    """The feed's unbind can raise; the old session's name must not outlive it."""
+    asked: list[str | None] = []
+
+    async def names() -> str:
+        asked.append(state.bound_session_id)
+        return f"name-of-{state.bound_session_id}"
+
+    async def unbind_fails() -> None:
+        msg = "the connection to biffd would not close"
+        raise OSError(msg)
+
+    object.__setattr__(state, "biffd_tty_name", names)
+    object.__setattr__(state, "activation_detached", unbind_fails)
+    switch.on = True
+
+    async with StampedClient(
+        FastMCPTransport(create_server(state)), caller=caller_for("sess-1")
+    ) as client:
+        await client.call_tool("who", {})
+        with suppress(ToolError, MCPError, OSError):
+            await client.call_tool("who", {"_caller": caller_for("sess-2")})
+        await client.call_tool("who", {"_caller": caller_for("sess-2")})
+
+    assert (asked, get_tty_name()) == (
+        ["sess-1", "sess-2"],
+        "name-of-sess-2",
+    )
