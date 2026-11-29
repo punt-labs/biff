@@ -6,7 +6,10 @@
 
 - The biffd `arrivals` reply also carries the session's `plan` and the talk `phase`,
   `partner` and `partner_tty`, so a client can show a conversation in progress and the
-  plan without a relay of its own.
+  plan without a relay of its own. A newer client reading an older biffd's reply
+  (until `biff daemon restart`) shows no plan and an idle talk, and an older client
+  ignores the new fields; neither fails. A listed talk invite is asked about again
+  after its 300 s lifetime, so `[TALK]` goes away without another event.
 
 - `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
   commands default to local scope immediately; use `--scope project` for team

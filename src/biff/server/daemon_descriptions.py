@@ -22,6 +22,7 @@ from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import StatusDisplay
 from biff.server.tools.wall import WALL_BASE_DESCRIPTION
+from biff.talk_state import PENDING_INVITE_TTL
 from biff.tty import format_address
 
 if TYPE_CHECKING:
@@ -41,6 +42,7 @@ logger = logging.getLogger(__name__)
 READ_MESSAGES_DESCRIPTION: Final = (
     "Check your inbox for new messages. Marks all as read."
 )
+_INVITE_ASK_AFTER: Final = PENDING_INVITE_TTL
 _MIN_WAIT: Final = 0.05  # a wall already due never spins the timer
 
 
@@ -172,7 +174,7 @@ class DaemonDescriptions:
             self._watch_owed()
             self._speak(snapshot.wall)
             self._write_status(snapshot)
-            self._arm(snapshot.wall)
+            self._arm(snapshot)
 
     @staticmethod
     def _inbox(snapshot: ArrivalsSnapshot) -> str:
@@ -255,21 +257,36 @@ class DaemonDescriptions:
             tty_name=_descriptions.get_tty_name(),
         )
 
-    def _arm(self, wall: WallPost | None) -> None:
-        """Show again when the wall expires; nothing else would clear it."""
+    def _arm(self, snapshot: ArrivalsSnapshot) -> None:
+        """Show again when the wall expires or a listed invite may have expired.
+
+        Nothing would clear either: biffd sends no event for an expiry.  A wall's
+        end is known; an invite's is biffd's (``PENDING_INVITE_TTL`` after it was
+        queued, so no later than that after it was first listed), when biffd is
+        asked again.
+        """
         if self._deadline is not None:
             self._deadline.cancel()
             self._deadline = None
-        if wall is None or wall.is_expired:
-            return
-        wait = max((wall.expires_at - datetime.now(UTC)).total_seconds(), _MIN_WAIT)
-        self._deadline = asyncio.get_running_loop().call_later(wait, self._expired)
+        wall = snapshot.wall
+        waits = [_INVITE_ASK_AFTER] if snapshot.invites else []
+        if wall is not None and not wall.is_expired:
+            waits.append((wall.expires_at - datetime.now(UTC)).total_seconds())
+        if waits:
+            self._deadline = asyncio.get_running_loop().call_later(
+                max(min(waits), _MIN_WAIT), self._expired
+            )
 
     def _expired(self) -> None:
-        """Show the last snapshot again, now that its wall has expired."""
+        """Show again what has run out: ask biffd for invites, else re-render."""
         self._deadline = None
-        if self._last is not None:
-            self._spawn(self.show(self._last, self.ticket()))
+        last = self._last
+        if last is None:
+            return
+        if last.invites:
+            self._spawn(self.refresh())
+        else:
+            self._spawn(self.show(last, self.ticket()))
 
     def _watch_owed(self) -> None:
         """Retry a list-changed notification the client was not ready for."""

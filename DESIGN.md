@@ -10323,6 +10323,17 @@ and the spoken wall of a session biffd holds come from, and what that deletes.
   status line reads it by session id; moving it changes the file's owner, which is a
   separate decision.
 
-**Known limits.** A talk invite that expires in biffd stays in the `talk`
-description until the next event or tool call, because biffd sends no event for an
-expiry. A wall expiry re-renders on a timer in this process.
+**Expiry.** biffd sends no event when a talk invite expires, so while the snapshot
+lists an invite this process asks biffd again after `PENDING_INVITE_TTL` (300 s,
+biffd's own bound; an invite is listed no earlier than it was queued, so it has
+expired by then) and the `talk` description drops `[TALK]` with no other event or tool
+call. A wall expiry is re-rendered from the last snapshot, the wall's own end being
+known.
+
+**Mixed versions.** biffd and the plugin ship together, but a user can run an old
+biffd until `biff daemon restart`. A newer client reading an older biffd's `arrivals`
+reply finds no `plan`, `phase`, `partner` or `partner_tty`: the plan is empty in the
+status file, the `talk` description shows an idle talk (no "connected to"), and
+everything else is shown as usual. An older client reading a newer reply ignores the
+fields it does not know. Both are tested (`ArrivalsSnapshot.of` reads every new field
+with a default and no unknown key).
