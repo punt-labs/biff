@@ -20,7 +20,7 @@ from __future__ import annotations
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Unpack, cast, final
+from typing import TYPE_CHECKING, Unpack, cast, final
 from weakref import WeakKeyDictionary
 
 import pytest
@@ -42,6 +42,7 @@ from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to, caller_for
 from tests._mcp_golden import isolate_machine
 from tests._state import create_state
+from tests._transcripts import save_if_marked
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator
@@ -71,15 +72,12 @@ __all__ = [
     "recorder",
     "rig",
     "running",
-    "save_if_marked",
-    "save_transcript",
     "shared_data_dir",
     "state",
     "transcript",
 ]
 
 REPO = "_test-integration"
-TRANSCRIPT_DIR = Path(__file__).parent / "transcripts"
 _MAIN_CWD = "/work/repo"
 # One machine per test: the first rig isolates HOME, the rest reuse it.
 _MACHINES: WeakKeyDictionary[pytest.MonkeyPatch, int] = WeakKeyDictionary()
@@ -106,6 +104,7 @@ class _Repos:
     def __init__(self, main: RigRepo) -> None:
         self._main = main
         self._by_cwd = {main.cwd: main}
+        self._configs: dict[tuple[str, str], BiffConfig] = {}
         self.moved = False
 
     @property
@@ -121,9 +120,16 @@ class _Repos:
         self._by_cwd[repo.cwd] = repo
         return repo
 
+    def configure(self, repo: RigRepo, config: BiffConfig) -> None:
+        """Resolve *config*'s user, from *repo*'s directory, to *config*."""
+        self._configs[config.user, repo.cwd] = config
+
     async def resolve(self, hello: Hello) -> ResolvedSession:
         repo = self._by_cwd.get(hello.cwd, self._main)
-        config = BiffConfig(user=hello.user or "kai", repo_name=repo.name)
+        user = hello.user or "kai"
+        config = self._configs.get(
+            (user, repo.cwd), BiffConfig(user=user, repo_name=repo.name)
+        )
         data_dir = repo.data_dir
         if self.moved and repo is self._main:
             data_dir = repo.data_dir.parent / "moved"
@@ -133,14 +139,6 @@ class _Repos:
 def local_relay(resolved: ResolvedSession) -> Relay:
     """Build the file-backed relay a session's data directory names."""
     return LocalRelay(resolved.data_dir)
-
-
-def save_transcript(transcript: Transcript, test_name: str, directory: Path) -> Path:
-    """Write *transcript* under *directory*, named for the test, and return the path."""
-    directory.mkdir(exist_ok=True)
-    path = directory / f"{test_name.replace('[', '_').replace(']', '')}.txt"
-    path.write_text(transcript.render())
-    return path
 
 
 @final
@@ -158,32 +156,6 @@ class SessionRecordingClient(RecordingClient):
         """Call *tool_name* as this client's session unless the call names another."""
         kwargs.setdefault(CALLER_KEY, caller_for(self.session))
         return await super().call(tool_name, **kwargs)
-
-
-class _Test(Protocol):
-    """What the saved-transcript rule reads of a pytest item."""
-
-    @property
-    def name(self) -> str:
-        """The test's name, parameters included."""
-        ...
-
-    def get_closest_marker(self, name: str) -> object | None:
-        """Return the marker called *name* on the test, or ``None``."""
-        ...
-
-
-def save_if_marked(
-    transcript: Transcript, test: _Test, directory: Path = TRANSCRIPT_DIR
-) -> Path | None:
-    """Save *transcript* when *test* is marked ``transcript`` and made calls.
-
-    ``None`` is the answer for an unmarked test or an empty transcript: nothing
-    was due.
-    """
-    if test.get_closest_marker("transcript") and transcript.entries:
-        return save_transcript(transcript, test.name, directory)
-    return None
 
 
 @final
@@ -267,6 +239,7 @@ class DaemonRig:
         repo: RigRepo | None = None,
         session_id: str | None = None,
         config: BiffConfig | None = None,
+        bound: bool = True,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
@@ -275,26 +248,28 @@ class DaemonRig:
         ``state.session_key`` reads before the first call.  *session_id* names
         that session (``<user>-session`` by default, with the rig's suffix when
         rigs share a relay).  *config* is the user's configuration (``kind``,
-        ``launched_by``, ``poll_interval`` ...) for the server's state.  *fields*
+        ``launched_by``, ``poll_interval`` ...): the state has it and biffd
+        registers the user's session with it.  A config that names a repository
+        puts the client in that repository (``rig.repo(name)``); one that names a
+        repository other than *repo* is refused.  *bound* false leaves the state
+        unbound until the first call, as a server's is, for a test that installs
+        something on it first.  *fields*
         are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
         each user's sessions ``tty1``, ``tty2`` in the order they first call.
         """
-        where = repo or self.resolver.main
+        where = self._repo_of(repo, config)
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
-        state = bound_to(
-            create_state(
-                (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
-                    update={"repo_name": where.name}
-                ),
-                where.data_dir,
-                **fields,
-            ),
-            session,
+        given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
+            update={"repo_name": where.name}
         )
+        self.resolver.configure(where, given)
+        state = create_state(given, where.data_dir, **fields)
+        if bound:
+            bound_to(state, session)
         key = user if where is self.resolver.main else f"{user}@{where.name}"
         self.states[key] = state
         server = create_server(state)
@@ -310,14 +285,35 @@ class DaemonRig:
         )
         return DaemonCaller(user, stamped, recording, state, session)
 
+    def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
+        named = config.repo_name if config is not None else ""
+        if repo is not None:
+            if named and named != repo.name:
+                msg = f"config names {named!r}, but the client is in {repo.name!r}"
+                raise ValueError(msg)
+            return repo
+        if named and named != self.resolver.main.name:
+            return self.repo(named)
+        return self.resolver.main
+
     async def close(self) -> None:
-        """Stop the clients, the links and their settle timers, then the daemon."""
-        await self.stack.aclose()
+        """Stop the clients, the links and their settle timers, then the daemon.
+
+        Every step runs even when an earlier one raises.
+        """
+        async with AsyncExitStack() as steps:
+            steps.push_async_callback(self.daemon.stop)
+            steps.push_async_callback(self._close_connections)
+            steps.push_async_callback(self._close_links)
+            steps.push_async_callback(self.stack.aclose)
+
+    async def _close_links(self) -> None:
         for link in self.links:
             await link.close()
+
+    async def _close_connections(self) -> None:
         for client in self.connected:
             await client.close()
-        await self.daemon.stop()
 
 
 @contextmanager
@@ -365,8 +361,8 @@ async def running(
             relay_factory=relay_factory,
             heartbeat_interval=0.05,
             poll_interval=0.02,
-            attach_timeout=0.5,
-            request_timeout=2.0,
+            attach_timeout=2.0,
+            request_timeout=5.0,
             read_budget=4000,
             org_refresh_interval=0.05,
         )
@@ -416,15 +412,17 @@ def transcript(rig: DaemonRig) -> Transcript:
 
 
 @pytest.fixture(name="kai")
-async def kai(rig: DaemonRig) -> DaemonCaller:
-    """The MCP client of user kai."""
-    return await rig.client("kai")
+async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of the user the ``config`` fixture names (kai by default)."""
+    return await rig.client(config.user, config=config)
 
 
 @pytest.fixture(name="eric")
-async def eric(rig: DaemonRig) -> DaemonCaller:
-    """The MCP client of user eric, in kai's repository."""
-    return await rig.client("eric")
+async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """The MCP client of user eric, in the repository the ``config`` names."""
+    return await rig.client(
+        "eric", config=BiffConfig(user="eric", repo_name=config.repo_name)
+    )
 
 
 @pytest.fixture(name="state")

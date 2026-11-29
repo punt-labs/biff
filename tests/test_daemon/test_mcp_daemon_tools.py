@@ -418,9 +418,15 @@ async def test_mail_is_confirmed_once_the_process_has_outlived_the_reply(
 async def test_activation_detach_preserves_a_pending_read_ack(rig: DaemonRig) -> None:
     writer = await rig.client("eric")
     link = rig.link("kai", settle=1.0)
-    reader = await rig.client("kai", link=link)
+    reader = await rig.client("kai", link=link, bound=False)
     feed = McpAssembly.feed_channel_from(link, rig.states["kai"])
     await reader.call("tty", name="kaitty")
+    # The feed's own subscription is a third connection beside the tool call's and
+    # the description look-beside's; a session bound before the feed was installed
+    # never starts it, and this test would then detach nothing.
+    async with asyncio.timeout(3):
+        while rig.daemon.status().sessions[0].attached < 3:
+            await asyncio.sleep(0.02)
     await writer.call("write", to="kai:kaitty", message="hello")
     assert "hello" in await reader.call("read_messages")
 

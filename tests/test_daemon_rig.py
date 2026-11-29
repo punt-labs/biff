@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import ConnectionLostError
+from biff.client.connection import DaemonClient
+from biff.daemon.server import BiffDaemon
 from biff.models import BiffConfig
 from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient
@@ -29,12 +30,11 @@ from tests._daemon_rig import (
     recorder,
     rig,
     running,
-    save_if_marked,
-    save_transcript,
     shared_data_dir,
     state,
     transcript,
 )
+from tests._transcripts import saved_transcripts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,6 +53,7 @@ __all__ = [
     "kai_state",
     "recorder",
     "rig",
+    "saved_transcripts",
     "shared_data_dir",
     "state",
     "transcript",
@@ -201,16 +202,6 @@ async def test_every_client_records_into_the_transcript_fixture(
     )
 
 
-async def test_a_saved_transcript_is_named_for_its_test(
-    kai: DaemonCaller, tmp_path: Path
-) -> None:
-    await kai.call("plan", message="hello there")
-
-    path = save_transcript(kai.transcript, "test_it[a]", tmp_path / "out")
-
-    assert (path.name, "hello there" in path.read_text()) == ("test_it_a.txt", True)
-
-
 async def test_two_rigs_on_one_repository_see_each_other(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -295,41 +286,49 @@ async def test_a_rig_leaves_no_task_behind_when_it_stops(
     assert asyncio.all_tasks() - started == set()
 
 
-async def test_the_connections_a_rig_opened_are_closed_when_it_stops(
+@pytest.mark.transcript
+async def test_a_marked_test_has_its_transcript_saved_when_the_rig_stops(
+    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller
+) -> None:
+    kai.transcript.title = "saved by the fixture"
+    await kai.call("plan", message="hello there")
+    # saved_transcripts checks the file when this test's fixtures are torn down.
+
+
+async def test_an_unmarked_test_has_no_transcript_saved(
+    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller
+) -> None:
+    await kai.call("plan", message="hello there")
+
+
+async def test_the_rig_closes_connections_before_it_stops_the_daemon(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    events: list[str] = []
+    real_close = DaemonClient.close
+
+    async def closing(self: DaemonClient) -> None:
+        events.append("close")
+        await real_close(self)
+
+    real_stop = BiffDaemon.stop
+
+    async def stopping(self: BiffDaemon) -> None:
+        events.append("stop")
+        await real_stop(self)
+
+    monkeypatch.setattr(DaemonClient, "close", closing)
+    monkeypatch.setattr(BiffDaemon, "stop", stopping)
     async with running(tmp_path, monkeypatch, local_relay) as env:
         await (await env.client("kai")).call("who")
-        opened = list(env.connected)
+        opened = len(env.connected)
 
-    with pytest.raises(ConnectionLostError):
-        await opened[0].request("who")
-
-
-class _Marked:
-    def __init__(self, name: str, *, marked: bool) -> None:
-        self.name = name
-        self._marked = marked
-
-    def get_closest_marker(self, name: str) -> object | None:
-        return object() if self._marked and name == "transcript" else None
-
-
-async def test_a_marked_test_saves_its_transcript_and_an_unmarked_one_does_not(
-    kai: DaemonCaller, tmp_path: Path
-) -> None:
-    await kai.call("plan", message="x")
-
-    out = tmp_path / "out"
-    out.mkdir()
-
-    saved = save_if_marked(kai.transcript, _Marked("a[1]", marked=True), out)
-    unsaved = save_if_marked(kai.transcript, _Marked("b", marked=False), out)
-
-    assert (saved, unsaved, sorted(p.name for p in out.iterdir())) == (
-        out / "a_1.txt",
-        None,
-        ["a_1.txt"],
+    stopped = events.index("stop")
+    assert opened >= 1
+    assert (stopped >= opened, set(events[:stopped]), events[stopped:]) == (
+        True,
+        {"close"},
+        ["stop"],
     )
 
 
@@ -363,4 +362,82 @@ async def test_a_config_given_to_a_client_is_the_one_its_state_has(
 
     client = await rig.client("claude", config=given)
 
-    assert client.state.config == given.model_copy(update={"repo_name": REPO})
+    assert client.state.config == given
+
+
+async def test_an_agent_config_is_seen_as_agent_by_another_clients_who(
+    rig: DaemonRig, eric: DaemonCaller
+) -> None:
+    agent = await rig.client(
+        "claude",
+        config=BiffConfig(
+            user="claude", kind="agent", repo_name=REPO, launched_by="jim"
+        ),
+    )
+    # biffd registers the session on this request, before the client's own server
+    # has made a call that could register it.
+    await rig.link("claude").ask(agent.session_id, "who")
+
+    seen = await eric.call("who")
+
+    assert ("MGR" in seen, "jim" in seen) == (True, True)
+
+
+async def test_a_config_keeps_the_repository_it_names(rig: DaemonRig) -> None:
+    client = await rig.client(
+        "claude", config=BiffConfig(user="claude", repo_name="_named")
+    )
+    seen = await client.call("who")
+
+    assert (client.state.config.repo_name, "_named" in seen) == ("_named", True)
+
+
+async def test_clients_whose_configs_name_one_repository_share_it(
+    rig: DaemonRig,
+) -> None:
+    here = await rig.client("kai", config=BiffConfig(user="kai", repo_name="_named"))
+    there = await rig.client("eric", config=BiffConfig(user="eric", repo_name="_named"))
+    await here.call("plan", message="shared")
+
+    assert "shared" in await there.call("finger", user="kai")
+
+
+async def test_a_repo_and_a_config_that_disagree_are_refused(rig: DaemonRig) -> None:
+    with pytest.raises(ValueError, match="_named"):
+        await rig.client(
+            "kai",
+            repo=rig.repo("other"),
+            config=BiffConfig(user="kai", repo_name="_named"),
+        )
+
+
+async def test_a_rig_that_fails_to_stop_still_stops_everything_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.all_tasks()
+    async with running(tmp_path, monkeypatch, local_relay) as env:
+        kai = await env.client("kai")
+        await kai.call("tty", name="kaitty")
+        await kai.call("read_messages")  # starts a five-second settle timer
+
+        async def refuse() -> None:
+            msg = "a server's lifespan failed on exit"
+            raise RuntimeError(msg)
+
+        env.stack.push_async_callback(refuse)
+        with pytest.raises(RuntimeError, match="lifespan failed on exit"):
+            await env.close()
+        await asyncio.sleep(0)
+
+        left = asyncio.all_tasks() - started - {asyncio.current_task()}
+
+    assert left == set()
+
+
+async def test_an_unbound_client_binds_on_its_first_call(rig: DaemonRig) -> None:
+    client = await rig.client("kai", bound=False)
+    before = client.state.is_bound
+
+    await client.call("who")
+
+    assert (before, client.state.is_bound) == (False, True)

@@ -16,13 +16,13 @@ from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to
 from tests._state import create_state
+from tests._transcripts import save_if_marked
 
 if TYPE_CHECKING:
     from fastmcp import Client
 
 __all__ = ["CallToolResult"]
 
-_TRANSCRIPT_DIR = Path(__file__).parent.parent / "transcripts"
 _TEST_REPO = "_test-integration"
 
 
@@ -48,14 +48,7 @@ async def biff_client(state: ServerState) -> AsyncIterator[Client[Any]]:
 def transcript(request: pytest.FixtureRequest) -> Generator[Transcript]:
     t = Transcript(title="")
     yield t
-    # After test completes, write transcript if marked and non-empty
-    node = cast("pytest.Item", request.node)  # pyright: ignore[reportUnknownMemberType]
-    marker = node.get_closest_marker("transcript")
-    if marker and t.entries:
-        _TRANSCRIPT_DIR.mkdir(exist_ok=True)
-        slug = node.name.replace("[", "_").replace("]", "")
-        path = _TRANSCRIPT_DIR / f"{slug}.txt"
-        path.write_text(t.render())
+    save_if_marked(t, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
 
 @pytest.fixture
