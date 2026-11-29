@@ -98,13 +98,17 @@ def test_a_daemon_that_ignores_sigterm_is_killed(
         stubborn.wait(timeout=10)
 
 
+def _does_nothing(_process: psutil.Process) -> None:
+    return None
+
+
 def test_a_daemon_that_survives_sigkill_is_named(
     biffd_guard: BiffdGuard, port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stubborn = _daemon_on(_IGNORES_SIGTERM, port)
     try:
         with monkeypatch.context() as patched:
-            patched.setattr(psutil.Process, "kill", lambda _self: None)
+            patched.setattr(psutil.Process, "kill", _does_nothing)
             with pytest.raises(AssertionError, match=f"pid {stubborn.pid},"):
                 stop_biffd_on_port(biffd_guard, port, patience=0.3)
     finally:
