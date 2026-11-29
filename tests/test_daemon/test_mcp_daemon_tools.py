@@ -527,14 +527,15 @@ async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
         hostname="test-host",
         pwd="/test",
     )
-    stamped = StampedClient(FastMCPTransport(create_server(state)))
+    server = create_server(state)
+    stamped = StampedClient(FastMCPTransport(server))
     await stack.enter_async_context(stamped)
     recording = SessionRecordingClient(
         client=stamped,
         transcript=Transcript(title=""),
         session="kai-session",
     )
-    return DaemonCaller("kai", stamped, recording, state, "kai-session")
+    return DaemonCaller("kai", stamped, recording, state, "kai-session", server)
 
 
 async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(

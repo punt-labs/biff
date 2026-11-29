@@ -1,4 +1,7 @@
-"""The ``channel_ack`` tool: the model's half of a channel check (DES-087)."""
+"""The ``channel_ack`` tool: the model's half of a channel check (DES-087).
+
+The closure tests go with the closure; the tool biffd answers is tested in
+test_channel_ack_tool.py."""
 
 from __future__ import annotations
 
@@ -72,30 +75,6 @@ class TestOnTheNatsRelay:
         relay = _RecordingRelay(url="nats://localhost:4222", stream_prefix="biff-dev")
         object.__setattr__(state, "relay", relay)
         return state
-
-    async def test_the_right_token_publishes_to_the_reply_subject(
-        self, state: ServerState
-    ) -> None:
-        token = _request(state)
-        assert await _ack(state, token) == "biff channel live."
-        assert isinstance(state.relay, _RecordingRelay)
-        assert state.relay.acks == [(_REPLY, "kai:tty1", token)]
-
-    async def test_a_wrong_token_publishes_nothing_and_says_so(
-        self, state: ServerState
-    ) -> None:
-        _request(state)
-        reply = await _ack(state, "0" * 32)
-        assert "not accepted" in reply
-        assert isinstance(state.relay, _RecordingRelay)
-        assert getattr(state.relay, "acks", []) == []
-
-    async def test_a_repeated_token_is_not_accepted(self, state: ServerState) -> None:
-        token = _request(state)
-        await _ack(state, token)
-        assert "not accepted" in await _ack(state, token)
-        assert isinstance(state.relay, _RecordingRelay)
-        assert len(state.relay.acks) == 1
 
     async def test_a_relay_failure_is_reported_not_raised(
         self, state: ServerState
