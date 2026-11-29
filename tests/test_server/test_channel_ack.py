@@ -1,13 +1,18 @@
-"""The ``channel_ack`` tool: the model's half of a channel check (DES-087)."""
+"""The ``channel_ack`` tool: the model's half of a channel check (DES-087).
+
+The closure tests go with the closure; the tool biffd answers is tested in
+test_channel_ack_tool.py."""
 
 from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
 
+import pytest
 from fastmcp.tools.function_tool import FunctionTool
 
 from biff.models import BiffConfig
+from biff.nats_relay import NatsRelay
 from biff.server.app import create_server
 from biff.server.tools import register_channel_tools
 from biff.unread import read_session_unread
@@ -19,6 +24,20 @@ if TYPE_CHECKING:
     from biff.server.state import ServerState
 
 _REPLY = "_INBOX.doctor1"
+
+
+class _RecordingRelay(NatsRelay):
+    """A NATS relay that never dials; it records the acknowledgements it is given."""
+
+    acks: list[tuple[str, str, str]]
+    fails: bool = False
+
+    async def publish_channel_check_ack(
+        self, reply: str, session_key: str, token: str
+    ) -> None:
+        if self.fails:
+            raise ConnectionError("relay down")
+        self.acks = [*getattr(self, "acks", []), (reply, session_key, token)]
 
 
 def _state(tmp_path: Path) -> ServerState:
@@ -47,6 +66,25 @@ def _request(state: ServerState) -> str:
     token = state.channel_check.request(_REPLY)
     assert token is not None
     return token
+
+
+class TestOnTheNatsRelay:
+    @pytest.fixture
+    def state(self, tmp_path: Path) -> ServerState:
+        state = _state(tmp_path)
+        relay = _RecordingRelay(url="nats://localhost:4222", stream_prefix="biff-dev")
+        object.__setattr__(state, "relay", relay)
+        return state
+
+    async def test_a_relay_failure_is_reported_not_raised(
+        self, state: ServerState
+    ) -> None:
+        token = _request(state)
+        assert isinstance(state.relay, _RecordingRelay)
+        state.relay.fails = True
+        reply = await _ack(state, token)
+        assert reply.startswith("biff channel live")
+        assert "reply" in reply
 
 
 class TestOnTheLocalRelay:

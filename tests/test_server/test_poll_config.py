@@ -170,7 +170,7 @@ class TestGetPollStatus:
         result = await kai.call("get_poll_status")
         assert "2m" in result
 
-    async def test_no_timeout_line_before_any_attempt(
+    async def test_biffd_adds_no_timeout_line_for_a_relay_with_no_attempts(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # A relay with zero attempts must not append the line: an empty
@@ -183,7 +183,7 @@ class TestGetPollStatus:
             result = await kai.call("get_poll_status")
         assert "NATS relay:" not in result
 
-    async def test_timeout_line_reports_cumulative_counts(
+    async def test_biffd_forwards_the_counters_of_the_relay_it_holds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # This line is the server-side record that lets an
