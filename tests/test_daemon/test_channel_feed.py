@@ -431,7 +431,7 @@ def _waits(caplog: pytest.LogCaptureFixture) -> list[float]:
     "opening again" warning, so the backoff is read as a value, never timed.
     """
     return [
-        cast("float", record.args[-1])  # pyright: ignore[reportIndexIssue]
+        cast("float", record.args[-1])
         for record in caplog.records
         if record.getMessage().startswith("channel events from biffd stopped")
         and isinstance(record.args, tuple)
