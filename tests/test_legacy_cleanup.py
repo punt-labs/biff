@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -154,7 +155,7 @@ class TestProjectGrant:
     def test_linux_runs_the_distinct_file_test_instead_of_skipping_it(
         self, tmp_path: Path
     ) -> None:
-        if not sys.platform.startswith("linux"):
+        if platform.system() != "Linux":
             pytest.skip("only Linux is required to run the distinct-file test")
         assert _distinct_file_skip_reason(tmp_path) is None
 
