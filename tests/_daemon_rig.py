@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
+    from biff.server.channel_server import ChannelServer
     from biff.testing import NotificationTracker
     from tests._state import StateFields
 
@@ -180,6 +181,7 @@ class DaemonCaller:
     recording: SessionRecordingClient
     state: ServerState
     session_id: str
+    server: ChannelServer[ServerState]
 
     @property
     def transcript(self) -> Transcript:
@@ -312,7 +314,7 @@ class DaemonRig:
         recording = SessionRecordingClient(
             client=client, transcript=self.transcript, user=user, session=session
         )
-        return DaemonCaller(user, client, recording, state, session)
+        return DaemonCaller(user, client, recording, state, session, server)
 
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""

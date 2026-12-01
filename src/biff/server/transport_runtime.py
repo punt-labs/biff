@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.entrypoints import McpServerOptions
     from biff.server.state import RepoToggle, ServerState
+    from biff.server.status_display import StatusDisplay
 
 _logger = logging.getLogger(__name__)
 
@@ -26,10 +27,13 @@ class McpServerBuilder:
     _resolved: ResolvedConfig
     _options: McpServerOptions
     _toggle: RepoToggle
+    _display: StatusDisplay
 
     def create_server(self) -> ChannelServer[ServerState]:
         """Create unbound resources with the launch's default caller policy."""
-        return McpAssembly(self._resolved, self._options.user, self._toggle).server()
+        return McpAssembly(
+            self._resolved, self._options.user, self._toggle, self._display
+        ).server()
 
 
 class McpLifecycle:

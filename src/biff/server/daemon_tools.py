@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 from fastmcp.exceptions import ToolError
 
 from biff.server.daemon_descriptions import READ_MESSAGES_DESCRIPTION
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.tty import parse_address
 
 if TYPE_CHECKING:

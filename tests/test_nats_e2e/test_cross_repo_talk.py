@@ -25,21 +25,17 @@ delivers.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import nats as nats_lib
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
-from tests._state import create_state
 
-from .conftest import _TEST_CALLER
+if TYPE_CHECKING:
+    from tests._daemon_relays import DaemonRelays
+    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 pytestmark = pytest.mark.nats_local
 
@@ -55,89 +51,53 @@ _BETA_REPO = "org-beta__vox"
 
 
 async def _serve(
+    rig: DaemonRig,
     nats_server: str,
-    data_dir: Path,
-    transcript: Transcript,
     *,
     user: str,
     repo: str,
     peers: tuple[str, ...],
-) -> AsyncIterator[RecordingClient]:
-    """Yield a RecordingClient for *user* in *repo* peered with *peers*."""
+) -> DaemonCaller:
+    """Return the client of *user* in *repo* peered with *peers*."""
     config = BiffConfig(user=user, repo_name=repo, relay_url=nats_server, peers=peers)
-    state = create_state(config, data_dir, hostname="h", pwd="/w")
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield RecordingClient(client=client, transcript=transcript, user=user)
+    return await rig.client(user, config=config, hostname="h", pwd="/w")
 
 
 @pytest.fixture
-async def kai_biff(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def kai_biff(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """kai in the org's biff repo, peered with the same org's vox repo."""
-    async for client in _serve(
-        nats_server,
-        shared_data_dir / "kai",
-        transcript,
-        user="kai",
-        repo=_KAI_REPO,
-        peers=(_ERIC_REPO,),
-    ):
-        yield client
+    return await _serve(
+        rig, nats_server, user="kai", repo=_KAI_REPO, peers=(_ERIC_REPO,)
+    )
 
 
 @pytest.fixture
-async def eric_vox(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def eric_vox(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """eric in the org's vox repo, peered with the same org's biff repo."""
-    async for client in _serve(
-        nats_server,
-        shared_data_dir / "eric",
-        transcript,
-        user="eric",
-        repo=_ERIC_REPO,
-        peers=(_KAI_REPO,),
-    ):
-        yield client
+    return await _serve(
+        rig, nats_server, user="eric", repo=_ERIC_REPO, peers=(_KAI_REPO,)
+    )
 
 
 @pytest.fixture
-async def kai_alpha(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def kai_alpha(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """kai in org-alpha's biff repo, peered with org-beta's vox repo."""
-    async for client in _serve(
-        nats_server,
-        shared_data_dir / "kai-alpha",
-        transcript,
-        user="kai",
-        repo=_ALPHA_REPO,
-        peers=(_BETA_REPO,),
-    ):
-        yield client
+    return await _serve(
+        rig, nats_server, user="kai", repo=_ALPHA_REPO, peers=(_BETA_REPO,)
+    )
 
 
 @pytest.fixture
-async def eric_beta(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def eric_beta(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """eric in org-beta's vox repo, peered with org-alpha's biff repo."""
-    async for client in _serve(
-        nats_server,
-        shared_data_dir / "eric-beta",
-        transcript,
-        user="eric",
-        repo=_BETA_REPO,
-        peers=(_ALPHA_REPO,),
-    ):
-        yield client
+    return await _serve(
+        rig, nats_server, user="eric", repo=_BETA_REPO, peers=(_ALPHA_REPO,)
+    )
 
 
 async def _drive_full_talk(
-    inviter: RecordingClient,
-    invitee: RecordingClient,
+    inviter: DaemonCaller,
+    invitee: DaemonCaller,
 ) -> None:
     """Drive invite -> accept -> message both ways -> end and assert delivery.
 
@@ -145,8 +105,8 @@ async def _drive_full_talk(
     the accept's opening line (reply direction), the inviter's reply, and the
     hangup all cross whatever repo/org boundary separates the two sessions.
     """
-    invitee_addr = f"@{_TEST_CALLER.routing.session_key(invitee.user)}"
-    inviter_addr = f"@{_TEST_CALLER.routing.session_key(inviter.user)}"
+    invitee_addr = f"@{invitee.state.session_key}"
+    inviter_addr = f"@{inviter.state.session_key}"
     await inviter.call("plan", message="ready")
     await invitee.call("plan", message="ready")
 
@@ -184,7 +144,7 @@ class TestSameOrgDifferentRepoTalk:
 
     @pytest.mark.transcript
     async def test_full_talk_flow(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """kai (biff) and eric (vox) of one org complete a whole talk."""
         kai_biff.transcript.title = "NATS E2E: same-org cross-repo talk (biff-e9u)"
@@ -195,14 +155,14 @@ class TestSameOrgDifferentRepoTalk:
         await _drive_full_talk(kai_biff, eric_vox)
 
     async def test_invite_withdraw_clears_pending(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """A withdrawn invite clears the invitee's pending marker across repos."""
         await kai_biff.call("plan", message="on biff")
         await eric_vox.call("plan", message="on vox")
 
         result = await eric_vox.call(
-            "talk", to=f"@{_TEST_CALLER.routing.session_key('kai')}", message="ping?"
+            "talk", to=f"@{kai_biff.state.session_key}", message="ping?"
         )
         assert "Invite sent" in result
 
@@ -230,7 +190,7 @@ class TestCrossOrgVisibleTalk:
 
     @pytest.mark.transcript
     async def test_full_talk_flow(
-        self, kai_alpha: RecordingClient, eric_beta: RecordingClient
+        self, kai_alpha: DaemonCaller, eric_beta: DaemonCaller
     ) -> None:
         """kai (org-alpha) and eric (org-beta), mutually visible, complete a talk."""
         kai_alpha.transcript.title = "NATS E2E: cross-org visible talk (biff-e9u)"
@@ -245,10 +205,7 @@ class TestVisibilityGate:
     """You cannot talk to a session you cannot see — the only gate."""
 
     async def test_invisible_peer_raises_and_sends_nothing(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        self, rig: DaemonRig, nats_server: str, daemon_relays: DaemonRelays
     ) -> None:
         """An unseen target raises 'not online' and publishes no frame.
 
@@ -258,15 +215,11 @@ class TestVisibilityGate:
         identity subject sees nothing.
         """
         kai_cfg = BiffConfig(user="kai", repo_name=_KAI_REPO, relay_url=nats_server)
-        kai_state = create_state(
-            kai_cfg, shared_data_dir / "kai", hostname="h", pwd="/w"
-        )
+        kai_r = await rig.client("kai", config=kai_cfg, hostname="h", pwd="/w")
         eric_cfg = BiffConfig(user="eric", repo_name=_ERIC_REPO, relay_url=nats_server)
-        eric_state = create_state(
-            eric_cfg, shared_data_dir / "eric", hostname="h", pwd="/w"
-        )
-        kai_mcp = create_server(kai_state)
-        eric_mcp = create_server(eric_state)
+        eric_r = await rig.client("eric", config=eric_cfg, hostname="h", pwd="/w")
+        eric_state = eric_r.state
+        await eric_r.call("plan", message="on vox")
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         received: list[bytes] = []
@@ -274,28 +227,16 @@ class TestVisibilityGate:
         async def _capture(msg: object) -> None:
             received.append(msg.data)  # type: ignore[attr-defined]
 
-        assert isinstance(eric_state.relay, NatsRelay)
-        eric_key = _TEST_CALLER.routing.session_key("eric")
-        subject = eric_state.relay.talk_notify_subject(eric_key)
+        eric_key = eric_state.session_key
+        subject = daemon_relays.nats(_ERIC_REPO).talk_notify_subject(eric_key)
         sub = await nc.subscribe(subject, cb=_capture)  # pyright: ignore[reportUnknownMemberType]
 
         try:
-            async with (
-                StampedClient(FastMCPTransport(kai_mcp)) as kai_raw,
-                StampedClient(FastMCPTransport(eric_mcp)) as eric_raw,
-            ):
-                kai_r = RecordingClient(
-                    client=kai_raw, transcript=transcript, user="kai"
-                )
-                eric_r = RecordingClient(
-                    client=eric_raw, transcript=transcript, user="eric"
-                )
-                await eric_r.call("plan", message="on vox")
-                result = await kai_r.call("talk", to=f"@{eric_key}", message="hi")
-                assert "not online" in result
+            result = await kai_r.call("talk", to=f"@{eric_key}", message="hi")
+            assert "not online" in result
 
-                await asyncio.sleep(0.3)
-                assert not received, "a frame was published to an invisible peer"
+            await asyncio.sleep(0.3)
+            assert not received, "a frame was published to an invisible peer"
         finally:
             await sub.unsubscribe()  # pyright: ignore[reportUnknownMemberType]
             await nc.close()

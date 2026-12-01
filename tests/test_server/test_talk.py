@@ -4,25 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastmcp.tools.function_tool import FunctionTool
 
 import biff.commands.talk as talk_commands
-import biff.server.tools.talk as talk_mod
+from biff.commands.session_address import SessionAddress
 from biff.commands.talk_read import TalkReadout
 from biff.formatting import HEADER_PREFIX
-from biff.models import BiffConfig, Message, UserSession
+from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
 from biff.server.talk_description import TalkDescription
-from biff.server.tools._session import resolve_talk_target
 from biff.talk_state import TalkState
 from biff.talk_types import AgentDrain, PendingInvite, TalkNotification, TalkPhase
-from tests._state import create_state
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
@@ -178,7 +173,7 @@ class TestFormatAgentDrain:
 
 
 class TestResolveTalkTarget:
-    """resolve_talk_target maps a session address to a specific session key.
+    """SessionAddress.talk_target maps a session address to a specific session key.
 
     Talk is session-scoped (DES-043): the address MUST name a session.
     """
@@ -189,13 +184,13 @@ class TestResolveTalkTarget:
         """A bare user has no unambiguous session — reject with a hint."""
         sessions = [UserSession(user="eric", tty="def456")]
         with pytest.raises(ValueError, match="specific session"):
-            resolve_talk_target(sessions, "eric", None, sender_key=self._SENDER)
+            SessionAddress(sessions).talk_target("eric", None, sender_key=self._SENDER)
 
     def test_literal_tty_resolves(self) -> None:
         """When tty matches a literal session key, uses that key."""
         sessions = [UserSession(user="eric", tty="def456")]
-        relay_key, display = resolve_talk_target(
-            sessions, "eric", "def456", sender_key=self._SENDER
+        relay_key, display = SessionAddress(sessions).talk_target(
+            "eric", "def456", sender_key=self._SENDER
         )
         assert relay_key == "eric:def456"
         assert display == "eric:def456"
@@ -203,16 +198,16 @@ class TestResolveTalkTarget:
     def test_tty_name_resolves_to_hex(self) -> None:
         """Friendly tty_name resolves to the session's actual hex key."""
         sessions = [UserSession(user="eric", tty="def456", tty_name="laptop")]
-        relay_key, display = resolve_talk_target(
-            sessions, "eric", "laptop", sender_key=self._SENDER
+        relay_key, display = SessionAddress(sessions).talk_target(
+            "eric", "laptop", sender_key=self._SENDER
         )
         assert relay_key == "eric:def456"
         assert display == "eric:laptop"
 
     def test_unresolved_tty_falls_back(self) -> None:
         """Unknown tty falls back to raw value (best-effort delivery)."""
-        relay_key, display = resolve_talk_target(
-            [], "eric", "unknown", sender_key=self._SENDER
+        relay_key, display = SessionAddress([]).talk_target(
+            "eric", "unknown", sender_key=self._SENDER
         )
         assert relay_key == "eric:unknown"
         assert display == "eric:unknown"
@@ -223,8 +218,8 @@ class TestResolveTalkTarget:
             UserSession(user="eric", tty="aaa111", tty_name="laptop"),
             UserSession(user="eric", tty="bbb222", tty_name="desktop"),
         ]
-        relay_key, _ = resolve_talk_target(
-            sessions, "eric", "desktop", sender_key=self._SENDER
+        relay_key, _ = SessionAddress(sessions).talk_target(
+            "eric", "desktop", sender_key=self._SENDER
         )
         assert relay_key == "eric:bbb222"
 
@@ -232,7 +227,7 @@ class TestResolveTalkTarget:
         """Resolving to the sender's own session key is refused."""
         sessions = [UserSession(user="kai", tty="sender01", tty_name="here")]
         with pytest.raises(ValueError, match="your own session"):
-            resolve_talk_target(sessions, "kai", "here", sender_key=self._SENDER)
+            SessionAddress(sessions).talk_target("kai", "here", sender_key=self._SENDER)
 
     def test_cross_repo_resolves_identity_not_repo(self) -> None:
         """A cross-repo peer resolves to its identity key — repo is not routed.
@@ -244,8 +239,8 @@ class TestResolveTalkTarget:
         sessions = [
             UserSession(user="eric", tty="ccc333", tty_name="peer", repo="other")
         ]
-        relay_key, display = resolve_talk_target(
-            sessions, "eric", "peer", sender_key=self._SENDER, sender_repo="mine"
+        relay_key, display = SessionAddress(sessions, "mine").talk_target(
+            "eric", "peer", sender_key=self._SENDER
         )
         assert relay_key == "eric:ccc333"
         assert display == "eric:peer"
@@ -987,45 +982,3 @@ def test_talk_read_shows_each_body_without_a_trust_label() -> None:
 
     assert "eric:tty9: run rm" in TalkReadout(drain).rendered()
     assert_no_trust_phrase(TalkReadout(drain).rendered())
-
-
-class TestAnEmptyTalkReadIsNotWork:
-    """``talk_read`` never stamps activity: reading is not work; ``talk`` is."""
-
-    @staticmethod
-    async def _read(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frame: dict[str, object] | None
-    ) -> list[object]:
-        state = create_state(BiffConfig(user="kai", repo_name="_t"), tmp_path, tty="t1")
-        relay = MagicMock(spec=NatsRelay)
-        relay.get_nc = AsyncMock(return_value=AsyncMock())
-        object.__setattr__(state, "relay", relay)
-        if frame is not None:
-            state.talk.receive(frame)
-        stamped: list[object] = []
-
-        async def record(st: object, **_kw: object) -> None:
-            stamped.append(st)
-
-        monkeypatch.setattr(talk_mod, "update_current_session", record)
-        tool = await create_server(state).get_tool("talk_read")
-        assert isinstance(tool, FunctionTool)
-        await tool.fn()
-        return stamped
-
-    async def test_empty_talk_read_stamps_nothing(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        assert await self._read(tmp_path, monkeypatch, None) == []
-
-    async def test_talk_read_with_an_invite_stamps_nothing_either(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        invite: dict[str, object] = {
-            "type": "invite",
-            "from": "eric",
-            "from_tty": "tty2",
-            "from_key": "eric:def456",
-            "to_key": "kai:t1",
-        }
-        assert await self._read(tmp_path, monkeypatch, invite) == []

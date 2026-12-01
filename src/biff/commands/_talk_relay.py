@@ -5,7 +5,7 @@ from __future__ import annotations
 from traceback import walk_tb
 from typing import TYPE_CHECKING
 
-from biff.server.tools._session import resolve_talk_target
+from biff.commands.session_address import SessionAddress
 
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
@@ -17,7 +17,7 @@ async def resolve_target(
     """Resolve an address to ``(relay_key, display)``; raise if the user is offline.
 
     Talk is session-scoped (DES-043): the address must name a live session.
-    ``resolve_talk_target`` maps a ``user:tty`` (or friendly ``tty_name``) to the
+    ``SessionAddress.talk_target`` maps a ``user:tty`` (or friendly ``tty_name``) to the
     peer's identity key, refusing a bare user or the caller's own session.
 
     Raises:
@@ -31,12 +31,8 @@ async def resolve_target(
     if not any(s.user == user for s in all_sessions):
         msg = f"{user} is not online."
         raise ValueError(msg)
-    return resolve_talk_target(
-        all_sessions,
-        user,
-        tty,
-        sender_key=ctx.session_key,
-        sender_repo=ctx.config.repo_name,
+    return SessionAddress(all_sessions, ctx.config.repo_name).talk_target(
+        user, tty, sender_key=ctx.session_key
     )
 
 

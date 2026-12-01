@@ -37,10 +37,10 @@ from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import DISABLED_NOTICE
 from biff.session_routing import SessionRouting
 from biff.testing import Transcript
 from biff.testing.caller import StampedClient, caller_for
@@ -527,14 +527,15 @@ async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
         hostname="test-host",
         pwd="/test",
     )
-    stamped = StampedClient(FastMCPTransport(create_server(state)))
+    server = create_server(state)
+    stamped = StampedClient(FastMCPTransport(server))
     await stack.enter_async_context(stamped)
     recording = SessionRecordingClient(
         client=stamped,
         transcript=Transcript(title=""),
         session="kai-session",
     )
-    return DaemonCaller("kai", stamped, recording, state, "kai-session")
+    return DaemonCaller("kai", stamped, recording, state, "kai-session", server)
 
 
 async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(

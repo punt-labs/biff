@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from biff.cli_context import CliContext
 from biff.commands._result import CommandResult
+from biff.commands.session_address import SessionAddress
 from biff.ethos_team import EthosTeams
 from biff.formatting import format_finger, format_finger_multi
 from biff.presence_liveness import live_sessions
-from biff.server.tools._session import resolve_tty_name
 from biff.tty import parse_address
 
 
@@ -39,8 +39,8 @@ async def finger(ctx: CliContext, user: str) -> CommandResult:
             continue
 
         if tty:
-            session = resolve_tty_name(
-                all_sessions, bare_user, tty, local_repo=ctx.config.repo_name
+            session = SessionAddress(all_sessions, ctx.config.repo_name).find(
+                bare_user, tty
             )
             if session is None:
                 blocks.append(f"Login: {bare_user}\nNo session on tty {tty}.")

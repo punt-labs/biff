@@ -35,12 +35,19 @@ SRC: Final = Path(__file__).resolve().parents[1] / "src"
 FORBIDDEN: Final = frozenset(
     {
         "biff.server.app",
-        "biff.server.tools._activity",
         "biff.server.tools._descriptions",
         "biff.server.tools._session",
-        "biff.server.tools._write_target",
+        "biff.server.tools._tasks",
         "biff.server.tools.channel_ack",
+        "biff.server.tools.finger",
+        "biff.server.tools.last",
+        "biff.server.tools.mesg",
+        "biff.server.tools.messaging",
+        "biff.server.tools.plan",
+        "biff.server.tools.talk",
+        "biff.server.tools.tty",
         "biff.server.tools.wall",
+        "biff.server.tools.who",
     }
 )
 
@@ -51,21 +58,6 @@ GUARDED_PACKAGES: Final = frozenset({"biff.server", "biff.server.tools"})
 
 _IN_PROCESS_SERVER: Final = (
     "create_server builds the in-process server it wraps; removed by U9"
-)
-_STATUS_DISPLAY: Final = (
-    "StatusDisplay writes the status file and speaks through vox, imports the layer "
-    "baseline records under this module's name and cannot add under another; "
-    "moved by U1b"
-)
-_ACTIVITY: Final = (
-    "track_activity and DISABLED_NOTICE are shared with the tool bodies; moved by U1b"
-)
-_RESOLVE: Final = (
-    "resolve_* helpers are shared with the in-process tool bodies; moved by U1b"
-)
-_WRITE_TARGET: Final = (
-    "WriteRouter is shared with the in-process write tool; moved by U1b, and it "
-    "also clears biff.commands.__init__ -> commands.write"
 )
 _SERVER_PACKAGE: Final = (
     "the package imports create_server, so any import below biff.server loads the "
@@ -80,30 +72,35 @@ _TOOLS_PACKAGE: Final = (
 KNOWN_EDGES: Final[dict[tuple[str, str], str]] = {
     ("biff.server.mcp_assembly", "biff.server.app"): _IN_PROCESS_SERVER,
     ("biff.server", "biff.server.app"): _SERVER_PACKAGE,
-    ("biff.server.tools", "biff.server.tools.channel_ack"): _TOOLS_PACKAGE,
-    ("biff.server.tools", "biff.server.tools.wall"): _TOOLS_PACKAGE,
-    ("biff.server.daemon_descriptions", "biff.server.tools._descriptions"): (
-        _STATUS_DISPLAY
-    ),
-    ("biff.server.daemon_channel_tools", "biff.server.tools._activity"): _ACTIVITY,
-    ("biff.server.daemon_talk_tools", "biff.server.tools._activity"): _ACTIVITY,
-    ("biff.server.daemon_tools", "biff.server.tools._activity"): _ACTIVITY,
-    ("biff.server.daemon_write_tools", "biff.server.tools._activity"): _ACTIVITY,
-    ("biff.commands._talk_relay", "biff.server.tools._session"): _RESOLVE,
-    ("biff.commands.finger", "biff.server.tools._session"): _RESOLVE,
-    ("biff.commands.write", "biff.server.tools._write_target"): _WRITE_TARGET,
+    **{
+        ("biff.server.tools", f"biff.server.tools.{tool}"): _TOOLS_PACKAGE
+        for tool in (
+            "channel_ack",
+            "finger",
+            "last",
+            "mesg",
+            "messaging",
+            "plan",
+            "talk",
+            "tty",
+            "wall",
+            "who",
+        )
+    },
 }
 
 # Roots whose import closure is checked, and the FORBIDDEN modules each still loads.
-# ``biff.commands.wall_broadcast`` reaches them only through the parent package
-# ``biff.commands``, whose ``__init__`` imports ``commands.write``; the command
-# layer is cleared of them by moving ``WriteRouter`` and the resolve helpers out
-# of the tool modules, and the daemon-held server by deleting the in-process one.
+# The command layer loads none of them: it is a client of the relay, not of the
+# in-process server.  The daemon-held server loads them all through the
+# ``biff.server`` package, until the in-process server is deleted.
 _EVERYTHING: Final = FORBIDDEN
 EXPECTED_REACH: Final[dict[str, frozenset[str]]] = {
     "biff.server.daemon_tools": _EVERYTHING,
     "biff.server.mcp_assembly": _EVERYTHING,
-    "biff.commands.wall_broadcast": _EVERYTHING,
+    "biff.commands.wall_broadcast": frozenset(),
+    "biff.commands.write": frozenset(),
+    "biff.commands.finger": frozenset(),
+    "biff.commands._talk_relay": frozenset(),
 }
 
 
@@ -183,6 +180,28 @@ def test_the_guarded_modules_import_nothing_that_is_being_deleted() -> None:
     new = _crossings() - KNOWN_EDGES.keys()
 
     assert not new, f"imports of the in-process server:\n{_described(new)}"
+
+
+def _outside_the_server(module: str) -> bool:
+    return module != "biff.server" and not module.startswith("biff.server.")
+
+
+def _server_internals(module: str) -> bool:
+    return module == "biff.server.launch" or (
+        module == "biff.server.tools" or module.startswith("biff.server.tools.")
+    )
+
+
+def test_nothing_outside_the_server_imports_its_launch_or_its_tools() -> None:
+    crossings = frozenset(
+        (importer, target)
+        for importer, targets in _edges().items()
+        if _outside_the_server(importer)
+        for target in targets
+        if _server_internals(target)
+    )
+
+    assert not crossings, f"imports of the server's internals:\n{_described(crossings)}"
 
 
 def test_every_known_edge_is_still_there() -> None:

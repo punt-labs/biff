@@ -12,8 +12,8 @@ import asyncio
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from biff.commands.talk_read import TalkReadout
+from biff.server.dormant_guard import track_activity
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.tools._activity import track_activity
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP

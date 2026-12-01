@@ -6,7 +6,7 @@ from biff.chunking import chunk_message
 from biff.cli_context import CliContext
 from biff.commands._messaging import deliver_with_retry
 from biff.commands._result import CommandResult
-from biff.server.tools._write_target import WriteRouter
+from biff.commands.write_routing import WriteRouter
 from biff.tty import parse_address
 
 

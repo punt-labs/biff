@@ -1,24 +1,16 @@
-"""Shared session helpers for tool implementations."""
+"""Shared session helpers for tool implementations, and the row revival they use."""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from biff.models import UserSession
-from biff.server.tools._revival import SessionRevival
-from biff.tty import build_session_key
-
-_NO_SESSION_HINT = (
-    "Talk needs a specific session — use talk user:ttyN (run /who to see ttys)."
-)
-_SELF_TALK = "You can't talk to your own session."
+from biff.server.process_session import PROCESS_SESSION
+from biff.tty import claim_tty_name
 
 if TYPE_CHECKING:
-    from biff.commands._messaging import Delivery
     from biff.server.state import ServerState
 
 logger = logging.getLogger(__name__)
@@ -53,106 +45,6 @@ async def get_or_create_session(state: ServerState) -> UserSession:
     return session
 
 
-def resolve_tty_name(
-    sessions: Sequence[UserSession],
-    user: str,
-    tty: str,
-    *,
-    local_repo: str = "",
-) -> UserSession | None:
-    """Resolve a tty identifier to a session from a pre-fetched list.
-
-    Tries exact hex tty match first, then tty_name match.  When
-    multiple sessions share the same tty_name across repos, prefers
-    sessions in *local_repo* to avoid nondeterministic resolution.
-
-    Returns ``None`` if no match.
-    """
-    # Exact hex tty match.
-    session = next((s for s in sessions if s.user == user and s.tty == tty), None)
-    if session is not None:
-        return session
-    # tty_name match — prefer local repo on ambiguity.
-    candidates = [s for s in sessions if s.user == user and s.tty_name == tty]
-    if not candidates:
-        return None
-    if local_repo:
-        local = [s for s in candidates if s.repo == local_repo]
-        if local:
-            return local[0]
-    return candidates[0]
-
-
-@dataclass(frozen=True, slots=True)
-class WriteTarget:
-    """Where a ``write`` is delivered.
-
-    *forwarded* is true when the addressed tty has no holder and the
-    message goes to the user's mailbox instead.
-    """
-
-    relay_key: str
-    display: str
-    target_repo: str | None
-    forwarded: bool = False
-    notice: str = ""
-
-    def report(self, delivery: Delivery) -> str:
-        """Return the text to show the sender for a finished delivery.
-
-        A successful forward says so (with the part count, like a plain
-        send); a failed delivery keeps its own text.
-        """
-        if self.forwarded and delivery.ok:
-            suffix = f" ({delivery.parts} parts)" if delivery.parts > 1 else ""
-            return f"{self.notice}{suffix}"
-        return delivery.text
-
-
-def remote_repo(
-    repo: str, local_repo: str, visible_repos: Collection[str]
-) -> str | None:
-    """Return *repo* when delivery must cross repos, else ``None``."""
-    if repo and repo != local_repo and repo in visible_repos:
-        return repo
-    return None
-
-
-def resolve_talk_target(
-    sessions: Sequence[UserSession],
-    user: str,
-    tty: str | None,
-    *,
-    sender_key: str,
-    sender_repo: str = "",
-) -> tuple[str, str]:
-    """Resolve a talk address to a specific session.
-
-    Returns ``(session_key, display)``.  Talk is session-scoped: the
-    address MUST name a session (``user:ttyN``).  A bare ``user`` has no
-    unambiguous target and raises ``ValueError`` directing the caller to a
-    session.
-
-    Talk routes on ``(org, identity)`` (talk.tex ``subjectOf``), never on
-    the peer's repository, so no target repo is returned.  *sender_repo*
-    still disambiguates a tty_name shared across repos (presence, not
-    routing): the local repo wins on a collision.
-
-    Raises ``ValueError`` when *tty* is missing (no session named) or
-    when the resolved key equals *sender_key* (self-talk).
-    """
-    if not tty:
-        raise ValueError(_NO_SESSION_HINT)
-    session = resolve_tty_name(sessions, user, tty, local_repo=sender_repo)
-    if session is not None:
-        key = build_session_key(session.user, session.tty)
-    else:
-        key = f"{user}:{tty}"
-    if key == sender_key:
-        raise ValueError(_SELF_TALK)
-    return key, f"{user}:{tty}"
-
-
 async def update_current_session(state: ServerState, **updates: object) -> UserSession:
     """Update this server's session, refreshing both activity timestamps.
 
@@ -161,7 +53,7 @@ async def update_current_session(state: ServerState, **updates: object) -> UserS
     anything happened.  ``last_tool_at`` marks a REAL tool invocation and
     is the single writer for that field outside of session registration:
     every call site is reached from inside a ``track_activity``-decorated
-    tool body (see :mod:`biff.server.tools._activity`), so a call here
+    tool body (see :mod:`biff.server.dormant_guard`), so a call here
     always corresponds to genuine agent/human activity, never a
     background tick.
     """
@@ -172,3 +64,71 @@ async def update_current_session(state: ServerState, **updates: object) -> UserS
     updated = session.model_copy(update=updates)
     await state.relay.update_session(updated)
     return updated
+
+
+class SessionRevival:
+    """Rebuilds one server's presence row and re-reserves its tty name.
+
+    Lifespan registration writes the row before any tool call, so a missing row
+    means it was removed while the process kept running: a reaper sentinel, NATS
+    TTL expiry or a manual delete.  The tty reservation expires with the row, so
+    the rebuilt row must reserve its name again, or two sessions can show the
+    same ``user:ttyN`` and addressed mail can reach either.
+    """
+
+    _state: ServerState
+
+    def __new__(cls, state: ServerState) -> Self:
+        """Prepare to revive *state*'s row."""
+        self = super().__new__(cls)
+        self._state = state
+        return self
+
+    async def revive(self) -> UserSession:
+        """Write a fresh row for this server and return it.
+
+        The rebuilt row resets plan and biff_enabled, so a revival is logged.
+        With no stashed name (startup interrupted), the hex-slice placeholder
+        keeps ``tty_name`` non-empty, as ``/who`` requires.
+        """
+        state = self._state
+        stashed = PROCESS_SESSION.tty_name
+        if stashed:
+            logger.warning(
+                "Session reaped mid-run; resurrecting with default "
+                "plan/biff_enabled state"
+            )
+            tty_name = await self._reserve(stashed)
+        else:
+            logger.warning("No reserved tty_name; startup registration did not finish")
+            tty_name = state.tty[:8]
+        session = UserSession(
+            user=state.config.user,
+            tty=state.tty,
+            tty_name=tty_name,
+            hostname=state.hostname,
+            pwd=state.pwd,
+            display_name=state.config.display_name,
+            kind=state.config.kind,
+            repo=state.config.repo_name,
+            launched_by=state.config.launched_by,
+            owner_git=state.config.owner_git,
+        )
+        await state.relay.update_session(session)
+        return session
+
+    async def _reserve(self, name: str) -> str:
+        """Reserve *name* again, or the lowest free name when another took it.
+
+        The stash, talk reply hints and resume hint all move with the name, as
+        the ``tty`` tool's rename does, so none advertises another's address.
+        """
+        state, user, key = self._state, self._state.config.user, self._state.session_key
+        try:
+            name = await claim_tty_name(state.relay, user, key, preferred=name)
+        except ValueError:  # taken while this session's row was gone
+            name = await claim_tty_name(state.relay, user, key)
+        PROCESS_SESSION.set_tty_name(name)
+        state.talk.set_tty_name(name)
+        await state.relay.set_session_tty_hint(user, state.tty, name)
+        return name

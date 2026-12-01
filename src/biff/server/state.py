@@ -29,6 +29,8 @@ from biff.tty import build_session_key
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from biff.server.status_display import StatusDisplay
+
 
 class RepoToggle(Protocol):
     """Turn biff on or off for a repo and report what changed as text.
@@ -80,6 +82,9 @@ class ServerState:
     # What the ``biff`` enable/disable tool runs.  Required: ``cli`` builds it
     # with every tool's installer, so a state cannot skip their permissions.
     toggle: RepoToggle
+    # Writes the status file and speaks walls.  Required: ``cli`` builds it with
+    # the concrete writer and voice, so the server imports neither.
+    display: StatusDisplay
     wake: WakeSignal = field(default_factory=WakeSignal)
     display_queue: DisplayQueue = field(default_factory=DisplayQueue)
     tool_events: NotificationBus = field(default_factory=NotificationBus, compare=False)

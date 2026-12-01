@@ -349,6 +349,7 @@ prefixes = [
     "cli_daemon_wire",
     "cli_direct_wall",
     "cli_console",
+    "cli_display",
     "cli_events",
     "cli_install",
     "cli_daemon",

@@ -22,6 +22,7 @@ from biff.server.mcp_link import McpLink
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.state import RepoToggle, ServerState
+    from biff.server.status_display import StatusDisplay
 
 __all__ = ["McpAssembly"]
 
@@ -37,12 +38,15 @@ class McpAssembly:
     resolved: ResolvedConfig
     user: str | None
     toggle: RepoToggle
+    display: StatusDisplay
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
         # Always True: biffd holds the session.  The state's in-process branches
         # (served_by_biffd=False) are reached only by tests.
-        state = McpLaunch(self.resolved, self.toggle).state(served_by_biffd=True)
+        state = McpLaunch(self.resolved, self.toggle, self.display).state(
+            served_by_biffd=True
+        )
         link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
