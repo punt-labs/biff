@@ -20,16 +20,17 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, TypedDict
 
-from fastmcp.client.transports import FastMCPTransport
-
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.server.app import create_server
-from biff.testing.caller import StampedClient
+from tests._daemon_rig import rig
 from tests._state import create_state
 
 if TYPE_CHECKING:
     import pytest
+
+    from tests._daemon_rig import DaemonRig
+
+__all__ = ["rig"]
 
 
 class _RegistrationMetadata(TypedDict):
@@ -43,10 +44,10 @@ class _RegistrationMetadata(TypedDict):
 
 
 class TestLifespanRegistration:
-    """The active lifespan writes fully formed KV rows for the session."""
+    """A served session's first call has biffd write a fully formed KV row."""
 
     async def test_active_lifespan_registers_primary_with_tty_name(
-        self, tmp_path: Path
+        self, rig: DaemonRig
     ) -> None:
         config = BiffConfig(
             user="kai",
@@ -54,14 +55,20 @@ class TestLifespanRegistration:
             kind="human",
             repo_name="_test-lifespan-primary",
         )
-        state = create_state(config, tmp_path, hostname="test-host", pwd="/test")
-        mcp = create_server(state)
+        kai = await rig.client(
+            "kai",
+            config=config,
+            hostname="test-host",
+            pwd="/test",
+            served_by_biffd=True,
+            bound=False,
+        )
+        state = kai.state
 
-        async with StampedClient(FastMCPTransport(mcp)) as client:
-            assert state.is_bound is False, "nothing registers before a caller"
-            assert await state.relay.get_sessions() == []
-            await client.call_tool("who", {})
-            session = await state.relay.get_session(state.session_key)
+        assert state.is_bound is False, "nothing registers before a caller"
+        assert await state.relay.get_sessions() == []
+        await kai.client.call_tool("who", {})
+        session = await state.relay.get_session(state.session_key)
 
         assert session is not None
         assert session.tty_name, "primary row must have non-empty tty_name"
