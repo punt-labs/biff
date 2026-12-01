@@ -669,18 +669,8 @@ async def test_the_poll_status_carries_the_counters_of_the_relay_biffd_holds(
 
 async def test_the_poll_status_says_when_biffd_cannot_be_asked(rig: DaemonRig) -> None:
     gone: list[bool] = []
-
-    async def connect(identity: ClientIdentity) -> DaemonClient:
-        if gone:
-            msg = "biffd is not installed. Run: biff install"
-            raise DaemonUnreachableError(msg)
-        client = await DaemonClient.connect(
-            run_dir=rig.run_dir, port=rig.daemon.port, identity=identity
-        )
-        rig.connected.append(client)
-        return client
-
-    link = McpLink(user="kai", cwd="/work/repo", connect=connect)
+    absent = DaemonUnreachableError("biffd is not installed. Run: biff install")
+    link = rig.link("kai", refuse=lambda _n: absent if gone else None)
     kai = await rig.client("kai", link)
     await kai.call("who")  # the session attaches, then biffd goes away
     await link.close()
@@ -842,64 +832,37 @@ async def test_a_write_that_never_left_does_not_claim_it_may_have_been_delivered
     assert "may have been carried out" not in str(refused.value)
 
 
-def _first_hello_dropped(rig: DaemonRig) -> tuple[McpLink, list[int]]:
-    """A link whose first handshake fails and whose later ones succeed."""
-    attempts: list[int] = []
-
-    async def connect(identity: ClientIdentity) -> DaemonClient:
-        attempts.append(1)
-        if len(attempts) == 1:
-            msg = "biffd closed the connection during the hello"
-            raise ConnectionLostError(msg)
-        client = await DaemonClient.connect(
-            run_dir=rig.run_dir, port=rig.daemon.port, identity=identity
-        )
-        rig.connected.append(client)
-        return client
-
-    return McpLink(user="kai", cwd="/work/repo", connect=connect), attempts
+_HELLO_DROPPED = ConnectionLostError("biffd closed the connection during the hello")
 
 
 async def test_a_read_is_asked_again_after_a_handshake_that_dropped(
     rig: DaemonRig,
 ) -> None:
-    link, attempts = _first_hello_dropped(rig)
-    kai = await rig.client("kai", link)
+    kai = await rig.client(
+        "kai", rig.link("kai", refuse=lambda n: _HELLO_DROPPED if n == 1 else None)
+    )
 
     text = await kai.call("who")
 
     # the tool's connection, opened again, and the one that looks beside it
-    assert ("kai" in text, len(attempts)) == (True, 3)
+    assert ("kai" in text, rig.handshakes) == (True, 3)
 
 
 async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(
     rig: DaemonRig,
 ) -> None:
-    attempts: list[int] = []
     dropping: list[bool] = []
-
-    async def connect(identity: ClientIdentity) -> DaemonClient:
-        attempts.append(1)
-        if dropping:
-            msg = "biffd closed the connection during the hello"
-            raise ConnectionLostError(msg)
-        client = await DaemonClient.connect(
-            run_dir=rig.run_dir, port=rig.daemon.port, identity=identity
-        )
-        rig.connected.append(client)
-        return client
-
-    link = McpLink(user="kai", cwd="/work/repo", connect=connect)
+    link = rig.link("kai", refuse=lambda _n: _HELLO_DROPPED if dropping else None)
     kai = await rig.client("kai", link)
     await kai.call("who")  # the session attaches, then its connections are let go
     await link.close()
     dropping.append(True)
-    before = len(attempts)
+    before = rig.handshakes
 
     with pytest.raises(ToolError, match="closed the connection during the hello"):
         await kai.call("write", to="eric", message="hi")
 
-    assert len(attempts) == before + 1
+    assert rig.handshakes == before + 1
 
 
 async def test_a_write_whose_reply_was_lost_is_not_sent_again(

@@ -218,6 +218,7 @@ class DaemonRig:
     stack: AsyncExitStack = field(default_factory=AsyncExitStack)
     states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
     connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
+    handshakes: int = 0
     links: list[McpLink] = field(default_factory=list[McpLink])
     transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
 
@@ -228,15 +229,25 @@ class DaemonRig:
         )
 
     def link(
-        self, user: str, settle: float = 5.0, *, repo: RigRepo | None = None
+        self,
+        user: str,
+        settle: float = 5.0,
+        *,
+        repo: RigRepo | None = None,
+        refuse: Callable[[int], ConnectionError | None] | None = None,
     ) -> McpLink:
         """Return *user*'s link to the daemon, from *repo*'s directory.
 
-        The rig closes every link it hands out when it stops.
+        The rig closes every link it hands out when it stops.  *refuse* is asked,
+        with the number of the handshake the rig is on (``handshakes``, counting
+        from 1), the error biffd's hello fails with, or ``None`` to let it through.
         """
         cwd = (repo or self.resolver.main).cwd
 
         async def connect(identity: ClientIdentity) -> DaemonClient:
+            self.handshakes += 1
+            if refuse is not None and (error := refuse(self.handshakes)) is not None:
+                raise error
             client = await DaemonClient.connect(
                 run_dir=self.run_dir, port=self.daemon.port, identity=identity
             )
