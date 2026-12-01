@@ -9,7 +9,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.models import BiffConfig
 from biff.server import state as state_module
 from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.process_session import PROCESS_SESSION
@@ -41,15 +40,8 @@ def switch(monkeypatch: pytest.MonkeyPatch) -> _Switch:
 
 @pytest.fixture
 async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
-    """A client whose server is unbound until its first call, as a server's is."""
-    return await rig.client(
-        "kai",
-        config=BiffConfig(user="kai", repo_name="_test-follow"),
-        repo_root=tmp_path,
-        unread_dir=tmp_path / "unread",
-        served_by_biffd=True,
-        follow_enablement=True,
-        bound=False,
+    return await rig.unbound_client(
+        "kai", "_test-follow", repo_root=tmp_path, follow_enablement=True
     )
 
 

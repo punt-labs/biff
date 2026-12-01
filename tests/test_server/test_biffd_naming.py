@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import logging
 from contextlib import suppress
-from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.models import BiffConfig
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.testing.caller import caller_for
@@ -36,15 +34,8 @@ class _Biffd:
 
 
 @pytest.fixture
-async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
-    """A client whose server is unbound until its first call, as a server's is."""
-    return await rig.client(
-        "kai",
-        config=BiffConfig(user="kai", repo_name="_test-naming"),
-        unread_dir=tmp_path / "unread",
-        served_by_biffd=True,
-        bound=False,
-    )
+async def kai(rig: DaemonRig) -> DaemonCaller:
+    return await rig.unbound_client("kai", "_test-naming")
 
 
 def _wire(state: ServerState, *answers: str | Exception) -> _Biffd:

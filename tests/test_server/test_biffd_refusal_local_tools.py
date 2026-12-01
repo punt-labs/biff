@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.models import BiffConfig
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 __all__ = ["rig"]
 
@@ -21,15 +15,9 @@ _REFUSED = "relay settings must equal biffd's"
 
 
 @pytest.fixture
-async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
+async def kai(rig: DaemonRig) -> DaemonCaller:
     """A client whose biffd refuses to name this process's session."""
-    kai = await rig.client(
-        "kai",
-        config=BiffConfig(user="kai", repo_name="_test-refused"),
-        unread_dir=tmp_path / "unread",
-        served_by_biffd=True,
-        bound=False,
-    )
+    kai = await rig.unbound_client("kai", "_test-refused")
 
     async def refused() -> str:
         raise ToolError(_REFUSED)

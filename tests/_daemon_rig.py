@@ -293,6 +293,25 @@ class DaemonRig:
         )
         return DaemonCaller(user, stamped, recording, state, session, server)
 
+    async def unbound_client(
+        self, user: str, repo_name: str, **fields: Unpack[StateFields]
+    ) -> DaemonCaller:
+        """Return *user*'s client over a server unbound until its first call.
+
+        That is the state a server starts in; a test that watches the first call
+        bind it, or installs something on it first, asks for this.  The client is
+        in the repository *repo_name*, served by biffd, and its unread files are
+        under the rig's directory unless *fields* name another.
+        """
+        fields.setdefault("served_by_biffd", True)
+        fields.setdefault("unread_dir", self.base.parent / "unread")
+        return await self.client(
+            user,
+            config=BiffConfig(user=user, repo_name=repo_name),
+            bound=False,
+            **fields,
+        )
+
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""
         if repo is not None:

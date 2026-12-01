@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-from biff.models import BiffConfig
 from biff.server.state import ServerState
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
@@ -17,17 +14,8 @@ __all__ = ["rig"]
 
 
 @pytest.fixture
-async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
-    """A client whose server is unbound until its first call, as a server's is."""
-    return await rig.client(
-        "kai",
-        config=BiffConfig(user="kai", repo_name="_test-biffd"),
-        hostname="h",
-        pwd="/p",
-        unread_dir=tmp_path / "unread",
-        served_by_biffd=True,
-        bound=False,
-    )
+async def kai(rig: DaemonRig) -> DaemonCaller:
+    return await rig.unbound_client("kai", "_test-biffd", hostname="h", pwd="/p")
 
 
 async def _biffd_registers(state: ServerState, session_id: str) -> str:
