@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from biff import run_dir
 from biff.__main__ import app
+from biff.daemon import lifecycle
 from biff.plugins.claude_code.claude_md import ClaudeMdImport
 from biff.run_dir import DEFAULT_PORT, RunDir
 from biff.supervision.biffd import BIFFD_SPEC
@@ -406,7 +407,9 @@ class TestDaemonStatus:
         assert "pid: 4321" in result.output
 
     def test_the_default_suite_cannot_reach_a_real_biffd(self, home: Path) -> None:
+        # Both probes status makes: the recorded-port default and the unit's port.
         assert RunDir.default().read_port() != DEFAULT_PORT
+        assert lifecycle.BIFFD_SPEC.health_port != BIFFD_SPEC.health_port
 
     def test_a_stale_record_falls_back_to_the_units_port(
         self, backend: FakeBackend, unit_port: int
