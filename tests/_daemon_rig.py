@@ -13,6 +13,12 @@ Import the fixtures into a ``conftest.py`` to use them::
     )
 
     __all__ = [...]  # the same names
+
+A client's state is ``served_by_biffd=True`` unless a test says otherwise, as
+``biff mcp`` builds it: biffd holds the session's presence and the in-process
+poller, heartbeat and registration do not run beside it.  The state's ``relay`` is
+then a ``LocalRelay`` over the data directory biffd's relay uses, so a test can seed
+and read it; the daemon registers sessions from ``/test`` on host ``test-host``.
 """
 
 from __future__ import annotations
@@ -49,10 +55,12 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
+    from biff.caller_identity import CallerIdentity
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
     from biff.relay import Relay
     from biff.server.channel_server import ChannelServer
+    from biff.testing import NotificationTracker
     from tests._state import StateFields
 
 __all__ = [
@@ -79,7 +87,7 @@ __all__ = [
 ]
 
 REPO = "_test-integration"
-_MAIN_CWD = "/work/repo"
+_MAIN_CWD = "/test"
 # One machine per test: the first rig isolates HOME, the rest reuse it.
 _MACHINES: WeakKeyDictionary[pytest.MonkeyPatch, int] = WeakKeyDictionary()
 
@@ -148,14 +156,19 @@ class SessionRecordingClient(RecordingClient):
     """A recording client whose calls name one session, not ``test-session``.
 
     ``RecordingClient`` declares the default caller itself, ahead of the stamped
-    client under it, so the session has to be declared here.
+    client under it, so the session has to be declared here.  An unstamped
+    client names none, as its raw client sends none, so a call acts as the
+    server's launch identity.
     """
 
     session: str = ""
+    stamped: bool = True
 
     async def call(self, tool_name: str, **kwargs: object) -> str:
         """Call *tool_name* as this client's session unless the call names another."""
-        kwargs.setdefault(CALLER_KEY, caller_for(self.session))
+        kwargs.setdefault(
+            CALLER_KEY, caller_for(self.session) if self.stamped else None
+        )
         return await super().call(tool_name, **kwargs)
 
 
@@ -186,7 +199,8 @@ class DaemonCaller:
         ``call``, ``recording`` and ``client`` all name the user's session, so the
         three act as the same session.  ``_caller=...`` acts as another caller.
         ``_caller=None`` is not "no caller": the stamped client fills in the user's
-        session, as it fills in its default for every in-process fixture.
+        session, as it fills in its default for every in-process fixture.  A
+        client made with ``stamped=False`` sends no ``_caller`` at all.
         """
         return await self.recording.call(tool, **args)
 
@@ -204,6 +218,7 @@ class DaemonRig:
     stack: AsyncExitStack = field(default_factory=AsyncExitStack)
     states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
     connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
+    handshakes: int = 0
     links: list[McpLink] = field(default_factory=list[McpLink])
     transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
 
@@ -214,15 +229,25 @@ class DaemonRig:
         )
 
     def link(
-        self, user: str, settle: float = 5.0, *, repo: RigRepo | None = None
+        self,
+        user: str,
+        settle: float = 5.0,
+        *,
+        repo: RigRepo | None = None,
+        refuse: Callable[[int], ConnectionError | None] | None = None,
     ) -> McpLink:
         """Return *user*'s link to the daemon, from *repo*'s directory.
 
-        The rig closes every link it hands out when it stops.
+        The rig closes every link it hands out when it stops.  *refuse* is asked,
+        with the number of the handshake the rig is on (``handshakes``, counting
+        from 1), the error biffd's hello fails with, or ``None`` to let it through.
         """
         cwd = (repo or self.resolver.main).cwd
 
         async def connect(identity: ClientIdentity) -> DaemonClient:
+            self.handshakes += 1
+            if refuse is not None and (error := refuse(self.handshakes)) is not None:
+                raise error
             client = await DaemonClient.connect(
                 run_dir=self.run_dir, port=self.daemon.port, identity=identity
             )
@@ -242,6 +267,9 @@ class DaemonRig:
         session_id: str | None = None,
         config: BiffConfig | None = None,
         bound: bool = True,
+        tracker: NotificationTracker | None = None,
+        default_caller: CallerIdentity | None = None,
+        stamped: bool = True,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
@@ -255,7 +283,11 @@ class DaemonRig:
         puts the client in that repository (``rig.repo(name)``); one that names a
         repository other than *repo* is refused.  *bound* false leaves the state
         unbound until the first call, as a server's is, for a test that installs
-        something on it first.  *fields*
+        something on it first.  *default_caller* is the launch identity of
+        ``biff mcp --user`` (``CallerPolicy.for_launch``), which the server acts as
+        for a call that names none; with *stamped* false the client sends no
+        ``_caller`` at all, so such a call can be made.  A *tracker* makes the client
+        one of the legacy handshake, whose notifications the tracker counts.  *fields*
         are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
@@ -268,9 +300,10 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
-        # The tests seed and read the relay biffd reads; a state without one of its
-        # own would take whatever the blueprint selects.
-        fields.setdefault("relay", LocalRelay(where.data_dir))
+        if fields.setdefault("served_by_biffd", True):
+            # A state biffd serves has no relay of its own; a test seeds and reads
+            # the one biffd holds, through the files it shares.
+            fields.setdefault("relay", LocalRelay(where.data_dir))
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
@@ -280,18 +313,29 @@ class DaemonRig:
             bound_to(state, session)
         key = user if where is self.resolver.main else f"{user}@{where.name}"
         self.states[key] = state
-        server = create_server(state)
+        server = create_server(state, default_caller=default_caller)
         if link is None:
             link = self.link(user, repo=where)
         elif link not in self.links:
             self.links.append(link)
         McpAssembly.answer_from(link, server, state)
-        stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session))
-        await self.stack.enter_async_context(stamped)
-        recording = SessionRecordingClient(
-            client=stamped, transcript=self.transcript, user=user, session=session
+        legacy: dict[str, object] = (
+            {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
         )
-        return DaemonCaller(user, stamped, recording, state, session, server)
+        client = StampedClient(
+            FastMCPTransport(server),
+            caller=caller_for(session) if stamped else None,
+            **legacy,
+        )
+        await self.stack.enter_async_context(client)
+        recording = SessionRecordingClient(
+            client=client,
+            transcript=self.transcript,
+            user=user,
+            session=session,
+            stamped=stamped,
+        )
+        return DaemonCaller(user, client, recording, state, session, server)
 
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""
@@ -329,6 +373,7 @@ def _private_machine(monkeypatch: pytest.MonkeyPatch, root: Path) -> Generator[N
         else:
             with monkeypatch.context() as patch:
                 isolate_machine(patch, root)
+                patch.setattr("socket.gethostname", lambda: "test-host")
                 yield
     finally:
         if depth:

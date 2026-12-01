@@ -92,7 +92,7 @@ async def test_the_reads_went_to_biffd(rig: DaemonRig) -> None:
     ):
         await kai.call(tool, **args)
 
-    assert set(rig.asked) == READS
+    assert set(rig.asked) == READS | {"status"}  # status names the session's tty
 
 
 async def test_the_tools_a_daemon_server_lists_are_the_ones_the_in_process_server_lists(
@@ -668,13 +668,13 @@ async def test_the_poll_status_carries_the_counters_of_the_relay_biffd_holds(
 
 
 async def test_the_poll_status_says_when_biffd_cannot_be_asked(rig: DaemonRig) -> None:
-    async def refused(_identity: ClientIdentity) -> DaemonClient:
-        msg = "biffd is not installed. Run: biff install"
-        raise DaemonUnreachableError(msg)
-
-    kai = await rig.client(
-        "kai", McpLink(user="kai", cwd="/work/repo", connect=refused)
-    )
+    gone: list[bool] = []
+    absent = DaemonUnreachableError("biffd is not installed. Run: biff install")
+    link = rig.link("kai", refuse=lambda _n: absent if gone else None)
+    kai = await rig.client("kai", link)
+    await kai.call("who")  # the session attaches, then biffd goes away
+    await link.close()
+    gone.append(True)
 
     text = await kai.call("get_poll_status")
 
@@ -832,46 +832,41 @@ async def test_a_write_that_never_left_does_not_claim_it_may_have_been_delivered
     assert "may have been carried out" not in str(refused.value)
 
 
-def _first_hello_dropped(rig: DaemonRig) -> tuple[McpLink, list[int]]:
-    """A link whose first handshake fails and whose later ones succeed."""
-    attempts: list[int] = []
-
-    async def connect(identity: ClientIdentity) -> DaemonClient:
-        attempts.append(1)
-        if len(attempts) == 1:
-            msg = "biffd closed the connection during the hello"
-            raise ConnectionLostError(msg)
-        client = await DaemonClient.connect(
-            run_dir=rig.run_dir, port=rig.daemon.port, identity=identity
-        )
-        rig.connected.append(client)
-        return client
-
-    return McpLink(user="kai", cwd="/work/repo", connect=connect), attempts
+_HELLO_DROPPED = ConnectionLostError("biffd closed the connection during the hello")
 
 
 async def test_a_read_is_asked_again_after_a_handshake_that_dropped(
     rig: DaemonRig,
 ) -> None:
-    link, attempts = _first_hello_dropped(rig)
+    dropped: list[int] = []
+    link = rig.link("kai", refuse=lambda n: _HELLO_DROPPED if n in dropped else None)
     kai = await rig.client("kai", link)
+    await kai.call("who")  # the session attaches, then its connections are let go
+    await link.close()
+    before = rig.handshakes
+    dropped.append(before + 1)  # the first hello after the links were let go
 
     text = await kai.call("who")
 
-    # the tool's connection, opened again, and the one that looks beside it
-    assert ("kai" in text, len(attempts)) == (True, 3)
+    # the dropped hello of who's own connection, and its retry
+    assert ("kai" in text, rig.handshakes - before) == (True, 2)
 
 
 async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(
     rig: DaemonRig,
 ) -> None:
-    link, attempts = _first_hello_dropped(rig)
+    dropping: list[bool] = []
+    link = rig.link("kai", refuse=lambda _n: _HELLO_DROPPED if dropping else None)
     kai = await rig.client("kai", link)
+    await kai.call("who")  # the session attaches, then its connections are let go
+    await link.close()
+    dropping.append(True)
+    before = rig.handshakes
 
     with pytest.raises(ToolError, match="closed the connection during the hello"):
         await kai.call("write", to="eric", message="hi")
 
-    assert attempts == [1]
+    assert rig.handshakes == before + 1
 
 
 async def test_a_write_whose_reply_was_lost_is_not_sent_again(

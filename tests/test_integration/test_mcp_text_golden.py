@@ -9,7 +9,7 @@ serving the tools (a thin client of biffd) must reproduce.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -17,10 +17,11 @@ from fastmcp.client.transports import FastMCPTransport
 from biff.commands.channel_ack_text import NOT_ACCEPTED
 from biff.models import BiffConfig
 from biff.nostr_directory import NostrDirectory
-from biff.server.app import create_server
-from biff.server.tools import register_channel_tools
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient, bound_to
+from biff.relay import LocalRelay
+from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.session_routing import SessionRouting
+from biff.testing import RecordingClient
+from tests._daemon_rig import running
 from tests._mcp_golden import (
     STEPS,
     HistoryRelay,
@@ -29,10 +30,14 @@ from tests._mcp_golden import (
     last_table,
     normalise,
 )
-from tests._state import create_state
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastmcp import FastMCP
+
+    from biff.channel_check_pending import PendingCheck
+    from biff.server.state import ServerState
 
 
 @pytest.fixture(autouse=True)
@@ -126,23 +131,22 @@ class TestThePlanMarkerAndTheKeysStayOffThisMachine:
     ],
 )
 async def test_last_prints_the_same_table_whatever_the_date(
-    tmp_path: Path, now: datetime, login: str, rank: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+    login: str,
+    rank: int,
 ) -> None:
     """A finished session, a live one, and one that is gone, under three clocks.
 
-    The server's own login takes the injected time, so the table cannot depend
+    The relay's own login takes the injected time, so the table cannot depend
     on the calendar; where it falls among the seeded rows is the one thing the
-    date changes, and ``rank`` says where.  The ghost's login arrives after the
-    server attached: at attach, ``_close_orphaned_logins`` would close it.
+    date changes, and ``rank`` says where.
     """
-    config = BiffConfig(user="kai", repo_name="_test-integration")
-    probe = create_state(config, tmp_path / "probe", hostname="test-host")
-    key = bound_to(probe).session_key
-    relay = HistoryRelay(tmp_path, own_key=key, clock=now)
-    state = bound_to(create_state(config, tmp_path, relay=relay, hostname="test-host"))
-    assert state.session_key == key
-    async with StampedClient(FastMCPTransport(create_server(state))) as client:
-        kai = RecordingClient(client=client, transcript=Transcript(title=""))
+    key = SessionRouting("kai-session").session_key("kai")
+    relay = HistoryRelay(tmp_path / "relay", own_key=key, clock=now)
+    async with running(tmp_path, monkeypatch, lambda _resolved: relay) as rig:
+        kai = await rig.client("kai", relay=relay)
         await kai.call("who")  # attaches the session
         await relay.seed_other_sessions()
 
@@ -151,21 +155,35 @@ async def test_last_prints_the_same_table_whatever_the_date(
     assert text == last_table(login, rank)
 
 
-async def test_channel_ack_refuses_a_token_it_never_issued(tmp_path: Path) -> None:
+class _CheckingRelay(LocalRelay):
+    """A local relay that carries channel checks, as biffd asks of one it acks on."""
+
+    async def request_channel_check(self, session_key: str) -> PendingCheck:
+        raise NotImplementedError(session_key)
+
+    async def publish_channel_check_ack(
+        self, reply: str, session_key: str, token: str
+    ) -> None:
+        raise NotImplementedError((reply, session_key, token))
+
+
+async def test_channel_ack_refuses_a_token_it_never_issued(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Called as the model calls it: through the MCP client, by its tool name."""
-    state = create_state(
-        BiffConfig(user="kai", repo_name="_test-golden"),
-        tmp_path,
-        tty="tty1",
-        hostname="h",
-        pwd="/p",
-        repo_root=tmp_path,
-        unread_path=tmp_path / "unread.json",
-    )
-    mcp = create_server(state)
-    register_channel_tools(mcp, state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        kai = RecordingClient(client=client, transcript=Transcript(title=""))
+    async with running(
+        tmp_path, monkeypatch, lambda resolved: _CheckingRelay(resolved.data_dir)
+    ) as rig:
+        link = rig.link("kai")
+        kai = await rig.client(
+            "kai", link, config=BiffConfig(user="kai", repo_name="_test-golden")
+        )
+        transport = kai.client.transport
+        assert isinstance(transport, FastMCPTransport)
+        # ``run_stdio`` registers it when channel mode serves; the rig does not.
+        DaemonChannelAck(
+            cast("FastMCP[ServerState]", transport.server), kai.state, link
+        ).register()
 
         text = await kai.call("channel_ack", token="nope")
 

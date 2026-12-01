@@ -11,9 +11,6 @@ import pytest
 from biff.models import UserSession
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
-from tests._daemon_rig import kai, recorder, rig, state
-
-__all__ = ["kai", "recorder", "rig", "state"]
 
 
 @pytest.mark.transcript
