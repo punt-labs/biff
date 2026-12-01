@@ -838,14 +838,18 @@ _HELLO_DROPPED = ConnectionLostError("biffd closed the connection during the hel
 async def test_a_read_is_asked_again_after_a_handshake_that_dropped(
     rig: DaemonRig,
 ) -> None:
-    kai = await rig.client(
-        "kai", rig.link("kai", refuse=lambda n: _HELLO_DROPPED if n == 1 else None)
-    )
+    dropped: list[int] = []
+    link = rig.link("kai", refuse=lambda n: _HELLO_DROPPED if n in dropped else None)
+    kai = await rig.client("kai", link)
+    await kai.call("who")  # the session attaches, then its connections are let go
+    await link.close()
+    before = rig.handshakes
+    dropped.append(before + 1)  # the first hello after the links were let go
 
     text = await kai.call("who")
 
-    # the tool's connection, opened again, and the one that looks beside it
-    assert ("kai" in text, rig.handshakes) == (True, 3)
+    # the dropped hello of who's own connection, and its retry
+    assert ("kai" in text, rig.handshakes - before) == (True, 2)
 
 
 async def test_a_write_is_not_asked_again_after_a_handshake_that_dropped(
