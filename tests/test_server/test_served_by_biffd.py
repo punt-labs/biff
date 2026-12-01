@@ -47,7 +47,7 @@ async def _biffd_registers(state: ServerState, session_id: str) -> str:
 
 
 async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
-    kai: DaemonCaller,
+    rig: DaemonRig, kai: DaemonCaller
 ) -> None:
     state = kai.state
 
@@ -60,6 +60,7 @@ async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
 
     await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
     await kai.client.call_tool("who", {"_caller": caller_for("sess-2")})
+    await rig.stack.aclose()  # the MCP server shuts down; biffd's rows must survive it
 
     keys = {f"{s.user}:{s.tty}" for s in await state.relay.get_sessions()}
     logouts = [e for e in await state.relay.get_wtmp() if e.event == "logout"]
