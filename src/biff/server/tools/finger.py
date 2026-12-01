@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from biff.commands.session_address import SessionAddress
 from biff.ethos_team import EthosTeams
 from biff.formatting import format_finger, format_finger_multi
 from biff.presence_liveness import live_sessions
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._descriptions import refresh_read_messages
-from biff.server.tools._session import resolve_tty_name, update_current_session
+from biff.server.tools._session import update_current_session
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
@@ -64,11 +65,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         for addr in addresses:
             bare_user, tty = parse_address(addr)
             if tty:
-                session = resolve_tty_name(
-                    all_sessions,
-                    bare_user,
-                    tty,
-                    local_repo=state.config.repo_name,
+                session = SessionAddress(all_sessions, state.config.repo_name).find(
+                    bare_user, tty
                 )
                 if session is None:
                     blocks.append(f"Login: {bare_user}\nNo session on tty {tty}.")

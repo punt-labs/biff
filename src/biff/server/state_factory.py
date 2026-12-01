@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from biff.models import BiffConfig
 from biff.relay import DormantRelay, Relay
 from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
+
+if TYPE_CHECKING:
+    from biff.server.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,7 @@ class StateBlueprint:
     config: BiffConfig
     data_dir: Path
     toggle: RepoToggle
+    display: StatusDisplay
     relay: Relay | None = None
     unread_path: Path | None = None
     unread_dir: Path | None = None
@@ -64,6 +69,7 @@ class StateBlueprint:
             repo_root=self.repo_root,
             org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
+            display=self.display,
         )
 
     def _selected_relay(self) -> Relay:

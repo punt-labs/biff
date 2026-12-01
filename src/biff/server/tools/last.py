@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.formatting import format_last, pair_events
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._session import update_current_session
 from biff.tty import build_session_key
 

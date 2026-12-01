@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.server.tools._activity import track_activity
+from biff.server.dormant_guard import track_activity
 from biff.server.tools._descriptions import refresh_read_messages, set_biff_enabled
 from biff.server.tools._session import update_current_session
 

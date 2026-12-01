@@ -1,4 +1,4 @@
-"""``create_state`` for tests: the real registry ``cli`` builds, never an empty one."""
+"""``create_state`` for tests: the real registry and display ``cli`` builds."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TypedDict, Unpack
 
 from biff._cli_runtime import CliInvocation
+from biff.cli_display import CliDisplay
 from biff.models import BiffConfig
 from biff.relay import Relay
 from biff.server.state import ServerState
@@ -34,5 +35,9 @@ def create_state(
 ) -> ServerState:
     """Build a ``ServerState`` with the CLI's real repo toggle."""
     return StateBlueprint(
-        config, data_dir, CliInvocation.repo_toggle(), **fields
+        config,
+        data_dir,
+        CliInvocation.repo_toggle(),
+        CliDisplay.status_display(),
+        **fields,
     ).build()

@@ -13,25 +13,23 @@ import uuid
 from typing import TYPE_CHECKING
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig, Message, RelayAuth
 from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
-from tests._state import create_state
+from tests._daemon_relays import DaemonRelays
+from tests._daemon_rig import running
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from pathlib import Path
+
+    from tests._daemon_rig import DaemonRig
 
     from ._docker import DockerRelay, RelayContainer
 
 pytestmark = pytest.mark.nats_docker
 
 _TEST_REPO = "_test-relay-image"
-_KAI_TTY = "aaaa0011"
-_ERIC_TTY = "eeee0022"
 
 
 def _client_config(container: RelayContainer, user: str) -> BiffConfig:
@@ -43,72 +41,92 @@ def _client_config(container: RelayContainer, user: str) -> BiffConfig:
     )
 
 
+@pytest.fixture
+def daemon_relays() -> DaemonRelays:
+    """The relays biffd's pool opens, to prove which one a test used."""
+    return DaemonRelays()
+
+
+@pytest.fixture
+async def rig(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon_relays: DaemonRelays
+) -> AsyncIterator[DaemonRig]:
+    """A daemon whose relays are the ``NatsRelay`` each client's config selects."""
+    async with running(
+        tmp_path, monkeypatch, daemon_relays, repo_name=_TEST_REPO
+    ) as env:
+        yield env
+
+
+async def _assert_served_by_container(
+    daemon_relays: DaemonRelays, container: RelayContainer
+) -> None:
+    """Fail unless biffd's relay is a ``NatsRelay`` connected to *container*.
+
+    Both users share the daemon's one data directory, so a fall back to a local
+    relay would still pass a presence or a read-once check.
+    """
+    nc = await daemon_relays.nats(_TEST_REPO).get_nc()
+    assert nc.connected_url is not None
+    assert nc.connected_url.netloc in container.url
+
+
 class TestPresenceAndMessaging:
     """/who and write/read against the real Docker image, not a mock."""
 
     async def test_who_round_trip(
-        self, relay_container: RelayContainer, tmp_path: Path
+        self,
+        relay_container: RelayContainer,
+        rig: DaemonRig,
+        daemon_relays: DaemonRelays,
     ) -> None:
         """kai sets a plan; eric sees it via /who -- through the real image."""
-        kai_state = create_state(
-            _client_config(relay_container, "kai"),
-            tmp_path / "kai",
-            tty=_KAI_TTY,
+        kai = await rig.client(
+            "kai",
+            config=_client_config(relay_container, "kai"),
             hostname="test-host",
             pwd="/test",
         )
-        eric_state = create_state(
-            _client_config(relay_container, "eric"),
-            tmp_path / "eric",
-            tty=_ERIC_TTY,
+        eric = await rig.client(
+            "eric",
+            config=_client_config(relay_container, "eric"),
             hostname="test-host",
             pwd="/test",
         )
-        transcript = Transcript(title="")
-        async with (
-            StampedClient(FastMCPTransport(create_server(kai_state))) as kai_raw,
-            StampedClient(FastMCPTransport(create_server(eric_state))) as eric_raw,
-        ):
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            eric = RecordingClient(client=eric_raw, transcript=transcript, user="eric")
 
-            await kai.call("plan", message="verifying the relay image")
-            result = await eric.call("who")
+        await kai.call("plan", message="verifying the relay image")
+        result = await eric.call("who")
 
         assert "kai" in result
+        await _assert_served_by_container(daemon_relays, relay_container)
 
     async def test_message_write_read_pop_semantics(
-        self, relay_container: RelayContainer, tmp_path: Path
+        self,
+        relay_container: RelayContainer,
+        rig: DaemonRig,
+        daemon_relays: DaemonRelays,
     ) -> None:
         """A written message is delivered once -- WORK_QUEUE POP, not PubSub."""
-        kai_state = create_state(
-            _client_config(relay_container, "kai"),
-            tmp_path / "kai",
-            tty=_KAI_TTY,
+        kai = await rig.client(
+            "kai",
+            config=_client_config(relay_container, "kai"),
             hostname="test-host",
             pwd="/test",
         )
-        eric_state = create_state(
-            _client_config(relay_container, "eric"),
-            tmp_path / "eric",
-            tty=_ERIC_TTY,
+        eric = await rig.client(
+            "eric",
+            config=_client_config(relay_container, "eric"),
             hostname="test-host",
             pwd="/test",
         )
-        transcript = Transcript(title="")
-        async with (
-            StampedClient(FastMCPTransport(create_server(kai_state))) as kai_raw,
-            StampedClient(FastMCPTransport(create_server(eric_state))) as eric_raw,
-        ):
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            eric = RecordingClient(client=eric_raw, transcript=transcript, user="eric")
 
-            await kai.call("write", to="@eric", message="relay image works")
-            first_read = await eric.call("read_messages")
-            second_read = await eric.call("read_messages")
+        await kai.call("write", to="@eric", message="relay image works")
+        first_read = await eric.call("read_messages")
+        second_read = await eric.call("read_messages")
 
         assert "relay image works" in first_read
         assert "No new messages" in second_read
+        await _assert_served_by_container(daemon_relays, relay_container)
 
 
 class TestJetStreamPersistence:

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from biff.server.dormant_guard import track_activity
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import track_activity
 from biff.server.tools._descriptions import refresh_read_messages
 from biff.server.tools._session import update_current_session
 from biff.tty import rename_tty, validate_tty_name

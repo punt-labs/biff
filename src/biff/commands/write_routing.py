@@ -1,19 +1,23 @@
-"""Resolve where a ``write`` is delivered."""
+"""Resolve where a ``write`` is delivered: a session, or a user's mailbox."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from biff._stdlib import display_repo_name
-from biff.models import UserSession
-from biff.server.tools._presence import Presence
-from biff.server.tools._session import WriteTarget, remote_repo, resolve_tty_name
+from biff.commands.presence import Presence
+from biff.commands.session_address import SessionAddress
+from biff.commands.write_target import RepoScope, WriteTarget
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
+
+    from biff.models import UserSession
     from biff.relay import Relay
+
+__all__ = ["WriteRouter"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +42,7 @@ class WriteRouter:
         sessions = await relay.get_sessions_for_repos(frozenset(self.visible_repos))
         if not tty:
             return self.resolve(sessions, user, None)
-        if resolve_tty_name(sessions, user, tty, local_repo=self.local_repo):
+        if SessionAddress(sessions, self.local_repo).find(user, tty):
             return self.resolve(sessions, user, tty)
         addressed_repo = await relay.last_session_repo(f"{user}:{tty}") or ""
         return self.resolve(sessions, user, tty, addressed_repo=addressed_repo)
@@ -66,7 +70,7 @@ class WriteRouter:
         if not tty:
             remote = self._remote(presence.mailbox_repo(self.local_repo))
             return WriteTarget(relay_key=user, display=user, target_repo=remote)
-        session = resolve_tty_name(sessions, user, tty, local_repo=self.local_repo)
+        session = SessionAddress(sessions, self.local_repo).find(user, tty)
         if session is not None:
             return WriteTarget(
                 relay_key=build_session_key(session.user, session.tty),
@@ -88,14 +92,10 @@ class WriteRouter:
         )
 
     def _is_visible(self, repo: str) -> bool:
-        return bool(repo) and (repo == self.local_repo or repo in self.visible_repos)
+        return RepoScope(self.local_repo, self.visible_repos).is_visible(repo)
 
     def _remote(self, repo: str) -> str | None:
-        return remote_repo(repo, self.local_repo, self.visible_repos)
+        return RepoScope(self.local_repo, self.visible_repos).remote(repo)
 
     def _present_repo(self, presence: Presence, user: str) -> str:
-        """Pick the repo whose mailbox *user* will drain, absent a named one."""
-        if not presence:
-            msg = f"user {user} not found in visible repos"
-            raise ValueError(msg)
-        return presence.mailbox_repo(self.local_repo)
+        return RepoScope(self.local_repo, self.visible_repos).present(presence, user)

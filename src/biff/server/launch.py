@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from biff.config import ResolvedConfig, is_enabled
 from biff.plugins.claude_code.statusline import UNREAD_DIR
 from biff.server.state import RepoToggle, ServerState
 from biff.server.state_factory import StateBlueprint
+
+if TYPE_CHECKING:
+    from biff.server.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)
@@ -16,6 +20,7 @@ class McpLaunch:
 
     _resolved: ResolvedConfig
     toggle: RepoToggle
+    display: StatusDisplay
 
     def state(self, *, served_by_biffd: bool = False) -> ServerState:
         """Create initially unbound resources; the lifespan establishes presence.
@@ -28,6 +33,7 @@ class McpLaunch:
             resolved.config,
             resolved.data_dir,
             self.toggle,
+            self.display,
             unread_dir=UNREAD_DIR,
             dormant=not is_enabled(resolved.repo_root),
             served_by_biffd=served_by_biffd,

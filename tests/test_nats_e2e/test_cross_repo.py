@@ -11,25 +11,20 @@ sharing the same NATS server. Verifies:
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
-from tests._state import create_state
+
+if TYPE_CHECKING:
+    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 pytestmark = pytest.mark.nats_local
 
 
 @pytest.fixture
-async def kai_biff(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def kai_biff(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """kai in the 'biff' repo, peered with 'vox'."""
     config = BiffConfig(
         user="kai",
@@ -37,22 +32,11 @@ async def kai_biff(
         relay_url=nats_server,
         peers=("_test-vox",),
     )
-    state = create_state(
-        config,
-        shared_data_dir / "kai-biff",
-        tty="aaa111",
-        hostname="host-biff",
-        pwd="/biff",
-    )
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield RecordingClient(client=client, transcript=transcript, user="kai")
+    return await rig.client("kai", config=config, hostname="host-biff", pwd="/biff")
 
 
 @pytest.fixture
-async def eric_vox(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def eric_vox(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """eric in the 'vox' repo, peered with 'biff'."""
     config = BiffConfig(
         user="eric",
@@ -60,45 +44,27 @@ async def eric_vox(
         relay_url=nats_server,
         peers=("_test-biff",),
     )
-    state = create_state(
-        config,
-        shared_data_dir / "eric-vox",
-        tty="bbb222",
-        hostname="host-vox",
-        pwd="/vox",
-    )
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield RecordingClient(client=client, transcript=transcript, user="eric")
+    return await rig.client("eric", config=config, hostname="host-vox", pwd="/vox")
 
 
 @pytest.fixture
-async def priya_quarry(
-    nats_server: str, shared_data_dir: Path, transcript: Transcript
-) -> AsyncIterator[RecordingClient]:
+async def priya_quarry(rig: DaemonRig, nats_server: str) -> DaemonCaller:
     """priya in 'quarry' repo, NOT peered with anyone."""
     config = BiffConfig(
         user="priya",
         repo_name="_test-quarry",
         relay_url=nats_server,
     )
-    state = create_state(
-        config,
-        shared_data_dir / "priya-quarry",
-        tty="ccc333",
-        hostname="host-quarry",
-        pwd="/quarry",
+    return await rig.client(
+        "priya", config=config, hostname="host-quarry", pwd="/quarry"
     )
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield RecordingClient(client=client, transcript=transcript, user="priya")
 
 
 class TestCrossRepoPresence:
     """Sessions from peered repos are visible in /who and /finger."""
 
     async def test_who_shows_peer_sessions(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """kai in biff sees eric in vox via /who."""
         await kai_biff.call("plan", message="working on biff")
@@ -110,9 +76,9 @@ class TestCrossRepoPresence:
 
     async def test_who_hides_non_peer_sessions(
         self,
-        kai_biff: RecordingClient,
-        eric_vox: RecordingClient,
-        priya_quarry: RecordingClient,
+        kai_biff: DaemonCaller,
+        eric_vox: DaemonCaller,
+        priya_quarry: DaemonCaller,
     ) -> None:
         """kai in biff does NOT see priya in quarry (not peered)."""
         await kai_biff.call("plan", message="biff work")
@@ -125,7 +91,7 @@ class TestCrossRepoPresence:
         assert "priya" not in result
 
     async def test_finger_cross_repo(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """kai can /finger eric across repos."""
         await eric_vox.call("plan", message="building TTS engine")
@@ -135,7 +101,7 @@ class TestCrossRepoPresence:
         assert "building TTS engine" in result
 
     async def test_who_shows_repo_column(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """REPO column shows each session's repo."""
         await kai_biff.call("plan", message="biff")
@@ -151,7 +117,7 @@ class TestCrossRepoMessaging:
     """Cross-repo message delivery via targeted /write."""
 
     async def test_targeted_write_cross_repo(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """kai in biff writes to eric:tty in vox, eric receives it."""
         await kai_biff.call("plan", message="working")
@@ -178,7 +144,7 @@ class TestCrossRepoMessaging:
         assert "cross-repo hello" in read_result
 
     async def test_bare_write_reaches_present_peer(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """A bare write reaches the peer repo where the recipient is present."""
         await kai_biff.call("plan", message="working")
@@ -195,7 +161,7 @@ class TestCrossRepoTtyNames:
     """TTY names are repo-scoped — duplicates across repos are allowed."""
 
     async def test_tty_names_can_duplicate_across_repos(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """Sessions in different repos can have the same ttyN name."""
         await kai_biff.call("plan", message="biff work")
@@ -211,7 +177,7 @@ class TestCrossRepoWall:
     """Wall broadcasts to peer repos."""
 
     async def test_wall_visible_to_peer(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """kai posts a wall in biff; eric sees it in vox."""
         await kai_biff.call("plan", message="working")
@@ -225,8 +191,8 @@ class TestCrossRepoWall:
 
     async def test_wall_not_visible_to_non_peer(
         self,
-        kai_biff: RecordingClient,
-        priya_quarry: RecordingClient,
+        kai_biff: DaemonCaller,
+        priya_quarry: DaemonCaller,
     ) -> None:
         """kai posts a wall; priya in quarry (not peered) doesn't see it."""
         await kai_biff.call("plan", message="working")
@@ -238,7 +204,7 @@ class TestCrossRepoWall:
         assert "No active wall" in result
 
     async def test_wall_clear_clears_peers(
-        self, kai_biff: RecordingClient, eric_vox: RecordingClient
+        self, kai_biff: DaemonCaller, eric_vox: DaemonCaller
     ) -> None:
         """Clearing a wall clears it for peers too."""
         await kai_biff.call("plan", message="working")

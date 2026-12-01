@@ -1,0 +1,42 @@
+"""The relays a test daemon's pool opened, so a test can read the ones biffd uses."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import pytest
+
+from biff.daemon.relays import RelayPool
+from biff.nats_relay import NatsRelay
+
+if TYPE_CHECKING:
+    from biff.daemon.relays import ResolvedSession
+    from biff.relay import Relay
+
+__all__ = ["DaemonRelays"]
+
+
+@dataclass
+class DaemonRelays:
+    """A relay factory that remembers what it built, by repository name.
+
+    Hand it to ``running(...)`` as the relay factory: it builds what the session's
+    config selects, as the daemon does, and keeps the relay so the test can hold
+    biffd's own connection rather than one of its own.
+    """
+
+    built: dict[str, Relay] = field(default_factory=dict[str, "Relay"])
+
+    def __call__(self, resolved: ResolvedSession) -> Relay:
+        """Build the relay *resolved* selects, and remember it."""
+        relay = RelayPool.selecting()(resolved)
+        self.built[resolved.config.repo_name] = relay
+        return relay
+
+    def nats(self, repo: str) -> NatsRelay:
+        """Return the ``NatsRelay`` biffd opened for *repo*; fail if it is not one."""
+        relay = self.built.get(repo)
+        if not isinstance(relay, NatsRelay):
+            pytest.fail(f"biffd's relay for {repo!r} is {relay!r}, not a NatsRelay")
+        return relay

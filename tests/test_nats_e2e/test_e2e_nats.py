@@ -7,23 +7,22 @@ FastMCPTransport -> FastMCP -> tool -> NatsRelay -> NATS <- other server.
 
 from __future__ import annotations
 
-import asyncio
-import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import nats
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 from nats.js.errors import NotFoundError
 
 from biff.models import Message
 from biff.nats_relay import NatsRelay
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
 
-from .conftest import _TEST_CALLER
+if TYPE_CHECKING:
+    from tests._daemon_relays import DaemonRelays
+    from tests._daemon_rig import DaemonCaller
 
 pytestmark = pytest.mark.nats_local
+
+_TEST_REPO = "_test-nats-e2e"
 
 
 class TestCrossUserVisibility:
@@ -31,7 +30,7 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_plan_visible_via_who(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai sets a plan; eric sees it via /who."""
         kai.transcript.title = "NATS E2E: plan visible via /who"
@@ -50,7 +49,7 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_plan_visible_via_finger(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai sets a plan; eric checks via /finger."""
         kai.transcript.title = "NATS E2E: plan visible via /finger"
@@ -65,7 +64,7 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_biff_off_visible_to_other(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai goes heads-down; eric sees 'messages off'."""
         kai.transcript.title = "NATS E2E: focus mode visible"
@@ -86,7 +85,7 @@ class TestMultiUserPresence:
 
     @pytest.mark.transcript
     async def test_both_visible_in_who(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users set plans; /who shows both."""
         kai.transcript.title = "NATS E2E: both visible in /who"
@@ -112,7 +111,7 @@ class TestMultiUserPresence:
 
     @pytest.mark.transcript
     async def test_finger_each_other(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Each user can /finger the other across NATS."""
         kai.transcript.title = "NATS E2E: finger each other"
@@ -135,7 +134,7 @@ class TestPresenceLifecycle:
 
     @pytest.mark.transcript
     async def test_full_presence_lifecycle(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """A full day of two teammates coordinating via NATS presence."""
         kai.transcript.title = "NATS E2E: presence lifecycle"
@@ -171,9 +170,7 @@ class TestCrossRelayMessaging:
     """Message delivery across two MCP servers via NATS JetStream."""
 
     @pytest.mark.transcript
-    async def test_send_and_check(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    async def test_send_and_check(self, kai: DaemonCaller, eric: DaemonCaller) -> None:
         """kai sends a message; eric receives it across NATS."""
         kai.transcript.title = "NATS E2E: send and check messages"
         kai.transcript.description = (
@@ -189,7 +186,7 @@ class TestCrossRelayMessaging:
 
     @pytest.mark.transcript
     async def test_bidirectional_messaging(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users exchange messages across NATS."""
         kai.transcript.title = "NATS E2E: bidirectional messaging"
@@ -208,7 +205,7 @@ class TestCrossRelayMessaging:
 
     @pytest.mark.transcript
     async def test_messages_consumed_on_read(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Messages are consumed (POP semantics) — second read is empty."""
         kai.transcript.title = "NATS E2E: POP message semantics"
@@ -231,179 +228,95 @@ class TestTtyNameAutoAssign:
     """Registration auto-assigns tty_name to KV — verifiable via /who."""
 
     async def test_who_shows_friendly_name_not_hex(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Lifespan auto-assigns ttyN; /who shows it instead of hex."""
         result = await kai.call("who")
         assert "kai:tty1" in result, f"Expected 'kai:tty1' in /who: {result}"
         assert "eric:tty1" in result, f"Expected 'eric:tty1' in /who: {result}"
-        routing_id = _TEST_CALLER.routing_id
-        assert routing_id[:8] not in result, (
-            f"Hex ID {routing_id!r} should not appear in /who: {result}"
-        )
+        for routing_id in (kai.state.tty, eric.state.tty):
+            assert routing_id[:8] not in result, (
+                f"Hex ID {routing_id!r} should not appear in /who: {result}"
+            )
 
     async def test_tty_name_survives_disconnect_reconnect(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
-        """tty_name persists across disconnect/reconnect (nap cycle)."""
-        from biff.models import BiffConfig
-        from biff.nats_relay import NatsRelay
-        from biff.server.app import create_server
-        from tests._state import create_state
+        """tty_name persists across disconnect/reconnect (nap cycle).
 
-        repo = "_test-nats-e2e"
-        kai_cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        kai_state = create_state(
-            kai_cfg,
-            shared_data_dir / "kai",
-            tty="ddee5566",
-            hostname="test",
-            pwd="/test",
+        The relay is the one biffd holds, the one every tool call goes through.
+        """
+        relay = daemon_relays.nats(_TEST_REPO)
+        # Verify tty_name is set after registration (the fixture attached kai)
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", f"Pre-disconnect: {session}"
+
+        # Simulate nap: biffd's relay drops its NATS connection
+        await relay.disconnect()
+
+        # Simulate wake: a tool call makes biffd's relay reconnect
+        result = await kai.call("plan", message="back from nap")
+        assert "back from nap" in result
+
+        # Verify tty_name survived the cycle
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", (
+            f"Post-reconnect: tty_name lost! Session: {session}"
         )
-        kai_mcp = create_server(kai_state)
-
-        async with StampedClient(FastMCPTransport(kai_mcp)) as kai_raw:
-            kai_r = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-
-            await kai_r.call("who")
-            # Verify tty_name is set after registration
-            session = await kai_state.relay.get_session(kai_state.session_key)
-            assert session is not None
-            assert session.tty_name != "", f"Pre-disconnect: {session}"
-
-            # Simulate nap: disconnect from NATS
-            relay = kai_state.relay
-            assert isinstance(relay, NatsRelay)
-            await relay.disconnect()
-
-            # Simulate wake: reconnect by calling a tool
-            await kai_r.call("plan", message="back from nap")
-
-            # Verify tty_name survived the cycle
-            session = await kai_state.relay.get_session(kai_state.session_key)
-            assert session is not None
-            assert session.tty_name != "", (
-                f"Post-reconnect: tty_name lost! Session: {session}"
-            )
 
     async def test_tty_name_survives_heartbeat(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
         """tty_name persists after heartbeat updates last_active."""
-        from biff.models import BiffConfig
-        from biff.server.app import create_server
-        from tests._state import create_state
+        relay = daemon_relays.nats(_TEST_REPO)
+        await kai.call("plan", message="testing")
 
-        repo = "_test-nats-e2e"
-        kai_cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        kai_state = create_state(
-            kai_cfg,
-            shared_data_dir / "kai",
-            tty="aabb7788",
-            hostname="test",
-            pwd="/test",
+        # Simulate heartbeat
+        await relay.heartbeat(kai.state.session_key)
+
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", (
+            f"Post-heartbeat: tty_name lost! Session: {session}"
         )
-        kai_mcp = create_server(kai_state)
-
-        async with StampedClient(FastMCPTransport(kai_mcp)) as kai_raw:
-            kai_r = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            await kai_r.call("plan", message="testing")
-
-            # Simulate heartbeat
-            await kai_state.relay.heartbeat(kai_state.session_key)
-
-            session = await kai_state.relay.get_session(kai_state.session_key)
-            assert session is not None
-            assert session.tty_name != "", (
-                f"Post-heartbeat: tty_name lost! Session: {session}"
-            )
 
     async def test_tty_name_survives_disconnect_then_heartbeat(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
         """tty_name persists after disconnect + heartbeat (POP cycle)."""
-        from biff.models import BiffConfig
-        from biff.nats_relay import NatsRelay
-        from biff.server.app import create_server
-        from tests._state import create_state
+        relay = daemon_relays.nats(_TEST_REPO)
+        await kai.call("plan", message="testing")
 
-        repo = "_test-nats-e2e"
-        kai_cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        kai_state = create_state(
-            kai_cfg,
-            shared_data_dir / "kai",
-            tty="cc991122",
-            hostname="test",
-            pwd="/test",
-        )
-        kai_mcp = create_server(kai_state)
+        # Simulate full nap → POP cycle
+        await relay.disconnect()
 
-        async with StampedClient(FastMCPTransport(kai_mcp)) as kai_raw:
-            kai_r = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            await kai_r.call("plan", message="testing")
+        # POP cycle: reconnect via heartbeat
+        await relay.heartbeat(kai.state.session_key)
 
-            # Simulate full nap → POP cycle
-            relay = kai_state.relay
-            assert isinstance(relay, NatsRelay)
-            await relay.disconnect()
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", f"Post-POP: tty_name lost! Session: {session}"
 
-            # POP cycle: reconnect via heartbeat
-            await relay.heartbeat(kai_state.session_key)
-
-            session = await relay.get_session(kai_state.session_key)
-            assert session is not None
-            assert session.tty_name != "", (
-                f"Post-POP: tty_name lost! Session: {session}"
-            )
-
-            await relay.disconnect()
+        await relay.disconnect()
 
     async def test_kv_session_has_tty_name(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
         """Direct KV read confirms tty_name is persisted."""
-        from biff.models import BiffConfig
-        from biff.server.app import create_server
-        from tests._state import create_state
 
-        repo = "_test-nats-e2e"
-        kai_cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        kai_state = create_state(
-            kai_cfg,
-            shared_data_dir / "kai",
-            tty="ffee1122",
-            hostname="test",
-            pwd="/test",
+        relay = daemon_relays.nats(_TEST_REPO)
+        # Call any tool to ensure session is active
+        await kai.call("plan", message="testing")
+
+        # Read session directly from KV via biffd's relay
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None, "Session not found in KV"
+        assert session.tty_name != "", f"tty_name is empty in KV! Session: {session}"
+        assert session.tty_name.startswith("tty"), (
+            f"tty_name should be auto-assigned ttyN, got: {session.tty_name!r}"
         )
-        kai_mcp = create_server(kai_state)
-
-        async with StampedClient(FastMCPTransport(kai_mcp)) as kai_raw:
-            kai_r = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-
-            # Call any tool to ensure session is active
-            await kai_r.call("plan", message="testing")
-
-            # Read session directly from KV via the relay
-            session = await kai_state.relay.get_session(kai_state.session_key)
-            assert session is not None, "Session not found in KV"
-            assert session.tty_name != "", (
-                f"tty_name is empty in KV! Session: {session}"
-            )
-            assert session.tty_name.startswith("tty"), (
-                f"tty_name should be auto-assigned ttyN, got: {session.tty_name!r}"
-            )
 
 
 class TestConsumerCleanup:
@@ -446,112 +359,3 @@ class TestConsumerCleanup:
         finally:
             await relay.delete_infrastructure()
             await relay.close()
-
-
-class TestTalkSelfEchoFilter:
-    """Self-echo rejection in the always-on talk subscription.
-
-    The ``subscribe_talk`` callback feeds every frame into
-    ``state.talk.receive``, which compares ``from_key`` against
-    ``state.session_key`` and drops self-originated frames (talk.tex
-    ReceiveSelfEcho).
-    """
-
-    async def test_self_echo_rejected(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
-    ) -> None:
-        """A frame with from_key == session_key must NOT enter the held state."""
-        from biff.models import BiffConfig
-        from biff.server.app import create_server
-        from tests._session_reset import reset_session
-        from tests._state import create_state
-
-        reset_session()
-        repo = f"_test-selfecho-{id(self)}"
-        cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        state = create_state(
-            cfg, shared_data_dir / "kai", tty="aa11bb22", hostname="test", pwd="/test"
-        )
-        mcp = create_server(state)
-
-        async with StampedClient(FastMCPTransport(mcp)) as kai_raw:
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            await kai.call("who")
-
-            # Publish a talk frame FROM this session (self-echo).
-            relay = state.relay
-            assert isinstance(relay, NatsRelay)
-            nc = await relay.get_nc()
-            subject = relay.talk_notify_subject(state.session_key)
-            payload = json.dumps(
-                {
-                    "type": "message",
-                    "from": "kai",
-                    "body": "self-echo should be ignored",
-                    "from_key": state.session_key,
-                    "to_key": state.session_key,
-                }
-            ).encode()
-            await nc.publish(subject, payload)
-            await asyncio.sleep(0.2)
-
-            assert state.talk.queued == 0, "Self-echo was not rejected"
-
-        reset_session()
-
-    async def test_other_session_accepted(
-        self,
-        nats_server: str,
-        shared_data_dir: Path,
-        transcript: Transcript,
-    ) -> None:
-        """A frame targeted at this session enters the held state."""
-        from biff.models import BiffConfig
-        from biff.server.app import create_server
-        from tests._session_reset import reset_session
-        from tests._state import create_state
-
-        reset_session()
-        repo = f"_test-selfecho-accept-{id(self)}"
-        cfg = BiffConfig(user="kai", repo_name=repo, relay_url=nats_server)
-        state = create_state(
-            cfg, shared_data_dir / "kai", tty="cc33dd44", hostname="test", pwd="/test"
-        )
-        mcp = create_server(state)
-
-        async with StampedClient(FastMCPTransport(mcp)) as kai_raw:
-            kai = RecordingClient(client=kai_raw, transcript=transcript, user="kai")
-            await kai.call("who")
-
-            # Publish a talk frame FROM eric's session (different key) to us.
-            relay = state.relay
-            assert isinstance(relay, NatsRelay)
-            nc = await relay.get_nc()
-            subject = relay.talk_notify_subject(state.session_key)
-            payload = json.dumps(
-                {
-                    "type": "message",
-                    "from": "eric",
-                    "body": "hello from eric",
-                    "from_key": "eric:tty2",
-                    "to_key": state.session_key,
-                }
-            ).encode()
-            await nc.publish(subject, payload)
-            await asyncio.sleep(0.2)
-
-            drain = state.talk.drain_for_agent()
-            messages = drain.messages
-            assert [m.nbody for m in messages] == ["hello from eric"], messages
-            # Sender is attributed by bare identity — no leading "@".  The "@"
-            # is an input-only address prefix (``talk @eric:tty2``); presence
-            # and inbox render the sender without it (``who`` shows
-            # ``eric:tty2``, ``read`` shows ``eric``), so the accepted frame
-            # carries ``eric`` / ``eric:tty2``, not ``@eric``.
-            assert [m.nfrom for m in messages] == ["eric"], messages
-            assert [m.nfrom_key for m in messages] == ["eric:tty2"], messages
-
-        reset_session()

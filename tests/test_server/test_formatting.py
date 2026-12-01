@@ -517,14 +517,14 @@ class TestWhoMgrColumn:
         ]
 
     def test_labelled_name_round_trips_through_address_resolution(self) -> None:
-        from biff.server.tools._session import resolve_tty_name
+        from biff.commands.session_address import SessionAddress
         from biff.tty import parse_address
 
         row = self._row("jim")
         name = format_who([row]).splitlines()[1].split()[0]
         user, tty = parse_address(name)
         assert tty is not None
-        assert resolve_tty_name([row], user, tty) is row
+        assert SessionAddress([row]).find(user, tty) is row
 
     def test_row_from_before_the_fields_renders_as_without_them(self) -> None:
         row = self._row("")

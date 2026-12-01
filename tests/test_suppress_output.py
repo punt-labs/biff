@@ -17,6 +17,7 @@ from typing import cast
 import biff.commands.talk as talk_commands
 from biff.cli_context import CliContext
 from biff.commands._messaging import Delivery
+from biff.commands.write_routing import WriteRouter
 from biff.formatting import (
     format_talk_echo,
     format_wall_confirmation,
@@ -24,7 +25,6 @@ from biff.formatting import (
 )
 from biff.models import BiffConfig, UserSession, WallPost
 from biff.relay import LocalRelay
-from biff.server.tools._write_target import WriteRouter
 
 HOOK = str(
     Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "suppress-output.sh"

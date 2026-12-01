@@ -9,7 +9,7 @@ from fastmcp.tools import ToolResult
 
 from biff.server.caller_policy import CallerPolicy
 from biff.server.daemon_calls import BiffdRefusedError
-from biff.server.tools._activity import DISABLED_NOTICE
+from biff.server.dormant_guard import DISABLED_NOTICE
 
 if TYPE_CHECKING:
     from mcp.types import CallToolRequestParams

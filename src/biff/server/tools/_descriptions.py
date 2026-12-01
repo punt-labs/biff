@@ -27,10 +27,9 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Protocol, Self, final
+from typing import TYPE_CHECKING, Protocol, Self
 
 from biff.formatting import sanitized_sender, terminal_safe
-from biff.plugins.claude_code.unread_file import write_unread_file
 from biff.relay_errors import RelayLog
 from biff.sender_text import SenderText
 from biff.server.channel_check_sub import ChannelCheckSub
@@ -100,22 +99,6 @@ _WALL_NOTIFY_RESUBSCRIBE_MESSAGES = LatchMessages(
 # Set by the ``mesg`` tool so the unread file includes availability state.
 _biff_enabled: bool = True
 
-# Track the last wall content spoken via vox to avoid re-speaking on
-# every refresh_wall tick (the description changes due to the countdown
-# timer, but the wall content is the same).
-_spoken_wall_key: tuple[str, str] = ("", "")
-
-
-def _last_spoken_wall_key() -> tuple[str, str]:
-    """Return the last wall content key that was spoken."""
-    return _spoken_wall_key
-
-
-def _set_last_spoken_wall_key(key: tuple[str, str]) -> None:
-    """Update the last-spoken wall content key."""
-    global _spoken_wall_key
-    _spoken_wall_key = key
-
 
 def set_biff_enabled(*, enabled: bool) -> None:
     """Update the module-level biff_enabled flag for unread file writes."""
@@ -125,10 +108,9 @@ def set_biff_enabled(*, enabled: bool) -> None:
 
 def _reset_poller_state() -> None:
     """Reset the poller's process globals for test isolation."""
-    global _biff_enabled, _spoken_wall_key, _tick_log
+    global _biff_enabled, _tick_log
     _tick_log = RelayLog(logger)
     _biff_enabled = True
-    _spoken_wall_key = ("", "")
 
 
 async def _sync_unread_file(
@@ -168,65 +150,13 @@ async def _sync_unread_file(
     except Exception:
         logger.debug("_sync_unread_file: relay call failed", exc_info=True)
         return
-    StatusDisplay.write(
+    state.display.write(
         state,
         summary,
         biff_enabled=_biff_enabled,
         plan=plan,
         tty_name=PROCESS_SESSION.tty_name,
     )
-
-
-@final
-class StatusDisplay:
-    """The status line's file and vox, for the in-process poller and biffd alike.
-
-    The one implementation of both: this module is the only server module the layer
-    contract lets reach the status-file writer and vox.
-    """
-
-    __slots__ = ()
-
-    @staticmethod
-    def write(
-        state: ServerState,
-        summary: UnreadSummary,
-        *,
-        biff_enabled: bool,
-        plan: str,
-        tty_name: str,
-    ) -> None:
-        """Write the status file from the display queue, rotating it if due."""
-        if state.unread_path is None:
-            return
-        # Rotation is computed here, when the queue is read, not by a timer.
-        state.display_queue.advance_if_due()
-        write_unread_file(
-            state.unread_path,
-            summary,
-            repo_name=state.config.repo_name,
-            user=state.config.user,
-            tty_name=tty_name,
-            biff_enabled=biff_enabled,
-            display_items=state.display_queue.snapshot(),
-            plan=plan,
-        )
-
-    @staticmethod
-    def speak(wall: WallPost) -> None:
-        """Voice *wall* through vox (a no-op if vox is absent)."""
-        from biff.integration.vox import (  # noqa: PLC0415
-            speak_fire_and_forget,
-            vibes_from_text,
-        )
-
-        spoken = terminal_safe(wall.text)
-        # from_user has no max_length on the wire; sanitized_sender bounds it
-        # before it reaches subprocess argv.
-        speak_fire_and_forget(
-            f"Wall from {sanitized_sender(wall.from_user)}: {spoken}",
-            vibe_tags=vibes_from_text(spoken),
-        )
 
 
 async def _announce(state: ServerState) -> None:
@@ -377,18 +307,8 @@ async def refresh_wall(
         )
     if tool.description != old_desc:
         await _announce(state)
-        # Voice new walls via vox (L1 integration — no-op if vox absent).
-        # Only speak when the wall CONTENT changes, not when the countdown
-        # timer updates the description. The description changes every tick
-        # because "expires in {remaining}" decreases, but the wall text is
-        # the same. Track the last-spoken wall key to avoid re-speaking.
-        if current is not None:
-            wall_content_key = (current.text, current.posted_at.isoformat())
-            if wall_content_key != _last_spoken_wall_key():
-                _set_last_spoken_wall_key(wall_content_key)
-                StatusDisplay.speak(current)
-        else:
-            _set_last_spoken_wall_key(("", ""))
+        # Voice a new wall, not the countdown that changes its description.
+        state.display.announce(current)
     await _sync_unread_file(state)
 
 

@@ -117,14 +117,12 @@ class Rig:
         self.refuse_first = 0
         self.drop_first = 0  # the first opens' subscriptions drop once live
         self.drop_lives = 0.0  # how long such a subscription lasts
-        self.open_times: list[float] = []
         self.surprise_first = 0  # the first opens fail in a way nobody expects
         self.refuse_with: Exception | None = None  # every open fails with this
         self.refuse_cycle: list[Exception] = []  # or with these, in turn
 
     async def _connect(self, identity: ClientIdentity) -> DaemonClient:
         self.opens += 1
-        self.open_times.append(asyncio.get_running_loop().time())
         if self.refuse_with is not None:
             raise self.refuse_with
         if self.refuse_cycle:
@@ -423,38 +421,50 @@ async def test_a_check_request_without_a_token_is_dropped_and_logged(
     assert rig.sink.sent == []
 
 
-def _gaps(rig: Rig) -> list[float]:
-    times = rig.open_times
-    return [later - earlier for earlier, later in itertools.pairwise(times)]
+_RETRY = 0.05  # the rig's base retry delay
+
+
+def _waits(caplog: pytest.LogCaptureFixture) -> list[float]:
+    """Return the delay the feed chose before each reopen, in order.
+
+    The feed logs the exact wait it is about to sleep as the last argument of its
+    "opening again" warning, so the backoff is read as a value, never timed.
+    """
+    return [
+        cast("float", record.args[-1])
+        for record in caplog.records
+        if record.getMessage().startswith("channel events from biffd stopped")
+        and isinstance(record.args, tuple)
+    ]
 
 
 async def test_a_subscription_that_dies_at_once_does_not_reset_the_backoff(
-    rig: Rig,
+    rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     rig.drop_first = 1000  # every subscription dies the moment it is up
 
-    await rig.start()
-    await asyncio.sleep(1.5)
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: len(_waits(caplog)) >= 4)
 
-    gaps = _gaps(rig)
-    assert len(gaps) >= 3
-    assert gaps[-1] > gaps[0] * 2  # 0.05, 0.1, 0.2, 0.4: it backs off
+    assert _waits(caplog)[:4] == [_RETRY, _RETRY * 2, _RETRY * 4, _RETRY * 8]
 
 
 async def test_a_subscription_that_stayed_up_starts_the_backoff_again(
-    harness: Harness, bus_relay: TalkBus
+    harness: Harness, bus_relay: TalkBus, caplog: pytest.LogCaptureFixture
 ) -> None:
     rig = Rig(harness, bus_relay, RateLimit(per_kind=0.1), stable_seconds=0.1)
     rig.drop_first = 1000
     rig.drop_lives = 0.3  # each lives past the stable time, then drops
 
-    await rig.start()
-    await asyncio.sleep(1.8)
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: len(_waits(caplog)) >= 3)
     await rig.feed.close()
 
-    gaps = _gaps(rig)
-    assert len(gaps) >= 3
-    assert max(gaps) < 0.6  # about 0.3 up and the base 0.05 wait, never longer
+    # a loaded runner only lengthens how long a subscription lived, so each one
+    # still outlasts the stable time and the wait is the base delay every time
+    assert _waits(caplog)[:3] == [_RETRY, _RETRY, _RETRY]
 
 
 async def test_a_new_session_with_a_lower_mark_is_announced(rig: Rig) -> None:

@@ -11,8 +11,8 @@ from mcp.shared.exceptions import MCPError
 
 from biff.models import BiffConfig
 from biff.server import state as state_module
+from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.process_session import PROCESS_SESSION
-from biff.server.tools._activity import DISABLED_NOTICE
 from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
