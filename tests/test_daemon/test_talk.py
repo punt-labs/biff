@@ -648,6 +648,22 @@ async def test_an_invite_is_accepted_after_the_inviter_renamed_its_tty(
     assert _data(accepted)["phase"] == "connected"
 
 
+async def test_an_invite_sent_after_a_rename_names_the_new_tty_to_reply_to(
+    harness: Harness, bus: TalkBus
+) -> None:
+    assert bus is not None
+    kai = await harness.connect("s-kai", "kai")
+    eric = await harness.connect("s-eric", "eric")
+    eric_at = f"eric:{await _tty(eric)}"
+    await kai.request("tty", name="kaiwork")
+    await kai.request("talk", to=eric_at, message="")
+    seen = _data(await eric.request("talk_read"))
+    invites = cast("list[dict[str, str]]", seen["invites"])
+    assert [(i["from"], i["tty"], i["accept"]) for i in invites] == [
+        ("kai", "kaiwork", "talk kai:kaiwork")
+    ]
+
+
 async def test_a_feed_whose_connection_cannot_be_acquired_retries_and_recovers(
     pair: _Pair, bus: TalkBus
 ) -> None:

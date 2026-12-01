@@ -7,13 +7,15 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from biff.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.daemon.server import BiffDaemon
 from biff.models import BiffConfig
 from biff.server.mcp_link import McpLink
 from biff.session_routing import SessionRouting
-from biff.testing import RecordingClient
+from biff.testing import NotificationTracker, RecordingClient
 from biff.testing.caller import StampedClient, caller_for
 from tests._daemon_rig import (
     REPO,
@@ -81,7 +83,8 @@ async def test_the_reads_of_both_users_are_asked_of_biffd(
     await kai.call("plan", message="x")
     await eric.call("finger", user="kai")
 
-    assert rig.asked == ["plan", "finger"]
+    # each session's first call asks biffd for the name of its tty
+    assert rig.asked == ["status", "plan", "status", "finger"]
 
 
 async def test_a_call_names_the_session_the_caller_names(
@@ -221,7 +224,7 @@ async def test_two_rigs_on_one_repository_see_each_other(
         "from the first rig" in text,
         first.asked,
         second.asked,
-    ) == (True, ["plan"], ["finger"])
+    ) == (True, ["status", "plan"], ["status", "finger"])
 
 
 async def test_each_rig_counts_only_what_its_own_clients_ask(
@@ -235,7 +238,7 @@ async def test_each_rig_counts_only_what_its_own_clients_ask(
         eric = await second.client("eric")
         await eric.call("who")
 
-    assert (first.asked, second.asked) == ([], ["who"])
+    assert (first.asked, second.asked) == ([], ["status", "who"])
 
 
 async def test_the_same_user_in_two_rigs_on_one_relay_is_two_sessions(
@@ -507,3 +510,79 @@ async def test_a_parametrized_marked_test_saves_under_its_underscored_name(
     saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller, flavour: str
 ) -> None:
     await kai.call("plan", message=flavour)
+
+
+async def test_a_tracked_client_is_a_legacy_client_whose_notifications_are_counted(
+    rig: DaemonRig,
+) -> None:
+    tracker = NotificationTracker()
+    kai = await rig.client("kai", tracker=tracker, served_by_biffd=True)
+    eric = await rig.client("eric")
+    await kai.call("who")
+    before = tracker.tool_list_changed_count
+
+    await eric.call("write", to="kai", message="hello")
+    await kai.call("who")  # the call is what shows what has arrived
+
+    assert (kai.client.mode, tracker.tool_list_changed_count > before) == (
+        "legacy",
+        True,
+    )
+
+
+async def test_a_client_with_no_tracker_is_not_a_legacy_client(rig: DaemonRig) -> None:
+    kai = await rig.client("kai")
+
+    assert kai.client.mode == "auto"
+
+
+async def test_a_default_caller_is_who_an_unstamped_call_acts_as(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client(
+        "devin",
+        default_caller=CallerIdentity("fixed-startup", "devin"),
+        stamped=False,
+        bound=False,
+    )
+
+    text = (await devin.client.call_tool("who", {})).data
+
+    assert (
+        "devin" in text,
+        devin.state.bound_session_id,
+        any(s.session_id == "fixed-startup" for s in rig.daemon.status().sessions),
+    ) == (True, "fixed-startup", True)
+
+
+async def test_an_unstamped_call_with_no_default_caller_is_refused(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client("devin", stamped=False, bound=False)
+
+    with pytest.raises(ToolError, match="stamping hook"):
+        await devin.client.call_tool("who", {})
+
+
+async def test_an_unstamped_client_calls_as_the_launch_identity_not_its_session(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client(
+        "devin",
+        default_caller=CallerIdentity("fixed-startup", "devin"),
+        stamped=False,
+        bound=False,
+    )
+
+    await devin.call("who")
+
+    assert devin.state.bound_session_id == "fixed-startup"
+
+
+async def test_an_unstamped_call_with_no_default_caller_is_refused_through_call(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client("devin", stamped=False, bound=False)
+
+    with pytest.raises(ToolError, match="stamping hook"):
+        await devin.call("who")

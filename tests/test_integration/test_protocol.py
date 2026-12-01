@@ -7,14 +7,15 @@ Client -> FastMCPTransport -> FastMCP server -> tool closure -> response.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import anyio
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
-from biff.models import UserSession
+from biff.models import BiffConfig, UserSession
+from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
     from fastmcp import Client
 
-    from biff.models import BiffConfig
+    from tests._daemon_rig import DaemonCaller, DaemonRig
 
 _ERIC_TTY = "tty2"
 
@@ -91,21 +92,38 @@ async def test_mcp_tracks_checkout_markers_after_startup(
 
 
 @pytest.fixture
-async def tracked_client(
-    state: ServerState,
-) -> AsyncIterator[tuple[Client[Any], NotificationTracker]]:
-    """MCP client with notification tracking."""
+def tracker() -> NotificationTracker:
+    """Counts the tool-list notifications a tracked client receives."""
+    return NotificationTracker()
+
+
+@pytest.fixture
+async def tracked_kai(
+    rig: DaemonRig, config: BiffConfig, tracker: NotificationTracker
+) -> AsyncIterator[DaemonCaller]:
+    """Kai's client of the initialize handshake, with its notifications tracked."""
     from tests._session_reset import reset_session
 
     reset_session()
-    tracker = NotificationTracker()
-    mcp = create_server(state)
     # These tests exercise the initialize handshake and its unsolicited back-channel.
-    async with StampedClient(
-        FastMCPTransport(mcp), message_handler=tracker, mode="legacy"
-    ) as client:
-        yield client, tracker
+    yield await rig.client(config.user, config=config, tracker=tracker)
     reset_session()
+
+
+@pytest.fixture
+def tracked_client(
+    tracked_kai: DaemonCaller, tracker: NotificationTracker
+) -> tuple[Client[Any], NotificationTracker]:
+    """MCP client with notification tracking."""
+    return tracked_kai.client, tracker
+
+
+class _TrackedKai:
+    """Tests of the handshake: kai, and ``state``, are the tracked client's."""
+
+    @pytest.fixture
+    def kai(self, tracked_kai: DaemonCaller) -> DaemonCaller:
+        return tracked_kai
 
 
 def _text(result: CallToolResult) -> str:
@@ -115,7 +133,7 @@ def _text(result: CallToolResult) -> str:
     return block.text
 
 
-class TestSessionCapture:
+class TestSessionCapture(_TrackedKai):
     """Verify CaptureSession: session captured during initialize."""
 
     async def test_session_captured_on_initialize(
@@ -361,7 +379,7 @@ class TestCheckMessagesProtocol:
         assert "No new messages" in _text(result)
 
 
-class TestDynamicDescriptionProtocol:
+class TestDynamicDescriptionProtocol(_TrackedKai):
     """Verify check_messages description updates through MCP protocol."""
 
     async def _get_check_description(self, client: Client[Any]) -> str:
@@ -377,14 +395,15 @@ class TestDynamicDescriptionProtocol:
         assert "Check your inbox" in desc
 
     async def test_shows_unread_after_tool_call(
-        self, biff_client: Client[Any], state: ServerState
+        self, biff_client: Client[Any], state: ServerState, shared_data_dir: Path
     ) -> None:
         from biff.models import Message
 
-        await state.relay.deliver(
+        await biff_client.call_tool("who", {})  # biffd keeps mail of a session it knows
+        await LocalRelay(shared_data_dir).deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=state.config.user,  # kai's shared inbox
                 body="auth module ready",
             )
         )
@@ -394,22 +413,24 @@ class TestDynamicDescriptionProtocol:
         assert "1 unread" in desc
 
     async def test_reverts_after_check(
-        self, biff_client: Client[Any], state: ServerState
+        self, biff_client: Client[Any], state: ServerState, shared_data_dir: Path
     ) -> None:
         from biff.models import Message
 
-        await state.relay.deliver(
+        await biff_client.call_tool("who", {})  # biffd keeps mail of a session it knows
+        await LocalRelay(shared_data_dir).deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=state.config.user,  # kai's shared inbox
                 body="hello",
             )
         )
         await biff_client.call_tool("plan", {"message": "working"})
         desc = await self._get_check_description(biff_client)
         assert "1 unread" in desc
-        # Check messages clears unread
+        # Check messages clears unread: biffd counts the read at the next request
         await biff_client.call_tool("read_messages", {})
+        await biff_client.call_tool("who", {})
         desc = await self._get_check_description(biff_client)
         assert "Check your inbox" in desc
         assert "unread" not in desc
@@ -418,22 +439,24 @@ class TestDynamicDescriptionProtocol:
         self,
         tracked_client: tuple[Client[Any], NotificationTracker],
         state: ServerState,
+        shared_data_dir: Path,
     ) -> None:
         """Tool call that changes the description sends list_changed."""
         from biff.models import Message
 
         client, tracker = tracked_client
         assert tracker.tool_list_changed_count == 0
-        await state.relay.deliver(
+        before = tracker.tool_list_changed_count
+        await LocalRelay(shared_data_dir).deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=state.config.user,  # kai's shared inbox
                 body="PR ready",
             )
         )
         # Calling any tool triggers refresh, which should fire notification
         await client.call_tool("who", {})
-        assert tracker.tool_list_changed_count >= 1
+        assert tracker.tool_list_changed_count > before
 
     async def test_no_notification_when_description_unchanged(
         self,
@@ -473,43 +496,52 @@ class TestPendingNotifyRecoveryProtocol:
     """
 
     async def test_dropped_notification_flushes_on_reconnect(
-        self, state: ServerState
+        self, rig: DaemonRig, config: BiffConfig, shared_data_dir: Path
     ) -> None:
         import asyncio
         from unittest.mock import AsyncMock, patch
 
         from biff.models import Message
+        from biff.server.arrivals_snapshot import ArrivalsSnapshot
         from biff.server.process_session import PROCESS_SESSION
-        from biff.server.tools._descriptions import refresh_read_messages
         from biff.testing import NotificationTracker
         from tests._session_reset import reset_session
 
         reset_session()
-        mcp = create_server(state)
+        link = rig.link(config.user)
+        first = await rig.client(
+            config.user,
+            link,
+            config=config,
+            tracker=NotificationTracker(),
+        )
+        state = first.state
+        transport = first.client.transport
+        assert isinstance(transport, FastMCPTransport)
+        mcp = transport.server
         try:
-            async with StampedClient(FastMCPTransport(mcp), mode="legacy"):
-                assert PROCESS_SESSION.handshake_delivery._session is not None
-                live_session = PROCESS_SESSION.handshake_delivery._session
+            await first.call("who")  # biffd keeps mail of a session it knows
+            assert PROCESS_SESSION.handshake_delivery._session is not None
+            live_session = PROCESS_SESSION.handshake_delivery._session
 
-                await state.relay.deliver(
-                    Message(from_user="eric", to_user=state.session_key, body="hi")
+            await LocalRelay(shared_data_dir).deliver(
+                Message(from_user="eric", to_user=state.config.user, body="hi")
+            )
+            arrivals = (await link.look(first.session_id, "arrivals")).data
+            assert isinstance(arrivals, dict)
+            # Simulate a feed event with no request Context active (the
+            # suspenders path) against the session this client actually
+            # captured at initialize, patched to fail for exactly this one send.
+            with patch.object(
+                live_session,
+                "send_tool_list_changed",
+                AsyncMock(side_effect=anyio.ClosedResourceError("transport wedged")),
+            ):
+                await state.snapshots.show(
+                    ArrivalsSnapshot.of(cast("dict[str, object]", arrivals)),
+                    state.snapshots.ticket(),
                 )
-                # Simulate a poller tick with no request Context active —
-                # the suspenders path — against the session this client
-                # actually captured at initialize, patched to fail for
-                # exactly this one send.
-                with patch.object(
-                    live_session,
-                    "send_tool_list_changed",
-                    AsyncMock(
-                        side_effect=anyio.ClosedResourceError("transport wedged")
-                    ),
-                ):
-                    await refresh_read_messages(mcp, state)
-                assert PROCESS_SESSION.handshake_delivery._pending_notify
-            # First client disconnects here; the drop above was never
-            # delivered to it — nothing in this test asserts on that
-            # client's tracker, because there is nothing more for it to see.
+            assert PROCESS_SESSION.handshake_delivery._pending_notify
 
             tracker = NotificationTracker()
             async with StampedClient(

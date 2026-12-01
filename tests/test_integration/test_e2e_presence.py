@@ -306,8 +306,9 @@ class TestCrossUserDynamicDescriptions:
         await kai.call("plan", message="working")
         desc = await _check_description(kai.client)
         assert "1 unread" in desc
-        # Check clears unread
+        # Check clears unread: biffd counts the read at the session's next request
         await kai.call("read_messages")
+        await kai.call("who")
         desc = await _check_description(kai.client)
         assert "unread" not in desc
 

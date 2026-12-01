@@ -1,127 +1,38 @@
-"""Fixtures for MCP protocol integration tests."""
+"""Fixtures for MCP protocol integration tests: the shared daemon rig."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Generator
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
-
-import pytest
 from fastmcp.client.client import CallToolResult
-from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.server.state import ServerState
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient, bound_to
-from tests._state import create_state
-from tests._transcripts import save_if_marked
+from tests._daemon_rig import (
+    biff_client,
+    config,
+    eric,
+    eric_client,
+    eric_state,
+    kai,
+    kai_client,
+    kai_state,
+    recorder,
+    rig,
+    shared_data_dir,
+    state,
+    transcript,
+)
 
-if TYPE_CHECKING:
-    from fastmcp import Client
-
-__all__ = ["CallToolResult"]
-
-_TEST_REPO = "_test-integration"
-
-
-@pytest.fixture
-def config() -> BiffConfig:
-    return BiffConfig(user="kai", repo_name=_TEST_REPO)
-
-
-@pytest.fixture
-def state(tmp_path: Path, config: BiffConfig) -> ServerState:
-    return bound_to(create_state(config, tmp_path, hostname="test-host", pwd="/test"))
-
-
-@pytest.fixture
-async def biff_client(state: ServerState) -> AsyncIterator[Client[Any]]:
-    """MCP client connected to a biff server via in-memory transport."""
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest.fixture
-def transcript(request: pytest.FixtureRequest) -> Generator[Transcript]:
-    t = Transcript(title="")
-    yield t
-    save_if_marked(t, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
-
-
-@pytest.fixture
-async def recorder(
-    biff_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client that captures tool calls into a transcript."""
-    return RecordingClient(client=biff_client, transcript=transcript)
-
-
-# --- E2E fixtures: two users sharing state via the same data directory ---
-
-
-@pytest.fixture
-def shared_data_dir(tmp_path: Path) -> Path:
-    """Shared data directory for multi-user E2E tests."""
-    return tmp_path
-
-
-@pytest.fixture
-def kai_state(shared_data_dir: Path) -> ServerState:
-    """Server state for user kai."""
-    return create_state(
-        BiffConfig(user="kai", repo_name=_TEST_REPO),
-        shared_data_dir,
-        tty="aaa11111",
-        hostname="test-host",
-        pwd="/test",
-    )
-
-
-@pytest.fixture
-def eric_state(shared_data_dir: Path) -> ServerState:
-    """Server state for user eric."""
-    return create_state(
-        BiffConfig(user="eric", repo_name=_TEST_REPO),
-        shared_data_dir,
-        tty="bbb22222",
-        hostname="test-host",
-        pwd="/test",
-    )
-
-
-@pytest.fixture
-async def kai_client(kai_state: ServerState) -> AsyncIterator[Client[Any]]:
-    """MCP client for user kai."""
-    mcp = create_server(kai_state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest.fixture
-async def eric_client(eric_state: ServerState) -> AsyncIterator[Client[Any]]:
-    """MCP client for user eric."""
-    mcp = create_server(eric_state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest.fixture
-async def kai(
-    kai_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for kai in E2E tests."""
-    return RecordingClient(client=kai_client, transcript=transcript, user="kai")
-
-
-@pytest.fixture
-async def eric(
-    eric_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for eric in E2E tests."""
-    return RecordingClient(client=eric_client, transcript=transcript, user="eric")
+__all__ = [
+    "CallToolResult",
+    "biff_client",
+    "config",
+    "eric",
+    "eric_client",
+    "eric_state",
+    "kai",
+    "kai_client",
+    "kai_state",
+    "recorder",
+    "rig",
+    "shared_data_dir",
+    "state",
+    "transcript",
+]
