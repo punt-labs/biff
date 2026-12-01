@@ -562,3 +562,27 @@ async def test_an_unstamped_call_with_no_default_caller_is_refused(
 
     with pytest.raises(ToolError, match="stamping hook"):
         await devin.client.call_tool("who", {})
+
+
+async def test_an_unstamped_client_calls_as_the_launch_identity_not_its_session(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client(
+        "devin",
+        default_caller=CallerIdentity("fixed-startup", "devin"),
+        stamped=False,
+        bound=False,
+    )
+
+    await devin.call("who")
+
+    assert devin.state.bound_session_id == "fixed-startup"
+
+
+async def test_an_unstamped_call_with_no_default_caller_is_refused_through_call(
+    rig: DaemonRig,
+) -> None:
+    devin = await rig.client("devin", stamped=False, bound=False)
+
+    with pytest.raises(ToolError, match="stamping hook"):
+        await devin.call("who")

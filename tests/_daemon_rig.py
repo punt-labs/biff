@@ -156,14 +156,19 @@ class SessionRecordingClient(RecordingClient):
     """A recording client whose calls name one session, not ``test-session``.
 
     ``RecordingClient`` declares the default caller itself, ahead of the stamped
-    client under it, so the session has to be declared here.
+    client under it, so the session has to be declared here.  An unstamped
+    client names none, as its raw client sends none, so a call acts as the
+    server's launch identity.
     """
 
     session: str = ""
+    stamped: bool = True
 
     async def call(self, tool_name: str, **kwargs: object) -> str:
         """Call *tool_name* as this client's session unless the call names another."""
-        kwargs.setdefault(CALLER_KEY, caller_for(self.session))
+        kwargs.setdefault(
+            CALLER_KEY, caller_for(self.session) if self.stamped else None
+        )
         return await super().call(tool_name, **kwargs)
 
 
@@ -194,7 +199,8 @@ class DaemonCaller:
         ``call``, ``recording`` and ``client`` all name the user's session, so the
         three act as the same session.  ``_caller=...`` acts as another caller.
         ``_caller=None`` is not "no caller": the stamped client fills in the user's
-        session, as it fills in its default for every in-process fixture.
+        session, as it fills in its default for every in-process fixture.  A
+        client made with ``stamped=False`` sends no ``_caller`` at all.
         """
         return await self.recording.call(tool, **args)
 
@@ -312,7 +318,11 @@ class DaemonRig:
         )
         await self.stack.enter_async_context(client)
         recording = SessionRecordingClient(
-            client=client, transcript=self.transcript, user=user, session=session
+            client=client,
+            transcript=self.transcript,
+            user=user,
+            session=session,
+            stamped=stamped,
         )
         return DaemonCaller(user, client, recording, state, session, server)
 
