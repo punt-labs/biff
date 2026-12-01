@@ -409,7 +409,8 @@ class TestDaemonStatus:
     def test_the_default_suite_cannot_reach_a_real_biffd(self, home: Path) -> None:
         # Both probes status makes: the recorded-port default and the unit's port.
         assert RunDir.default().read_port() != DEFAULT_PORT
-        assert lifecycle.BIFFD_SPEC.health_port != BIFFD_SPEC.health_port
+        patched = vars(lifecycle)["BIFFD_SPEC"]  # the name status reads at call time
+        assert patched.health_port != BIFFD_SPEC.health_port
 
     def test_a_stale_record_falls_back_to_the_units_port(
         self, backend: FakeBackend, unit_port: int
