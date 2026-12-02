@@ -557,10 +557,13 @@ class TalkState:
     ) -> None:
         """Enter the connected phase directly (talk.tex RespondToInvite).
 
-        The opening is left alone: an accept that answers their invite while
-        ours is outstanding takes our invite's line first, to carry it or to
-        give it up (:class:`~biff.commands._talk_accept.Acceptance`).
+        From idle this starts a new talk.  Otherwise the opening is left
+        alone: an accept that answers their invite while ours is outstanding
+        takes our invite's line first, to carry it or to give it up
+        (:class:`~biff.commands._talk_accept.Acceptance`).
         """
+        if self._phase is TalkPhase.IDLE:
+            self._opening.start()
         self._phase = TalkPhase.CONNECTED
         self._partner = partner
         self._partner_tty = partner_tty

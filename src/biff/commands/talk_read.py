@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
+from biff.commands._talk_accept import Acceptance
 from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
 from biff.sender_text import SenderText
 from biff.talk_reading import Phase, TalkReading, TalkStanding
@@ -49,6 +50,7 @@ class TalkReadout:
     opening_unsent: bool = False
     opening_sending: bool = False
     opening_failed: tuple[str, ...] = ()
+    opening_earlier: tuple[str, ...] = ()
     dropped: int = 0
     ready: bool = False
 
@@ -71,6 +73,7 @@ class TalkReadout:
             accept_published=published,
             opening=opening,
             opening_failed=talk.opening.take_failed(),
+            opening_earlier=talk.opening.take_earlier(),
             standing=cls.standing_of(talk),
             # While inviting, the held line waits for the accept: it is not owed.
             opening_unsent=talk.phase is TalkPhase.CONNECTED
@@ -153,6 +156,10 @@ class TalkReadout:
             if shown
         ]
         notes += [self._failed_note(line) for line in self.opening_failed]
+        notes += [
+            f"{Acceptance.EARLIER}: {visible_text(line)}"
+            for line in self.opening_earlier
+        ]
         if not self.accept_published:
             notes.append(self._unjoined_warning())
         return notes
@@ -193,6 +200,7 @@ class TalkReadout:
             opening=self.opening,
             opening_unsent=self.opening_unsent,
             opening_failed=self.opening_failed,
+            opening_earlier=self.opening_earlier,
             opening_sending=self.opening_sending,
             dropped=self.dropped,
             ready=self.ready,

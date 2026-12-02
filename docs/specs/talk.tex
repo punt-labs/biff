@@ -474,7 +474,10 @@ idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags.  A line
 held or still in flight when the talk ends, or when its invite or accept
 fails to publish, is dropped, and the implementation reports it at once: in
 the reply that ended the talk, or to the next read, as a line that may not
-have reached the partner.  Reports are not modelled state, so the model
+have reached the partner.  A report no reply or read took before a new
+talk began ($SendInvite$, or $RespondToInvite$ from idle), and a line whose
+send was cut off after its talk ended, is named once as an earlier talk's
+line, never as the new talk's.  Reports are not modelled state, so the model
 records only that the flags clear.  A settle that arrives afterwards finds
 nothing in flight and changes no modelled state ($SettleOpeningLate$); the
 line was already reported, so the settle reports nothing and never holds the
@@ -492,7 +495,9 @@ settle, and every operation that ends or replaces the talk ($LocalEnd$,
 $DrainEnd$, $CancelInvite$, $SendInvite$), clears it.  A send that is not
 superseded and fails is held again, as before ($SettleOpeningFailed$).
 
-The mark is what keeps the opening to one line per talk.  Only $SendInvite$
+The mark is what keeps the held line from being sent twice.  It does not
+stop a line already in flight from reaching the partner ahead of the
+accept's own line: both are lines the user gave, and each is sent once.  Only $SendInvite$
 and $SettleOpeningFailed$ set $openingHeld$, and the second requires
 $openingSuperseded = zfalse$; $SettleOpeningDropped$ and
 $SettleOpeningSupersededFailed$ clear it and never set it; a send is begun

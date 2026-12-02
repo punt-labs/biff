@@ -23,19 +23,31 @@ class TalkOpening:
     An invite carries no text, so the line is *held* until the partner
     accepts.  A send takes the line when it starts and marks it *sending*
     until the publish settles.  Every line is in exactly one place: held,
-    sending, or waiting in a report.  Ending the talk reports a line held or
-    still in flight as one that may not have reached them, at once; a send
-    that settles after its talk ended changes nothing, so no outcome of an old
-    talk ever surfaces in a later one.
+    sending, waiting in a report, or taken by an accept in flight
+    (:meth:`take_held`), which names it in its reply or reports it here.
+    Ending the talk reports a line held or still in flight as one that may
+    not have reached them, at once; a send that settles after its talk ended
+    changes nothing.  A report the last talk left untaken moves, when a new
+    talk starts, to the *earlier* reports, so it is never named as the new
+    talk's line.
     """
 
-    __slots__ = ("_failed", "_held", "_hold", "_sending", "_sent", "_superseded")
+    __slots__ = (
+        "_earlier",
+        "_failed",
+        "_held",
+        "_hold",
+        "_sending",
+        "_sent",
+        "_superseded",
+    )
 
     _held: str
     _hold: int
     _sending: str
     _sent: str
     _failed: tuple[str, ...]
+    _earlier: tuple[str, ...]
     _superseded: bool
 
     def __new__(cls) -> Self:
@@ -46,6 +58,7 @@ class TalkOpening:
         self._sending = ""
         self._sent = ""
         self._failed = ()
+        self._earlier = ()
         self._superseded = False
         return self
 
@@ -65,14 +78,20 @@ class TalkOpening:
         return self._sending
 
     def hold(self, line: str) -> None:
-        """Hold *line* for a new invite.
-
-        The end of the last talk reported its lines; a sent report still
-        waiting is dropped, so an old line never reads as this talk's.
-        """
+        """Start a talk by invite, holding *line* until they accept."""
         self.clear()
-        self._sent = ""
+        self.start()
         self._held = line[:MAX_BODY_LEN]
+
+    def start(self) -> None:
+        """Start a new talk: the last talk's untaken reports become earlier ones.
+
+        A sent report still waiting is dropped: that line reached its partner,
+        and naming it now would read as this talk's.
+        """
+        self._earlier = (*self._earlier, *self._failed)
+        self._failed = ()
+        self._sent = ""
 
     @staticmethod
     def same_line(held: str, line: str) -> bool:
@@ -90,9 +109,16 @@ class TalkOpening:
         self._superseded = bool(self._sending)
         return line
 
-    def report_failed(self, line: str) -> None:
-        """Report *line* as one that may not have reached them; empty is ignored."""
-        if line:
+    def report_failed(self, line: str, *, earlier: bool = False) -> None:
+        """Report *line* as one that may not have reached them; empty is ignored.
+
+        *earlier* marks a line whose talk is over and another may have begun.
+        """
+        if not line:
+            return
+        if earlier:
+            self._earlier = (*self._earlier, line)
+        else:
             self._failed = (*self._failed, line)
 
     def clear(self) -> None:
@@ -115,6 +141,11 @@ class TalkOpening:
     def take_failed(self) -> tuple[str, ...]:
         """Return the lines that may not have reached them since the last report."""
         lines, self._failed = self._failed, ()
+        return lines
+
+    def take_earlier(self) -> tuple[str, ...]:
+        """Return an earlier talk's lines that may not have reached its partner."""
+        lines, self._earlier = self._earlier, ()
         return lines
 
     def send(

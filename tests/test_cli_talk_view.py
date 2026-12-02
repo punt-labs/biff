@@ -282,6 +282,17 @@ def test_a_first_line_lost_when_the_talk_ended_gives_no_advice() -> None:
     ]
 
 
+def test_an_earlier_talks_line_is_named_as_that_talks() -> None:
+    reading = _reading().model_copy(
+        update={"opening_earlier": ("old",), "phase": "connected", "peer": "bob"}
+    )
+    warning = (
+        "Warning: an opening line from an earlier talk may not have reached "
+        "its partner: old"
+    )
+    assert TalkView.opening(reading) == [warning]
+
+
 @pytest.mark.parametrize("state", ["opening_unsent", "opening_sending"])
 def test_a_first_line_not_there_yet_has_one_note(state: str) -> None:
     reading = _reading().model_copy(update={state: True})

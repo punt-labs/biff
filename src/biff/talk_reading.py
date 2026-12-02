@@ -32,6 +32,8 @@ class TalkReading(Wire):
     later read reports the line; ``opening_failed`` names each first line
     that may not have reached them: the talk ended before it went, or its
     send was cut off or failed with an error that was not the relay's.
+    ``opening_earlier`` names each first line of an earlier talk, one that
+    ended before a read could report it, that may not have reached its partner.
     ``dropped`` counts the frames the full queue lost since the last read.
     ``ready`` says the server has confirmed the subscription that delivers new
     frames; what is already held needs none.
@@ -45,6 +47,7 @@ class TalkReading(Wire):
     opening: str
     opening_unsent: bool
     opening_failed: tuple[str, ...] = ()  # an older biffd sends none
+    opening_earlier: tuple[str, ...] = ()  # an older biffd sends none
     opening_sending: bool = False  # an older biffd sends none
     dropped: int
     ready: bool

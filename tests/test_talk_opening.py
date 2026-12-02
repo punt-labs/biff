@@ -290,3 +290,19 @@ async def test_an_overtaken_mark_does_not_outlive_its_talk() -> None:
     opening.hold("second")
     await opening.send(_Relay(TimeoutError("wedged")).publish)
     assert opening.held == "second"
+
+
+def test_a_new_invite_moves_untaken_reports_to_the_earlier_talk() -> None:
+    opening = TalkOpening()
+    opening.report_failed("old")
+    opening.hold("new")
+    assert (opening.take_failed(), opening.take_earlier()) == ((), ("old",))
+    assert opening.take_earlier() == ()
+
+
+def test_a_line_whose_talk_is_over_is_reported_as_earlier() -> None:
+    opening = _holding("current")
+    opening.report_failed("old", earlier=True)
+    opening.report_failed("")
+    assert (opening.take_failed(), opening.take_earlier()) == ((), ("old",))
+    assert opening.held == "current"

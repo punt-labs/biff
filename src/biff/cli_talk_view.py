@@ -78,11 +78,17 @@ class TalkView:
             )
             if owed
         ]
-        return shown + [
+        failed = [
             f"Warning: your opening line may not have reached them{advice}: "
-            + terminal_safe(failed)
-            for failed in reading.opening_failed
+            + terminal_safe(line)
+            for line in reading.opening_failed
         ]
+        earlier = [
+            "Warning: an opening line from an earlier talk may not have reached "
+            f"its partner: {terminal_safe(line)}"
+            for line in reading.opening_earlier
+        ]
+        return shown + failed + earlier
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""

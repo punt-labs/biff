@@ -120,6 +120,34 @@ def _wake_poke(
 # ---------------------------------------------------------------------------
 
 
+def test_a_new_state_is_idle_with_nothing_owed() -> None:
+    """talk.tex Init: idle, no invites, empty queue, no first line, self sentinels."""
+    st = _make_state()
+    assert st.phase is TalkPhase.IDLE
+    assert (st.pending_invites, st.queued) == ({}, 0)
+    assert (st.partner, st.partner_tty, st.partner_key) == (MY_USER, MY_TTY, MY_KEY)
+    opening = st.opening
+    assert (opening.held, opening.sending, opening.take_failed()) == ("", "", ())
+    assert opening.take_earlier() == ()
+
+
+def test_connecting_from_idle_starts_a_new_talk() -> None:
+    """A report the last talk left becomes an earlier talk's, never this one's."""
+    st = _make_state()
+    st.opening.report_failed("old")
+    st.begin_connected(partner="eric", partner_tty="tty2", partner_key="eric:k")
+    assert (st.opening.take_failed(), st.opening.take_earlier()) == ((), ("old",))
+
+
+def test_connecting_while_inviting_keeps_the_talks_reports() -> None:
+    """The glare accept continues the invite's talk: its reports stay its own."""
+    st = _make_state()
+    st.begin_invite(partner="eric", partner_tty="tty2", partner_key="eric:k")
+    st.opening.report_failed("first")
+    st.begin_connected(partner="eric", partner_tty="tty2", partner_key="eric:k")
+    assert (st.opening.take_failed(), st.opening.take_earlier()) == (("first",), ())
+
+
 class TestReceive:
     def test_enqueues_valid(self) -> None:
         st = _make_state()

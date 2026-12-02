@@ -157,7 +157,8 @@ async def invite(
         if talk_state.opening.held
         else "When they accept, talk_read shows replies."
     )
-    return CommandResult(text=f"Invite sent to {display}. {after}")
+    earlier = Acceptance.earlier_note(talk_state)
+    return CommandResult(text=f"Invite sent to {display}. {after}{earlier}")
 
 
 async def send_line(
