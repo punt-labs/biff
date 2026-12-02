@@ -395,6 +395,83 @@ async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
     ]
 
 
+async def test_the_opening_line_is_sent_on_the_accept_without_the_inviter_reading(
+    pair: _Pair,
+) -> None:
+    """An agent inviter is never prompted to read, so the accept must send it."""
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.eric.subscribe()
+    await pair.say(pair.eric, pair.kai_at, "")  # kai never calls talk_read
+    assert (await _notice(pair.eric)).kind == "talk_line"
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
+async def test_an_invite_says_its_opening_line_waits_for_the_accept(
+    pair: _Pair,
+) -> None:
+    reply = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message="opening line"),
+    )
+    assert reply["text"] == (
+        f"Invite sent to {pair.eric_at}. "
+        "Your first line goes to them when they accept; talk_read shows replies."
+    )
+
+
+async def test_an_invite_without_an_opening_line_says_only_where_replies_show(
+    pair: _Pair,
+) -> None:
+    reply = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message=""),
+    )
+    assert reply["text"] == (
+        f"Invite sent to {pair.eric_at}. When they accept, talk_read shows replies."
+    )
+
+
+_SENT = "Your first line went to them: opening line"
+_OWED = "⚠ Your first line has not reached them; talk_read retries."
+
+
+async def _read_text(who: DaemonClient) -> str:
+    return cast(
+        "str", cast("dict[str, object]", await who.request("talk_read"))["text"]
+    )
+
+
+async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    bus.refused_types = {"message"}
+    await pair.say(pair.eric, pair.kai_at, "")
+    await asyncio.sleep(0)  # the accept's send runs as its own task
+    assert (await pair.read(pair.eric))["lines"] == []
+    assert _OWED in (await _read_text(pair.kai)).split("\n")  # the retry failed too
+    bus.refused_types = set()
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _SENT
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
+async def test_an_agent_is_told_its_opening_line_went_once(pair: _Pair) -> None:
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.say(pair.eric, pair.kai_at, "")
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _SENT
+    assert _SENT not in await _read_text(pair.kai)
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
 async def test_an_invite_without_an_opening_line_sends_none(pair: _Pair) -> None:
     await pair.connect()
     assert (await pair.read(pair.eric))["lines"] == []

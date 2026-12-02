@@ -15,7 +15,6 @@ from biff.talk_types import (
     MAX_BODY_LEN,
     MAX_FIELD_LEN,
     MAX_KEY_LEN,
-    AcceptOutcome,
     AgentDrain,
     PendingInvite,
     TalkNotification,
@@ -322,18 +321,10 @@ class TestAgentDrain:
 
 
 # ---------------------------------------------------------------------------
-# Enums — distinct phases and accept outcomes
+# Enums — distinct phases
 # ---------------------------------------------------------------------------
 
 
 class TestEnums:
     def test_phases_are_distinct(self) -> None:
         assert len({TalkPhase.IDLE, TalkPhase.INVITING, TalkPhase.CONNECTED}) == 3
-
-    def test_accept_outcomes_are_distinct(self) -> None:
-        outcomes = {
-            AcceptOutcome.NONE,
-            AcceptOutcome.ACCEPTED,
-            AcceptOutcome.AUTO_ACCEPT,
-        }
-        assert len(outcomes) == 3

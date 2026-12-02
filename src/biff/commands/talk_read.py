@@ -7,12 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
-from biff.formatting import (
-    HEADER_PREFIX,
-    address_label,
-    format_talk_end,
-    visible_text,
-)
+from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
 from biff.sender_text import SenderText
 from biff.talk_reading import TalkReading, TalkStanding
 from biff.talk_types import TalkPhase
@@ -54,14 +49,12 @@ class TalkReadout:
         """Drain *ctx*'s talk state, and send the accept a mutual glare owes."""
         talk = ctx.talk
         drain = talk.drain_for_agent()
-        published = await cls.publish_owed_accept(ctx, drain)
-        opening = await talk_commands.send_opening(ctx)
-        return cls(
+        return cls(  # keywords evaluate in order: the accept, then the opening
             drain,
-            accept_published=published,
+            accept_published=await cls.publish_owed_accept(ctx, drain),
+            opening=await talk_commands.send_opening(ctx),
             standing=cls.standing_of(talk),
-            opening=opening,
-            opening_unsent=bool(talk.opening),
+            opening_unsent=bool(talk.opening.held),
             dropped=talk.take_dropped(),
             ready=talk.subscribed,
         )
@@ -125,19 +118,32 @@ class TalkReadout:
         return "\n".join(lines)
 
     def text(self) -> str:
-        """Return :meth:`rendered`, or the no-activity notice, and any warning."""
-        shown = self.rendered() or self.NO_ACTIVITY
-        if self.accept_published:
-            return shown
+        """Return :meth:`rendered` and the notes, or the no-activity notice.
+
+        An agent reads only this text, so the fate of its opening line is told
+        here: the JSON fields reach only a client that draws them itself.
+        """
+        return "\n".join([self.rendered() or self.NO_ACTIVITY, *self._notes()])
+
+    def _notes(self) -> list[str]:
+        notes: list[str] = []
+        if self.opening:
+            notes.append(f"Your first line went to them: {visible_text(self.opening)}")
+        if self.opening_unsent:
+            notes.append("⚠ Your first line has not reached them; talk_read retries.")
+        if not self.accept_published:
+            notes.append(self._unjoined_warning())
+        return notes
+
+    def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept
         partner = notif.nfrom if notif is not None else "the partner"
         if notif is not None and notif.nfrom_tty:
             partner = f"{notif.nfrom}:{notif.nfrom_tty}"
-        warning = (
+        return (
             f"⚠ Couldn't confirm {SenderText.quoted(partner)} joined the talk — they "
             "may not have connected; send a message or talk_end and retry."
         )
-        return f"{shown}\n{warning}"
 
     def result(self) -> CommandResult:
         """Return the read as a command result.

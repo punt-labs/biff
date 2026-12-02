@@ -342,6 +342,7 @@
   "biff.supervision.starter": "kernel",
   "biff.supervision.systemd": "kernel",
   "biff.talk_latch": "engine",
+  "biff.talk_opening": "engine",
   "biff.talk_reading": "wire",
   "biff.talk_state": "engine",
   "biff.talk_types": "wire",

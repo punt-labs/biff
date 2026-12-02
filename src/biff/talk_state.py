@@ -23,9 +23,9 @@ from collections import deque
 from typing import TYPE_CHECKING, Protocol, Self, final, runtime_checkable
 
 from biff.invite_expiry import InviteExpiry
+from biff.talk_opening import TalkOpening
 from biff.talk_types import (
     MAX_BODY_LEN,
-    AcceptOutcome,
     AgentDrain,
     PendingInvite,
     QueuedNotification,
@@ -124,7 +124,7 @@ class TalkState:
     _partner_key: str
     _pending: dict[str, PendingInvite]
     _queue: deque[QueuedNotification]
-    _opening: str
+    _opening: TalkOpening
     _dropped: int
     _subscribed: bool
 
@@ -150,7 +150,7 @@ class TalkState:
         self._partner_key = session_key
         self._pending = {}
         self._queue = deque()
-        self._opening = ""
+        self._opening = TalkOpening()
         self._dropped = 0
         self._subscribed = False
         return self
@@ -294,9 +294,13 @@ class TalkState:
         """Whether the server holds the subscription that feeds this state."""
         return self._subscribed
 
-    def set_subscribed(self, *, confirmed: bool) -> None:
-        """Record whether the feed's subscription is confirmed by the server."""
-        self._subscribed = confirmed
+    def confirm_subscription(self) -> None:
+        """Record that the server holds the feed's subscription."""
+        self._subscribed = True
+
+    def lose_subscription(self) -> None:
+        """Record that the feed's subscription is gone or not yet confirmed."""
+        self._subscribed = False
 
     def take_dropped(self) -> int:
         """Return how many frames overflow dropped since the last call, and reset."""
@@ -385,51 +389,6 @@ class TalkState:
             del self._pending[oldest]
         self._pending[notif.nfrom] = invite
 
-    def poll_accept(self) -> tuple[AcceptOutcome, list[TalkNotification]]:
-        """Drain the queue while inviting; detect accept or mutual auto-accept.
-
-        Returns ``(outcome, banners)`` where *banners* are third-party
-        invites the front-end should show while we wait.  Mirrors talk.tex
-        ``DrainAcceptWhileInviting`` (accept from the invited session
-        connects us), ``MutualAutoAccept`` (a mutual invite from the invited
-        session, our key higher, auto-accepts), and ``DrainForeignAccept``
-        (any other accept is discarded).  On a connecting outcome the phase
-        advances to ``CONNECTED``.
-
-        Message and end frames are *preserved* in the queue (not returned
-        as banners): the accepter's opening line must render in the
-        connected conversation once ``Connected`` prints, not as a phone
-        banner during the handshake.
-        """
-        accepted = False
-        auto = False
-        banners: list[TalkNotification] = []
-        keep: list[TalkNotification] = []
-        for notif in self._drain():
-            if notif.is_accept:
-                if notif.nfrom_key == self._partner_key:
-                    accepted = True  # DrainAcceptWhileInviting
-                continue  # else DrainForeignAccept — discard
-            if notif.is_invite:
-                if notif.nfrom_key == self._partner_key:
-                    if self._my_key > self._partner_key:
-                        auto = True  # MutualAutoAccept (higher key)
-                    continue  # lower key keeps waiting; no banner
-                banners.append(notif)  # third-party invite → banner
-                continue
-            keep.append(notif)  # message / end — render after Connected
-        now = time.monotonic()
-        self._queue.extendleft(
-            QueuedNotification(notif, now) for notif in reversed(keep)
-        )
-        if accepted or auto:
-            self._phase = TalkPhase.CONNECTED
-        if accepted:
-            return AcceptOutcome.ACCEPTED, banners
-        if auto:
-            return AcceptOutcome.AUTO_ACCEPT, banners
-        return AcceptOutcome.NONE, banners
-
     def drain_connected(self) -> tuple[list[TalkNotification], bool]:
         """Drain the queue while connected; surface messages and remote hangup.
 
@@ -445,7 +404,8 @@ class TalkState:
         """
         surfaced: list[TalkNotification] = []
         ended = False
-        for notif in self._drain():
+        for q in self._drain_queued():
+            notif = q.notif
             if notif.is_invite or notif.is_accept:
                 continue
             if notif.nfrom_key != self._partner_key:
@@ -543,7 +503,7 @@ class TalkState:
         ``talkConnected``; the accepted invite is consumed so it does not
         strand the marker.
         """
-        if self._phase is TalkPhase.INVITING and notif.nfrom_key == self._partner_key:
+        if self.accepted_by(notif):
             self._phase = TalkPhase.CONNECTED
             self._pending.pop(notif.nfrom, None)
 
@@ -584,9 +544,9 @@ class TalkState:
         """Enter the inviting phase for a specific session (talk.tex SendInvite).
 
         *opening* is the line to send once the invite is accepted: an invite
-        carries no text, so it waits here until the partner is connected.
+        carries no text, so it waits here until the partner accepts.
         """
-        self._opening = opening[:MAX_BODY_LEN]
+        self._opening.hold(opening)
         self._phase = TalkPhase.INVITING
         self._partner = partner
         self._partner_tty = partner_tty
@@ -595,7 +555,12 @@ class TalkState:
     def begin_connected(
         self, *, partner: str, partner_tty: str, partner_key: str
     ) -> None:
-        """Enter the connected phase directly (talk.tex RespondToInvite)."""
+        """Enter the connected phase directly (talk.tex RespondToInvite).
+
+        The accept carries its own first line, so a line held for an invite of
+        ours (both invited each other) is no longer owed.
+        """
+        self._opening.clear()
         self._phase = TalkPhase.CONNECTED
         self._partner = partner
         self._partner_tty = partner_tty
@@ -626,13 +591,22 @@ class TalkState:
         self._pending.setdefault(invite.user, invite)
 
     @property
-    def opening(self) -> str:
-        """The opening line still waiting for the invite to be accepted."""
+    def opening(self) -> TalkOpening:
+        """The opening line of this session's invite, held or awaiting report."""
         return self._opening
 
-    def clear_opening(self) -> None:
-        """Forget the opening line: it was sent."""
-        self._opening = ""
+    async def send_opening(self) -> None:
+        """Send the held opening line to the partner of this invite."""
+        key = self._partner_key
+        await self._opening.send(lambda line: self.send_message(to_key=key, body=line))
+
+    def accepted_by(self, notif: TalkNotification) -> bool:
+        """Whether *notif* accepts the invite this session has outstanding."""
+        return (
+            notif.is_accept
+            and self._phase is TalkPhase.INVITING
+            and notif.nfrom_key == self._partner_key
+        )
 
     def absorb_idle_invites(self) -> None:
         """Move invites waiting in the queue into the pending set, while idle.
@@ -655,7 +629,7 @@ class TalkState:
 
     def reset(self) -> None:
         """Return to idle, clearing the partner sentinels (talk.tex LocalEnd)."""
-        self._opening = ""
+        self._opening.clear()
         self._phase = TalkPhase.IDLE
         self._partner = self._my_user
         self._partner_tty = self._my_tty
@@ -750,12 +724,3 @@ class TalkState:
         drained = list(self._queue)
         self._queue.clear()
         return drained
-
-    def _drain(self) -> list[TalkNotification]:
-        """Pop all queued notifications in FIFO order, shedding arrival stamps.
-
-        The enqueue-time stamp is a queue-only time-to-live anchor
-        (:class:`QueuedNotification`); once drained, an invite's age is carried
-        by its ``PendingInvite.arrived`` instead, so the frames surface bare.
-        """
-        return [q.notif for q in self._drain_queued()]

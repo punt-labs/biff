@@ -16,6 +16,7 @@ import pytest
 
 import biff.commands.talk as talk_commands
 from biff.cli_context import CliContext
+from biff.formatting import format_talk_echo
 from biff.models import BiffConfig, UserSession
 from biff.relay import LocalRelay
 from biff.talk_types import TalkPhase
@@ -138,6 +139,27 @@ class TestAcceptInvite:
         assert "on my way" in lowered
         assert kai.talk.phase is TalkPhase.CONNECTED
 
+    @pytest.mark.parametrize(("message", "sent"), [("second", "second"), ("", "first")])
+    async def test_a_glare_accept_sends_one_opening_line(
+        self, kai: CliContext, message: str, sent: str
+    ) -> None:
+        """Both invited each other: the accept's own line supersedes the held one."""
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        pending = _feed_invite_from_eric(kai)
+        result = await talk_commands.accept_invite(
+            kai,
+            user="eric",
+            pending=pending,
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            message=message,
+        )
+        assert format_talk_echo("Sent:", sent) in result.text
+        assert kai.talk.opening.held == ""  # no second line on the next read
+
     async def test_accept_refused_when_connected_elsewhere(
         self, kai: CliContext
     ) -> None:
@@ -239,6 +261,15 @@ class TestEndOrCancel:
         assert not result.error
         assert "eric" in result.text
         assert kai.talk.phase is TalkPhase.IDLE
+
+    async def test_end_while_inviting_forgets_the_opening_line(
+        self, kai: CliContext
+    ) -> None:
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
+        )
+        await talk_commands.end_or_cancel(kai)
+        assert kai.talk.opening.held == ""
 
     async def test_end_while_connected_returns_to_idle(self, kai: CliContext) -> None:
         kai.talk.begin_connected(

@@ -25,7 +25,7 @@ from biff.talk_state import (
     PENDING_INVITE_TTL,
     TalkState,
 )
-from biff.talk_types import MAX_BODY_LEN, AcceptOutcome, TalkPhase
+from biff.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
 
 MY_USER = "kai"
 MY_TTY = "abc12345"
@@ -270,12 +270,12 @@ class TestDrainIdle:
 
 
 # ---------------------------------------------------------------------------
-# poll_accept — handshake detection (talk.tex §DrainAcceptWhileInviting,
-# §MutualAutoAccept, §DrainForeignAccept)
+# Draining while inviting — handshake detection (talk.tex
+# §DrainAcceptWhileInviting, §MutualAutoAccept, §DrainForeignAccept)
 # ---------------------------------------------------------------------------
 
 
-class TestPollAccept:
+class TestDrainWhileInviting:
     def _inviting(self, partner_key: str) -> TalkState:
         st = _make_state()
         st.begin_invite(partner="eric", partner_tty="tty2", partner_key=partner_key)
@@ -284,64 +284,39 @@ class TestPollAccept:
     def test_accept_from_partner_connects(self) -> None:
         st = self._inviting(OTHER_KEY)
         st.receive(_accept("eric", OTHER_KEY))
-        outcome, others = st.poll_accept()
-        assert outcome is AcceptOutcome.ACCEPTED
-        assert others == []
+        drain = st.drain_for_agent()
+        assert (drain.auto_accept, drain.pending) == (None, {})
         assert st.phase is TalkPhase.CONNECTED
 
-    def test_empty_queue_none(self) -> None:
+    def test_empty_queue_keeps_inviting(self) -> None:
         st = self._inviting(OTHER_KEY)
-        outcome, _others = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
+        st.drain_for_agent()
         assert st.phase is TalkPhase.INVITING
 
     def test_foreign_accept_discarded(self) -> None:
         """Consent boundary: an accept from a non-invited session is ignored."""
         st = self._inviting(OTHER_KEY)
         st.receive(_accept("zed", "zed:999999"))
-        outcome, _ = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
+        st.drain_for_agent()
         assert st.phase is TalkPhase.INVITING
 
-    def test_third_party_invite_is_banner_not_accept(self) -> None:
+    def test_third_party_invite_is_pending_not_accept(self) -> None:
         st = self._inviting(OTHER_KEY)
         st.receive(_invite("priya", "priya:xyz", body="talk?"))
-        outcome, others = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
-        assert len(others) == 1
-        assert others[0].nfrom == "priya"
+        drain = st.drain_for_agent()
+        assert drain.auto_accept is None
+        assert list(drain.pending) == ["priya"]
+        assert st.phase is TalkPhase.INVITING
 
     def test_mutual_invite_higher_key_auto_accepts(self) -> None:
         # MY_KEY 'kai:...' > OTHER_KEY 'eric:...' lexicographically.
         assert MY_KEY > OTHER_KEY
         st = self._inviting(OTHER_KEY)
         st.receive(_invite("eric", OTHER_KEY, body="talk?"))
-        outcome, others = st.poll_accept()
-        assert outcome is AcceptOutcome.AUTO_ACCEPT
-        assert others == []
+        drain = st.drain_for_agent()
+        assert drain.auto_accept is not None
+        assert drain.auto_accept.nfrom_key == OTHER_KEY
         assert st.phase is TalkPhase.CONNECTED
-
-    def test_forged_invite_does_not_auto_accept(self) -> None:
-        """Consent boundary, symmetric with ``test_foreign_accept_discarded``.
-
-        The mutual-glare auto-accept tiebreak is guarded by the same session-key
-        scrutiny as the accept branch: an ``invite`` whose ``from_key`` is
-        not the invited session's key cannot trigger auto-accept, even though our
-        key is lexicographically higher.  A forged mutual-invite must be rejected
-        exactly as a forged accept is — it becomes a third-party banner,
-        never a connect.
-        """
-        # A forged key BELOW ours: the ``my_key > partner_key`` tiebreak alone
-        # would favour auto-accept, so only the ``from_key == partner_key``
-        # consent guard stands between the forgery and a connect.  It holds.
-        forged = "aaa:00000000"
-        assert forged < MY_KEY
-        st = self._inviting(OTHER_KEY)
-        st.receive(_invite("aaa", forged, body="talk?"))
-        outcome, others = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
-        assert st.phase is TalkPhase.INVITING  # no forged connect
-        assert [n.nfrom for n in others] == ["aaa"]  # surfaced as a banner
 
     def test_mutual_invite_lower_key_keeps_waiting(self) -> None:
         # From eric's side: OTHER_KEY < MY_KEY, so eric stays the inviter.
@@ -353,38 +328,72 @@ class TestPollAccept:
         )
         st.begin_invite(partner="kai", partner_tty="tty1", partner_key=MY_KEY)
         st.receive(_invite("kai", MY_KEY, body="talk?"))
-        outcome, others = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
-        assert others == []  # no banner spam for the partner's mutual invite
+        assert st.drain_for_agent().auto_accept is None
         assert st.phase is TalkPhase.INVITING
 
     def test_accept_beats_mutual_invite(self) -> None:
         st = self._inviting(OTHER_KEY)
         st.receive(_invite("eric", OTHER_KEY, body="talk?"))
         st.receive(_accept("eric", OTHER_KEY))
-        outcome, _ = st.poll_accept()
-        assert outcome is AcceptOutcome.ACCEPTED
+        st.drain_for_agent()
+        assert st.phase is TalkPhase.CONNECTED
 
-    def test_message_not_accept(self) -> None:
+    def test_message_is_not_an_accept(self) -> None:
         st = self._inviting(OTHER_KEY)
         st.receive(_message("eric", OTHER_KEY, "hi"))
-        outcome, banners = st.poll_accept()
-        assert outcome is AcceptOutcome.NONE
-        # A message is not a banner — it is preserved for the connected loop.
-        assert banners == []
-        assert st.queued == 1
+        st.drain_for_agent()
+        assert st.phase is TalkPhase.INVITING
 
-    def test_opening_message_preserved_on_accept(self) -> None:
-        """The accepter's opening line survives poll_accept for the connected loop."""
+    def test_opening_message_surfaces_with_the_accept(self) -> None:
+        """The accepter's opening line, queued after its accept, is read with it."""
         st = self._inviting(OTHER_KEY)
         st.receive(_accept("eric", OTHER_KEY))
         st.receive(_message("eric", OTHER_KEY, "opening line"))
-        outcome, banners = st.poll_accept()
-        assert outcome is AcceptOutcome.ACCEPTED
-        assert banners == []
-        surfaced, ended = st.drain_connected()
-        assert [n.nbody for n in surfaced] == ["opening line"]
-        assert ended is False
+        drain = st.drain_for_agent()
+        assert [n.nbody for n in drain.messages] == ["opening line"]
+        assert st.phase is TalkPhase.CONNECTED
+
+
+class TestOpeningHeld:
+    """talk.tex: ``openingHeld = ztrue \\implies phase \\neq tpIdle``."""
+
+    def _inviting(self) -> TalkState:
+        st = _make_state()
+        st.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY, opening="hi"
+        )
+        return st
+
+    def test_the_line_stays_held_through_the_accept_until_sent(self) -> None:
+        st = self._inviting()
+        st.receive(_accept("eric", OTHER_KEY))
+        st.drain_for_agent()
+        assert (st.phase, st.opening.held) == (TalkPhase.CONNECTED, "hi")
+
+    def test_the_partner_hanging_up_forgets_a_line_still_held(self) -> None:
+        st = self._inviting()
+        st.receive(_accept("eric", OTHER_KEY))
+        st.drain_for_agent()
+        st.receive(_end("eric", OTHER_KEY))
+        st.drain_for_agent()
+        assert (st.phase, st.opening.held) == (TalkPhase.IDLE, "")
+
+    def test_only_the_invited_sessions_accept_releases_the_line(self) -> None:
+        st = self._inviting()
+        accepted_by = st.accepted_by
+        assert accepted_by(TalkNotification.from_payload(_accept("eric", OTHER_KEY)))
+        assert not accepted_by(
+            TalkNotification.from_payload(_accept("zed", "zed:999999"))
+        )
+        assert not accepted_by(
+            TalkNotification.from_payload(_message("eric", OTHER_KEY, "hi"))
+        )
+
+    def test_an_accept_while_idle_releases_nothing(self) -> None:
+        st = _make_state()
+        assert not st.accepted_by(
+            TalkNotification.from_payload(_accept("eric", OTHER_KEY))
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1112,12 +1121,12 @@ class TestAgentAutoAcceptSignal:
         assert drain.auto_accept is None
 
     def test_forged_invite_does_not_auto_accept(self) -> None:
-        """Agent-path twin of ``TestPollAccept.test_forged_invite_...``.
+        """Consent boundary, symmetric with ``test_foreign_accept_discarded``.
 
-        ``_absorb_invite`` guards the auto-accept on ``nfrom_key == partner_key``
-        just as the REPL ``poll_accept`` does, so a forged mutual invite from a
-        non-partner session is recorded as a pending invite, never consumed into
-        a connection — no ``auto_accept`` signal and the phase stays INVITING.
+        ``_absorb_invite`` guards the auto-accept on ``nfrom_key == partner_key``,
+        so a forged mutual invite from a non-partner session is recorded as a
+        pending invite, never consumed into a connection — no ``auto_accept``
+        signal and the phase stays INVITING.
         """
         forged = "aaa:00000000"  # below MY_KEY — key ordering alone would connect
         assert forged < MY_KEY

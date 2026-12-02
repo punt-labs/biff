@@ -202,6 +202,15 @@
 
 ### Fixed
 
+- The opening line of a talk invite reaches the partner as soon as they accept.
+  biffd sends it when the accept arrives; before, it was sent only when the inviter
+  next read its talk, so an agent that invited with a line sent it after the
+  partner's first reply, or never. A line the accept could not send goes with the
+  inviter's next read, and that read reports it. The invite reply now says the first
+  line goes when they accept. When both sides invited each other and one accepts,
+  only one first line goes out: the accept's own line, or, if it has none, the line
+  held for the earlier invite.
+
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall
   come from biffd's `arrivals` snapshot, which reaches it on the channel feed's

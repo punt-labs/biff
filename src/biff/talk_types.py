@@ -75,14 +75,6 @@ class TalkPhase(Enum):
     CONNECTED = auto()  # tpConnected — exchanging messages
 
 
-class AcceptOutcome(Enum):
-    """Result of polling for an accept while inviting (talk.tex handshake)."""
-
-    NONE = auto()  # nothing yet — keep waiting
-    ACCEPTED = auto()  # the partner accepted our invite
-    AUTO_ACCEPT = auto()  # mutual invite; we are the higher key and auto-accept
-
-
 @dataclass(frozen=True, slots=True)
 class PendingInvite:
     """A pending talk invite awaiting a response (notification.tex ``talkPending``).

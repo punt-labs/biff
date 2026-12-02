@@ -106,6 +106,7 @@ async def accept_invite(
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
     partner_tty = pending.tty or resolve_tty or ""
     accept_display = f"{user}:{partner_tty}" if partner_tty else display
+    message = message or talk_state.opening.held  # our own invite's line, if any
     talk_state.begin_connected(
         partner=user, partner_tty=partner_tty, partner_key=relay_key
     )
@@ -145,7 +146,7 @@ async def invite(
     An idle session publishes an invite; a non-idle phase to a *different* peer
     refuses rather than abandon the live talk with no end frame.  The invite
     carries no text: *message*, the opening line, waits in the talk state and is
-    sent as a normal line once the partner has accepted (:func:`send_opening`).
+    sent as a normal line the moment the accept arrives (:func:`send_opening`).
     """
     talk_state = ctx.talk
     if talk_state.phase is not TalkPhase.IDLE:
@@ -169,9 +170,12 @@ async def invite(
             text=f"Could not reach {display} — invite not sent; try again.",
             error=True,
         )
-    return CommandResult(
-        text=f"Invite sent to {display}. When they accept, talk_read shows replies.",
+    after = (
+        "Your first line goes to them when they accept; talk_read shows replies."
+        if talk_state.opening.held
+        else "When they accept, talk_read shows replies."
     )
+    return CommandResult(text=f"Invite sent to {display}. {after}")
 
 
 async def send_line(
@@ -214,24 +218,17 @@ async def send_line(
 
 
 async def send_opening(ctx: TalkContext) -> str:
-    """Send the opening line an accepted invite was waiting to carry.
+    """Send the opening line still owed, and report the line that went out.
 
-    Returns the line sent, or the empty string when there was none, the talk is
-    not connected yet, or the publish failed.  A line that could not be sent
-    stays held, so the next read tries again and the caller can tell from
-    ``ctx.talk.opening`` that it is still owed.
+    The accept normally sends it as it arrives; a read sends it when that send
+    failed, or when the read itself completes a mutual invite.  Returns the line
+    sent since the last read, once, or the empty string.  A line still owed
+    shows in ``ctx.talk.opening.held``.
     """
     talk_state = ctx.talk
-    line = talk_state.opening
-    if not line or talk_state.phase is not TalkPhase.CONNECTED:
-        return ""
-    try:
-        await talk_state.send_message(to_key=talk_state.partner_key, body=line)
-    except (NatsError, TimeoutError, OSError) as exc:
-        logger.info("talk opening failed: %s", publish_failure(exc))
-        return ""
-    talk_state.clear_opening()
-    return line
+    if talk_state.phase is TalkPhase.CONNECTED:
+        await talk_state.send_opening()
+    return talk_state.opening.take_sent()
 
 
 async def end_or_cancel(ctx: TalkContext) -> CommandResult:

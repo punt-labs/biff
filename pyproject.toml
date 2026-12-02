@@ -283,6 +283,7 @@ prefixes = [
     "session_handle",
     "session_registry",
     "talk_latch",
+    "talk_opening",
     "talk_state",
     "tty",
     "wtmp_reader",

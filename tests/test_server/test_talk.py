@@ -449,7 +449,7 @@ class TestDoTalk:
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman:tty6", "hi")
         frame = json.loads(nc.publish.call_args[0][1])
         assert (frame["body"], frame["from_tty"]) == ("", "tty1")
-        assert state.talk.opening == "hi"
+        assert state.talk.opening.held == "hi"
 
     async def test_invite_names_the_renamed_tty(self) -> None:
         """After a rename syncs state.talk, an invite names the NEW tty.
