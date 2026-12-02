@@ -18,12 +18,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol
 
-from nats.errors import Error as NatsError
-
 from biff.commands._result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.commands._talk_relay import publish_failure, resolve_target
 from biff.formatting import format_talk_echo
+from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 from biff.tty import parse_address
 
@@ -144,12 +143,13 @@ async def invite(
     )
     try:
         await talk_state.send_invite(to_key=relay_key)
-    except (NatsError, TimeoutError, OSError):
+    except RELAY_ERRORS:
         # The invite publish failed transiently; roll the phase back to idle so
         # the session is not stranded in a phantom INVITING state with no peer.
         talk_state.reset()
+        unsent = Acceptance.unsent_note(talk_state.opening.take_failed())
         return CommandResult(
-            text=f"Could not reach {display} — invite not sent; try again.",
+            text=f"Could not reach {display} — invite not sent; try again.{unsent}",
             error=True,
         )
     after = (
@@ -188,7 +188,7 @@ async def send_line(
         )
     try:
         await ctx.talk.send_message(to_key=to_key, body=message)
-    except (NatsError, TimeoutError, OSError) as exc:
+    except RELAY_ERRORS as exc:
         logger.info("talk send failed: %s", publish_failure(exc))
         return CommandResult(
             text=f"Could not reach {display} — message not sent; try again.",
@@ -233,6 +233,7 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
     partner, partner_key = talk_state.partner, talk_state.partner_key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
+    unsent = Acceptance.unsent_note(talk_state.opening.take_failed())
     # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
     # the transport), so it is issued unconditionally — no relay-type gate here.
     try:
@@ -241,7 +242,7 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
             # The peer may have accepted already, with its accept still unread
             # here: it is connected then, and only an end frame frees it.
         await talk_state.send_end(to_key=partner_key)
-    except (NatsError, TimeoutError, OSError) as exc:
+    except RELAY_ERRORS as exc:
         # INFO, not WARNING: the CLI raises the stderr handler to WARNING,
         # so a WARNING here would dump this best-effort-publish traceback
         # into the interactive REPL.
@@ -261,8 +262,8 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
             "failed — they may not know the talk ended; send nothing further "
             "or ask them to run talk_end."
         )
-        return CommandResult(text=text, error=True)
-    return CommandResult(text=f"Talk session with {partner} ended.")
+        return CommandResult(text=text + unsent, error=True)
+    return CommandResult(text=f"Talk session with {partner} ended.{unsent}")
 
 
 async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
@@ -278,7 +279,7 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
     for attempt in (1, 2):
         try:
             await ctx.talk.send_accept(to_key=to_key)
-        except (NatsError, TimeoutError, OSError) as exc:
+        except RELAY_ERRORS as exc:
             # INFO, not WARNING: the CLI floors stderr at WARNING, so a WARNING
             # here would dump this best-effort-publish traceback into the REPL.
             logger.info(

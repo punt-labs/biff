@@ -176,7 +176,10 @@ class TestFormatAgentDrain:
         text = TalkReadout(
             AgentDrain(messages=(), pending={}), opening_sending=True
         ).text()
-        assert "Your first line is on its way to them." in text.split("\n")
+        assert (
+            "Your first line has not reached them yet; talk_read reports when it does."
+            in text.split("\n")
+        )
 
 
 class TestResolveTalkTarget:

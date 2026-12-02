@@ -455,9 +455,14 @@ owed ($ztrue$) or not ($zfalse$).  Taking the line is separate from
 settling it.  When the partner's accept arrives, or a read finds the
 session connected with the line still held, the line is \emph{taken}:
 $openingHeld$ becomes $zfalse$ and $openingSending$ becomes $ztrue$, a
-send in flight.  The send then settles: on success $openingSending$
-clears; on failure (relay unreachable) it clears and $openingHeld$ is set
-again, for the next read to retry.
+send in flight.  The send then settles in one of three ways.  On success
+$openingSending$ clears.  On a relay failure (relay unreachable) it clears
+and $openingHeld$ is set again, for the next read to retry.  On any other
+failure inside the publish --- a bug, or a send cancelled, closed or
+interrupted --- it clears and the line is \emph{dropped}: the relay may
+already have queued the frame, so sending the line again could repeat it,
+and the line is reported once to the next read as one that may not have
+reached the partner ($SettleOpeningDropped$).
 
 Two state invariants govern the pair.  $openingHeld = ztrue \implies phase
 \neq tpIdle$ says that a line is never held with no talk in progress.
@@ -465,9 +470,14 @@ $openingSending = ztrue \implies openingHeld = zfalse$ says that a line
 is either held or in flight, never both, so one line is never sent twice
 at once; and $openingSending = ztrue \implies phase \neq tpIdle$ says no
 send is in flight once the talk is over.  Every operation that returns to
-idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags; a settle
-that arrives afterwards finds nothing in flight and changes nothing
-($SettleOpeningLate$).
+idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags.  A line
+still held when the talk ends, or when its invite or accept fails to
+publish, is dropped, and the implementation reports it: to the next read, or
+in the reply that ended the talk, as a line that was not sent.  Reports are
+not modelled state, so the model records only that the flag clears.  A settle
+that arrives afterwards finds nothing in flight and changes no modelled
+state ($SettleOpeningLate$); the implementation still reports its outcome,
+sent or not sent, to the next read, and never holds the line again.
 
 $openingSuperseded$ marks a send in flight that an accept has overtaken.
 When the session accepts the very invite of the partner it is inviting
@@ -483,14 +493,17 @@ superseded and fails is held again, as before ($SettleOpeningFailed$).
 
 The mark is what keeps the opening to one line per talk.  Only $SendInvite$
 and $SettleOpeningFailed$ set $openingHeld$, and the second requires
-$openingSuperseded = zfalse$; a send is begun only from a held line
+$openingSuperseded = zfalse$; $SettleOpeningDropped$ and
+$SettleOpeningSupersededFailed$ clear it and never set it; a send is begun
+only from a held line
 ($SendOpeningOnAccept$, $SendOpeningOnRead$).  After a superseding accept
 $openingHeld$ is $zfalse$, the only send possible is the one already in
 flight, and its settlement cannot hold it again, so $openingHeld$ stays
 $zfalse$ until a new $SendInvite$.  This is argued from the guards rather
 than carried as a history flag, which would double the connected states for a
 fact the guards already fix; ProB checks the guard-level invariant above, and
-covers $SettleOpeningSupersededFailed$, so the dropped-send path is reached.
+covers $SettleOpeningSupersededFailed$ and $SettleOpeningDropped$, so both
+dropped-send paths are reached.
 
 $acceptLinePending$ records that an accept's own line is pending.  Accepting
 an invite publishes the accept and awaits it; only afterwards is the
@@ -884,7 +897,8 @@ back to idle.  The consent guard $(head~queue).nfromKey = partnerKey$
 is essential --- only the connected partner may end the call.  A forged
 $ntEnd$ from any other origin must not tear down the conversation, or a
 third party could hang up a call it is not part of (DES-043); such a
-frame is drained by $DrainForeignEnd$.
+frame is drained by $DrainForeignEnd$.  A line still held is dropped, and the
+next read reports it as not sent; the report is not modelled.
 
 \begin{schema}{DrainEnd}
   \Delta TalkState
@@ -1085,8 +1099,10 @@ neither held nor in flight.
 \subsection{SettleOpeningFailed}
 %%----------------------------------------------------------------------
 
-A send in flight fails because the relay is unreachable, and no accept
-has superseded it ($openingSuperseded = zfalse$).  Nothing was
+A send in flight fails with a relay error, because the relay is
+unreachable, and no accept has superseded it ($openingSuperseded =
+zfalse$).  It is the only failure that holds the line again: a failure of
+any other kind is $SettleOpeningDropped$.  Nothing was
 published, so $unsoundEmit$ is untouched; the in-flight flag clears and
 the line is held again, for the next read to retry.  The talk is still in
 progress, since a settle that finds the talk ended is $SettleOpeningLate$.
@@ -1161,16 +1177,58 @@ before.
 \end{schema}
 
 %%----------------------------------------------------------------------
+\subsection{SettleOpeningDropped}
+%%----------------------------------------------------------------------
+
+A send in flight fails inside the publish for a reason other than a relay
+error: a bug, or the send is cancelled, closed or interrupted.  The relay
+may already have queued the frame, so holding the line again could send it a
+second time.  It is dropped, whether or not an accept has superseded it: the
+in-flight and superseded flags clear, $openingHeld$ stays $zfalse$, and
+$unsoundEmit$ is untouched, since the model does not say whether the frame
+was published.  The line is reported once to the next read as one that may
+not have reached the partner; the report is not modelled.  The guard is the
+in-flight flag alone, so for a superseded send this operation and
+$SettleOpeningSupersededFailed$ have the same effect.  Only a relay error
+that is not superseded holds the line again ($SettleOpeningFailed$).
+
+\begin{schema}{SettleOpeningDropped}
+  \Delta TalkState
+\where
+  openingSending = ztrue \\
+  openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
+  acceptLinePending' = acceptLinePending \\
+  openingHeld' = zfalse \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
 \subsection{SettleOpeningLate}
 %%----------------------------------------------------------------------
 
 A send settles after the talk it belonged to has ended or been replaced.
 $LocalEnd$, $DrainEnd$ and $CancelInvite$ clear both flags, so the talk
 that took the line no longer owns a send in flight: a settle that arrives
-then, whether of success or of failure, changes nothing, and a send that
-had not yet published publishes nothing.  The model records the outcome
-only: no flag is in flight ($openingSending = zfalse$) and the state is
-unchanged.
+then, whether of success or of failure, changes no modelled state and never
+holds the line again, and a send that had not yet published publishes
+nothing.  The implementation does report its outcome, sent or not sent, to
+the next read; the report is not modelled.  The model records only that no
+flag is in flight ($openingSending = zfalse$) and the state is unchanged.
 
 \begin{schema}{SettleOpeningLate}
   \Xi TalkState
@@ -1207,7 +1265,10 @@ resolve and nothing to persist.
 
 The input $hasOpening?$ says whether the user gave an opening line with
 the invite.  It is held ($openingHeld' = hasOpening?$) until the partner
-accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ take it.
+accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ take it.  If the
+invite fails to publish, the talk does not start and a held line is dropped
+and named in the reply that reports the failure; as the failed publish is the
+operation not having happened, the model needs no schema for it.
 
 \begin{schema}{SendInvite}
   \Delta TalkState \\
@@ -1567,7 +1628,8 @@ which hid the very mis-routing today's defect exhibits.
 %%----------------------------------------------------------------------
 
 User types \texttt{end} during talk mode.  Publishes an end
-notification and transitions to idle.
+notification and transitions to idle.  A line still held is dropped, and the
+reply that ends the talk names it as not sent; the report is not modelled.
 
 \begin{schema}{LocalEnd}
   \Delta TalkState
@@ -1602,7 +1664,9 @@ notification and transitions to idle.
 %%----------------------------------------------------------------------
 
 User types \texttt{end} while waiting for an accept (inviting
-phase).  Cancels the invitation and returns to idle.
+phase).  Cancels the invitation and returns to idle.  A line still held
+is dropped, and the reply that cancels the invitation names it as not sent;
+the report is not modelled.
 
 \begin{schema}{CancelInvite}
   \Delta TalkState
@@ -1734,7 +1798,8 @@ The following properties must hold in all reachable states:
   without touching the flag, and the same read then takes the line.
   $RespondToInvite$, $RespondToInviteWhileInviting$, $LocalEnd$,
   $DrainEnd$ and $CancelInvite$ leave $openingHeld$ clear, so a line is
-  never held with no talk in progress.  ProB verifies the invariant at
+  never held with no talk in progress; a line held when they run is dropped
+  and reported, not forgotten.  ProB verifies the invariant at
   both scopes, and the reachability goal $openingHeld = ztrue \land phase =
   tpConnected$ is found, so the connected-and-held state (a failed send
   awaiting its retry) is reachable rather than vacuously excluded.
@@ -1745,10 +1810,14 @@ The following properties must hold in all reachable states:
   to in flight; the read retry takes it only while $phase = tpConnected$.
   $SettleOpeningSent$ clears the flag and latches $unsoundEmit$ as any
   message does; $SettleOpeningFailed$ clears it and holds the line again,
-  publishing nothing.  $LocalEnd$, $DrainEnd$ and $CancelInvite$ clear
-  both flags, so a settle after the talk has ended is a no-op
-  ($SettleOpeningLate$) and a send that had not yet published publishes
-  nothing.  $RespondToInviteWhileInviting$, accepting the invite of the
+  publishing nothing, and only for a relay error that is not superseded;
+  $SettleOpeningDropped$, a failure inside the publish that is a bug or a
+  cancellation, closing or interruption, clears the flag and holds nothing,
+  because the relay may have queued the frame.  $LocalEnd$, $DrainEnd$ and
+  $CancelInvite$ clear both flags, so a settle after the talk has ended
+  changes no modelled state ($SettleOpeningLate$; its outcome is reported,
+  and it never holds the line again) and a send that had not yet published
+  publishes nothing.  $RespondToInviteWhileInviting$, accepting the invite of the
   very session being invited, supersedes a line still held
   ($openingHeld' = zfalse$: the accept sends its own line, or the held one,
   as an ordinary message that is never held) but leaves $openingSending$
@@ -1757,7 +1826,9 @@ The following properties must hold in all reachable states:
   ztrue$): if it fails, $SettleOpeningSupersededFailed$ drops it with
   $openingHeld$ still $zfalse$, where $SettleOpeningFailed$ (which requires
   $openingSuperseded = zfalse$) would have held it again, so a talk sends at
-  most one opening line.  Every settle clears the mark.  The
+  most one opening line; $SettleOpeningDropped$ likewise never sets
+  $openingHeld$, so no failure but a relay error on an unsuperseded send can
+  hold a line again.  Every settle clears the mark.  The
   reachability goals $openingSending = ztrue \land phase = tpInviting$ and
   $openingSending = ztrue \land phase = tpConnected$ are found.
 

@@ -14,6 +14,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+import anyio
 import pytest
 
 import biff.commands.talk as talk_commands
@@ -70,6 +71,9 @@ async def _unreachable(*_args: object, **_kwargs: object) -> None:
 async def _broken(*_args: object, **_kwargs: object) -> None:
     msg = "a bug, not a relay failure"
     raise ValueError(msg)
+
+
+_LOST_LIVE = "⚠ Your first line may not have reached them; send it again if needed"
 
 
 class _Wire:
@@ -354,7 +358,7 @@ class TestAcceptInvite:
         text = (await TalkReadout.take(kai)).text()
         assert sent == ["second"]
         assert kai.talk.opening.held == ""
-        assert "⚠ Your first line could not be sent: first" in text
+        assert f"{_LOST_LIVE}: first" in text
 
     def _connected_with_a_line_owed(self, kai: CliContext) -> PendingInvite:
         """Connected to eric, our first line still owed, and eric's invite pending."""
@@ -382,6 +386,45 @@ class TestAcceptInvite:
         assert kai.talk.opening.held == "hi"
         assert "still connected" in result.text
         assert "eric" in kai.talk.pending_invites
+
+    async def test_a_failed_re_accept_names_its_own_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """talk.tex RespondToInviteWhileConnected: the new line never went."""
+        self._connected_with_a_line_owed(kai)
+        monkeypatch.setattr(TalkState, "send_accept", _unreachable)
+        result = await _accept_eric(kai, "new line")
+        assert result.error
+        assert "still connected" in result.text
+        assert "Your first line was not sent: new line" in result.text
+
+    async def test_a_broken_stream_on_the_accept_rolls_it_back(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A transport break is a relay failure, not a bug: the invite stays."""
+
+        async def broken_stream(*_args: object, **_kwargs: object) -> None:
+            raise anyio.BrokenResourceError
+
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", broken_stream)
+        result = await _accept_eric(kai, "hello")
+        assert result.error
+        assert kai.talk.phase is TalkPhase.IDLE
+        assert "eric" in kai.talk.pending_invites
+        assert "Your first line was not sent: hello" in result.text
+
+    async def test_a_read_while_inviting_raises_no_warning(
+        self, kai: CliContext
+    ) -> None:
+        """talk.tex SendInvite: the line waits for the accept; nothing failed."""
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
+        )
+        reading = await TalkReadout.take(kai)
+        assert "⚠" not in reading.text()
+        assert not reading.opening_unsent
+        assert kai.talk.opening.held == "hi"
 
     async def test_a_re_accept_whose_talk_ended_names_the_line_still_owed(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -441,7 +484,7 @@ class TestAcceptInvite:
         with caplog.at_level(logging.ERROR, logger="biff.commands.talk_read"):
             text = (await TalkReadout.take(kai)).text()
         assert "you there?" in text
-        assert "⚠ Your first line could not be sent: first" in text
+        assert f"{_LOST_LIVE}: first" in text
         assert [r.exc_info is not None for r in caplog.records] == [True]
 
     async def test_a_line_that_could_not_be_sent_reaches_a_json_client(
@@ -660,3 +703,89 @@ class TestTalkDispatcher:
         assert not result.error
         assert "sent to" in result.text.lower()
         assert kai.talk.phase is TalkPhase.CONNECTED
+
+
+class TestALineTheEndDropped:
+    """A first line never sent when the talk ends is named, once."""
+
+    _NOT_SENT = "⚠ Your first line may not have reached them"
+
+    async def test_a_hangup_before_the_read_names_the_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """talk.tex DrainEnd: eric hangs up while kai's line is still owed."""
+        monkeypatch.setattr(TalkState, "send_message", _unreachable)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi bob"
+        )
+        _eric_accepts_kais_invite(kai)
+        await kai.talk.send_opening()  # the relay is down: held again
+        kai.talk.receive(
+            {
+                "type": "end",
+                "from": "eric",
+                "from_tty": "tty2",
+                "from_key": _ERIC_KEY,
+                "body": "",
+                "to_key": _KAI_KEY,
+            }
+        )
+        text = (await TalkReadout.take(kai)).text()
+        assert f"{self._NOT_SENT}: hi bob" in text
+        assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
+
+    async def test_talk_end_names_the_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """talk.tex LocalEnd: the reply names the line; no read repeats it."""
+        _Wire(monkeypatch)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi bob"
+        )
+        result = await talk_commands.end_or_cancel(kai)
+        assert "Your first line was not sent: hi bob" in result.text
+        assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
+
+    async def test_a_failed_invite_names_the_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(TalkState, "send_invite", _unreachable)
+        result = await talk_commands.invite(
+            kai,
+            user="eric",
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            message="hi bob",
+        )
+        assert result.error
+        assert "Your first line was not sent: hi bob" in result.text
+        assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
+
+    async def test_a_failed_accept_reports_its_line_once(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """talk.tex RespondToInviteWhileInviting: the reply names it; no read does."""
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", _unreachable)
+        result = await _accept_eric(kai, "")
+        assert "Your first line was not sent: first" in result.text
+        assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
+
+
+async def test_a_read_shows_one_note_for_a_line_not_there_yet(
+    kai: CliContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owed after a failed send: the same note as a line still in flight."""
+    monkeypatch.setattr(TalkState, "send_message", _unreachable)
+    kai.talk.begin_invite(
+        partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
+    )
+    _eric_accepts_kais_invite(kai)
+    lines = (await TalkReadout.take(kai)).text().split("\n")
+    note = "Your first line has not reached them yet; talk_read reports when it does."
+    assert lines.count(note) == 1
+    assert not [line for line in lines if line.startswith("⚠")]

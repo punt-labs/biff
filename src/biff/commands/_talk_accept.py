@@ -11,11 +11,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from nats.errors import Error as NatsError
-
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
 from biff.formatting import format_talk_echo, visible_text
+from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 
 if TYPE_CHECKING:
@@ -66,12 +65,14 @@ class Acceptance:
         unsent = self._message or opening.held  # a re-accept keeps a line owed
         try:
             await self._talk.send_accept(to_key=relay_key)
-        except (NatsError, TimeoutError, OSError):
+        except RELAY_ERRORS:
             self._talk.restore_pending_invite(consumed)
             return self._not_reached(unsent)
         if opening.hold_number != hold:  # it ended, or a new one began, meanwhile
             text = f"Accepted {self._display}, but the talk has since ended."
-            return CommandResult(text=text + self._not_sent(unsent), error=bool(unsent))
+            return CommandResult(
+                text=text + self.unsent_note(unsent), error=bool(unsent)
+            )
         return await self._connected(relay_key)
 
     def _not_reached(self, unsent: str) -> CommandResult:
@@ -86,17 +87,20 @@ class Acceptance:
             return CommandResult(
                 text=(
                     f"Could not reach {self._display} — accept not sent; "
-                    "you are still connected to them."
+                    "you are still connected to them." + self.unsent_note(self._message)
                 ),
                 error=True,
             )
         on_its_way = self._talk.opening.sending
         self._talk.reset()
+        dropped = self._talk.opening.take_failed()  # named here, not by a read
         text = f"Could not reach {self._display} — accept not sent; try again."
         if on_its_way:
             line = visible_text(on_its_way)
             text += f" Your first line may not have reached them: {line}"
-        return CommandResult(text=text + self._not_sent(unsent), error=True)
+        if dropped != unsent:
+            text += self.unsent_note(dropped)
+        return CommandResult(text=text + self.unsent_note(unsent), error=True)
 
     async def _connected(self, relay_key: str) -> CommandResult:
         """Reply to an accept that reached the partner, sending its line.
@@ -114,7 +118,7 @@ class Acceptance:
             try:
                 await self._talk.send_message(to_key=relay_key, body=self._message)
                 lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
-            except (NatsError, TimeoutError, OSError) as exc:
+            except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))
                 error = True
                 unsent = visible_text(self._message)
@@ -123,7 +127,7 @@ class Acceptance:
         return CommandResult(text="\n".join(lines), error=error)
 
     @staticmethod
-    def _not_sent(unsent: str) -> str:
+    def unsent_note(unsent: str) -> str:
         """Return the sentence naming a first line that never went, or nothing."""
         return (
             f" Your first line was not sent: {visible_text(unsent)}" if unsent else ""

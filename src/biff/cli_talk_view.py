@@ -65,15 +65,19 @@ class TalkView:
 
     @staticmethod
     def opening(reading: TalkReading) -> list[str]:
-        """Echo the first line *reading* reports as sent, or say why it did not go."""
+        """Echo the first line *reading* reports as sent, or say where it is."""
         failed = terminal_safe(reading.opening_failed)
-        owed = "Warning: your opening line was not sent; it goes with the next read."
+        advice = "; send it again if needed" if reading.phase == "connected" else ""
+        pending = (
+            "Your opening line has not reached them yet; it shows here when it does."
+        )
+        lost = f"Warning: your opening line may not have reached them{advice}: {failed}"
         return [
             line
             for shown, line in (
                 (reading.opening, f"you> {terminal_safe(reading.opening)}"),
-                (reading.opening_unsent, owed),
-                (failed, f"Warning: your opening line could not be sent: {failed}"),
+                (reading.opening_unsent or reading.opening_sending, pending),
+                (failed, lost),
             )
             if shown
         ]

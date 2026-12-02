@@ -36,8 +36,8 @@ class TalkReadout:
     """
 
     NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
-    OPENING_OWED: ClassVar[str] = (
-        "⚠ Your first line has not reached them; talk_read retries."
+    OPENING_PENDING: ClassVar[str] = (
+        "Your first line has not reached them yet; talk_read reports when it does."
     )
 
     drain: AgentDrain
@@ -71,7 +71,9 @@ class TalkReadout:
             opening=opening,
             opening_failed=talk.opening.take_failed(),
             standing=cls.standing_of(talk),
-            opening_unsent=bool(talk.opening.held),
+            # While inviting, the held line waits for the accept: it is not owed.
+            opening_unsent=talk.phase is TalkPhase.CONNECTED
+            and bool(talk.opening.held),
             opening_sending=bool(talk.opening.sending),
             dropped=talk.take_dropped(),
             ready=talk.subscribed,
@@ -145,18 +147,19 @@ class TalkReadout:
             note
             for shown, note in (
                 (self.opening, went),
-                (self.opening_sending, "Your first line is on its way to them."),
+                (self.opening_sending or self.opening_unsent, self.OPENING_PENDING),
                 (self.opening_failed, self._failed_note()),
-                (self.opening_unsent, self.OPENING_OWED),
                 (not self.accept_published, self._unjoined_warning()),
             )
             if shown
         ]
 
     def _failed_note(self) -> str:
-        return (
-            f"⚠ Your first line could not be sent: {visible_text(self.opening_failed)}"
-        )
+        """Name a lost first line; advise a resend only while the talk is live."""
+        line = visible_text(self.opening_failed)
+        live = self.standing.phase == "connected"
+        advice = "; send it again if needed" if live else ""
+        return f"⚠ Your first line may not have reached them{advice}: {line}"
 
     def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept

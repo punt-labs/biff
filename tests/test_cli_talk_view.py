@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Literal
 
+import pytest
+
 from biff.cli_talk_view import TalkView
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
@@ -262,6 +264,27 @@ class TestDropped:
         assert _view().dropped(_reading()) == []
 
 
-def test_a_first_line_that_could_not_be_sent_is_shown() -> None:
+def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
+    reading = _reading().model_copy(
+        update={"opening_failed": "hello", "phase": "connected", "peer": "eric"}
+    )
+    warning = (
+        "Warning: your opening line may not have reached them; "
+        "send it again if needed: hello"
+    )
+    assert TalkView.opening(reading) == [warning]
+
+
+def test_a_first_line_lost_when_the_talk_ended_gives_no_advice() -> None:
     reading = _reading().model_copy(update={"opening_failed": "hello"})
-    assert any("could not be sent: hello" in line for line in TalkView.opening(reading))
+    assert TalkView.opening(reading) == [
+        "Warning: your opening line may not have reached them: hello"
+    ]
+
+
+@pytest.mark.parametrize("state", ["opening_unsent", "opening_sending"])
+def test_a_first_line_not_there_yet_has_one_note(state: str) -> None:
+    reading = _reading().model_copy(update={state: True})
+    assert TalkView.opening(reading) == [
+        "Your opening line has not reached them yet; it shows here when it does."
+    ]

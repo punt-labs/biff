@@ -22,9 +22,10 @@ class TalkOpening:
 
     An invite carries no text, so the line is *held* until the partner
     accepts.  A send takes the line when it starts and marks it *sending*
-    until the publish settles.  Each hold is numbered, and a send settles only the hold
-    it took its line from: a send that finishes after the talk ended, or after
-    a new invite, neither restores nor reports the old line.
+    until the publish settles.  Each hold is numbered, and a send holds a line
+    again only for the hold it took it from: a send that finishes after the talk
+    ended, or after a new invite, never restores the old line, but its outcome
+    is still reported.  Ending the talk reports a line still held as not sent.
     """
 
     __slots__ = ("_failed", "_held", "_hold", "_sending", "_sent", "_superseded")
@@ -78,9 +79,14 @@ class TalkOpening:
         self._superseded = bool(self._sending)
 
     def clear(self) -> None:
-        """Forget every line and settle no send in flight: the talk is over."""
+        """End the talk: a line still held is reported as not sent.
+
+        Reports not yet taken survive, and a send still in flight reports its
+        own outcome when it settles; it can no longer hold its line again.
+        """
         self._hold += 1
-        self._held = self._sending = self._sent = self._failed = ""
+        self._failed = self._failed or self._held
+        self._held = self._sending = ""
         self._superseded = False
 
     def take_sent(self) -> str:
@@ -103,10 +109,12 @@ class TalkOpening:
         another hold and sends nothing, and one cancelled before it starts
         leaves the line held.  Of two sends for one hold, the first to start
         takes the line.  An unreachable relay holds the line again for the next
-        read; a cancelled, closed or interrupted send does too, unless an accept
-        superseded the line meanwhile.  Any other error is a bug: the line is
-        dropped, so it cannot fail every later read, and the error propagates.
-        A dropped line is reported once by :meth:`take_failed`.
+        read, unless an accept superseded the line meanwhile.  A send cancelled,
+        closed or interrupted inside the publish is not held again: the relay
+        may have queued the frame already, and a second send would repeat it.
+        Any other error is a bug: the line is dropped, so it cannot fail every
+        later read, and the error propagates.  A dropped line is reported once
+        by :meth:`take_failed`.
         """
         return self._publish(self._hold, publish)
 
@@ -120,13 +128,10 @@ class TalkOpening:
         try:
             await publish(line)
         except RELAY_ERRORS as exc:
-            logger.info("talk opening not sent: %s", type(exc).__name__)
+            logger.info("talk opening not sent: %s: %s", type(exc).__name__, exc)
             self._settle(hold, held=line)
-        except Exception:
+        except BaseException:  # a bug, or cancelled, closed or interrupted
             self._settle(hold, failed=line)
-            raise
-        except BaseException:  # cancelled, or closed or interrupted at shutdown
-            self._settle(hold, held=line)
             raise
         else:
             self._settle(hold, sent=line)
@@ -134,10 +139,9 @@ class TalkOpening:
     def _settle(
         self, hold: int, *, held: str = "", sent: str = "", failed: str = ""
     ) -> None:
-        if hold != self._hold:
-            return
-        if self._superseded:  # never held again: report it as not sent
+        if hold != self._hold or self._superseded:  # never held again
             held, failed = "", failed or held
-        self._sending, self._held, self._superseded = "", held, False
+        if hold == self._hold:  # a late settle leaves the current hold alone
+            self._sending, self._held, self._superseded = "", held, False
         self._sent = sent or self._sent
         self._failed = failed or self._failed

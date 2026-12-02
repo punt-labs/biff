@@ -438,7 +438,7 @@ async def test_an_invite_without_an_opening_line_says_only_where_replies_show(
 
 
 _SENT = "Your first line went to them: opening line"
-_OWED = "⚠ Your first line has not reached them; talk_read retries."
+_OWED = "Your first line has not reached them yet; talk_read reports when it does."
 
 
 async def _read_text(who: DaemonClient) -> str:
