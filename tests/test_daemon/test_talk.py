@@ -451,7 +451,8 @@ async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read
     await pair.read(pair.eric)
     bus.refused_types = {"message"}
     await pair.say(pair.eric, pair.kai_at, "")
-    await asyncio.sleep(0)  # the accept's send runs as its own task
+    while not bus.refusals:  # the accept's send runs as its own task
+        await asyncio.sleep(0)
     assert (await pair.read(pair.eric))["lines"] == []
     assert _OWED in (await _read_text(pair.kai)).split("\n")  # the retry failed too
     bus.refused_types = set()

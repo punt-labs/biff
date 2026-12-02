@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
@@ -9,7 +10,7 @@ from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Coroutine
 
 __all__ = ["TalkOpening"]
 
@@ -21,15 +22,17 @@ class TalkOpening:
     """An invite's opening line, from the invite to the read that reports it.
 
     An invite carries no text, so the line is *held* until the partner
-    accepts.  Each hold is numbered, and a send settles only the hold it took
-    its line from: a send that finishes after the talk ended, or after a new
-    invite, neither restores nor reports the old line.
+    accepts.  A send takes the line at once and marks it *sending* until the
+    publish settles.  Each hold is numbered, and a send settles only the hold
+    it took its line from: a send that finishes after the talk ended, or after
+    a new invite, neither restores nor reports the old line.
     """
 
-    __slots__ = ("_held", "_hold", "_sent")
+    __slots__ = ("_held", "_hold", "_sending", "_sent")
 
     _held: str
     _hold: int
+    _sending: str
     _sent: str
 
     def __new__(cls) -> Self:
@@ -37,6 +40,7 @@ class TalkOpening:
         self = super().__new__(cls)
         self._held = ""
         self._hold = 0
+        self._sending = ""
         self._sent = ""
         return self
 
@@ -45,46 +49,75 @@ class TalkOpening:
         """The line still waiting to be sent; empty when none is owed."""
         return self._held
 
+    @property
+    def sending(self) -> str:
+        """The line being published now; empty when no send is in flight."""
+        return self._sending
+
     def hold(self, line: str) -> None:
         """Hold *line* for a new invite, forgetting any earlier line."""
         self.clear()
         self._held = line[:MAX_BODY_LEN]
 
-    def clear(self) -> None:
-        """Forget both lines and settle no send still running: the talk ended."""
-        self._hold += 1
+    def forget_held(self) -> None:
+        """Drop the held line; a send in flight still settles.
+
+        An accept that carries its own line supersedes the held one, but the
+        same partner may already be getting a line sent: that send must still
+        report, or be held again, rather than vanish.
+        """
         self._held = ""
-        self._sent = ""
+
+    def clear(self) -> None:
+        """Forget every line and settle no send in flight: the talk is over."""
+        self._hold += 1
+        self._held = self._sending = self._sent = ""
 
     def take_sent(self) -> str:
         """Return the line sent since the last report, once."""
         line, self._sent = self._sent, ""
         return line
 
-    async def send(self, publish: Callable[[str], Awaitable[None]]) -> None:
-        """Send the held line once through *publish*; hold it again if that fails.
+    def send(
+        self, publish: Callable[[str], Awaitable[None]]
+    ) -> Coroutine[object, object, None]:
+        """Take the held line now; the returned coroutine publishes it once.
 
-        The line is taken before the publish, so an accept and a read running
-        at once cannot both send it.  A relay that cannot be reached is
-        expected and only logged; any other error propagates, with the line
-        held again for the next read either way.
+        Taking it before the publish means an accept and a read running at once
+        cannot both send it, and a talk that ends before the coroutine runs
+        cannot redirect it.  An unreachable relay holds the line again for the
+        next read; a cancelled send does too.  Any other error is a bug: the
+        line is dropped, so it cannot fail every later read, and the error
+        propagates.
         """
         line, hold = self._held, self._hold
-        if not line:
+        if line:
+            self._held, self._sending = "", line
+        return self._publish(line, hold, publish)
+
+    async def _publish(
+        self, line: str, hold: int, publish: Callable[[str], Awaitable[None]]
+    ) -> None:
+        if not line or hold != self._hold:  # nothing taken, or the talk ended
             return
-        self._held = ""
-        sent = False
         try:
             await publish(line)
-            sent = True
         except RELAY_ERRORS as exc:
             logger.info("talk opening not sent: %s", type(exc).__name__)
-        finally:
-            if hold == self._hold:
-                self._settle(line, sent=sent)
-
-    def _settle(self, line: str, *, sent: bool) -> None:
-        if sent:
-            self._sent = line
+            self._settle(hold, held=line)
+        except asyncio.CancelledError:
+            self._settle(hold, held=line)
+            raise
+        except Exception:
+            self._settle(hold)
+            raise
         else:
-            self._held = line
+            self._settle(hold, sent=line)
+
+    def _settle(self, hold: int, *, held: str = "", sent: str = "") -> None:
+        if hold != self._hold:
+            return
+        self._sending = ""
+        self._held = held
+        if sent:
+            self._sent = sent

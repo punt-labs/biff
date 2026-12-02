@@ -22,7 +22,7 @@ from nats.errors import Error as NatsError
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure, resolve_target
-from biff.formatting import format_talk_echo
+from biff.formatting import format_talk_echo, visible_text
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 from biff.tty import parse_address
 
@@ -99,12 +99,12 @@ async def accept_invite(
             error=True,
         )
     # Consume, but keep the popped invite: a failed accept publish must restore
-    # it so a retry re-accepts rather than sending a fresh outbound invite (CR-2).
+    # it so a retry re-accepts rather than sending a fresh outbound invite.
     consumed = talk_state.consume_pending_invite(user)
     # Name the connected partner by the inviter's DISPLAY tty (``ttyN``), not the
     # session-key hex, so the connected hint reads ``talk user:ttyN`` — the
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
-    partner_tty = pending.tty or resolve_tty or ""
+    partner_tty = pending.tty or resolve_tty
     accept_display = f"{user}:{partner_tty}" if partner_tty else display
     message = message or talk_state.opening.held  # our own invite's line, if any
     talk_state.begin_connected(
@@ -112,24 +112,36 @@ async def accept_invite(
     )
     try:
         await talk_state.send_accept(to_key=relay_key)
-        if message:
-            await talk_state.send_message(to_key=relay_key, body=message)
     except (NatsError, TimeoutError, OSError):
         # The accept publish failed transiently; roll the phase back to idle and
         # restore the consumed invite so the session is not stranded in a phantom
-        # CONNECTED state and the invite stays acceptable on retry.
+        # CONNECTED state and the invite stays acceptable on retry.  The reset
+        # forgets the first line too, so the reply gives it back.
         talk_state.reset()
-        if consumed is not None:
-            talk_state.restore_pending_invite(consumed)
+        talk_state.restore_pending_invite(consumed)
+        text = f"Could not reach {accept_display} — accept not sent; try again."
+        if message:
+            text += f" Your first line was not sent: {visible_text(message)}"
+        return CommandResult(text=text, error=True)
+    if talk_state.partner_key != relay_key:  # a talk_end landed meanwhile
         return CommandResult(
-            text=f"Could not reach {accept_display} — accept not sent; try again.",
-            error=True,
+            text=f"Accepted {accept_display}, but the talk has since ended."
         )
     lines = [f"Connected to {accept_display} — accepted their invite."]
+    error = False
     if message:
-        lines.append(format_talk_echo("Sent:", message[:MAX_BODY_LEN]))
+        # An ordinary line, never the opening: a line of ours already taken for
+        # eric's accept still settles and reports on its own.
+        try:
+            await talk_state.send_message(to_key=relay_key, body=message)
+            lines.append(format_talk_echo("Sent:", message[:MAX_BODY_LEN]))
+        except (NatsError, TimeoutError, OSError) as exc:
+            logger.info("talk accept line not sent: %s", publish_failure(exc))
+            error = True
+            unsent = visible_text(message)
+            lines.append(f"⚠ Your line did not reach them; send it again: {unsent}")
     lines.append("Use talk_read to see replies, talk_end to close.")
-    return CommandResult(text="\n".join(lines))
+    return CommandResult(text="\n".join(lines), error=error)
 
 
 async def invite(

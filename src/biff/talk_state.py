@@ -34,7 +34,7 @@ from biff.talk_types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Coroutine, Mapping
 
     from nats.aio.client import Client as NatsClient
 
@@ -558,9 +558,10 @@ class TalkState:
         """Enter the connected phase directly (talk.tex RespondToInvite).
 
         The accept carries its own first line, so a line held for an invite of
-        ours (both invited each other) is no longer owed.
+        ours (both invited each other) is no longer owed; a line already being
+        sent to this same partner still settles.
         """
-        self._opening.clear()
+        self._opening.forget_held()
         self._phase = TalkPhase.CONNECTED
         self._partner = partner
         self._partner_tty = partner_tty
@@ -578,8 +579,11 @@ class TalkState:
         self.expire_stale_invites()
         return self._pending.pop(user, None)
 
-    def restore_pending_invite(self, invite: PendingInvite) -> None:
-        """Re-insert an invite consumed by a failed accept publish (CR-2).
+    def restore_pending_invite(self, invite: PendingInvite | None) -> None:
+        """Re-insert an invite consumed by a failed accept publish.
+
+        *invite* is ``None`` when the accept consumed nothing (no usable invite
+        was pending), and then there is nothing to restore.
 
         The accept path pops the invite *before* publishing the accept frame; a
         transient publish failure would otherwise discard it, so a retry would
@@ -588,17 +592,18 @@ class TalkState:
         user that arrived meanwhile is not overwritten (``setdefault``), so the
         restore never clobbers a supersession.
         """
-        self._pending.setdefault(invite.user, invite)
+        if invite is not None:
+            self._pending.setdefault(invite.user, invite)
 
     @property
     def opening(self) -> TalkOpening:
         """The opening line of this session's invite, held or awaiting report."""
         return self._opening
 
-    async def send_opening(self) -> None:
-        """Send the held opening line to the partner of this invite."""
+    def send_opening(self) -> Coroutine[object, object, None]:
+        """Take the held opening line now; the coroutine sends it to this partner."""
         key = self._partner_key
-        await self._opening.send(lambda line: self.send_message(to_key=key, body=line))
+        return self._opening.send(lambda line: self.send_message(to_key=key, body=line))
 
     def accepted_by(self, notif: TalkNotification) -> bool:
         """Whether *notif* accepts the invite this session has outstanding."""

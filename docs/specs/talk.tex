@@ -268,7 +268,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 12000
 \end{verbatim}
 
-All $2{,}889$ reachable states are visited with no invariant violation
+All $6{,}089$ reachable states are visited with no invariant violation
 and no deadlock, and every operation is covered save $DrainForeignMessage$
 and $DrainForeignEnd$ (below).  In particular the delivery-soundness
 invariant $routeMode = rmIdentity \implies unsoundEmit = zfalse$ holds
@@ -295,7 +295,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 20000
 \end{verbatim}
 
-All $13{,}615$ reachable states are visited, no invariant violation and
+All $40{,}831$ reachable states are visited, no invariant violation and
 no deadlock, and \emph{every} operation is covered --- the third key
 supplies both the forger the $DrainForeign$ guards need and, since the
 subject keys on identity, a foreign subject for $ReceiveNotForSubject$
@@ -374,7 +374,8 @@ The talk state for a single REPL session.
   visible : \power SESSIONKEY \\
   routeMode : ROUTEMODE \\
   unsoundEmit : ZBOOL \\
-  openingHeld : ZBOOL
+  openingHeld : ZBOOL \\
+  openingSending : ZBOOL
 \where
   queueLen = \# queue \\
   queueLen \leq maxQueueLen \\
@@ -387,7 +388,9 @@ The talk state for a single REPL session.
   myKey \notin visible \\
   (phase \neq tpIdle \implies partnerKey \in visible) \\
   routeMode = rmIdentity \implies unsoundEmit = zfalse \\
-  openingHeld = ztrue \implies phase \neq tpIdle
+  openingHeld = ztrue \implies phase \neq tpIdle \\
+  openingSending = ztrue \implies openingHeld = zfalse \\
+  openingSending = ztrue \implies phase \neq tpIdle
 \end{schema}
 
 When idle, $partner$, $partnerTty$, and $partnerKey$ are set to
@@ -444,11 +447,23 @@ $openingHeld$ records that an invite's \emph{opening line} is held.  An
 invite carries no text: the line the inviter typed with the invite waits
 in the talk state until the partner accepts, and is then sent as an
 ordinary message.  The text is not modelled, only the fact that a line is
-owed ($ztrue$) or not ($zfalse$).  The state invariant $openingHeld = ztrue
-\implies phase \neq tpIdle$ says that a line is never held with no talk in
-progress: it is held while inviting, or --- when the send at accept time
-failed --- while connected, until the next read retries it.  Every
-operation that returns to idle clears it.
+owed ($ztrue$) or not ($zfalse$).  Taking the line is separate from
+settling it.  When the partner's accept arrives, or a read finds the
+session connected with the line still held, the line is \emph{taken}:
+$openingHeld$ becomes $zfalse$ and $openingSending$ becomes $ztrue$, a
+send in flight.  The send then settles: on success $openingSending$
+clears; on failure (relay unreachable) it clears and $openingHeld$ is set
+again, for the next read to retry.
+
+Two state invariants govern the pair.  $openingHeld = ztrue \implies phase
+\neq tpIdle$ says that a line is never held with no talk in progress.
+$openingSending = ztrue \implies openingHeld = zfalse$ says that a line
+is either held or in flight, never both, so one line is never sent twice
+at once; and $openingSending = ztrue \implies phase \neq tpIdle$ says no
+send is in flight once the talk is over.  Every operation that returns to
+idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags; a settle
+that arrives afterwards finds nothing in flight and changes nothing
+($SettleOpeningLate$).
 
 %%----------------------------------------------------------------------
 \section{Initialization}
@@ -465,7 +480,8 @@ operation that returns to idle clears it.
   partnerTty' = myTty' \\
   partnerKey' = myKey' \\
   unsoundEmit' = zfalse \\
-  openingHeld' = zfalse
+  openingHeld' = zfalse \\
+  openingSending' = zfalse
 \end{schema}
 
 $routeMode'$ and $visible'$ are left unconstrained: $Init$ admits every
@@ -514,6 +530,7 @@ oldest queued notification is dropped to make room (ReceiveOverflow).
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -613,6 +630,7 @@ retained; length stays at $maxQueueLen$.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -648,6 +666,7 @@ newer invite from the same user supersedes the older one.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -685,6 +704,7 @@ could forge the invited peer's consent (DES-043).
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -720,6 +740,7 @@ invited peer's accept.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -758,6 +779,7 @@ frame is drained without display by $DrainForeignMessage$.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -795,6 +817,7 @@ speaking in the partner's place.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -832,6 +855,7 @@ frame is drained by $DrainForeignEnd$.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = zfalse \\
+  openingSending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -869,6 +893,7 @@ of.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -877,22 +902,18 @@ of.
 %%----------------------------------------------------------------------
 
 An invite carries no text, so the opening line waits until the invited
-session accepts.  When an accept frame from the very session we invited
-arrives while we are inviting --- the guard of $DrainAcceptWhileInviting$,
-applied at \emph{receive} time rather than at read time --- the daemon
-sends the held line at once, without waiting for a read.  The schema takes
-the same inputs as $ReceiveNotification$ and accompanies it: the frame is
-queued by $ReceiveNotification$ (or $ReceiveOverflow$) and the line is sent
-by this operation, which changes no component but $openingHeld$ and the
-routing observation.  The send is a message published to the partner's
-identity, so it latches $unsoundEmit$ under the over-scoped disciplines
-exactly as $SendMessage$ does.
-
-If the send fails the line is held again.  That outcome is not a separate
-schema: it is $ReceiveNotification$ alone, which leaves $openingHeld$
-unchanged.  The connect itself still happens at read time
-($DrainAcceptWhileInviting$), and a failed send is retried by
-$SendOpeningOnRead$.
+session accepts.  Taking the line is one step and settling it another.
+When an accept frame from the very session we invited arrives while we
+are inviting --- the guard of $DrainAcceptWhileInviting$, applied at
+\emph{receive} time rather than at read time --- the daemon \emph{takes}
+the held line: $openingHeld$ becomes $zfalse$ and a send is in flight
+($openingSending = ztrue$).  The schema takes the same inputs as
+$ReceiveNotification$ and accompanies it: the frame is queued by
+$ReceiveNotification$ (or $ReceiveOverflow$) and the line is taken by this
+operation, which changes no component but the two opening flags.  Nothing
+has been published yet, so $unsoundEmit$ is untouched; the publish is
+settled by $SettleOpeningSent$ or $SettleOpeningFailed$.  The connect
+itself still happens at read time ($DrainAcceptWhileInviting$).
 
 \begin{schema}{SendOpeningOnAccept}
   \Delta TalkState \\
@@ -906,6 +927,7 @@ $SendOpeningOnRead$.
   notif?.nto = myKey \\
   insubject? = myKey \\
   openingHeld' = zfalse \\
+  openingSending' = ztrue \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -920,22 +942,21 @@ $SendOpeningOnRead$.
   queueLen' = queueLen \\
   visible' = visible \\
   routeMode' = routeMode \\
-  ((unsoundEmit' = ztrue) \iff
-    (unsoundEmit = ztrue \lor
-      (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
-      (routeMode = rmOrgScoped \land myOrg \neq keyOrg~partnerKey)))
+  unsoundEmit' = unsoundEmit
 \end{schema}
 
 %%----------------------------------------------------------------------
 \subsection{SendOpeningOnRead}
 %%----------------------------------------------------------------------
 
-A read in the connected phase with the line still held sends it.  This is
-the retry after a failed $SendOpeningOnAccept$, and it is also how the read
-that connects the session sends the line: $DrainAcceptWhileInviting$ and
+A read in the connected phase with the line still held takes it.  This is
+the retry after a failed send, and it is also how the read that connects
+the session sends the line: $DrainAcceptWhileInviting$ and
 $MutualAutoAccept$ connect the session and leave $openingHeld$ untouched,
-and the same read then performs this operation.  After it the line is no
-longer held.
+and the same read then performs this operation.  The take is as in
+$SendOpeningOnAccept$: the line is no longer held and a send is in flight.
+Because a taken line is not held, a read while a send is in flight takes
+nothing, so a line is never sent twice at once.
 
 \begin{schema}{SendOpeningOnRead}
   \Delta TalkState
@@ -943,6 +964,40 @@ longer held.
   phase = tpConnected \\
   openingHeld = ztrue \\
   openingHeld' = zfalse \\
+  openingSending' = ztrue \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+%%----------------------------------------------------------------------
+\subsection{SettleOpeningSent}
+%%----------------------------------------------------------------------
+
+A send in flight succeeds.  The line is published to the partner's
+identity, so $unsoundEmit$ latches under the over-scoped disciplines
+exactly as $SendMessage$ does; the in-flight flag clears and the line is
+neither held nor in flight.
+
+\begin{schema}{SettleOpeningSent}
+  \Delta TalkState
+\where
+  openingSending = ztrue \\
+  openingSending' = zfalse \\
+  openingHeld' = openingHeld \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -964,11 +1019,61 @@ longer held.
 \end{schema}
 
 %%----------------------------------------------------------------------
+\subsection{SettleOpeningFailed}
+%%----------------------------------------------------------------------
+
+A send in flight fails because the relay is unreachable.  Nothing was
+published, so $unsoundEmit$ is untouched; the in-flight flag clears and
+the line is held again, for the next read to retry.  The talk is still in
+progress, since a settle that finds the talk ended is $SettleOpeningLate$.
+
+\begin{schema}{SettleOpeningFailed}
+  \Delta TalkState
+\where
+  openingSending = ztrue \\
+  openingSending' = zfalse \\
+  openingHeld' = ztrue \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleOpeningLate}
+%%----------------------------------------------------------------------
+
+A send settles after the talk it belonged to has ended or been replaced.
+$LocalEnd$, $DrainEnd$ and $CancelInvite$ clear both flags, so the talk
+that took the line no longer owns a send in flight: a settle that arrives
+then, whether of success or of failure, changes nothing, and a send that
+had not yet published publishes nothing.  The model records the outcome
+only: no flag is in flight ($openingSending = zfalse$) and the state is
+unchanged.
+
+\begin{schema}{SettleOpeningLate}
+  \Xi TalkState
+\where
+  openingSending = zfalse
+\end{schema}
+
 \subsection{SendInvite}
 %%----------------------------------------------------------------------
 
-User types \texttt{talk @target:tty} with no pending invite from
-target.  Publishes a session-scoped invite (whose $nto$ is
+User types \texttt{talk @target:tty} while idle.  An invite already
+pending from the target does not prevent it; it stays pending, and
+$RespondToInviteWhileInviting$ may later consume it.  Publishes a session-scoped invite (whose $nto$ is
 $targetKey?$) and enters the inviting phase.  Talk is session-scoped,
 so the address must name a specific session; self-talk is disallowed
 ($targetKey? \neq myKey$).  The one gate on the address is
@@ -992,7 +1097,7 @@ resolve and nothing to persist.
 
 The input $hasOpening?$ says whether the user gave an opening line with
 the invite.  It is held ($openingHeld' = hasOpening?$) until the partner
-accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ send it.
+accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ take it.
 
 \begin{schema}{SendInvite}
   \Delta TalkState \\
@@ -1002,7 +1107,6 @@ accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ send it.
   hasOpening? : ZBOOL
 \where
   phase = tpIdle \\
-  target? \notin \dom pendingInvites \\
   targetKey? \neq myKey \\
   targetKey? \in visible \\
   phase' = tpInviting \\
@@ -1020,6 +1124,7 @@ accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ send it.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = hasOpening? \\
+  openingSending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -1054,6 +1159,7 @@ transitions directly to connected.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = zfalse \\
+  openingSending' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land
@@ -1083,6 +1189,55 @@ $unsoundEmit$ latches.  Neither defect's mismatch is excluded by any
 gate here: the inviter is visible but may live in another repository
 \emph{and} another organization, which is exactly the case both defects
 get wrong and pure-identity routing gets right.
+
+%%----------------------------------------------------------------------
+\subsection{RespondToInviteWhileInviting}
+%%----------------------------------------------------------------------
+
+Both sessions invited each other: we are inviting a session and an invite
+from that very session ($pendingInvites~target? = partnerKey$) is pending.
+\texttt{talk @inviter:tty} accepts it.  The partner is unchanged ---
+$target? = partner$ --- and the session connects, consuming the invite and
+publishing an accept as $RespondToInvite$ does, so $unsoundEmit$ latches
+under the over-scoped disciplines in the same way.
+
+An opening line still held is superseded: $openingHeld$ is cleared, because
+the accept sends its own line, or the held one, directly as an ordinary
+message and not through the opening.  That line is never held, so a failure
+to send it is reported to the user and leaves the opening state as it is.
+$openingSending$ is untouched: a send already in flight for the same
+partner still settles, by $SettleOpeningSent$ or $SettleOpeningFailed$.
+
+\begin{schema}{RespondToInviteWhileInviting}
+  \Delta TalkState \\
+  target? : USER \\
+  targetTty? : TTY
+\where
+  phase = tpInviting \\
+  target? = partner \\
+  target? \in \dom pendingInvites \\
+  pendingInvites~target? = partnerKey \\
+  phase' = tpConnected \\
+  partner' = partner \\
+  partnerTty' = targetTty? \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = \{ target? \} \ndres pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  openingHeld' = zfalse \\
+  openingSending' = openingSending \\
+  ((unsoundEmit' = ztrue) \iff
+    (unsoundEmit = ztrue \lor
+      (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
+      (routeMode = rmOrgScoped \land myOrg \neq keyOrg~partnerKey)))
+\end{schema}
 
 %%----------------------------------------------------------------------
 \subsection{MutualAutoAccept}
@@ -1123,6 +1278,7 @@ exactly one side auto-accepts --- the handshake always completes.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1156,6 +1312,7 @@ notification to the partner.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
+  openingSending' = openingSending \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1200,6 +1357,7 @@ notification and transitions to idle.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = zfalse \\
+  openingSending' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1232,6 +1390,7 @@ phase).  Cancels the invitation and returns to idle.
   visible' = visible \\
   routeMode' = routeMode \\
   openingHeld' = zfalse \\
+  openingSending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -1253,8 +1412,9 @@ The following properties must hold in all reachable states:
 \item \textbf{Pending invites only while idle.}  Invites are consumed
   on entering talk mode ($RespondToInvite$) or remain in the set
   until the next \texttt{talk} command.  The set is not modified
-  during the inviting or connected phases (except by
-  $RespondToInvite$ which transitions from idle).
+  during the inviting or connected phases, except that
+  $RespondToInviteWhileInviting$ consumes the invite from the session
+  being invited, and $RespondToInvite$ consumes one on leaving idle.
 
 \item \textbf{Handshake symmetry.}  If session~A is in $tpInviting$
   with $partner = B$, then session~B either is in $tpIdle$ (invite not
@@ -1332,17 +1492,34 @@ The following properties must hold in all reachable states:
 
 \item \textbf{Opening line held only during a talk.}  $openingHeld = ztrue
   \implies phase \neq tpIdle$.  An invite's opening line is held from
-  $SendInvite$ until it is sent: by $SendOpeningOnAccept$ when the invited
-  session's accept arrives, or --- if that send failed --- by
-  $SendOpeningOnRead$ on a later read in $tpConnected$.
+  $SendInvite$ until it is taken: by $SendOpeningOnAccept$ when the invited
+  session's accept arrives, or by $SendOpeningOnRead$ on a later read in
+  $tpConnected$, which is also the retry of a failed send.
   $DrainAcceptWhileInviting$ and $MutualAutoAccept$ connect the session
-  without touching the flag, and the same read then sends the line.
-  $RespondToInvite$, $LocalEnd$, $DrainEnd$ and $CancelInvite$ leave the
-  flag clear, so a line is never held with no talk in progress.  After
-  $SendOpeningOnRead$ nothing is held.  ProB verifies the invariant at both
-  scopes, and the reachability goal $openingHeld = ztrue \land phase =
+  without touching the flag, and the same read then takes the line.
+  $RespondToInvite$, $RespondToInviteWhileInviting$, $LocalEnd$,
+  $DrainEnd$ and $CancelInvite$ leave $openingHeld$ clear, so a line is
+  never held with no talk in progress.  ProB verifies the invariant at
+  both scopes, and the reachability goal $openingHeld = ztrue \land phase =
   tpConnected$ is found, so the connected-and-held state (a failed send
   awaiting its retry) is reachable rather than vacuously excluded.
+
+\item \textbf{A taken line is in flight until it settles.}
+  $openingSending = ztrue \implies openingHeld = zfalse \land phase \neq
+  tpIdle$.  $SendOpeningOnAccept$ and $SendOpeningOnRead$ move a held line
+  to in flight; the read retry takes it only while $phase = tpConnected$.
+  $SettleOpeningSent$ clears the flag and latches $unsoundEmit$ as any
+  message does; $SettleOpeningFailed$ clears it and holds the line again,
+  publishing nothing.  $LocalEnd$, $DrainEnd$ and $CancelInvite$ clear
+  both flags, so a settle after the talk has ended is a no-op
+  ($SettleOpeningLate$) and a send that had not yet published publishes
+  nothing.  $RespondToInviteWhileInviting$, accepting the invite of the
+  very session being invited, supersedes a line still held
+  ($openingHeld' = zfalse$: the accept sends its own line, or the held one,
+  as an ordinary message that is never held) but leaves $openingSending$
+  alone, so a send already in flight for that partner still settles.  The
+  reachability goals $openingSending = ztrue \land phase = tpInviting$ and
+  $openingSending = ztrue \land phase = tpConnected$ are found.
 \end{enumerate}
 
 %%----------------------------------------------------------------------
@@ -1360,7 +1537,7 @@ subject is the identity and a reply routes to $partnerKey$; the two
 defects over-scope it --- $rmRepoScoped$ keys the subject on the
 repository, $rmOrgScoped$ on the organization, and in each the responder
 routes on its \emph{own} attribute.  Model checking the scope visits all
-$2{,}889$ states with $invariant\_violated = 0$ and no deadlock, and
+$6{,}089$ states with $invariant\_violated = 0$ and no deadlock, and
 covers every operation but the two connected-phase forged-frame
 operations (which need a third key, exhausted at the forgery scope).
 
@@ -1432,7 +1609,7 @@ identity routing (holds).}  As a reachability goal,
 probcli ... -goal "unsoundEmit=ztrue & routeMode=rmIdentity"
 \end{verbatim}
 
-ProB reports no such state after visiting all $2{,}889$: under
+ProB reports no such state after visiting all $6{,}089$: under
 pure-identity routing neither strand configuration exists.  (R1) and
 (R3) are the same fact seen twice --- as an invariant that holds and as
 a bad state that is unreachable --- which is the precise sense in which

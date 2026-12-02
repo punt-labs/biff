@@ -171,6 +171,13 @@ class TestFormatAgentDrain:
         rendered = TalkReadout(AgentDrain(messages=(msg,), pending={})).rendered()
         assert rendered.count("\n") == 0
 
+    def test_a_line_still_being_sent_is_named_as_on_its_way(self) -> None:
+        """A read during the accept's send must not look like nothing happened."""
+        text = TalkReadout(
+            AgentDrain(messages=(), pending={}), opening_sending=True
+        ).text()
+        assert "Your first line is on its way to them." in text.split("\n")
+
 
 class TestResolveTalkTarget:
     """SessionAddress.talk_target maps a session address to a specific session key.

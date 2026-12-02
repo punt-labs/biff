@@ -9,7 +9,7 @@ import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
 from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
 from biff.sender_text import SenderText
-from biff.talk_reading import TalkReading, TalkStanding
+from biff.talk_reading import Phase, TalkReading, TalkStanding
 from biff.talk_types import TalkPhase
 from biff.talk_wire import WireInvite, WireMessage
 
@@ -33,6 +33,9 @@ class TalkReadout:
     """
 
     NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
+    OPENING_OWED: ClassVar[str] = (
+        "⚠ Your first line has not reached them; talk_read retries."
+    )
 
     drain: AgentDrain
     accept_published: bool = True
@@ -41,6 +44,7 @@ class TalkReadout:
     )
     opening: str = ""
     opening_unsent: bool = False
+    opening_sending: bool = False
     dropped: int = 0
     ready: bool = False
 
@@ -49,12 +53,14 @@ class TalkReadout:
         """Drain *ctx*'s talk state, and send the accept a mutual glare owes."""
         talk = ctx.talk
         drain = talk.drain_for_agent()
-        return cls(  # keywords evaluate in order: the accept, then the opening
+        published = await cls.publish_owed_accept(ctx, drain)  # before the line
+        return cls(
             drain,
-            accept_published=await cls.publish_owed_accept(ctx, drain),
+            accept_published=published,
             opening=await talk_commands.send_opening(ctx),
             standing=cls.standing_of(talk),
             opening_unsent=bool(talk.opening.held),
+            opening_sending=bool(talk.opening.sending),
             dropped=talk.take_dropped(),
             ready=talk.subscribed,
         )
@@ -64,9 +70,8 @@ class TalkReadout:
         """Return where *talk*'s conversation stands now."""
         if talk.phase is TalkPhase.IDLE:
             return TalkStanding(phase="idle", peer="")
-        if talk.phase is TalkPhase.INVITING:
-            return TalkStanding(phase="inviting", peer=talk.partner_display)
-        return TalkStanding(phase="connected", peer=talk.partner_display)
+        phase: Phase = "inviting" if talk.phase is TalkPhase.INVITING else "connected"
+        return TalkStanding(phase=phase, peer=talk.partner_display)
 
     @staticmethod
     async def publish_owed_accept(ctx: TalkContext, drain: AgentDrain) -> bool:
@@ -107,14 +112,11 @@ class TalkReadout:
             for _user, invite in sorted(self.drain.pending.items())
         ]
         for notif in self.drain.messages:
+            label = address_label(notif.nfrom, notif.nfrom_tty)
             if notif.is_end:
-                lines.append(
-                    format_talk_end(address_label(notif.nfrom, notif.nfrom_tty))
-                )
+                lines.append(format_talk_end(label))
             elif notif.nbody:
-                body = visible_text(notif.nbody)
-                label = address_label(notif.nfrom, notif.nfrom_tty)
-                lines.append(f"{HEADER_PREFIX}{label}: {body}")
+                lines.append(f"{HEADER_PREFIX}{label}: {visible_text(notif.nbody)}")
         return "\n".join(lines)
 
     def text(self) -> str:
@@ -126,23 +128,24 @@ class TalkReadout:
         return "\n".join([self.rendered() or self.NO_ACTIVITY, *self._notes()])
 
     def _notes(self) -> list[str]:
-        notes: list[str] = []
-        if self.opening:
-            notes.append(f"Your first line went to them: {visible_text(self.opening)}")
-        if self.opening_unsent:
-            notes.append("⚠ Your first line has not reached them; talk_read retries.")
-        if not self.accept_published:
-            notes.append(self._unjoined_warning())
-        return notes
+        went = f"Your first line went to them: {visible_text(self.opening)}"
+        return [
+            note
+            for shown, note in (
+                (self.opening, went),
+                (self.opening_sending, "Your first line is on its way to them."),
+                (self.opening_unsent, self.OPENING_OWED),
+                (not self.accept_published, self._unjoined_warning()),
+            )
+            if shown
+        ]
 
     def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept
-        partner = notif.nfrom if notif is not None else "the partner"
-        if notif is not None and notif.nfrom_tty:
-            partner = f"{notif.nfrom}:{notif.nfrom_tty}"
+        who = address_label(notif.nfrom, notif.nfrom_tty) if notif else "the partner"
         return (
-            f"⚠ Couldn't confirm {SenderText.quoted(partner)} joined the talk — they "
-            "may not have connected; send a message or talk_end and retry."
+            f"⚠ Couldn't confirm {who} joined the talk — they may not have "
+            "connected; send a message or talk_end and retry."
         )
 
     def result(self) -> CommandResult:

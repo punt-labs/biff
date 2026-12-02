@@ -209,7 +209,11 @@
   inviter's next read, and that read reports it. The invite reply now says the first
   line goes when they accept. When both sides invited each other and one accepts,
   only one first line goes out: the accept's own line, or, if it has none, the line
-  held for the earlier invite.
+  held for the earlier invite. A read taken while the line is still being sent says
+  it is on its way. An accept whose first line cannot be sent stays connected and
+  says the line did not reach them, naming it so it can be sent again; an accept
+  that cannot be sent at all says which first line did not go. An accept that
+  races the partner ending the talk says the talk has ended and sends no line.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall
