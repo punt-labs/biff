@@ -12,7 +12,9 @@ from biff.cli_console import Tick
 from biff.cli_daemon import DaemonCommand
 from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
+from biff.cli_talk_outcome import TalkOutcome
 from biff.cli_talk_view import TalkView
+from biff.commands._result import CommandResult
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from tests.test_daemon.terminal import Screen, Typist
@@ -352,3 +354,81 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     await conversation._show_arrivals()
 
     assert "you> hello" in shown
+
+
+def _noted(link: MagicMock, shown: list[str]) -> TalkConversation:
+    """A conversation over *link* that records what it shows in *shown*."""
+    link.pump.lost = ""
+    console = MagicMock()
+    console.prompt = "you> "
+    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.complain = shown.append
+    return TalkConversation(
+        link=cast("DaemonLink", link),
+        console=console,
+        view=TalkView(ReplDisplay()),
+        prompt="you> ",
+    )
+
+
+async def test_an_accept_and_hangup_read_together_still_name_the_first_lines() -> None:
+    link = MagicMock()
+    link.talk_read = AsyncMock(
+        return_value=TalkReading(
+            lines=(),
+            messages=(),
+            invites=(),
+            ended=True,
+            accept_published=True,
+            opening="sent-one",
+            opening_unsent=False,
+            opening_failed=("lost-one",),
+            opening_earlier=("old-one",),
+            dropped=0,
+            ready=True,
+            phase="idle",
+            peer="",
+        )
+    )
+    shown: list[str] = []
+    assert await _noted(link, shown)._accepted("eric:tty2") is False
+    text = "\n".join(shown)
+    assert "you> sent-one" in text
+    assert "may not have reached them: lost-one" in text
+    assert "earlier talk may not have reached its partner: old-one" in text
+
+
+async def test_a_hangup_shows_the_notes_biffd_returns() -> None:
+    link = MagicMock()
+    note = "⚠ Your first line may not have reached them: hello"
+    link.talk_end = AsyncMock(
+        return_value=CommandResult(
+            text=f"Talk session with eric ended. {note}", json_data={"notes": [note]}
+        )
+    )
+    shown: list[str] = []
+    await _noted(link, shown)._withdraw()
+    assert shown == [f"\r\x1b[K{note}"]
+
+
+async def test_an_invite_reply_shows_its_notes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    link = MagicMock()
+    note = "⚠ A first line from an earlier talk may not have reached its partner: old"
+    link.talk = AsyncMock(
+        return_value=TalkOutcome(
+            text=f"Invite sent to eric:tty2. When they accept... {note}",
+            error=False,
+            phase="inviting",
+            peer="eric:tty2",
+            notes=(note,),
+        )
+    )
+    link.set_plan = AsyncMock()
+    shown: list[str] = []
+    monkeypatch.setattr(
+        TalkConversation, "_await_accept", AsyncMock(return_value=False)
+    )
+    await _noted(link, shown)._talk("eric:tty2", "")
+    assert note in shown

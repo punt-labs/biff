@@ -299,3 +299,13 @@ def test_a_first_line_not_there_yet_has_one_note(state: str) -> None:
     assert TalkView.opening(reading) == [
         "Your opening line has not reached them yet; it shows here when it does."
     ]
+
+
+def test_an_earlier_talks_sent_line_and_an_unsent_line_are_named() -> None:
+    reading = _reading().model_copy(
+        update={"opening_earlier_sent": ("went",), "unsent": ("typed",)}
+    )
+    assert TalkView.opening(reading) == [
+        "An opening line from an earlier talk went to its partner: went",
+        "Warning: a line you typed may not have been sent: typed",
+    ]

@@ -129,6 +129,10 @@ class TalkConversation:
         if outcome.error or outcome.phase == "idle":
             say(terminal_safe(outcome.text))
             return not outcome.error
+        # biffd's reply names lines an earlier talk or this accept left: show
+        # each, since the conversation below prints its own words, not the reply.
+        for note in outcome.notes:
+            say(terminal_safe(note))
         # The peer's name came off the network: the daemon cleans it, and so
         # does every place it is shown or published.
         peer = terminal_safe(outcome.peer)
@@ -196,6 +200,10 @@ class TalkConversation:
             say(f"{_CLEAR_LINE}{banner}")
         # The accepter's opening line renders once Connected prints.
         self._carried = (*self._carried, *reading.messages)
+        # The read took the first-line reports out of biffd: show them now, or
+        # no later read can.
+        for line in self._view.opening(reading):
+            say(f"{_CLEAR_LINE}{line}")
         if reading.ended:
             # The accept and the hangup were drained together: nothing is left to
             # wait for.
@@ -203,8 +211,6 @@ class TalkConversation:
             return False
         if reading.phase != "connected":
             return False
-        for line in self._view.opening(reading):
-            say(line)
         if not reading.accept_published:
             say(
                 f"Warning: couldn't confirm {peer} joined — they may not have "
@@ -279,12 +285,14 @@ class TalkConversation:
 
         biffd resets its side whatever the relay does, so a failure here only
         means the peer may not have been told: biffd's text says which, and is
-        shown.  A connection that is already gone is logged.
+        shown.  Otherwise each note the end carries is shown: a first line that
+        went, or may not have.  A connection that is already gone is logged.
         """
         try:
             ended = await self._link.talk_end()
         except (OSError, TimeoutError, DaemonError):
             logger.warning("could not tell biffd the talk ended", exc_info=True)
             return
-        if ended.error:
-            self._console.say(f"{_CLEAR_LINE}{terminal_safe(ended.text)}")
+        shown = (ended.text,) if ended.error else ended.notes
+        for text in shown:
+            self._console.say(f"{_CLEAR_LINE}{terminal_safe(text)}")

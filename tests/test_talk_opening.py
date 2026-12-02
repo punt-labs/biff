@@ -225,12 +225,15 @@ async def test_a_line_in_flight_when_the_talk_ends_is_reported_then_only(
     assert (opening.take_sent(), opening.take_failed(), opening.held) == ("", (), "")
 
 
-async def test_a_new_invite_drops_a_sent_report_from_the_last_talk() -> None:
+async def test_a_new_invite_names_a_sent_report_as_the_last_talks() -> None:
+    """A sent line nobody reported reached its partner: it is never this talk's."""
     opening = _holding("for eric")
     await opening.send(_Relay().publish)
     opening.clear()
     opening.hold("for priya")
     assert opening.take_sent() == ""
+    assert opening.take_earlier_sent() == ("for eric",)
+    assert opening.take_earlier_sent() == ()
 
 
 def test_a_line_longer_than_the_limit_is_the_same_line_once_held() -> None:
@@ -306,3 +309,11 @@ def test_a_line_whose_talk_is_over_is_reported_as_earlier() -> None:
     opening.report_failed("")
     assert (opening.take_failed(), opening.take_earlier()) == ((), ("old",))
     assert opening.held == "current"
+
+
+def test_an_unsent_line_is_reported_once() -> None:
+    opening = TalkOpening()
+    opening.report_unsent("typed")
+    opening.report_unsent("")
+    assert opening.take_unsent() == ("typed",)
+    assert opening.take_unsent() == ()

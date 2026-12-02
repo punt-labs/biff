@@ -51,6 +51,8 @@ class TalkReadout:
     opening_sending: bool = False
     opening_failed: tuple[str, ...] = ()
     opening_earlier: tuple[str, ...] = ()
+    opening_earlier_sent: tuple[str, ...] = ()
+    unsent: tuple[str, ...] = ()
     dropped: int = 0
     ready: bool = False
 
@@ -74,6 +76,8 @@ class TalkReadout:
             opening=opening,
             opening_failed=talk.opening.take_failed(),
             opening_earlier=talk.opening.take_earlier(),
+            opening_earlier_sent=talk.opening.take_earlier_sent(),
+            unsent=talk.opening.take_unsent(),
             standing=cls.standing_of(talk),
             # While inviting, the held line waits for the accept: it is not owed.
             opening_unsent=talk.phase is TalkPhase.CONNECTED
@@ -156,9 +160,15 @@ class TalkReadout:
             if shown
         ]
         notes += [self._failed_note(line) for line in self.opening_failed]
+        labelled = (
+            (Acceptance.EARLIER, self.opening_earlier),
+            (Acceptance.EARLIER_WENT, self.opening_earlier_sent),
+            (Acceptance.UNSENT, self.unsent),
+        )
         notes += [
-            f"{Acceptance.EARLIER}: {visible_text(line)}"
-            for line in self.opening_earlier
+            f"{label}: {visible_text(line)}"
+            for label, lines in labelled
+            for line in lines
         ]
         if not self.accept_published:
             notes.append(self._unjoined_warning())
@@ -201,6 +211,8 @@ class TalkReadout:
             opening_unsent=self.opening_unsent,
             opening_failed=self.opening_failed,
             opening_earlier=self.opening_earlier,
+            opening_earlier_sent=self.opening_earlier_sent,
+            unsent=self.unsent,
             opening_sending=self.opening_sending,
             dropped=self.dropped,
             ready=self.ready,

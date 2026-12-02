@@ -33,6 +33,10 @@ class Acceptance:
     EARLIER: ClassVar[str] = (
         "⚠ A first line from an earlier talk may not have reached its partner"
     )
+    EARLIER_WENT: ClassVar[str] = (
+        "A first line from an earlier talk went to its partner"
+    )
+    UNSENT: ClassVar[str] = "⚠ A line you typed may not have been sent"
 
     __slots__ = (
         "_display",
@@ -78,14 +82,31 @@ class Acceptance:
         """The accept's line when it opens the talk; a re-accept's is ordinary."""
         return "" if self._was_connected else self._message
 
+    @property
+    def _ordinary_line(self) -> str:
+        """A re-accept's line: a message in a live talk, not a first line."""
+        return self._message if self._was_connected else ""
+
     def _report_cut_off(self, lines: tuple[str, ...], *, earlier: bool) -> None:
-        """Leave lines a cancellation cut off for the next read to name.
+        """Leave the lines a cancellation cut off for the next read to name.
 
         *earlier* says their talk is over: decide it before any rollback,
-        since a rollback itself ends the talk.
+        since a rollback itself ends the talk.  A re-accept's own line is
+        reported as a typed line that may not have been sent.
         """
         for line in lines:
             self._talk.opening.report_failed(line, earlier=earlier)
+        self._talk.opening.report_unsent(self._ordinary_line)
+
+    @staticmethod
+    def reply(
+        text: str, notes: tuple[str, ...], *, error: bool = False
+    ) -> CommandResult:
+        """Return *text* with *notes* after it; ``json_data`` lists the notes."""
+        tail = "".join(f" {note}" for note in notes)
+        return CommandResult(
+            text=text + tail, json_data={"notes": list(notes)}, error=error
+        )
 
     async def publish(
         self, relay_key: str, consumed: PendingInvite | None
@@ -102,8 +123,8 @@ class Acceptance:
         except RELAY_ERRORS:
             current = self._current  # a sent line is this talk's only while current
             undone = self._undo(consumed)
-            went = self.went_note(self._talk) if current else ""
-            return self._not_reached(went + self.lost_note(undone))
+            went = self.went_notes(self._talk) if current else ()
+            return self._not_reached((*went, *self.lost_notes(undone)), current=current)
         except BaseException:
             earlier = not self._current
             self._report_cut_off(self._undo(consumed), earlier=earlier)
@@ -130,21 +151,28 @@ class Acceptance:
             lost = self._talk.opening.take_failed()
         return lost + tuple(line for line in (self._dropped, self._first_line) if line)
 
-    def _not_reached(self, notes: str) -> CommandResult:
-        """Reply to an accept the relay refused."""
-        after = (
-            "you are still connected to them." if self._was_connected else "try again."
-        )
+    def _not_reached(self, notes: tuple[str, ...], *, current: bool) -> CommandResult:
+        """Reply to an accept the relay refused; *current* says its talk is live."""
+        if not self._was_connected:
+            after = "try again."
+        elif current:
+            after = "you are still connected to them."
+        else:
+            after = "the talk has ended."
         text = f"Could not reach {self._display} — accept not sent; {after}"
-        return CommandResult(text=text + notes + self._unsent_note(), error=True)
-
-    def _unsent_note(self) -> str:
-        """Name a re-accept's ordinary line, which never left."""
-        if not (self._was_connected and self._message):
-            return ""
-        return (
-            f" ⚠ Your line was not sent; send it again: {visible_text(self._message)}"
+        return self.reply(
+            text, (*notes, *self._unsent_notes(current=current)), error=True
         )
+
+    def _unsent_notes(self, *, current: bool) -> tuple[str, ...]:
+        """Name a re-accept's ordinary line, which never left.
+
+        Sending it again makes sense only while its talk is still *current*.
+        """
+        if not self._ordinary_line:
+            return ()
+        again = "; send it again" if current else ""
+        return (f"⚠ Your line was not sent{again}: {visible_text(self._message)}",)
 
     async def _outlived(self, relay_key: str) -> CommandResult:
         """Reply to an accept that landed after its talk ended.
@@ -168,8 +196,8 @@ class Acceptance:
             except BaseException:
                 self._report_cut_off(lost, earlier=True)
                 raise
-        notes = self.lost_note(lost) + self._unsent_note()
-        return CommandResult(text=text + notes, error=bool(notes))
+        notes = (*self.lost_notes(lost), *self._unsent_notes(current=False))
+        return self.reply(text, notes, error=bool(notes))
 
     async def _connected(self, relay_key: str) -> CommandResult:
         """Reply to an accept that reached the partner, sending its line.
@@ -179,9 +207,10 @@ class Acceptance:
         reports by itself, and this one must not report it again.
         """
         lines = [f"Connected to {self._display} — accepted their invite."]
+        notes: list[str] = []
         if self._dropped:
             dropped = visible_text(self._dropped)
-            lines.append(f"Your invite's first line was not sent: {dropped}")
+            notes.append(f"Your invite's first line was not sent: {dropped}")
         error = False
         if self._message:
             try:
@@ -190,7 +219,7 @@ class Acceptance:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))
                 error = True
                 unsent = visible_text(self._message)
-                lines.append(f"⚠ Your line did not reach them; send it again: {unsent}")
+                notes.append(f"⚠ Your line did not reach them; send it again: {unsent}")
             except BaseException:
                 cut = (self._dropped, self._first_line)
                 self._report_cut_off(cut, earlier=not self._current)
@@ -198,28 +227,40 @@ class Acceptance:
                 raise
             else:
                 lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
+        lines += notes
         lines.append("Use talk_read to see replies, talk_end to close.")
-        return CommandResult(text="\n".join(lines), error=error)
+        return CommandResult(
+            text="\n".join(lines), json_data={"notes": notes}, error=error
+        )
 
     @staticmethod
-    def went_note(talk: TalkState) -> str:
+    def went_notes(talk: TalkState) -> tuple[str, ...]:
         """Name the first line that went before the talk ended, once."""
         went = talk.opening.take_sent()
-        return f" Your first line went to them: {visible_text(went)}" if went else ""
+        return (f"Your first line went to them: {visible_text(went)}",) if went else ()
 
     @classmethod
-    def end_notes(cls, talk: TalkState) -> str:
+    def end_notes(cls, talk: TalkState) -> tuple[str, ...]:
         """Name the first lines an end leaves: the one that went, any that may not."""
-        lost = cls.lost_note(talk.opening.take_failed())
-        return cls.went_note(talk) + lost + cls.earlier_note(talk)
+        lost = cls.lost_notes(talk.opening.take_failed())
+        return (*cls.went_notes(talk), *lost, *cls.earlier_notes(talk))
 
     @classmethod
-    def earlier_note(cls, talk: TalkState) -> str:
-        """Name, once, an earlier talk's lines that may not have reached it."""
-        lines = talk.opening.take_earlier()
-        return "".join(f" {cls.EARLIER}: {visible_text(line)}" for line in lines)
+    def earlier_notes(cls, talk: TalkState) -> tuple[str, ...]:
+        """Name, once, an earlier talk's first lines: lost ones, then ones that went."""
+        opening = talk.opening
+        return (
+            *(
+                f"{cls.EARLIER}: {visible_text(line)}"
+                for line in opening.take_earlier()
+            ),
+            *(
+                f"{cls.EARLIER_WENT}: {visible_text(line)}"
+                for line in opening.take_earlier_sent()
+            ),
+        )
 
     @classmethod
-    def lost_note(cls, lines: tuple[str, ...]) -> str:
+    def lost_notes(cls, lines: tuple[str, ...]) -> tuple[str, ...]:
         """Return a sentence for each first line that may not have reached them."""
-        return "".join(f" {cls.LOST}: {visible_text(line)}" for line in lines)
+        return tuple(f"{cls.LOST}: {visible_text(line)}" for line in lines)

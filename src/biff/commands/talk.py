@@ -147,9 +147,9 @@ async def invite(
         # The invite publish failed transiently; roll the phase back to idle so
         # the session is not stranded in a phantom INVITING state with no peer.
         talk_state.reset()
-        unsent = Acceptance.end_notes(talk_state)
-        return CommandResult(
-            text=f"Could not reach {display} — invite not sent; try again.{unsent}",
+        return Acceptance.reply(
+            f"Could not reach {display} — invite not sent; try again.",
+            Acceptance.end_notes(talk_state),
             error=True,
         )
     after = (
@@ -157,8 +157,9 @@ async def invite(
         if talk_state.opening.held
         else "When they accept, talk_read shows replies."
     )
-    earlier = Acceptance.earlier_note(talk_state)
-    return CommandResult(text=f"Invite sent to {display}. {after}{earlier}")
+    return Acceptance.reply(
+        f"Invite sent to {display}. {after}", Acceptance.earlier_notes(talk_state)
+    )
 
 
 async def send_line(
@@ -263,8 +264,8 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
             "failed — they may not know the talk ended; send nothing further "
             "or ask them to run talk_end."
         )
-        return CommandResult(text=text + unsent, error=True)
-    return CommandResult(text=f"Talk session with {partner} ended.{unsent}")
+        return Acceptance.reply(text, unsent, error=True)
+    return Acceptance.reply(f"Talk session with {partner} ended.", unsent)
 
 
 async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:

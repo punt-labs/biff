@@ -477,7 +477,10 @@ the reply that ended the talk, or to the next read, as a line that may not
 have reached the partner.  A report no reply or read took before a new
 talk began ($SendInvite$, or $RespondToInvite$ from idle), and a line whose
 send was cut off after its talk ended, is named once as an earlier talk's
-line, never as the new talk's.  Reports are not modelled state, so the model
+line, never as the new talk's; so is a first line that went but was not yet
+reported, as one that reached its partner.  A line typed into a live talk
+that a cancellation kept from leaving is reported to the next read as one
+that may not have been sent.  Reports are not modelled state, so the model
 records only that the flags clear.  A settle that arrives afterwards finds
 nothing in flight and changes no modelled state ($SettleOpeningLate$); the
 line was already reported, so the settle reports nothing and never holds the

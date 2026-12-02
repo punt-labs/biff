@@ -212,19 +212,26 @@
   reached them, naming the line, with "send it again if needed" while the talk is
   still live. `biff talk` shows the same three, echoing a line that went as
   `you> …`, and JSON clients get `opening`, `opening_sending`, `opening_unsent`
-  and `opening_failed` (a list, one entry per line). No first line is dropped
+  and `opening_failed` (a list, one entry per line). No line you typed is dropped
   without a word: one still owed or still being sent when the talk ends is named
   at once by `talk_end`, by a failed invite or accept, or by the next read after
-  the partner hangs up, and its late outcome never shows up in a later talk. An
-  accept or a line cut off by cancellation is rolled back and named by the next
-  read, so the session is never left connected to a partner who was never told.
-  When both sides invited each other, only one first line goes out; if the
-  accept carries its own line, the reply names the invite's line as not sent,
-  and that line is never sent later. An accept that lands after you ended the
-  talk is followed by an end frame, so the partner is not left connected.
-  Accepting again a partner you are already talking to keeps the talk when that
-  accept cannot be sent. The accept path treats a broken connection as a relay
-  failure, so the invite stays acceptable.
+  the partner hangs up. An accept or a line cut off by cancellation is rolled back
+  and named by the next read, so the session is never left connected to a partner
+  who was never told. A first line no reply or read reported before a new talk
+  began is named once as an earlier talk's, never as the new talk's: one that may
+  not have reached its partner, or one that went to it (`opening_earlier`,
+  `opening_earlier_sent`). A line typed into a live talk that a cancellation kept
+  from leaving is named by the next read (`unsent`). When both sides invited each
+  other and the accept carries its own line, the reply names the invite's held
+  line as not sent, and that line is never sent later; a copy already on its way
+  may still arrive. An accept that lands after you ended the talk is followed by
+  an end frame, so the partner is not left connected. Accepting again a partner
+  you are already talking to keeps the talk when that accept cannot be sent, and
+  says the talk has ended if it ended meanwhile. The accept path treats a broken
+  connection as a relay failure, so the invite stays acceptable. biffd's `talk`
+  and `talk_end` replies list their notes in `notes`, and `biff talk` shows them:
+  after an invite, after a hangup, and when the accept and the partner's hangup
+  arrive together.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

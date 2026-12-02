@@ -65,7 +65,10 @@ class TalkMethods:
         done = await talk_commands.talk(ctx, to, message)
         return CommandResult(
             text=done.text,
-            json_data=TalkReadout.standing_of(ctx.talk).model_dump(),
+            json_data={
+                **TalkReadout.standing_of(ctx.talk).model_dump(),
+                "notes": list(done.notes),
+            },
             error=done.error,
         )
 
@@ -91,5 +94,7 @@ class TalkMethods:
         except RELAY_ERRORS:
             logger.info("could not stamp activity after ending a talk", exc_info=True)
         return CommandResult(
-            text=ended.text, json_data={"ended": was_talking}, error=ended.error
+            text=ended.text,
+            json_data={"ended": was_talking, "notes": list(ended.notes)},
+            error=ended.error,
         )

@@ -25,6 +25,7 @@ class TalkOutcome(Wire):
     error: bool
     phase: Phase = "idle"
     peer: str = ""
+    notes: tuple[str, ...] = ()  # an older biffd sends none
 
     @classmethod
     def of(cls, wire: WireResult) -> Self:

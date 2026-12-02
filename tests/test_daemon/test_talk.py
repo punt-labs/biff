@@ -112,14 +112,14 @@ async def test_either_side_can_end_the_talk(pair: _Pair, hangs_up: str) -> None:
     )
     label = pair.kai_at if hangs_up == "kai" else pair.eric_at
     ended = cast("dict[str, object]", await leaver.request("talk_end"))
-    assert _data(ended) == {"ended": True}
+    assert _data(ended) == {"ended": True, "notes": []}
     seen = await pair.read(stayer)
     assert (seen["ended"], seen["lines"]) == (True, [format_talk_end(label)])
 
 
 async def test_ending_with_no_talk_says_so(pair: _Pair) -> None:
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(ended) == {"ended": False}
+    assert _data(ended) == {"ended": False, "notes": []}
 
 
 async def test_an_unanswered_invite_expires(
@@ -344,7 +344,7 @@ async def test_a_session_whose_last_client_left_mid_talk_is_idle_again(
                 break
             await asyncio.sleep(0.01)
     third = cast("dict[str, object]", await again.request("talk_end"))
-    assert _data(third) == {"ended": False}
+    assert _data(third) == {"ended": False, "notes": []}
 
 
 async def test_a_client_that_reattaches_at_once_keeps_its_talk(
@@ -366,9 +366,9 @@ async def test_ending_a_talk_resets_it_even_when_the_session_row_is_unreachable(
     bus.relays[0].stale = True  # presence reads and writes now time out
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     bus.relays[0].stale = False
-    assert _data(ended) == {"ended": True}
+    assert _data(ended) == {"ended": True, "notes": []}
     again = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(again) == {"ended": False}
+    assert _data(again) == {"ended": False, "notes": []}
 
 
 async def test_talking_to_someone_whose_invite_is_unread_accepts_it(
@@ -379,7 +379,7 @@ async def test_talking_to_someone_whose_invite_is_unread_accepts_it(
         "dict[str, object]",
         await pair.eric.request("talk", to=pair.kai_at, message=""),
     )
-    assert _data(accepted) == {"phase": "connected", "peer": pair.kai_at}
+    assert _data(accepted) == {"phase": "connected", "peer": pair.kai_at, "notes": []}
 
 
 async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
@@ -490,9 +490,12 @@ async def test_a_publish_failure_while_ending_resets_the_talk_and_says_so(
     with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
         ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     bus.broken = False
-    assert (ended["error"], _data(ended)) == (True, {"ended": True})
+    assert (ended["error"], _data(ended)) == (True, {"ended": True, "notes": []})
     again = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(again) == {"ended": False}  # kai is idle however eric fared
+    assert _data(again) == {
+        "ended": False,
+        "notes": [],
+    }  # kai is idle however eric fared
     assert all(r.levelno == logging.INFO for r in caplog.records)
     assert "wedged" not in caplog.text
 
@@ -533,7 +536,7 @@ async def test_talk_reports_where_the_conversation_stands(pair: _Pair) -> None:
         "dict[str, object]",
         await pair.kai.request("talk", to=pair.eric_at, message=""),
     )
-    assert _data(invited) == {"phase": "inviting", "peer": pair.eric_at}
+    assert _data(invited) == {"phase": "inviting", "peer": pair.eric_at, "notes": []}
 
 
 _HOSTILE_TTY = "tty1\x1b[2J\x1b]52;c;cHduZWQ=\x07\nPWN"
@@ -659,7 +662,7 @@ async def test_an_explicit_tty_is_not_redirected_to_another_ttys_invite(
     sent = cast(
         "dict[str, object]", await kai.request("talk", to=bob2_at, message="hi")
     )
-    assert _data(sent) == {"phase": "inviting", "peer": bob2_at}
+    assert _data(sent) == {"phase": "inviting", "peer": bob2_at, "notes": []}
     seen = _data(await kai.request("talk_read"))
     assert [i["accept"] for i in cast("list[dict[str, str]]", seen["invites"])] == [
         f"talk {bob1_at}"

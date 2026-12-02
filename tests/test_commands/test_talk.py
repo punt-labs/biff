@@ -1330,3 +1330,102 @@ async def _quiet(*_args: object, **_kwargs: object) -> None:
 
 async def _cancelled(*_args: object, **_kwargs: object) -> None:
     raise asyncio.CancelledError
+
+
+class TestNoLineVanishes:
+    """Every line the user typed is named once, whatever cuts its talk short."""
+
+    async def test_a_sent_line_is_named_as_an_earlier_talks_when_a_new_one_starts(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wire = _Wire(monkeypatch)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
+        )
+        _feed_invite_from_eric(kai)
+        _eric_accepts_kais_invite(kai)
+        await kai.talk.send_opening()  # the feed sends kai's first line
+        assert wire.lines == [(_ERIC_KEY, "hi")]
+        monkeypatch.setattr(TalkState, "send_accept", _cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await _accept_eric(kai, "yo")
+        invited = await talk_commands.invite(
+            kai,
+            user="bob",
+            relay_key="bob:bobhex01",
+            display="bob:tty3",
+            resolve_tty="tty3",
+            message="",
+        )
+        assert "A first line from an earlier talk went to its partner: hi" in (
+            invited.text
+        )
+        assert "went to its partner: hi" in "".join(
+            invited.json_data["notes"]  # type: ignore[index]
+        )
+
+    async def test_a_cancelled_re_accept_names_its_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", _cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await _accept_eric(kai, "an ordinary line")
+        text = (await TalkReadout.take(kai)).text()
+        assert "⚠ A line you typed may not have been sent: an ordinary line" in text
+
+    async def test_a_re_accept_whose_line_is_cut_off_names_it(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _Wire(monkeypatch)
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_message", _cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await _accept_eric(kai, "an ordinary line")
+        text = (await TalkReadout.take(kai)).text()
+        assert "⚠ A line you typed may not have been sent: an ordinary line" in text
+
+    async def test_a_refused_re_accept_after_the_end_says_the_talk_ended(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate = asyncio.Event()
+
+        async def refused_later(*_args: object, **_kwargs: object) -> None:
+            await gate.wait()
+            raise TimeoutError
+
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", refused_later)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        accepting = asyncio.create_task(_accept_eric(kai, "line"))
+        await asyncio.sleep(0)
+        await talk_commands.end_or_cancel(kai)
+        gate.set()
+        result = await accepting
+        assert kai.talk.phase is TalkPhase.IDLE
+        assert "still connected" not in result.text
+        assert "send it again" not in result.text
+        assert "the talk has ended" in result.text
+        assert "⚠ Your line was not sent: line" in result.text
+
+    async def test_an_end_carries_its_notes_as_a_list(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
+        )
+        ended = await talk_commands.end_or_cancel(kai)
+        assert ended.json_data == {
+            "notes": ["⚠ Your first line may not have reached them: hello"]
+        }
