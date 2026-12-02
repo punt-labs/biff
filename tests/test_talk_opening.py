@@ -82,15 +82,33 @@ async def test_a_line_in_flight_shows_as_sending_until_it_settles() -> None:
     assert (opening.sending, opening.take_sent()) == ("", "hi")
 
 
-def test_the_line_is_taken_when_the_send_is_made_not_when_it_runs() -> None:
-    opening = _holding("hi")
-    pending = opening.send(_Relay().publish)
-    assert (opening.held, opening.sending) == ("", "hi")
-    pending.close()
+async def test_a_send_cancelled_before_it_runs_leaves_the_line_held() -> None:
+    """A task cancelled before its first step must not strand the line."""
+    opening, relay = _holding("hi"), _Relay()
+    task = asyncio.create_task(opening.send(relay.publish))
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert (relay.lines, opening.held, opening.sending) == ([], "hi", "")
 
 
-async def test_a_send_taken_before_the_talk_ended_publishes_nothing() -> None:
-    """The line was taken for the old talk; once it ends, nothing may go."""
+async def test_two_sends_made_before_either_runs_publish_the_line_once() -> None:
+    opening, relay = _holding("hi"), _Relay()
+    await asyncio.gather(opening.send(relay.publish), opening.send(relay.publish))
+    assert relay.lines == ["hi"]
+
+
+async def test_a_send_made_before_a_new_invite_leaves_the_new_line_held() -> None:
+    """A send made for the old talk must not publish the new invite's line."""
+    opening, relay = _holding("first"), _Relay()
+    pending = opening.send(relay.publish)
+    opening.clear()
+    opening.hold("second")
+    await pending
+    assert (relay.lines, opening.held, opening.sending) == ([], "second", "")
+
+
+async def test_a_send_made_before_the_talk_ended_publishes_nothing() -> None:
+    """The send was made for the old talk; once it ends, nothing may go."""
     opening, relay = _holding("hi"), _Relay()
     pending = opening.send(relay.publish)
     opening.clear()

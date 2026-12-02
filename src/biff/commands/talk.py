@@ -106,9 +106,14 @@ async def accept_invite(
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
     partner_tty = pending.tty or resolve_tty
     accept_display = f"{user}:{partner_tty}" if partner_tty else display
-    message = message or talk_state.opening.held  # our own invite's line, if any
+    if talk_state.phase is TalkPhase.INVITING:  # both invited each other
+        message = message or talk_state.opening.held  # our invite's line, if any
     talk_state.begin_connected(
         partner=user, partner_tty=partner_tty, partner_key=relay_key
+    )
+    talk = talk_state.opening.hold_number  # changes if this talk ends
+    not_sent = (
+        f" Your first line was not sent: {visible_text(message)}" if message else ""
     )
     try:
         await talk_state.send_accept(to_key=relay_key)
@@ -116,22 +121,28 @@ async def accept_invite(
         # The accept publish failed transiently; roll the phase back to idle and
         # restore the consumed invite so the session is not stranded in a phantom
         # CONNECTED state and the invite stays acceptable on retry.  The reset
-        # forgets the first line too, so the reply gives it back.
+        # ends the talk any first line was for, so the reply names it instead.
+        on_its_way = talk_state.opening.sending
         talk_state.reset()
         talk_state.restore_pending_invite(consumed)
         text = f"Could not reach {accept_display} — accept not sent; try again."
-        if message:
-            text += f" Your first line was not sent: {visible_text(message)}"
-        return CommandResult(text=text, error=True)
-    if talk_state.partner_key != relay_key:  # a talk_end landed meanwhile
-        return CommandResult(
-            text=f"Accepted {accept_display}, but the talk has since ended."
-        )
+        if on_its_way:
+            text += (
+                " Your first line may not have reached them: "
+                f"{visible_text(on_its_way)}"
+            )
+        return CommandResult(text=text + not_sent, error=True)
+    if (
+        talk_state.opening.hold_number != talk
+    ):  # it ended, or a new one began, meanwhile
+        text = f"Accepted {accept_display}, but the talk has since ended."
+        return CommandResult(text=text + not_sent, error=bool(message))
     lines = [f"Connected to {accept_display} — accepted their invite."]
     error = False
     if message:
-        # An ordinary line, never the opening: a line of ours already taken for
-        # eric's accept still settles and reports on its own.
+        # Sent as an ordinary line, not through the opening: if the partner's
+        # accept already took our held line, that send settles and reports by
+        # itself, and this one must not report it again.
         try:
             await talk_state.send_message(to_key=relay_key, body=message)
             lines.append(format_talk_echo("Sent:", message[:MAX_BODY_LEN]))

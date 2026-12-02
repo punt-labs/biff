@@ -11,12 +11,14 @@ injectable relay that raises on publish) live in
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
 
 import biff.commands.talk as talk_commands
 from biff.cli_context import CliContext
+from biff.commands.talk_read import TalkReadout
 from biff.formatting import format_talk_echo
 from biff.models import BiffConfig, UserSession
 from biff.relay import LocalRelay
@@ -63,6 +65,11 @@ async def _register_eric(relay: Relay) -> None:
 async def _unreachable(*_args: object, **_kwargs: object) -> None:
     msg = "relay unreachable"
     raise TimeoutError(msg)
+
+
+async def _broken(*_args: object, **_kwargs: object) -> None:
+    msg = "a bug, not a relay failure"
+    raise ValueError(msg)
 
 
 class _Wire:
@@ -269,6 +276,76 @@ class TestAcceptInvite:
         assert kai.talk.phase is TalkPhase.IDLE
         assert "Sent:" not in result.text
         assert "the talk has since ended" in result.text
+        assert result.error
+        assert "Your first line was not sent: hello" in result.text
+
+    async def test_a_talk_ended_and_begun_again_during_the_accept_sends_no_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A new talk with the same partner is not the talk the accept joined."""
+        wire = _Wire(monkeypatch)
+        wire.accept_gate = asyncio.Event()
+        _feed_invite_from_eric(kai)
+        accepting = asyncio.create_task(_accept_eric(kai, "hello"))
+        await asyncio.sleep(0)
+        await talk_commands.end_or_cancel(kai)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="new"
+        )
+        wire.accept_gate.set()
+        result = await accepting
+        assert wire.lines == []
+        assert result.error
+        assert "Your first line was not sent: hello" in result.text
+        assert "Connected to" not in result.text
+        assert kai.talk.opening.held == "new"
+
+    async def test_a_failed_accept_names_a_first_line_already_on_its_way(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The reset ends the talk the line was sent for, so it reports nothing."""
+        wire = _Wire(monkeypatch)
+        wire.line_gate = asyncio.Event()
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _feed_invite_from_eric(kai)
+        _eric_accepts_kais_invite(kai)
+        sending = asyncio.create_task(kai.talk.send_opening())
+        await wire.line_entered.wait()
+        monkeypatch.setattr(TalkState, "send_accept", _unreachable)
+        result = await _accept_eric(kai, "")
+        wire.line_gate.set()
+        await sending
+        assert result.error
+        assert "Your first line may not have reached them: first" in result.text
+
+    async def test_a_bug_in_the_opening_send_keeps_what_the_read_drained(
+        self,
+        kai: CliContext,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _eric_accepts_kais_invite(kai)
+        kai.talk.receive(
+            {
+                "type": "message",
+                "from": "eric",
+                "from_tty": "tty2",
+                "from_key": _ERIC_KEY,
+                "body": "you there?",
+                "to_key": _KAI_KEY,
+            }
+        )
+        monkeypatch.setattr(TalkState, "send_message", _broken)
+        with caplog.at_level(logging.ERROR, logger="biff.commands.talk_read"):
+            text = (await TalkReadout.take(kai)).text()
+        assert "you there?" in text
+        assert "⚠ Your first line could not be sent: first" in text
+        assert [r.exc_info is not None for r in caplog.records] == [True]
 
     async def test_a_glare_accept_that_fails_names_the_line_it_did_not_send(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch

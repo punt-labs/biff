@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from biff.talk_types import AgentDrain, PendingInvite, TalkNotification
 
 __all__ = ["TalkReadout"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -45,6 +48,7 @@ class TalkReadout:
     opening: str = ""
     opening_unsent: bool = False
     opening_sending: bool = False
+    opening_failed: str = ""
     dropped: int = 0
     ready: bool = False
 
@@ -54,10 +58,20 @@ class TalkReadout:
         talk = ctx.talk
         drain = talk.drain_for_agent()
         published = await cls.publish_owed_accept(ctx, drain)  # before the line
+        owed, opening = talk.opening.held, ""
+        try:
+            opening = await talk_commands.send_opening(ctx)
+        except Exception:
+            # A bug, not an unreachable relay: the line is dropped, and this read
+            # still shows what it drained, or those lines would be lost too.
+            logger.exception("talk opening send failed")
+        else:
+            owed = ""
         return cls(
             drain,
             accept_published=published,
-            opening=await talk_commands.send_opening(ctx),
+            opening=opening,
+            opening_failed=owed,
             standing=cls.standing_of(talk),
             opening_unsent=bool(talk.opening.held),
             opening_sending=bool(talk.opening.sending),
@@ -134,11 +148,17 @@ class TalkReadout:
             for shown, note in (
                 (self.opening, went),
                 (self.opening_sending, "Your first line is on its way to them."),
+                (self.opening_failed, self._failed_note()),
                 (self.opening_unsent, self.OPENING_OWED),
                 (not self.accept_published, self._unjoined_warning()),
             )
             if shown
         ]
+
+    def _failed_note(self) -> str:
+        return (
+            f"⚠ Your first line could not be sent: {visible_text(self.opening_failed)}"
+        )
 
     def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept

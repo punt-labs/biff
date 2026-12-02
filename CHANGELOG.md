@@ -212,8 +212,11 @@
   held for the earlier invite. A read taken while the line is still being sent says
   it is on its way. An accept whose first line cannot be sent stays connected and
   says the line did not reach them, naming it so it can be sent again; an accept
-  that cannot be sent at all says which first line did not go. An accept that
-  races the partner ending the talk says the talk has ended and sends no line.
+  that cannot be sent at all says which first line did not go, and names a first
+  line that was already on its way. An accept that outlives its talk (ended, or
+  ended and begun again, while the accept was being sent) says the talk has ended,
+  sends no line and names the one it did not send. `biff talk` echoes the first
+  line when a later read reports it, not only on the read that prints Connected.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

@@ -63,6 +63,11 @@ class TalkView:
             f"{_DIM}{reading.dropped} talk lines were lost: the queue was full{_RESET}"
         ]
 
+    @staticmethod
+    def opening(reading: TalkReading) -> list[str]:
+        """Echo the first line *reading* reports as sent, when it reports one."""
+        return [f"you> {terminal_safe(reading.opening)}"] if reading.opening else []
+
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
         self._announced &= {(i.sender, i.tty, i.key) for i in reading.invites}

@@ -317,3 +317,38 @@ async def test_no_acceptance_at_the_deadline_withdraws(
     conversation = _waiting("inviting")
     assert await conversation._await_accept("eric:tty2") is False
     conversation._link.talk_end.assert_awaited_once()  # type: ignore[attr-defined]
+
+
+async def test_a_first_line_reported_after_connected_is_echoed() -> None:
+    """The accept's send can settle after the read that printed Connected."""
+    link = MagicMock()
+    link.pump.lost = ""
+    link.talk_read = AsyncMock(
+        return_value=TalkReading(
+            lines=(),
+            messages=(),
+            invites=(),
+            ended=False,
+            accept_published=True,
+            opening="hello",
+            opening_unsent=False,
+            dropped=0,
+            ready=True,
+            phase="connected",
+            peer="eric:tty2",
+        )
+    )
+    console = MagicMock()
+    console.prompt = "you> "
+    shown: list[str] = []
+    console.say = lambda text="", *, end="\n": shown.append(text)
+    conversation = TalkConversation(
+        link=cast("DaemonLink", link),
+        console=console,
+        view=TalkView(ReplDisplay()),
+        prompt="you> ",
+    )
+
+    await conversation._show_arrivals()
+
+    assert "you> hello" in shown

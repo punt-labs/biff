@@ -203,8 +203,8 @@ class TalkConversation:
             return False
         if reading.phase != "connected":
             return False
-        if reading.opening:
-            say(f"you> {terminal_safe(reading.opening)}")
+        for line in self._view.opening(reading):
+            say(line)
         if reading.opening_unsent:
             say("Warning: your opening line was not sent; it goes with the next read.")
         if not reading.accept_published:
@@ -251,8 +251,11 @@ class TalkConversation:
         """Print what the peer sent, above a fresh prompt; return what was read."""
         self._link.pump.discard_talk()
         reading = await self._link.talk_read()
+        # biffd sends the first line as the accept arrives; a send still under
+        # way when Connected printed is reported by a later read.
         shown = [
             *self._view.dropped(reading),
+            *self._view.opening(reading),
             *self._view.conversation((*self._carried, *reading.messages)),
         ]
         self._carried = ()

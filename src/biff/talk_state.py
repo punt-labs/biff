@@ -557,11 +557,13 @@ class TalkState:
     ) -> None:
         """Enter the connected phase directly (talk.tex RespondToInvite).
 
-        The accept carries its own first line, so a line held for an invite of
-        ours (both invited each other) is no longer owed; a line already being
-        sent to this same partner still settles.
+        Answering their invite while ours is outstanding (both invited each
+        other) supersedes our invite's line, so it is no longer owed; a line
+        already being sent to this same partner still settles.  A re-accept
+        while connected keeps a line still owed, for the next read to retry.
         """
-        self._opening.forget_held()
+        if self._phase is TalkPhase.INVITING:
+            self._opening.forget_held()
         self._phase = TalkPhase.CONNECTED
         self._partner = partner
         self._partner_tty = partner_tty
@@ -601,7 +603,7 @@ class TalkState:
         return self._opening
 
     def send_opening(self) -> Coroutine[object, object, None]:
-        """Take the held opening line now; the coroutine sends it to this partner."""
+        """Return a coroutine that sends this talk's held line to this partner."""
         key = self._partner_key
         return self._opening.send(lambda line: self.send_message(to_key=key, body=line))
 

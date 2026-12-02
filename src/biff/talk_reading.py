@@ -26,8 +26,10 @@ class TalkReading(Wire):
     ``lines`` is the text of the read, one entry per line, for a reader that
     draws nothing itself; ``messages`` and ``invites`` hold the same facts as
     fields.  ``ended`` is true when the partner hung up during the read.
-    ``opening`` is the line an accepted invite carried, sent by this read, and
-    ``opening_unsent`` says one is still owed.  ``dropped`` counts the frames
+    ``opening`` is the invite's first line that went out since the last read,
+    reported once; ``opening_unsent`` says one is still owed and the next read
+    retries it.  While a send is still under way both are empty: a later read
+    reports the line.  ``dropped`` counts the frames
     the full queue lost since the last read.  ``ready`` says the server has confirmed
     the subscription that delivers new frames; what is already held needs none.
     """

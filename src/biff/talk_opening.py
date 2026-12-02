@@ -22,8 +22,8 @@ class TalkOpening:
     """An invite's opening line, from the invite to the read that reports it.
 
     An invite carries no text, so the line is *held* until the partner
-    accepts.  A send takes the line at once and marks it *sending* until the
-    publish settles.  Each hold is numbered, and a send settles only the hold
+    accepts.  A send takes the line when it starts and marks it *sending*
+    until the publish settles.  Each hold is numbered, and a send settles only the hold
     it took its line from: a send that finishes after the talk ended, or after
     a new invite, neither restores nor reports the old line.
     """
@@ -48,6 +48,11 @@ class TalkOpening:
     def held(self) -> str:
         """The line still waiting to be sent; empty when none is owed."""
         return self._held
+
+    @property
+    def hold_number(self) -> int:
+        """The current hold's number: it changes when the talk ends or is replaced."""
+        return self._hold
 
     @property
     def sending(self) -> str:
@@ -81,25 +86,25 @@ class TalkOpening:
     def send(
         self, publish: Callable[[str], Awaitable[None]]
     ) -> Coroutine[object, object, None]:
-        """Take the held line now; the returned coroutine publishes it once.
+        """Return a coroutine that sends the held line once, for this hold only.
 
-        Taking it before the publish means an accept and a read running at once
-        cannot both send it, and a talk that ends before the coroutine runs
-        cannot redirect it.  An unreachable relay holds the line again for the
-        next read; a cancelled send does too.  Any other error is a bug: the
-        line is dropped, so it cannot fail every later read, and the error
-        propagates.
+        The hold is fixed now and the line taken when the coroutine starts: a
+        send that starts after the talk ended, or after a new invite, finds
+        another hold and sends nothing, and one cancelled before it starts
+        leaves the line held.  Of two sends for one hold, the first to start
+        takes the line.  An unreachable relay holds the line again for the next
+        read; a cancelled send does too.  Any other error is a bug: the line is
+        dropped, so it cannot fail every later read, and the error propagates.
         """
-        line, hold = self._held, self._hold
-        if line:
-            self._held, self._sending = "", line
-        return self._publish(line, hold, publish)
+        return self._publish(self._hold, publish)
 
     async def _publish(
-        self, line: str, hold: int, publish: Callable[[str], Awaitable[None]]
+        self, hold: int, publish: Callable[[str], Awaitable[None]]
     ) -> None:
-        if not line or hold != self._hold:  # nothing taken, or the talk ended
+        line = self._held
+        if not line or hold != self._hold:  # nothing owed, or another talk's
             return
+        self._held, self._sending = "", line
         try:
             await publish(line)
         except RELAY_ERRORS as exc:

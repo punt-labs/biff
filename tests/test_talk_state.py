@@ -395,6 +395,14 @@ class TestOpeningHeld:
             TalkNotification.from_payload(_accept("eric", OTHER_KEY))
         )
 
+    def test_a_re_accept_while_connected_keeps_the_line_still_owed(self) -> None:
+        """Only an invite of ours being answered supersedes its line."""
+        st = self._inviting()
+        st.receive(_accept("eric", OTHER_KEY))
+        st.drain_for_agent()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        assert st.opening.held == "hi"
+
 
 # ---------------------------------------------------------------------------
 # drain_connected — DrainMessage / DrainEnd (talk.tex §DrainMessage, §DrainEnd)
