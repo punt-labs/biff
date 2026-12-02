@@ -48,7 +48,7 @@ class TalkReadout:
     opening: str = ""
     opening_unsent: bool = False
     opening_sending: bool = False
-    opening_failed: str = ""
+    opening_failed: tuple[str, ...] = ()
     dropped: int = 0
     ready: bool = False
 
@@ -57,14 +57,15 @@ class TalkReadout:
         """Drain *ctx*'s talk state, and send the accept a mutual glare owes."""
         talk = ctx.talk
         drain = talk.drain_for_agent()
-        published = await cls.publish_owed_accept(ctx, drain)  # before the line
-        opening = ""
+        published, opening = False, ""
         try:
+            published = await cls.publish_owed_accept(ctx, drain)  # before the line
             opening = await talk_commands.send_opening(ctx)
         except Exception:
-            # A bug, not an unreachable relay: the line is dropped, and this read
-            # still shows what it drained, or those lines would be lost too.
-            logger.exception("talk opening send failed")
+            # A bug, not an unreachable relay: the drain already took the
+            # partner's lines from the queue, so this read must still show them.
+            # A first line a bug cut off is reported as failed below.
+            logger.exception("talk read could not finish its sends")
         return cls(
             drain,
             accept_published=published,
@@ -143,23 +144,25 @@ class TalkReadout:
 
     def _notes(self) -> list[str]:
         went = f"Your first line went to them: {visible_text(self.opening)}"
-        return [
+        notes = [
             note
             for shown, note in (
                 (self.opening, went),
                 (self.opening_sending or self.opening_unsent, self.OPENING_PENDING),
-                (self.opening_failed, self._failed_note()),
-                (not self.accept_published, self._unjoined_warning()),
             )
             if shown
         ]
+        notes += [self._failed_note(line) for line in self.opening_failed]
+        if not self.accept_published:
+            notes.append(self._unjoined_warning())
+        return notes
 
-    def _failed_note(self) -> str:
+    def _failed_note(self, line: str) -> str:
         """Name a lost first line; advise a resend only while the talk is live."""
-        line = visible_text(self.opening_failed)
         live = self.standing.phase == "connected"
         advice = "; send it again if needed" if live else ""
-        return f"⚠ Your first line may not have reached them{advice}: {line}"
+        lost = f"⚠ Your first line may not have reached them{advice}"
+        return f"{lost}: {visible_text(line)}"
 
     def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept

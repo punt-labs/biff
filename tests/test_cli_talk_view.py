@@ -266,7 +266,7 @@ class TestDropped:
 
 def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
     reading = _reading().model_copy(
-        update={"opening_failed": "hello", "phase": "connected", "peer": "eric"}
+        update={"opening_failed": ("hello",), "phase": "connected", "peer": "eric"}
     )
     warning = (
         "Warning: your opening line may not have reached them; "
@@ -276,7 +276,7 @@ def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
 
 
 def test_a_first_line_lost_when_the_talk_ended_gives_no_advice() -> None:
-    reading = _reading().model_copy(update={"opening_failed": "hello"})
+    reading = _reading().model_copy(update={"opening_failed": ("hello",)})
     assert TalkView.opening(reading) == [
         "Warning: your opening line may not have reached them: hello"
     ]

@@ -557,13 +557,10 @@ class TalkState:
     ) -> None:
         """Enter the connected phase directly (talk.tex RespondToInvite).
 
-        Answering their invite while ours is outstanding (both invited each
-        other) supersedes our invite's line, so it is no longer owed; a line
-        already being sent to this same partner still settles.  A re-accept
-        while connected keeps a line still owed, for the next read to retry.
+        The opening is left alone: an accept that answers their invite while
+        ours is outstanding takes our invite's line first, to carry it or to
+        give it up (:class:`~biff.commands._talk_accept.Acceptance`).
         """
-        if self._phase is TalkPhase.INVITING:
-            self._opening.forget_held()
         self._phase = TalkPhase.CONNECTED
         self._partner = partner
         self._partner_tty = partner_tty

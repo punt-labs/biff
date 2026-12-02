@@ -128,7 +128,7 @@ async def test_a_send_cancelled_mid_publish_is_reported_not_held_again() -> None
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert (opening.held, opening.take_failed()) == ("", "hi")
+    assert (opening.held, opening.take_failed()) == ("", ("hi",))
 
 
 async def test_a_line_being_sent_is_not_sent_again_meanwhile() -> None:
@@ -168,7 +168,7 @@ async def test_a_send_closed_mid_publish_is_reported_not_held_again() -> None:
     pending = opening.send(relay.publish)
     pending.send(None)  # runs until the publish waits on the gate
     pending.close()
-    assert (opening.held, opening.sending, opening.take_failed()) == ("", "", "hi")
+    assert (opening.held, opening.sending, opening.take_failed()) == ("", "", ("hi",))
 
 
 async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None:
@@ -177,26 +177,26 @@ async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
     await relay.entered.wait()
-    opening.forget_held()  # the accept superseded it while it was being sent
+    assert opening.take_held() == ""  # the accept overtook it in flight
     relay.gate.set()
     await task
-    assert (opening.held, opening.take_failed()) == ("", "first")
-    assert opening.take_failed() == ""
+    assert (opening.held, opening.take_failed()) == ("", ("first",))
+    assert opening.take_failed() == ()
 
 
 async def test_a_line_a_bug_dropped_is_reported_once() -> None:
     opening, relay = _holding("first"), _Relay(ValueError("a bug"))
     with pytest.raises(ValueError, match="a bug"):
         await opening.send(relay.publish)
-    assert (opening.held, opening.take_failed()) == ("", "first")
+    assert (opening.held, opening.take_failed()) == ("", ("first",))
 
 
 def test_a_line_still_held_when_the_talk_ends_is_reported() -> None:
     """talk.tex LocalEnd, DrainEnd: the end drops the line, the next read names it."""
     opening = _holding("hello bob")
     opening.clear()
-    assert (opening.held, opening.take_failed()) == ("", "hello bob")
-    assert opening.take_failed() == ""
+    assert (opening.held, opening.take_failed()) == ("", ("hello bob",))
+    assert opening.take_failed() == ()
 
 
 async def test_reports_not_yet_taken_survive_the_end() -> None:
@@ -206,27 +206,58 @@ async def test_reports_not_yet_taken_survive_the_end() -> None:
     assert opening.take_sent() == "hi"
 
 
-async def test_a_send_that_fails_after_the_talk_ended_is_reported() -> None:
-    """talk.tex SettleOpeningLate: the talk is gone, but the line's fate is not."""
-    opening, relay = _holding("hi"), _Relay(TimeoutError("wedged"))
+@pytest.mark.parametrize("error", [None, TimeoutError("wedged")])
+async def test_a_line_in_flight_when_the_talk_ends_is_reported_then_only(
+    error: BaseException | None,
+) -> None:
+    """talk.tex LocalEnd, SettleOpeningLate: named at the end, never again.
+
+    Whatever the late outcome, it must not surface in a later talk.
+    """
+    opening, relay = _holding("hi"), _Relay(error)
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
     await relay.entered.wait()
     opening.clear()
+    assert opening.take_failed() == ("hi",)
     relay.gate.set()
     await task
-    assert (opening.held, opening.take_failed()) == ("", "hi")
+    assert (opening.take_sent(), opening.take_failed(), opening.held) == ("", (), "")
 
 
-async def test_a_send_that_lands_after_the_talk_ended_is_reported_sent() -> None:
+def test_a_line_given_up_for_the_accepts_own_is_reported() -> None:
+    opening = _holding("first")
+    opening.give_up_held()
+    assert (opening.held, opening.take_failed()) == ("", ("first",))
+
+
+def test_a_line_the_accept_carries_leaves_the_opening() -> None:
+    opening = _holding("first")
+    assert (opening.take_held(), opening.held, opening.take_failed()) == (
+        "first",
+        "",
+        (),
+    )
+
+
+def test_lines_reported_failed_from_outside_queue_up() -> None:
+    opening = _holding("first")
+    opening.give_up_held()
+    opening.report_failed("second")
+    assert opening.take_failed() == ("first", "second")
+
+
+async def test_a_send_cut_off_mid_publish_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     opening, relay = _holding("hi"), _Relay()
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
     await relay.entered.wait()
-    opening.clear()
-    relay.gate.set()
-    await task
-    assert (opening.take_sent(), opening.take_failed()) == ("hi", "")
+    task.cancel()
+    with caplog.at_level(logging.INFO, logger="biff.talk_opening"):
+        await asyncio.gather(task, return_exceptions=True)
+    assert "may not have been sent: hi" in caplog.text
 
 
 async def test_an_unreachable_relay_is_logged_with_its_cause(

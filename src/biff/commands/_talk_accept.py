@@ -9,7 +9,7 @@ new one begin, while the publish was in flight).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
@@ -28,28 +28,36 @@ logger = logging.getLogger(__name__)
 class Acceptance:
     """An accept made from one talk state, before that state connects."""
 
+    LOST: ClassVar[str] = "⚠ Your first line may not have reached them"
+
     __slots__ = ("_display", "_dropped", "_message", "_talk", "_was_connected")
 
     _talk: TalkState
     _display: str
     _message: str
-    _dropped: str
+    _dropped: bool
     _was_connected: bool
 
     def __new__(cls, talk: TalkState, display: str, message: str) -> Self:
-        """Note what the accept replaces; build it before the talk connects.
+        """Take our invite's line, if any; build it before the talk connects.
 
         When both sides invited each other, the accept carries our invite's
-        held line unless the user gave one of their own, which then replaces
-        it (the reply names the replaced line).
+        held line unless the user gave one of their own: the held line is then
+        given up, and reported as not sent.
         """
         self = super().__new__(cls)
         self._talk = talk
         self._display = display
         self._was_connected = talk.phase is TalkPhase.CONNECTED
-        held = talk.opening.held if talk.phase is TalkPhase.INVITING else ""
-        self._dropped = held if message and held != message else ""
-        self._message = message or held
+        self._dropped = False
+        if talk.phase is TalkPhase.INVITING:
+            opening = talk.opening
+            self._dropped = bool(message) and opening.held not in {"", message}
+            if self._dropped:
+                opening.give_up_held()
+            else:
+                message = opening.take_held() or message
+        self._message = message
         return self
 
     async def publish(
@@ -58,49 +66,73 @@ class Acceptance:
         """Publish the accept to *relay_key*, once the talk has connected.
 
         *consumed* is the invite the accept popped, restored on failure so a
-        retry re-accepts.  ``None`` means it popped nothing.
+        retry re-accepts.  ``None`` means it popped nothing.  An accept cut
+        off by cancellation is rolled back like a refused one; its lines are
+        left for the next read to name, and the cancellation propagates.
         """
-        opening = self._talk.opening
-        hold = opening.hold_number  # changes if this talk ends
-        unsent = self._message or opening.held  # a re-accept keeps a line owed
+        hold = self._talk.opening.hold_number  # changes if this talk ends
         try:
             await self._talk.send_accept(to_key=relay_key)
         except RELAY_ERRORS:
-            self._talk.restore_pending_invite(consumed)
-            return self._not_reached(unsent)
-        if opening.hold_number != hold:  # it ended, or a new one began, meanwhile
-            text = f"Accepted {self._display}, but the talk has since ended."
-            return CommandResult(
-                text=text + self.unsent_note(unsent), error=bool(unsent)
-            )
+            return self._not_reached(self._undo(consumed, hold))
+        except BaseException:
+            for line in self._undo(consumed, hold):
+                self._talk.opening.report_failed(line)
+            logger.info("talk accept to %s cut off and rolled back", self._display)
+            raise
+        if self._talk.opening.hold_number != hold:  # it ended meanwhile
+            return await self._outlived(relay_key)
         return await self._connected(relay_key)
 
-    def _not_reached(self, unsent: str) -> CommandResult:
-        """Reply to an accept whose publish failed.
+    def _undo(self, consumed: PendingInvite | None, hold: int) -> tuple[str, ...]:
+        """Undo a failed accept; return the first lines that never reached them.
 
         A talk that was live before the re-accept stays live, with its line
         still owed.  Otherwise roll back to idle so the session is not stranded
-        in a phantom CONNECTED state; the reset ends the talk any first line was
-        for, so the reply names that line instead, and one already on its way.
+        in a phantom CONNECTED state, unless the talk already ended (or a new
+        one began) while the accept was in flight.
         """
-        if self._was_connected:
-            return CommandResult(
-                text=(
-                    f"Could not reach {self._display} — accept not sent; "
-                    "you are still connected to them." + self.unsent_note(self._message)
-                ),
-                error=True,
-            )
-        on_its_way = self._talk.opening.sending
-        self._talk.reset()
-        dropped = self._talk.opening.take_failed()  # named here, not by a read
-        text = f"Could not reach {self._display} — accept not sent; try again."
-        if on_its_way:
-            line = visible_text(on_its_way)
-            text += f" Your first line may not have reached them: {line}"
-        if dropped != unsent:
-            text += self.unsent_note(dropped)
-        return CommandResult(text=text + self.unsent_note(unsent), error=True)
+        self._talk.restore_pending_invite(consumed)
+        dropped: tuple[str, ...] = ()
+        if not self._was_connected and self._talk.opening.hold_number == hold:
+            self._talk.reset()
+            dropped = self._talk.opening.take_failed()
+        if self._message and self._message not in dropped:
+            dropped = (*dropped, self._message)
+        return dropped
+
+    def _not_reached(self, lost: tuple[str, ...]) -> CommandResult:
+        """Reply to an accept the relay refused."""
+        after = (
+            "you are still connected to them." if self._was_connected else "try again."
+        )
+        text = f"Could not reach {self._display} — accept not sent; {after}"
+        return CommandResult(text=text + self.lost_note(lost), error=True)
+
+    async def _outlived(self, relay_key: str) -> CommandResult:
+        """Reply to an accept that landed after its talk ended.
+
+        The end frame went out before the accept, and a partner drops an end
+        that arrives before it is connected: the accept then connects them.
+        A second end frame frees them, unless a new talk with them began.
+        """
+        text = f"Accepted {self._display}, but the talk has since ended"
+        talk = self._talk
+        lost = (self._message,) if self._message else ()
+        if talk.phase is not TalkPhase.IDLE and talk.partner_key == relay_key:
+            text += "."
+        else:
+            try:
+                await talk.send_end(to_key=relay_key)
+                text += "; told them it ended."
+            except RELAY_ERRORS as exc:
+                logger.info("talk end after accept failed: %s", publish_failure(exc))
+                text += "; reaching them failed, so ask them to run talk_end."
+            except BaseException:
+                for line in lost:
+                    talk.opening.report_failed(line)
+                raise
+        return CommandResult(text=text + self.lost_note(lost), error=bool(lost))
 
     async def _connected(self, relay_key: str) -> CommandResult:
         """Reply to an accept that reached the partner, sending its line.
@@ -111,24 +143,28 @@ class Acceptance:
         """
         lines = [f"Connected to {self._display} — accepted their invite."]
         if self._dropped:
-            dropped = visible_text(self._dropped)
-            lines.append(f"Your invite's first line was not sent: {dropped}")
+            dropped = self._talk.opening.take_failed()
+            not_sent = "Your invite's first line was not sent"
+            lines.extend(f"{not_sent}: {visible_text(line)}" for line in dropped)
         error = False
         if self._message:
             try:
                 await self._talk.send_message(to_key=relay_key, body=self._message)
-                lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
             except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))
                 error = True
                 unsent = visible_text(self._message)
                 lines.append(f"⚠ Your line did not reach them; send it again: {unsent}")
+            except BaseException:
+                self._talk.opening.report_failed(self._message)
+                logger.info("talk accept line cut off: %s", self._message)
+                raise
+            else:
+                lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
         lines.append("Use talk_read to see replies, talk_end to close.")
         return CommandResult(text="\n".join(lines), error=error)
 
-    @staticmethod
-    def unsent_note(unsent: str) -> str:
-        """Return the sentence naming a first line that never went, or nothing."""
-        return (
-            f" Your first line was not sent: {visible_text(unsent)}" if unsent else ""
-        )
+    @classmethod
+    def lost_note(cls, lines: tuple[str, ...]) -> str:
+        """Return a sentence for each first line that may not have reached them."""
+        return "".join(f" {cls.LOST}: {visible_text(line)}" for line in lines)

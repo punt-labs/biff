@@ -471,13 +471,14 @@ is either held or in flight, never both, so one line is never sent twice
 at once; and $openingSending = ztrue \implies phase \neq tpIdle$ says no
 send is in flight once the talk is over.  Every operation that returns to
 idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags.  A line
-still held when the talk ends, or when its invite or accept fails to
-publish, is dropped, and the implementation reports it: to the next read, or
-in the reply that ended the talk, as a line that was not sent.  Reports are
-not modelled state, so the model records only that the flag clears.  A settle
-that arrives afterwards finds nothing in flight and changes no modelled
-state ($SettleOpeningLate$); the implementation still reports its outcome,
-sent or not sent, to the next read, and never holds the line again.
+held or still in flight when the talk ends, or when its invite or accept
+fails to publish, is dropped, and the implementation reports it at once: in
+the reply that ended the talk, or to the next read, as a line that may not
+have reached the partner.  Reports are not modelled state, so the model
+records only that the flags clear.  A settle that arrives afterwards finds
+nothing in flight and changes no modelled state ($SettleOpeningLate$); the
+line was already reported, so the settle reports nothing and never holds the
+line again.
 
 $openingSuperseded$ marks a send in flight that an accept has overtaken.
 When the session accepts the very invite of the partner it is inviting
@@ -897,8 +898,9 @@ back to idle.  The consent guard $(head~queue).nfromKey = partnerKey$
 is essential --- only the connected partner may end the call.  A forged
 $ntEnd$ from any other origin must not tear down the conversation, or a
 third party could hang up a call it is not part of (DES-043); such a
-frame is drained by $DrainForeignEnd$.  A line still held is dropped, and the
-next read reports it as not sent; the report is not modelled.
+frame is drained by $DrainForeignEnd$.  A line still held, or still in
+flight, is dropped, and the next read reports it as one that may not have
+reached the partner; the report is not modelled.
 
 \begin{schema}{DrainEnd}
   \Delta TalkState
@@ -1226,9 +1228,11 @@ $LocalEnd$, $DrainEnd$ and $CancelInvite$ clear both flags, so the talk
 that took the line no longer owns a send in flight: a settle that arrives
 then, whether of success or of failure, changes no modelled state and never
 holds the line again, and a send that had not yet published publishes
-nothing.  The implementation does report its outcome, sent or not sent, to
-the next read; the report is not modelled.  The model records only that no
-flag is in flight ($openingSending = zfalse$) and the state is unchanged.
+nothing.  The end has already reported the line, at once, as one that may
+not have reached the partner, so the settle reports nothing either: an
+outcome of an ended talk never surfaces in a later one.  The report is not
+modelled.  The model records only that no flag is in flight
+($openingSending = zfalse$) and the state is unchanged.
 
 \begin{schema}{SettleOpeningLate}
   \Xi TalkState
@@ -1381,9 +1385,10 @@ sends it.
 
 An opening line still held is superseded: $openingHeld$ is cleared, because
 the accept sends its own line, or the held one, as an ordinary message
-($SendAcceptLine$) and not through the opening.  That line is never held, so a
-failure to send it is reported to the user and leaves the opening state as it
-is.
+($SendAcceptLine$) and not through the opening.  When the user gives a line
+of their own, the held line is reported as not sent.  The accept's line is
+never held, so a failure to send it, or a send cut off by cancellation, is
+reported to the user and leaves the opening state as it is.
 $openingSending$ is untouched: a send already in flight for the same
 partner still settles.  It is marked superseded
 ($openingSuperseded' = openingSending$), so if it fails it is not held again
@@ -1628,8 +1633,9 @@ which hid the very mis-routing today's defect exhibits.
 %%----------------------------------------------------------------------
 
 User types \texttt{end} during talk mode.  Publishes an end
-notification and transitions to idle.  A line still held is dropped, and the
-reply that ends the talk names it as not sent; the report is not modelled.
+notification and transitions to idle.  A line still held, or still in
+flight, is dropped, and the reply that ends the talk names it as one that may
+not have reached the partner; the report is not modelled.
 
 \begin{schema}{LocalEnd}
   \Delta TalkState
@@ -1664,9 +1670,10 @@ reply that ends the talk names it as not sent; the report is not modelled.
 %%----------------------------------------------------------------------
 
 User types \texttt{end} while waiting for an accept (inviting
-phase).  Cancels the invitation and returns to idle.  A line still held
-is dropped, and the reply that cancels the invitation names it as not sent;
-the report is not modelled.
+phase).  Cancels the invitation and returns to idle.  A line still held,
+or still in flight, is dropped, and the reply that cancels the invitation
+names it as one that may not have reached the partner; the report is not
+modelled.
 
 \begin{schema}{CancelInvite}
   \Delta TalkState
@@ -1815,8 +1822,8 @@ The following properties must hold in all reachable states:
   cancellation, closing or interruption, clears the flag and holds nothing,
   because the relay may have queued the frame.  $LocalEnd$, $DrainEnd$ and
   $CancelInvite$ clear both flags, so a settle after the talk has ended
-  changes no modelled state ($SettleOpeningLate$; its outcome is reported,
-  and it never holds the line again) and a send that had not yet published
+  changes no modelled state ($SettleOpeningLate$; the end already reported
+  the line, and the settle never holds it again) and a send that had not yet published
   publishes nothing.  $RespondToInviteWhileInviting$, accepting the invite of the
   very session being invited, supersedes a line still held
   ($openingHeld' = zfalse$: the accept sends its own line, or the held one,

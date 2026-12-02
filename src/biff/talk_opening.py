@@ -22,10 +22,11 @@ class TalkOpening:
 
     An invite carries no text, so the line is *held* until the partner
     accepts.  A send takes the line when it starts and marks it *sending*
-    until the publish settles.  Each hold is numbered, and a send holds a line
-    again only for the hold it took it from: a send that finishes after the talk
-    ended, or after a new invite, never restores the old line, but its outcome
-    is still reported.  Ending the talk reports a line still held as not sent.
+    until the publish settles.  Every line is in exactly one place: held,
+    sending, or waiting in a report.  Ending the talk reports a line held or
+    still in flight as one that may not have reached them, at once; a send
+    that settles after its talk ended changes nothing, so no outcome of an old
+    talk ever surfaces in a later one.
     """
 
     __slots__ = ("_failed", "_held", "_hold", "_sending", "_sent", "_superseded")
@@ -34,7 +35,7 @@ class TalkOpening:
     _hold: int
     _sending: str
     _sent: str
-    _failed: str
+    _failed: tuple[str, ...]
     _superseded: bool
 
     def __new__(cls) -> Self:
@@ -44,7 +45,7 @@ class TalkOpening:
         self._hold = 0
         self._sending = ""
         self._sent = ""
-        self._failed = ""
+        self._failed = ()
         self._superseded = False
         return self
 
@@ -64,28 +65,38 @@ class TalkOpening:
         return self._sending
 
     def hold(self, line: str) -> None:
-        """Hold *line* for a new invite, forgetting any earlier line."""
+        """Hold *line* for a new invite; any earlier line is reported by the end."""
         self.clear()
         self._held = line[:MAX_BODY_LEN]
 
-    def forget_held(self) -> None:
-        """Drop the held line: an accept of theirs carried its own first line.
+    def take_held(self) -> str:
+        """Hand the held line to an accept that sends it itself, and return it.
 
-        A send already in flight still settles and reports, but it is never
-        held again: if it fails, the line is reported as not sent, so a talk
-        gets at most one opening line.
+        A send already in flight is overtaken: it still settles, but it is
+        never held again, so a talk gets at most one opening line.
         """
-        self._held = ""
+        line, self._held = self._held, ""
         self._superseded = bool(self._sending)
+        return line
+
+    def give_up_held(self) -> None:
+        """Report the held line as not sent: the accept carries a line of its own."""
+        self.report_failed(self.take_held())
+
+    def report_failed(self, line: str) -> None:
+        """Report *line* as one that may not have reached them; empty is ignored."""
+        if line:
+            self._failed = (*self._failed, line)
 
     def clear(self) -> None:
-        """End the talk: a line still held is reported as not sent.
+        """End the talk: a line held or in flight is reported now, once.
 
-        Reports not yet taken survive, and a send still in flight reports its
-        own outcome when it settles; it can no longer hold its line again.
+        Reports not yet taken survive.  A send still in flight settles later
+        without effect: its line was reported here.
         """
         self._hold += 1
-        self._failed = self._failed or self._held
+        self.report_failed(self._held)
+        self.report_failed(self._sending)
         self._held = self._sending = ""
         self._superseded = False
 
@@ -94,10 +105,10 @@ class TalkOpening:
         line, self._sent = self._sent, ""
         return line
 
-    def take_failed(self) -> str:
-        """Return the line dropped unsent since the last report, once."""
-        line, self._failed = self._failed, ""
-        return line
+    def take_failed(self) -> tuple[str, ...]:
+        """Return the lines that may not have reached them since the last report."""
+        lines, self._failed = self._failed, ()
+        return lines
 
     def send(
         self, publish: Callable[[str], Awaitable[None]]
@@ -109,7 +120,7 @@ class TalkOpening:
         another hold and sends nothing, and one cancelled before it starts
         leaves the line held.  Of two sends for one hold, the first to start
         takes the line.  An unreachable relay holds the line again for the next
-        read, unless an accept superseded the line meanwhile.  A send cancelled,
+        read, unless an accept overtook the line meanwhile.  A send cancelled,
         closed or interrupted inside the publish is not held again: the relay
         may have queued the frame already, and a second send would repeat it.
         Any other error is a bug: the line is dropped, so it cannot fail every
@@ -131,6 +142,7 @@ class TalkOpening:
             logger.info("talk opening not sent: %s: %s", type(exc).__name__, exc)
             self._settle(hold, held=line)
         except BaseException:  # a bug, or cancelled, closed or interrupted
+            logger.info("talk opening cut off, may not have been sent: %s", line)
             self._settle(hold, failed=line)
             raise
         else:
@@ -139,9 +151,10 @@ class TalkOpening:
     def _settle(
         self, hold: int, *, held: str = "", sent: str = "", failed: str = ""
     ) -> None:
-        if hold != self._hold or self._superseded:  # never held again
+        if hold != self._hold:  # the end already reported this line
+            return
+        if self._superseded:  # overtaken by an accept: never held again
             held, failed = "", failed or held
-        if hold == self._hold:  # a late settle leaves the current hold alone
-            self._sending, self._held, self._superseded = "", held, False
+        self._sending, self._held, self._superseded = "", held, False
         self._sent = sent or self._sent
-        self._failed = failed or self._failed
+        self.report_failed(failed)

@@ -212,11 +212,16 @@
   reached them, naming the line, with "send it again if needed" while the talk is
   still live. `biff talk` shows the same three, echoing a line that went as
   `you> …`, and JSON clients get `opening`, `opening_sending`, `opening_unsent`
-  and `opening_failed`. No first line is dropped without a word: one still owed
-  when the talk ends is named by `talk_end`, by a failed invite or accept, or by
-  the next read after the partner hangs up. When both sides invited each other,
-  only one first line goes out; if the accept carries its own line, the reply
-  names the invite's line as not sent, and that line is never sent later.
+  and `opening_failed` (a list, one entry per line). No first line is dropped
+  without a word: one still owed or still being sent when the talk ends is named
+  at once by `talk_end`, by a failed invite or accept, or by the next read after
+  the partner hangs up, and its late outcome never shows up in a later talk. An
+  accept or a line cut off by cancellation is rolled back and named by the next
+  read, so the session is never left connected to a partner who was never told.
+  When both sides invited each other, only one first line goes out; if the
+  accept carries its own line, the reply names the invite's line as not sent,
+  and that line is never sent later. An accept that lands after you ended the
+  talk is followed by an end frame, so the partner is not left connected.
   Accepting again a partner you are already talking to keeps the talk when that
   accept cannot be sent. The accept path treats a broken connection as a relay
   failure, so the invite stays acceptable.

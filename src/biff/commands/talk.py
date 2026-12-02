@@ -147,7 +147,7 @@ async def invite(
         # The invite publish failed transiently; roll the phase back to idle so
         # the session is not stranded in a phantom INVITING state with no peer.
         talk_state.reset()
-        unsent = Acceptance.unsent_note(talk_state.opening.take_failed())
+        unsent = Acceptance.lost_note(talk_state.opening.take_failed())
         return CommandResult(
             text=f"Could not reach {display} — invite not sent; try again.{unsent}",
             error=True,
@@ -233,7 +233,7 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
     partner, partner_key = talk_state.partner, talk_state.partner_key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
-    unsent = Acceptance.unsent_note(talk_state.opening.take_failed())
+    unsent = Acceptance.lost_note(talk_state.opening.take_failed())
     # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
     # the transport), so it is issued unconditionally — no relay-type gate here.
     try:
