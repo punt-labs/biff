@@ -396,7 +396,7 @@ class TestOpeningHeld:
         )
 
     def test_a_re_accept_while_connected_keeps_the_line_still_owed(self) -> None:
-        """Only an invite of ours being answered supersedes its line."""
+        """talk.tex RespondToInviteWhileConnected: the held line is unchanged."""
         st = self._inviting()
         st.receive(_accept("eric", OTHER_KEY))
         st.drain_for_agent()

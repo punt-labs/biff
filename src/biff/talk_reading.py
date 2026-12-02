@@ -28,10 +28,12 @@ class TalkReading(Wire):
     fields.  ``ended`` is true when the partner hung up during the read.
     ``opening`` is the invite's first line that went out since the last read,
     reported once; ``opening_unsent`` says one is still owed and the next read
-    retries it.  While a send is still under way both are empty: a later read
-    reports the line.  ``dropped`` counts the frames
-    the full queue lost since the last read.  ``ready`` says the server has confirmed
-    the subscription that delivers new frames; what is already held needs none.
+    retries it.  ``opening_sending`` says a send is still under way, and a
+    later read reports the line; ``opening_failed`` names a line dropped
+    because its send failed with an error that was not the relay's.
+    ``dropped`` counts the frames the full queue lost since the last read.
+    ``ready`` says the server has confirmed the subscription that delivers new
+    frames; what is already held needs none.
     """
 
     lines: tuple[str, ...]
@@ -41,6 +43,8 @@ class TalkReading(Wire):
     accept_published: bool
     opening: str
     opening_unsent: bool
+    opening_failed: str = ""  # an older biffd sends none
+    opening_sending: bool = False  # an older biffd sends none
     dropped: int
     ready: bool
     phase: Phase

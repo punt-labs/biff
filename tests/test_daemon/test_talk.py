@@ -398,7 +398,10 @@ async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
 async def test_the_opening_line_is_sent_on_the_accept_without_the_inviter_reading(
     pair: _Pair,
 ) -> None:
-    """An agent inviter is never prompted to read, so the accept must send it."""
+    """An agent inviter is never prompted to read, so the accept must send it.
+
+    talk.tex SendOpeningOnAccept: the accept's arrival sends the held line.
+    """
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     await pair.eric.subscribe()
@@ -447,6 +450,7 @@ async def _read_text(who: DaemonClient) -> str:
 async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(
     pair: _Pair, bus: TalkBus
 ) -> None:
+    """talk.tex SendOpeningOnRead, SettleOpeningFailed: a read retries a held line."""
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     bus.refused_types = {"message"}

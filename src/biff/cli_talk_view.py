@@ -65,8 +65,18 @@ class TalkView:
 
     @staticmethod
     def opening(reading: TalkReading) -> list[str]:
-        """Echo the first line *reading* reports as sent, when it reports one."""
-        return [f"you> {terminal_safe(reading.opening)}"] if reading.opening else []
+        """Echo the first line *reading* reports as sent, or say why it did not go."""
+        failed = terminal_safe(reading.opening_failed)
+        owed = "Warning: your opening line was not sent; it goes with the next read."
+        return [
+            line
+            for shown, line in (
+                (reading.opening, f"you> {terminal_safe(reading.opening)}"),
+                (reading.opening_unsent, owed),
+                (failed, f"Warning: your opening line could not be sent: {failed}"),
+            )
+            if shown
+        ]
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""

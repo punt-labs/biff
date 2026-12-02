@@ -205,8 +205,6 @@ class TalkConversation:
             return False
         for line in self._view.opening(reading):
             say(line)
-        if reading.opening_unsent:
-            say("Warning: your opening line was not sent; it goes with the next read.")
         if not reading.accept_published:
             say(
                 f"Warning: couldn't confirm {peer} joined — they may not have "

@@ -209,14 +209,21 @@
   inviter's next read, and that read reports it. The invite reply now says the first
   line goes when they accept. When both sides invited each other and one accepts,
   only one first line goes out: the accept's own line, or, if it has none, the line
-  held for the earlier invite. A read taken while the line is still being sent says
-  it is on its way. An accept whose first line cannot be sent stays connected and
-  says the line did not reach them, naming it so it can be sent again; an accept
-  that cannot be sent at all says which first line did not go, and names a first
-  line that was already on its way. An accept that outlives its talk (ended, or
-  ended and begun again, while the accept was being sent) says the talk has ended,
-  sends no line and names the one it did not send. `biff talk` echoes the first
-  line when a later read reports it, not only on the read that prints Connected.
+  held for the earlier invite. When the accept's own line replaces the invite's,
+  the reply names the invite's line as not sent; if that line was already on its
+  way and its send fails, it is reported as not sent, never sent later. A read
+  taken while the line is still being sent says it is on its way. An accept whose
+  first line cannot be sent stays connected and says the line did not reach them,
+  naming it so it can be sent again; an accept that cannot be sent at all says
+  which first line did not go, and names a first line that was already on its way.
+  Accepting again a partner you are already talking to keeps the talk when that
+  accept cannot be sent, and keeps any first line still owed. An accept that
+  outlives its talk (ended, or ended and begun again, while the accept was being
+  sent) says the talk has ended, sends no line and names the one it did not send.
+  A first line that could not be sent at all is reported once, by `talk_read`, by
+  `biff talk` as a warning and to JSON clients as `opening_failed`. `biff talk`
+  echoes the first line when a later read reports it, not only on the read that
+  prints Connected.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

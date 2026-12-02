@@ -58,20 +58,18 @@ class TalkReadout:
         talk = ctx.talk
         drain = talk.drain_for_agent()
         published = await cls.publish_owed_accept(ctx, drain)  # before the line
-        owed, opening = talk.opening.held, ""
+        opening = ""
         try:
             opening = await talk_commands.send_opening(ctx)
         except Exception:
             # A bug, not an unreachable relay: the line is dropped, and this read
             # still shows what it drained, or those lines would be lost too.
             logger.exception("talk opening send failed")
-        else:
-            owed = ""
         return cls(
             drain,
             accept_published=published,
             opening=opening,
-            opening_failed=owed,
+            opening_failed=talk.opening.take_failed(),
             standing=cls.standing_of(talk),
             opening_unsent=bool(talk.opening.held),
             opening_sending=bool(talk.opening.sending),
@@ -188,6 +186,8 @@ class TalkReadout:
             accept_published=self.accept_published,
             opening=self.opening,
             opening_unsent=self.opening_unsent,
+            opening_failed=self.opening_failed,
+            opening_sending=self.opening_sending,
             dropped=self.dropped,
             ready=self.ready,
             phase=self.standing.phase,

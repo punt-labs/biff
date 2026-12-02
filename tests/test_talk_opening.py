@@ -44,6 +44,7 @@ def test_a_held_line_is_cut_to_the_body_limit() -> None:
 
 
 async def test_a_sent_line_is_published_once_and_reported_once() -> None:
+    """talk.tex SettleOpeningSent."""
     opening, relay = _holding("hi"), _Relay()
     await opening.send(relay.publish)
     await opening.send(relay.publish)
@@ -58,6 +59,7 @@ async def test_nothing_held_publishes_nothing() -> None:
 
 
 async def test_an_unreachable_relay_holds_the_line_again() -> None:
+    """talk.tex SettleOpeningFailed."""
     opening = _holding("hi")
     await opening.send(_Relay(TimeoutError("wedged")).publish)
     assert (opening.held, opening.take_sent()) == ("hi", "")
@@ -116,18 +118,6 @@ async def test_a_send_made_before_the_talk_ended_publishes_nothing() -> None:
     assert (relay.lines, opening.held, opening.sending) == ([], "", "")
 
 
-async def test_forgetting_the_held_line_lets_a_send_in_flight_settle() -> None:
-    """An accept that supersedes the held line must not orphan one being sent."""
-    opening, relay = _holding("hi"), _Relay(TimeoutError("wedged"))
-    relay.gate = asyncio.Event()
-    task = asyncio.create_task(opening.send(relay.publish))
-    await relay.entered.wait()
-    opening.forget_held()
-    relay.gate.set()
-    await task
-    assert (opening.held, opening.sending) == ("hi", "")
-
-
 async def test_a_cancelled_send_holds_the_line_again() -> None:
     opening, relay = _holding("hi"), _Relay()
     relay.gate = asyncio.Event()
@@ -166,6 +156,7 @@ async def test_a_send_that_ends_after_a_new_invite_leaves_the_new_line_alone(
 
 
 async def test_a_send_that_ends_after_the_talk_ended_reports_nothing() -> None:
+    """talk.tex SettleOpeningLate."""
     opening, relay = _holding("hi"), _Relay(TimeoutError("wedged"))
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
@@ -174,3 +165,33 @@ async def test_a_send_that_ends_after_the_talk_ended_reports_nothing() -> None:
     relay.gate.set()
     await task
     assert (opening.held, opening.take_sent()) == ("", "")
+
+
+async def test_a_send_closed_mid_publish_holds_the_line_again() -> None:
+    """A coroutine closed at shutdown must not leave the line marked as sending."""
+    opening, relay = _holding("hi"), _Relay()
+    relay.gate = asyncio.Event()
+    pending = opening.send(relay.publish)
+    pending.send(None)  # runs until the publish waits on the gate
+    pending.close()
+    assert (opening.held, opening.sending) == ("hi", "")
+
+
+async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None:
+    """talk.tex SettleOpeningSupersededFailed: a superseded line never goes later."""
+    opening, relay = _holding("first"), _Relay(TimeoutError("wedged"))
+    relay.gate = asyncio.Event()
+    task = asyncio.create_task(opening.send(relay.publish))
+    await relay.entered.wait()
+    opening.forget_held()  # the accept superseded it while it was being sent
+    relay.gate.set()
+    await task
+    assert (opening.held, opening.take_failed()) == ("", "first")
+    assert opening.take_failed() == ""
+
+
+async def test_a_line_a_bug_dropped_is_reported_once() -> None:
+    opening, relay = _holding("first"), _Relay(ValueError("a bug"))
+    with pytest.raises(ValueError, match="a bug"):
+        await opening.send(relay.publish)
+    assert (opening.held, opening.take_failed()) == ("", "first")

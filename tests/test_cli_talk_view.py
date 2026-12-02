@@ -260,3 +260,8 @@ class TestDropped:
 
     def test_nothing_is_said_when_nothing_was_lost(self) -> None:
         assert _view().dropped(_reading()) == []
+
+
+def test_a_first_line_that_could_not_be_sent_is_shown() -> None:
+    reading = _reading().model_copy(update={"opening_failed": "hello"})
+    assert any("could not be sent: hello" in line for line in TalkView.opening(reading))

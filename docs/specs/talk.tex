@@ -268,7 +268,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 12000
 \end{verbatim}
 
-All $6{,}809$ reachable states are visited with no invariant violation
+All $7{,}289$ reachable states are visited with no invariant violation
 and no deadlock, and every operation is covered save $DrainForeignMessage$
 and $DrainForeignEnd$ (below).  In particular the delivery-soundness
 invariant $routeMode = rmIdentity \implies unsoundEmit = zfalse$ holds
@@ -295,7 +295,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 20000
 \end{verbatim}
 
-All $46{,}663$ reachable states are visited, no invariant violation and
+All $50{,}551$ reachable states are visited, no invariant violation and
 no deadlock, and \emph{every} operation is covered --- the third key
 supplies both the forger the $DrainForeign$ guards need and, since the
 subject keys on identity, a foreign subject for $ReceiveNotForSubject$
@@ -376,6 +376,7 @@ The talk state for a single REPL session.
   unsoundEmit : ZBOOL \\
   openingHeld : ZBOOL \\
   openingSending : ZBOOL \\
+  openingSuperseded : ZBOOL \\
   acceptLinePending : ZBOOL
 \where
   queueLen = \# queue \\
@@ -392,6 +393,7 @@ The talk state for a single REPL session.
   openingHeld = ztrue \implies phase \neq tpIdle \\
   openingSending = ztrue \implies openingHeld = zfalse \\
   openingSending = ztrue \implies phase \neq tpIdle \\
+  openingSuperseded = ztrue \implies openingSending = ztrue \\
   acceptLinePending = ztrue \implies phase = tpConnected
 \end{schema}
 
@@ -467,6 +469,29 @@ idle ($LocalEnd$, $DrainEnd$, $CancelInvite$) clears both flags; a settle
 that arrives afterwards finds nothing in flight and changes nothing
 ($SettleOpeningLate$).
 
+$openingSuperseded$ marks a send in flight that an accept has overtaken.
+When the session accepts the very invite of the partner it is inviting
+($RespondToInviteWhileInviting$), the accept sends its own line, or the held
+one, so a send already in flight for the opening is marked superseded.  If it
+then fails it is not held again: it is dropped
+($SettleOpeningSupersededFailed$) and reported to the next read as a line that
+could not be sent.  The invariant $openingSuperseded = ztrue \implies
+openingSending = ztrue$ says a mark belongs only to a send in flight; every
+settle, and every operation that ends or replaces the talk ($LocalEnd$,
+$DrainEnd$, $CancelInvite$, $SendInvite$), clears it.  A send that is not
+superseded and fails is held again, as before ($SettleOpeningFailed$).
+
+The mark is what keeps the opening to one line per talk.  Only $SendInvite$
+and $SettleOpeningFailed$ set $openingHeld$, and the second requires
+$openingSuperseded = zfalse$; a send is begun only from a held line
+($SendOpeningOnAccept$, $SendOpeningOnRead$).  After a superseding accept
+$openingHeld$ is $zfalse$, the only send possible is the one already in
+flight, and its settlement cannot hold it again, so $openingHeld$ stays
+$zfalse$ until a new $SendInvite$.  This is argued from the guards rather
+than carried as a history flag, which would double the connected states for a
+fact the guards already fix; ProB checks the guard-level invariant above, and
+covers $SettleOpeningSupersededFailed$, so the dropped-send path is reached.
+
 $acceptLinePending$ records that an accept's own line is pending.  Accepting
 an invite publishes the accept and awaits it; only afterwards is the
 accept's line sent, as an ordinary message, and only if the talk is still the
@@ -494,6 +519,7 @@ which govern the line of an \emph{invite}.
   unsoundEmit' = zfalse \\
   openingHeld' = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   acceptLinePending' = zfalse
 \end{schema}
 
@@ -545,6 +571,7 @@ oldest queued notification is dropped to make room (ReceiveOverflow).
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -646,6 +673,7 @@ retained; length stays at $maxQueueLen$.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -683,6 +711,7 @@ newer invite from the same user supersedes the older one.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -722,6 +751,7 @@ could forge the invited peer's consent (DES-043).
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -759,6 +789,7 @@ invited peer's accept.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -799,6 +830,7 @@ frame is drained without display by $DrainForeignMessage$.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -838,6 +870,7 @@ speaking in the partner's place.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -877,6 +910,7 @@ frame is drained by $DrainForeignEnd$.
   acceptLinePending' = zfalse \\
   openingHeld' = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -916,6 +950,7 @@ of.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -951,6 +986,7 @@ itself still happens at read time ($DrainAcceptWhileInviting$).
   acceptLinePending' = acceptLinePending \\
   openingHeld' = zfalse \\
   openingSending' = ztrue \\
+  openingSuperseded' = openingSuperseded \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -989,6 +1025,7 @@ nothing, so a line is never sent twice at once.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = zfalse \\
   openingSending' = ztrue \\
+  openingSuperseded' = openingSuperseded \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -1021,6 +1058,7 @@ neither held nor in flight.
 \where
   openingSending = ztrue \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   phase' = phase \\
@@ -1047,18 +1085,64 @@ neither held nor in flight.
 \subsection{SettleOpeningFailed}
 %%----------------------------------------------------------------------
 
-A send in flight fails because the relay is unreachable.  Nothing was
+A send in flight fails because the relay is unreachable, and no accept
+has superseded it ($openingSuperseded = zfalse$).  Nothing was
 published, so $unsoundEmit$ is untouched; the in-flight flag clears and
 the line is held again, for the next read to retry.  The talk is still in
 progress, since a settle that finds the talk ended is $SettleOpeningLate$.
+A send that an accept has superseded is not held again: that is
+$SettleOpeningSupersededFailed$.
 
 \begin{schema}{SettleOpeningFailed}
   \Delta TalkState
 \where
   openingSending = ztrue \\
+  openingSuperseded = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   acceptLinePending' = acceptLinePending \\
   openingHeld' = ztrue \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleOpeningSupersededFailed}
+%%----------------------------------------------------------------------
+
+A send in flight fails after an accept has superseded it
+($RespondToInviteWhileInviting$ marked it, $openingSuperseded = ztrue$).
+The accept already sends its own line, or the held one, through
+$SendAcceptLine$, so holding this line again would send it a second time.
+It is dropped instead: the in-flight and superseded flags clear,
+$openingHeld$ stays $zfalse$, and nothing is published, so $unsoundEmit$ is
+untouched.  The failure is reported to the next read as a line that could
+not be sent.  The model records only the state change; the report is not
+modelled.  A superseded send that succeeds is $SettleOpeningSent$, as
+before.
+
+\begin{schema}{SettleOpeningSupersededFailed}
+  \Delta TalkState
+\where
+  openingSending = ztrue \\
+  openingSuperseded = ztrue \\
+  openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
+  acceptLinePending' = acceptLinePending \\
+  openingHeld' = zfalse \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -1152,6 +1236,7 @@ accepts; $SendOpeningOnAccept$ and $SendOpeningOnRead$ take it.
   acceptLinePending' = zfalse \\
   openingHeld' = hasOpening? \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -1189,6 +1274,7 @@ separate later step, $SendAcceptLine$.
   acceptLinePending' = ztrue \\
   openingHeld' = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land
@@ -1238,7 +1324,10 @@ the accept sends its own line, or the held one, as an ordinary message
 failure to send it is reported to the user and leaves the opening state as it
 is.
 $openingSending$ is untouched: a send already in flight for the same
-partner still settles, by $SettleOpeningSent$ or $SettleOpeningFailed$.
+partner still settles.  It is marked superseded
+($openingSuperseded' = openingSending$), so if it fails it is not held again
+but dropped, by $SettleOpeningSupersededFailed$; if it succeeds it settles by
+$SettleOpeningSent$ as before.
 
 \begin{schema}{RespondToInviteWhileInviting}
   \Delta TalkState \\
@@ -1266,6 +1355,7 @@ partner still settles, by $SettleOpeningSent$ or $SettleOpeningFailed$.
   acceptLinePending' = ztrue \\
   openingHeld' = zfalse \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSending \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1281,8 +1371,8 @@ An invite from the very session we are connected to is pending, and
 accept is published as $RespondToInvite$ publishes it, so $unsoundEmit$
 latches under the over-scoped disciplines in the same way; the invite is
 consumed.  Nothing else about the talk moves.  The phase stays
-$tpConnected$ and the partner is unchanged.  $openingHeld$ and
-$openingSending$ are unchanged too: a line still held is kept, and a read
+$tpConnected$ and the partner is unchanged.  $openingHeld$,
+$openingSending$ and $openingSuperseded$ are unchanged too: a line still held is kept, and a read
 retries it ($SendOpeningOnRead$); it is not dropped, and nothing in flight is
 disturbed.  The re-accept owes its own line like any accept
 ($acceptLinePending' = ztrue$), sent by $SendAcceptLine$.
@@ -1312,6 +1402,7 @@ disturbed.  The re-accept owes its own line like any accept
   acceptLinePending' = ztrue \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1337,6 +1428,15 @@ $acceptLinePending = ztrue \implies phase = tpConnected$ records this.  As
 with $SendMessage$, the model does not distinguish a line sent here from any
 other send.
 
+The failure of the accept's \emph{publish} is not a separate schema.  The
+accept operations are atomic in the model, and a failed publish is the
+operation not having happened: after $RespondToInvite$ or
+$RespondToInviteWhileInviting$ the state returns to what it was before, idle
+or inviting with the invite restored to $pendingInvites$; after
+$RespondToInviteWhileConnected$ the talk and any held opening line are
+unchanged.  Each of those states is reachable by the operations already
+given, so no operation of its own is needed.
+
 \begin{schema}{SendAcceptLine}
   \Delta TalkState
 \where
@@ -1359,6 +1459,7 @@ other send.
   routeMode' = routeMode \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1406,6 +1507,7 @@ exactly one side auto-accepts --- the handshake always completes.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1441,6 +1543,7 @@ notification to the partner.
   acceptLinePending' = acceptLinePending \\
   openingHeld' = openingHeld \\
   openingSending' = openingSending \\
+  openingSuperseded' = openingSuperseded \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1487,6 +1590,7 @@ notification and transitions to idle.
   acceptLinePending' = zfalse \\
   openingHeld' = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1521,6 +1625,7 @@ phase).  Cancels the invitation and returns to idle.
   acceptLinePending' = zfalse \\
   openingHeld' = zfalse \\
   openingSending' = zfalse \\
+  openingSuperseded' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -1647,7 +1752,12 @@ The following properties must hold in all reachable states:
   very session being invited, supersedes a line still held
   ($openingHeld' = zfalse$: the accept sends its own line, or the held one,
   as an ordinary message that is never held) but leaves $openingSending$
-  alone, so a send already in flight for that partner still settles.  The
+  alone, so a send already in flight for that partner still settles, but
+  marks it superseded ($openingSuperseded = ztrue \implies openingSending =
+  ztrue$): if it fails, $SettleOpeningSupersededFailed$ drops it with
+  $openingHeld$ still $zfalse$, where $SettleOpeningFailed$ (which requires
+  $openingSuperseded = zfalse$) would have held it again, so a talk sends at
+  most one opening line.  Every settle clears the mark.  The
   reachability goals $openingSending = ztrue \land phase = tpInviting$ and
   $openingSending = ztrue \land phase = tpConnected$ are found.
 
@@ -1659,7 +1769,8 @@ The following properties must hold in all reachable states:
   $CancelInvite$ and $SendInvite$ clear it, so a line whose talk ended or was
   replaced during the wait is discarded and never sent.
   $RespondToInviteWhileConnected$ leaves the phase, the partner,
-  $openingHeld$ and $openingSending$ unchanged, so a held opening line
+  $openingHeld$, $openingSending$ and $openingSuperseded$ unchanged, so a held
+  opening line
   survives a re-accept and is retried by a read.  A failed accept publish
   leaves the state as before the accept, with the invite still pending, and
   needs no operation of its own.
@@ -1680,7 +1791,7 @@ subject is the identity and a reply routes to $partnerKey$; the two
 defects over-scope it --- $rmRepoScoped$ keys the subject on the
 repository, $rmOrgScoped$ on the organization, and in each the responder
 routes on its \emph{own} attribute.  Model checking the scope visits all
-$6{,}809$ states with $invariant\_violated = 0$ and no deadlock, and
+$7{,}289$ states with $invariant\_violated = 0$ and no deadlock, and
 covers every operation but the two connected-phase forged-frame
 operations (which need a third key, exhausted at the forgery scope).
 
@@ -1752,7 +1863,7 @@ identity routing (holds).}  As a reachability goal,
 probcli ... -goal "unsoundEmit=ztrue & routeMode=rmIdentity"
 \end{verbatim}
 
-ProB reports no such state after visiting all $6{,}809$: under
+ProB reports no such state after visiting all $7{,}289$: under
 pure-identity routing neither strand configuration exists.  (R1) and
 (R3) are the same fact seen twice --- as an invariant that holds and as
 a bad state that is unreachable --- which is the precise sense in which
