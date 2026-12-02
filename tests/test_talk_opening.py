@@ -67,7 +67,7 @@ async def test_an_unreachable_relay_holds_the_line_again() -> None:
 
 
 async def test_a_bug_drops_the_line_and_propagates() -> None:
-    """Held again, the line would fail every later read after its drain."""
+    """talk.tex SettleOpeningDropped: held again, it would fail every later read."""
     opening = _holding("hi")
     with pytest.raises(RuntimeError):
         await opening.send(_Relay(RuntimeError("a bug")).publish)
@@ -120,7 +120,7 @@ async def test_a_send_made_before_the_talk_ended_publishes_nothing() -> None:
 
 
 async def test_a_send_cancelled_mid_publish_is_reported_not_held_again() -> None:
-    """The relay may have queued the frame; a second send could repeat it."""
+    """talk.tex SettleOpeningDropped: the relay may have queued the frame."""
     opening, relay = _holding("hi"), _Relay()
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
@@ -192,7 +192,7 @@ async def test_a_line_a_bug_dropped_is_reported_once() -> None:
 
 
 def test_a_line_still_held_when_the_talk_ends_is_reported() -> None:
-    """talk.tex LocalEnd, DrainEnd: the end drops the line, the next read names it."""
+    """The end reports the line once; the command tests word it to the user."""
     opening = _holding("hello bob")
     opening.clear()
     assert (opening.held, opening.take_failed()) == ("", ("hello bob",))
@@ -225,10 +225,17 @@ async def test_a_line_in_flight_when_the_talk_ends_is_reported_then_only(
     assert (opening.take_sent(), opening.take_failed(), opening.held) == ("", (), "")
 
 
-def test_a_line_given_up_for_the_accepts_own_is_reported() -> None:
-    opening = _holding("first")
-    opening.give_up_held()
-    assert (opening.held, opening.take_failed()) == ("", ("first",))
+async def test_a_new_invite_drops_a_sent_report_from_the_last_talk() -> None:
+    opening = _holding("for eric")
+    await opening.send(_Relay().publish)
+    opening.clear()
+    opening.hold("for priya")
+    assert opening.take_sent() == ""
+
+
+def test_a_line_longer_than_the_limit_is_the_same_line_once_held() -> None:
+    long = "x" * (MAX_BODY_LEN + 5)
+    assert TalkOpening.same_line(_holding(long).held, long)
 
 
 def test_a_line_the_accept_carries_leaves_the_opening() -> None:
@@ -241,8 +248,9 @@ def test_a_line_the_accept_carries_leaves_the_opening() -> None:
 
 
 def test_lines_reported_failed_from_outside_queue_up() -> None:
-    opening = _holding("first")
-    opening.give_up_held()
+    opening = TalkOpening()
+    opening.report_failed("first")
+    opening.report_failed("")
     opening.report_failed("second")
     assert opening.take_failed() == ("first", "second")
 
@@ -267,3 +275,18 @@ async def test_an_unreachable_relay_is_logged_with_its_cause(
     with caplog.at_level(logging.INFO, logger="biff.talk_opening"):
         await opening.send(relay.publish)
     assert "connection refused" in caplog.text
+
+
+async def test_an_overtaken_mark_does_not_outlive_its_talk() -> None:
+    """A later talk's unreachable relay holds its own line again."""
+    opening, relay = _holding("first"), _Relay()
+    relay.gate = asyncio.Event()
+    task = asyncio.create_task(opening.send(relay.publish))
+    await relay.entered.wait()
+    opening.take_held()  # an accept overtakes the send in flight
+    opening.clear()  # then the talk ends
+    relay.gate.set()
+    await task
+    opening.hold("second")
+    await opening.send(_Relay(TimeoutError("wedged")).publish)
+    assert opening.held == "second"

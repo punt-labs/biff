@@ -65,23 +65,30 @@ class TalkOpening:
         return self._sending
 
     def hold(self, line: str) -> None:
-        """Hold *line* for a new invite; any earlier line is reported by the end."""
+        """Hold *line* for a new invite.
+
+        The end of the last talk reported its lines; a sent report still
+        waiting is dropped, so an old line never reads as this talk's.
+        """
         self.clear()
+        self._sent = ""
         self._held = line[:MAX_BODY_LEN]
+
+    @staticmethod
+    def same_line(held: str, line: str) -> bool:
+        """Whether *line* is *held* once cut to the body limit, as a hold cuts it."""
+        return held == line[:MAX_BODY_LEN]
 
     def take_held(self) -> str:
         """Hand the held line to an accept that sends it itself, and return it.
 
         A send already in flight is overtaken: it still settles, but it is
-        never held again, so a talk gets at most one opening line.
+        never held again, so the held line is sent at most once.  A line
+        already on its way may reach them ahead of the accept's own line.
         """
         line, self._held = self._held, ""
         self._superseded = bool(self._sending)
         return line
-
-    def give_up_held(self) -> None:
-        """Report the held line as not sent: the accept carries a line of its own."""
-        self.report_failed(self.take_held())
 
     def report_failed(self, line: str) -> None:
         """Report *line* as one that may not have reached them; empty is ignored."""

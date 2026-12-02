@@ -15,6 +15,7 @@ from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
 from biff.formatting import format_talk_echo, visible_text
 from biff.relay_errors import RELAY_ERRORS
+from biff.talk_opening import TalkOpening
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 
 if TYPE_CHECKING:
@@ -35,29 +36,24 @@ class Acceptance:
     _talk: TalkState
     _display: str
     _message: str
-    _dropped: bool
+    _dropped: str
     _was_connected: bool
 
     def __new__(cls, talk: TalkState, display: str, message: str) -> Self:
         """Take our invite's line, if any; build it before the talk connects.
 
         When both sides invited each other, the accept carries our invite's
-        held line unless the user gave one of their own: the held line is then
-        given up, and reported as not sent.
+        held line unless the user gave a different one of their own: the
+        accept then owns the held line, never sends it, and names it.
         """
         self = super().__new__(cls)
         self._talk = talk
         self._display = display
         self._was_connected = talk.phase is TalkPhase.CONNECTED
-        self._dropped = False
-        if talk.phase is TalkPhase.INVITING:
-            opening = talk.opening
-            self._dropped = bool(message) and opening.held not in {"", message}
-            if self._dropped:
-                opening.give_up_held()
-            else:
-                message = opening.take_held() or message
-        self._message = message
+        held = talk.opening.take_held() if talk.phase is TalkPhase.INVITING else ""
+        replaced = bool(message) and not TalkOpening.same_line(held, message)
+        self._dropped = held if replaced else ""
+        self._message = message or held
         return self
 
     async def publish(
@@ -74,9 +70,11 @@ class Acceptance:
         try:
             await self._talk.send_accept(to_key=relay_key)
         except RELAY_ERRORS:
-            return self._not_reached(self._undo(consumed, hold))
+            undone = self._undo(consumed, hold)
+            notes = self.went_note(self._talk) + self.lost_note(undone)
+            return self._not_reached(notes)
         except BaseException:
-            for line in self._undo(consumed, hold):
+            for line in self._undo(consumed, hold):  # the next read names them
                 self._talk.opening.report_failed(line)
             logger.info("talk accept to %s cut off and rolled back", self._display)
             raise
@@ -93,21 +91,20 @@ class Acceptance:
         one began) while the accept was in flight.
         """
         self._talk.restore_pending_invite(consumed)
-        dropped: tuple[str, ...] = ()
+        lost: tuple[str, ...] = ()
         if not self._was_connected and self._talk.opening.hold_number == hold:
             self._talk.reset()
-            dropped = self._talk.opening.take_failed()
-        if self._message and self._message not in dropped:
-            dropped = (*dropped, self._message)
-        return dropped
+            lost = self._talk.opening.take_failed()
+        owned = (self._dropped, self._message)
+        return lost + tuple(line for line in owned if line and line not in lost)
 
-    def _not_reached(self, lost: tuple[str, ...]) -> CommandResult:
+    def _not_reached(self, notes: str) -> CommandResult:
         """Reply to an accept the relay refused."""
         after = (
             "you are still connected to them." if self._was_connected else "try again."
         )
         text = f"Could not reach {self._display} — accept not sent; {after}"
-        return CommandResult(text=text + self.lost_note(lost), error=True)
+        return CommandResult(text=text + notes, error=True)
 
     async def _outlived(self, relay_key: str) -> CommandResult:
         """Reply to an accept that landed after its talk ended.
@@ -118,7 +115,7 @@ class Acceptance:
         """
         text = f"Accepted {self._display}, but the talk has since ended"
         talk = self._talk
-        lost = (self._message,) if self._message else ()
+        lost = tuple(line for line in (self._dropped, self._message) if line)
         if talk.phase is not TalkPhase.IDLE and talk.partner_key == relay_key:
             text += "."
         else:
@@ -143,9 +140,8 @@ class Acceptance:
         """
         lines = [f"Connected to {self._display} — accepted their invite."]
         if self._dropped:
-            dropped = self._talk.opening.take_failed()
-            not_sent = "Your invite's first line was not sent"
-            lines.extend(f"{not_sent}: {visible_text(line)}" for line in dropped)
+            dropped = visible_text(self._dropped)
+            lines.append(f"Your invite's first line was not sent: {dropped}")
         error = False
         if self._message:
             try:
@@ -156,6 +152,7 @@ class Acceptance:
                 unsent = visible_text(self._message)
                 lines.append(f"⚠ Your line did not reach them; send it again: {unsent}")
             except BaseException:
+                self._talk.opening.report_failed(self._dropped)
                 self._talk.opening.report_failed(self._message)
                 logger.info("talk accept line cut off: %s", self._message)
                 raise
@@ -163,6 +160,17 @@ class Acceptance:
                 lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
         lines.append("Use talk_read to see replies, talk_end to close.")
         return CommandResult(text="\n".join(lines), error=error)
+
+    @staticmethod
+    def went_note(talk: TalkState) -> str:
+        """Name the first line that went before the talk ended, once."""
+        went = talk.opening.take_sent()
+        return f" Your first line went to them: {visible_text(went)}" if went else ""
+
+    @classmethod
+    def end_notes(cls, talk: TalkState) -> str:
+        """Name the first lines an end leaves: the one that went, any that may not."""
+        return cls.went_note(talk) + cls.lost_note(talk.opening.take_failed())
 
     @classmethod
     def lost_note(cls, lines: tuple[str, ...]) -> str:
