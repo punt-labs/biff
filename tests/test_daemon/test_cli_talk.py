@@ -7,22 +7,22 @@ import logging
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from biff._formatting import HEADER_PREFIX
 from biff.cli_console import Tick
 from biff.cli_daemon import DaemonCommand
+from biff.cli_daemon_wire import UnreadableReplyError
 from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkOutcome
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
-from biff.commands._result import CommandResult
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from tests.test_daemon.terminal import Screen, Typist
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
     from tests.test_daemon.conftest import Harness
     from tests.test_daemon.talk_bus import TalkBus
@@ -356,10 +356,18 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     assert "you> hello" in shown
 
 
-def _noted(link: MagicMock, shown: list[str]) -> TalkConversation:
-    """A conversation over *link* that records what it shows in *shown*."""
+def _noted(
+    link: MagicMock, shown: list[str], *, ticks: AsyncMock | None = None
+) -> TalkConversation:
+    """A conversation over *link* that records what it shows in *shown*.
+
+    *ticks*, when given, is the console's ``next``: what the user types or the
+    idle ticks a wait loop reads.  None leaves the plain mock's.
+    """
     link.pump.lost = ""
     console = MagicMock()
+    if ticks is not None:
+        console.next = ticks
     console.prompt = "you> "
     console.say = lambda text="", *, end="\n": shown.append(text)
     console.complain = shown.append
@@ -402,8 +410,8 @@ async def test_a_hangup_shows_the_notes_biffd_returns() -> None:
     link = MagicMock()
     note = "⚠ Your first line may not have reached them: hello"
     link.talk_end = AsyncMock(
-        return_value=CommandResult(
-            text=f"Talk session with eric ended. {note}", json_data={"notes": [note]}
+        return_value=TalkEnded(
+            text=f"Talk session with eric ended. {note}", error=False, notes=(note,)
         )
     )
     shown: list[str] = []
@@ -415,7 +423,7 @@ async def test_an_invite_reply_shows_its_notes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     link = MagicMock()
-    note = "⚠ A first line from an earlier talk may not have reached its partner: old"
+    note = "⚠ A line from an earlier talk may not have reached its partner: old"
     link.talk = AsyncMock(
         return_value=TalkOutcome(
             text=f"Invite sent to eric:tty2. When they accept... {note}",
@@ -432,3 +440,117 @@ async def test_an_invite_reply_shows_its_notes(
     )
     await _noted(link, shown)._talk("eric:tty2", "")
     assert note in shown
+
+
+async def test_an_accept_and_hangup_read_together_end_the_wait_at_once() -> None:
+    """The wait stops on that read: no further ticks, no withdraw, no timeout."""
+    link = MagicMock()
+    link.talk_read = AsyncMock(
+        return_value=TalkReading(
+            lines=(),
+            messages=(),
+            invites=(),
+            ended=True,
+            accept_published=True,
+            opening="hello",
+            opening_unsent=False,
+            dropped=0,
+            ready=True,
+            phase="idle",
+            peer="",
+        )
+    )
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=[Tick.IDLE, Tick.IDLE, "end"])
+    conversation = _noted(link, shown, ticks=ticks)
+    assert await conversation._await_accept("eric:tty2") is False
+    assert ticks.await_count == 1
+    link.talk_end.assert_not_awaited()
+    assert not conversation._timed_out
+    assert not any("cancelled" in line or "timed out" in line for line in shown)
+    assert "\r\x1b[Kyou> hello" in shown
+
+
+async def test_an_accept_and_hangup_read_at_the_deadline_is_no_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    link = MagicMock()
+    link.talk_read = AsyncMock(
+        return_value=TalkReading(
+            lines=(),
+            messages=(),
+            invites=(),
+            ended=True,
+            accept_published=True,
+            opening="",
+            opening_unsent=False,
+            dropped=0,
+            ready=True,
+            phase="idle",
+            peer="",
+        )
+    )
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    conversation = _noted(link, shown, ticks=AsyncMock(return_value=Tick.IDLE))
+    assert await conversation._await_accept("eric:tty2") is False
+    link.talk_end.assert_not_awaited()
+    assert not conversation._timed_out
+    assert not any("timed out" in line for line in shown)
+
+
+async def test_a_failed_hangup_shows_its_text_once() -> None:
+    link = MagicMock()
+    note = "⚠ Your first line may not have reached them: hello"
+    link.talk_end = AsyncMock(
+        return_value=TalkEnded(
+            text=f"Talk session with eric ended locally, but... {note}",
+            error=True,
+            notes=(note,),
+        )
+    )
+    shown: list[str] = []
+    await _noted(link, shown)._withdraw()
+    assert len(shown) == 1
+    assert shown[0].count("hello") == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [TimeoutError("no reply"), UnreadableReplyError("garbled")],
+    ids=["timeout", "unreadable"],
+)
+async def test_a_hangup_biffd_cannot_confirm_says_so(error: Exception) -> None:
+    link = MagicMock()
+    link.talk_end = AsyncMock(side_effect=error)
+    shown: list[str] = []
+    await _noted(link, shown)._withdraw()
+    assert any(
+        "could not confirm the talk ended" in line and "talk_read" in line
+        for line in shown
+    )
+
+
+async def test_an_accept_whose_line_failed_still_opens_the_conversation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    link = MagicMock()
+    warning = "⚠ Your line did not reach them; send it again: hi"
+    link.talk = AsyncMock(
+        return_value=TalkOutcome(
+            text=f"Connected to eric:tty2 — accepted their invite.\n{warning}",
+            error=True,
+            phase="connected",
+            peer="eric:tty2",
+            notes=(warning,),
+        )
+    )
+    link.set_plan = AsyncMock()
+    shown: list[str] = []
+    conversing = AsyncMock()
+    monkeypatch.setattr(TalkConversation, "_converse", conversing)
+    await _noted(link, shown)._talk("eric:tty2", "hi")
+    conversing.assert_awaited_once_with("eric:tty2")
+    assert sum(warning in line for line in shown) == 1

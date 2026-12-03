@@ -196,6 +196,11 @@ async def send_line(
             text=f"Could not reach {display} — message not sent; try again.",
             error=True,
         )
+    except BaseException:
+        # Cut off mid-publish: the relay may have queued it, or not.  No reply
+        # will name it, so the next read does.
+        talk_state.opening.report_unsent(message)
+        raise
     return CommandResult(
         text=format_talk_echo(f"Sent to {display}:", message[:MAX_BODY_LEN]),
     )
@@ -232,10 +237,39 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
     talk_state = ctx.talk
     if talk_state.phase is TalkPhase.IDLE:
         return CommandResult(text="No active talk session.")
-    partner, partner_key = talk_state.partner, talk_state.partner_key
+    partner = talk_state.partner
+    was_inviting = talk_state.phase is TalkPhase.INVITING
+    reached = await end_talk(ctx)
+    # Taken only once the publish returned: a cancelled publish leaves them for
+    # the next read.
+    notes = Acceptance.end_notes(talk_state)
+    if not reached:
+        # The local session ended, but the peer was not notified — signal it as
+        # an error so library/CLI callers see a non-zero outcome, consistent with
+        # the publish-failure returns of invite/accept_invite/send_line.
+        text = (
+            f"Talk invite to {partner} withdrawn locally; "
+            "their pending invite times out in ~5 min."
+            if was_inviting
+            else f"Talk session with {partner} ended locally, but reaching them "
+            "failed — they may not know the talk ended; send nothing further "
+            "or ask them to run talk_end."
+        )
+        return Acceptance.reply(text, notes, error=True)
+    return Acceptance.reply(f"Talk session with {partner} ended.", notes)
+
+
+async def end_talk(ctx: TalkContext) -> bool:
+    """End the talk or withdraw the invite; return whether the peer was told.
+
+    The local reset comes first, so the session is idle whatever the relay
+    does.  The reports the reset leaves are not taken: a caller with someone
+    to tell takes them, and otherwise the next read names them.
+    """
+    talk_state = ctx.talk
+    partner_key = talk_state.partner_key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
-    unsent = Acceptance.end_notes(talk_state)
     # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
     # the transport), so it is issued unconditionally — no relay-type gate here.
     try:
@@ -253,19 +287,8 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
             "withdraw" if was_inviting else "hangup",
             publish_failure(exc),
         )
-        # The local session ended, but the peer was not notified — signal it as
-        # an error so library/CLI callers see a non-zero outcome, consistent with
-        # the publish-failure returns of invite/accept_invite/send_line.
-        text = (
-            f"Talk invite to {partner} withdrawn locally; "
-            "their pending invite times out in ~5 min."
-            if was_inviting
-            else f"Talk session with {partner} ended locally, but reaching them "
-            "failed — they may not know the talk ended; send nothing further "
-            "or ask them to run talk_end."
-        )
-        return Acceptance.reply(text, unsent, error=True)
-    return Acceptance.reply(f"Talk session with {partner} ended.", unsent)
+        return False
+    return True
 
 
 async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:

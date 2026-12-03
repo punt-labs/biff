@@ -95,10 +95,11 @@ class TalkOpening:
         """Start a new talk: the last talk's untaken reports become earlier ones.
 
         A sent report still waiting reached the last talk's partner: it is
-        named as that talk's, never as this one's.
+        named as that talk's, never as this one's.  A typed line that may not
+        have been sent joins the earlier lines that may not have reached it.
         """
-        self._earlier = (*self._earlier, *self._failed)
-        self._failed = ()
+        self._earlier = (*self._earlier, *self._failed, *self._unsent)
+        self._failed = self._unsent = ()
         if self._sent:
             self._earlier_sent = (*self._earlier_sent, self._sent)
         self._sent = ""

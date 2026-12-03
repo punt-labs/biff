@@ -287,8 +287,7 @@ def test_an_earlier_talks_line_is_named_as_that_talks() -> None:
         update={"opening_earlier": ("old",), "phase": "connected", "peer": "bob"}
     )
     warning = (
-        "Warning: an opening line from an earlier talk may not have reached "
-        "its partner: old"
+        "Warning: a line from an earlier talk may not have reached its partner: old"
     )
     assert TalkView.opening(reading) == [warning]
 
@@ -309,3 +308,19 @@ def test_an_earlier_talks_sent_line_and_an_unsent_line_are_named() -> None:
         "An opening line from an earlier talk went to its partner: went",
         "Warning: a line you typed may not have been sent: typed",
     ]
+
+
+def test_an_idle_prompt_names_every_first_line_report() -> None:
+    """A read at an idle prompt takes these out of biffd: it must show them."""
+    reading = _reading().model_copy(
+        update={
+            "opening": "went",
+            "opening_failed": ("lost",),
+            "opening_earlier": ("old",),
+            "opening_earlier_sent": ("old-went",),
+            "unsent": ("typed",),
+        }
+    )
+    shown = "\n".join(TalkView(ReplDisplay()).banners(reading))
+    for line in ("went", "lost", "old", "old-went", "typed"):
+        assert line in shown

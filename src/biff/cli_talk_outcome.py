@@ -10,7 +10,7 @@ from biff.cli_daemon_wire import UnreadableReplyError, WireResult
 from biff.talk_reading import Phase, TalkStanding
 from biff.talk_wire import Wire
 
-__all__ = ["TalkOutcome", "TalkUnavailableError"]
+__all__ = ["TalkEnded", "TalkOutcome", "TalkUnavailableError"]
 
 
 class TalkUnavailableError(ConnectionError):
@@ -47,3 +47,28 @@ class TalkOutcome(Wire):
     def standing(self) -> TalkStanding:
         """Where the conversation stands after the call."""
         return TalkStanding(phase=self.phase, peer=self.peer)
+
+
+@final
+class TalkEnded(Wire):
+    """What ``talk_end`` did: the words to show, and the notes listed apart."""
+
+    text: str
+    error: bool
+    notes: tuple[str, ...] = ()  # an older biffd sends none
+
+    @classmethod
+    def of(cls, wire: WireResult) -> Self:
+        """Return the end *wire* describes.
+
+        Raises:
+            UnreadableReplyError: The notes the reply lists are not text.
+        """
+        data = wire.data if isinstance(wire.data, dict) else {}
+        try:
+            return cls.model_validate(
+                {"text": wire.text, "error": wire.error, "notes": data.get("notes", [])}
+            )
+        except ValidationError as exc:
+            msg = "biffd sent a talk end this biff cannot read"
+            raise UnreadableReplyError(msg) from exc

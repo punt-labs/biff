@@ -78,18 +78,17 @@ class TalkView:
             )
             if owed
         ]
-        earlier = "an opening line from an earlier talk"
         labelled = (
             (
                 f"Warning: your opening line may not have reached them{advice}",
                 reading.opening_failed,
             ),
             (
-                f"Warning: {earlier} may not have reached its partner",
+                "Warning: a line from an earlier talk may not have reached its partner",
                 reading.opening_earlier,
             ),
             (
-                f"{earlier.capitalize()} went to its partner",
+                "An opening line from an earlier talk went to its partner",
                 reading.opening_earlier_sent,
             ),
             ("Warning: a line you typed may not have been sent", reading.unsent),
@@ -120,14 +119,23 @@ class TalkView:
         return lines
 
     def banners(self, reading: TalkReading) -> list[str]:
-        """Render what reached an idle prompt: new invites, and stray lines."""
+        """Render what reached an idle prompt: invites, stray lines, first lines.
+
+        The read took its first-line reports out of biffd, so they show here or
+        nowhere.
+        """
         stray = [
             line
             for message in reading.messages
             if message.kind == "message" and message.body
             for line in self._lines(message, _YELLOW)
         ]
-        return [*self.dropped(reading), *self.invites(reading), *stray]
+        return [
+            *self.dropped(reading),
+            *self.invites(reading),
+            *stray,
+            *self.opening(reading),
+        ]
 
     def _lines(self, message: WireMessage, colour: str) -> list[str]:
         shown = format_talk_line(message.label, message.body, stamp=self._stamp())

@@ -29,13 +29,19 @@ class CommandResult:
     def notes(self) -> tuple[str, ...]:
         """The notes a talk reply lists apart from its text; none for any other.
 
-        A reply from an older biffd, or a command that keeps no notes, has none.
+        A command that keeps no notes has none.
+
+        Raises:
+            TypeError: The result lists notes that are not a list of text.
         """
         data = self.json_data
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or "notes" not in data:
             return ()
-        # JSON from the wire: a dict's keys and a list's items are unchecked.
-        notes = cast("dict[str, object]", data).get("notes")
-        if not isinstance(notes, list):
-            return ()
-        return tuple(str(note) for note in cast("list[object]", notes))
+        # The data is untyped: a dict's values and a list's items are unchecked.
+        notes = cast("dict[str, object]", data)["notes"]
+        if not isinstance(notes, list) or not all(
+            isinstance(note, str) for note in cast("list[object]", notes)
+        ):
+            msg = f"a result's notes must be a list of text, not {notes!r}"
+            raise TypeError(msg)
+        return tuple(cast("list[str]", notes))

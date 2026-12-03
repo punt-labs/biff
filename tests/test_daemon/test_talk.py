@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff._formatting import HEADER_PREFIX
+from biff.commands._result import CommandResult
+from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_end
 from biff.invite_expiry import InviteExpiry
@@ -766,3 +768,27 @@ async def test_a_feed_whose_connection_cannot_be_acquired_retries_and_recovers(
     await _eventually(lambda: bus.subscriber_count(subject) == 1)
     await pair.say(pair.kai, pair.eric_at, "")
     assert (await pair.read(pair.eric))["invites"] != []
+
+
+async def test_an_end_lists_the_first_line_it_names_as_a_note(pair: _Pair) -> None:
+    """biffd forwards the end's notes as a list, not only inside its text."""
+    await pair.say(pair.kai, pair.eric_at, "hello eric")
+    ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
+    assert _data(ended) == {
+        "ended": True,
+        "notes": ["⚠ Your first line may not have reached them: hello eric"],
+    }
+
+
+async def test_a_talk_reply_lists_its_notes(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd forwards a talk reply's notes, which ``biff talk`` shows."""
+    note = "A first line from an earlier talk went to its partner: hi"
+
+    async def noted(*_args: object, **_kwargs: object) -> CommandResult:
+        return Acceptance.reply("Invite sent.", (note,))
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", noted)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["notes"] == [note]

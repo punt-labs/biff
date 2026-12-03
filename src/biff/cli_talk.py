@@ -46,6 +46,7 @@ class TalkConversation:
     __slots__ = (
         "_carried",
         "_console",
+        "_hung_up",
         "_link",
         "_lost",
         "_prompt",
@@ -60,6 +61,7 @@ class TalkConversation:
     _carried: tuple[WireMessage, ...]
     _lost: bool
     _timed_out: bool
+    _hung_up: bool
 
     def __new__(
         cls, *, link: DaemonLink, console: Console, view: TalkView, prompt: str
@@ -73,6 +75,7 @@ class TalkConversation:
         self._carried = ()
         self._lost = False
         self._timed_out = False
+        self._hung_up = False
         return self
 
     @classmethod
@@ -126,13 +129,15 @@ class TalkConversation:
         """Run the talk; a connection lost in a request propagates to :meth:`run`."""
         say = self._console.say
         outcome = await self._link.talk(to, opening)
-        if outcome.error or outcome.phase == "idle":
+        if outcome.phase == "idle":
             say(terminal_safe(outcome.text))
             return not outcome.error
         # biffd's reply names lines an earlier talk or this accept left: show
         # each, since the conversation below prints its own words, not the reply.
-        for note in outcome.notes:
-            say(terminal_safe(note))
+        # A talk that is under way despite an error (the accept went, its line
+        # did not) shows the whole reply, which holds its notes, and goes on.
+        for text in (outcome.text,) if outcome.error else outcome.notes:
+            say(terminal_safe(text))
         # The peer's name came off the network: the daemon cleans it, and so
         # does every place it is shown or published.
         peer = terminal_safe(outcome.peer)
@@ -162,15 +167,7 @@ class TalkConversation:
             while True:
                 got = await self._console.next(wake)
                 if loop.time() >= deadline:
-                    # An acceptance biffd already holds wins over the deadline.
-                    if await self._accepted(peer):
-                        return True
-                    self._console.complain(
-                        f"Talk with {peer} timed out: no one answered."
-                    )
-                    self._timed_out = True
-                    await self._withdraw()
-                    return False
+                    return await self._at_deadline(peer)
                 if self._link.pump.lost:
                     self._console.complain(
                         terminal_safe(f"biffd connection lost: {self._link.pump.lost}")
@@ -181,6 +178,8 @@ class TalkConversation:
                     wake.clear()
                     if await self._accepted(peer):
                         return True
+                    if self._hung_up:  # they accepted and hung up: nothing to wait for
+                        return False
                 elif not isinstance(got, str) or got.strip().lower() in _LEAVE_WORDS:
                     say(f"Talk with {peer} cancelled.")
                     await self._withdraw()
@@ -191,8 +190,26 @@ class TalkConversation:
             await self._withdraw()
             raise
 
+    async def _at_deadline(self, peer: str) -> bool:
+        """End the wait at the invite's deadline; return whether *peer* accepted.
+
+        An acceptance biffd already holds wins over the deadline, and a hangup
+        read with it is no timeout: only an unanswered invite is withdrawn.
+        """
+        if await self._accepted(peer):
+            return True
+        if not self._hung_up:
+            self._console.complain(f"Talk with {peer} timed out: no one answered.")
+            self._timed_out = True
+            await self._withdraw()
+        return False
+
     async def _accepted(self, peer: str) -> bool:
-        """Read what arrived while waiting; return whether *peer* accepted."""
+        """Read what arrived while waiting; return whether *peer* accepted.
+
+        A read that drained their accept and their hangup together returns
+        ``False`` and marks the conversation hung up, so the wait stops there.
+        """
         say = self._console.say
         self._link.pump.discard_talk()
         reading = await self._link.talk_read()
@@ -206,8 +223,9 @@ class TalkConversation:
             say(f"{_CLEAR_LINE}{line}")
         if reading.ended:
             # The accept and the hangup were drained together: nothing is left to
-            # wait for.
+            # wait for, and nothing to withdraw.
             say(f"{_CLEAR_LINE}Talk with {peer} ended.")
+            self._hung_up = True
             return False
         if reading.phase != "connected":
             return False
@@ -290,8 +308,16 @@ class TalkConversation:
         """
         try:
             ended = await self._link.talk_end()
-        except (OSError, TimeoutError, DaemonError):
+        except (OSError, TimeoutError, DaemonError) as exc:
+            # The end may have run without its reply reaching us, or not at all:
+            # either way the first lines it names are not shown here.
             logger.warning("could not tell biffd the talk ended", exc_info=True)
+            self._console.complain(
+                terminal_safe(
+                    f"biffd could not confirm the talk ended ({exc}); "
+                    "talk_read names any line you typed that it did not report."
+                )
+            )
             return
         shown = (ended.text,) if ended.error else ended.notes
         for text in shown:

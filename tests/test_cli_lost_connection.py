@@ -136,14 +136,21 @@ async def test_a_request_lost_in_flight_ends_the_talk_as_lost(
 async def test_a_hangup_biffd_never_acknowledges_is_logged_and_not_a_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A lost hang-up leaves the exit status alone: biffd resets its side anyway."""
+    """A lost hang-up leaves the exit status alone: biffd resets its side anyway.
+
+    It is not reported as a lost connection, but the user is told the end was
+    not confirmed, so a typed line biffd did not report is not silently lost.
+    """
     link = _Link(phase="connected", raises={"talk_end"})
     console = _console(["end"])
     with caplog.at_level(logging.WARNING, logger="biff.cli_talk"):
         talked = await _talk(link, console).run("eric:tty2", "")
     assert talked is True  # ended by the user
     assert "could not tell biffd the talk ended" in caplog.text
-    assert _complained(console) == ""  # nothing is reported as a loss
+    complaint = _complained(console)
+    assert "biffd connection lost" not in complaint
+    assert "could not confirm the talk ended" in complaint
+    assert "talk_read names any line you typed" in complaint
 
 
 async def test_the_repl_prints_a_lost_request_and_keeps_its_prompt() -> None:

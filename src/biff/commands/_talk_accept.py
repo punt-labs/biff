@@ -31,7 +31,7 @@ class Acceptance:
 
     LOST: ClassVar[str] = "⚠ Your first line may not have reached them"
     EARLIER: ClassVar[str] = (
-        "⚠ A first line from an earlier talk may not have reached its partner"
+        "⚠ A line from an earlier talk may not have reached its partner"
     )
     EARLIER_WENT: ClassVar[str] = (
         "A first line from an earlier talk went to its partner"
@@ -217,6 +217,8 @@ class Acceptance:
                 await self._talk.send_message(to_key=relay_key, body=self._message)
             except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))
+                if not self._current:
+                    return self._ended_unsent(notes)
                 error = True
                 unsent = visible_text(self._message)
                 notes.append(f"⚠ Your line did not reach them; send it again: {unsent}")
@@ -233,6 +235,17 @@ class Acceptance:
             text="\n".join(lines), json_data={"notes": notes}, error=error
         )
 
+    def _ended_unsent(self, notes: list[str]) -> CommandResult:
+        """Reply to an accept whose line failed after its talk had ended.
+
+        There is no talk to send it again in: a first line is named as one that
+        may not have reached them, a re-accept's line as not sent.
+        """
+        text = f"Accepted {self._display}, but the talk has since ended."
+        first = (self._first_line,) if self._first_line else ()
+        named = (*notes, *self.lost_notes(first), *self._unsent_notes(current=False))
+        return self.reply(text, named, error=True)
+
     @staticmethod
     def went_notes(talk: TalkState) -> tuple[str, ...]:
         """Name the first line that went before the talk ended, once."""
@@ -242,8 +255,12 @@ class Acceptance:
     @classmethod
     def end_notes(cls, talk: TalkState) -> tuple[str, ...]:
         """Name the first lines an end leaves: the one that went, any that may not."""
-        lost = cls.lost_notes(talk.opening.take_failed())
-        return (*cls.went_notes(talk), *lost, *cls.earlier_notes(talk))
+        opening = talk.opening
+        lost = cls.lost_notes(opening.take_failed())
+        unsent = (
+            f"{cls.UNSENT}: {visible_text(line)}" for line in opening.take_unsent()
+        )
+        return (*cls.went_notes(talk), *lost, *unsent, *cls.earlier_notes(talk))
 
     @classmethod
     def earlier_notes(cls, talk: TalkState) -> tuple[str, ...]:

@@ -9,9 +9,8 @@ from pydantic import ValidationError
 
 from biff.cli_daemon_wire import UnreadableReplyError, WireResult
 from biff.cli_events import EventPump
-from biff.cli_talk_outcome import TalkOutcome, TalkUnavailableError
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.connection import DaemonError
-from biff.commands import CommandResult
 from biff.talk_reading import TalkReading
 
 if TYPE_CHECKING:
@@ -100,9 +99,13 @@ class DaemonLink:
             msg = "biffd sent a talk reading this biff cannot read"
             raise UnreadableReplyError(msg) from exc
 
-    async def talk_end(self) -> CommandResult:
-        """End the talk, or withdraw the invite."""
-        return (await self._ask("talk_end")).command_result()
+    async def talk_end(self) -> TalkEnded:
+        """End the talk, or withdraw the invite.
+
+        Raises:
+            UnreadableReplyError: The reply's notes are not text.
+        """
+        return TalkEnded.of(await self._ask("talk_end"))
 
     async def set_plan(self, text: str) -> None:
         """Set the plan shown in ``who``; a failure is logged, not raised.
