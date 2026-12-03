@@ -111,20 +111,16 @@ user's display; this command never reads it.
 To delete existing auto-poll cron jobs:
 
 1. Call `CronList`.
-2. For every line whose prompt suffix is exactly `: /biff:read`, `: /biff:poll`,
-   `: /biff-dev:read-dev`, OR `: /biff-dev:poll-dev` — that is, the text after the
-   final colon-space separator is one of those literal strings, with no trailing
-   space and no argument — extract the job ID (the first whitespace-separated
-   token on the line). `/biff:poll` predates #414, which folded polling into
-   `/biff:read`; a durable cron job created before that merge still fires the
-   now-deleted `/biff:poll` command, so it must be swept alongside `/biff:read`
-   jobs or it strands as a dead loop. `/biff-dev:read-dev` and
-   `/biff-dev:poll-dev` are the development-plugin equivalents (created when the
-   plugin was loaded via `--plugin-dir`); they fire deleted commands and must be
-   swept too.
+2. For every line whose prompt suffix is exactly `: /biff:read` OR exactly
+   `: /biff:poll` — that is, the text after the final colon-space separator is
+   the literal string `/biff:read` or the legacy string `/biff:poll`, with no
+   trailing space and no argument — extract the job ID (the first
+   whitespace-separated token on the line). `/biff:poll` predates #414, which
+   folded polling into `/biff:read`; a durable cron job created before that
+   merge still fires the now-deleted `/biff:poll` command, so it must be swept
+   alongside `/biff:read` jobs or it strands as a dead loop.
 3. Call `CronDelete` for each matching ID.
 
-Lines whose prompt is `/biff:read <something>`, `/biff:poll <something>`,
-`/biff-dev:read-dev <something>`, or `/biff-dev:poll-dev <something>` (an
+Lines whose prompt is `/biff:read <something>` or `/biff:poll <something>` (an
 argument-bearing invocation, not a bare auto-poll job) must not be deleted.
-Match on the exact suffixes listed above only.
+Match on the exact `: /biff:read` or `: /biff:poll` suffix only.
