@@ -74,7 +74,11 @@ class Restoration:
         command = newer.accept_command
         if not command:
             return f"{said}."
-        after = "after talk_end, " if busy else ""
+        after = (
+            "after talk_end (it withdraws your invite or ends your talk), "
+            if busy
+            else ""
+        )
         return f"{said}; {after}{command} accepts that invite."
 
 

@@ -25,11 +25,14 @@ class TalkOpening:
     until the publish settles.  Every line is in exactly one place: held,
     sending, waiting in a report, or taken by an accept in flight
     (:meth:`take_held`), which names it in its reply or reports it here.
-    Ending the talk reports a line held or still in flight as one that may
-    not have reached them, at once; a send that settles after its talk ended
-    changes nothing.  A report the last talk left untaken moves, when a new
-    talk starts, to the *earlier* reports, so it is never named as the new
-    talk's line: one that may not have reached its partner, or one that went.
+    Ending the talk reports a line still in flight as one that may not have
+    reached them, and a line still held as one that was *unposted*: it never
+    left, so it is not a claim about what the partner saw.  Both are reported
+    at once; a send that settles after its talk ended changes nothing.  A
+    report the last talk left untaken moves, when a new talk starts, to the
+    *earlier* reports, so it is never named as the new talk's line: one that
+    may not have reached its partner, one that was never sent to it, or one
+    that went.
     A line the user typed into a live talk that a cancellation kept from
     leaving is reported as *unsent*.
     """
@@ -37,12 +40,14 @@ class TalkOpening:
     __slots__ = (
         "_earlier",
         "_earlier_sent",
+        "_earlier_unposted",
         "_failed",
         "_held",
         "_hold",
         "_sending",
         "_sent",
         "_superseded",
+        "_unposted",
         "_unsent",
     )
 
@@ -53,6 +58,8 @@ class TalkOpening:
     _failed: tuple[str, ...]
     _earlier: tuple[str, ...]
     _earlier_sent: tuple[str, ...]
+    _earlier_unposted: tuple[str, ...]
+    _unposted: tuple[str, ...]
     _unsent: tuple[str, ...]
     _superseded: bool
 
@@ -66,6 +73,8 @@ class TalkOpening:
         self._failed = ()
         self._earlier = ()
         self._earlier_sent = ()
+        self._earlier_unposted = ()
+        self._unposted = ()
         self._unsent = ()
         self._superseded = False
         return self
@@ -96,10 +105,13 @@ class TalkOpening:
 
         A sent report still waiting reached the last talk's partner: it is
         named as that talk's, never as this one's.  A typed line that may not
-        have been sent joins the earlier lines that may not have reached it.
+        have been sent joins the earlier lines that may not have reached it; a
+        line that never left stays one that was never sent.
         """
         self._earlier = (*self._earlier, *self._failed, *self._unsent)
         self._failed = self._unsent = ()
+        self._earlier_unposted = (*self._earlier_unposted, *self._unposted)
+        self._unposted = ()
         if self._sent:
             self._earlier_sent = (*self._earlier_sent, self._sent)
         self._sent = ""
@@ -150,11 +162,12 @@ class TalkOpening:
     def clear(self) -> None:
         """End the talk: a line held or in flight is reported now, once.
 
+        The held line never left, so it is reported as unposted, not failed.
         Reports not yet taken survive.  A send still in flight settles later
         without effect: its line was reported here.
         """
         self._hold += 1
-        self.report_failed(self._held)
+        self._unposted = (*self._unposted, *filter(None, (self._held,)))
         self.report_failed(self._sending)
         self._held = self._sending = ""
         self._superseded = False
@@ -177,6 +190,16 @@ class TalkOpening:
     def take_earlier_sent(self) -> tuple[str, ...]:
         """Return an earlier talk's first lines that went to its partner, once."""
         lines, self._earlier_sent = self._earlier_sent, ()
+        return lines
+
+    def take_unposted(self) -> tuple[str, ...]:
+        """Return the lines the talk ended before they were sent, once."""
+        lines, self._unposted = self._unposted, ()
+        return lines
+
+    def take_earlier_unposted(self) -> tuple[str, ...]:
+        """Return an earlier talk's lines that never went to its partner, once."""
+        lines, self._earlier_unposted = self._earlier_unposted, ()
         return lines
 
     def take_unsent(self) -> tuple[str, ...]:

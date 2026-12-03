@@ -80,6 +80,12 @@ class OpeningNotes:
             "a first line from an earlier talk may not have reached its partner", line
         )
 
+    def earlier_not_sent(self, line: str) -> str:
+        """Warn that an earlier talk's first *line* was never sent to its partner."""
+        return self._warned(
+            "a first line from an earlier talk was not sent to its partner", line
+        )
+
     def earlier_went(self, line: str) -> str:
         """Say that an earlier talk's first *line* reached its partner."""
         return (
@@ -111,15 +117,17 @@ class OpeningNotes:
         """Name, once, an earlier talk's first lines: lost ones, then ones that went."""
         return (
             *(self.earlier(line) for line in opening.take_earlier()),
+            *(self.earlier_not_sent(line) for line in opening.take_earlier_unposted()),
             *(self.earlier_went(line) for line in opening.take_earlier_sent()),
         )
 
     def left_by_end(self, opening: TalkOpening) -> tuple[str, ...]:
         """Name the first lines an end leaves: the one that went, any that may not."""
         lost = self.lost_lines(opening.take_failed())
+        unposted = self.not_sent_lines(opening.take_unposted())
         unsent = (self.unsent(line) for line in opening.take_unsent())
         went = self.went_from(opening)
-        return (*went, *lost, *unsent, *self.earlier_from(opening))
+        return (*went, *lost, *unposted, *unsent, *self.earlier_from(opening))
 
     def unsettled(self, reading: TalkReading) -> list[str]:
         """Return every note *reading* carries but the first line that went.
@@ -134,7 +142,9 @@ class OpeningNotes:
         return [
             *owed,
             *(self.lost(line, live=live) for line in reading.opening_failed),
+            *(self.not_sent(line) for line in reading.opening_unposted),
             *(self.earlier(line) for line in reading.opening_earlier),
+            *(self.earlier_not_sent(line) for line in reading.opening_earlier_unposted),
             *(self.earlier_went(line) for line in reading.opening_earlier_sent),
             *(self.unsent(line) for line in reading.unsent),
         ]

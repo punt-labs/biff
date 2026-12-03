@@ -39,9 +39,12 @@ class TalkReading(Wire):
     later read reports the line; ``opening_failed`` names each first line
     that may not have reached them: the talk ended before it went, or its
     send was cut off or failed with an error that was not the relay's.
-    ``opening_earlier`` names each first line of an earlier talk, one that
-    ended before a read could report it, that may not have reached its partner;
-    ``opening_earlier_sent`` names each such line that went to its partner.
+    ``opening_unposted`` names each first line the talk ended before it was
+    sent: it never left.  ``opening_earlier`` names each first line of an
+    earlier talk, one that ended before a read could report it, that may not
+    have reached its partner;
+    ``opening_earlier_unposted`` names each such line that never left, and
+    ``opening_earlier_sent`` each that went to its partner.
     ``unsent`` names each line typed into a live talk that a cancellation may
     have kept from leaving.
     ``dropped`` counts the frames the full queue lost since the last read.
@@ -57,7 +60,9 @@ class TalkReading(Wire):
     opening: str
     opening_unsent: bool
     opening_failed: tuple[str, ...]
+    opening_unposted: tuple[str, ...]
     opening_earlier: tuple[str, ...]
+    opening_earlier_unposted: tuple[str, ...]
     opening_earlier_sent: tuple[str, ...]
     unsent: tuple[str, ...]
     opening_sending: bool
@@ -90,7 +95,9 @@ class TalkReading(Wire):
         """
         reports = (
             self.opening_failed,
+            self.opening_unposted,
             self.opening_earlier,
+            self.opening_earlier_unposted,
             self.opening_earlier_sent,
             self.unsent,
         )

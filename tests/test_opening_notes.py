@@ -15,6 +15,7 @@ import pytest
 from biff.cli_talk_view import TalkView
 from biff.commands.talk_read import TalkReadout
 from biff.opening_notes import OpeningNotes
+from biff.talk_opening import TalkOpening
 from biff.talk_reading import TalkReading, TalkStanding
 from biff.talk_types import AgentDrain
 from tests._reading import quiet_reading
@@ -35,7 +36,9 @@ def _agent(reading: TalkReading) -> list[str]:
         opening_unsent=reading.opening_unsent,
         opening_sending=reading.opening_sending,
         opening_failed=reading.opening_failed,
+        opening_unposted=reading.opening_unposted,
         opening_earlier=reading.opening_earlier,
+        opening_earlier_unposted=reading.opening_earlier_unposted,
         opening_earlier_sent=reading.opening_earlier_sent,
         unsent=reading.unsent,
     )
@@ -48,11 +51,24 @@ def _agent(reading: TalkReading) -> list[str]:
         {"opening_unsent": True},
         {"opening_failed": ("hi",)},
         {"opening_failed": ("hi",), "phase": "connected", "peer": "eric:tty2"},
+        {"opening_unposted": ("hi",)},
+        {"opening_unposted": ("hi",), "phase": "connected", "peer": "eric:tty2"},
         {"opening_earlier": ("hi",)},
+        {"opening_earlier_unposted": ("hi",)},
         {"opening_earlier_sent": ("hi",)},
         {"unsent": ("hi",)},
     ],
-    ids=["owed", "lost", "lost_live", "earlier", "earlier_went", "unsent"],
+    ids=[
+        "owed",
+        "lost",
+        "lost_live",
+        "unposted",
+        "unposted_live",
+        "earlier",
+        "earlier_unposted",
+        "earlier_went",
+        "unsent",
+    ],
 )
 def test_the_agent_and_the_terminal_say_the_same_thing(
     changed: dict[str, object],
@@ -69,3 +85,27 @@ def test_the_agent_and_the_terminal_say_the_same_thing(
 def test_an_end_names_a_lost_line_as_a_read_does() -> None:
     reading = quiet_reading(opening_failed=("hi",))
     assert list(OpeningNotes.for_agent().lost_lines(("hi",))) == _agent(reading)
+
+
+def test_an_end_names_an_unposted_line_as_not_sent_never_as_lost() -> None:
+    opening = TalkOpening()
+    opening.hold("hi")
+    opening.clear()
+    notes = OpeningNotes.for_agent().left_by_end(opening)
+    assert notes == ("⚠ Your first line was not sent: hi",)
+
+
+def test_an_end_names_an_unposted_line_as_a_read_does() -> None:
+    reading = quiet_reading(opening_unposted=("hi",))
+    assert list(OpeningNotes.for_agent().not_sent_lines(("hi",))) == _agent(reading)
+
+
+def test_an_earlier_talks_unposted_line_is_named_as_never_sent_to_its_partner() -> None:
+    opening = TalkOpening()
+    opening.hold("old")
+    opening.clear()
+    opening.start()
+    notes = OpeningNotes.for_terminal().left_by_end(opening)
+    assert notes == (
+        "Warning: a first line from an earlier talk was not sent to its partner: old",
+    )

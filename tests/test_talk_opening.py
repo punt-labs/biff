@@ -211,11 +211,12 @@ async def test_a_line_a_bug_dropped_is_reported_once() -> None:
 
 
 def test_a_line_still_held_when_the_talk_ends_is_reported() -> None:
-    """The end reports the line once; the command tests word it to the user."""
+    """It never left, so it is unposted, not a line that may have gone."""
     opening = _holding("hello bob")
     opening.clear()
-    assert (opening.held, opening.take_failed()) == ("", ("hello bob",))
-    assert opening.take_failed() == ()
+    assert (opening.held, opening.take_failed()) == ("", ())
+    assert opening.take_unposted() == ("hello bob",)
+    assert opening.take_unposted() == ()
 
 
 async def test_reports_not_yet_taken_survive_the_end() -> None:
@@ -336,3 +337,32 @@ def test_an_unsent_line_is_reported_once() -> None:
     opening.report_unsent("")
     assert opening.take_unsent() == ("typed",)
     assert opening.take_unsent() == ()
+
+
+async def test_a_line_cut_off_mid_publish_is_still_reported_as_failed() -> None:
+    opening = _holding("first")
+
+    async def cut_off(_line: str) -> None:
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await opening.send(cut_off)
+    assert (opening.take_failed(), opening.take_unposted()) == (("first",), ())
+
+
+async def test_a_line_the_relay_refused_is_unposted_when_the_talk_ends() -> None:
+    opening = _holding("first")
+    await opening.send(_Relay(TimeoutError("down")).publish)
+    assert opening.held == "first"
+    opening.clear()
+    assert (opening.take_failed(), opening.take_unposted()) == ((), ("first",))
+
+
+def test_a_new_talk_carries_an_untaken_unposted_line_to_the_earlier_reports() -> None:
+    opening = _holding("old")
+    opening.clear()
+    opening.start()
+    assert (opening.take_unposted(), opening.take_failed()) == ((), ())
+    assert opening.take_earlier() == ()
+    assert opening.take_earlier_unposted() == ("old",)
+    assert opening.take_earlier_unposted() == ()

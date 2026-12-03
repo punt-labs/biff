@@ -791,12 +791,15 @@ async def test_a_feed_whose_connection_cannot_be_acquired_retries_and_recovers(
 
 
 async def test_an_end_lists_the_first_line_it_names_as_a_note(pair: _Pair) -> None:
-    """biffd forwards the end's notes as a list, not only inside its text."""
+    """biffd forwards the end's notes as a list, not only inside its text.
+
+    The invite was never accepted, so its held first line never left.
+    """
     await pair.say(pair.kai, pair.eric_at, "hello eric")
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     assert _data(ended) == {
         "ended": True,
-        "notes": ["⚠ Your first line may not have reached them: hello eric"],
+        "notes": ["⚠ Your first line was not sent: hello eric"],
     }
 
 

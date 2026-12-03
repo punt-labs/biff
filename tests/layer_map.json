@@ -350,6 +350,7 @@
   "biff.talk_frame": "engine",
   "biff.talk_latch": "engine",
   "biff.talk_opening": "engine",
+  "biff.talk_queue": "engine",
   "biff.talk_reading": "wire",
   "biff.talk_state": "engine",
   "biff.talk_types": "wire",

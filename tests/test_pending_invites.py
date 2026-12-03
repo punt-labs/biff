@@ -178,7 +178,8 @@ def test_the_next_step_after_a_put_back_names_what_to_do() -> None:
     )
     assert restoration.next_step(busy=True) == (
         "eric invited you again from another session; "
-        "after talk_end, talk eric:tty2 accepts that invite."
+        "after talk_end (it withdraws your invite or ends your talk), "
+        "talk eric:tty2 accepts that invite."
     )
 
 

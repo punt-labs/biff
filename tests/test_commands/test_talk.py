@@ -683,7 +683,8 @@ class TestAcceptInvite:
         end = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         result = await accepting
-        assert "may not have reached them: hi" in end.text
+        assert "was not sent: hi" in end.text
+        assert "may not have reached them" not in end.text
         assert "may not have reached them" not in result.text
 
     async def test_a_failed_accept_names_a_first_line_already_on_its_way(
@@ -889,7 +890,10 @@ class TestAcceptInvite:
         )
         assert kai.talk.phase is TalkPhase.CONNECTED
         assert kai.talk.pending_invites["eric"].session_key == "eric:erichex3"
-        assert "after talk_end, talk eric:tty3 accepts that invite." in result.text
+        assert (
+            "after talk_end (it withdraws your invite or ends your talk), "
+            "talk eric:tty3 accepts that invite." in result.text
+        )
 
     @staticmethod
     def _newer_invite_from_tty3(kai: CliContext) -> None:
@@ -916,7 +920,10 @@ class TestAcceptInvite:
             kai, monkeypatch, lambda: self._newer_invite_from_tty3(kai)
         )
         assert kai.talk.phase is TalkPhase.INVITING
-        assert "after talk_end, talk eric:tty3 accepts that invite." in result.text
+        assert (
+            "after talk_end (it withdraws your invite or ends your talk), "
+            "talk eric:tty3 accepts that invite." in result.text
+        )
         await talk_commands.TalkEnding.begin(kai)
         monkeypatch.setattr(TalkState, "send_accept", _quiet)
         accepted = await talk_commands.accept_invite(
@@ -1324,7 +1331,7 @@ class TestTalkDispatcher:
 class TestALineTheEndDropped:
     """A first line never sent when the talk ends is named, once."""
 
-    _NOT_SENT = "⚠ Your first line may not have reached them"
+    _NOT_SENT = "⚠ Your first line was not sent"
 
     async def test_a_hangup_before_the_read_names_the_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -1359,7 +1366,7 @@ class TestALineTheEndDropped:
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi bob"
         )
         result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
-        assert "⚠ Your first line may not have reached them: hi bob" in result.text
+        assert "⚠ Your first line was not sent: hi bob" in result.text
         assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
 
     async def test_a_failed_invite_names_the_line(
@@ -1375,7 +1382,7 @@ class TestALineTheEndDropped:
             message="hi bob",
         )
         assert result.error
-        assert "⚠ Your first line may not have reached them: hi bob" in result.text
+        assert "⚠ Your first line was not sent: hi bob" in result.text
         assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
 
     async def test_a_failed_accept_reports_its_line_once(
@@ -1772,7 +1779,7 @@ class TestAnEarlierTalksLine:
         monkeypatch.setattr(TalkState, "send_invite", _unreachable)
         invited = await self._invite_eric(kai, "new")
         assert f"{self._EARLIER}: old" in invited.text
-        assert f"{self._LOST}: new" in invited.text
+        assert "⚠ Your first line was not sent: new" in invited.text
         assert f"{self._LOST}: old" not in invited.text
 
     async def test_an_accept_cut_off_after_a_new_invite_is_named_as_earlier(
@@ -1800,6 +1807,7 @@ class TestEveryCutOffLineIsNamed:
     """Every line a cancellation or a refusal leaves is named, under its own talk."""
 
     _EARLIER = "⚠ A first line from an earlier talk may not have reached its partner"
+    _EARLIER_UNSENT = "⚠ A first line from an earlier talk was not sent to its partner"
     _LIVE = "⚠ Your first line may not have reached them; send it again if needed"
 
     @staticmethod
@@ -1880,8 +1888,8 @@ class TestEveryCutOffLineIsNamed:
         with pytest.raises(asyncio.CancelledError):
             await accepting
         text = (await TalkReadout.take(kai)).text()
-        assert f"{self._EARLIER}: held" in text
         assert f"{self._EARLIER}: mine" in text
+        assert f"{self._EARLIER}: held" in text
 
     async def test_the_next_invite_names_every_earlier_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -1900,8 +1908,8 @@ class TestEveryCutOffLineIsNamed:
             resolve_tty="tty2",
             message="new",
         )
-        assert f"{self._EARLIER}: held" in invited.text
         assert f"{self._EARLIER}: mine" in invited.text
+        assert f"{self._EARLIER_UNSENT}: held" in invited.text
 
 
 class TestAReAcceptWhileConnected:
@@ -2046,7 +2054,7 @@ class TestNoLineVanishes:
         )
         ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert ended.json_data == {
-            "notes": ["⚠ Your first line may not have reached them: hello"],
+            "notes": ["⚠ Your first line was not sent: hello"],
         }
 
 
@@ -2064,7 +2072,7 @@ class TestEveryLineReachesSomeone:
         await talk_commands.end_talk(kai)
         assert kai.talk.phase is TalkPhase.IDLE
         text = (await TalkReadout.take(kai)).text()
-        assert "⚠ Your first line may not have reached them: hello" in text
+        assert "⚠ Your first line was not sent: hello" in text
 
     async def test_an_end_cut_off_mid_publish_keeps_the_line_for_a_read(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -2076,7 +2084,7 @@ class TestEveryLineReachesSomeone:
         with pytest.raises(asyncio.CancelledError):
             (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         text = (await TalkReadout.take(kai)).text()
-        assert "⚠ Your first line may not have reached them: hello" in text
+        assert "⚠ Your first line was not sent: hello" in text
 
     async def test_a_line_cut_off_in_a_live_talk_is_named_by_the_next_read(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -2227,7 +2235,7 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
             await TalkMethods.talk_end(kai, Params("talk_end", {}))
         assert kai.talk.phase is TalkPhase.IDLE
         text = (await TalkReadout.take(kai)).text()
-        assert "⚠ Your first line may not have reached them: hello" in text
+        assert "⚠ Your first line was not sent: hello" in text
 
     async def test_an_mcp_end_whose_refresh_is_cut_off_still_names_the_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -2240,7 +2248,7 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         )
         text = await tools["talk_end"]()
         assert kai.talk.phase is TalkPhase.IDLE
-        assert "⚠ Your first line may not have reached them: hello" in text
+        assert "⚠ Your first line was not sent: hello" in text
 
     @pytest.mark.parametrize("connected", [False, True])
     async def test_a_hangup_for_a_client_that_left_leaves_the_line_for_the_next(
@@ -2547,3 +2555,72 @@ class TestTypedLineAfterAHeldFirstLine:
         assert result.error
         assert "ended" in result.text
         assert "not sent" in result.text
+
+
+class TestAHeldLineIsNotSentNotLost:
+    """A line held while inviting never left, so no report says it may have."""
+
+    async def test_talk_end_while_inviting_says_withdrawn_and_not_sent(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wire = _Wire(monkeypatch)
+        await _register_eric(kai.relay)
+        invited = await talk_commands.invite(
+            kai,
+            user="eric",
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            message="first",
+        )
+        assert not invited.error
+        ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
+        assert "was not sent: first" in ended.text
+        assert "may not have reached them: first" not in ended.text
+        assert "Invite to eric:tty2 withdrawn." in ended.text
+        assert wire.lines == []
+
+    async def test_a_read_after_the_partners_hangup_says_not_sent(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(TalkState, "send_message", _unreachable)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
+        )
+        _eric_accepts_kais_invite(kai)
+        await kai.talk.send_opening()  # the relay refuses: held again
+        kai.talk.receive(
+            {
+                "type": "end",
+                "from": "eric",
+                "from_tty": "tty2",
+                "from_key": _ERIC_KEY,
+                "body": "",
+                "to_key": _KAI_KEY,
+            }
+        )
+        text = (await TalkReadout.take(kai)).text()
+        assert "⚠ Your first line was not sent: hi" in text
+        assert "may not have reached them: hi" not in text
+
+    async def test_a_line_cut_off_mid_publish_may_not_have_reached_them(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _Wire(monkeypatch)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="cut"
+        )
+        opening = kai.talk.opening
+        publishing = asyncio.create_task(opening.send(_never))
+        await asyncio.sleep(0)
+        assert opening.sending == "cut"
+        ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
+        publishing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await publishing
+        assert "may not have reached them: cut" in ended.text
+        assert "was not sent: cut" not in ended.text
+
+
+async def _never(_line: str) -> None:
+    await asyncio.Event().wait()

@@ -12,11 +12,14 @@ Z spec via ``/z-spec:partition``.
 
 from __future__ import annotations
 
+import ast
+import inspect
 import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from biff import talk_state
 from biff.nats_relay import NatsRelay
 from biff.pending_invites import MAX_PENDING_INVITES, Restored
 from biff.relay import LocalRelay, Relay
@@ -342,8 +345,35 @@ class TestDrainWhileInviting:
         st.drain_for_agent()
         assert (st.phase, _pending_keys(st)) == (TalkPhase.CONNECTED, {})
 
+    def test_a_mutual_auto_accept_consumes_the_partners_recorded_invite(
+        self,
+    ) -> None:
+        """MutualAutoAccept: pendingInvites' = pendingInvites ⩥ {partnerKey}."""
+        assert MY_KEY > OTHER_KEY
+        st = self._inviting_with_their_invite()
+        st.receive(_invite("eric", OTHER_KEY))
+        drain = st.drain_for_agent()
+        assert drain.auto_accept is not None
+        assert (st.phase, _pending_keys(st)) == (TalkPhase.CONNECTED, {})
+
+    def test_a_mutual_auto_accept_naming_another_user_consumes_by_key(
+        self,
+    ) -> None:
+        """A glare invite is matched by session key, whatever user it names."""
+        assert MY_KEY > OTHER_KEY
+        st = self._inviting_with_their_invite()
+        st.receive(_invite("mallory", OTHER_KEY))
+        drain = st.drain_for_agent()
+        assert drain.auto_accept is not None
+        assert (st.phase, _pending_keys(st)) == (TalkPhase.CONNECTED, {})
+
     def test_an_accept_that_connects_leaves_no_crossing_behind(self) -> None:
-        """Connecting changes the phase, so it forgets any crossing noted before."""
+        """An accept seen while inviting connects; a resume cannot reuse it.
+
+        A crossing is noted only while connected, so this accept is spent on
+        connecting.  That every change of phase forgets a noted crossing is
+        held by :class:`TestOnlyAimMovesThePhase`.
+        """
         st = self._inviting_with_their_invite()
         st.receive(_accept("eric", OTHER_KEY))  # seen while inviting
         st.drain_for_agent()
@@ -1231,6 +1261,9 @@ class TestGrowOnlyGuards:
     def test_auto_accept_consumes_pending_not_stranded(self) -> None:
         """TalkAccept: a mutual auto-accept connects and clears the invite."""
         st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_for_agent()
+        assert _pending_keys(st) == {"eric": OTHER_KEY}
         st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         st.receive(_invite("eric", OTHER_KEY, body="talk?"))
         st.drain_for_agent()
@@ -1481,3 +1514,65 @@ class TestStaleInviteReapedOnRead:
         st.receive(_message("eric", OTHER_KEY, "still here"))
         clock[0] += PENDING_INVITE_TTL * 10
         assert st.queued == 1
+
+
+# ---------------------------------------------------------------------------
+# One writer of the phase and partner, so a change of either forgets a crossing
+# ---------------------------------------------------------------------------
+
+
+class TestOnlyAimMovesThePhase:
+    """Every write of the phase, the partner or the crossing is inside ``_aim``.
+
+    ``_aim`` forgets a noted crossing whenever it moves the phase or the
+    partner.  A transition that wrote those slots directly would keep a stale
+    crossing, which a later resume could connect to the wrong talk; reading
+    the source finds such a write however it is reached.
+    """
+
+    _AIMED = frozenset({"_phase", "_partner", "_partner_tty", "_partner_key"})
+
+    @staticmethod
+    def _writes() -> list[tuple[str, str, type[ast.stmt]]]:
+        """Each (method, slot, statement kind) that writes a guarded slot."""
+        tree = ast.parse(inspect.getsource(talk_state.TalkState))
+        found: list[tuple[str, str, type[ast.stmt]]] = []
+        for method in ast.walk(tree):
+            if not isinstance(method, ast.FunctionDef):
+                continue
+            for stmt in ast.walk(method):
+                if isinstance(stmt, ast.Assign):
+                    targets = [
+                        elt
+                        for target in stmt.targets
+                        for elt in (
+                            target.elts if isinstance(target, ast.Tuple) else [target]
+                        )
+                    ]
+                elif isinstance(stmt, ast.AugAssign | ast.AnnAssign):
+                    targets = [stmt.target]
+                else:
+                    continue
+                found.extend(
+                    (method.name, target.attr, type(stmt))
+                    for target in targets
+                    if isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id == "self"
+                    and target.attr in {*TestOnlyAimMovesThePhase._AIMED, "_crossed"}
+                )
+        return found
+
+    def test_only_aim_writes_the_phase_and_partner(self) -> None:
+        writers = {method for method, slot, _ in self._writes() if slot in self._AIMED}
+        assert writers == {"_aim"}
+
+    def test_a_crossing_is_cleared_only_by_aim_and_noted_only_while_connected(
+        self,
+    ) -> None:
+        crossing = {
+            (method, kind)
+            for method, slot, kind in self._writes()
+            if slot == "_crossed"
+        }
+        assert crossing == {("_aim", ast.Assign), ("_note_crossing", ast.AugAssign)}

@@ -302,8 +302,13 @@
   by its session key whatever user the frame names: a newer
   invite from another of their sessions stays to be answered, and the reply to
   a failed accept gives the `talk` command that accepts it, preceded by "after
-  talk_end" when you are in a talk or inviting someone else, since `talk`
-  refuses a second partner until then. A
+  talk_end (it withdraws your invite or ends your talk)" when you are in a talk
+  or inviting someone else, since `talk` refuses a second partner until then. A
+  first line held while inviting is reported as "not sent" when the invite is
+  withdrawn or the talk ends, in the reply, in `talk_read` and in `biff talk`,
+  never as one that "may not have reached them": it never left. Only a line cut
+  off mid-send keeps that warning. `talk_end` on an unanswered invite says the
+  invite was withdrawn. A
   line typed into `biff talk` is sent only into the live talk with that
   partner, matched against the partner the talk connected with, so a partner
   who renamed their tty or whose presence lapsed still gets it: when the talk

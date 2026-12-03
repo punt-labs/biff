@@ -312,9 +312,10 @@ class TalkEnding:
     cancellation in between leaves the reports for the next read.
     """
 
-    __slots__ = ("_partner", "_reached", "_was_idle", "_was_inviting")
+    __slots__ = ("_display", "_partner", "_reached", "_was_idle", "_was_inviting")
 
     _partner: str
+    _display: str
     _was_idle: bool
     _was_inviting: bool
     _reached: bool
@@ -325,6 +326,7 @@ class TalkEnding:
         self = super().__new__(cls)
         talk_state = ctx.talk
         self._partner = talk_state.partner
+        self._display = talk_state.partner_display
         self._was_idle = talk_state.phase is TalkPhase.IDLE
         self._was_inviting = talk_state.phase is TalkPhase.INVITING
         self._reached = self._was_idle or await end_talk(ctx)
@@ -337,7 +339,12 @@ class TalkEnding:
         notes = _NOTES.left_by_end(talk_state.opening)
         partner = self._partner
         if self._reached:
-            return Acceptance.reply(f"Talk session with {partner} ended.", notes)
+            text = (
+                f"Invite to {self._display} withdrawn."
+                if self._was_inviting
+                else f"Talk session with {partner} ended."
+            )
+            return Acceptance.reply(text, notes)
         # The local session ended, but the peer was not notified: an error, so
         # library and CLI callers see a non-zero outcome, as for the other
         # publish failures.

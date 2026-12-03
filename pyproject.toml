@@ -286,6 +286,7 @@ prefixes = [
     "talk_frame",
     "talk_latch",
     "talk_opening",
+    "talk_queue",
     "talk_state",
     "tty",
     "wtmp_reader",

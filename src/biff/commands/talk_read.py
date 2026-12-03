@@ -47,7 +47,9 @@ class TalkReadout:
     opening_unsent: bool = False
     opening_sending: bool = False
     opening_failed: tuple[str, ...] = ()
+    opening_unposted: tuple[str, ...] = ()
     opening_earlier: tuple[str, ...] = ()
+    opening_earlier_unposted: tuple[str, ...] = ()
     opening_earlier_sent: tuple[str, ...] = ()
     unsent: tuple[str, ...] = ()
     dropped: int = 0
@@ -85,7 +87,9 @@ class TalkReadout:
             accept_published=published,
             opening=opening.take_sent(),
             opening_failed=opening.take_failed(),
+            opening_unposted=opening.take_unposted(),
             opening_earlier=opening.take_earlier(),
+            opening_earlier_unposted=opening.take_earlier_unposted(),
             opening_earlier_sent=opening.take_earlier_sent(),
             unsent=opening.take_unsent(),
             standing=cls.standing_of(talk),
@@ -210,7 +214,9 @@ class TalkReadout:
             opening=self.opening,
             opening_unsent=self.opening_unsent,
             opening_failed=self.opening_failed,
+            opening_unposted=self.opening_unposted,
             opening_earlier=self.opening_earlier,
+            opening_earlier_unposted=self.opening_earlier_unposted,
             opening_earlier_sent=self.opening_earlier_sent,
             unsent=self.unsent,
             opening_sending=self.opening_sending,
