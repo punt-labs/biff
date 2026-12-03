@@ -68,7 +68,9 @@ if [[ ! -O $store || -L $store ]]; then
     echo 'Biff runtime store must be a directory owned by the current user, not a symlink.' >&2
     exit 1
 fi
-chmod 700 -- "$store"
+# BSD chmod (macOS) reads "--" after the mode as a file name; $store is
+# absolute ($HOME/...), so it cannot be mistaken for an option.
+chmod 700 "$store"
 digest() {
     python3 -I - "$1" <<'PY'
 import hashlib
