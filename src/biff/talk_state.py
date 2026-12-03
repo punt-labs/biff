@@ -450,6 +450,9 @@ class TalkState:
         self._crossed = False
         self._phase = phase
         self._partner, self._partner_tty, self._partner_key = partner, tty, key
+        if phase is TalkPhase.CONNECTED:
+            # Only an accept made while our invite is out checks sent lines.
+            self._lines.outbox.forget_sent()
 
     def _connect(self) -> None:
         """Connect to the session we invited, which has just accepted."""
