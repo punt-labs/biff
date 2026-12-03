@@ -49,7 +49,11 @@ class LegacyCleanup:
     def _project(self, change: PermissionChange) -> PermissionChange:
         local = ProjectPermissions(self.root, local=True)
         try:
-            if not (self.root / _LOCAL).exists(follow_symlinks=False):
+            # Path.exists() answers False for any OSError on Python 3.14, which
+            # would hide an unreadable .claude directory; lstat raises it.
+            try:
+                os.lstat(self.root / _LOCAL)
+            except (FileNotFoundError, NotADirectoryError):
                 return change
             tracked = git_query(
                 self.root, "ls-files", "-z", "--", f":(icase,literal){_LOCAL}"
