@@ -114,11 +114,11 @@ class TestTalkEnd:
     async def test_end_after_invite(
         self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
-        """talk_end closes an outstanding invite (inviting phase)."""
+        """talk_end withdraws an outstanding invite (inviting phase)."""
         await eric.call("plan", message="available")
         await kai.call("talk", to=f"@{eric.state.session_key}")
         result = await kai.call("talk_end")
-        assert "Talk session with eric ended" in result
+        assert result == f"Invite to {eric.state.session_key} withdrawn."
 
     async def test_end_no_session(self, kai: DaemonCaller) -> None:
         """talk_end with no active session returns error."""

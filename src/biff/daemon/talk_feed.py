@@ -220,7 +220,7 @@ class TalkFeed:
             logger.debug("talk unsubscribe failed", exc_info=True)
 
     async def _on_frame(self, msg: TalkMessage) -> None:
-        """Queue one frame, send an accepted invite's opening, tell listeners."""
+        """Queue one frame, send an accepted invite's lines, tell listeners."""
         try:
             frame = self._frame(msg.data)
         except (ValueError, TypeError):
@@ -232,7 +232,7 @@ class TalkFeed:
         if self._talk.accepted_by(notif):
             # Its own task: a publish that must dial would hold every later
             # frame, and a resubscribe cancelling this callback would cancel it.
-            Supervised.spawn(self._talk.send_opening(), "talk opening")
+            Supervised.spawn(self._talk.lines.sending(), "talk lines on accept")
         if TalkNotice.is_noticed(notif):
             self._notices.publish(TalkNotice.of(notif, pending=self._talk.queued))
 

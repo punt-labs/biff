@@ -9,7 +9,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from biff.commands.talk_read import TalkReadout
-from biff.opening_notes import OpeningNotes
+from biff.line_notes import LineNotes
 from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.mcp_link import Reply
 from biff.unreadable_reply import UnreadableReplyError
@@ -88,10 +88,11 @@ async def test_a_reply_is_returned_though_its_refresh_is_cut_off(tool: str) -> N
 async def test_a_listen_waits_while_a_first_line_is_only_still_owed() -> None:
     """A line still owed is where the talk stands, not news: listening waits."""
     owed = _reading(
-        f"{TalkReadout.NO_ACTIVITY}\n{OpeningNotes.for_agent().owed()}",
+        f"{TalkReadout.NO_ACTIVITY}\n"
+        f"{LineNotes.for_agent().waiting('hi', 'eric:tty2')}",
         phase="connected",
         peer="eric:tty2",
-        opening_unsent=True,
+        waiting=["hi"],
     )
     tools, shown = _tools({"talk_read": owed})
     await tools.talk_listen(1)
@@ -100,13 +101,13 @@ async def test_a_listen_waits_while_a_first_line_is_only_still_owed() -> None:
 
 async def test_a_listen_returns_at_once_on_a_report_it_took() -> None:
     went = _reading(
-        "No pending talk activity.\nYour first line went to them: hi",
+        "No pending talk activity.\nYour line went to eric:tty2: hi",
         phase="connected",
         peer="eric:tty2",
-        opening="hi",
+        reports=[{"line": "hi", "partner": "eric:tty2", "outcome": "sent"}],
     )
     tools, shown = _tools({"talk_read": went})
-    assert "went to them" in await tools.talk_listen(30)
+    assert "went to eric:tty2" in await tools.talk_listen(30)
     assert shown.asked == ["talk_read"]
 
 

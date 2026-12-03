@@ -238,7 +238,7 @@ prefixes = [
 imports = []
 
 [tool.oo-ratchet.layers.wire]
-prefixes = ["check_stamp", "frame_ack", "frame_base", "frame_client", "frame_proof", "frame_reply", "frames", "models", "relay_gate", "relay_seed", "session_routing", "talk_reading", "talk_types", "talk_wire", "unread", "unreadable_reply"]
+prefixes = ["check_stamp", "frame_ack", "frame_base", "frame_client", "frame_proof", "frame_reply", "frames", "line_report", "models", "relay_gate", "relay_seed", "session_routing", "talk_reading", "talk_types", "talk_wire", "unread", "unreadable_reply"]
 imports = ["kernel"]
 
 [tool.oo-ratchet.layers.engine]
@@ -285,7 +285,8 @@ prefixes = [
     "session_registry",
     "talk_frame",
     "talk_latch",
-    "talk_opening",
+    "talk_lines",
+    "talk_outbox",
     "talk_queue",
     "talk_state",
     "tty",
@@ -294,7 +295,7 @@ prefixes = [
 imports = ["kernel", "wire"]
 
 [tool.oo-ratchet.layers.render]
-prefixes = ["_formatting", "formatting", "opening_notes", "safe_lines", "sender_text", "who_columns"]
+prefixes = ["_formatting", "formatting", "line_notes", "safe_lines", "sender_text", "who_columns"]
 imports = ["kernel", "wire", "engine"]
 
 [tool.oo-ratchet.layers.commands]

@@ -204,29 +204,53 @@
 - The opening line of a talk invite reaches the partner as soon as they accept.
   biffd sends it when the accept arrives; before, it was sent only when the inviter
   next read its talk, so an agent that invited with a line sent it after the
-  partner's first reply, or never. The invite reply says the first line goes when
-  they accept, and the inviter's next `talk_read` reports where it is, in one of
-  three notes: it went to them; it has not reached them yet (still being sent, or
-  waiting for a relay that was down; the read retries it); or it may not have
-  reached them, naming the line, with "send it again if needed" while the talk is
-  still live. `biff talk` shows the same three, echoing a line that went as
-  `you> …`, and JSON clients get `opening`, `opening_sending`, `opening_unsent`
-  and `opening_failed` (a list, one entry per line). No line you typed is dropped
-  without a word: one still owed or still being sent when the talk ends is named
-  at once by `talk_end`, by a failed invite or accept, or by the next read after
-  the partner hangs up. An accept or a line cut off by cancellation is rolled back
-  and named by the next read, so the session is never left connected to a partner
-  who was never told. A line no reply or read reported before a new talk began
-  is named once as an earlier talk's, never as the new talk's: "a line from an
-  earlier talk may not have reached its partner", or "a first line from an
-  earlier talk went to its partner" (`opening_earlier`, `opening_earlier_sent`).
-  A line typed into a live talk that a cancellation kept from leaving is named by
-  `talk_end` or the next read (`unsent`). biffd keeps every such report when the
-  last client on the session leaves, and an end cut off while it tells the
-  partner leaves them for the next read, so the next client still sees them. When
-  both sides invited each other and the accept carries its own line, the reply
-  names the invite's held line as not sent, and that line is never sent later; a
-  copy already on its way may still arrive. An accept that lands after you ended
+  partner's first reply, or never. Every line of a talk, the invite's first line
+  and an accept's line included, joins one queue per talk and goes in the order it
+  was given, one at a time, so the partner never reads them out of order. The
+  invite reply says the first line goes when they accept. Each line's outcome is
+  reported exactly once, by the reply that sent it or by the next `talk_read`,
+  naming the partner: it went to them; it was not sent (the talk ended before it
+  left); or it may not have been sent (its send was cut off after biff handed it
+  to the relay connection, so it is never sent again). A send cut off before
+  that handoff never reached the relay, so the line stays queued and goes on the
+  next line or read. A line the relay refused stays at the head of the queue and goes first
+  on the next line or read; the reply says it waits and not to send it again, and
+  a read names every line still waiting. `biff talk` shows the same notes,
+  echoing a line that went as `you> …`, and JSON clients get `reports` (each with
+  `line`, `partner` and `outcome`: `sent`, `not_sent` or `maybe_sent`) and
+  `waiting`. No line you typed is dropped without a word: one still waiting when
+  the talk ends is named at once by `talk_end`, by a failed invite or accept, or
+  by the next read after the partner hangs up, and one still on its way is named
+  when its send settles. An accept cut off before it reached the relay
+  connection is rolled back, so the session is never left connected to a
+  partner who was never told; one cut off after it reached the connection keeps
+  the talk, since the partner may have it, and its lines go with the next read.
+  An accept cut off while it waits for another talk's line to finish is rolled
+  back too, and an accept whose talk ended while it waited sends nothing,
+  reports its line as not sent and puts the invite back. An invite cut off
+  before it reached the relay connection leaves the session idle, so a later
+  invite or accept is not refused as already inviting. A read waits for a line
+  still on its way from a talk that just ended before it sends its own. An
+  invite still dialling the relay when another call on the session begins a
+  different talk, or when the partner's own invite connects you, is never
+  sent; if it fails or is cut off instead, it leaves that talk alone, and its
+  reply names only its own line. An accept cut off while it waits for another
+  line to go reports its own line too. A line typed while your accept is on its
+  way, when that accept fails, waits with your invite's lines for their accept
+  instead of going to a partner you are not connected to, and the reply says
+  so. A line whose partner address the relay rejects is reported as not sent,
+  never as one that may have been sent.
+  A fault in biff that stops a read's sends is named in that read, pointing at
+  the log, and the partner's lines the read took are still shown. A session
+  has one line on the wire at a time: a new talk's line waits for the last
+  talk's line still on its way. A report no reply or read took before a new talk began
+  still names its own partner, so it is never read as the new talk's. biffd keeps
+  every such report when the last client on the session leaves, and an end cut
+  off while it tells the partner leaves them for the next read, so the next
+  client still sees them. When both sides invited each other and the accept
+  carries its own line, both lines go, the invite's first; a line the same as the
+  invite's goes once, whether the invite's is still waiting, on its way or
+  already sent. An accept that lands after you ended
   the talk is followed by an end frame, so the partner is not left connected.
   Accepting again a partner you are already talking to keeps the talk when that
   accept cannot be sent, and says the talk has ended if it ended meanwhile. The
@@ -258,9 +282,9 @@
   sides invited each other, the accept this side owes is tried again by every
   read until it goes out, instead of once. A first line the relay refused goes
   before the next line you type, and while it cannot go, or is still on its way,
-  the typed line is refused too, saying so, so the partner never reads them out
-  of order; a line typed into a talk that ends while its first line is on its
-  way is not sent, and the reply says the talk ended. biff and `biff mcp` refuse a biffd reply or talk reading with a
+  the typed line waits behind it, the reply saying so, so the partner never reads them out
+  of order; a line typed into a talk that ends before it goes is not sent, and
+  the reply says the talk ended. biff and `biff mcp` refuse a biffd reply or talk reading with a
   missing or unknown field, naming `biff daemon restart`, before any mail is
   marked read; a refused talk reading, talk reply or talk end still shows the
   partner's lines and first-line reports biffd took into it, and the REPL shows
@@ -269,9 +293,10 @@
   talk goes on, never hanging up on the partner; when it carried none of biffd's
   text, it says talk lines biffd took may be lost. Accepting a
   partner's invite while already talking with them sends your owed first line
-  before the accept's own line, or holds that line back and says so; if the talk
-  ends meanwhile, the accept's line is not sent and the reply says the talk
-  ended. A read that takes the partner's hangup reports it at once, sends
+  before the accept's own line, or keeps that line waiting behind it and says so;
+  if that accept cannot be sent, its line still goes in the live talk; if the
+  talk ends meanwhile, the accept's line is not sent and the reply says the talk
+  ended, as an error. A read that takes the partner's hangup reports it at once, sends
   nothing, and does not warn that the partner may not have joined. The pending
   invites stay within their bound of 100 even when a failed accept puts one
   back: whichever invite arrived first is dropped, the returned one included,
@@ -287,30 +312,28 @@
   you invited each other and your accept fails, your own invite stays out,
   still holding its first line, so their accept of it still connects you;
   before, the session went idle, their accept was dropped, and they were left
-  connected to no one. If their accept of your invite arrived while yours was
-  still on its way, the failed accept leaves you connected to them, sends your
-  invite's first line, and says they accepted your invite; before, you were
+  connected to no one; the line you gave with the failed accept stays queued
+  behind the invite's, for their accept to send. If their accept of your invite
+  arrived while yours was still on its way, the failed accept leaves you
+  connected to them, sends your lines, the invite's first, and says they accepted
+  your invite; before, you were
   left inviting a partner who was already connected to you. That holds too
   when their accept came before yours went out and a read took it while yours
   was on its way. If the relay refuses that first line, the reply says it has
-  not gone yet and `talk_read` sends it again. Only a line typed
-  with the failed accept is named as not sent: it was never sent, and a
-  cancellation cutting off the first line or the accept names it at the next
-  read as a line you typed that may not have been sent, never as the talk's
-  first line. Connecting to one of a user's sessions, by their accept or by
+  not gone yet and `talk_read` sends it again. A cancellation cutting off a
+  line's send after the handoff names it at the next read as one that may not
+  have been sent. Connecting to one of a user's sessions, by their accept or by
   both of you inviting each other, removes only that session's invite, matched
   by its session key whatever user the frame names: a newer
   invite from another of their sessions stays to be answered, and the reply to
   a failed accept gives the `talk` command that accepts it, preceded by "after
   talk_end (it withdraws your invite or ends your talk)" when you are in a talk
   or inviting someone else, since `talk` refuses a second partner until then. A
-  first line held while inviting is reported as "not sent" when the invite is
-  withdrawn or the talk ends, in the reply, in `talk_read` and in `biff talk`,
-  never as one that "may not have reached them": it never left. The same holds
-  for a first line the relay refused after your accept overtook it, for an
-  accept's own first line when the accept is cut off before it went, and for an
-  invite's held line that an accept dropped. Only a line cut off mid-send keeps
-  that warning. `talk_end` on an unanswered invite says the invite was
+  line still waiting when the invite is withdrawn or the talk ends is reported
+  as "not sent", in the reply, in `talk_read` and in `biff talk`: it never left.
+  The same holds for a line the relay refused after its talk ended, which is
+  never queued again. Only a line cut off mid-send is reported as one that "may
+  not have been sent". `talk_end` on an unanswered invite says the invite was
   withdrawn, naming their session (`user:tty`) also when it could not reach
   them. A
   line typed into `biff talk` is sent only into the live talk with that

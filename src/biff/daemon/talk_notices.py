@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff._formatting import terminal_safe
-from biff.talk_state import MAX_TALK_QUEUE
+from biff.talk_queue import MAX_TALK_QUEUE
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping

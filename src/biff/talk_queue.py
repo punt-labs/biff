@@ -17,6 +17,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+MAX_TALK_QUEUE = 100
+"""Bound on the notification queue (talk.tex ``maxQueueLen``, DES-044).
+
+An unbounded queue is a flood/DoS vector: a peer can enqueue faster than
+the 2s poll drains, growing memory without limit.  The queue is capped
+with drop-oldest so the newest ``MAX_TALK_QUEUE`` notifications are
+always retained.
+"""
+
 
 @final
 class TalkQueue:

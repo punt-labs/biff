@@ -198,6 +198,7 @@ async def test_a_reply_the_client_gave_up_on_does_not_consume_the_mail(
     assert _bodies(await kai.request("read")) == ["do not lose me"]
 
 
+@pytest.mark.parametrize("harness", [0.5], indirect=True)
 async def test_a_read_the_daemon_timed_out_does_not_lose_the_mail_it_fetched(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -205,7 +206,7 @@ async def test_a_read_the_daemon_timed_out_does_not_lose_the_mail_it_fetched(
     kai = await _short_patience_client(harness, _WAIT)
     eric = await harness.connect("s-eric", "eric")
     await eric.request("write", to="kai", message="do not lose me")
-    # Longer than the daemon's own request timeout (0.5 s in the harness): the
+    # Longer than the daemon's own request timeout (0.5 s, set above): the
     # daemon cancels the read after the relay consumed the mail.
     monkeypatch.setattr(SlowConsumingRelay, "delay", 0.7)
     with pytest.raises(DaemonError, match="timed out"):

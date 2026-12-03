@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.models import Message, UnreadSummary, UserSession, WallPost
 from biff.relay import LocalRelay
 from biff.server import channel
@@ -31,7 +32,7 @@ from biff.server.channel_emitter import (
 )
 from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit
-from biff.talk_state import PENDING_INVITE_TTL, TalkState
+from biff.talk_state import TalkState
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:

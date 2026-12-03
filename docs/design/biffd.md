@@ -233,7 +233,7 @@ session refused as already in a talk.
 | Method | Params | `data` |
 |--------|--------|--------|
 | `talk` | `to` (`user:tty`), `message` (may be empty) | the engine's result: invite sent, invite accepted, or line sent |
-| `talk_read` | none | `lines` (the rendered text, one entry per line), `messages` (`kind`, `label`, `body`), `invites` (`from`, `tty`, `accept`), `ended`, `accept_published`, `opening` (the line an accepted invite carried, sent by this read), `opening_unsent`, `dropped` (frames the full queue lost since the last read), `phase`, `peer` |
+| `talk_read` | none | `lines` (the rendered text, one entry per line), `messages` (`kind`, `label`, `body`), `invites` (`from`, `tty`, `accept`), `ended`, `accept_published`, `reports` (what became of each line this session sent: `line`, `partner`, `outcome` of `sent`, `not_sent` or `maybe_sent`, each reported once), `waiting` (lines of the live talk not yet gone), `dropped` (frames the full queue lost since the last read), `ready` (the server confirmed the subscription that delivers new frames), `phase`, `peer` |
 | `talk_end` | none | `{"ended": bool}`: true when a talk or an outstanding invite was closed |
 
 A notice is `talk_invite`, `talk_accept`, `talk_line` or `talk_end`, each with

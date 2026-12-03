@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 import biff.commands.talk as talk_commands
 from biff.commands._result import CommandResult
 from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
-from biff.opening_notes import OpeningNotes
+from biff.line_notes import LineNotes
+from biff.line_report import LineReport
+from biff.log_hint import LOG_HINT
 from biff.sender_text import SenderText
 from biff.talk_reading import Phase, TalkReading, TalkStanding
 from biff.talk_types import TalkPhase
@@ -33,7 +35,8 @@ class TalkReadout:
     ``accept_published`` is ``False`` only when a mutual-invite auto-accept
     could not be sent, in which case the text says so: the reader cannot see the
     log, and must not believe a conversation is open that the partner never
-    joined.
+    joined.  ``broken`` is ``True`` when a fault in biff, not the relay, stopped
+    the read's sends; the text says so and names the log.
     """
 
     NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
@@ -43,62 +46,65 @@ class TalkReadout:
     standing: TalkStanding = field(
         default_factory=lambda: TalkStanding(phase="idle", peer="")
     )
-    opening: str = ""
-    opening_unsent: bool = False
-    opening_sending: bool = False
-    opening_failed: tuple[str, ...] = ()
-    opening_unposted: tuple[str, ...] = ()
-    opening_earlier: tuple[str, ...] = ()
-    opening_earlier_unposted: tuple[str, ...] = ()
-    opening_earlier_sent: tuple[str, ...] = ()
-    unsent: tuple[str, ...] = ()
+    reports: tuple[LineReport, ...] = ()
+    waiting: tuple[str, ...] = ()
     dropped: int = 0
     ready: bool = False
+    broken: bool = False
 
     @classmethod
     async def take(cls, ctx: TalkContext) -> Self:
-        """Drain *ctx*'s talk state, send what is owed, and take the reports.
+        """Drain *ctx*'s talk state, send the waiting lines, and take the reports.
 
         The reports are taken after the last send, so the caller replies with
-        no wait between taking them and returning.  A read cut off during a
-        send puts the frames it drained back for the next read: it reported
-        none of them.  A read that took the partner's hangup sends nothing: the
-        reset left nothing owed, and a requeued end would be dropped by the next
-        read, which is no longer connected, so this read must report it.
+        no wait between taking them and returning.  A drain another call is
+        running sends the lines itself; this read names them as waiting.  A
+        read cut off during a send puts the frames it drained back for the next
+        read: it reported none of them.  A read that took the partner's hangup
+        sends nothing: the reset left nothing owed, and a requeued end would be
+        dropped by the next read, which is no longer connected, so this read
+        must report it.
         """
         talk = ctx.talk
         drain = talk.drain_for_agent()
         published = drain.hung_up  # a talk that ended owes no accept
+        broken = False
         try:
             if not drain.hung_up:
                 published = await cls.publish_owed_accept(ctx)  # before the line
-                await talk_commands.send_opening(ctx)
+                await talk.send_queued_if_free()
         except Exception:
             # A bug, not an unreachable relay: the drain already took the
-            # partner's lines from the queue, so this read must still show them.
-            # A first line a bug cut off is reported as failed.
+            # partner's lines from the queue, so this read must still show them,
+            # and say that it stopped short.  The outbox settled the line the
+            # bug cut off by whether it reached the connection.
             logger.exception("talk read could not finish its sends")
+            broken = True
         except BaseException:
             talk.requeue(drain.messages)
             raise
-        opening = talk.opening
         return cls(
             drain,
             accept_published=published,
-            opening=opening.take_sent(),
-            opening_failed=opening.take_failed(),
-            opening_unposted=opening.take_unposted(),
-            opening_earlier=opening.take_earlier(),
-            opening_earlier_unposted=opening.take_earlier_unposted(),
-            opening_earlier_sent=opening.take_earlier_sent(),
-            unsent=opening.take_unsent(),
+            reports=talk.lines.reports.take(),
+            waiting=cls.waiting_of(talk),
             standing=cls.standing_of(talk),
-            # While inviting, the held line waits for the accept: it is not owed.
-            opening_unsent=talk.phase is TalkPhase.CONNECTED and bool(opening.held),
-            opening_sending=bool(opening.sending),
             dropped=talk.take_dropped(),
             ready=talk.subscribed,
+            broken=broken,
         )
+
+    @staticmethod
+    def waiting_of(talk: TalkState) -> tuple[str, ...]:
+        """Return the live talk's lines not yet gone, the one in flight first.
+
+        While inviting, the lines wait for the accept: they are not owed yet.
+        """
+        if talk.phase is not TalkPhase.CONNECTED:
+            return ()
+        outbox = talk.lines.outbox
+        flying = () if outbox.in_flight is None else (outbox.in_flight,)
+        return tuple(entry.line for entry in (*flying, *outbox.waiting))
 
     @staticmethod
     def standing_of(talk: TalkState) -> TalkStanding:
@@ -162,8 +168,8 @@ class TalkReadout:
     def text(self) -> str:
         """Return :meth:`rendered` and the notes, or the no-activity notice.
 
-        An agent reads only this text, so the fate of its opening line is told
-        here: the JSON fields reach only a client that draws them itself.
+        An agent reads only this text, so the fate of its lines is told here:
+        the JSON fields reach only a client that draws them itself.
         """
         shown = self.rendered()
         return "\n".join(
@@ -171,10 +177,13 @@ class TalkReadout:
         )
 
     def _notes(self, reading: TalkReading) -> list[str]:
-        notes = OpeningNotes.for_agent()
-        went = [notes.went(reading.opening)] if reading.opening else []
         unjoined = [] if reading.accept_published else [self._unjoined_warning()]
-        return [*went, *notes.unsettled(reading), *unjoined]
+        broken = (
+            [f"⚠ A fault in biff stopped this read sending your lines; {LOG_HINT}."]
+            if self.broken
+            else []
+        )
+        return [*LineNotes.for_agent().for_reading(reading), *unjoined, *broken]
 
     def _unjoined_warning(self) -> str:
         notif = self.drain.auto_accept
@@ -211,15 +220,8 @@ class TalkReadout:
             ),
             ended=any(n.is_end for n in self.drain.messages),
             accept_published=self.accept_published,
-            opening=self.opening,
-            opening_unsent=self.opening_unsent,
-            opening_failed=self.opening_failed,
-            opening_unposted=self.opening_unposted,
-            opening_earlier=self.opening_earlier,
-            opening_earlier_unposted=self.opening_earlier_unposted,
-            opening_earlier_sent=self.opening_earlier_sent,
-            unsent=self.unsent,
-            opening_sending=self.opening_sending,
+            reports=self.reports,
+            waiting=self.waiting,
             dropped=self.dropped,
             ready=self.ready,
             phase=self.standing.phase,

@@ -20,23 +20,25 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_accept import Acceptance
-from biff.commands._talk_relay import publish_failure
+from biff.commands._talk_invite import Invitation
 from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
-from biff.opening_notes import OpeningNotes
+from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_types import MAX_BODY_LEN, TalkPhase
+from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_types import TalkPhase
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
     from biff.relay import Relay
+    from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
     from biff.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
 
-_NOTES = OpeningNotes.for_agent()
+_NOTES = LineNotes.for_agent()
 
 
 class TalkContext(Protocol):
@@ -129,32 +131,14 @@ async def invite(
 
     :func:`talk` routes here only while idle, so a live talk is never
     abandoned without an end frame.  The invite carries no text: *message*, the
-    opening line, waits in the talk state and is sent as a normal line the moment
-    the accept arrives (:func:`send_opening`).
+    opening line, waits in the talk's outbox and is sent as a normal line the
+    moment the accept arrives.
     """
     talk_state = ctx.talk
     talk_state.begin_invite(
         partner=user, partner_tty=resolve_tty, partner_key=relay_key, opening=message
     )
-    try:
-        await talk_state.send_invite(to_key=relay_key)
-    except RELAY_ERRORS:
-        # The invite publish failed transiently; roll the phase back to idle so
-        # the session is not stranded in a phantom INVITING state with no peer.
-        talk_state.reset()
-        return Acceptance.reply(
-            f"Could not reach {display} — invite not sent; try again.",
-            _NOTES.left_by_end(talk_state.opening),
-            error=True,
-        )
-    after = (
-        "Your first line goes to them when they accept; talk_read shows replies."
-        if talk_state.opening.held
-        else "When they accept, talk_read shows replies."
-    )
-    return Acceptance.reply(
-        f"Invite sent to {display}. {after}", _NOTES.earlier_from(talk_state.opening)
-    )
+    return await Invitation(talk_state, display).send()
 
 
 async def send_line(
@@ -162,13 +146,14 @@ async def send_line(
 ) -> CommandResult:
     """Send one message to the connected partner (best-effort core-NATS publish).
 
-    A failed publish leaves the connection intact — core NATS is best-effort, not
-    a teardown — and returns an actionable "not sent" notice rather than raising.
-    A first line still owed is sent first; while the relay refuses it, or
-    while another call is still sending it, the typed line is refused too, so
-    the partner never reads them out of order.  A talk that ends while its
-    first line is sent takes the typed line with it: a later talk, even with
-    the same partner, is not the one it was typed into.
+    The line joins the talk's outbox and goes after every line queued before
+    it, so the partner reads them in order.  A line the relay refuses, or one
+    queued behind it, stays queued and goes with the next line or read: the
+    reply says so, and the caller must not send it again.  A talk that ends
+    before the line goes takes it with it: a later talk, even with the same
+    partner, is not the one it was typed into.  The line is claimed while it
+    goes, so a read that sends it meanwhile leaves its report to this reply; a
+    send cut off mid-publish leaves the report for the next read.
     An empty *message* is a caller error: there is nothing to send.
 
     Enforces its own precondition (PY-EH-1): the state must be CONNECTED to
@@ -188,49 +173,45 @@ async def send_line(
             text=f"Already connected to {display}. Provide a message to send.",
             error=True,
         )
+    entry = talk_state.queue_line(message)
+    reports = talk_state.lines.reports
+    reports.claim((entry,))
     try:
-        # The first line goes before anything typed after it: one the relay
-        # refused is still held, one another call is sending may yet be refused
-        # and held again, and while either holds, nothing typed may overtake it.
-        hold = talk_state.opening.hold_number  # changes if this talk ends
-        await send_opening(ctx)
-        opening = talk_state.opening
-        if opening.hold_number != hold:
-            return CommandResult(
-                text=(f"Your talk with {display} ended, so this message was not sent."),
-                error=True,
-            )
-        if opening.sending:
-            return CommandResult(
-                text=(
-                    f"Your first line to {display} is still on its way, so this "
-                    "message was not sent; try again."
-                ),
-                error=True,
-            )
-        if opening.held:
-            return CommandResult(
-                text=(
-                    f"Could not reach {display} — your first line has not gone "
-                    "yet, so this message was not sent; try again."
-                ),
-                error=True,
-            )
-        await ctx.talk.send_message(to_key=to_key, body=message)
-    except RELAY_ERRORS as exc:
-        logger.info("talk send failed: %s", publish_failure(exc))
+        await talk_state.send_queued()
+        return _line_reply(talk_state, entry, display)
+    finally:
+        reports.release((entry,))
+
+
+def _line_reply(talk_state: TalkState, entry: Outgoing, display: str) -> CommandResult:
+    """Say what became of *entry*, taking its report; a waiting line has none."""
+    reports = talk_state.lines.reports.take_for((entry,))
+    if not reports and talk_state.phase is TalkPhase.INVITING:
+        # An accept that failed returned the session to its own invite.
         return CommandResult(
-            text=f"Could not reach {display} — message not sent; try again.",
+            text=(
+                f"Your accept of {display} did not go, so your line waits and "
+                "goes when they accept your invite; do not send it again."
+            ),
             error=True,
         )
-    except BaseException:
-        # Cut off mid-publish: the relay may have queued it, or not.  No reply
-        # will name it, so the next read does.
-        talk_state.opening.report_unsent(message)
-        raise
-    return CommandResult(
-        text=format_talk_echo(f"Sent to {display}:", message[:MAX_BODY_LEN]),
-    )
+    if not reports:
+        return CommandResult(
+            text=(
+                f"Could not reach {display} — your line waits and goes before "
+                "your next one, or with talk_read; do not send it again."
+            ),
+            error=True,
+        )
+    report = reports[0]
+    if report.outcome == "sent":
+        return CommandResult(text=format_talk_echo(f"Sent to {display}:", entry.line))
+    if report.outcome == "not_sent":  # only a talk that ended keeps a line back
+        return CommandResult(
+            text=f"Your talk with {display} ended, so this message was not sent.",
+            error=True,
+        )
+    return CommandResult(text=_NOTES.of(report), error=True)
 
 
 @final
@@ -281,19 +262,6 @@ class _TypedLine:
         return Acceptance.settled(done, talk_state, key)
 
 
-async def send_opening(ctx: TalkContext) -> None:
-    """Send the opening line still owed, while connected.
-
-    The accept normally sends it as it arrives; a read sends it when that send
-    failed, or when the read itself completes a mutual invite.  The line that
-    went is reported by ``ctx.talk.opening.take_sent``; a line still owed shows
-    in ``ctx.talk.opening.held``.
-    """
-    talk_state = ctx.talk
-    if talk_state.phase is TalkPhase.CONNECTED:
-        await talk_state.send_opening()
-
-
 @final
 class TalkEnding:
     """A talk end that has told the partner, and replies only when asked.
@@ -312,13 +280,21 @@ class TalkEnding:
     cancellation in between leaves the reports for the next read.
     """
 
-    __slots__ = ("_display", "_partner", "_reached", "_was_idle", "_was_inviting")
+    __slots__ = (
+        "_display",
+        "_ended",
+        "_partner",
+        "_reached",
+        "_was_idle",
+        "_was_inviting",
+    )
 
     _partner: str
     _display: str
     _was_idle: bool
     _was_inviting: bool
     _reached: bool
+    _ended: Outbox  # the ended talk's outbox, closed: it sends no new line
 
     @classmethod
     async def begin(cls, ctx: TalkContext) -> Self:
@@ -329,14 +305,22 @@ class TalkEnding:
         self._display = talk_state.partner_display
         self._was_idle = talk_state.phase is TalkPhase.IDLE
         self._was_inviting = talk_state.phase is TalkPhase.INVITING
+        self._ended = talk_state.lines.outbox
         self._reached = self._was_idle or await end_talk(ctx)
         return self
 
     def reply(self, talk_state: TalkState) -> CommandResult:
-        """Return the end's reply, taking the reports it names; awaits nothing."""
+        """Return the end's reply, taking the reports it names; awaits nothing.
+
+        The notes name every line report, and a line of the ended talk still on
+        its way: the ended outbox is closed, so a line it has in flight now is
+        the one it had as the talk ended, and its report is not yet recorded.
+        """
         if self._was_idle:
             return CommandResult(text="No active talk session.")
-        notes = _NOTES.left_by_end(talk_state.opening)
+        notes = _NOTES.of_all(talk_state.lines.reports.take())
+        if (flying := self._ended.in_flight) is not None:
+            notes = (*notes, _NOTES.on_its_way(flying.line, flying.partner))
         partner = self._partner
         if self._reached:
             text = (
@@ -385,7 +369,7 @@ async def end_talk(ctx: TalkContext) -> bool:
         logger.info(
             "talk %s failed: %s",
             "withdraw" if was_inviting else "hangup",
-            publish_failure(exc),
+            TalkFrame.failure(exc),
         )
         return False
     return True
@@ -403,14 +387,14 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
     """
     for attempt in (1, 2):
         try:
-            await ctx.talk.send_accept(to_key=to_key)
+            await ctx.talk.send_accept(to_key=to_key, handoff=Handoff())
         except RELAY_ERRORS as exc:
             # INFO, not WARNING: the CLI floors stderr at WARNING, so a WARNING
             # here would dump this best-effort-publish traceback into the REPL.
             logger.info(
                 "talk auto-accept failed (attempt=%d/2): %s",
                 attempt,
-                publish_failure(exc),
+                TalkFrame.failure(exc),
             )
         else:
             return True

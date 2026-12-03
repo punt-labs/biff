@@ -100,7 +100,6 @@ EXPECTED_REACH: Final[dict[str, frozenset[str]]] = {
     "biff.commands.wall_broadcast": frozenset(),
     "biff.commands.write": frozenset(),
     "biff.commands.finger": frozenset(),
-    "biff.commands._talk_relay": frozenset(),
 }
 
 

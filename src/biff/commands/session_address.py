@@ -45,8 +45,8 @@ class SessionAddress:
 
         Talk is session-scoped: the address MUST name a session
         (``user:ttyN``).  A bare ``user`` has no unambiguous target.  Talk routes
-        on ``(org, identity)`` (talk.tex ``subjectOf``), never on the peer's
-        repository, so no target repo is returned.
+        on the identity alone (talk.tex ``subjectOf k = k``), never on the
+        peer's repository or organization, so no target repo is returned.
 
         Raises ``ValueError`` when *tty* is missing (no session named) or when
         the resolved key equals *sender_key* (self-talk).

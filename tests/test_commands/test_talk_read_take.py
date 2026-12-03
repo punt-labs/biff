@@ -17,6 +17,7 @@ from biff.cli_context import CliContext
 from biff.commands.talk_read import TalkReadout
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
+from biff.talk_frame import Handoff
 from biff.talk_state import TalkState
 
 if TYPE_CHECKING:
@@ -92,7 +93,7 @@ async def test_a_mutual_accept_a_cancelled_read_owed_is_sent_by_the_next(
         await _cut_off(kai)
     sent: list[str] = []
 
-    async def record(_talk: TalkState, *, to_key: str) -> None:
+    async def record(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
         sent.append(to_key)
 
     monkeypatch.setattr(TalkState, "send_accept", record)
@@ -110,7 +111,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
     )
     kai.talk.receive(_frame("invite", _HIGH, "wants to talk"))
 
-    async def refuse(_talk: TalkState, *, to_key: str) -> None:
+    async def refuse(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
         raise TimeoutError(to_key)
 
     with monkeypatch.context() as patch:
@@ -118,7 +119,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
         assert not (await TalkReadout.take(kai)).accept_published
     sent: list[str] = []
 
-    async def record(_talk: TalkState, *, to_key: str) -> None:
+    async def record(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
         sent.append(to_key)
 
     monkeypatch.setattr(TalkState, "send_accept", record)

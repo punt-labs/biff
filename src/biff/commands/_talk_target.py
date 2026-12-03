@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from biff.commands._talk_relay import resolve_target
+from biff.commands.session_address import SessionAddress
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
@@ -51,7 +51,7 @@ class TalkTarget:
         resolve_user, resolve_tty = (user, tty)
         if pending is not None and not tty:
             resolve_user, _, resolve_tty = pending.session_key.partition(":")
-        relay_key, display = await resolve_target(ctx, resolve_user, resolve_tty)
+        relay_key, display = await cls._live_session(ctx, resolve_user, resolve_tty)
         if pending is not None and pending.session_key != relay_key:
             pending = None
         return cls(
@@ -60,6 +60,25 @@ class TalkTarget:
             display=display,
             resolve_tty=resolve_tty or "",
             pending=pending,
+        )
+
+    @staticmethod
+    async def _live_session(
+        ctx: TalkContext, user: str, tty: str | None
+    ) -> tuple[str, str]:
+        """Resolve an address to ``(relay_key, display)``; raise if the user is offline.
+
+        Talk is session-scoped (DES-043): the address must name a live session.
+        ``SessionAddress.talk_target`` maps a ``user:tty`` (or friendly
+        ``tty_name``) to the peer's identity key, refusing a bare user or the
+        caller's own session.
+        """
+        all_sessions = await ctx.relay.get_sessions_for_repos(ctx.visible_repos)
+        if not any(s.user == user for s in all_sessions):
+            msg = f"{user} is not online."
+            raise ValueError(msg)
+        return SessionAddress(all_sessions, ctx.config.repo_name).talk_target(
+            user, tty, sender_key=ctx.session_key
         )
 
     def invite_changed(self, ctx: TalkContext) -> bool:

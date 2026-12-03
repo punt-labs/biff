@@ -14,6 +14,7 @@ from typing import Literal
 import pytest
 
 from biff.cli_talk_view import TalkView
+from biff.line_report import LineReport
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from biff.talk_types import TalkNotification
@@ -255,66 +256,70 @@ class TestDropped:
         assert _view().dropped(_reading()) == []
 
 
-def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
+def _report(line: str, outcome: str, partner: str = "eric") -> LineReport:
+    return LineReport.model_validate(
+        {"line": line, "partner": partner, "outcome": outcome}
+    )
+
+
+def test_a_line_that_went_to_the_peer_shown_echoes_as_typed() -> None:
     reading = _reading().model_copy(
-        update={"opening_failed": ("hello",), "phase": "connected", "peer": "eric"}
+        update={
+            "reports": (_report("hello", "sent"),),
+            "phase": "connected",
+            "peer": "eric",
+        }
     )
-    warning = (
-        "Warning: your first line may not have reached them; "
-        "send it again if needed: hello"
-    )
-    assert TalkView.opening(reading) == [warning]
+    assert TalkView.line_notes(reading) == ["you> hello"]
 
 
-def test_a_first_line_lost_when_the_talk_ended_gives_no_advice() -> None:
-    reading = _reading().model_copy(update={"opening_failed": ("hello",)})
-    assert TalkView.opening(reading) == [
-        "Warning: your first line may not have reached them: hello"
+def test_a_line_that_went_to_an_earlier_partner_names_that_partner() -> None:
+    reading = _reading().model_copy(
+        update={
+            "reports": (_report("old", "sent", "bob"),),
+            "phase": "connected",
+            "peer": "eric",
+        }
+    )
+    assert TalkView.line_notes(reading) == ["Your line went to bob: old"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "warning"),
+    [
+        ("maybe_sent", "Warning: your line to eric may not have been sent: hello"),
+        ("not_sent", "Warning: your line to eric was not sent: hello"),
+    ],
+)
+def test_a_line_that_did_not_surely_go_is_a_warning_naming_its_partner(
+    outcome: str, warning: str
+) -> None:
+    reading = _reading().model_copy(update={"reports": (_report("hello", outcome),)})
+    assert TalkView.line_notes(reading) == [warning]
+
+
+def test_a_line_not_there_yet_has_one_note() -> None:
+    reading = _reading().model_copy(
+        update={"waiting": ("hello",), "phase": "connected", "peer": "eric"}
+    )
+    assert TalkView.line_notes(reading) == [
+        "Your line to eric has not gone yet; it shows here when it does: hello"
     ]
 
 
-def test_an_earlier_talks_line_is_named_as_that_talks() -> None:
-    reading = _reading().model_copy(
-        update={"opening_earlier": ("old",), "phase": "connected", "peer": "bob"}
-    )
-    warning = (
-        "Warning: a first line from an earlier talk "
-        "may not have reached its partner: old"
-    )
-    assert TalkView.opening(reading) == [warning]
-
-
-@pytest.mark.parametrize("state", ["opening_unsent", "opening_sending"])
-def test_a_first_line_not_there_yet_has_one_note(state: str) -> None:
-    reading = _reading().model_copy(update={state: True})
-    assert TalkView.opening(reading) == [
-        "Your first line has not reached them yet; it shows here when it does."
-    ]
-
-
-def test_an_earlier_talks_sent_line_and_an_unsent_line_are_named() -> None:
-    reading = _reading().model_copy(
-        update={"opening_earlier_sent": ("went",), "unsent": ("typed",)}
-    )
-    assert TalkView.opening(reading) == [
-        "A first line from an earlier talk went to its partner: went",
-        "Warning: a line you typed may not have been sent: typed",
-    ]
-
-
-def test_an_idle_prompt_names_every_first_line_report() -> None:
+def test_an_idle_prompt_names_every_line_report() -> None:
     """A read at an idle prompt takes these out of biffd: it must show them."""
     reading = _reading().model_copy(
         update={
-            "opening": "went",
-            "opening_failed": ("lost",),
-            "opening_earlier": ("old",),
-            "opening_earlier_sent": ("old-went",),
-            "unsent": ("typed",),
+            "reports": (
+                _report("went", "sent"),
+                _report("lost", "maybe_sent"),
+                _report("old", "not_sent", "bob"),
+            ),
         }
     )
     shown = "\n".join(TalkView(ReplDisplay()).banners(reading))
-    for line in ("went", "lost", "old", "old-went", "typed"):
+    for line in ("went", "lost", "old"):
         assert line in shown
 
 

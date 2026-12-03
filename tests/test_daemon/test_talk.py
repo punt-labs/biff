@@ -17,7 +17,7 @@ from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_end
 from biff.invite_expiry import InviteExpiry
-from biff.talk_state import MAX_TALK_QUEUE
+from biff.talk_queue import MAX_TALK_QUEUE
 from tests.test_daemon.talk_bus import TalkBus
 
 if TYPE_CHECKING:
@@ -216,6 +216,37 @@ async def _subject(client: DaemonClient) -> str:
     return f"talk.notify.{key}"
 
 
+async def test_each_session_hears_only_its_own_subject(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    """talk.tex ReceiveNotification/ReceiveNotForSubject: ``insubject? = myKey``.
+
+    Each session subscribes to its own identity subject and to no other, so a
+    frame published on another session's subject never reaches it, even when
+    the frame names it as the target.
+    """
+    kai_key = cast("str", _data(await pair.kai.request("status"))["session_key"])
+    kai_subject, eric_subject = await _subject(pair.kai), await _subject(pair.eric)
+    await _eventually(
+        lambda: (
+            bus.subscriber_count(kai_subject) == 1
+            and bus.subscriber_count(eric_subject) == 1
+        )
+    )
+    assert set(bus.subscribed) == {kai_subject, eric_subject}
+    frame = {
+        "type": "invite",
+        "from": "zed",
+        "from_tty": "tty9",
+        "from_key": "zed:zzzhex01",
+        "to_key": kai_key,
+        "body": "",
+    }
+    await bus.publish(eric_subject, json.dumps(frame).encode())
+    assert (await pair.read(pair.kai))["invites"] == []
+    assert (await pair.read(pair.eric))["invites"] == []
+
+
 async def test_the_subscription_lasts_as_long_as_a_client_is_attached(
     pair: _Pair, bus: TalkBus
 ) -> None:
@@ -398,7 +429,9 @@ async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
     await pair.read(pair.eric)
     await pair.say(pair.eric, pair.kai_at, "")
     at_kai = await pair.read(pair.kai)  # learns of the accept, sends the opening
-    assert at_kai["opening"] == "opening line"
+    assert at_kai["reports"] == [
+        {"line": "opening line", "partner": pair.eric_at, "outcome": "sent"}
+    ]
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -409,7 +442,7 @@ async def test_the_opening_line_is_sent_on_the_accept_without_the_inviter_readin
 ) -> None:
     """An agent inviter is never prompted to read, so the accept must send it.
 
-    talk.tex SendOpeningOnAccept: the accept's arrival sends the held line.
+    talk.tex SendQueuedOnAccept: the accept's arrival drains the queued line.
     """
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
@@ -419,6 +452,26 @@ async def test_the_opening_line_is_sent_on_the_accept_without_the_inviter_readin
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
+
+
+async def test_the_accept_that_sent_the_opening_line_waits_for_the_inviters_read(
+    pair: _Pair,
+) -> None:
+    """talk.tex SendQueuedOnAccept: ``phase' = phase``, ``queue' = queue``.
+
+    The line goes when the accept arrives; the inviter connects only when a
+    read drains that accept.
+    """
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.eric.subscribe()
+    await pair.say(pair.eric, pair.kai_at, "")
+    assert (await _notice(pair.eric)).kind == "talk_line"
+    before = _data(await pair.kai.request("arrivals"))
+    assert (before["phase"], before["talk_pending"]) == ("inviting", 1)
+    await pair.read(pair.kai)
+    after = _data(await pair.kai.request("arrivals"))
+    assert (after["phase"], after["talk_pending"]) == ("connected", 0)
 
 
 async def test_an_invite_says_its_opening_line_waits_for_the_accept(
@@ -446,8 +499,15 @@ async def test_an_invite_without_an_opening_line_says_only_where_replies_show(
     )
 
 
-_SENT = "Your first line went to them: opening line"
-_OWED = "Your first line has not reached them yet; talk_read reports when it does."
+def _sent(pair: _Pair) -> str:
+    return f"Your line went to {pair.eric_at}: opening line"
+
+
+def _waiting(pair: _Pair) -> str:
+    return (
+        f"Your line to {pair.eric_at} has not gone yet; "
+        "talk_read reports when it does: opening line"
+    )
 
 
 async def _read_text(who: DaemonClient) -> str:
@@ -459,7 +519,7 @@ async def _read_text(who: DaemonClient) -> str:
 async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(
     pair: _Pair, bus: TalkBus
 ) -> None:
-    """talk.tex SendOpeningOnRead, SettleOpeningFailed: a read retries a held line."""
+    """talk.tex SendQueued, SettleRefused: a read retries a refused line."""
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     bus.refused_types = {"message"}
@@ -467,9 +527,9 @@ async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read
     while not bus.refusals:  # the accept's send runs as its own task
         await asyncio.sleep(0)
     assert (await pair.read(pair.eric))["lines"] == []
-    assert _OWED in (await _read_text(pair.kai)).split("\n")  # the retry failed too
+    assert _waiting(pair) in (await _read_text(pair.kai)).split("\n")  # refused too
     bus.refused_types = set()
-    assert (await _read_text(pair.kai)).split("\n")[-1] == _SENT
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -479,8 +539,8 @@ async def test_an_agent_is_told_its_opening_line_went_once(pair: _Pair) -> None:
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     await pair.say(pair.eric, pair.kai_at, "")
-    assert (await _read_text(pair.kai)).split("\n")[-1] == _SENT
-    assert _SENT not in await _read_text(pair.kai)
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
+    assert _sent(pair) not in await _read_text(pair.kai)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -793,13 +853,13 @@ async def test_a_feed_whose_connection_cannot_be_acquired_retries_and_recovers(
 async def test_an_end_lists_the_first_line_it_names_as_a_note(pair: _Pair) -> None:
     """biffd forwards the end's notes as a list, not only inside its text.
 
-    The invite was never accepted, so its held first line never left.
+    The invite was never accepted, so its queued first line never left.
     """
     await pair.say(pair.kai, pair.eric_at, "hello eric")
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     assert _data(ended) == {
         "ended": True,
-        "notes": ["⚠ Your first line was not sent: hello eric"],
+        "notes": [f"⚠ Your line to {pair.eric_at} was not sent: hello eric"],
     }
 
 
@@ -807,7 +867,7 @@ async def test_a_talk_reply_lists_its_notes(
     pair: _Pair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """biffd forwards a talk reply's notes, which ``biff talk`` shows."""
-    note = "A first line from an earlier talk went to its partner: hi"
+    note = "Your line went to bob:tty3: hi"
 
     async def noted(*_args: object, **_kwargs: object) -> CommandResult:
         return Acceptance.reply("Invite sent.", (note,))

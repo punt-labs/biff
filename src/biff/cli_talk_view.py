@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 from biff._formatting import terminal_safe
 from biff.commands.talk_read import TalkReadout
 from biff.formatting import format_talk_end, format_talk_line
-from biff.opening_notes import OpeningNotes
+from biff.line_notes import LineNotes
 from biff.safe_lines import SafeLines
 
 if TYPE_CHECKING:
@@ -90,14 +90,13 @@ class TalkView:
         return str(SafeLines("\n\n".join(part for part in parts if part)))
 
     @staticmethod
-    def opening(reading: TalkReading) -> list[str]:
-        """Echo the first line *reading* reports as sent, then every other note.
+    def line_notes(reading: TalkReading) -> list[str]:
+        """Say what became of each line *reading* reports, then what still waits.
 
-        The line that went shows as the transcript would have shown it typed;
-        the rest are the notes every surface words the same way.
+        A line that went to the peer shown echoes as the transcript would have
+        shown it typed; the rest are the notes every surface words the same way.
         """
-        echo = [f"you> {terminal_safe(reading.opening)}"] if reading.opening else []
-        return [*echo, *OpeningNotes.for_terminal().unsettled(reading)]
+        return LineNotes.for_terminal().for_reading(reading)
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
@@ -119,9 +118,9 @@ class TalkView:
         return lines
 
     def banners(self, reading: TalkReading) -> list[str]:
-        """Render what reached an idle prompt: invites, stray lines, first lines.
+        """Render what reached an idle prompt: invites, stray lines, line reports.
 
-        The read took its first-line reports out of biffd, so they show here or
+        The read took its line reports out of biffd, so they show here or
         nowhere.
         """
         stray = [
@@ -134,7 +133,7 @@ class TalkView:
             *self.dropped(reading),
             *self.invites(reading),
             *stray,
-            *self.opening(reading),
+            *self.line_notes(reading),
         ]
 
     def _lines(self, message: WireMessage, colour: str) -> list[str]:

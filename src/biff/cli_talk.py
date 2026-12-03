@@ -15,9 +15,9 @@ from biff.client.connection import (
     DaemonError,
     RequestTimeoutError,
 )
+from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.repl_display import ReplDisplay
 from biff.safe_lines import SafeLines
-from biff.talk_state import PENDING_INVITE_TTL
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -252,9 +252,9 @@ class TalkConversation:
             say(f"{_CLEAR_LINE}{banner}")
         # The accepter's opening line renders once Connected prints.
         self._carried = (*self._carried, *reading.messages)
-        # The read took the first-line reports out of biffd: show them now, or
-        # no later read can.
-        for line in self._view.opening(reading):
+        # The read took the line reports out of biffd: show them now, or no
+        # later read can.
+        for line in self._view.line_notes(reading):
             say(f"{_CLEAR_LINE}{line}")
         if reading.ended:
             # The accept and the hangup were drained together: nothing is left to
@@ -313,7 +313,7 @@ class TalkConversation:
         # way when Connected printed is reported by a later read.
         shown = [
             *self._view.dropped(reading),
-            *self._view.opening(reading),
+            *self._view.line_notes(reading),
             *self._view.conversation((*self._carried, *reading.messages)),
         ]
         self._carried = ()

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.talk_frame import TalkFrame
+from biff.talk_frame import Handoff, TalkFrame
 from biff.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
@@ -48,10 +51,46 @@ async def test_it_goes_to_the_peers_subject_on_the_nats_relay() -> None:
     relay.get_nc = AsyncMock(return_value=nc)
     relay.talk_notify_subject = MagicMock(return_value="talk.eric")
     frame = _frame()
-    await frame.publish(relay)
+    handoff = Handoff()
+    await frame.publish(relay, handoff)
     relay.talk_notify_subject.assert_called_once_with("eric:erichex1")
     nc.publish.assert_awaited_once_with("talk.eric", frame.payload())
+    assert handoff.marked
+
+
+async def test_a_publish_that_could_not_dial_never_reached_the_connection() -> None:
+    relay = MagicMock(spec=NatsRelay)
+    relay.get_nc = AsyncMock(side_effect=TimeoutError)
+    handoff = Handoff()
+    with pytest.raises(TimeoutError):
+        await _frame().publish(relay, handoff)
+    assert not handoff.marked
+
+
+async def test_a_subject_that_cannot_be_named_never_reached_the_connection() -> None:
+    """A peer address the relay rejects fails before the frame is handed over."""
+    relay = MagicMock(spec=NatsRelay)
+    nc = AsyncMock()
+    relay.get_nc = AsyncMock(return_value=nc)
+    relay.talk_notify_subject = MagicMock(side_effect=ValueError("bad tty"))
+    handoff = Handoff()
+    with pytest.raises(ValueError, match="bad tty"):
+        await _frame().publish(relay, handoff)
+    assert not handoff.marked
+    nc.publish.assert_not_awaited()
+
+
+async def test_a_publish_cut_off_by_the_connection_had_reached_it() -> None:
+    relay = MagicMock(spec=NatsRelay)
+    nc = AsyncMock()
+    nc.publish.side_effect = asyncio.CancelledError
+    relay.get_nc = AsyncMock(return_value=nc)
+    relay.talk_notify_subject = MagicMock(return_value="talk.eric")
+    handoff = Handoff()
+    with pytest.raises(asyncio.CancelledError):
+        await _frame().publish(relay, handoff)
+    assert handoff.marked
 
 
 async def test_a_relay_that_cannot_publish_talk_sends_nothing(tmp_path: Path) -> None:
-    await _frame().publish(LocalRelay(tmp_path))
+    await _frame().publish(LocalRelay(tmp_path), Handoff())

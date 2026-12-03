@@ -17,6 +17,7 @@ from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
 from biff.client.connection import RequestTimeoutError
+from biff.line_report import LineReport
 from biff.repl_display import ReplDisplay
 from biff.unreadable_reply import UnreadableReplyError
 from tests._reading import quiet_reading
@@ -321,7 +322,9 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=quiet_reading(opening="hello", phase="connected", peer="eric:tty2")
+        return_value=quiet_reading(
+            reports=(_report("sent", "hello"),), phase="connected", peer="eric:tty2"
+        )
     )
     console = MagicMock()
     console.prompt = "you> "
@@ -337,6 +340,12 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     await conversation._show_arrivals()
 
     assert "you> hello" in shown
+
+
+def _report(outcome: str, line: str, *, partner: str = "eric:tty2") -> LineReport:
+    return LineReport.model_validate(
+        {"line": line, "partner": partner, "outcome": outcome}
+    )
 
 
 def _noted(
@@ -367,22 +376,24 @@ async def test_an_accept_and_hangup_read_together_still_name_the_first_lines() -
     link.talk_read = AsyncMock(
         return_value=quiet_reading(
             ended=True,
-            opening="sent-one",
-            opening_failed=("lost-one",),
-            opening_earlier=("old-one",),
+            reports=(
+                _report("sent", "sent-one"),
+                _report("maybe_sent", "lost-one"),
+                _report("not_sent", "old-one", partner="bob:tty3"),
+            ),
         )
     )
     shown: list[str] = []
     assert await _noted(link, shown)._accepted("eric:tty2") is False
     text = "\n".join(shown)
-    assert "you> sent-one" in text
-    assert "may not have reached them: lost-one" in text
-    assert "earlier talk may not have reached its partner: old-one" in text
+    assert "Your line went to eric:tty2: sent-one" in text
+    assert "Warning: your line to eric:tty2 may not have been sent: lost-one" in text
+    assert "Warning: your line to bob:tty3 was not sent: old-one" in text
 
 
 async def test_a_hangup_shows_the_notes_biffd_returns() -> None:
     link = MagicMock()
-    note = "⚠ Your first line may not have reached them: hello"
+    note = "⚠ Your line to eric:tty2 may not have been sent: hello"
     link.talk_end = AsyncMock(
         return_value=TalkEnded(
             text=f"Talk session with eric ended. {note}", error=False, notes=(note,)
@@ -397,7 +408,7 @@ async def test_an_invite_reply_shows_its_notes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     link = MagicMock()
-    note = "⚠ A first line from an earlier talk may not have reached its partner: old"
+    note = "⚠ Your line to bob:tty3 was not sent: old"
     link.talk = AsyncMock(
         return_value=TalkOutcome(
             text=f"Invite sent to eric:tty2. When they accept... {note}",
@@ -420,7 +431,9 @@ async def test_an_invite_reply_shows_its_notes(
 async def test_an_accept_and_hangup_read_together_end_the_wait_at_once() -> None:
     """The wait stops on that read: no further ticks, no withdraw, no timeout."""
     link = MagicMock()
-    link.talk_read = AsyncMock(return_value=quiet_reading(ended=True, opening="hello"))
+    link.talk_read = AsyncMock(
+        return_value=quiet_reading(ended=True, reports=(_report("sent", "hello"),))
+    )
     link.talk_end = AsyncMock()
     shown: list[str] = []
     ticks = AsyncMock(side_effect=[Tick.IDLE, Tick.IDLE, "end"])
@@ -430,7 +443,7 @@ async def test_an_accept_and_hangup_read_together_end_the_wait_at_once() -> None
     link.talk_end.assert_not_awaited()
     assert not conversation._timed_out
     assert not any("cancelled" in line or "timed out" in line for line in shown)
-    assert "\r\x1b[Kyou> hello" in shown
+    assert "\r\x1b[KYour line went to eric:tty2: hello" in shown
 
 
 async def test_an_accept_and_hangup_read_at_the_deadline_is_no_timeout(
@@ -450,7 +463,7 @@ async def test_an_accept_and_hangup_read_at_the_deadline_is_no_timeout(
 
 async def test_a_failed_hangup_shows_its_text_once() -> None:
     link = MagicMock()
-    note = "⚠ Your first line may not have reached them: hello"
+    note = "⚠ Your line to eric:tty2 may not have been sent: hello"
     link.talk_end = AsyncMock(
         return_value=TalkEnded(
             text=f"Talk session with eric ended locally, but... {note}",
@@ -761,7 +774,7 @@ async def test_an_unreadable_complaint_clears_the_line_and_redraws_the_prompt() 
 
 
 async def test_an_unreadable_hangup_shows_the_lines_biffd_named() -> None:
-    note = "⚠ Your first line may not have reached them: hello"
+    note = "⚠ Your line to eric:tty2 may not have been sent: hello"
     link = MagicMock()
     link.talk_end = AsyncMock(side_effect=_carrying(note))
     shown: list[str] = []

@@ -361,17 +361,19 @@ async def test_a_line_from_a_stranger_at_an_idle_prompt_is_announced(
     await talkers.repl.screen.shows("stray line")
 
 
-async def test_a_line_that_cannot_be_sent_is_reported_and_the_talk_goes_on(
+async def test_a_line_that_cannot_be_sent_waits_and_goes_before_the_next(
     talkers: Talkers,
 ) -> None:
+    """A refused line is reported as waiting, then goes first, once."""
     await talkers.connect()
     talkers.bus.broken = True
-    talkers.repl.typist.type("lost line")
-    await talkers.repl.screen.shows("message not sent")
+    talkers.repl.typist.type("held line")
+    await talkers.repl.screen.shows("your line waits")
     talkers.bus.broken = False
-    talkers.repl.typist.type("kept line")
-    assert await talkers.lines_at_eric(1) == [
-        f"{HEADER_PREFIX}{talkers.kai_at}: kept line"
+    talkers.repl.typist.type("next line")
+    assert await talkers.lines_at_eric(2) == [
+        f"{HEADER_PREFIX}{talkers.kai_at}: held line",
+        f"{HEADER_PREFIX}{talkers.kai_at}: next line",
     ]
 
 

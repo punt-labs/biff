@@ -16,6 +16,7 @@ from biff.formatting import HEADER_PREFIX
 from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay
 from biff.server.talk_description import TalkDescription
+from biff.talk_reading import TalkStanding
 from biff.talk_state import TalkState
 from biff.talk_types import AgentDrain, PendingInvite, TalkNotification, TalkPhase
 from tests._trust_phrases import assert_no_trust_phrase
@@ -174,12 +175,15 @@ class TestFormatAgentDrain:
     def test_a_line_still_being_sent_is_named_as_on_its_way(self) -> None:
         """A read during the accept's send must not look like nothing happened."""
         text = TalkReadout(
-            AgentDrain(messages=(), pending={}), opening_sending=True
+            AgentDrain(messages=(), pending={}),
+            standing=TalkStanding(phase="connected", peer="eric:tty2"),
+            waiting=("hi",),
         ).text()
-        assert (
-            "Your first line has not reached them yet; talk_read reports when it does."
-            in text.split("\n")
+        owed = (
+            "Your line to eric:tty2 has not gone yet; "
+            "talk_read reports when it does: hi"
         )
+        assert owed in text.split("\n")
 
 
 class TestResolveTalkTarget:
@@ -242,8 +246,8 @@ class TestResolveTalkTarget:
     def test_cross_repo_resolves_identity_not_repo(self) -> None:
         """A cross-repo peer resolves to its identity key — repo is not routed.
 
-        Talk routes on (org, identity) (talk.tex ``subjectOf``); the peer's
-        repository never enters the resolution.  The local repo still wins a
+        Talk routes on the identity alone (talk.tex ``subjectOf k = k``); the
+        peer's repository never enters the resolution.  The local repo still wins a
         tty_name collision (presence), but no target repo is returned.
         """
         sessions = [
@@ -286,8 +290,8 @@ class TestTalkNotificationToKey:
     async def test_broadcast_publishes_no_wake(self) -> None:
         """A bare ``user`` target (write/wall) has no identity subject to wake.
 
-        Talk frames route on ``(org, identity)`` (talk.tex ``subjectOf``); a
-        bare-user broadcast names no single session, so no instant-wake frame
+        Talk frames route on the identity alone (talk.tex ``subjectOf k = k``);
+        a bare-user broadcast names no single session, so no instant-wake frame
         is published.  The recipient still drains the durable inbox on its
         next poll tick.
         """
@@ -465,7 +469,7 @@ class TestDoTalk:
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman:tty6", "hi")
         frame = json.loads(nc.publish.call_args[0][1])
         assert (frame["body"], frame["from_tty"]) == ("", "tty1")
-        assert state.talk.opening.held == "hi"
+        assert [entry.line for entry in state.talk.lines.outbox.waiting] == ["hi"]
 
     async def test_invite_names_the_renamed_tty(self) -> None:
         """After a rename syncs state.talk, an invite names the NEW tty.
@@ -599,13 +603,15 @@ class TestDoTalk:
         result = await talk_commands.talk(
             cast("TalkContext", state), "@jfreeman:tty6", "hello"
         )
-        assert "not sent" in result.text.lower()  # transient, actionable
+        assert result.error
+        assert "your line waits" in result.text  # queued, never to be resent
+        assert [entry.line for entry in state.talk.lines.outbox.waiting] == ["hello"]
         assert state.talk.phase is TalkPhase.CONNECTED  # connection left intact
 
     async def test_invite_superseded_during_resolve_refuses(self) -> None:
         """A supersession during the resolve await must not accept the stale key.
 
-        ``talk`` peeks the pending invite, then awaits ``resolve_target``.
+        ``talk`` peeks the pending invite, then awaits ``TalkTarget.resolve``.
         The always-on talk subscription can supersede the invite (a newer
         session of the same user) during that await.  Accepting the stale
         snapshot — or consuming a replacement invite — is a TOCTOU: the handler

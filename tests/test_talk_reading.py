@@ -33,17 +33,13 @@ def test_a_quiet_reading_has_no_news() -> None:
     [
         {"lines": ["▶ eric: hi"]},
         {"ended": True},
-        {"opening": "hi"},
-        {"opening_failed": ["hi"]},
-        {"opening_unposted": ["hi"]},
-        {"opening_earlier": ["hi"]},
-        {"opening_earlier_unposted": ["hi"]},
-        {"opening_earlier_sent": ["hi"]},
-        {"unsent": ["hi"]},
+        {"reports": [{"line": "hi", "partner": "eric:tty2", "outcome": "sent"}]},
+        {"reports": [{"line": "hi", "partner": "eric:tty2", "outcome": "not_sent"}]},
+        {"reports": [{"line": "hi", "partner": "eric:tty2", "outcome": "maybe_sent"}]},
         {"dropped": 1},
         {"accept_published": False},
     ],
-    ids=lambda changed: next(iter(changed)),
+    ids=["lines", "ended", "sent", "not_sent", "maybe_sent", "dropped", "unjoined"],
 )
 def test_a_reading_that_took_a_report_has_news(changed: dict[str, object]) -> None:
     """Each of these is reported once: a listen that took it must return it."""
@@ -53,13 +49,12 @@ def test_a_reading_that_took_a_report_has_news(changed: dict[str, object]) -> No
 @pytest.mark.parametrize(
     "changed",
     [
-        {"opening_unsent": True},
-        {"opening_sending": True},
+        {"waiting": ["hi"], "phase": "connected", "peer": "eric:tty2"},
         {"phase": "connected", "peer": "eric:tty2"},
         {"ready": False},
     ],
-    ids=["opening_unsent", "opening_sending", "connected", "not_ready"],
+    ids=["waiting", "connected", "not_ready"],
 )
 def test_where_a_talk_stands_is_not_news(changed: dict[str, object]) -> None:
-    """A line still owed is reported again by every read until it settles."""
+    """A line still waiting is named again by every read until it goes."""
     assert not quiet_reading(**changed).has_news
