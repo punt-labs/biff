@@ -15,7 +15,7 @@ from punt_observe.logging import Role
 from biff.commands._talk_relay import publish_failure
 from biff.commands.talk import (
     TalkContext,
-    end_or_cancel,
+    TalkEnding,
     publish_auto_accept,
     send_line,
 )
@@ -75,7 +75,7 @@ async def test_failure_context_is_safe(
             )
             assert state.phase is TalkPhase.CONNECTED
         else:
-            result = await end_or_cancel(ctx)
+            result = (await TalkEnding.begin(ctx)).reply(ctx.talk)
             assert result.error is True
             assert state.phase is TalkPhase.IDLE
 

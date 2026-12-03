@@ -31,5 +31,5 @@ class WireInvite(Wire):
     sender: str = Field(alias="from")
     tty: str
     label: str
-    accept: str | None = None  # absent, null or "" (an older biffd): nothing to run
-    key: str = ""  # the session key; an older biffd sends none
+    accept: str | None  # null: talk cannot address the sender, so nothing to run
+    key: str  # the inviting session's key

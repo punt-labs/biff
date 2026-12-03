@@ -6,9 +6,8 @@
 
 - The biffd `arrivals` reply also carries the session's `plan` and the talk `phase`,
   `partner` and `partner_tty`, so a client can show a conversation in progress and the
-  plan without a relay of its own. A newer client reading an older biffd's reply
-  (until `biff daemon restart`) shows no plan and an idle talk, and an older client
-  ignores the new fields; neither fails. A listed talk invite is asked about again
+  plan without a relay of its own. A reply missing any `arrivals` field is refused.
+  A listed talk invite is asked about again
   after its 300 s lifetime, so `[TALK]` goes away without another event.
 
 - `biff enable/disable --scope project|local` on CLI and Claude Code. Bare
@@ -49,7 +48,7 @@
   meanwhile gets the end refused. The hook's budget (15 s) counts from its
   process start, under the script's 20 s kill limit; biffd runs an end it has
   begun to the finish even if the caller goes away. When biffd cannot be reached
-  or refuses the end hello (an older biffd), the failure is logged at WARNING and
+  or refuses the end hello, the failure is logged at WARNING and
   the session's local files are removed (no sentinel is written); once the end was
   sent the outcome is uncertain, so local files are kept and the retention sweep
   finishes it. A session opened partly (a write failed, the deadline passed) is
@@ -235,14 +234,19 @@
   acceptable. biffd's `talk` and `talk_end` replies list their notes in `notes`,
   and `biff talk` shows them: after an invite, after a hangup, and when the accept
   and the partner's hangup arrive together. In that last case `biff talk` ends the
-  wait at once, never as a timeout; after an accept whose first line failed it
-  still opens the conversation, which biffd marks with `joined`, so a refusal
-  never enters or hangs up a talk another terminal on the session owns; when
+  wait at once, never as a timeout; it enters a conversation only when biffd's
+  reply marks it `joined`, which biffd sets when the session is in the talk
+  `biff talk` addressed as the reply leaves. So an accept whose first line failed
+  still opens the conversation, while a refusal never enters or hangs up a talk
+  another terminal on the session owns, and an accept whose talk ended while it
+  was in flight enters nothing; when
   biffd cannot confirm a hangup it says the report of your lines may be lost;
   and when biffd does not answer a typed line in time it names the line as one
   that may not have been sent and keeps the conversation. An end cut off after it
   told the partner (while biffd stamps activity, or the MCP tool refreshes its
-  description) leaves its reports for the next read. The REPL's idle prompt
+  description) leaves its reports for the next read, and so does an MCP
+  `talk_read` or `talk_listen` cut off while it refreshes the description. The
+  REPL's idle prompt
   shows the same first-line reports.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool

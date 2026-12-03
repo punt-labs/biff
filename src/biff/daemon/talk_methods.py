@@ -60,18 +60,16 @@ class TalkMethods:
         to, message = p.text("to"), p.text("message", "")
         p.done()
         if not isinstance(ctx.relay, TalkTransport):
-            return TalkMethods.NEEDS_NATS
-        await update_current_session(ctx)
-        done = await talk_commands.talk(ctx, to, message)
+            done = TalkMethods.NEEDS_NATS
+        else:
+            await update_current_session(ctx)
+            done = await talk_commands.talk(ctx, to, message)
         return CommandResult(
             text=done.text,
             json_data={
                 **TalkReadout.standing_of(ctx.talk).model_dump(),
                 "notes": list(done.notes),
-                # Any success leaves the caller in the talk it addressed; an
-                # error did only when the command says so (an accept whose
-                # line failed), never a refusal naming another talk.
-                "joined": done.joined or not done.error,
+                "joined": done.joined,
             },
             error=done.error,
         )

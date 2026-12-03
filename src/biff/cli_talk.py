@@ -133,9 +133,10 @@ class TalkConversation:
         """Run the talk; a connection lost in a request propagates to :meth:`run`."""
         say = self._console.say
         outcome = await self._link.talk(to, opening)
-        # A refusal carries the session's standing, which may be another
-        # terminal's talk: only a reply that joined the addressed talk goes on.
-        if outcome.phase == "idle" or (outcome.error and not outcome.joined):
+        # A reply carries the session's standing, which may be another
+        # terminal's talk, or none: only a reply that joined the addressed talk
+        # goes on, whether or not it is an error.
+        if not outcome.joined:
             say(terminal_safe(outcome.text))
             return not outcome.error
         # biffd's reply names lines an earlier talk or this accept left: show

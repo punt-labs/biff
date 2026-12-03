@@ -24,6 +24,7 @@ import biff.server.tools.talk as mcp_talk
 from biff.cli_context import CliContext
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.params import Params
+from biff.daemon.talk_channel import TalkChannel
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_echo
 from biff.models import BiffConfig, UserSession
@@ -302,7 +303,7 @@ class TestAcceptInvite:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "hello"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         result = await accepting
         assert wire.lines == []
@@ -321,7 +322,7 @@ class TestAcceptInvite:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "hello"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="new"
         )
@@ -444,7 +445,7 @@ class TestAcceptInvite:
         wire.accept_gate = asyncio.Event()
         accepting = asyncio.create_task(_accept_eric(kai, ""))
         await asyncio.sleep(0)
-        end = await talk_commands.end_or_cancel(kai)
+        end = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         result = await accepting
         assert "may not have reached them: hi" in end.text
@@ -654,13 +655,13 @@ class TestSendLine:
 
 class TestEndOrCancel:
     async def test_no_active_session(self, kai: CliContext) -> None:
-        result = await talk_commands.end_or_cancel(kai)
+        result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert "no active talk session" in result.text.lower()
         assert kai.talk.phase is TalkPhase.IDLE
 
     async def test_end_while_inviting_returns_to_idle(self, kai: CliContext) -> None:
         kai.talk.begin_invite(partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY)
-        result = await talk_commands.end_or_cancel(kai)
+        result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert not result.error
         assert "eric" in result.text
         assert kai.talk.phase is TalkPhase.IDLE
@@ -671,14 +672,14 @@ class TestEndOrCancel:
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi"
         )
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert kai.talk.opening.held == ""
 
     async def test_end_while_connected_returns_to_idle(self, kai: CliContext) -> None:
         kai.talk.begin_connected(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
         )
-        result = await talk_commands.end_or_cancel(kai)
+        result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert "talk session with eric ended" in result.text.lower()
         assert kai.talk.phase is TalkPhase.IDLE
 
@@ -686,8 +687,8 @@ class TestEndOrCancel:
         kai.talk.begin_connected(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
         )
-        await talk_commands.end_or_cancel(kai)
-        second = await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
+        second = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert "no active talk session" in second.text.lower()
 
 
@@ -761,7 +762,7 @@ class TestALineTheEndDropped:
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hi bob"
         )
-        result = await talk_commands.end_or_cancel(kai)
+        result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert "⚠ Your first line may not have reached them: hi bob" in result.text
         assert self._NOT_SENT not in (await TalkReadout.take(kai)).text()
 
@@ -853,7 +854,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "second"))
         await asyncio.sleep(0)
-        end = await talk_commands.end_or_cancel(kai)
+        end = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         accepted = await accepting
         both = end.text + accepted.text
@@ -894,7 +895,7 @@ class TestEveryFirstLineIsAccounted:
         self._invite_eric(kai, "first")
         sending = asyncio.create_task(kai.talk.send_opening())
         await wire.line_entered.wait()
-        result = await talk_commands.end_or_cancel(kai)
+        result = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.line_gate.set()
         await sending
         assert f"{self._LOST}: first" in result.text
@@ -918,7 +919,7 @@ class TestEveryFirstLineIsAccounted:
         self._invite_eric(kai, "first")
         sending = asyncio.create_task(kai.talk.send_opening())
         await entered.wait()
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         gate.set()
         await sending
         kai.talk.begin_invite(
@@ -941,7 +942,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, ""))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         await accepting
         assert frames[-1] == f"end {_ERIC_KEY} after 1 accepts"
@@ -965,7 +966,7 @@ class TestEveryFirstLineIsAccounted:
         self._invite_eric(kai, "secret for eric")
         _eric_accepts_kais_invite(kai)
         await kai.talk.send_opening()  # the accept arrived: the feed sent it
-        end = await talk_commands.end_or_cancel(kai)
+        end = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         kai.talk.begin_invite(
             partner="priya",
             partner_tty="tty3",
@@ -1029,7 +1030,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, ""))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         kai.talk.begin_invite(
             partner="bob", partner_tty="tty3", partner_key="bob:bobhex01", opening="hi"
         )
@@ -1053,7 +1054,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, ""))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         kai.talk.begin_invite(
             partner="bob",
             partner_tty="tty3",
@@ -1090,11 +1091,11 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, ""))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         self._invite_eric(kai, "again")
         wire.accept_gate.set()
         result = await accepting
-        assert ends == [_ERIC_KEY]  # the end_or_cancel frame only
+        assert ends == [_ERIC_KEY]  # the end's own frame only
         assert result.text == "Accepted eric:tty2, but the talk has since ended."
 
     async def test_a_cancel_while_freeing_them_names_the_line(
@@ -1113,7 +1114,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "hi"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         wire.accept_gate.set()
         with pytest.raises(asyncio.CancelledError):
             await accepting
@@ -1174,7 +1175,7 @@ class TestAnEarlierTalksLine:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "old"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         kai.talk.begin_invite(
             partner="bob", partner_tty="tty3", partner_key="bob:bobhex01", opening=""
         )
@@ -1219,7 +1220,7 @@ class TestEveryCutOffLineIsNamed:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "old"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         self._invite_bob(kai)
         kai.talk.opening.report_failed("later")  # bob's talk's own report
         gate.set()
@@ -1248,7 +1249,7 @@ class TestEveryCutOffLineIsNamed:
         _feed_invite_from_eric(kai)
         accepting = asyncio.create_task(_accept_eric(kai, "old"))
         await wire.line_entered.wait()
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         self._invite_bob(kai)
         accepting.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -1264,7 +1265,7 @@ class TestEveryCutOffLineIsNamed:
         monkeypatch.setattr(TalkState, "send_end", _quiet)
         accepting = asyncio.create_task(_accept_eric(kai, "mine"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         monkeypatch.setattr(TalkState, "send_end", _cancelled)
         wire.accept_gate.set()
         with pytest.raises(asyncio.CancelledError):
@@ -1417,7 +1418,7 @@ class TestNoLineVanishes:
         monkeypatch.setattr(TalkState, "send_end", _quiet)
         accepting = asyncio.create_task(_accept_eric(kai, "line"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         gate.set()
         result = await accepting
         assert kai.talk.phase is TalkPhase.IDLE
@@ -1434,10 +1435,9 @@ class TestNoLineVanishes:
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
         )
-        ended = await talk_commands.end_or_cancel(kai)
+        ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert ended.json_data == {
             "notes": ["⚠ Your first line may not have reached them: hello"],
-            "joined": False,
         }
 
 
@@ -1465,7 +1465,7 @@ class TestEveryLineReachesSomeone:
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
         )
         with pytest.raises(asyncio.CancelledError):
-            await talk_commands.end_or_cancel(kai)
+            (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         text = (await TalkReadout.take(kai)).text()
         assert "⚠ Your first line may not have reached them: hello" in text
 
@@ -1495,7 +1495,7 @@ class TestEveryLineReachesSomeone:
         monkeypatch.setattr(TalkState, "send_invite", _quiet)
         with pytest.raises(asyncio.CancelledError):
             await _accept_eric(kai, "for eric")
-        ended = await talk_commands.end_or_cancel(kai)
+        ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         assert "⚠ A line you typed may not have been sent: for eric" in ended.text
         await talk_commands.invite(
             kai,
@@ -1541,7 +1541,7 @@ class TestEveryLineReachesSomeone:
         accepting = asyncio.create_task(_accept_eric(kai, line))
         for _ in range(3):
             await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         gate.set()
         result = await accepting
         assert kai.talk.phase is TalkPhase.IDLE
@@ -1572,7 +1572,7 @@ class TestEveryLineReachesSomeone:
         monkeypatch.setattr(TalkState, "send_end", _quiet)
         accepting = asyncio.create_task(_accept_eric(kai, "late line"))
         await asyncio.sleep(0)
-        await talk_commands.end_or_cancel(kai)
+        (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
         gate.set()
         result = await accepting
         assert "has since ended" in result.text
@@ -1623,31 +1623,9 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
     async def test_an_mcp_end_cut_off_while_it_refreshes_keeps_the_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        tools: dict[str, Callable[..., Awaitable[str]]] = {}
-
-        class _Tools:
-            @staticmethod
-            def tool(
-                **named: object,
-            ) -> Callable[
-                [Callable[..., Awaitable[str]]], Callable[..., Awaitable[str]]
-            ]:
-                def keep(
-                    fn: Callable[..., Awaitable[str]],
-                ) -> Callable[..., Awaitable[str]]:
-                    tools[str(named["name"])] = fn
-                    return fn
-
-                return keep
-
-        state = MagicMock()
-        state.checkout_off = False
-        state.talk = kai.talk
+        tools = _mcp_tools(kai, monkeypatch)
         monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
         monkeypatch.setattr(TalkState, "send_end", _quiet)
-        monkeypatch.setattr(mcp_talk, "update_current_session", _quiet)
-        monkeypatch.setattr(mcp_talk, "refresh_talk", _cancelled)
-        mcp_talk.register(cast("FastMCP[ServerState]", _Tools()), state)
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
         )
@@ -1657,33 +1635,141 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         text = (await TalkReadout.take(kai)).text()
         assert "⚠ Your first line may not have reached them: hello" in text
 
+    @pytest.mark.parametrize("connected", [False, True])
+    async def test_a_hangup_for_a_client_that_left_leaves_the_line_for_the_next(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, connected: bool
+    ) -> None:
+        """biffd ends a talk its last client left; the next client's read names it."""
+        monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
+        )
+        if connected:  # eric accepted; the line was not sent before the hangup
+            _eric_accepts_kais_invite(kai)
+            kai.talk.drain_for_agent()
+            assert kai.talk.phase is TalkPhase.CONNECTED
+        await TalkChannel.hang_up(kai)
+        assert kai.talk.phase is TalkPhase.IDLE
+        text = (await TalkReadout.take(kai)).text()
+        assert "hello" in text
 
-class TestAReplySaysWhetherItJoinedTheTalk:
-    """``joined`` marks a reply that left the caller in the talk it addressed."""
+    @pytest.mark.parametrize("tool", ["talk_read", "talk_listen"])
+    async def test_an_mcp_read_cut_off_while_it_refreshes_keeps_its_reports(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, tool: str
+    ) -> None:
+        """A read that never replied leaves its reports: the next read names them."""
+        tools = _mcp_tools(kai, monkeypatch)
+        kai.talk.opening.report_unsent("typed line")
+        kai.talk.opening.report_failed("first line", earlier=True)
+        with pytest.raises(asyncio.CancelledError):
+            await (tools[tool](0) if tool == "talk_listen" else tools[tool]())
+        text = (await TalkReadout.take(kai)).text()
+        assert "typed line" in text
+        assert "first line" in text
+
+
+def _mcp_tools(
+    kai: CliContext, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Callable[..., Awaitable[str]]]:
+    """Register the MCP talk tools over *kai*'s talk; every refresh is cut off."""
+    tools: dict[str, Callable[..., Awaitable[str]]] = {}
+
+    class _Tools:
+        @staticmethod
+        def tool(
+            **named: object,
+        ) -> Callable[[Callable[..., Awaitable[str]]], Callable[..., Awaitable[str]]]:
+            def keep(
+                fn: Callable[..., Awaitable[str]],
+            ) -> Callable[..., Awaitable[str]]:
+                tools[str(named["name"])] = fn
+                return fn
+
+            return keep
+
+    state = MagicMock()
+    state.checkout_off = False
+    state.talk = kai.talk
+    monkeypatch.setattr(mcp_talk, "NatsRelay", MagicMock)
+    monkeypatch.setattr(mcp_talk, "update_current_session", _quiet)
+    monkeypatch.setattr(mcp_talk, "refresh_talk", _cancelled)
+    mcp_talk.register(cast("FastMCP[ServerState]", _Tools()), state)
+    return tools
+
+
+class TestJoinedIsTheSessionsStandingAfterTheCall:
+    """``joined`` says the session is in the addressed talk as the reply leaves."""
+
+    async def test_a_refused_line_joined_the_talk(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await _register_eric(kai.relay)
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        monkeypatch.setattr(TalkState, "send_message", _unreachable)
+        result = await talk_commands.talk(kai, "@eric:tty2", "hi")
+        assert result.error
+        assert result.joined
+
+    async def test_an_empty_line_joined_the_talk(self, kai: CliContext) -> None:
+        await _register_eric(kai.relay)
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        result = await talk_commands.talk(kai, "@eric:tty2", "")
+        assert result.error
+        assert result.joined
+
+    async def test_a_talk_to_someone_else_did_not_join(self, kai: CliContext) -> None:
+        await _register_eric(kai.relay)
+        kai.talk.begin_connected(
+            partner="alice", partner_tty="tty1", partner_key="alice:alicehex"
+        )
+        result = await talk_commands.talk(kai, "@eric:tty2", "hi")
+        assert result.error
+        assert not result.joined
 
     async def test_an_accept_whose_line_failed_joined_the_talk(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        await _register_eric(kai.relay)
         _feed_invite_from_eric(kai)
         monkeypatch.setattr(TalkState, "send_accept", _quiet)
         monkeypatch.setattr(TalkState, "send_message", _unreachable)
-        result = await _accept_eric(kai, "hi")
+        result = await talk_commands.talk(kai, "@eric", "hi")
         assert result.error
         assert result.joined
 
-    async def test_a_refusal_for_another_talk_did_not_join_it(
-        self, kai: CliContext
+    async def test_an_invite_joined_the_talk_it_opened(self, kai: CliContext) -> None:
+        await _register_eric(kai.relay)
+        result = await talk_commands.talk(kai, "@eric:tty2", "")
+        assert not result.error
+        assert result.joined
+
+    async def test_an_accept_whose_talk_ended_during_its_line_did_not_join(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        kai.talk.begin_connected(
-            partner="alice", partner_tty="tty1", partner_key="alice:alicehex"
-        )
-        result = await talk_commands.invite(
-            kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
-            message="hi",
-        )
-        assert result.error
+        await _register_eric(kai.relay)
+        _feed_invite_from_eric(kai)
+
+        async def end_meanwhile(_state: TalkState, *, to_key: str, body: str) -> None:
+            del to_key, body
+            kai.talk.receive(
+                {
+                    "type": "end",
+                    "from": "eric",
+                    "from_tty": "tty2",
+                    "from_key": _ERIC_KEY,
+                    "body": "",
+                    "to_key": _KAI_KEY,
+                }
+            )
+            kai.talk.drain_connected()  # a read running meanwhile takes the end
+
+        monkeypatch.setattr(TalkState, "send_accept", _quiet)
+        monkeypatch.setattr(TalkState, "send_message", end_meanwhile)
+        result = await talk_commands.talk(kai, "@eric", "hello")
+        assert kai.talk.phase is TalkPhase.IDLE
         assert not result.joined

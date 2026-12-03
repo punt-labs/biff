@@ -2,15 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal
 
-from pydantic import (
-    Field,
-    JsonValue,
-    SerializerFunctionWrapHandler,
-    StringConstraints,
-    model_serializer,
-)
+from pydantic import Field, JsonValue, StringConstraints
 
 from biff.frame_base import FrameBase
 from biff.relay_seed import RelayVariable
@@ -55,18 +49,6 @@ class Hello(FrameBase):
     # Digests of the client's ``BIFF_RELAY_*`` values, never the values: biffd
     # refuses a client whose settings differ from the ones it was started with.
     relay: dict[RelayVariable, _Mac] = Field(default_factory=dict[RelayVariable, str])
-
-    @model_serializer(mode="wrap")
-    def _omit_defaults(
-        self, handler: SerializerFunctionWrapHandler
-    ) -> dict[str, object]:
-        """Leave ``ends`` and ``relay`` off a plain hello, for an older biffd."""
-        fields = cast("dict[str, object]", handler(self))
-        if not self.ends:
-            fields.pop("ends")
-        if not self.relay:
-            fields.pop("relay")
-        return fields
 
 
 class Request(FrameBase):

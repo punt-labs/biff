@@ -79,7 +79,7 @@ class Reply(BaseModel):
         """Return *raw* as a reply.
 
         Raises:
-            UnreadableReplyError: *raw* has no ``text``, as an older daemon's reply.
+            UnreadableReplyError: *raw* has no ``text``.
         """
         try:
             return cls.model_validate(raw)

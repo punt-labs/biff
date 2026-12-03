@@ -113,10 +113,16 @@ def _run_hook(repo: Path, env: dict[str, str], payload: str = "") -> float:
 def _payload_recording_biff_hook_on_path(
     bin_dir: Path, *, record: Path
 ) -> dict[str, str]:
-    """Create a ``biff-hook`` stub that copies its stdin to *record*."""
+    """Create a ``biff-hook`` stub that copies its stdin to *record*.
+
+    The copy is renamed into place, so *record* exists only once it is whole: a
+    test that waits for it never reads a file the stub has created but not filled.
+    """
     bin_dir.mkdir(parents=True, exist_ok=True)
     stub = bin_dir / "biff-hook"
-    stub.write_text(f'#!/usr/bin/env bash\ncat > "{record}"\n')
+    stub.write_text(
+        f'#!/usr/bin/env bash\ncat > "{record}.part"\nmv "{record}.part" "{record}"\n'
+    )
     stub.chmod(0o755)
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"

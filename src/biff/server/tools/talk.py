@@ -109,9 +109,11 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         if not isinstance(state.relay, NatsRelay):
             return "Talk requires a NATS relay connection."
         # Reading is not work: replying with `talk` stamps activity, a poll does not.
-        readout = await TalkReadout.take(state)
+        # The reports are taken after the last wait, so a read cut off before it
+        # replies leaves them for the next.
+        drained = await TalkReadout.drained(state)
         await refresh_talk(mcp, state)
-        return readout.text()
+        return drained.reported(state.talk).text()
 
     @mcp.tool(
         name="talk_listen",
@@ -153,9 +155,9 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         deadline = loop.time() + float(timeout)
         while not state.talk.has_pending_traffic and loop.time() < deadline:
             await state.wake.nudged(deadline - loop.time())
-        readout = await TalkReadout.take(state)
+        drained = await TalkReadout.drained(state)
         await refresh_talk(mcp, state)
-        return readout.text()
+        return drained.reported(state.talk).text()
 
     @mcp.tool(name="talk_end", description="End the current talk session.")
     @track_activity(state)

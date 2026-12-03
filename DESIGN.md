@@ -10117,7 +10117,7 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    no launch refusal for them: the daemon's admission rule is the one place that
    refuses a conflicting value. A hook that cannot open its session logs why and
    says so in the SessionStart context. A SessionEnd that biffd refuses (relay
-   settings that differ, an older biffd) ends nothing and removes nothing, because
+   settings that differ) ends nothing and removes nothing, because
    biffd was reached and reads no sentinels: it logs at ERROR, writes the
    refusal to stderr and exits 1 (an unconfirmed end does too). The wrapper script
    detaches the call and discards its output and status, because Claude Code
@@ -10436,13 +10436,11 @@ field is cleaned of terminal escapes and bounded (200 characters; a wall 512), a
 count is a whole number up to a billion. The display stops with the feed (`close`)
 and draws again when the feed follows a session (`open`).
 
-**Mixed versions.** biffd and the plugin ship together, but a user can run an old
-biffd until `biff daemon restart`. A newer client reading an older biffd's `arrivals`
-reply finds no `plan`, `phase`, `partner` or `partner_tty`: the plan is empty in the
-status file, the `talk` description shows an idle talk (no "connected to"), and
-everything else is shown as usual. An older client reading a newer reply ignores the
-fields it does not know. Both are tested (`ArrivalsSnapshot.of` reads every new field
-with a default and no unknown key).
+**One version.** biffd and the plugin ship together, and no client reads an older
+biffd's reply: biffd always sends every `arrivals` field, and `ArrivalsSnapshot.of`
+refuses a reply missing one (`ValueError`, said once per cause, the last good display
+kept). A biffd still running from before an upgrade is restarted with
+`biff daemon restart`.
 
 ## DES-107: `biff mcp` and the Session Hooks Are Daemon-Only
 

@@ -432,6 +432,7 @@ async def test_an_invite_reply_shows_its_notes(
             phase="inviting",
             peer="eric:tty2",
             notes=(note,),
+            joined=True,
         )
     )
     link.set_plan = AsyncMock()
@@ -568,7 +569,12 @@ async def test_a_refusal_while_the_session_talks_to_another_never_joins_that_tal
     link = MagicMock()
     link.talk = AsyncMock(
         return_value=TalkOutcome(
-            text=refusal, error=True, phase="connected", peer="alice:tty1"
+            text=refusal,
+            error=True,
+            phase="connected",
+            peer="alice:tty1",
+            notes=(),
+            joined=False,
         )
     )
     link.set_plan = AsyncMock()
@@ -581,6 +587,34 @@ async def test_a_refusal_while_the_session_talks_to_another_never_joins_that_tal
     link.set_plan.assert_not_awaited()
     link.talk_end.assert_not_awaited()
     assert shown == [refusal]
+
+
+async def test_a_reply_that_joined_no_talk_never_converses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An accept that outlived its talk is no error, yet there is no talk to enter."""
+    outlived = "Accepted eric:tty2, but the talk has since ended."
+    link = MagicMock()
+    link.talk = AsyncMock(
+        return_value=TalkOutcome(
+            text=outlived,
+            error=False,
+            phase="inviting",
+            peer="bob:tty3",
+            notes=(),
+            joined=False,
+        )
+    )
+    link.set_plan = AsyncMock()
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    conversing = AsyncMock()
+    monkeypatch.setattr(TalkConversation, "_converse", conversing)
+    assert await _noted(link, shown)._talk("eric:tty2", "") is True
+    assert shown == [outlived]
+    conversing.assert_not_awaited()
+    link.set_plan.assert_not_awaited()
+    link.talk_end.assert_not_awaited()
 
 
 async def test_a_line_biffd_does_not_answer_in_time_is_named_and_the_talk_goes_on() -> (

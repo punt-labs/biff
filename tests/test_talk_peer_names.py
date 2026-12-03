@@ -50,6 +50,8 @@ async def test_a_hostile_peer_name_reaches_neither_the_terminal_nor_the_plan() -
             error=False,
             phase="connected",
             peer=hostile,
+            notes=(),
+            joined=True,
         )
     )
     link.set_plan = AsyncMock()

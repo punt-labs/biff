@@ -40,8 +40,7 @@ class WireResult(BaseModel):
         """Return *raw* as a result.
 
         Raises:
-            UnreadableReplyError: *raw* lacks a field every reply has, as an
-                older daemon's does.
+            UnreadableReplyError: *raw* lacks a field every reply has.
         """
         try:
             return cls.model_validate(raw)

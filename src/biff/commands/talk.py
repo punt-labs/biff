@@ -206,27 +206,17 @@ async def send_line(
     )
 
 
-async def send_opening(ctx: TalkContext) -> str:
-    """Send the opening line still owed, and report the line that went out.
+async def send_opening(ctx: TalkContext) -> None:
+    """Send the opening line still owed, while connected.
 
     The accept normally sends it as it arrives; a read sends it when that send
-    failed, or when the read itself completes a mutual invite.  Returns the line
-    sent since the last read, once, or the empty string.  A line still owed
-    shows in ``ctx.talk.opening.held``.
+    failed, or when the read itself completes a mutual invite.  The line that
+    went is reported by ``ctx.talk.opening.take_sent``; a line still owed shows
+    in ``ctx.talk.opening.held``.
     """
     talk_state = ctx.talk
     if talk_state.phase is TalkPhase.CONNECTED:
         await talk_state.send_opening()
-    return talk_state.opening.take_sent()
-
-
-async def end_or_cancel(ctx: TalkContext) -> CommandResult:
-    """Close the active talk session (talk.tex LocalEnd) and reply at once.
-
-    A caller with more to await before it replies uses :class:`TalkEnding`
-    directly, so the reports are taken after its last wait.
-    """
-    return (await TalkEnding.begin(ctx)).reply(ctx.talk)
 
 
 @final
@@ -387,7 +377,7 @@ async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
                 text=f"{user}'s invite changed while connecting — try talk again.",
                 error=True,
             )
-        return await accept_invite(
+        done = await accept_invite(
             ctx,
             user=user,
             pending=pending,
@@ -396,17 +386,17 @@ async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
             resolve_tty=resolve_tty or "",
             message=message,
         )
-
-    connected_here = (
+    elif (
         talk_state.phase is TalkPhase.CONNECTED and talk_state.partner_key == relay_key
-    )
-    if connected_here:
-        return await send_line(ctx, to_key=relay_key, display=display, message=message)
-    return await invite(
-        ctx,
-        user=user,
-        relay_key=relay_key,
-        display=display,
-        resolve_tty=resolve_tty or "",
-        message=message,
-    )
+    ):
+        done = await send_line(ctx, to_key=relay_key, display=display, message=message)
+    else:
+        done = await invite(
+            ctx,
+            user=user,
+            relay_key=relay_key,
+            display=display,
+            resolve_tty=resolve_tty or "",
+            message=message,
+        )
+    return Acceptance.settled(done, talk_state, relay_key)

@@ -815,8 +815,39 @@ async def test_a_talk_reply_says_whether_it_joined_the_talk(
     """biffd forwards ``joined``, so biff talk enters only the talk it addressed."""
 
     async def joined(*_args: object, **_kwargs: object) -> CommandResult:
-        return Acceptance.reply("Connected.", (), error=True, joined=True)
+        return CommandResult(
+            text="Connected.", json_data={"notes": [], "joined": True}, error=True
+        )
 
     monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", joined)
     reply = await pair.kai.request("talk", to=pair.eric_at, message="")
     assert _data(reply)["joined"] is True
+
+
+async def test_a_talk_reply_that_did_not_join_says_so_without_an_error(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An accept that outlived its talk is no error, and joined nothing."""
+
+    async def outlived(*_args: object, **_kwargs: object) -> CommandResult:
+        return CommandResult(
+            text="Accepted eric:tty2, but the talk has since ended.",
+            json_data={"notes": [], "joined": False},
+        )
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", outlived)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["joined"] is False
+
+
+async def test_a_bare_talk_to_the_partner_of_a_live_talk_joins_it(pair: _Pair) -> None:
+    """With no line, biff talk to the current partner re-enters the talk."""
+    await pair.say(pair.kai, pair.eric_at, "")
+    await pair.eric.request("talk", to=pair.kai_at, message="")  # accepts
+    again = cast(
+        "dict[str, object]",
+        await pair.eric.request("talk", to=pair.kai_at, message=""),
+    )
+    assert again["error"] is True  # there was nothing to send
+    assert _data(again)["phase"] == "connected"
+    assert _data(again)["joined"] is True

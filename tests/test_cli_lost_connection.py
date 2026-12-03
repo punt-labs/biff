@@ -20,10 +20,9 @@ from biff.cli_daemon import DaemonCommand
 from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkOutcome
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
 from biff.client.connection import ConnectionLostError
-from biff.commands import CommandResult
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
@@ -53,7 +52,14 @@ def _reading(phase: str, *, ended: bool = False) -> TalkReading:
 
 
 def _outcome(phase: str) -> TalkOutcome:
-    return TalkOutcome(text="ok", error=False, phase=phase, peer="eric:tty2")  # type: ignore[arg-type]
+    return TalkOutcome(
+        text="ok",
+        error=False,
+        phase=phase,  # type: ignore[arg-type]
+        peer="eric:tty2",
+        notes=(),
+        joined=phase != "idle",
+    )
 
 
 class _Link:
@@ -80,9 +86,9 @@ class _Link:
         await self._go("talk_read")
         return _reading("inviting")
 
-    async def talk_end(self) -> CommandResult:
+    async def talk_end(self) -> TalkEnded:
         await self._go("talk_end")
-        return CommandResult(text="ended")
+        return TalkEnded(text="ended", error=False, notes=())
 
     async def set_plan(self, text: str) -> None:
         await self._go("set_plan")
@@ -203,11 +209,20 @@ class _Client:
             raise LOST
         replies: dict[str, object] = {
             "talk": {
-                "data": {"phase": "connected", "peer": "eric:tty2"},
+                "data": {
+                    "phase": "connected",
+                    "peer": "eric:tty2",
+                    "notes": [],
+                    "joined": True,
+                },
                 "error": False,
                 "text": "ok",
             },
-            "talk_end": {"data": {"ended": True}, "error": False, "text": "ended"},
+            "talk_end": {
+                "data": {"ended": True, "notes": []},
+                "error": False,
+                "text": "ended",
+            },
             "plan": {"data": None, "error": False, "text": ""},
         }
         return replies[method]
@@ -232,8 +247,8 @@ async def test_a_plan_the_real_link_cannot_set_never_ends_the_talk() -> None:
 async def test_a_hangup_biffd_could_not_deliver_is_shown_and_not_a_failure() -> None:
     link = _Link(phase="connected", raises=set())
     link.talk_end = AsyncMock(  # type: ignore[method-assign]
-        return_value=CommandResult(
-            text="ended locally; the peer may not know", error=True
+        return_value=TalkEnded(
+            text="ended locally; the peer may not know", error=True, notes=()
         )
     )
     console = _console(["end"])

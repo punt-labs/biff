@@ -100,20 +100,26 @@ class Acceptance:
 
     @staticmethod
     def reply(
-        text: str,
-        notes: tuple[str, ...],
-        *,
-        error: bool = False,
-        joined: bool = False,
+        text: str, notes: tuple[str, ...], *, error: bool = False
     ) -> CommandResult:
-        """Return *text* with *notes* after it; ``json_data`` lists the notes.
-
-        *joined* says the caller is in the talk it addressed, whatever *error*
-        says: a client enters that conversation, and no other.
-        """
+        """Return *text* with *notes* after it; ``json_data`` lists the notes."""
         tail = "".join(f" {note}" for note in notes)
-        data = {"notes": list(notes), "joined": joined}
-        return CommandResult(text=text + tail, json_data=data, error=error)
+        return CommandResult(
+            text=text + tail, json_data={"notes": list(notes)}, error=error
+        )
+
+    @staticmethod
+    def settled(done: CommandResult, talk: TalkState, relay_key: str) -> CommandResult:
+        """Return *done*, saying whether the session is now in *relay_key*'s talk.
+
+        Read when the reply leaves, not from the reply's kind: a talk can end,
+        or another begin, while an accept or a line is in flight, and an error
+        (a line the relay refused) can leave the caller in the talk it
+        addressed.  A client enters that conversation, and no other.
+        """
+        joined = talk.phase is not TalkPhase.IDLE and talk.partner_key == relay_key
+        data = {"notes": list(done.notes), "joined": joined}
+        return CommandResult(text=done.text, json_data=data, error=done.error)
 
     async def publish(
         self, relay_key: str, consumed: PendingInvite | None
@@ -171,7 +177,6 @@ class Acceptance:
             text,
             (*notes, *self._unsent_notes(current=current)),
             error=True,
-            joined=self._was_connected and current,
         )
 
     def _unsent_notes(self, *, current: bool) -> tuple[str, ...]:
@@ -243,7 +248,7 @@ class Acceptance:
         lines.append("Use talk_read to see replies, talk_end to close.")
         return CommandResult(
             text="\n".join(lines),
-            json_data={"notes": notes, "joined": True},
+            json_data={"notes": notes},
             error=error,
         )
 

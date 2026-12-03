@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 import biff.commands.talk as talk_commands
@@ -58,31 +58,44 @@ class TalkReadout:
 
     @classmethod
     async def take(cls, ctx: TalkContext) -> Self:
-        """Drain *ctx*'s talk state, and send the accept a mutual glare owes."""
+        """Drain *ctx*'s talk state, send what is owed, and take the reports."""
+        return (await cls.drained(ctx)).reported(ctx.talk)
+
+    @classmethod
+    async def drained(cls, ctx: TalkContext) -> Self:
+        """Drain *ctx*'s talk state and send the accept and line it owes.
+
+        The reports are left for :meth:`reported`: a caller with more to await
+        before it replies takes them after its last wait, so a read cut off
+        before it replies leaves them for the next.
+        """
         talk = ctx.talk
         drain = talk.drain_for_agent()
-        published, opening = False, ""
+        published = False
         try:
             published = await cls.publish_owed_accept(ctx, drain)  # before the line
-            opening = await talk_commands.send_opening(ctx)
+            await talk_commands.send_opening(ctx)
         except Exception:
             # A bug, not an unreachable relay: the drain already took the
             # partner's lines from the queue, so this read must still show them.
-            # A first line a bug cut off is reported as failed below.
+            # A first line a bug cut off is reported as failed.
             logger.exception("talk read could not finish its sends")
-        return cls(
-            drain,
-            accept_published=published,
-            opening=opening,
-            opening_failed=talk.opening.take_failed(),
-            opening_earlier=talk.opening.take_earlier(),
-            opening_earlier_sent=talk.opening.take_earlier_sent(),
-            unsent=talk.opening.take_unsent(),
-            standing=cls.standing_of(talk),
+        return cls(drain, accept_published=published)
+
+    def reported(self, talk: TalkState) -> Self:
+        """Return this read with *talk*'s reports taken, once, and its standing."""
+        opening = talk.opening
+        return replace(
+            self,
+            opening=opening.take_sent(),
+            opening_failed=opening.take_failed(),
+            opening_earlier=opening.take_earlier(),
+            opening_earlier_sent=opening.take_earlier_sent(),
+            unsent=opening.take_unsent(),
+            standing=self.standing_of(talk),
             # While inviting, the held line waits for the accept: it is not owed.
-            opening_unsent=talk.phase is TalkPhase.CONNECTED
-            and bool(talk.opening.held),
-            opening_sending=bool(talk.opening.sending),
+            opening_unsent=talk.phase is TalkPhase.CONNECTED and bool(opening.held),
+            opening_sending=bool(opening.sending),
             dropped=talk.take_dropped(),
             ready=talk.subscribed,
         )

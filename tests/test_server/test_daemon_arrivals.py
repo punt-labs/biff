@@ -14,6 +14,7 @@ from biff.server.channel_content import EventKind
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.channel_gate import Gate
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
+from tests._arrivals import QUIET_ARRIVALS
 
 
 class _Sink:
@@ -46,6 +47,11 @@ def _snapshot(
         talk_pending=talk_pending,
         talk_lines=talk_lines,
         mesg_on=mesg_on,
+        plan="",
+        phase="idle",
+        partner="",
+        partner_tty="",
+        tty_name="",
     )
 
 
@@ -70,17 +76,7 @@ def _event(kind: str, sender: str = "eric", tty: str = "tty1") -> Event:
 async def test_mail_is_announced_when_the_stream_position_is_huge(mark: int) -> None:
     """The mark is a stream sequence, not a count: no cap may drop the arrival."""
     arrivals = DaemonArrivals()
-    arrivals.refresh(
-        ArrivalsSnapshot.of(
-            {
-                "mark": mark,
-                "unread": 1,
-                "wall": None,
-                "invites": [],
-                "talk_pending": 0,
-            }
-        )
-    )
+    arrivals.refresh(ArrivalsSnapshot.of({**QUIET_ARRIVALS, "mark": mark, "unread": 1}))
 
     reading = await arrivals.reading(EventKind.MAIL)
 
@@ -207,13 +203,9 @@ def test_a_malformed_wall_is_logged_and_skipped_not_fatal(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     data: dict[str, object] = {
+        **QUIET_ARRIVALS,
         "mark": 1,
-        "unread": 0,
         "wall": {"text": "", "from_user": "eric"},  # no text, no expiry
-        "invites": [],
-        "talk_pending": 0,
-        "talk_lines": 0,
-        "mesg": True,
     }
 
     with caplog.at_level(logging.WARNING):

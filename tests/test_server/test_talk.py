@@ -323,7 +323,7 @@ class TestValidatedSenderKey:
 class TestTalkEndResilience:
     """talk end resets local state even when the best-effort publish fails.
 
-    Exercises ``commands.talk.end_or_cancel`` directly with a mock NatsRelay
+    Exercises ``commands.talk.TalkEnding`` directly with a mock NatsRelay
     whose publish raises: LocalRelay's ``send_*`` is a no-op and can never fail,
     so the transient-failure paths need an injectable relay.
     """
@@ -347,7 +347,9 @@ class TestTalkEndResilience:
         state = MagicMock()
         state.talk = talk
         state.relay = relay
-        result = await talk_commands.end_or_cancel(cast("TalkContext", state))
+        result = (
+            await talk_commands.TalkEnding.begin(cast("TalkContext", state))
+        ).reply(state.talk)
         assert talk.phase is TalkPhase.IDLE  # reset despite the publish failure
         assert "~5 min" in result.text  # the accurate pending-invite TTL promise
         assert result.error  # transient publish failure signals a non-zero outcome
@@ -373,7 +375,9 @@ class TestTalkEndResilience:
         state = MagicMock()
         state.talk = talk
         state.relay = relay
-        result = await talk_commands.end_or_cancel(cast("TalkContext", state))
+        result = (
+            await talk_commands.TalkEnding.begin(cast("TalkContext", state))
+        ).reply(state.talk)
         assert talk.phase is TalkPhase.IDLE  # local session ended regardless
         lowered = result.text.lower()
         assert "min" not in lowered  # no false ~5-min timeout promise
@@ -403,7 +407,9 @@ class TestTalkEndResilience:
         state.talk = talk
         state.relay = relay
         with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
-            await talk_commands.end_or_cancel(cast("TalkContext", state))
+            (await talk_commands.TalkEnding.begin(cast("TalkContext", state))).reply(
+                state.talk
+            )
         records = [r for r in caplog.records if r.name == "biff.commands.talk"]
         assert records  # the failure was logged
         assert all(r.levelno == logging.INFO for r in records)
