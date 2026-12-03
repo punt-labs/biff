@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff._cli_runtime import CliInvocation
-from biff._stdlib import Scope, exists_nofollow, is_file_nofollow
+from biff._entry import Entry
+from biff._stdlib import Scope
 from biff._vendored_guide import VendoredGuide
 from biff.ci_workflow import check_workflow_destination
 from biff.enablement import RepoEnablement
@@ -48,32 +49,32 @@ def _repo(root: Path) -> Path:
     return root
 
 
-class TestNofollowHelpers:
+class TestEntry:
     def test_missing_entry_is_absent(self, tmp_path: Path) -> None:
-        assert not exists_nofollow(tmp_path / "nope")
+        assert not Entry(tmp_path / "nope").exists
 
     def test_entry_below_a_file_is_absent(self, tmp_path: Path) -> None:
         (tmp_path / "f").write_text("x")
-        assert not exists_nofollow(tmp_path / "f" / "g")
+        assert not Entry(tmp_path / "f" / "g").exists
 
     def test_dangling_symlink_exists_and_is_not_a_file(self, tmp_path: Path) -> None:
         link = tmp_path / "link"
         link.symlink_to(tmp_path / "gone")
-        assert (exists_nofollow(link), is_file_nofollow(link)) == (True, False)
+        assert (Entry(link).exists, Entry(link).is_file) == (True, False)
 
     def test_regular_file_is_a_file(self, tmp_path: Path) -> None:
         (tmp_path / "f").write_text("x")
-        assert is_file_nofollow(tmp_path / "f")
+        assert Entry(tmp_path / "f").is_file
 
     def test_unreadable_parent_raises_from_exists(self, tmp_path: Path) -> None:
         (tmp_path / "d").mkdir()
         with _unreadable(tmp_path / "d"), pytest.raises(PermissionError):
-            exists_nofollow(tmp_path / "d" / "f")
+            Entry(tmp_path / "d" / "f").exists
 
     def test_unreadable_parent_raises_from_is_file(self, tmp_path: Path) -> None:
         (tmp_path / "d").mkdir()
         with _unreadable(tmp_path / "d"), pytest.raises(PermissionError):
-            is_file_nofollow(tmp_path / "d" / "f")
+            Entry(tmp_path / "d" / "f").is_file
 
 
 class TestVendoredGuide:

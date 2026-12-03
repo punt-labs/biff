@@ -45,13 +45,8 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff._stdlib import (
-    Scope,
-    enabled_marker_path,
-    exists_nofollow,
-    is_regular_file,
-    scope_dir,
-)
+from biff._entry import Entry
+from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -203,9 +198,8 @@ class RepoEnablement:
             opt_out, clear_opt_out=clear_opt_out, replace_workflow=replace_workflow
         )
         artifacts = CheckoutArtifacts(self._root, self._scope)
-        disabled = artifacts.directory / "disabled"
         if local and is_regular_file(enabled_marker_path(self._root)):
-            return self._inherit_project(disabled)
+            return self._inherit_project(artifacts.disabled)
         if not local and resolve_hooks_dir(self._root) is None:
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -272,7 +266,7 @@ class RepoEnablement:
             hooks_changed = () if local else tuple(deploy_git_hooks(self._root))
             changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
             if local:
-                disabled = artifacts.directory / "disabled"
+                disabled = artifacts.disabled
                 writes.apply(lambda: disabled.unlink(missing_ok=True), disabled)
             if clear is not None:
                 clear.unlink(missing_ok=True)
@@ -308,12 +302,12 @@ class RepoEnablement:
         if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
             msg = "--clear-opt-out and --replace-workflow require --scope project"
             raise ValueError(msg)
-        if exists_nofollow(opt_out) and not clear_opt_out:
+        if Entry(opt_out).exists and not clear_opt_out:
             msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
             raise ValueError(msg)
 
     def _inherit_project(self, disabled: Path) -> EnablementChange:
-        if exists_nofollow(disabled):
+        if Entry(disabled).exists:
             PersonalTargets(self._root).verify(disabled)
             disabled.unlink()
         return EnablementChange(
