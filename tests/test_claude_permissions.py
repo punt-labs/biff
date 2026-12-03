@@ -450,7 +450,11 @@ class TestHardening:
 
 
 def _open_fds() -> int:
-    return sum(1 for _ in Path("/proc/self/fd").iterdir())
+    # Linux exposes the table at /proc/self/fd; macOS has no /proc, only /dev/fd.
+    fd_dir = Path("/proc/self/fd")
+    if not fd_dir.is_dir():
+        fd_dir = Path("/dev/fd")
+    return sum(1 for _ in fd_dir.iterdir())
 
 
 class TestLegacyRulesLookup:
