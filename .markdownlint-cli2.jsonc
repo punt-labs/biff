@@ -5,6 +5,7 @@
     ".punt-labs/local/",
     ".punt-labs/quarry/captures/",
     ".tmp/",
-    ".venv/"
+    ".venv/",
+    "**/*.local.md"
   ]
 }
