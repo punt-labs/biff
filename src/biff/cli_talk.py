@@ -208,7 +208,11 @@ class TalkConversation:
                     say(f"Talk with {peer} cancelled.")
                     await self._withdraw()
                     return False
-                else:
+                else:  # no talk is open yet: the line goes nowhere, so say so
+                    say(
+                        f"{peer} has not answered yet, so this line was not sent: "
+                        f"{terminal_safe(got)}"
+                    )
                     self._console.release()
         except (asyncio.CancelledError, KeyboardInterrupt):
             await self._withdraw()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Self, final
 
@@ -12,7 +13,7 @@ if TYPE_CHECKING:
     from biff.invite_expiry import InviteExpiry
     from biff.talk_types import TalkNotification
 
-__all__ = ["MAX_PENDING_INVITES", "PendingInvites", "Restored"]
+__all__ = ["MAX_PENDING_INVITES", "PendingInvites", "Restoration", "Restored"]
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +33,25 @@ class Restored(Enum):
     """What became of an invite a failed accept put back."""
 
     KEPT = auto()
-    """It can be accepted again, or the accept had taken none to lose."""
+    """It can be accepted again."""
     SUPERSEDED = auto()
     """Another session of its user invited meanwhile; that invite stays instead."""
     DROPPED = auto()
     """Newer inviters filled the list, and it was the oldest."""
     EXPIRED = auto()
     """It reached its deadline while the accept failed."""
+
+
+@dataclass(frozen=True, slots=True)
+class Restoration:
+    """The answer to a put-back: what became of the invite, and what is listed."""
+
+    outcome: Restored
+    listed: PendingInvite
+    """The user's invite listed after the put-back: the newer one when
+    superseded, else the one put back (listed only when kept).  Read from the
+    same aging as *outcome*, so a later look that finds it gone cannot
+    contradict the answer."""
 
 
 @final
@@ -110,33 +123,32 @@ class PendingInvites:
         return self._by_user.pop(user, None)
 
     def restore(
-        self,
-        invite: PendingInvite | None,  # None: the accept took no invite
-        expiry: InviteExpiry,
-        clock: float,
-    ) -> Restored:
+        self, invite: PendingInvite, expiry: InviteExpiry, clock: float
+    ) -> Restoration:
         """Put back an invite a failed accept took, unless a newer one arrived.
 
-        A new inviter may have filled the place it left, so the bound holds here
-        as it does for :meth:`record`, and the invite put back may be the one
-        dropped.  It keeps its first arrival, so the accept may have outlasted
-        it: *expiry* ages the set out at *clock* before the answer.  Say whether
-        that invite can still be accepted and, when not, why: an invite from
-        another session of its user replaced it, or it expired (whether or not
-        the list was also full), or the full list dropped it.
+        talk.tex treats a failed accept as one that never happened, so the list
+        becomes what it would be had the invite never been taken.  A new
+        inviter may have filled the place it left, so the bound holds here as
+        it does for :meth:`record`: the oldest by arrival is dropped, which may
+        be the invite put back or another inviter's, exactly the one that new
+        arrival would have dropped had the invite stayed.  It keeps its first
+        arrival, so the accept may have outlasted it: *expiry* ages the set out
+        at *clock* before the answer.  Say whether that invite can still be
+        accepted and, when not, why: an invite from another session of its user
+        replaced it, or it expired (whether or not the list was also full), or
+        the full list dropped it.
         """
-        if invite is None:
-            return Restored.KEPT
         if invite.user not in self._by_user:
             self._put(invite)
         self.age_out(expiry, clock)
         if (current := self._by_user.get(invite.user)) is not None:
             if current.session_key == invite.session_key:
-                return Restored.KEPT
-            return Restored.SUPERSEDED
+                return Restoration(Restored.KEPT, current)
+            return Restoration(Restored.SUPERSEDED, current)
         if expiry.pending({invite.user: invite}, clock):
-            return Restored.DROPPED
-        return Restored.EXPIRED
+            return Restoration(Restored.DROPPED, invite)
+        return Restoration(Restored.EXPIRED, invite)
 
     def _put(self, invite: PendingInvite) -> None:
         """Keep *invite*; a new inviter at the cap drops the oldest by arrival.

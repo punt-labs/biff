@@ -96,6 +96,11 @@ async def accept_invite(
     # Consume, but keep the popped invite: a failed accept publish must restore
     # it so a retry re-accepts rather than sending a fresh outbound invite.
     consumed = talk_state.consume_pending_invite(user)
+    if consumed is None:  # it aged out after the caller found it
+        return CommandResult(
+            text=f"{user}'s invite is gone, so ask them to invite you again.",
+            error=True,
+        )
     # Name the connected partner by the inviter's DISPLAY tty (``ttyN``), not the
     # session-key hex, so the connected hint reads ``talk user:ttyN`` — the
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.

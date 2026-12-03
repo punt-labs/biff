@@ -1513,6 +1513,20 @@ $RespondToInviteWhileConnected$ the talk and any held opening line are
 unchanged.  Each of those states is reachable by the operations already
 given, so no operation of its own is needed.
 
+The implementation's publish is not instantaneous, and frames arrive while
+it is in flight.  When the accept answers the invite of the session we are
+inviting ($RespondToInviteWhileInviting$), that session's accept of our
+invite can arrive in that window.  In the model the accept did not happen,
+so that frame waits in $queue$ and $DrainAcceptWhileInviting$ connects the
+session, after which $SendOpeningOnRead$ (or $SendOpeningOnAccept$, had it
+arrived after) sends the held line.  The implementation is connected during
+the window, where an accept frame is protocol noise and a drain discards
+it.  So it records that the connected partner's accept arrived, and a
+failed publish then performs the model's sequence at once: the accept not
+having happened, $DrainAcceptWhileInviting$ on the frame it recorded, and
+the send of the held line.  The resulting state is one the model reaches,
+so this needs no operation of its own either.
+
 \begin{schema}{SendAcceptLine}
   \Delta TalkState
 \where

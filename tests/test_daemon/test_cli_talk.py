@@ -185,6 +185,28 @@ async def test_biff_talk_fails_when_biffd_is_lost_mid_talk(
     assert "biffd connection lost" in screen.err
 
 
+async def test_a_line_typed_while_waiting_is_named_as_not_sent(
+    harness: Harness, repo: Path, bus: TalkBus, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No talk is open yet: the line goes nowhere, and the person is told so."""
+    assert bus is not None
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    status = cast("dict[str, dict[str, str]]", await eric.request("status"))
+    eric_at = f"eric:{status['data']['tty_name']}"
+    typist, screen = Typist(), Screen(capsys)
+    talk = asyncio.create_task(
+        TalkConversation.alone(_command(harness), eric_at, "", read=typist)
+    )
+    await screen.shows("Waiting for")
+    typist.type("are you there?")
+    await screen.shows(
+        f"{eric_at} has not answered yet, so this line was not sent: are you there?"
+    )
+    typist.type("end")
+    assert await asyncio.wait_for(talk, timeout=5.0) is True  # a cancel is no failure
+    await screen.shows(f"Talk with {eric_at} cancelled.")
+
+
 async def test_a_hangup_that_arrives_with_the_accept_ends_the_wait(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

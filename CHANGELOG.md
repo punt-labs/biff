@@ -279,14 +279,19 @@
   its invite was dropped that way says so and to ask them to invite you again,
   not to try again; one that failed while its invite passed its deadline says
   the invite expired, and to ask them to invite you again; one that failed
-  after another session of the same user invited you names that session's
-  address to accept, instead of telling you to try again, which would have
-  invited the old session or accepted one you never answered. When both of
+  after another session of the same user invited you gives the `talk` command
+  that accepts that invite (or, when that session's address is not one `talk`
+  accepts, says only that they invited you again from another session),
+  instead of telling you to try again, which would have invited the old
+  session or accepted one you never answered. When both of
   you invited each other and your accept fails, your own invite stays out,
   still holding its first line, so their accept of it still connects you;
   before, the session went idle, their accept was dropped, and they were left
-  connected to no one. Only a line typed with the failed accept is named as
-  lost. A
+  connected to no one. If their accept of your invite arrived while yours was
+  still on its way, the failed accept leaves you connected to them, sends your
+  invite's first line, and says they accepted your invite; before, you were
+  left inviting a partner who was already connected to you. Only a line typed
+  with the failed accept is named as not sent: it was never sent. A
   line typed into `biff talk` is sent only into the live talk with that
   partner, matched against the partner the talk connected with, so a partner
   who renamed their tty or whose presence lapsed still gets it: when the talk

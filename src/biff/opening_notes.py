@@ -69,6 +69,10 @@ class OpeningNotes:
         advice = "; send it again if needed" if live else ""
         return self._warned(f"your first line may not have reached them{advice}", line)
 
+    def not_sent(self, line: str) -> str:
+        """Warn that the first *line* never went: its accept, or its talk, did not."""
+        return self._warned("your first line was not sent", line)
+
     def earlier(self, line: str) -> str:
         """Warn that an earlier talk's first *line* may not have reached its partner."""
         return self._warned(

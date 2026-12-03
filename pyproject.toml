@@ -283,6 +283,7 @@ prefixes = [
     "session_edit",
     "session_handle",
     "session_registry",
+    "talk_frame",
     "talk_latch",
     "talk_opening",
     "talk_state",

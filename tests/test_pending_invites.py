@@ -82,18 +82,25 @@ def test_age_out_drops_only_invites_past_the_ttl() -> None:
     assert list(invites.snapshot()) == ["new"]
 
 
-def test_a_restore_at_the_bound_evicts_the_oldest_too() -> None:
-    """A failed accept puts its invite back; a newer inviter filled the gap."""
+def test_a_restore_at_the_bound_evicts_the_oldest_too(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A failed accept puts its invite back; a newer inviter filled the gap.
+
+    The other inviter it crowds out is logged, as an arrival's eviction is.
+    """
     invites = PendingInvites()
     for n in range(MAX_PENDING_INVITES):
         invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
     taken = invites.pop("u050")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    invites.restore(taken, _NEVER, 0.0)
+    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+        invites.restore(taken, _NEVER, 0.0)
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u050" in users, "u000" in users, "late" in users) == (True, False, True)
+    assert "u000" in caplog.text
 
 
 def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
@@ -110,7 +117,7 @@ def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
     with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
-        kept = invites.restore(taken, _NEVER, 0.0)
+        kept = invites.restore(taken, _NEVER, 0.0).outcome
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u000" in users, "u001" in users, "late" in users) == (False, True, True)
@@ -123,7 +130,7 @@ def test_a_restore_that_fits_says_the_invite_is_kept() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    assert invites.restore(taken, _NEVER, 0.0) is Restored.KEPT
+    assert invites.restore(taken, _NEVER, 0.0).outcome is Restored.KEPT
     assert "eric" in invites.snapshot()
 
 
@@ -138,15 +145,19 @@ def test_a_restore_after_a_newer_invite_from_that_user_says_superseded() -> None
     taken = invites.pop("eric")
     assert taken is not None
     invites.record(_invite("eric", "eric:new00002"), arrived=2.0)
-    assert invites.restore(taken, _NEVER, 3.0) is Restored.SUPERSEDED
+    restoration = invites.restore(taken, _NEVER, 3.0)
+    assert restoration.outcome is Restored.SUPERSEDED
+    assert restoration.listed.session_key == "eric:new00002"
     assert invites.snapshot()["eric"].session_key == "eric:new00002"
 
 
-def test_a_restore_of_nothing_taken_loses_nothing() -> None:
+def test_a_restore_names_the_invite_it_put_back() -> None:
+    """The answer carries the invite listed, so no second look can miss it."""
     invites = PendingInvites()
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
-    assert invites.restore(None, _NEVER, 0.0) is Restored.KEPT
-    assert "eric" in invites.snapshot()
+    taken = invites.pop("eric")
+    assert taken is not None
+    assert invites.restore(taken, _NEVER, 0.0).listed is taken
 
 
 def test_a_restore_expired_and_crowded_out_says_it_expired() -> None:
@@ -157,7 +168,7 @@ def test_a_restore_expired_and_crowded_out_says_it_expired() -> None:
     taken = invites.pop("u000")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    restored = invites.restore(taken, InviteExpiry(100.0), 115.0)
+    restored = invites.restore(taken, InviteExpiry(100.0), 115.0).outcome
     assert restored is Restored.EXPIRED
 
 
@@ -177,6 +188,6 @@ def test_a_restore_past_the_deadline_says_the_invite_is_gone() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    restored = invites.restore(taken, InviteExpiry(5.0), 10.0)
+    restored = invites.restore(taken, InviteExpiry(5.0), 10.0).outcome
     assert restored is Restored.EXPIRED
     assert len(invites) == 0

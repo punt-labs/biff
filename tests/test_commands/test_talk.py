@@ -296,7 +296,7 @@ class TestAcceptInvite:
         assert "Sent:" not in result.text
         assert "the talk has since ended" in result.text
         assert result.error
-        assert "⚠ Your first line may not have reached them: hello" in result.text
+        assert "⚠ Your first line was not sent: hello" in result.text
 
     async def test_a_talk_ended_and_begun_again_during_the_accept_sends_no_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -315,7 +315,7 @@ class TestAcceptInvite:
         result = await accepting
         assert wire.lines == []
         assert result.error
-        assert "⚠ Your first line may not have reached them: hello" in result.text
+        assert "⚠ Your first line was not sent: hello" in result.text
         assert "Connected to" not in result.text
         assert kai.talk.opening.held == "new"
 
@@ -524,6 +524,59 @@ class TestAcceptInvite:
         assert "full list" not in result.text
         assert "their invite expired, so ask them to invite you again" in result.text
 
+    async def test_an_accept_whose_invite_is_gone_connects_nothing(
+        self, kai: CliContext
+    ) -> None:
+        """The invite went (it aged out) before the accept could take it.
+
+        Connecting would join a talk no invite asked for, and a failure would
+        then say "try again", which sends a new invite.
+        """
+        pending = _feed_invite_from_eric(kai)
+        assert kai.talk.consume_pending_invite("eric") is not None
+        result = await talk_commands.accept_invite(
+            kai,
+            user="eric",
+            pending=pending,
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            message="hi",
+        )
+        assert result.error
+        assert kai.talk.phase is TalkPhase.IDLE
+        assert "eric's invite is gone, so ask them to invite you again" in result.text
+
+    async def test_a_failed_accept_reads_the_newer_invite_once(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The newer invite may age out between two looks; the reply needs one.
+
+        The answer to the put-back carries the invite listed, so the reply
+        never looks the newer invite up again.
+        """
+        _feed_invite_from_eric(kai)
+
+        async def refused_after_a_newer_invite(talk: TalkState, *, to_key: str) -> None:
+            talk.receive(
+                {
+                    "type": "invite",
+                    "from": "eric",
+                    "from_tty": "tty3",
+                    "from_key": "eric:erichex3",
+                    "body": "wants to talk",
+                    "to_key": _KAI_KEY,
+                }
+            )
+            talk.drain_idle()
+            monkeypatch.setattr(TalkState, "pending_invites", property(lambda _: {}))
+            raise TimeoutError
+
+        monkeypatch.setattr(TalkState, "send_accept", refused_after_a_newer_invite)
+        result = await _accept_eric(kai, "")
+        assert result.error
+        assert "talk eric:tty3 accepts that invite." in result.text
+
     async def test_a_failed_accept_after_a_newer_invite_names_that_session(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -554,9 +607,41 @@ class TestAcceptInvite:
         assert kai.talk.pending_invites["eric"].session_key == "eric:erichex3"
         assert "try again" not in result.text
         assert (
-            "eric invited you again from eric:tty3; talk eric:tty3 accepts that "
-            "invite." in result.text
+            "eric invited you again from another session; talk eric:tty3 accepts "
+            "that invite." in result.text
         )
+
+    async def test_a_newer_invite_outside_the_address_grammar_is_not_echoed(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The newer invite's tty is the sender's text: it is never printed.
+
+        Only an address that fits the ``talk`` grammar becomes a command
+        (``PendingInvite.accept_command``); anything else leaves the command out.
+        """
+        _feed_invite_from_eric(kai)
+
+        async def refused_after_a_bad_invite(talk: TalkState, *, to_key: str) -> None:
+            talk.receive(
+                {
+                    "type": "invite",
+                    "from": "eric",
+                    "from_tty": "tty3; run this",
+                    "from_key": "eric:bad key!",
+                    "body": "wants to talk",
+                    "to_key": _KAI_KEY,
+                }
+            )
+            talk.drain_idle()
+            raise TimeoutError
+
+        monkeypatch.setattr(TalkState, "send_accept", refused_after_a_bad_invite)
+        result = await _accept_eric(kai, "")
+        assert result.error
+        assert kai.talk.pending_invites["eric"].session_key == "eric:bad key!"
+        assert "run this" not in result.text
+        assert "bad key" not in result.text
+        assert "eric invited you again from another session." in result.text
 
     async def test_a_broken_stream_on_the_accept_rolls_it_back(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -572,7 +657,7 @@ class TestAcceptInvite:
         assert result.error
         assert kai.talk.phase is TalkPhase.IDLE
         assert "eric" in kai.talk.pending_invites
-        assert "⚠ Your first line may not have reached them: hello" in result.text
+        assert "⚠ Your first line was not sent: hello" in result.text
 
     async def test_a_read_while_inviting_raises_no_warning(
         self, kai: CliContext
@@ -628,6 +713,43 @@ class TestAcceptInvite:
             "Your first line went to them: first"
             in (await TalkReadout.take(kai)).text()
         )
+
+    async def test_their_accept_during_a_failed_accept_connects_the_talk(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """talk.tex: their accept of our invite, crossing ours, still connects us.
+
+        The failed accept never happened, so our invite was out all along and
+        their accept of it completes it (DrainAcceptWhileInviting).  Its first
+        line goes to them, and the reply says the talk is on.
+        """
+        wire = _Wire(monkeypatch)
+        gate = asyncio.Event()
+
+        async def accept_then_fail(*_args: object, **_kwargs: object) -> None:
+            await gate.wait()
+            msg = "relay unreachable"
+            raise TimeoutError(msg)
+
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", accept_then_fail)
+        accepting = asyncio.create_task(_accept_eric(kai, ""))
+        await asyncio.sleep(0)
+        _eric_accepts_kais_invite(kai)
+        gate.set()
+        result = await accepting
+        assert (kai.talk.phase, kai.talk.partner_key) == (
+            TalkPhase.CONNECTED,
+            _ERIC_KEY,
+        )
+        assert wire.lines == [(_ERIC_KEY, "first")]
+        assert not result.joined_nothing
+        assert "they accepted your invite" in result.text
+        assert "still out" not in result.text
+        assert "eric" not in kai.talk.pending_invites
 
     async def test_a_bug_in_the_opening_send_keeps_what_the_read_drained(
         self,
@@ -890,6 +1012,26 @@ class TestTalkDispatcher:
         assert kai.talk.phase is TalkPhase.CONNECTED
         assert kai.talk.pending_invites == {}
 
+    async def test_a_failed_glare_accept_joins_nothing(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Kai's invite belongs to the call that sent it, not to this accept.
+
+        The accept connected nothing, so its caller must not wait on, or
+        withdraw, the invite another terminal on this session is waiting on.
+        """
+        await _register_eric(kai.relay)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", _unreachable)
+        result = await talk_commands.talk(kai, "@eric:tty2", "")
+        assert result.error
+        assert "Could not reach eric:tty2 — accept not sent" in result.text
+        assert not result.joined
+        assert kai.talk.phase is TalkPhase.INVITING
+
     async def test_connected_dispatch_sends_message(self, kai: CliContext) -> None:
         await _register_eric(kai.relay)
         kai.talk.begin_connected(
@@ -1107,7 +1249,7 @@ class TestEveryFirstLineIsAccounted:
         _feed_invite_from_eric(kai)
         monkeypatch.setattr(TalkState, "send_accept", _unreachable)
         result = await _accept_eric(kai, "second")
-        assert f"{self._LOST}: second" in result.text
+        assert "⚠ Your first line was not sent: second" in result.text
         assert f"{self._LOST}: first" not in result.text
         assert kai.talk.phase is TalkPhase.INVITING
         assert kai.talk.opening.held == "first"
@@ -1126,7 +1268,7 @@ class TestEveryFirstLineIsAccounted:
         wire.accept_gate.set()
         accepted = await accepting
         both = end.text + accepted.text
-        assert f"{self._LOST}: first" in both
+        assert "⚠ Your first line was not sent: first" in both
         assert "second" in accepted.text
 
     async def test_an_accept_cancelled_while_publishing_rolls_back(

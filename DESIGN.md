@@ -10551,9 +10551,12 @@ what a talk read keeps when it is cut off (PL-1877). Spec: `docs/specs/talk.tex`
     full list, or expired. Kept means the very invite taken, by session key, not
     any invite from that user. An expired invite is named as expired even when the
     list was also full. The accept's reply says to try again only when it was kept;
-    when superseded it names the newer session's address, since "try again" would
-    invite the old session or accept one never answered; otherwise it names the
-    cause and asks for a new invite.
+    when superseded it gives the command that accepts the newer invite, since "try
+    again" would invite the old session or accept one never answered. That command
+    is `PendingInvite.accept_command`, never the newer invite's tty as sent: an
+    address outside the `talk` grammar leaves the command out, so the sender's text
+    never reaches the reply. Otherwise the reply names the cause and asks for a new
+    invite.
 12. **A failed accept made while inviting returns to that invite.** talk.tex treats
     a failed accept publish as the accept not having happened. Made while our own
     invite to the same partner is out, the accept takes our held line

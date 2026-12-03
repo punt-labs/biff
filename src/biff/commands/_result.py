@@ -54,7 +54,20 @@ class CommandResult:
         failed, so a client may enter the conversation despite ``error``; a
         refusal names another talk and must not.  False for any other result.
         """
+        return self._joined_says() is True
+
+    @property
+    def joined_nothing(self) -> bool:
+        """Whether a talk reply says, itself, that it joined no talk.
+
+        An accept that connected nothing says so: the talk it addressed may be
+        our own invite, which belongs to the call that sent it.
+        """
+        return self._joined_says() is False
+
+    def _joined_says(self) -> object:
+        """Return the reply's own ``joined`` value, or ``None`` when it states none."""
         data = self.json_data
         if not isinstance(data, dict):
-            return False
-        return cast("dict[str, object]", data).get("joined") is True
+            return None
+        return cast("dict[str, object]", data).get("joined")

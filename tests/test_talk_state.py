@@ -712,6 +712,43 @@ class TestTransitions:
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         assert st.phase is TalkPhase.CONNECTED
 
+    def test_a_resume_without_their_accept_is_inviting_again(self) -> None:
+        st = _make_state()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase) == (False, TalkPhase.INVITING)
+
+    def test_their_accept_while_connected_makes_a_resume_connect(self) -> None:
+        st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_for_agent()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_accept("eric", OTHER_KEY))
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase, st.pending_invites) == (
+            True,
+            TalkPhase.CONNECTED,
+            {},
+        )
+
+    def test_an_accept_from_an_earlier_talk_does_not_connect_a_resume(
+        self,
+    ) -> None:
+        """The crossed accept belongs to its talk; a new one starts without it."""
+        st = _make_state()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_accept("eric", OTHER_KEY))
+        st.reset()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase) == (False, TalkPhase.INVITING)
+
     def test_reset_restores_idle_sentinels(self) -> None:
         st = _make_state()
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
@@ -1351,7 +1388,7 @@ class TestStaleInviteReapedOnRead:
         taken = st.consume_pending_invite("eric")
         assert taken is not None
         clock[0] += PENDING_INVITE_TTL  # the accept failed only after this long
-        assert st.restore_pending_invite(taken) is Restored.EXPIRED
+        assert st.restore_pending_invite(taken).outcome is Restored.EXPIRED
         assert st.pending_invites == {}
 
     def test_a_queued_message_never_ages_out(
