@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+from typing import TYPE_CHECKING
+
 from biff.invite_expiry import InviteExpiry
 from biff.pending_invites import MAX_PENDING_INVITES, PendingInvites
 from biff.talk_types import TalkNotification
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def _invite(user: str, key: str) -> TalkNotification:
@@ -84,3 +90,28 @@ def test_a_restore_at_the_bound_evicts_the_oldest_too() -> None:
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u050" in users, "u000" in users, "late" in users) == (True, False, True)
+
+
+def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter() -> None:
+    """The invite put back is itself the oldest: it, not a newer one, is dropped."""
+    invites = PendingInvites()
+    for n in range(MAX_PENDING_INVITES):
+        invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
+    taken = invites.pop("u000")
+    assert taken is not None
+    invites.record(_invite("late", "late:key00001"), arrived=600.0)
+    invites.restore(taken)
+    users = invites.snapshot()
+    assert len(users) == MAX_PENDING_INVITES
+    assert ("u000" in users, "u001" in users, "late" in users) == (False, True, True)
+
+
+def test_an_eviction_at_the_bound_is_logged_with_the_inviter(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    invites = PendingInvites()
+    for n in range(MAX_PENDING_INVITES):
+        invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
+    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+        invites.record(_invite("late", "late:key00001"), arrived=600.0)
+    assert "u000" in caplog.text

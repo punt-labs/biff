@@ -16,6 +16,7 @@ from biff.cli_repl import ReplSession
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.talk_reading import TalkReading
+from biff.unreadable_reply import UnreadableReplyError
 from tests.test_daemon.terminal import Screen, Typist, eventually
 
 if TYPE_CHECKING:
@@ -476,6 +477,29 @@ async def test_a_failed_talk_read_is_retried_so_the_invite_is_still_announced(
     monkeypatch.setattr(DaemonLink, "talk_read", flaky)
     await talkers.eric.request("talk", to=talkers.kai_at, message="")
     await talkers.repl.screen.shows("wants to talk")
+
+
+async def test_a_talk_reading_it_cannot_read_is_shown_not_retried(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd already took those lines: only this error still names them."""
+    real = DaemonLink.talk_read
+    unreadable = [
+        UnreadableReplyError(
+            "biffd sent a talk reading this biff cannot read; run: biff daemon "
+            "restart\n\n▶ eric:tty1: deploy is blocked"
+        )
+    ]
+
+    async def garbled(self: DaemonLink) -> TalkReading:
+        if unreadable:
+            raise unreadable.pop()
+        return await real(self)
+
+    monkeypatch.setattr(DaemonLink, "talk_read", garbled)
+    await talkers.eric.request("talk", to=talkers.kai_at, message="")
+    await eventually(lambda: "deploy is blocked" in _err(talkers.repl))
+    assert "biff daemon restart" in _err(talkers.repl)
 
 
 async def test_the_startup_read_is_retried_until_the_subscription_is_confirmed(

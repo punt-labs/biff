@@ -66,7 +66,7 @@ class TalkReadout:
         """
         talk = ctx.talk
         drain = talk.drain_for_agent()
-        published = False
+        published = drain.hung_up  # a talk that ended owes no accept
         try:
             if not drain.hung_up:
                 published = await cls.publish_owed_accept(ctx)  # before the line

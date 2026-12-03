@@ -156,3 +156,24 @@ async def test_a_read_that_drained_a_hangup_sends_nothing_it_could_lose(
     text = (await TalkReadout.take(kai)).text()
     assert "bye now" in text
     assert "eric" in text
+    assert "Couldn't confirm" not in text
+
+
+async def test_a_hangup_read_does_not_say_the_partner_may_not_have_joined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A talk that ended owes no accept: its read reports the hangup, nothing else."""
+    kai = _ctx(tmp_path)
+
+    async def quiet(_talk: TalkState, **_to: str) -> None:
+        return None
+
+    monkeypatch.setattr(TalkState, "send_message", quiet)
+    kai.talk.begin_invite(partner="eric", partner_tty="tty2", partner_key=_ERIC)
+    kai.talk.receive(_frame("accept", _KAI))
+    await TalkReadout.take(kai)
+    kai.talk.receive(_frame("end", _KAI))
+    readout = await TalkReadout.take(kai)
+    assert readout.accept_published
+    assert "ended the conversation" in readout.text()
+    assert "Couldn't confirm" not in readout.text()

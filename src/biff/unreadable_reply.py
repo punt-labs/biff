@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 __all__ = ["UnreadableReplyError"]
 
 
@@ -11,3 +13,12 @@ class UnreadableReplyError(ConnectionError):
     A ``ConnectionError``, so a caller that already turns an unreachable biffd
     into a sentence for the person does the same for this one.
     """
+
+    @classmethod
+    def carrying(cls, reason: str, taken: str) -> Self:
+        """Say *reason*, then *taken*: the text biffd sent beside the answer.
+
+        biffd takes lines and reports off the session before it answers, so
+        when the answer cannot be read, its text is the only place they remain.
+        """
+        return cls(f"{reason}\n\n{taken}" if taken else reason)

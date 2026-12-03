@@ -102,11 +102,29 @@ class PendingInvites:
             self._put(invite)
 
     def _put(self, invite: PendingInvite) -> None:
-        """Keep *invite*; a new inviter at the cap evicts the oldest by arrival."""
+        """Keep *invite*; a new inviter at the cap drops the oldest by arrival.
+
+        The oldest may be *invite* itself: an invite put back after a failed
+        accept keeps its first arrival, so it never displaces a newer one.
+        """
         invites = self._by_user
         if invite.user not in invites and len(invites) >= MAX_PENDING_INVITES:
-            del invites[min(invites, key=lambda u: invites[u].arrived)]
+            oldest = min(invites, key=lambda u: invites[u].arrived)
+            if invite.arrived < invites[oldest].arrived:
+                self._dropped(invite.user)
+                return
+            del invites[oldest]
+            self._dropped(oldest)
         invites[invite.user] = invite
+
+    @staticmethod
+    def _dropped(inviter: str) -> None:
+        """Log the invite the cap drops: nothing else will name it."""
+        logger.info(
+            "pending invites at %d: dropped the oldest, from %s",
+            MAX_PENDING_INVITES,
+            inviter,
+        )
 
     def age_out(self, expiry: InviteExpiry, clock: float) -> None:
         """Drop the invites *expiry* says are too old at *clock*."""

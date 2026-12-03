@@ -241,6 +241,8 @@ class Acceptance:
                         f"not sent; send it again: {unsent}"
                     )
                     return self._connected_reply(lines, notes, error=True)
+                if not self._current:  # it ended while the first line went
+                    return self._ended_unsent(notes)
                 await self._talk.send_message(to_key=relay_key, body=self._message)
             except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))

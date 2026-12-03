@@ -20,6 +20,7 @@ from biff.models import WallPost
 from biff.repl_display import ReplDisplay
 from biff.repl_notify import NotifyState
 from biff.repl_readline import setup as setup_readline
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -266,6 +267,12 @@ class ReplSession:
                 return []
             self._told_no_talk = True
             return ["Talk is not available on this relay."]
+        except UnreadableReplyError as exc:
+            # biffd already took what it read into this message: a retry cannot
+            # bring it back, so the person sees it now, and nothing is owed.
+            self._talk_unread = False
+            self._console.complain(terminal_safe(str(exc)))
+            return []
         except DaemonCommand.FAILURES as exc:
             logger.warning("could not read talk, will retry: %s", exc)
             return []

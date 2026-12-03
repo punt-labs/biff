@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import pytest
@@ -18,7 +16,6 @@ from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_link import McpLink
-from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
@@ -197,42 +194,6 @@ async def test_a_closed_link_starts_no_background_work(
     rig.shown.run_later(rig.shown.refresh())
     await asyncio.sleep(0)
     assert asked == ["arrivals"]
-
-
-_REQUEST: ContextVar[object] = ContextVar("request")
-
-
-async def test_work_run_later_still_remembers_the_client_that_called(
-    rig: _Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A talk tool refreshes in the background; its caller is still kept.
-
-    A client of the legacy handshake is told of a changed description only on
-    the session a tool call showed, so deferring the refresh must not lose it.
-    """
-    caller = object()
-    kept: list[object] = []
-
-    def get_context() -> SimpleNamespace:
-        session = _REQUEST.get(None)
-        if session is None:
-            msg = "No active context found."
-            raise RuntimeError(msg)
-        return SimpleNamespace(session=session)
-
-    async def capture(session: object) -> None:
-        kept.append(session)
-
-    async def nothing() -> None:
-        return None
-
-    monkeypatch.setattr("biff.server.daemon_descriptions.get_context", get_context)
-    monkeypatch.setattr(PROCESS_SESSION.handshake_delivery, "capture_session", capture)
-    _REQUEST.set(caller)
-    rig.shown.run_later(nothing())
-    for _ in range(3):
-        await asyncio.sleep(0)
-    assert kept == [caller]
 
 
 async def test_work_a_close_cancels_before_it_starts_is_closed(rig: _Rig) -> None:

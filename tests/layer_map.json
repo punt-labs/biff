@@ -274,6 +274,7 @@
   "biff.server.daemon_calls": "server",
   "biff.server.daemon_channel": "server",
   "biff.server.daemon_channel_tools": "server",
+  "biff.server.background_work": "server",
   "biff.server.daemon_descriptions": "server",
   "biff.server.daemon_talk_tools": "server",
   "biff.server.daemon_tools": "server",

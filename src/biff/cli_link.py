@@ -101,13 +101,7 @@ class DaemonLink:
         wire = await self._ask("talk_read")
         if wire.error:
             raise TalkUnavailableError(wire.text)
-        try:
-            return TalkReading.parse(wire.data)
-        except UnreadableReplyError as exc:
-            # biffd already took the partner's lines into this text, and cannot
-            # give them again: the refusal carries them.
-            taken = f"\n\n{wire.text}" if wire.text else ""
-            raise UnreadableReplyError(f"{exc}{taken}") from exc
+        return TalkReading.parse(wire.data, wire.text)
 
     async def talk_end(self) -> TalkEnded:
         """End the talk, or withdraw the invite.

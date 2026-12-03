@@ -152,12 +152,9 @@ class DaemonTalkTools:
             if reply.error:
                 return self._shown(reply)
             try:
-                reading = TalkReading.parse(reply.data)
+                reading = TalkReading.parse(reply.data, reply.text)
             except UnreadableReplyError as exc:
-                # biffd already took the partner's lines into this text, and
-                # cannot give them again: the refusal carries them.
-                taken = f"\n\n{reply.text}" if reply.text else ""
-                raise ToolError(f"{exc}{taken}") from exc
+                raise ToolError(str(exc)) from exc
             standing = standing or reading.phase
             # An acceptance renders no line, but it moves the conversation on.
             if reading.has_news or reading.phase != standing:

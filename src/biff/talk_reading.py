@@ -67,17 +67,18 @@ class TalkReading(Wire):
     peer: str
 
     @classmethod
-    def parse(cls, raw: JsonValue) -> Self:
-        """Return the reading biffd sent as *raw*.
+    def parse(cls, raw: JsonValue, text: str) -> Self:
+        """Return the reading biffd sent as *raw*, with *text* as its rendering.
 
         Raises:
             UnreadableReplyError: *raw* lacks a field biffd always sends, or one
-                is not its type.
+                is not its type; the message carries *text*, which holds the
+                lines biffd took and cannot give again.
         """
         try:
             return cls.model_validate(raw)
         except ValidationError as exc:
-            raise UnreadableReplyError(_UNREADABLE) from exc
+            raise UnreadableReplyError.carrying(_UNREADABLE, text) from exc
 
     @property
     def has_news(self) -> bool:

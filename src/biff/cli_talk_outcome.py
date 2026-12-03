@@ -53,8 +53,7 @@ class _TalkReply(Wire):
     @classmethod
     def _refused(cls, wire: WireResult) -> UnreadableReplyError:
         """Name the refusal, followed by the text biffd sent with it."""
-        taken = f"\n\n{wire.text}" if wire.text else ""
-        return UnreadableReplyError(f"{cls._UNREADABLE}{taken}")
+        return UnreadableReplyError.carrying(cls._UNREADABLE, wire.text)
 
 
 @final

@@ -10,7 +10,7 @@ from tests._reading import QUIET_READING, quiet_reading
 
 
 def test_a_whole_talk_reading_is_read() -> None:
-    assert TalkReading.parse(QUIET_READING).phase == "idle"
+    assert TalkReading.parse(QUIET_READING, "").phase == "idle"
 
 
 @pytest.mark.parametrize("missing", sorted(QUIET_READING))
@@ -21,7 +21,7 @@ def test_a_talk_reading_missing_a_field_biffd_always_sends_is_refused(
     data = {k: v for k, v in QUIET_READING.items() if k != missing}
 
     with pytest.raises(UnreadableReplyError, match="biff daemon restart"):
-        TalkReading.parse(data)
+        TalkReading.parse(data, "")
 
 
 def test_a_quiet_reading_has_no_news() -> None:

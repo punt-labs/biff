@@ -157,7 +157,9 @@ async def send_line(
     a teardown — and returns an actionable "not sent" notice rather than raising.
     A first line still owed is sent first; while the relay refuses it, or
     while another call is still sending it, the typed line is refused too, so
-    the partner never reads them out of order.
+    the partner never reads them out of order.  A talk that ends while its
+    first line is sent takes the typed line with it: a later talk, even with
+    the same partner, is not the one it was typed into.
     An empty *message* is a caller error: there is nothing to send.
 
     Enforces its own precondition (PY-EH-1): the state must be CONNECTED to
@@ -181,8 +183,14 @@ async def send_line(
         # The first line goes before anything typed after it: one the relay
         # refused is still held, one another call is sending may yet be refused
         # and held again, and while either holds, nothing typed may overtake it.
+        hold = talk_state.opening.hold_number  # changes if this talk ends
         await send_opening(ctx)
         opening = talk_state.opening
+        if opening.hold_number != hold:
+            return CommandResult(
+                text=(f"Your talk with {display} ended, so this message was not sent."),
+                error=True,
+            )
         if opening.sending:
             return CommandResult(
                 text=(

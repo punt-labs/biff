@@ -429,6 +429,34 @@ class TestAcceptInvite:
         assert "first line" in result.text
         assert "typed" in result.text
 
+    async def test_a_re_accept_line_is_not_sent_once_the_talk_ends(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The talk ends while the owed first line is sent: its line stays home."""
+        self._connected_with_a_line_owed(kai)
+        gate = asyncio.Event()
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            if body == "hi":
+                await gate.wait()
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        monkeypatch.setattr(TalkState, "send_accept", _quiet)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        accepting = asyncio.create_task(_accept_eric(kai, "typed"))
+        while not kai.talk.opening.sending:
+            await asyncio.sleep(0)
+        kai.talk.reset()  # a talk_end from another call
+        gate.set()
+        result = await accepting
+        assert "typed" not in sent
+        assert result.error
+        assert "Connected" not in result.text
+        assert "ended" in result.text
+        assert "typed" in result.text
+
     async def test_a_broken_stream_on_the_accept_rolls_it_back(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1915,3 +1943,47 @@ class TestTypedLineAfterAHeldFirstLine:
         )
         assert (typed.error, again.error) == (True, False)
         assert sent == ["first", "second"]
+
+    @pytest.mark.parametrize("reconnected", [False, True])
+    async def test_a_typed_line_is_not_sent_once_the_talk_ends(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, *, reconnected: bool
+    ) -> None:
+        """The talk ends while its first line is sent: the typed line stays home.
+
+        A new talk with the same partner is not the talk it was typed into.
+        """
+        gate = asyncio.Event()
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            if body == "first":
+                await gate.wait()
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _eric_accepts_kais_invite(kai)
+        kai.talk.drain_for_agent()
+        typing = asyncio.create_task(
+            talk_commands.send_line(
+                kai, to_key=_ERIC_KEY, display="eric:tty2", message="second"
+            )
+        )
+        while not kai.talk.opening.sending:
+            await asyncio.sleep(0)
+        kai.talk.reset()  # a talk_end from another call
+        if reconnected:
+            kai.talk.begin_invite(
+                partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening=""
+            )
+            _eric_accepts_kais_invite(kai)
+            kai.talk.drain_for_agent()
+            assert kai.talk.phase is TalkPhase.CONNECTED
+        gate.set()
+        result = await typing
+        assert "second" not in sent
+        assert result.error
+        assert "ended" in result.text
+        assert "not sent" in result.text
