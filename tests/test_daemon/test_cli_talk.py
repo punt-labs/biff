@@ -19,7 +19,7 @@ from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
 from biff.client.connection import RequestTimeoutError
 from biff.repl_display import ReplDisplay
-from biff.talk_reading import TalkReading
+from tests._reading import quiet_reading
 from tests.test_daemon.terminal import Screen, Typist
 
 if TYPE_CHECKING:
@@ -118,18 +118,8 @@ async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=False,
-            accept_published=False,
-            opening="",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase="connected",
-            peer="eric:tty2",
+        return_value=quiet_reading(
+            accept_published=False, phase="connected", peer="eric:tty2"
         )
     )
     console = MagicMock()
@@ -183,19 +173,7 @@ async def test_a_hangup_that_arrives_with_the_accept_ends_the_wait(
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=True,  # the accept and the end were drained together
-            accept_published=True,
-            opening="",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase="idle",
-            peer="",
-        )
+        return_value=quiet_reading(ended=True)  # accept and end drained together
     )
     console = MagicMock()
     shown: list[str] = []
@@ -219,19 +197,7 @@ async def test_the_wait_for_an_accept_reports_lines_the_queue_lost() -> None:
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=False,
-            accept_published=True,
-            opening="",
-            opening_unsent=False,
-            dropped=2,
-            ready=True,
-            phase="inviting",
-            peer="eric:tty2",
-        )
+        return_value=quiet_reading(dropped=2, phase="inviting", peer="eric:tty2")
     )
     console = MagicMock()
     shown: list[str] = []
@@ -277,19 +243,7 @@ def _waiting(phase: str) -> TalkConversation:
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=False,
-            accept_published=True,
-            opening="",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase=phase,  # type: ignore[arg-type]
-            peer="eric:tty2",
-        )
+        return_value=quiet_reading(phase=phase, peer="eric:tty2")
     )
     link.talk_end = AsyncMock(return_value=MagicMock(error=False))
     console = MagicMock()
@@ -327,19 +281,7 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=False,
-            accept_published=True,
-            opening="hello",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase="connected",
-            peer="eric:tty2",
-        )
+        return_value=quiet_reading(opening="hello", phase="connected", peer="eric:tty2")
     )
     console = MagicMock()
     console.prompt = "you> "
@@ -383,20 +325,11 @@ def _noted(
 async def test_an_accept_and_hangup_read_together_still_name_the_first_lines() -> None:
     link = MagicMock()
     link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
+        return_value=quiet_reading(
             ended=True,
-            accept_published=True,
             opening="sent-one",
-            opening_unsent=False,
             opening_failed=("lost-one",),
             opening_earlier=("old-one",),
-            dropped=0,
-            ready=True,
-            phase="idle",
-            peer="",
         )
     )
     shown: list[str] = []
@@ -447,21 +380,7 @@ async def test_an_invite_reply_shows_its_notes(
 async def test_an_accept_and_hangup_read_together_end_the_wait_at_once() -> None:
     """The wait stops on that read: no further ticks, no withdraw, no timeout."""
     link = MagicMock()
-    link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=True,
-            accept_published=True,
-            opening="hello",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase="idle",
-            peer="",
-        )
-    )
+    link.talk_read = AsyncMock(return_value=quiet_reading(ended=True, opening="hello"))
     link.talk_end = AsyncMock()
     shown: list[str] = []
     ticks = AsyncMock(side_effect=[Tick.IDLE, Tick.IDLE, "end"])
@@ -479,21 +398,7 @@ async def test_an_accept_and_hangup_read_at_the_deadline_is_no_timeout(
 ) -> None:
     monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
     link = MagicMock()
-    link.talk_read = AsyncMock(
-        return_value=TalkReading(
-            lines=(),
-            messages=(),
-            invites=(),
-            ended=True,
-            accept_published=True,
-            opening="",
-            opening_unsent=False,
-            dropped=0,
-            ready=True,
-            phase="idle",
-            peer="",
-        )
-    )
+    link.talk_read = AsyncMock(return_value=quiet_reading(ended=True))
     link.talk_end = AsyncMock()
     shown: list[str] = []
     conversation = _noted(link, shown, ticks=AsyncMock(return_value=Tick.IDLE))

@@ -49,11 +49,11 @@ class TalkReading(Wire):
     accept_published: bool
     opening: str
     opening_unsent: bool
-    opening_failed: tuple[str, ...] = ()
-    opening_earlier: tuple[str, ...] = ()
-    opening_earlier_sent: tuple[str, ...] = ()
-    unsent: tuple[str, ...] = ()
-    opening_sending: bool = False
+    opening_failed: tuple[str, ...]
+    opening_earlier: tuple[str, ...]
+    opening_earlier_sent: tuple[str, ...]
+    unsent: tuple[str, ...]
+    opening_sending: bool
     dropped: int
     ready: bool
     phase: Phase

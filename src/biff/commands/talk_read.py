@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 import biff.commands.talk as talk_commands
@@ -58,16 +58,10 @@ class TalkReadout:
 
     @classmethod
     async def take(cls, ctx: TalkContext) -> Self:
-        """Drain *ctx*'s talk state, send what is owed, and take the reports."""
-        return (await cls.drained(ctx)).reported(ctx.talk)
+        """Drain *ctx*'s talk state, send what is owed, and take the reports.
 
-    @classmethod
-    async def drained(cls, ctx: TalkContext) -> Self:
-        """Drain *ctx*'s talk state and send the accept and line it owes.
-
-        The reports are left for :meth:`reported`: a caller with more to await
-        before it replies takes them after its last wait, so a read cut off
-        before it replies leaves them for the next.
+        The reports are taken after the last send, so the caller replies with
+        no wait between taking them and returning.
         """
         talk = ctx.talk
         drain = talk.drain_for_agent()
@@ -80,19 +74,16 @@ class TalkReadout:
             # partner's lines from the queue, so this read must still show them.
             # A first line a bug cut off is reported as failed.
             logger.exception("talk read could not finish its sends")
-        return cls(drain, accept_published=published)
-
-    def reported(self, talk: TalkState) -> Self:
-        """Return this read with *talk*'s reports taken, once, and its standing."""
         opening = talk.opening
-        return replace(
-            self,
+        return cls(
+            drain,
+            accept_published=published,
             opening=opening.take_sent(),
             opening_failed=opening.take_failed(),
             opening_earlier=opening.take_earlier(),
             opening_earlier_sent=opening.take_earlier_sent(),
             unsent=opening.take_unsent(),
-            standing=self.standing_of(talk),
+            standing=cls.standing_of(talk),
             # While inviting, the held line waits for the accept: it is not owed.
             opening_unsent=talk.phase is TalkPhase.CONNECTED and bool(opening.held),
             opening_sending=bool(opening.sending),

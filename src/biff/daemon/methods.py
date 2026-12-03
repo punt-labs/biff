@@ -135,7 +135,8 @@ class Methods:
             if method in TalkMethods.GATED and not await session.talk.ready(
                 TalkMethods.READY_SECONDS
             ):
-                return self._outcome(TalkMethods.NOT_READY)
+                not_ready = TalkMethods.reply(session.context, TalkMethods.NOT_READY)
+                return self._outcome(not_ready)
             handler = self._table.get(method)
             if handler is None:
                 msg = f"unknown method {method!r}; served: {', '.join(self.names)}"

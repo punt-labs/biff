@@ -26,6 +26,7 @@ from biff.client.connection import ConnectionLostError
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
+from tests._reading import quiet_reading
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -34,21 +35,7 @@ LOST = ConnectionLostError("biffd closed the connection (code 1001)")
 
 
 def _reading(phase: str, *, ended: bool = False) -> TalkReading:
-    return TalkReading.model_validate(
-        {
-            "lines": [],
-            "messages": [],
-            "invites": [],
-            "ended": ended,
-            "accept_published": True,
-            "opening": "",
-            "opening_unsent": False,
-            "dropped": 0,
-            "ready": True,
-            "phase": phase,
-            "peer": "eric:tty2",
-        }
-    )
+    return quiet_reading(phase=phase, ended=ended, peer="eric:tty2")
 
 
 def _outcome(phase: str) -> TalkOutcome:

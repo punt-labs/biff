@@ -20,11 +20,11 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_accept import Acceptance
-from biff.commands._talk_relay import publish_failure, resolve_target
+from biff.commands._talk_relay import publish_failure
+from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
-from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
@@ -91,13 +91,7 @@ async def accept_invite(
     """
     talk_state = ctx.talk
     if talk_state.phase is not TalkPhase.IDLE and talk_state.partner_key != relay_key:
-        return CommandResult(
-            text=(
-                f"Already in a talk with {talk_state.partner_display} — "
-                "use talk_end (or 'end') first."
-            ),
-            error=True,
-        )
+        return Acceptance.busy(talk_state)
     # Consume, but keep the popped invite: a failed accept publish must restore
     # it so a retry re-accepts rather than sending a fresh outbound invite.
     consumed = talk_state.consume_pending_invite(user)
@@ -122,22 +116,14 @@ async def invite(
     resolve_tty: str,
     message: str,
 ) -> CommandResult:
-    """Start a fresh invite to *user*, refusing to clobber a live talk.
+    """Start a fresh invite to *user* from an idle session.
 
-    An idle session publishes an invite; a non-idle phase to a *different* peer
-    refuses rather than abandon the live talk with no end frame.  The invite
-    carries no text: *message*, the opening line, waits in the talk state and is
-    sent as a normal line the moment the accept arrives (:func:`send_opening`).
+    :func:`talk` routes here only while idle, so a live talk is never
+    abandoned without an end frame.  The invite carries no text: *message*, the
+    opening line, waits in the talk state and is sent as a normal line the moment
+    the accept arrives (:func:`send_opening`).
     """
     talk_state = ctx.talk
-    if talk_state.phase is not TalkPhase.IDLE:
-        return CommandResult(
-            text=(
-                f"Already in a talk with {talk_state.partner_display} — "
-                "use talk_end (or 'end') first."
-            ),
-            error=True,
-        )
     talk_state.begin_invite(
         partner=user, partner_tty=resolve_tty, partner_key=relay_key, opening=message
     )
@@ -172,8 +158,8 @@ async def send_line(
     An empty *message* is a caller error: there is nothing to send.
 
     Enforces its own precondition (PY-EH-1): the state must be CONNECTED to
-    *to_key*.  Both callers already only reach here while connected (the MCP
-    dispatcher's ``connected_here`` branch, the REPL modal loop), but making the
+    *to_key*.  Both callers already only reach here while connected (the
+    dispatcher's connected-to-this-key branch, the REPL modal loop), but making the
     contract self-checking stops a future caller from silently publishing a
     stray frame while idle or inviting.
     """
@@ -342,61 +328,46 @@ async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
     pending invite from *to*'s user (resolving against the inviter's session when
     one exists), then routes to :func:`accept_invite`, :func:`send_line`, or
     :func:`invite`.  A supersession during the resolve await is refused rather
-    than accepted against the stale key (CR-3 TOCTOU).
+    than accepted against the stale key.
     """
     talk_state = ctx.talk
     talk_state.absorb_idle_invites()
-    user, tty = parse_address(to)
-
-    # Peek, do not consume yet: resolving the target can fail (offline, ambiguous
-    # tty), and consuming before resolution would strand an invite that could no
-    # longer be accepted.  Consume only once resolution succeeds.
-    pending = talk_state.pending_invites.get(user)
-    resolve_user, resolve_tty = (user, tty)
-    if pending is not None and not tty:
-        resolve_user, _, resolve_tty = pending.session_key.partition(":")
     try:
-        relay_key, display = await resolve_target(ctx, resolve_user, resolve_tty)
+        target = await TalkTarget.resolve(ctx, to)
     except ValueError as exc:
         return CommandResult(text=str(exc), error=True)
+    relay_key, display = target.relay_key, target.display
 
-    if pending is not None and relay_key != pending.session_key:
-        # The address names another session than the one that invited, by its
-        # current name, so a rename of the inviter does not hide its invite.
-        pending = None
-    if pending is not None:
-        # Re-peek after the resolve await (which yields to the loop): the
-        # always-on talk subscription or the TTL sweep can supersede or withdraw
-        # the invite while resolve_target runs.  relay_key was resolved from the
-        # snapshot's session key; if the current invite no longer names that
-        # session, refuse rather than connect to the stale key or consume a newer
-        # superseding invite unchecked (CR-3 TOCTOU).
-        current = talk_state.pending_invites.get(user)
-        if current is None or current.session_key != pending.session_key:
-            return CommandResult(
-                text=f"{user}'s invite changed while connecting — try talk again.",
-                error=True,
-            )
+    if target.invite_changed(ctx):
+        return CommandResult(
+            text=f"{target.user}'s invite changed while connecting — try talk again.",
+            error=True,
+        )
+    if target.pending is not None:
         done = await accept_invite(
             ctx,
-            user=user,
-            pending=pending,
+            user=target.user,
+            pending=target.pending,
             relay_key=relay_key,
             display=display,
-            resolve_tty=resolve_tty or "",
+            resolve_tty=target.resolve_tty,
             message=message,
         )
     elif (
         talk_state.phase is TalkPhase.CONNECTED and talk_state.partner_key == relay_key
     ):
         done = await send_line(ctx, to_key=relay_key, display=display, message=message)
+    elif talk_state.phase is not TalkPhase.IDLE:
+        # Refused, so it joins nothing: an invite to this same peer belongs to
+        # the call that sent it, perhaps in another terminal on this session.
+        return Acceptance.busy(talk_state)
     else:
         done = await invite(
             ctx,
-            user=user,
+            user=target.user,
             relay_key=relay_key,
             display=display,
-            resolve_tty=resolve_tty or "",
+            resolve_tty=target.resolve_tty,
             message=message,
         )
     return Acceptance.settled(done, talk_state, relay_key)

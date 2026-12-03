@@ -18,6 +18,7 @@ from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from biff.talk_types import TalkNotification
 from biff.talk_wire import WireInvite, WireMessage
+from tests._reading import quiet_reading
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -55,19 +56,7 @@ def _invite(user: str = "eric", tty: str = "tty2") -> WireInvite:
 def _reading(
     messages: tuple[WireMessage, ...] = (), invites: tuple[WireInvite, ...] = ()
 ) -> TalkReading:
-    return TalkReading(
-        lines=(),
-        messages=messages,
-        invites=invites,
-        ended=False,
-        accept_published=True,
-        opening="",
-        opening_unsent=False,
-        dropped=0,
-        ready=True,
-        phase="idle",
-        peer="",
-    )
+    return quiet_reading(messages=messages, invites=invites)
 
 
 def _view(*, stamped: bool = False) -> TalkView:

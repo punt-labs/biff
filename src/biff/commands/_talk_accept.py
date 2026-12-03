@@ -109,6 +109,17 @@ class Acceptance:
         )
 
     @staticmethod
+    def busy(talk: TalkState) -> CommandResult:
+        """Refuse a talk with someone else while *talk* is open with its partner."""
+        return CommandResult(
+            text=(
+                f"Already in a talk with {talk.partner_display} — "
+                "use talk_end (or 'end') first."
+            ),
+            error=True,
+        )
+
+    @staticmethod
     def settled(done: CommandResult, talk: TalkState, relay_key: str) -> CommandResult:
         """Return *done*, saying whether the session is now in *relay_key*'s talk.
 

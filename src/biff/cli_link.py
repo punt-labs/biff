@@ -76,9 +76,16 @@ class DaemonLink:
         await self._client.close()
 
     async def status(self) -> dict[str, JsonValue]:
-        """Return the session's ``status`` data: user, tty name, unread, wall."""
+        """Return the session's ``status`` data: user, tty name, unread, wall.
+
+        Raises:
+            UnreadableReplyError: biffd's ``status`` data is not a record.
+        """
         data = (await self._ask("status")).data
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            msg = "biffd sent a status this biff cannot read"
+            raise UnreadableReplyError(msg)
+        return data
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
         """Invite *to*, accept their invite, or send *message* in a live talk."""

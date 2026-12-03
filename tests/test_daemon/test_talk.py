@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff._formatting import HEADER_PREFIX
+from biff.cli_daemon_wire import WireResult
+from biff.cli_talk_outcome import TalkOutcome
 from biff.commands._result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
@@ -629,6 +631,9 @@ async def test_slow_talk_setup_never_delays_commands_that_do_not_talk(
     assert asyncio.get_running_loop().time() - started < 1.0
     assert reply["error"] is True
     assert "not ready" in cast("str", reply["text"])
+    # The client reads it as a talk reply: "try again", not "cannot read".
+    outcome = TalkOutcome.of(WireResult.model_validate(reply))
+    assert (outcome.error, outcome.joined, outcome.phase) == (True, False, "idle")
 
 
 async def test_talk_is_ready_only_once_the_server_has_the_subscription(

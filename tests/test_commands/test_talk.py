@@ -22,6 +22,7 @@ import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
 import biff.server.tools.talk as mcp_talk
 from biff.cli_context import CliContext
+from biff.commands._result import CommandResult
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.params import Params
 from biff.daemon.talk_channel import TalkChannel
@@ -38,7 +39,6 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.commands._result import CommandResult
     from biff.relay import Relay
     from biff.server.state import ServerState
     from biff.talk_types import PendingInvite
@@ -169,22 +169,6 @@ class TestInvite:
         assert "invite sent to eric:tty2" in result.text.lower()
         assert kai.talk.phase is TalkPhase.INVITING
         assert kai.talk.partner_key == _ERIC_KEY
-
-    async def test_invite_refused_when_already_in_talk(self, kai: CliContext) -> None:
-        kai.talk.begin_connected(
-            partner="jo", partner_tty="tty9", partner_key="jo:johex001"
-        )
-        result = await talk_commands.invite(
-            kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
-            message="",
-        )
-        assert result.error
-        assert "already in a talk" in result.text.lower()
-        assert kai.talk.partner_key == "jo:johex001"  # live talk untouched
 
 
 class TestAcceptInvite:
@@ -1620,7 +1604,7 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         text = (await TalkReadout.take(kai)).text()
         assert "⚠ Your first line may not have reached them: hello" in text
 
-    async def test_an_mcp_end_cut_off_while_it_refreshes_keeps_the_line(
+    async def test_an_mcp_end_whose_refresh_is_cut_off_still_names_the_line(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         tools = _mcp_tools(kai, monkeypatch)
@@ -1629,10 +1613,8 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         kai.talk.begin_invite(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
         )
-        with pytest.raises(asyncio.CancelledError):
-            await tools["talk_end"]()
+        text = await tools["talk_end"]()
         assert kai.talk.phase is TalkPhase.IDLE
-        text = (await TalkReadout.take(kai)).text()
         assert "⚠ Your first line may not have reached them: hello" in text
 
     @pytest.mark.parametrize("connected", [False, True])
@@ -1655,18 +1637,43 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         assert "hello" in text
 
     @pytest.mark.parametrize("tool", ["talk_read", "talk_listen"])
-    async def test_an_mcp_read_cut_off_while_it_refreshes_keeps_its_reports(
+    async def test_an_mcp_read_whose_refresh_is_cut_off_still_replies(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, tool: str
     ) -> None:
-        """A read that never replied leaves its reports: the next read names them."""
+        """What a read drained reaches its reply, whatever the refresh does."""
         tools = _mcp_tools(kai, monkeypatch)
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        kai.talk.receive(
+            {
+                "type": "message",
+                "from": "eric",
+                "from_tty": "tty2",
+                "from_key": _ERIC_KEY,
+                "body": "you there?",
+                "to_key": _KAI_KEY,
+            }
+        )
         kai.talk.opening.report_unsent("typed line")
         kai.talk.opening.report_failed("first line", earlier=True)
-        with pytest.raises(asyncio.CancelledError):
-            await (tools[tool](0) if tool == "talk_listen" else tools[tool]())
-        text = (await TalkReadout.take(kai)).text()
+        text = await (tools[tool](0) if tool == "talk_listen" else tools[tool]())
+        assert "you there?" in text
         assert "typed line" in text
         assert "first line" in text
+
+    async def test_an_mcp_talk_whose_refresh_is_cut_off_still_names_its_notes(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The command took its notes into the reply; the refresh cannot lose them."""
+        tools = _mcp_tools(kai, monkeypatch)
+
+        async def invited(_ctx: object, _to: str, _message: str) -> CommandResult:
+            return CommandResult(text="Invite sent to eric:tty2. old line")
+
+        monkeypatch.setattr(talk_commands, "talk", invited)
+        text = await tools["talk"]("@eric:tty2", "hi")
+        assert text == "Invite sent to eric:tty2. old line"
 
 
 def _mcp_tools(
@@ -1729,7 +1736,9 @@ class TestJoinedIsTheSessionsStandingAfterTheCall:
         )
         result = await talk_commands.talk(kai, "@eric:tty2", "hi")
         assert result.error
+        assert "already in a talk" in result.text.lower()
         assert not result.joined
+        assert kai.talk.partner_key == "alice:alicehex"  # live talk untouched
 
     async def test_an_accept_whose_line_failed_joined_the_talk(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
@@ -1741,6 +1750,19 @@ class TestJoinedIsTheSessionsStandingAfterTheCall:
         result = await talk_commands.talk(kai, "@eric", "hi")
         assert result.error
         assert result.joined
+
+    async def test_a_refused_reinvite_of_the_same_peer_did_not_join(
+        self, kai: CliContext
+    ) -> None:
+        """Another terminal's invite to eric is out: the refusal must not enter it."""
+        await _register_eric(kai.relay)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening=""
+        )
+        result = await talk_commands.talk(kai, "@eric:tty2", "second")
+        assert result.error
+        assert not result.joined
+        assert kai.talk.phase is TalkPhase.INVITING
 
     async def test_an_invite_joined_the_talk_it_opened(self, kai: CliContext) -> None:
         await _register_eric(kai.relay)

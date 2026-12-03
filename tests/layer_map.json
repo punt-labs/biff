@@ -57,6 +57,7 @@
   "biff.commands._status_report": "commands",
   "biff.commands._talk_accept": "commands",
   "biff.commands._talk_relay": "commands",
+  "biff.commands._talk_target": "commands",
   "biff.commands.attestation_verdict": "commands",
   "biff.commands.channel_ack_text": "commands",
   "biff.commands.finger": "commands",

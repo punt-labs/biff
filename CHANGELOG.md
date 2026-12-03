@@ -243,11 +243,16 @@
   biffd cannot confirm a hangup it says the report of your lines may be lost;
   and when biffd does not answer a typed line in time it names the line as one
   that may not have been sent and keeps the conversation. An end cut off after it
-  told the partner (while biffd stamps activity, or the MCP tool refreshes its
-  description) leaves its reports for the next read, and so does an MCP
-  `talk_read` or `talk_listen` cut off while it refreshes the description. The
-  REPL's idle prompt
-  shows the same first-line reports.
+  told the partner (while biffd stamps activity) leaves its reports for the next
+  read. The MCP `talk`, `talk_read`, `talk_listen` and `talk_end` tools build
+  their reply first and refresh the talk description in the background, so a
+  cancelled refresh cannot lose the partner's lines or the first-line reports. A
+  second invite to the peer you are already inviting is refused and enters
+  nothing, since the first invite's call owns that talk. When biffd's talk setup
+  is not ready, its refusal is a whole talk reply that `biff talk` reads as not
+  joined, and the REPL refuses a `status` reply it cannot read instead of
+  starting from an empty one. The REPL's idle prompt shows the same first-line
+  reports.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

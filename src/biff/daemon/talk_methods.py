@@ -60,10 +60,17 @@ class TalkMethods:
         to, message = p.text("to"), p.text("message", "")
         p.done()
         if not isinstance(ctx.relay, TalkTransport):
-            done = TalkMethods.NEEDS_NATS
-        else:
-            await update_current_session(ctx)
-            done = await talk_commands.talk(ctx, to, message)
+            return TalkMethods.reply(ctx, TalkMethods.NEEDS_NATS)
+        await update_current_session(ctx)
+        return TalkMethods.reply(ctx, await talk_commands.talk(ctx, to, message))
+
+    @staticmethod
+    def reply(ctx: CliContext, done: CommandResult) -> CommandResult:
+        """Return *done* as a whole ``talk`` reply, a refusal included.
+
+        A client reads every field of a ``talk`` reply, so each one carries the
+        session's standing, its notes and whether it joined the talk.
+        """
         return CommandResult(
             text=done.text,
             json_data={
