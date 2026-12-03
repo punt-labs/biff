@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-03
+
 ### Added
 
 - The biffd `arrivals` reply also carries the session's `plan` and the talk `phase`,
