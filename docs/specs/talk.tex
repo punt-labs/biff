@@ -751,6 +751,12 @@ from any other origin --- even one correctly addressed to us
 ($nto = myKey$) --- must not complete the handshake, or a third party
 could forge the invited peer's consent (DES-043).
 
+The connection consumes an invite the same session sent us, which would
+otherwise stand as an invite from the partner we are already talking
+to.  It consumes no other: $pendingInvites \nrres \{ partnerKey \}$
+leaves a newer invite from another of the partner's sessions to be
+answered.  $MutualAutoAccept$ consumes the same way.
+
 \begin{schema}{DrainAcceptWhileInviting}
   \Delta TalkState
 \where
@@ -769,7 +775,7 @@ could forge the invited peer's consent (DES-043).
   partner' = partner \\
   partnerTty' = partnerTty \\
   partnerKey' = partnerKey \\
-  pendingInvites' = pendingInvites \\
+  pendingInvites' = pendingInvites \nrres \{ partnerKey \} \\
   visible' = visible \\
   routeMode' = routeMode \\
   acceptLinePending' = acceptLinePending \\
@@ -1589,7 +1595,7 @@ exactly one side auto-accepts --- the handshake always completes.
   partner' = partner \\
   partnerTty' = partnerTty \\
   partnerKey' = partnerKey \\
-  pendingInvites' = pendingInvites \\
+  pendingInvites' = pendingInvites \nrres \{ partnerKey \} \\
   queue' = queue \\
   queueLen' = queueLen \\
   visible' = visible \\

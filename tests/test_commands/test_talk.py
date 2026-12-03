@@ -751,6 +751,119 @@ class TestAcceptInvite:
         assert "still out" not in result.text
         assert "eric" not in kai.talk.pending_invites
 
+    @staticmethod
+    async def _fail_accept_while(
+        kai: CliContext,
+        monkeypatch: pytest.MonkeyPatch,
+        during: Callable[[], object],
+        message: str = "",
+    ) -> CommandResult:
+        """Accept eric's invite while ours is out; *during* runs before it fails."""
+        gate = asyncio.Event()
+
+        async def accept_then_fail(*_args: object, **_kwargs: object) -> None:
+            await gate.wait()
+            msg = "relay unreachable"
+            raise TimeoutError(msg)
+
+        monkeypatch.setattr(TalkState, "send_accept", accept_then_fail)
+        accepting = asyncio.create_task(_accept_eric(kai, message))
+        await asyncio.sleep(0)
+        during()
+        gate.set()
+        return await accepting
+
+    @staticmethod
+    def _crossed_invites(kai: CliContext) -> None:
+        """Kai invites eric with a first line, and eric's invite reaches kai."""
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _feed_invite_from_eric(kai)
+
+    async def test_a_cut_off_first_line_after_their_accept_names_the_typed_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A cancellation while the first line goes still reports the typed line."""
+        wire = _Wire(monkeypatch)
+        self._crossed_invites(kai)
+        cut = [True]
+
+        async def cut_off(_state: TalkState, *, to_key: str, body: str) -> None:
+            if cut.pop() if cut else False:
+                raise asyncio.CancelledError
+            wire.lines.append((to_key, body))
+
+        monkeypatch.setattr(TalkState, "send_message", cut_off)
+        with pytest.raises(asyncio.CancelledError):
+            await self._fail_accept_while(
+                kai, monkeypatch, lambda: _eric_accepts_kais_invite(kai), "typed"
+            )
+        assert "typed" in (await TalkReadout.take(kai)).text()
+
+    async def test_a_refused_first_line_after_their_accept_says_it_has_not_gone(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _Wire(monkeypatch)
+        self._crossed_invites(kai)
+
+        async def refused(_state: TalkState, *, to_key: str, body: str) -> None:
+            msg = "relay unreachable"
+            raise TimeoutError(msg)
+
+        monkeypatch.setattr(TalkState, "send_message", refused)
+        result = await self._fail_accept_while(
+            kai, monkeypatch, lambda: _eric_accepts_kais_invite(kai)
+        )
+        assert kai.talk.phase is TalkPhase.CONNECTED
+        assert result.error
+        assert "first line has not gone yet" in result.text
+
+    async def test_their_accept_keeps_and_names_a_newer_invite(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Connecting to eric's first session leaves its other session's invite."""
+        _Wire(monkeypatch)
+        self._crossed_invites(kai)
+
+        def newer_invite_then_accept() -> None:
+            kai.talk.receive(
+                {
+                    "type": "invite",
+                    "from": "eric",
+                    "from_tty": "tty3",
+                    "from_key": "eric:erichex3",
+                    "body": "wants to talk",
+                    "to_key": _KAI_KEY,
+                }
+            )
+            kai.talk.drain_idle()
+            _eric_accepts_kais_invite(kai)
+
+        result = await self._fail_accept_while(
+            kai, monkeypatch, newer_invite_then_accept
+        )
+        assert kai.talk.phase is TalkPhase.CONNECTED
+        assert kai.talk.pending_invites["eric"].session_key == "eric:erichex3"
+        assert "talk eric:tty3 accepts that invite." in result.text
+
+    async def test_their_accept_queued_before_ours_and_read_meanwhile_connects(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Their accept came before ours went out, and a read drained it."""
+        wire = _Wire(monkeypatch)
+        self._crossed_invites(kai)
+        _eric_accepts_kais_invite(kai)
+        result = await self._fail_accept_while(
+            kai, monkeypatch, kai.talk.drain_for_agent
+        )
+        assert (kai.talk.phase, kai.talk.partner_key) == (
+            TalkPhase.CONNECTED,
+            _ERIC_KEY,
+        )
+        assert wire.lines == [(_ERIC_KEY, "first")]
+        assert not result.joined_nothing
+
     async def test_a_bug_in_the_opening_send_keeps_what_the_read_drained(
         self,
         kai: CliContext,

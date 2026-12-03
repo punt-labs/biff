@@ -6,6 +6,7 @@ from traceback import walk_tb
 from typing import TYPE_CHECKING
 
 from biff.commands.session_address import SessionAddress
+from biff.talk_frame import TalkFrame
 
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
@@ -42,8 +43,8 @@ def publish_failure(exc: Exception) -> str:
     for frame, line in walk_tb(exc.__traceback__):
         module = frame.f_globals.get("__name__", "unknown")
         function = frame.f_code.co_name
-        if (module, function) == ("biff.talk_state", "_publish"):
-            # _publish binds nc only after connection acquisition succeeds.
+        if frame.f_code is TalkFrame.publish.__code__:
+            # publish binds nc only after connection acquisition succeeds.
             step = "publish" if "nc" in frame.f_locals else "connection"
         location = f"{module}/{function}:{line}"
     return f"step={step} error={type(exc).__name__} source={location}"

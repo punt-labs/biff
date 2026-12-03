@@ -749,6 +749,75 @@ class TestTransitions:
         )
         assert (joined, st.phase) == (False, TalkPhase.INVITING)
 
+    def _accepted_while_inviting_then_connected(self) -> TalkState:
+        """Their accept arrives while we invite, and ours then goes out."""
+        st = _make_state()
+        st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_accept("eric", OTHER_KEY))
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        return st
+
+    def test_their_accept_drained_while_connected_makes_a_resume_connect(
+        self,
+    ) -> None:
+        st = self._accepted_while_inviting_then_connected()
+        st.drain_connected()
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase) == (True, TalkPhase.CONNECTED)
+
+    def test_their_accept_an_agent_drains_while_connected_makes_a_resume_connect(
+        self,
+    ) -> None:
+        st = self._accepted_while_inviting_then_connected()
+        st.drain_for_agent()
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase) == (True, TalkPhase.CONNECTED)
+
+    def test_a_resume_that_connects_keeps_a_newer_invite_from_another_session(
+        self,
+    ) -> None:
+        st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_for_agent()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_invite("eric", "eric:newer999"))
+        st.drain_for_agent()
+        st.receive(_accept("eric", OTHER_KEY))
+        st.resume_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        assert _pending_keys(st) == {"eric": "eric:newer999"}
+
+    def test_their_accept_keeps_a_newer_invite_from_another_session(self) -> None:
+        """DrainAcceptWhileInviting removes only the accepting session's invite."""
+        st = _make_state()
+        st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_invite("eric", "eric:newer999"))
+        st.receive(_accept("eric", OTHER_KEY))
+        st.drain_for_agent()
+        assert (st.phase, _pending_keys(st)) == (
+            TalkPhase.CONNECTED,
+            {"eric": "eric:newer999"},
+        )
+
+    def test_a_mutual_auto_accept_keeps_a_newer_invite_from_another_session(
+        self,
+    ) -> None:
+        """MutualAutoAccept consumes the glare invite only, not another session's."""
+        st = _make_state()
+        st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_invite("eric", "eric:newer999"))
+        st.drain_for_agent()
+        st.receive(_invite("eric", OTHER_KEY))
+        drained = st.drain_for_agent()
+        assert drained.auto_accept is not None
+        assert (st.phase, _pending_keys(st)) == (
+            TalkPhase.CONNECTED,
+            {"eric": "eric:newer999"},
+        )
+
     def test_reset_restores_idle_sentinels(self) -> None:
         st = _make_state()
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)

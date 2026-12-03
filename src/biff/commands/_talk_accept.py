@@ -9,7 +9,7 @@ new one begin, while the publish was in flight).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
@@ -164,10 +164,11 @@ class Acceptance:
             await self._talk.send_accept(to_key=relay_key)
         except RELAY_ERRORS:
             current = self._current  # a sent line is this talk's only while current
-            gone = self._gone(self._talk.restore_pending_invite(consumed))
+            restoration = self._talk.restore_pending_invite(consumed)
+            gone = restoration.next_step
             lost, own, joined = self._undo()
             if joined:
-                return await self._joined_by_theirs(own)
+                return await self._joined_by_theirs(own, restoration)
             went = self.went_notes(self._talk) if current else ()
             notes = (*went, *self.lost_notes(lost), *self.not_sent_notes(own))
             return self._not_reached(notes, current=current, gone=gone)
@@ -219,22 +220,36 @@ class Acceptance:
         self._talk.reset()
         return self._talk.opening.take_failed(), self._own_lines, False
 
-    async def _joined_by_theirs(self, own: tuple[str, ...]) -> CommandResult:
+    async def _joined_by_theirs(
+        self, own: tuple[str, ...], restoration: Restoration
+    ) -> CommandResult:
         """Reply to an accept that failed after their accept of our invite.
 
         Their accept connected the talk while ours was in flight, so the
         session is in it: our invite's first line, given back, goes now as
         their accept would have sent it, and reports itself at the next read.
-        A line typed with the accept was never sent.
+        A line typed with the accept was never sent; a cut-off send leaves it
+        for the next read to name.  A newer invite from another of their
+        sessions is still there, and named; *restoration* says if one is.
         """
-        await self._talk.send_opening()
+        try:
+            await self._talk.send_opening()
+        except BaseException:
+            self._report_cut_off(own, earlier=False)
+            raise
         said = (
             f"Connected to {self._display} — they accepted your invite; "
             "your accept of theirs did not reach them."
         )
-        lines = [said]
         notes = list(self.not_sent_notes(own))
-        return self._connected_reply(lines, notes, error=bool(notes))
+        if waiting := self._talk.opening.held:  # refused again: a read retries it
+            notes.append(
+                "⚠ Your first line has not gone yet; talk_read sends it again: "
+                + visible_text(waiting)
+            )
+        if restoration.outcome is Restored.SUPERSEDED:
+            notes.append(restoration.next_step)
+        return self._connected_reply([said], notes, error=bool(own or waiting))
 
     @property
     def _resumed(self) -> str:
@@ -246,37 +261,6 @@ class Acceptance:
         return (
             " Your invite to them is still out." if talk.partner_key == ours[2] else ""
         )
-
-    _GONE: ClassVar[dict[Restored, str]] = {
-        Restored.KEPT: "try again.",
-        Restored.DROPPED: (
-            "their invite was dropped from your full list of invites, "
-            "so ask them to invite you again."
-        ),
-        Restored.EXPIRED: ("their invite expired, so ask them to invite you again."),
-    }
-    """What an accept that connected nothing says, by what became of its invite;
-    a superseded invite is named by :meth:`_gone` itself."""
-
-    @classmethod
-    def _gone(cls, restoration: Restoration) -> str:
-        """Say what to do next, given what became of the invite put back.
-
-        A newer invite from another session of the same user is named by the
-        command that accepts it: "try again" with the old address would send
-        a new invite, and with the bare user would accept a session never
-        answered.  The command comes only from
-        :attr:`~biff.talk_types.PendingInvite.accept_command`, which prints no
-        address outside the ``talk`` grammar: the newer invite's tty is the
-        sender's text.  The newer invite is the one the put-back listed, never
-        looked up again: it may age out in between.
-        """
-        if restoration.outcome is not Restored.SUPERSEDED:
-            return cls._GONE[restoration.outcome]
-        newer = restoration.listed
-        said = f"{newer.user} invited you again from another session"
-        command = newer.accept_command
-        return f"{said}; {command} accepts that invite." if command else f"{said}."
 
     def _not_reached(
         self,

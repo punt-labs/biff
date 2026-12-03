@@ -125,18 +125,12 @@ class TalkState:
         """Create an idle talk state anchored to *session_key* (talk.tex Init)."""
         self = super().__new__(cls)
         self._relay = relay
-        self._my_user = user
-        self._my_tty = tty
+        self._my_user, self._my_tty, self._my_key = user, tty, session_key
         self._my_tty_name = tty_name
-        self._my_key = session_key
-        self._crossed = False
         self._aim(TalkPhase.IDLE, user, tty, session_key)
-        self._pending = PendingInvites()
-        self._queue = deque()
-        self._opening = TalkOpening()
-        self._owed_accept = None
-        self._dropped = 0
-        self._subscribed = False
+        self._pending, self._queue = PendingInvites(), deque()
+        self._opening, self._owed_accept = TalkOpening(), None
+        self._dropped, self._subscribed = 0, False
         return self
 
     # -- Read-only state --
@@ -265,8 +259,7 @@ class TalkState:
             return False  # ReceiveNotForSession — every modeled frame is scoped
         if notif.is_withdraw:
             return self._withdraw(notif.nfrom, notif.nfrom_key)  # WithdrawArrive
-        if notif.is_accept and self._phase is TalkPhase.CONNECTED:
-            self._crossed |= notif.nfrom_key == self._partner_key
+        self._note_crossing(notif)
         if len(self._queue) >= MAX_TALK_QUEUE:
             self._queue.popleft()  # ReceiveOverflow — drop-oldest
             if not self._dropped:  # once per overflow, however long the flood
@@ -356,6 +349,7 @@ class TalkState:
         for q in self._drain_queued():
             notif = q.notif
             if notif.is_invite or notif.is_accept:
+                self._note_crossing(notif)
                 continue
             if notif.nfrom_key != self._partner_key:
                 continue  # DrainForeignMessage / DrainForeignEnd — not the partner
@@ -440,7 +434,7 @@ class TalkState:
             and self._my_key > self._partner_key
         ):
             self._phase = TalkPhase.CONNECTED
-            self._pending.pop(notif.nfrom)
+            self._pending.withdraw(notif.nfrom, notif.nfrom_key)
             self._owed_accept = notif
             return True
         self._pending.record(notif, arrived=arrived)
@@ -450,12 +444,20 @@ class TalkState:
         """Complete our outstanding invite when the invited session accepts.
 
         notification.tex TalkAccept: activity moves from ``talkPending`` to
-        ``talkConnected``; the accepted invite is consumed so it does not
-        strand the marker.
+        ``talkConnected``; the accepting session's own invite is consumed so it
+        does not strand the marker, and a newer one from another of its user's
+        sessions stays (talk.tex ``DrainAcceptWhileInviting``).
         """
         if self.accepted_by(notif):
             self._phase = TalkPhase.CONNECTED
-            self._pending.pop(notif.nfrom)
+            self._pending.withdraw(notif.nfrom, notif.nfrom_key)
+        else:
+            self._note_crossing(notif)
+
+    def _note_crossing(self, notif: TalkNotification) -> None:
+        """Remember the partner's accept seen while connected; see resume_invite."""
+        if notif.is_accept and self._phase is TalkPhase.CONNECTED:
+            self._crossed |= notif.nfrom_key == self._partner_key
 
     def expire_stale_invites(self, *, now: float | None = None) -> int:
         """Reap invites older than the TTL, drained or not; return the count.
@@ -522,7 +524,7 @@ class TalkState:
         phase = TalkPhase.CONNECTED if crossed else TalkPhase.INVITING
         self._aim(phase, partner, partner_tty, partner_key)
         if crossed:
-            self._pending.pop(partner)
+            self._pending.withdraw(partner, partner_key)
         return crossed
 
     def _aim(self, phase: TalkPhase, partner: str, tty: str, key: str) -> None:

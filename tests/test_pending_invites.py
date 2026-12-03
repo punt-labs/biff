@@ -151,6 +151,22 @@ def test_a_restore_after_a_newer_invite_from_that_user_says_superseded() -> None
     assert invites.snapshot()["eric"].session_key == "eric:new00002"
 
 
+def test_the_next_step_after_a_put_back_names_what_to_do() -> None:
+    """Kept: try again.  Superseded: the command that accepts the newer invite."""
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    taken = invites.pop("eric")
+    assert taken is not None
+    assert invites.restore(taken, _NEVER, 2.0).next_step == "try again."
+    taken = invites.pop("eric")
+    assert taken is not None
+    invites.record(_invite("eric", "eric:new00002"), arrived=3.0)
+    assert invites.restore(taken, _NEVER, 4.0).next_step == (
+        "eric invited you again from another session; "
+        "talk eric:tty2 accepts that invite."
+    )
+
+
 def test_a_restore_names_the_invite_it_put_back() -> None:
     """The answer carries the invite listed, so no second look can miss it."""
     invites = PendingInvites()

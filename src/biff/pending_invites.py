@@ -53,6 +53,38 @@ class Restoration:
     same aging as *outcome*, so a later look that finds it gone cannot
     contradict the answer."""
 
+    @property
+    def next_step(self) -> str:
+        """Say what to do next, given what became of the invite put back.
+
+        A newer invite from another session of the same user is named by the
+        command that accepts it: "try again" with the old address would send
+        a new invite, and with the bare user would accept a session never
+        answered.  The command comes only from
+        :attr:`~biff.talk_types.PendingInvite.accept_command`, which prints no
+        address outside the ``talk`` grammar: the newer invite's tty is the
+        sender's text.  The newer invite is the one the put-back listed, never
+        looked up again: it may age out in between.
+        """
+        if self.outcome is not Restored.SUPERSEDED:
+            return _NEXT_STEP[self.outcome]
+        newer = self.listed
+        said = f"{newer.user} invited you again from another session"
+        command = newer.accept_command
+        return f"{said}; {command} accepts that invite." if command else f"{said}."
+
+
+_NEXT_STEP = {
+    Restored.KEPT: "try again.",
+    Restored.DROPPED: (
+        "their invite was dropped from your full list of invites, "
+        "so ask them to invite you again."
+    ),
+    Restored.EXPIRED: "their invite expired, so ask them to invite you again.",
+}
+"""What to do after a put-back, by its outcome; a superseded one names the newer
+invite itself (:attr:`Restoration.next_step`)."""
+
 
 @final
 class PendingInvites:

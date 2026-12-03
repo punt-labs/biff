@@ -290,8 +290,16 @@
   connected to no one. If their accept of your invite arrived while yours was
   still on its way, the failed accept leaves you connected to them, sends your
   invite's first line, and says they accepted your invite; before, you were
-  left inviting a partner who was already connected to you. Only a line typed
-  with the failed accept is named as not sent: it was never sent. A
+  left inviting a partner who was already connected to you. That holds too
+  when their accept came before yours went out and a read took it while yours
+  was on its way. If the relay refuses that first line, the reply says it has
+  not gone yet and `talk_read` sends it again. Only a line typed
+  with the failed accept is named as not sent: it was never sent, and a
+  cancellation cutting off the first line still names it at the next read.
+  Connecting to one of a user's sessions, by their accept or by both of you
+  inviting each other, removes only that session's invite: a newer invite from
+  another of their sessions stays to be answered, and the reply to a failed
+  accept that ends connected gives the `talk` command that accepts it. A
   line typed into `biff talk` is sent only into the live talk with that
   partner, matched against the partner the talk connected with, so a partner
   who renamed their tty or whose presence lapsed still gets it: when the talk
