@@ -5,6 +5,7 @@ biff._enablement_artifacts,tools,adapters,no,
 biff._enablement_plugins,tools,application,no,
 biff._enablement_rollback,tools,adapters,no,
 biff._enablement_rollback.undo,tools,adapters,no,
+biff._entry,core,adapters,no,
 biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
 biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"

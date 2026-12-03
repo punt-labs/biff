@@ -69,12 +69,12 @@ class TestEntry:
     def test_unreadable_parent_raises_from_exists(self, tmp_path: Path) -> None:
         (tmp_path / "d").mkdir()
         with _unreadable(tmp_path / "d"), pytest.raises(PermissionError):
-            Entry(tmp_path / "d" / "f").exists
+            assert not Entry(tmp_path / "d" / "f").exists
 
     def test_unreadable_parent_raises_from_is_file(self, tmp_path: Path) -> None:
         (tmp_path / "d").mkdir()
         with _unreadable(tmp_path / "d"), pytest.raises(PermissionError):
-            Entry(tmp_path / "d" / "f").is_file
+            assert not Entry(tmp_path / "d" / "f").is_file
 
 
 class TestVendoredGuide:
