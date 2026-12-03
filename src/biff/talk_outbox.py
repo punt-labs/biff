@@ -177,14 +177,6 @@ class Outbox:
             self._queue.append(entry)
         return entry
 
-    def forget_sent(self) -> None:
-        """Drop the sent lines' history: no accept will check it again.
-
-        :meth:`holds` consults it only for an accept made while our invite is
-        outstanding, so the talk calls this once it connects.
-        """
-        self._gone.clear()
-
     def close(self) -> None:
         """End the talk: every waiting line is reported as not sent."""
         self._closed = True
