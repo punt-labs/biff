@@ -283,7 +283,10 @@ async def test_a_version_one_client_is_refused_before_it_can_subscribe(
     assert isinstance(reply, Reply)
     assert reply.error is not None
     assert reply.error.code is ErrorCode.UNSUPPORTED_VERSION
-    assert "client speaks protocol 1, biffd speaks 2" in reply.error.message
+    assert (
+        f"client speaks protocol 1, biffd speaks {PROTOCOL_VERSION}"
+        in reply.error.message
+    )
     assert _no_state(harness)
 
 

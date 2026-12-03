@@ -56,16 +56,33 @@ class TalkMethods:
 
     @staticmethod
     async def talk(ctx: CliContext, p: Params) -> CommandResult:
-        """Accept an invite, send a line while connected, or invite."""
+        """Accept an invite, send a line while connected, or invite.
+
+        With ``line`` set, the call only sends into the live talk with ``to``.
+        """
         to, message = p.text("to"), p.text("message", "")
+        line = p.flag("line", default=False)
         p.done()
         if not isinstance(ctx.relay, TalkTransport):
-            return TalkMethods.NEEDS_NATS
+            return TalkMethods.reply(ctx, TalkMethods.NEEDS_NATS)
         await update_current_session(ctx)
-        done = await talk_commands.talk(ctx, to, message)
+        done = await talk_commands.talk(ctx, to, message, line=line)
+        return TalkMethods.reply(ctx, done)
+
+    @staticmethod
+    def reply(ctx: CliContext, done: CommandResult) -> CommandResult:
+        """Return *done* as a whole ``talk`` reply, a refusal included.
+
+        A client reads every field of a ``talk`` reply, so each one carries the
+        session's standing, its notes and whether it joined the talk.
+        """
         return CommandResult(
             text=done.text,
-            json_data=TalkReadout.standing_of(ctx.talk).model_dump(),
+            json_data={
+                **TalkReadout.standing_of(ctx.talk).model_dump(),
+                "notes": list(done.notes),
+                "joined": done.joined,
+            },
             error=done.error,
         )
 
@@ -84,12 +101,16 @@ class TalkMethods:
         was_talking = ctx.talk.phase is not TalkPhase.IDLE
         # The kernel resets the local state before it publishes, so the talk is
         # over whatever the relay does; stamping activity comes after, and an
-        # unreachable presence row must not undo that.
-        ended = await talk_commands.end_or_cancel(ctx)
+        # unreachable presence row must not undo that.  The reply, which takes
+        # the reports, comes last: a cancelled stamp leaves them for a read.
+        ending = await talk_commands.TalkEnding.begin(ctx)
         try:
             await update_current_session(ctx)
         except RELAY_ERRORS:
             logger.info("could not stamp activity after ending a talk", exc_info=True)
+        ended = ending.reply(ctx.talk)
         return CommandResult(
-            text=ended.text, json_data={"ended": was_talking}, error=ended.error
+            text=ended.text,
+            json_data={"ended": was_talking, "notes": list(ended.notes)},
+            error=ended.error,
         )

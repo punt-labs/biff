@@ -182,7 +182,7 @@
     "avg_lcom": 0.9
   },
   "src/biff/cli_daemon.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 11.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
     "max_lcom": 0.792,
@@ -196,8 +196,8 @@
     "avg_lcom": 0.848
   },
   "src/biff/cli_daemon_wire.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 2.0,
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -241,8 +241,8 @@
     "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.861,
-    "avg_lcom": 0.861
+    "max_lcom": 0.889,
+    "avg_lcom": 0.889
   },
   "src/biff/cli_plan.py": {
     "efferent_coupling": 1.0,
@@ -252,11 +252,11 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_repl.py": {
-    "efferent_coupling": 14.0,
+    "efferent_coupling": 16.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.44,
-    "avg_lcom": 0.44
+    "max_lcom": 0.41,
+    "avg_lcom": 0.41
   },
   "src/biff/cli_session.py": {
     "efferent_coupling": 7.0,
@@ -266,15 +266,15 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_talk.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/cli_talk_outcome.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
+    "efferent_coupling": 4.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -287,7 +287,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_talk_view.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 5.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.867,
@@ -301,7 +301,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_watch.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.833,
@@ -412,9 +412,23 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/biff/commands/_talk_relay.py": {
-    "efferent_coupling": 1.0,
+  "src/biff/commands/_talk_accept.py": {
+    "efferent_coupling": 7.0,
     "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.303,
+    "avg_lcom": 0.303
+  },
+  "src/biff/commands/_talk_relay.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/commands/_talk_target.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -518,14 +532,14 @@
     "avg_lcom": 0.0
   },
   "src/biff/commands/talk.py": {
-    "efferent_coupling": 5.0,
+    "efferent_coupling": 10.0,
     "public_names": 9.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/commands/talk_read.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 10.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1226,7 +1240,7 @@
   },
   "src/biff/invite_expiry.py": {
     "efferent_coupling": 0.0,
-    "public_names": 1.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -1385,6 +1399,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/biff/opening_notes.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "src/biff/owner_records.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
@@ -1398,6 +1419,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.786,
     "avg_lcom": 0.786
+  },
+  "src/biff/pending_invites.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/biff/personal_targets.py": {
     "efferent_coupling": 1.0,
@@ -1935,11 +1963,11 @@
     "efferent_coupling": 10.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.783,
-    "avg_lcom": 0.783
+    "max_lcom": 0.771,
+    "avg_lcom": 0.771
   },
   "src/biff/server/daemon_talk_tools.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.238,
@@ -2016,8 +2044,8 @@
     "avg_lcom": 0.0
   },
   "src/biff/server/mcp_link.py": {
-    "efferent_coupling": 4.0,
-    "public_names": 3.0,
+    "efferent_coupling": 5.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.655,
     "avg_lcom": 0.655
@@ -2212,7 +2240,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/server/tools/talk.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2254,8 +2282,8 @@
     "avg_lcom": 0.785
   },
   "src/biff/server/wall_description.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -2442,23 +2470,30 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/biff/talk_opening.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.641,
+    "avg_lcom": 0.641
+  },
   "src/biff/talk_reading.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 3.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/talk_state.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 5.0,
+    "efferent_coupling": 6.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.757,
-    "avg_lcom": 0.757
+    "max_lcom": 0.774,
+    "avg_lcom": 0.774
   },
   "src/biff/talk_types.py": {
     "efferent_coupling": 2.0,
-    "public_names": 9.0,
+    "public_names": 8.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -2515,6 +2550,13 @@
   "src/biff/unread.py": {
     "efferent_coupling": 1.0,
     "public_names": 5.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/unreadable_reply.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

@@ -33,6 +33,7 @@ from biff.server.dormant_guard import track_activity
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.tools._descriptions import refresh_talk
 from biff.server.tools._session import update_current_session
+from biff.server.tools._tasks import fire_and_forget
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -44,6 +45,20 @@ logger = logging.getLogger(__name__)
 
 def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
     """Register talk tools."""
+
+    def refresh() -> None:
+        """Push the talk description in the background, after the reply is built.
+
+        A call takes what it reports off the talk state (the partner's lines,
+        the first-line reports, its notes) before it replies.  Awaiting the
+        refresh in between would let a cancelled call lose all of it; run apart,
+        the refresh cannot.  It reads the state, so a late run is still current.
+        """
+        fire_and_forget(
+            refresh_talk(mcp, state),
+            logger=logger,
+            description="talk description refresh",
+        )
 
     @mcp.tool(
         name="talk",
@@ -77,7 +92,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             return "Talk requires a NATS relay connection."
         await update_current_session(state)
         result = await talk_commands.talk(state, to, message)
-        await refresh_talk(mcp, state)
+        refresh()
         return result.text
 
     @mcp.tool(
@@ -109,9 +124,9 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         if not isinstance(state.relay, NatsRelay):
             return "Talk requires a NATS relay connection."
         # Reading is not work: replying with `talk` stamps activity, a poll does not.
-        readout = await TalkReadout.take(state)
-        await refresh_talk(mcp, state)
-        return readout.text()
+        reading = await TalkReadout.take(state)
+        refresh()
+        return reading.text()
 
     @mcp.tool(
         name="talk_listen",
@@ -153,9 +168,9 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         deadline = loop.time() + float(timeout)
         while not state.talk.has_pending_traffic and loop.time() < deadline:
             await state.wake.nudged(deadline - loop.time())
-        readout = await TalkReadout.take(state)
-        await refresh_talk(mcp, state)
-        return readout.text()
+        reading = await TalkReadout.take(state)
+        refresh()
+        return reading.text()
 
     @mcp.tool(name="talk_end", description="End the current talk session.")
     @track_activity(state)
@@ -176,6 +191,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             nats.errors.Error: A NATS request or connection fails.
         """
         await update_current_session(state)
-        result = await talk_commands.end_or_cancel(state)
-        await refresh_talk(mcp, state)
-        return result.text
+        ending = await talk_commands.TalkEnding.begin(state)
+        text = ending.reply(state.talk).text
+        refresh()
+        return text

@@ -33,10 +33,12 @@ def test_hello_round_trips() -> None:
     assert Frames.decode(Frames.encode(hello)) == hello
 
 
-def test_an_ordinary_hello_omits_ends_so_an_older_daemon_still_reads_it() -> None:
+def test_an_ordinary_hello_carries_every_field() -> None:
     hello = Hello(mac="ab" * 32, client="mcp", session_id="s1", cwd="/repo")
 
-    assert "ends" not in json.loads(Frames.encode(hello))
+    sent = json.loads(Frames.encode(hello))
+
+    assert (sent["ends"], sent["relay"]) == (False, {})
 
 
 def test_an_ending_hello_carries_ends_and_round_trips() -> None:

@@ -16,23 +16,29 @@ error flag each front-end renders in its own idiom.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Protocol
-
-from nats.errors import Error as NatsError
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.commands._result import CommandResult
-from biff.commands._talk_relay import publish_failure, resolve_target
+from biff.commands._talk_accept import Acceptance
+from biff.commands._talk_invite import Invitation
+from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
-from biff.talk_types import MAX_BODY_LEN, TalkPhase
+from biff.line_notes import LineNotes
+from biff.relay_errors import RELAY_ERRORS
+from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_types import TalkPhase
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
     from biff.relay import Relay
+    from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
     from biff.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
+
+_NOTES = LineNotes.for_agent()
 
 
 class TalkContext(Protocol):
@@ -91,44 +97,25 @@ async def accept_invite(
     """
     talk_state = ctx.talk
     if talk_state.phase is not TalkPhase.IDLE and talk_state.partner_key != relay_key:
+        return Acceptance.busy(talk_state)
+    # Consume, but keep the popped invite: a failed accept publish must restore
+    # it so a retry re-accepts rather than sending a fresh outbound invite.
+    consumed = talk_state.consume_pending_invite(user)
+    if consumed is None:  # it aged out after the caller found it
         return CommandResult(
-            text=(
-                f"Already in a talk with {talk_state.partner_display} — "
-                "use talk_end (or 'end') first."
-            ),
+            text=f"{user}'s invite is gone, so ask them to invite you again.",
             error=True,
         )
-    # Consume, but keep the popped invite: a failed accept publish must restore
-    # it so a retry re-accepts rather than sending a fresh outbound invite (CR-2).
-    consumed = talk_state.consume_pending_invite(user)
     # Name the connected partner by the inviter's DISPLAY tty (``ttyN``), not the
     # session-key hex, so the connected hint reads ``talk user:ttyN`` — the
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
-    partner_tty = pending.tty or resolve_tty or ""
+    partner_tty = pending.tty or resolve_tty
     accept_display = f"{user}:{partner_tty}" if partner_tty else display
+    acceptance = Acceptance(talk_state, accept_display, message)
     talk_state.begin_connected(
         partner=user, partner_tty=partner_tty, partner_key=relay_key
     )
-    try:
-        await talk_state.send_accept(to_key=relay_key)
-        if message:
-            await talk_state.send_message(to_key=relay_key, body=message)
-    except (NatsError, TimeoutError, OSError):
-        # The accept publish failed transiently; roll the phase back to idle and
-        # restore the consumed invite so the session is not stranded in a phantom
-        # CONNECTED state and the invite stays acceptable on retry.
-        talk_state.reset()
-        if consumed is not None:
-            talk_state.restore_pending_invite(consumed)
-        return CommandResult(
-            text=f"Could not reach {accept_display} — accept not sent; try again.",
-            error=True,
-        )
-    lines = [f"Connected to {accept_display} — accepted their invite."]
-    if message:
-        lines.append(format_talk_echo("Sent:", message[:MAX_BODY_LEN]))
-    lines.append("Use talk_read to see replies, talk_end to close.")
-    return CommandResult(text="\n".join(lines))
+    return await acceptance.publish(relay_key, consumed)
 
 
 async def invite(
@@ -140,38 +127,18 @@ async def invite(
     resolve_tty: str,
     message: str,
 ) -> CommandResult:
-    """Start a fresh invite to *user*, refusing to clobber a live talk.
+    """Start a fresh invite to *user* from an idle session.
 
-    An idle session publishes an invite; a non-idle phase to a *different* peer
-    refuses rather than abandon the live talk with no end frame.  The invite
-    carries no text: *message*, the opening line, waits in the talk state and is
-    sent as a normal line once the partner has accepted (:func:`send_opening`).
+    :func:`talk` routes here only while idle, so a live talk is never
+    abandoned without an end frame.  The invite carries no text: *message*, the
+    opening line, waits in the talk's outbox and is sent as a normal line the
+    moment the accept arrives.
     """
     talk_state = ctx.talk
-    if talk_state.phase is not TalkPhase.IDLE:
-        return CommandResult(
-            text=(
-                f"Already in a talk with {talk_state.partner_display} — "
-                "use talk_end (or 'end') first."
-            ),
-            error=True,
-        )
     talk_state.begin_invite(
         partner=user, partner_tty=resolve_tty, partner_key=relay_key, opening=message
     )
-    try:
-        await talk_state.send_invite(to_key=relay_key)
-    except (NatsError, TimeoutError, OSError):
-        # The invite publish failed transiently; roll the phase back to idle so
-        # the session is not stranded in a phantom INVITING state with no peer.
-        talk_state.reset()
-        return CommandResult(
-            text=f"Could not reach {display} — invite not sent; try again.",
-            error=True,
-        )
-    return CommandResult(
-        text=f"Invite sent to {display}. When they accept, talk_read shows replies.",
-    )
+    return await Invitation(talk_state, display).send()
 
 
 async def send_line(
@@ -179,13 +146,19 @@ async def send_line(
 ) -> CommandResult:
     """Send one message to the connected partner (best-effort core-NATS publish).
 
-    A failed publish leaves the connection intact — core NATS is best-effort, not
-    a teardown — and returns an actionable "not sent" notice rather than raising.
+    The line joins the talk's outbox and goes after every line queued before
+    it, so the partner reads them in order.  A line the relay refuses, or one
+    queued behind it, stays queued and goes with the next line or read: the
+    reply says so, and the caller must not send it again.  A talk that ends
+    before the line goes takes it with it: a later talk, even with the same
+    partner, is not the one it was typed into.  The line is claimed while it
+    goes, so a read that sends it meanwhile leaves its report to this reply; a
+    send cut off mid-publish leaves the report for the next read.
     An empty *message* is a caller error: there is nothing to send.
 
     Enforces its own precondition (PY-EH-1): the state must be CONNECTED to
-    *to_key*.  Both callers already only reach here while connected (the MCP
-    dispatcher's ``connected_here`` branch, the REPL modal loop), but making the
+    *to_key*.  Both callers already only reach here while connected (the
+    dispatcher's connected-to-this-key branch, the REPL modal loop), but making the
     contract self-checking stops a future caller from silently publishing a
     stray frame while idle or inviting.
     """
@@ -200,58 +173,185 @@ async def send_line(
             text=f"Already connected to {display}. Provide a message to send.",
             error=True,
         )
+    entry = talk_state.queue_line(message)
+    reports = talk_state.lines.reports
+    reports.claim((entry,))
     try:
-        await ctx.talk.send_message(to_key=to_key, body=message)
-    except (NatsError, TimeoutError, OSError) as exc:
-        logger.info("talk send failed: %s", publish_failure(exc))
+        await talk_state.send_queued()
+        return _line_reply(talk_state, entry, display)
+    finally:
+        reports.release((entry,))
+
+
+def _line_reply(talk_state: TalkState, entry: Outgoing, display: str) -> CommandResult:
+    """Say what became of *entry*, taking its report; a waiting line has none."""
+    reports = talk_state.lines.reports.take_for((entry,))
+    if not reports and talk_state.phase is TalkPhase.INVITING:
+        # An accept that failed returned the session to its own invite.
         return CommandResult(
-            text=f"Could not reach {display} — message not sent; try again.",
+            text=(
+                f"Your accept of {display} did not go, so your line waits and "
+                "goes when they accept your invite; do not send it again."
+            ),
             error=True,
         )
-    return CommandResult(
-        text=format_talk_echo(f"Sent to {display}:", message[:MAX_BODY_LEN]),
-    )
+    if not reports:
+        return CommandResult(
+            text=(
+                f"Could not reach {display} — your line waits and goes before "
+                "your next one, or with talk_read; do not send it again."
+            ),
+            error=True,
+        )
+    report = reports[0]
+    if report.outcome == "sent":
+        return CommandResult(text=format_talk_echo(f"Sent to {display}:", entry.line))
+    if report.outcome == "not_sent":  # only a talk that ended keeps a line back
+        return CommandResult(
+            text=f"Your talk with {display} ended, so this message was not sent.",
+            error=True,
+        )
+    return CommandResult(text=_NOTES.of(report), error=True)
 
 
-async def send_opening(ctx: TalkContext) -> str:
-    """Send the opening line an accepted invite was waiting to carry.
+@final
+class _TypedLine:
+    """A line typed into a live talk: it goes there or nowhere, never as an invite.
 
-    Returns the line sent, or the empty string when there was none, the talk is
-    not connected yet, or the publish failed.  A line that could not be sent
-    stays held, so the next read tries again and the caller can tell from
-    ``ctx.talk.opening`` that it is still owed.
+    The address it was typed to is matched against the partner the session is
+    connected to, by the name and display tty it connected with, not looked up
+    in presence again: a partner who renamed their tty or whose presence lapsed
+    is still the one talking, and a lookup that missed would refuse a line into
+    a live talk.  Once a read took the talk's end the session is idle, and the
+    line is refused rather than sent as a new invite or as an accept.
     """
-    talk_state = ctx.talk
-    line = talk_state.opening
-    if not line or talk_state.phase is not TalkPhase.CONNECTED:
-        return ""
-    try:
-        await talk_state.send_message(to_key=talk_state.partner_key, body=line)
-    except (NatsError, TimeoutError, OSError) as exc:
-        logger.info("talk opening failed: %s", publish_failure(exc))
-        return ""
-    talk_state.clear_opening()
-    return line
+
+    __slots__ = ("_ctx",)
+
+    _ctx: TalkContext
+
+    def __new__(cls, ctx: TalkContext) -> Self:
+        """Type lines into *ctx*'s talk."""
+        self = super().__new__(cls)
+        self._ctx = ctx
+        return self
+
+    async def send(self, to: str, message: str) -> CommandResult:
+        """Send *message* into the live talk with *to*, or refuse it and say why."""
+        talk_state = self._ctx.talk
+        partner, partner_tty = talk_state.partner, talk_state.partner_tty
+        try:
+            user, tty = parse_address(to)
+        except ValueError as exc:
+            return CommandResult(text=str(exc), error=True)
+        if talk_state.phase is not TalkPhase.CONNECTED:
+            return CommandResult(
+                text=f"Your talk with {to} ended, so this line was not sent.",
+                error=True,
+            )
+        if user != partner or tty not in (None, partner_tty):
+            return CommandResult(
+                text=f"You are talking with {partner}:{partner_tty}, not {to}, so "
+                "this line was not sent.",
+                error=True,
+            )
+        key = talk_state.partner_key
+        done = await send_line(
+            self._ctx, to_key=key, display=f"{partner}:{partner_tty}", message=message
+        )
+        return Acceptance.settled(done, talk_state, key)
 
 
-async def end_or_cancel(ctx: TalkContext) -> CommandResult:
-    """Close the active talk session (talk.tex LocalEnd).
+@final
+class TalkEnding:
+    """A talk end that has told the partner, and replies only when asked.
 
     An abandoned invite withdraws (``ntWithdraw``); a live conversation hangs up
-    (``end``).  The local reset and the returned text happen *before* and
-    *regardless of* the publish: the frame is a best-effort core-NATS publish, and
-    a wedged or reconnecting relay must never strand the local session in a
-    phantom talk state.  A transient failure has different consequences per phase:
-    a lost *withdraw* still clears the invitee via the pending-invite TTL sweep
-    (notification.tex ExpirePendingInvite), but a lost *end* has no such recovery
-    — the sweep reaps pending invites only, never a CONNECTED session, so the peer
-    may stay connected until it next interacts.  The returned text names the real
-    per-phase outcome rather than promising a timeout that does not apply.
+    (``end``).  The local reset happens *before* and *regardless of* the
+    publish: the frame is a best-effort core-NATS publish, and a wedged or
+    reconnecting relay must never strand the local session in a phantom talk
+    state.  A lost *withdraw* still clears the invitee via the pending-invite
+    TTL sweep (notification.tex ExpirePendingInvite), but a lost *end* has no
+    such recovery: the sweep reaps pending invites only, never a CONNECTED
+    session, so the reply names the real per-phase outcome.
+
+    The reports the end leaves are taken by :meth:`reply`, which awaits
+    nothing: a caller that awaits more after :meth:`begin` replies last, so a
+    cancellation in between leaves the reports for the next read.
+    """
+
+    __slots__ = (
+        "_display",
+        "_ended",
+        "_partner",
+        "_reached",
+        "_was_idle",
+        "_was_inviting",
+    )
+
+    _partner: str
+    _display: str
+    _was_idle: bool
+    _was_inviting: bool
+    _reached: bool
+    _ended: Outbox  # the ended talk's outbox, closed: it sends no new line
+
+    @classmethod
+    async def begin(cls, ctx: TalkContext) -> Self:
+        """End *ctx*'s talk or withdraw its invite, telling the partner."""
+        self = super().__new__(cls)
+        talk_state = ctx.talk
+        self._partner = talk_state.partner
+        self._display = talk_state.partner_display
+        self._was_idle = talk_state.phase is TalkPhase.IDLE
+        self._was_inviting = talk_state.phase is TalkPhase.INVITING
+        self._ended = talk_state.lines.outbox
+        self._reached = self._was_idle or await end_talk(ctx)
+        return self
+
+    def reply(self, talk_state: TalkState) -> CommandResult:
+        """Return the end's reply, taking the reports it names; awaits nothing.
+
+        The notes name every line report, and a line of the ended talk still on
+        its way: the ended outbox is closed, so a line it has in flight now is
+        the one it had as the talk ended, and its report is not yet recorded.
+        """
+        if self._was_idle:
+            return CommandResult(text="No active talk session.")
+        notes = _NOTES.of_all(talk_state.lines.reports.take())
+        if (flying := self._ended.in_flight) is not None:
+            notes = (*notes, _NOTES.on_its_way(flying.line, flying.partner))
+        partner = self._partner
+        if self._reached:
+            text = (
+                f"Invite to {self._display} withdrawn."
+                if self._was_inviting
+                else f"Talk session with {partner} ended."
+            )
+            return Acceptance.reply(text, notes)
+        # The local session ended, but the peer was not notified: an error, so
+        # library and CLI callers see a non-zero outcome, as for the other
+        # publish failures.
+        text = (
+            f"Talk invite to {self._display} withdrawn locally; "
+            "their pending invite times out in ~5 min."
+            if self._was_inviting
+            else f"Talk session with {partner} ended locally, but reaching them "
+            "failed — they may not know the talk ended; send nothing further "
+            "or ask them to run talk_end."
+        )
+        return Acceptance.reply(text, notes, error=True)
+
+
+async def end_talk(ctx: TalkContext) -> bool:
+    """End the talk or withdraw the invite; return whether the peer was told.
+
+    The local reset comes first, so the session is idle whatever the relay
+    does.  The reports the reset leaves are not taken: a caller with someone
+    to tell takes them, and otherwise the next read names them.
     """
     talk_state = ctx.talk
-    if talk_state.phase is TalkPhase.IDLE:
-        return CommandResult(text="No active talk session.")
-    partner, partner_key = talk_state.partner, talk_state.partner_key
+    partner_key = talk_state.partner_key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
     # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
@@ -262,28 +362,17 @@ async def end_or_cancel(ctx: TalkContext) -> CommandResult:
             # The peer may have accepted already, with its accept still unread
             # here: it is connected then, and only an end frame frees it.
         await talk_state.send_end(to_key=partner_key)
-    except (NatsError, TimeoutError, OSError) as exc:
+    except RELAY_ERRORS as exc:
         # INFO, not WARNING: the CLI raises the stderr handler to WARNING,
         # so a WARNING here would dump this best-effort-publish traceback
         # into the interactive REPL.
         logger.info(
             "talk %s failed: %s",
             "withdraw" if was_inviting else "hangup",
-            publish_failure(exc),
+            TalkFrame.failure(exc),
         )
-        # The local session ended, but the peer was not notified — signal it as
-        # an error so library/CLI callers see a non-zero outcome, consistent with
-        # the publish-failure returns of invite/accept_invite/send_line.
-        text = (
-            f"Talk invite to {partner} withdrawn locally; "
-            "their pending invite times out in ~5 min."
-            if was_inviting
-            else f"Talk session with {partner} ended locally, but reaching them "
-            "failed — they may not know the talk ended; send nothing further "
-            "or ask them to run talk_end."
-        )
-        return CommandResult(text=text, error=True)
-    return CommandResult(text=f"Talk session with {partner} ended.")
+        return False
+    return True
 
 
 async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
@@ -298,82 +387,73 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
     """
     for attempt in (1, 2):
         try:
-            await ctx.talk.send_accept(to_key=to_key)
-        except (NatsError, TimeoutError, OSError) as exc:
+            await ctx.talk.send_accept(to_key=to_key, handoff=Handoff())
+        except RELAY_ERRORS as exc:
             # INFO, not WARNING: the CLI floors stderr at WARNING, so a WARNING
             # here would dump this best-effort-publish traceback into the REPL.
             logger.info(
                 "talk auto-accept failed (attempt=%d/2): %s",
                 attempt,
-                publish_failure(exc),
+                TalkFrame.failure(exc),
             )
         else:
             return True
     return False
 
 
-async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
+async def talk(
+    ctx: TalkContext, to: str, message: str, *, line: bool = False
+) -> CommandResult:
     """Accept an invite, send a message while connected, or start an invite.
 
     The single non-interactive dispatcher the MCP ``talk`` tool calls.  It peeks a
     pending invite from *to*'s user (resolving against the inviter's session when
     one exists), then routes to :func:`accept_invite`, :func:`send_line`, or
     :func:`invite`.  A supersession during the resolve await is refused rather
-    than accepted against the stale key (CR-3 TOCTOU).
+    than accepted against the stale key.
+
+    A *line* is typed into a live talk with *to* and is only ever sent there
+    (:class:`_TypedLine`).
     """
+    if line:
+        return await _TypedLine(ctx).send(to, message)
     talk_state = ctx.talk
     talk_state.absorb_idle_invites()
-    user, tty = parse_address(to)
-
-    # Peek, do not consume yet: resolving the target can fail (offline, ambiguous
-    # tty), and consuming before resolution would strand an invite that could no
-    # longer be accepted.  Consume only once resolution succeeds.
-    pending = talk_state.pending_invites.get(user)
-    resolve_user, resolve_tty = (user, tty)
-    if pending is not None and not tty:
-        resolve_user, _, resolve_tty = pending.session_key.partition(":")
     try:
-        relay_key, display = await resolve_target(ctx, resolve_user, resolve_tty)
+        target = await TalkTarget.resolve(ctx, to)
     except ValueError as exc:
         return CommandResult(text=str(exc), error=True)
-
-    if pending is not None and relay_key != pending.session_key:
-        # The address names another session than the one that invited, by its
-        # current name, so a rename of the inviter does not hide its invite.
-        pending = None
-    if pending is not None:
-        # Re-peek after the resolve await (which yields to the loop): the
-        # always-on talk subscription or the TTL sweep can supersede or withdraw
-        # the invite while resolve_target runs.  relay_key was resolved from the
-        # snapshot's session key; if the current invite no longer names that
-        # session, refuse rather than connect to the stale key or consume a newer
-        # superseding invite unchecked (CR-3 TOCTOU).
-        current = talk_state.pending_invites.get(user)
-        if current is None or current.session_key != pending.session_key:
-            return CommandResult(
-                text=f"{user}'s invite changed while connecting — try talk again.",
-                error=True,
-            )
-        return await accept_invite(
+    relay_key, display = target.relay_key, target.display
+    if target.invite_changed(ctx):
+        return CommandResult(
+            text=f"{target.user}'s invite changed while connecting — try talk again.",
+            error=True,
+        )
+    if target.pending is not None:
+        done = await accept_invite(
             ctx,
-            user=user,
-            pending=pending,
+            user=target.user,
+            pending=target.pending,
             relay_key=relay_key,
             display=display,
-            resolve_tty=resolve_tty or "",
+            resolve_tty=target.resolve_tty,
             message=message,
         )
-
-    connected_here = (
+    elif (
         talk_state.phase is TalkPhase.CONNECTED and talk_state.partner_key == relay_key
-    )
-    if connected_here:
-        return await send_line(ctx, to_key=relay_key, display=display, message=message)
-    return await invite(
-        ctx,
-        user=user,
-        relay_key=relay_key,
-        display=display,
-        resolve_tty=resolve_tty or "",
-        message=message,
-    )
+    ):
+        done = await send_line(ctx, to_key=relay_key, display=display, message=message)
+    elif talk_state.phase is not TalkPhase.IDLE:
+        # Refused, so it joins nothing: an invite to this same peer belongs to
+        # the call that sent it, perhaps in another terminal on this session.
+        return Acceptance.busy(talk_state)
+    else:
+        done = await invite(
+            ctx,
+            user=target.user,
+            relay_key=relay_key,
+            display=display,
+            resolve_tty=target.resolve_tty,
+            message=message,
+        )
+    return Acceptance.settled(done, talk_state, relay_key)

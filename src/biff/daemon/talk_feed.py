@@ -20,13 +20,7 @@ if TYPE_CHECKING:
     from biff.relay import Relay
     from biff.talk_state import TalkState
 
-__all__ = [
-    "TalkClient",
-    "TalkFeed",
-    "TalkMessage",
-    "TalkSubscription",
-    "TalkTransport",
-]
+__all__ = ["TalkClient", "TalkFeed", "TalkMessage", "TalkSubscription", "TalkTransport"]
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +151,7 @@ class TalkFeed:
 
     def stop(self) -> None:
         """Stop feeding and release the subscription."""
-        self._confirmed(yes=False)
+        self._unconfirm()
         if self._task is not None:
             self._task.cancel()
             self._task = None
@@ -200,19 +194,21 @@ class TalkFeed:
             await self._unsubscribe()
             self._latch.record_failure()
             return
-        self._confirmed(yes=True)
+        self._confirm()
         self._latch.record_success()
 
-    def _confirmed(self, *, yes: bool) -> None:
-        """Record whether the server holds the subscription; talk reads report it."""
-        if yes:
-            self._subscribed.set()
-        else:
-            self._subscribed.clear()
-        self._talk.set_subscribed(confirmed=yes)
+    def _confirm(self) -> None:
+        """Record that the server holds the subscription; talk reads report it."""
+        self._subscribed.set()
+        self._talk.confirm_subscription()
+
+    def _unconfirm(self) -> None:
+        """Record that the subscription is gone or not yet confirmed."""
+        self._subscribed.clear()
+        self._talk.lose_subscription()
 
     async def _unsubscribe(self) -> None:
-        self._confirmed(yes=False)
+        self._unconfirm()
         handle, self._handle = self._handle, None
         if handle is None:
             return
@@ -224,17 +220,27 @@ class TalkFeed:
             logger.debug("talk unsubscribe failed", exc_info=True)
 
     async def _on_frame(self, msg: TalkMessage) -> None:
-        """Queue one frame, and tell listeners what it was."""
+        """Queue one frame, send an accepted invite's lines, tell listeners."""
         try:
-            raw: object = json.loads(msg.data)
-        except ValueError:
-            logger.debug("dropping a talk frame that is not JSON")
+            frame = self._frame(msg.data)
+        except (ValueError, TypeError):
+            logger.debug("dropping a talk frame that is not a JSON object")
             return
-        if not isinstance(raw, dict):
-            return
-        frame = cast("dict[str, object]", raw)  # JSON object keys are strings
         if not self._talk.receive(frame):
             return
         notif = TalkNotification.from_payload(frame)
+        if self._talk.accepted_by(notif):
+            # Its own task: a publish that must dial would hold every later
+            # frame, and a resubscribe cancelling this callback would cancel it.
+            Supervised.spawn(self._talk.lines.sending(), "talk lines on accept")
         if TalkNotice.is_noticed(notif):
             self._notices.publish(TalkNotice.of(notif, pending=self._talk.queued))
+
+    @staticmethod
+    def _frame(data: bytes) -> dict[str, object]:
+        """Decode *data* as a talk frame; raise if it is not a JSON object."""
+        raw: object = json.loads(data)
+        if not isinstance(raw, dict):
+            msg = "a talk frame is a JSON object"
+            raise TypeError(msg)
+        return cast("dict[str, object]", raw)  # JSON object keys are strings

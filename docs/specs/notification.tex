@@ -3440,6 +3440,27 @@ $talk.tex$, where a full queue drops its head before appending.
   watchState' = watchState
 \end{schema}
 
+The oldest entry by arrival may be the arriving invite itself.  An
+invite put back after a failed accept keeps its first arrival time, so
+when newer inviters have filled the set meanwhile it is older than every
+entry held, and dropping any of those would let an older invite displace
+a newer one.  $TalkInviteArriveTooOld$ is that choice of victim: the set
+is full, the inviter is new, and the arriving invite is the one dropped,
+so nothing changes.  The model cannot say which entry is oldest, so it
+allows either operation whenever the set is full; the implementation
+picks by arrival, and the accept that put the invite back tells the user
+it is gone rather than asking for a retry that would send a new invite.
+
+\begin{schema}{TalkInviteArriveTooOld}
+  \Xi NotificationState \\
+  inviter? : USER
+  \where
+  natsConn = natsConnected \\
+  inviter? \notin talkBare \\
+  inviter? \notin \dom talkPending \\
+  \# talkPending + \# talkBare = maxPending
+\end{schema}
+
 \begin{schema}{TalkMessageArrive}
   \Delta NotificationState
   \where

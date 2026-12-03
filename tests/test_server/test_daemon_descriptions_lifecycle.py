@@ -16,6 +16,7 @@ from biff.server.daemon_calls import DaemonCalls
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
+from tests._arrivals import QUIET_ARRIVALS
 from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 
 if TYPE_CHECKING:
@@ -29,15 +30,6 @@ class _Answer:
     """What biffd answers ``arrivals``."""
 
     data: dict[str, object]
-
-
-_QUIET: dict[str, object] = {
-    "mark": 0,
-    "unread": 0,
-    "wall": None,
-    "invites": [],
-    "talk_pending": 0,
-}
 
 
 @pytest.fixture
@@ -82,7 +74,7 @@ async def test_a_timer_does_not_drop_an_answer_asked_for_before_it(
 
     async def held(_self: DaemonCalls, _method: str) -> Reply:
         await release.wait()
-        return cast("Reply", _Answer({**_QUIET, "unread": 1}))
+        return cast("Reply", _Answer({**QUIET_ARRIVALS, "unread": 1}))
 
     monkeypatch.setattr(DaemonCalls, "look", held)
     await rig.shown.show(_snapshot(wall=_wall_for(0.3)), rig.shown.ticket())
@@ -127,7 +119,7 @@ async def test_a_closed_display_writes_nothing_and_asks_nothing(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[str] = []
-    _answering(monkeypatch, _Answer(_QUIET), asked)
+    _answering(monkeypatch, _Answer(QUIET_ARRIVALS), asked)
     monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
     await rig.shown.show(
         _snapshot(wall=_wall_for(0.3), invites=[{"from": "eric", "tty": "tty1"}]),
@@ -158,7 +150,7 @@ async def test_a_reply_missing_a_field_keeps_the_last_good_display(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
     await rig.shown.show(_snapshot(unread=3), rig.shown.ticket())
-    reply = {k: v for k, v in _QUIET.items() if k != missing}
+    reply = {k: v for k, v in QUIET_ARRIVALS.items() if k != missing}
     _answering(monkeypatch, _Answer(reply))
 
     await rig.shown.refresh()
@@ -184,13 +176,13 @@ async def test_a_reply_of_the_wrong_type_is_rejected_and_the_display_kept(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch, bad: dict[str, object]
 ) -> None:
     await rig.shown.show(_snapshot(unread=3), rig.shown.ticket())
-    _answering(monkeypatch, _Answer({**_QUIET, **bad}))
+    _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, **bad}))
 
     await rig.shown.refresh()
 
     assert "(3 unread)" in await rig.said("read_messages")
     with pytest.raises(ValueError, match="cannot read"):
-        ArrivalsSnapshot.of({**_QUIET, **bad})
+        ArrivalsSnapshot.of({**QUIET_ARRIVALS, **bad})
 
 
 async def test_a_partner_name_of_ten_megabytes_makes_a_short_description(
@@ -247,7 +239,7 @@ async def test_a_failed_refresh_after_a_new_session_redraws_nothing_of_the_old_o
 async def test_mail_arriving_does_not_start_an_invites_wait_again(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _answering(monkeypatch, _Answer(_QUIET))
+    _answering(monkeypatch, _Answer(QUIET_ARRIVALS))
     monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.6)
     invite = [{"from": "eric", "tty": "tty1"}]
     await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
@@ -268,7 +260,7 @@ async def test_a_rename_the_user_made_beats_a_held_snapshots_older_name(
 
     await rig.shown.refresh()
     held = read_session_unread(rig.unread)
-    _answering(monkeypatch, _Answer({**_QUIET, "tty_name": "new"}))
+    _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, "tty_name": "new"}))
     await rig.shown.refresh()
     await rig.shown.show(_snapshot(tty_name="elsewhere"), rig.shown.ticket())
     after = read_session_unread(rig.unread)
@@ -281,7 +273,7 @@ async def test_a_reply_that_cannot_be_read_is_said_once_per_cause(
 ) -> None:
     caplog.set_level("WARNING", logger="biff.server.daemon_descriptions")
     for bad in ({"unread": "x"}, {"unread": "y"}, {"mark": "z"}):
-        _answering(monkeypatch, _Answer({**_QUIET, **bad}))
+        _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, **bad}))
         await rig.shown.refresh()
     words = [r.getMessage() for r in caplog.records]
 
@@ -294,7 +286,7 @@ async def test_a_mark_past_a_billion_is_a_place_in_a_stream_not_a_count(
     rig: _Rig,
 ) -> None:
     for mark in (1_000_000_001, 2**63):
-        snapshot = ArrivalsSnapshot.of({**_QUIET, "mark": mark, "unread": 1})
+        snapshot = ArrivalsSnapshot.of({**QUIET_ARRIVALS, "mark": mark, "unread": 1})
         await rig.shown.show(snapshot, rig.shown.ticket())
         assert (snapshot.mark, "(1 unread)" in await rig.said("read_messages")) == (
             mark,
@@ -308,7 +300,7 @@ async def test_an_invite_biffd_keeps_listing_is_asked_about_a_few_times_not_in_a
     """A sender who invites again just before the first invite's end is still live."""
     invite = [{"from": "alice", "tty": "tty1"}]
     asked: list[str] = []
-    _answering(monkeypatch, _Answer({**_QUIET, "invites": invite}), asked)
+    _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, "invites": invite}), asked)
     monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.3)
     await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
     await asyncio.sleep(0.25)

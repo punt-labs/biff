@@ -187,7 +187,7 @@ async def _repl() -> None:
     except KeyboardInterrupt:
         print()
     except DaemonCommand.FAILURES as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        ResultPrinter.failed(exc)
         raise typer.Exit(code=1) from None
 
 
@@ -228,7 +228,7 @@ def _drive[C](
             if _json_output:
                 _print_json({"error": str(exc)})
             else:
-                print(f"Error: {exc}", file=sys.stderr)
+                ResultPrinter.failed(exc)
             raise typer.Exit(code=1) from None
         if answer.result.error:
             raise typer.Exit(code=1)
@@ -634,7 +634,7 @@ def talk(
     except KeyboardInterrupt:
         print("\nTalk session ended.")
     except DaemonCommand.FAILURES as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        ResultPrinter.failed(exc)
         raise typer.Exit(code=1) from None
     if not talked:
         raise typer.Exit(code=1)

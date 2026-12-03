@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Final, Self, final
 
-from biff.talk_state import PENDING_INVITE_TTL
+from biff.invite_expiry import PENDING_INVITE_TTL
 
 __all__ = ["InviteClock"]
 

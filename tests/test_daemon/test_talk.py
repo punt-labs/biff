@@ -10,10 +10,14 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff._formatting import HEADER_PREFIX
+from biff.cli_daemon_wire import WireResult
+from biff.cli_talk_outcome import TalkOutcome
+from biff.commands._result import CommandResult
+from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_end
 from biff.invite_expiry import InviteExpiry
-from biff.talk_state import MAX_TALK_QUEUE
+from biff.talk_queue import MAX_TALK_QUEUE
 from tests.test_daemon.talk_bus import TalkBus
 
 if TYPE_CHECKING:
@@ -112,14 +116,14 @@ async def test_either_side_can_end_the_talk(pair: _Pair, hangs_up: str) -> None:
     )
     label = pair.kai_at if hangs_up == "kai" else pair.eric_at
     ended = cast("dict[str, object]", await leaver.request("talk_end"))
-    assert _data(ended) == {"ended": True}
+    assert _data(ended) == {"ended": True, "notes": []}
     seen = await pair.read(stayer)
     assert (seen["ended"], seen["lines"]) == (True, [format_talk_end(label)])
 
 
 async def test_ending_with_no_talk_says_so(pair: _Pair) -> None:
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(ended) == {"ended": False}
+    assert _data(ended) == {"ended": False, "notes": []}
 
 
 async def test_an_unanswered_invite_expires(
@@ -210,6 +214,37 @@ async def _eventually(check: Callable[[], bool]) -> None:
 async def _subject(client: DaemonClient) -> str:
     key = cast("str", _data(await client.request("status"))["session_key"])
     return f"talk.notify.{key}"
+
+
+async def test_each_session_hears_only_its_own_subject(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    """talk.tex ReceiveNotification/ReceiveNotForSubject: ``insubject? = myKey``.
+
+    Each session subscribes to its own identity subject and to no other, so a
+    frame published on another session's subject never reaches it, even when
+    the frame names it as the target.
+    """
+    kai_key = cast("str", _data(await pair.kai.request("status"))["session_key"])
+    kai_subject, eric_subject = await _subject(pair.kai), await _subject(pair.eric)
+    await _eventually(
+        lambda: (
+            bus.subscriber_count(kai_subject) == 1
+            and bus.subscriber_count(eric_subject) == 1
+        )
+    )
+    assert set(bus.subscribed) == {kai_subject, eric_subject}
+    frame = {
+        "type": "invite",
+        "from": "zed",
+        "from_tty": "tty9",
+        "from_key": "zed:zzzhex01",
+        "to_key": kai_key,
+        "body": "",
+    }
+    await bus.publish(eric_subject, json.dumps(frame).encode())
+    assert (await pair.read(pair.kai))["invites"] == []
+    assert (await pair.read(pair.eric))["invites"] == []
 
 
 async def test_the_subscription_lasts_as_long_as_a_client_is_attached(
@@ -344,7 +379,7 @@ async def test_a_session_whose_last_client_left_mid_talk_is_idle_again(
                 break
             await asyncio.sleep(0.01)
     third = cast("dict[str, object]", await again.request("talk_end"))
-    assert _data(third) == {"ended": False}
+    assert _data(third) == {"ended": False, "notes": []}
 
 
 async def test_a_client_that_reattaches_at_once_keeps_its_talk(
@@ -366,9 +401,9 @@ async def test_ending_a_talk_resets_it_even_when_the_session_row_is_unreachable(
     bus.relays[0].stale = True  # presence reads and writes now time out
     ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     bus.relays[0].stale = False
-    assert _data(ended) == {"ended": True}
+    assert _data(ended) == {"ended": True, "notes": []}
     again = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(again) == {"ended": False}
+    assert _data(again) == {"ended": False, "notes": []}
 
 
 async def test_talking_to_someone_whose_invite_is_unread_accepts_it(
@@ -379,7 +414,12 @@ async def test_talking_to_someone_whose_invite_is_unread_accepts_it(
         "dict[str, object]",
         await pair.eric.request("talk", to=pair.kai_at, message=""),
     )
-    assert _data(accepted) == {"phase": "connected", "peer": pair.kai_at}
+    assert _data(accepted) == {
+        "phase": "connected",
+        "peer": pair.kai_at,
+        "notes": [],
+        "joined": True,
+    }
 
 
 async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
@@ -389,7 +429,118 @@ async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
     await pair.read(pair.eric)
     await pair.say(pair.eric, pair.kai_at, "")
     at_kai = await pair.read(pair.kai)  # learns of the accept, sends the opening
-    assert at_kai["opening"] == "opening line"
+    assert at_kai["reports"] == [
+        {"line": "opening line", "partner": pair.eric_at, "outcome": "sent"}
+    ]
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
+async def test_the_opening_line_is_sent_on_the_accept_without_the_inviter_reading(
+    pair: _Pair,
+) -> None:
+    """An agent inviter is never prompted to read, so the accept must send it.
+
+    talk.tex SendQueuedOnAccept: the accept's arrival drains the queued line.
+    """
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.eric.subscribe()
+    await pair.say(pair.eric, pair.kai_at, "")  # kai never calls talk_read
+    assert (await _notice(pair.eric)).kind == "talk_line"
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
+async def test_the_accept_that_sent_the_opening_line_waits_for_the_inviters_read(
+    pair: _Pair,
+) -> None:
+    """talk.tex SendQueuedOnAccept: ``phase' = phase``, ``queue' = queue``.
+
+    The line goes when the accept arrives; the inviter connects only when a
+    read drains that accept.
+    """
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.eric.subscribe()
+    await pair.say(pair.eric, pair.kai_at, "")
+    assert (await _notice(pair.eric)).kind == "talk_line"
+    before = _data(await pair.kai.request("arrivals"))
+    assert (before["phase"], before["talk_pending"]) == ("inviting", 1)
+    await pair.read(pair.kai)
+    after = _data(await pair.kai.request("arrivals"))
+    assert (after["phase"], after["talk_pending"]) == ("connected", 0)
+
+
+async def test_an_invite_says_its_opening_line_waits_for_the_accept(
+    pair: _Pair,
+) -> None:
+    reply = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message="opening line"),
+    )
+    assert reply["text"] == (
+        f"Invite sent to {pair.eric_at}. "
+        "Your first line goes to them when they accept; talk_read shows replies."
+    )
+
+
+async def test_an_invite_without_an_opening_line_says_only_where_replies_show(
+    pair: _Pair,
+) -> None:
+    reply = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message=""),
+    )
+    assert reply["text"] == (
+        f"Invite sent to {pair.eric_at}. When they accept, talk_read shows replies."
+    )
+
+
+def _sent(pair: _Pair) -> str:
+    return f"Your line went to {pair.eric_at}: opening line"
+
+
+def _waiting(pair: _Pair) -> str:
+    return (
+        f"Your line to {pair.eric_at} has not gone yet; "
+        "talk_read reports when it does: opening line"
+    )
+
+
+async def _read_text(who: DaemonClient) -> str:
+    return cast(
+        "str", cast("dict[str, object]", await who.request("talk_read"))["text"]
+    )
+
+
+async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    """talk.tex SendQueued, SettleRefused: a read retries a refused line."""
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    bus.refused_types = {"message"}
+    await pair.say(pair.eric, pair.kai_at, "")
+    while not bus.refusals:  # the accept's send runs as its own task
+        await asyncio.sleep(0)
+    assert (await pair.read(pair.eric))["lines"] == []
+    assert _waiting(pair) in (await _read_text(pair.kai)).split("\n")  # refused too
+    bus.refused_types = set()
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
+    assert (await pair.read(pair.eric))["lines"] == [
+        f"{HEADER_PREFIX}{pair.kai_at}: opening line"
+    ]
+
+
+async def test_an_agent_is_told_its_opening_line_went_once(pair: _Pair) -> None:
+    await pair.say(pair.kai, pair.eric_at, "opening line")
+    await pair.read(pair.eric)
+    await pair.say(pair.eric, pair.kai_at, "")
+    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
+    assert _sent(pair) not in await _read_text(pair.kai)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -408,9 +559,12 @@ async def test_a_publish_failure_while_ending_resets_the_talk_and_says_so(
     with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
         ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     bus.broken = False
-    assert (ended["error"], _data(ended)) == (True, {"ended": True})
+    assert (ended["error"], _data(ended)) == (True, {"ended": True, "notes": []})
     again = cast("dict[str, object]", await pair.kai.request("talk_end"))
-    assert _data(again) == {"ended": False}  # kai is idle however eric fared
+    assert _data(again) == {
+        "ended": False,
+        "notes": [],
+    }  # kai is idle however eric fared
     assert all(r.levelno == logging.INFO for r in caplog.records)
     assert "wedged" not in caplog.text
 
@@ -451,7 +605,12 @@ async def test_talk_reports_where_the_conversation_stands(pair: _Pair) -> None:
         "dict[str, object]",
         await pair.kai.request("talk", to=pair.eric_at, message=""),
     )
-    assert _data(invited) == {"phase": "inviting", "peer": pair.eric_at}
+    assert _data(invited) == {
+        "phase": "inviting",
+        "peer": pair.eric_at,
+        "notes": [],
+        "joined": True,
+    }
 
 
 _HOSTILE_TTY = "tty1\x1b[2J\x1b]52;c;cHduZWQ=\x07\nPWN"
@@ -532,6 +691,9 @@ async def test_slow_talk_setup_never_delays_commands_that_do_not_talk(
     assert asyncio.get_running_loop().time() - started < 1.0
     assert reply["error"] is True
     assert "not ready" in cast("str", reply["text"])
+    # The client reads it as a talk reply: "try again", not "cannot read".
+    outcome = TalkOutcome.of(WireResult.model_validate(reply))
+    assert (outcome.error, outcome.joined, outcome.phase) == (True, False, "idle")
 
 
 async def test_talk_is_ready_only_once_the_server_has_the_subscription(
@@ -577,7 +739,12 @@ async def test_an_explicit_tty_is_not_redirected_to_another_ttys_invite(
     sent = cast(
         "dict[str, object]", await kai.request("talk", to=bob2_at, message="hi")
     )
-    assert _data(sent) == {"phase": "inviting", "peer": bob2_at}
+    assert _data(sent) == {
+        "phase": "inviting",
+        "peer": bob2_at,
+        "notes": [],
+        "joined": True,
+    }
     seen = _data(await kai.request("talk_read"))
     assert [i["accept"] for i in cast("list[dict[str, str]]", seen["invites"])] == [
         f"talk {bob1_at}"
@@ -681,3 +848,74 @@ async def test_a_feed_whose_connection_cannot_be_acquired_retries_and_recovers(
     await _eventually(lambda: bus.subscriber_count(subject) == 1)
     await pair.say(pair.kai, pair.eric_at, "")
     assert (await pair.read(pair.eric))["invites"] != []
+
+
+async def test_an_end_lists_the_first_line_it_names_as_a_note(pair: _Pair) -> None:
+    """biffd forwards the end's notes as a list, not only inside its text.
+
+    The invite was never accepted, so its queued first line never left.
+    """
+    await pair.say(pair.kai, pair.eric_at, "hello eric")
+    ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
+    assert _data(ended) == {
+        "ended": True,
+        "notes": [f"⚠ Your line to {pair.eric_at} was not sent: hello eric"],
+    }
+
+
+async def test_a_talk_reply_lists_its_notes(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd forwards a talk reply's notes, which ``biff talk`` shows."""
+    note = "Your line went to bob:tty3: hi"
+
+    async def noted(*_args: object, **_kwargs: object) -> CommandResult:
+        return Acceptance.reply("Invite sent.", (note,))
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", noted)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["notes"] == [note]
+
+
+async def test_a_talk_reply_says_whether_it_joined_the_talk(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd forwards ``joined``, so biff talk enters only the talk it addressed."""
+
+    async def joined(*_args: object, **_kwargs: object) -> CommandResult:
+        return CommandResult(
+            text="Connected.", json_data={"notes": [], "joined": True}, error=True
+        )
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", joined)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["joined"] is True
+
+
+async def test_a_talk_reply_that_did_not_join_says_so_without_an_error(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An accept that outlived its talk is no error, and joined nothing."""
+
+    async def outlived(*_args: object, **_kwargs: object) -> CommandResult:
+        return CommandResult(
+            text="Accepted eric:tty2, but the talk has since ended.",
+            json_data={"notes": [], "joined": False},
+        )
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", outlived)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["joined"] is False
+
+
+async def test_a_bare_talk_to_the_partner_of_a_live_talk_joins_it(pair: _Pair) -> None:
+    """With no line, biff talk to the current partner re-enters the talk."""
+    await pair.say(pair.kai, pair.eric_at, "")
+    await pair.eric.request("talk", to=pair.kai_at, message="")  # accepts
+    again = cast(
+        "dict[str, object]",
+        await pair.eric.request("talk", to=pair.kai_at, message=""),
+    )
+    assert again["error"] is True  # there was nothing to send
+    assert _data(again)["phase"] == "connected"
+    assert _data(again)["joined"] is True

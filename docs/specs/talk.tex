@@ -204,6 +204,17 @@ pure-identity routing at once.  At $\#REPO = \#ORG = 1$ the model
 degenerates to a single repository and organization, in which no reply
 can be mis-routed by either defect.
 
+The resolver's predicates constrain the environment this specification
+runs in, not the talk code, so a test of the talk code cannot cover
+them.  The talk code holds no organization and no repository: a session
+is its key, and a frame is routed by that key alone.  The coupling
+$keyOrg~k = repoOrg~(keyRepo~k)$ belongs to $session\-model.tex$, which
+owns $srepo$ and organization discovery, and so do the two $TalkState$
+predicates that pin $myRepo$ and $myOrg$ to it.  They are excluded from
+this specification's test coverage; what the talk code owes them is the
+routing they make checkable, which is covered: every frame goes to
+$subjectOf$ of its addressee, and a session hears only its own subject.
+
 %%----------------------------------------------------------------------
 \section{Global Constants}
 %%----------------------------------------------------------------------
@@ -214,12 +225,24 @@ can be mis-routed by either defect.
 
 \begin{axdef}
   maxQueueLen : \nat_1 \\
-  maxBodyLen : \nat
+  maxBodyLen : \nat \\
+  maxOwed : \nat_1
 \where
   QSLOT \neq \emptyset \\
   maxQueueLen = \# QSLOT \\
-  maxBodyLen = 512
+  maxBodyLen = 512 \\
+  maxOwed = 2
 \end{axdef}
+
+$maxOwed$ bounds the number of outgoing lines a talk owes its partner
+(Section~\ref{sec:outbox}).  The running system bounds them only by what the
+user types, so $maxOwed$ is a \emph{scope} bound, not a limit of the
+implementation: it keeps the state space finite for ProB, and it and the
+invariant $owed \leq maxOwed$ are excluded from test coverage, since the
+code has no such limit to test.  Two is the
+smallest bound that reaches every case the outbox distinguishes --- an
+invite's first line with an accept's line queued behind it, and a refused
+line at the head with a later line waiting behind it.
 
 $maxQueueLen$ bounds the notification queue.  In the running system the
 queue is capped at a fixed $MAX\_TALK\_QUEUE = 100$ with drop-oldest
@@ -268,7 +291,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 12000
 \end{verbatim}
 
-All $2{,}089$ reachable states are visited with no invariant violation
+All $8{,}489$ reachable states are visited with no invariant violation
 and no deadlock, and every operation is covered save $DrainForeignMessage$
 and $DrainForeignEnd$ (below).  In particular the delivery-soundness
 invariant $routeMode = rmIdentity \implies unsoundEmit = zfalse$ holds
@@ -295,7 +318,7 @@ probcli docs/specs/talk.tex -model_check -noltl -coverage \
   -p MAX_INITIALISATIONS 512 -p MAX_OPERATIONS 20000
 \end{verbatim}
 
-All $9{,}727$ reachable states are visited, no invariant violation and
+All $60{,}271$ reachable states are visited, no invariant violation and
 no deadlock, and \emph{every} operation is covered --- the third key
 supplies both the forger the $DrainForeign$ guards need and, since the
 subject keys on identity, a foreign subject for $ReceiveNotForSubject$
@@ -373,7 +396,9 @@ The talk state for a single REPL session.
   queueLen : \nat \\
   visible : \power SESSIONKEY \\
   routeMode : ROUTEMODE \\
-  unsoundEmit : ZBOOL
+  unsoundEmit : ZBOOL \\
+  owed : \nat \\
+  sending : ZBOOL
 \where
   queueLen = \# queue \\
   queueLen \leq maxQueueLen \\
@@ -385,7 +410,10 @@ The talk state for a single REPL session.
   myOrg = keyOrg~myKey \\
   myKey \notin visible \\
   (phase \neq tpIdle \implies partnerKey \in visible) \\
-  routeMode = rmIdentity \implies unsoundEmit = zfalse
+  routeMode = rmIdentity \implies unsoundEmit = zfalse \\
+  owed \leq maxOwed \\
+  owed > 0 \implies phase \neq tpIdle \\
+  sending = ztrue \implies owed > 0
 \end{schema}
 
 When idle, $partner$, $partnerTty$, and $partnerKey$ are set to
@@ -438,6 +466,47 @@ in.  That the same flag \emph{can} latch under $rmRepoScoped$ or
 $rmOrgScoped$ is the over-scoping defect, reproduced in
 Section~\ref{sec:routing}.
 
+\subsection*{The outbox}
+\label{sec:outbox}
+
+$owed$ and $sending$ model the talk's \emph{outbox}: the ordered queue of
+lines the session owes its partner.  Every line a session means to send in a
+talk joins it --- the first line typed with an invite, the line given with an
+accept, and every line typed into a live talk --- and only a \emph{drain}
+sends from it, one line at a time and in order, so no line overtakes another.
+The text of a line is not modelled, only how many are owed.  $owed$ counts
+the lines not yet settled, the one in flight included; $sending$ says whether
+one is in flight.  Drains hold one lock, so at most one line is ever in
+flight, and a line is taken only when none is ($sending = zfalse$): the
+lines waiting then number exactly $owed$.
+
+A drain takes the head of the queue ($SendQueued$ in a connected talk,
+$SendQueuedOnAccept$ when the accept of our invite arrives) and its publish
+then settles in one of three ways.  Sent ($SettleSent$): the line is no
+longer owed, and the publish to the partner's identity latches
+$unsoundEmit$ under the over-scoped disciplines.  Refused by the relay
+($SettleRefused$): nothing was published, and the line goes back to the
+head of the queue, so it goes first on the next drain and nothing behind it
+overtakes it.  Cut off by a cancellation, a close or a bug
+($SettleCutOff$): the relay may already hold the frame, so the line is
+reported as one that may have been sent and is never sent again.
+
+Three invariants govern the pair.  $owed \leq maxOwed$ is the scope bound
+of the global constants.  $owed > 0 \implies phase \neq tpIdle$ says no line
+is owed with no talk in progress: every operation that returns to idle
+($LocalEnd$, $DrainEnd$, $CancelInvite$) closes the outbox, and closing
+reports each waiting line as not sent.  $sending = ztrue \implies owed > 0$
+says a line in flight is one of the lines owed.  Ending a talk also clears
+$sending$: the talk's outbox is closed and a new talk gets a new one, so the
+line still in flight belongs to no talk the model tracks.  Its settle, when
+it comes, changes no modelled state ($SettleLate$), and its report names the
+partner of the talk it was typed into, never a later talk's.
+
+Each line's outcome --- sent, not sent, or may have been sent --- is
+reported exactly once, by the reply that caused it or by the next read.
+Reports outlive the talk that sent them and the client that caused them.
+They are not modelled state; the model records only the counts.
+
 %%----------------------------------------------------------------------
 \section{Initialization}
 %%----------------------------------------------------------------------
@@ -452,7 +521,9 @@ Section~\ref{sec:routing}.
   partner' = myUser' \\
   partnerTty' = myTty' \\
   partnerKey' = myKey' \\
-  unsoundEmit' = zfalse
+  unsoundEmit' = zfalse \\
+  owed' = 0 \\
+  sending' = zfalse
 \end{schema}
 
 $routeMode'$ and $visible'$ are left unconstrained: $Init$ admits every
@@ -500,6 +571,8 @@ oldest queued notification is dropped to make room (ReceiveOverflow).
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -598,6 +671,8 @@ retained; length stays at $maxQueueLen$.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -611,10 +686,18 @@ $pendingInvites$ so that a subsequent \texttt{talk} command can target
 its accept at that exact session.  Function override ($\oplus$) means a
 newer invite from the same user supersedes the older one.
 
+An invite is recorded in every phase.  While inviting or connected it waits
+for a \texttt{talk} command like any other: the partner's own invite is what
+$RespondToInviteWhileInviting$ and $RespondToInviteWhileConnected$ accept.
+The one invite not recorded is the mutual invite this session auto-accepts
+--- from the session we are inviting, whose key is below ours --- which
+$MutualAutoAccept$ consumes into the connection instead.
+
 \begin{schema}{DrainInvite}
   \Delta TalkState
 \where
-  phase = tpIdle \\
+  \lnot (phase = tpInviting \land (head~queue).nfromKey = partnerKey
+    \land (partnerKey \mapsto myKey) \in keyBelow) \\
   queue \neq \langle \rangle \\
   (head~queue).ntype = ntInvite \\
   pendingInvites' =
@@ -632,6 +715,8 @@ newer invite from the same user supersedes the older one.
   partnerKey' = partnerKey \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -646,6 +731,12 @@ essential: only the invited session's accept may connect us.  An accept
 from any other origin --- even one correctly addressed to us
 ($nto = myKey$) --- must not complete the handshake, or a third party
 could forge the invited peer's consent (DES-043).
+
+The connection consumes an invite the same session sent us, which would
+otherwise stand as an invite from the partner we are already talking
+to.  It consumes no other: $pendingInvites \nrres \{ partnerKey \}$
+leaves a newer invite from another of the partner's sessions to be
+answered.  $MutualAutoAccept$ consumes the same way.
 
 \begin{schema}{DrainAcceptWhileInviting}
   \Delta TalkState
@@ -665,9 +756,11 @@ could forge the invited peer's consent (DES-043).
   partner' = partner \\
   partnerTty' = partnerTty \\
   partnerKey' = partnerKey \\
-  pendingInvites' = pendingInvites \\
+  pendingInvites' = pendingInvites \nrres \{ partnerKey \} \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -702,6 +795,8 @@ invited peer's accept.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -739,6 +834,8 @@ frame is drained without display by $DrainForeignMessage$.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -775,6 +872,8 @@ speaking in the partner's place.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -788,7 +887,9 @@ back to idle.  The consent guard $(head~queue).nfromKey = partnerKey$
 is essential --- only the connected partner may end the call.  A forged
 $ntEnd$ from any other origin must not tear down the conversation, or a
 third party could hang up a call it is not part of (DES-043); such a
-frame is drained by $DrainForeignEnd$.
+frame is drained by $DrainForeignEnd$.  A line still held, or still in
+flight, is dropped, and the next read reports it as one that may not have
+reached the partner; the report is not modelled.
 
 \begin{schema}{DrainEnd}
   \Delta TalkState
@@ -811,6 +912,8 @@ frame is drained by $DrainForeignEnd$.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = 0 \\
+  sending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -847,15 +950,228 @@ of.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SendQueuedOnAccept}
+%%----------------------------------------------------------------------
+
+An invite carries no text, so the first line typed with it waits in the
+outbox until the invited session accepts.  When an accept frame from the
+very session we invited arrives while we are inviting --- the guard of
+$DrainAcceptWhileInviting$, applied at \emph{receive} time rather than at
+read time --- the daemon drains the outbox: the head of the queue is taken
+and its publish is in flight ($sending' = ztrue$).  The schema takes the
+same inputs as $ReceiveNotification$ and accompanies it: the frame is queued
+by $ReceiveNotification$ (or $ReceiveOverflow$) and the line is taken by this
+operation, which changes no component but $sending$.  Nothing has been
+published yet, so $unsoundEmit$ is untouched.  The connect itself still
+happens at read time ($DrainAcceptWhileInviting$).  A drain takes one line
+at a time; the lines behind it go by further takes, in order.
+
+\begin{schema}{SendQueuedOnAccept}
+  \Delta TalkState \\
+  notif? : Notification \\
+  insubject? : SUBJECT
+\where
+  phase = tpInviting \\
+  owed > 0 \\
+  sending = zfalse \\
+  notif?.ntype = ntAccept \\
+  notif?.nfromKey = partnerKey \\
+  notif?.nto = myKey \\
+  insubject? = myKey \\
+  sending' = ztrue \\
+  owed' = owed \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SendQueued}
+%%----------------------------------------------------------------------
+
+A drain in a connected talk takes the head of the queue.  A typed line
+drains at once ($SendMessage$ queues it and the same call drains), a read
+drains whatever waits, and the read that connects the session drains the
+lines its invite queued: $DrainAcceptWhileInviting$ and $MutualAutoAccept$
+connect the session and leave the outbox alone, and the same read then
+performs this operation.  A refused line is back at the head, so this is
+also its retry.  The take is as in $SendQueuedOnAccept$.  A drain waits for
+one already running, so a line is never taken while another is in flight.
+
+\begin{schema}{SendQueued}
+  \Delta TalkState
+\where
+  phase = tpConnected \\
+  owed > 0 \\
+  sending = zfalse \\
+  sending' = ztrue \\
+  owed' = owed \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleSent}
+%%----------------------------------------------------------------------
+
+The line in flight is published.  It is no longer owed, and the publish
+to the partner's identity latches $unsoundEmit$ under the over-scoped
+disciplines: this is the one operation by which a line of the conversation
+reaches the wire, so it carries the routing observation for every line.
+
+\begin{schema}{SettleSent}
+  \Delta TalkState
+\where
+  sending = ztrue \\
+  sending' = zfalse \\
+  owed' = owed - 1 \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  ((unsoundEmit' = ztrue) \iff
+    (unsoundEmit = ztrue \lor
+      (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
+      (routeMode = rmOrgScoped \land myOrg \neq keyOrg~partnerKey)))
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleRefused}
+%%----------------------------------------------------------------------
+
+The relay refuses the line in flight: it is unreachable, so nothing was
+published and $unsoundEmit$ is untouched.  The line goes back to the head
+of the queue, still owed ($owed' = owed$), so it goes first on the next drain
+and no line behind it overtakes it.  The reply that sent it says it waits;
+the user must not type it again.
+
+\begin{schema}{SettleRefused}
+  \Delta TalkState
+\where
+  sending = ztrue \\
+  sending' = zfalse \\
+  owed' = owed \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleCutOff}
+%%----------------------------------------------------------------------
+
+The publish of the line in flight is cut off: a cancellation, a close, or a
+bug inside the publish.  The relay may already hold the frame, so sending
+the line again could repeat it.  It is no longer owed, reported once as a
+line that may have reached the partner, and never sent again.  Whether the
+frame went is not known, so the model leaves $unsoundEmit$ untouched; the
+lines behind it stay queued for the next drain.
+
+\begin{schema}{SettleCutOff}
+  \Delta TalkState
+\where
+  sending = ztrue \\
+  sending' = zfalse \\
+  owed' = owed - 1 \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{SettleLate}
+%%----------------------------------------------------------------------
+
+A line's publish settles after the talk it was typed into has ended or been
+replaced.  The talk's outbox was closed when it ended, and $LocalEnd$,
+$DrainEnd$, $CancelInvite$, $SendInvite$ and $RespondToInvite$ clear
+$sending$, so the line belongs to no talk the model tracks and the settle
+changes no modelled state.  The schema has no guard, so the model lets it
+arrive in any state; the code reaches fewer, since every talk of a session
+shares one send lock and a later talk's line waits for the late line to
+settle before it goes.  Allowing more than the code reaches costs no
+soundness: the settle changes no modelled state, so every invariant holds
+across it either way.  Its report, sent or may have been sent,
+or not sent for a refused line, names the partner of the talk it was typed
+into, so an outcome of an ended talk is never read as a later talk's.  A
+refused line is never queued again.
+
+\begin{schema}{SettleLate}
+  \Xi TalkState
 \end{schema}
 
 %%----------------------------------------------------------------------
 \subsection{SendInvite}
 %%----------------------------------------------------------------------
 
-User types \texttt{talk @target:tty} with no pending invite from
-target.  Publishes a session-scoped invite (whose $nto$ is
+User types \texttt{talk @target:tty} while idle.  An invite already
+pending from the target does not prevent it; it stays pending, and
+$RespondToInviteWhileInviting$ may later consume it.  Publishes a session-scoped invite (whose $nto$ is
 $targetKey?$) and enters the inviting phase.  Talk is session-scoped,
 so the address must name a specific session; self-talk is disallowed
 ($targetKey? \neq myKey$).  The one gate on the address is
@@ -877,14 +1193,23 @@ peer's identity.  The correct design has no such asymmetry: a reply
 routes to the peer's identity, held locally, so there is nothing to
 resolve and nothing to persist.
 
+The input $hasLine?$ says whether the user gave a first line with the
+invite.  The invite starts a new talk with a new outbox, and the line is its
+first entry ($owed' = 1$, else $0$); $SendQueuedOnAccept$ or $SendQueued$
+sends it once the partner accepts.  A line still in flight from an earlier
+talk settles late ($SettleLate$).  If the invite fails to publish, the talk
+does not start and the line is reported in the reply as not sent; as the
+failed publish is the operation not having happened, the model needs no
+schema for it.
+
 \begin{schema}{SendInvite}
   \Delta TalkState \\
   target? : USER \\
   targetTty? : TTY \\
-  targetKey? : SESSIONKEY
+  targetKey? : SESSIONKEY \\
+  hasLine? : ZBOOL
 \where
   phase = tpIdle \\
-  target? \notin \dom pendingInvites \\
   targetKey? \neq myKey \\
   targetKey? \in visible \\
   phase' = tpInviting \\
@@ -901,6 +1226,9 @@ resolve and nothing to persist.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  (hasLine? = ztrue \implies owed' = 1) \\
+  (hasLine? = zfalse \implies owed' = 0) \\
+  sending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -910,12 +1238,17 @@ resolve and nothing to persist.
 
 User types \texttt{talk @inviter:tty} and a pending invite from
 that user exists.  Consumes the invite, publishes an accept, and
-transitions directly to connected.
+transitions directly to connected.  The accept starts a new talk with a new
+outbox; a line the user gave with it ($hasLine?$) is its first entry, queued
+before the accept publishes and sent only after it, by $SendQueued$.  The
+outbox stays locked while the accept publishes, so no line goes before the
+accept decides whether the talk happened.
 
 \begin{schema}{RespondToInvite}
   \Delta TalkState \\
   target? : USER \\
-  targetTty? : TTY
+  targetTty? : TTY \\
+  hasLine? : ZBOOL
 \where
   phase = tpIdle \\
   target? \in \dom pendingInvites \\
@@ -934,6 +1267,9 @@ transitions directly to connected.
   myOrg' = myOrg \\
   visible' = visible \\
   routeMode' = routeMode \\
+  (hasLine? = ztrue \implies owed' = 1) \\
+  (hasLine? = zfalse \implies owed' = 0) \\
+  sending' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land
@@ -965,43 +1301,50 @@ gate here: the inviter is visible but may live in another repository
 get wrong and pure-identity routing gets right.
 
 %%----------------------------------------------------------------------
-\subsection{MutualAutoAccept}
+\subsection{RespondToInviteWhileInviting}
 %%----------------------------------------------------------------------
 
-Simultaneous mutual invites: two sessions each invited the other and
-both are in $tpInviting$.  Without a tie-break, both would wait forever
-for an accept.  The deterministic rule uses $keyBelow$: the
-lexicographically-lower session key stays the inviter, and the higher
-key auto-accepts.  This schema models the higher side --- an invite
-from the very session we invited ($partnerKey?$) arrives, and our key
-is above it ($partnerKey? \mapsto myKey \in keyBelow$), so we transition
-straight to connected (publishing an accept as a side effect).  The
-lower side takes no special operation; it simply receives our accept
-via $DrainAcceptWhileInviting$.  Since $keyBelow$ is a total order,
-exactly one side auto-accepts --- the handshake always completes.
+Both sessions invited each other: we are inviting a session and an invite
+from that very session ($pendingInvites~target? = partnerKey$) is pending.
+\texttt{talk @inviter:tty} accepts it.  The partner is unchanged ---
+$target? = partner$ --- and the session connects, consuming the invite and
+publishing an accept as $RespondToInvite$ does, so $unsoundEmit$ latches
+under the over-scoped disciplines in the same way.
 
-\begin{schema}{MutualAutoAccept}
+The talk is the one our invite began, so its outbox is kept.  A line the
+user gives with the accept joins it behind the lines our invite queued:
+both go, the invite's first.  A line with the same text as one already
+waiting is not queued twice ($owed' = owed$); otherwise it is one more line
+owed ($owed' = owed + 1$).  A line already in flight is untouched and still
+settles.
+
+\begin{schema}{RespondToInviteWhileInviting}
   \Delta TalkState \\
-  partnerKey? : SESSIONKEY
+  target? : USER \\
+  targetTty? : TTY \\
+  hasLine? : ZBOOL
 \where
   phase = tpInviting \\
-  partnerKey? \neq myKey \\
-  partnerKey? = partnerKey \\
-  (partnerKey? \mapsto myKey) \in keyBelow \\
+  target? = partner \\
+  target? \in \dom pendingInvites \\
+  pendingInvites~target? = partnerKey \\
   phase' = tpConnected \\
+  partner' = partner \\
+  partnerTty' = targetTty? \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = \{ target? \} \ndres pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
   myUser' = myUser \\
   myTty' = myTty \\
   myKey' = myKey \\
   myRepo' = myRepo \\
   myOrg' = myOrg \\
-  partner' = partner \\
-  partnerTty' = partnerTty \\
-  partnerKey' = partnerKey \\
-  pendingInvites' = pendingInvites \\
-  queue' = queue \\
-  queueLen' = queueLen \\
   visible' = visible \\
   routeMode' = routeMode \\
+  (hasLine? = ztrue \implies owed' \in \{ owed, owed + 1 \}) \\
+  (hasLine? = zfalse \implies owed' = owed) \\
+  sending' = sending \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1009,17 +1352,94 @@ exactly one side auto-accepts --- the handshake always completes.
 \end{schema}
 
 %%----------------------------------------------------------------------
-\subsection{SendMessage}
+\subsection{RespondToInviteWhileConnected}
 %%----------------------------------------------------------------------
 
-User types a line during talk mode.  Publishes a message
-notification to the partner.
+An invite from the very session we are connected to is pending, and
+\texttt{talk @inviter:tty} accepts it again: the idempotent re-accept.  The
+accept is published as $RespondToInvite$ publishes it, so $unsoundEmit$
+latches under the over-scoped disciplines in the same way; the invite is
+consumed.  Nothing else about the talk moves.  The phase stays
+$tpConnected$, the partner is unchanged, and the outbox is kept: lines
+waiting in it stay queued, and a line in flight still settles.  A line the
+user gives with the re-accept joins the queue behind them ($owed' = owed +
+1$) and goes by $SendQueued$.
 
-\begin{schema}{SendMessage}
+\begin{schema}{RespondToInviteWhileConnected}
   \Delta TalkState \\
-  body? : MSGBODY
+  target? : USER \\
+  hasLine? : ZBOOL
 \where
   phase = tpConnected \\
+  target? = partner \\
+  target? \in \dom pendingInvites \\
+  pendingInvites~target? = partnerKey \\
+  phase' = phase \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = \{ target? \} \ndres pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  (hasLine? = ztrue \implies owed' = owed + 1) \\
+  (hasLine? = zfalse \implies owed' = owed) \\
+  sending' = sending \\
+  ((unsoundEmit' = ztrue) \iff
+    (unsoundEmit = ztrue \lor
+      (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
+      (routeMode = rmOrgScoped \land myOrg \neq keyOrg~partnerKey)))
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{AcceptRefusedWhileInviting}
+%%----------------------------------------------------------------------
+
+The accept operations are atomic in the model, and a failed publish of the
+accept is, in most cases, the operation not having happened.  After a failed
+$RespondToInvite$ the session is idle again, with the invite back in
+$pendingInvites$, and a line given with the accept is reported as not sent.
+After a failed $RespondToInviteWhileConnected$ the talk is unchanged but for
+the line given with the re-accept, which the live talk still owes and sends:
+that state is the one $SendMessage$ reaches.  Neither needs an operation of
+its own.
+
+A failed $RespondToInviteWhileInviting$ is different.  The session returns
+to inviting, with the invite back in $pendingInvites$, but a line given with
+the accept stays in the outbox, behind the lines the invite queued: our
+invite is still out, and their accept of it sends them all.  No other
+operation queues a line while inviting, so this one does.  Nothing was
+published, so $unsoundEmit$ is untouched; a line already in flight still
+settles.
+
+The publish is not instantaneous, and frames arrive while it is in flight.
+Their accept of our invite can arrive in that window.  In the model the
+accept did not happen, so that frame waits in $queue$, and
+$DrainAcceptWhileInviting$ then connects the session, after which
+$SendQueued$ sends every queued line.  The implementation is connected
+during the window, so it records that the partner's accept arrived, and a
+failed publish then performs the model's sequence at once: this operation,
+$DrainAcceptWhileInviting$ on the frame it recorded, and the drain.  The
+resulting state is one the model reaches.
+
+\begin{schema}{AcceptRefusedWhileInviting}
+  \Delta TalkState \\
+  target? : USER \\
+  hasLine? : ZBOOL
+\where
+  phase = tpInviting \\
+  target? = partner \\
+  target? \in \dom pendingInvites \\
+  pendingInvites~target? = partnerKey \\
+  (hasLine? = ztrue \implies owed' \in \{ owed, owed + 1 \}) \\
+  (hasLine? = zfalse \implies owed' = owed) \\
+  sending' = sending \\
   phase' = phase \\
   myUser' = myUser \\
   myTty' = myTty \\
@@ -1034,30 +1454,112 @@ notification to the partner.
   queueLen' = queueLen \\
   visible' = visible \\
   routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+%%----------------------------------------------------------------------
+\subsection{MutualAutoAccept}
+%%----------------------------------------------------------------------
+
+Simultaneous mutual invites: two sessions each invited the other and
+both are in $tpInviting$.  Without a tie-break, both would wait forever
+for an accept.  The deterministic rule uses $keyBelow$: the
+lexicographically-lower session key stays the inviter, and the higher
+key auto-accepts.  This schema models the higher side --- an invite
+from the very session we invited reaches the head of the queue, and our
+key is above it ($partnerKey \mapsto myKey \in keyBelow$), so the invite
+is taken off the queue and we transition straight to connected
+(publishing an accept as a side effect).  The invite is consumed into
+the connection, never recorded as pending: left on the queue, it would
+be drained after the connect as a new invite from the partner.  The
+lower side takes no special operation; it simply receives our accept
+via $DrainAcceptWhileInviting$.  Since $keyBelow$ is a total order,
+exactly one side auto-accepts --- the handshake always completes.
+
+\begin{schema}{MutualAutoAccept}
+  \Delta TalkState
+\where
+  phase = tpInviting \\
+  queue \neq \langle \rangle \\
+  (head~queue).ntype = ntInvite \\
+  (head~queue).nfromKey = partnerKey \\
+  (partnerKey \mapsto myKey) \in keyBelow \\
+  phase' = tpConnected \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \nrres \{ partnerKey \} \\
+  queue' = tail~queue \\
+  queueLen' = queueLen - 1 \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  owed' = owed \\
+  sending' = sending \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
       (routeMode = rmOrgScoped \land myOrg \neq keyOrg~partnerKey)))
 \end{schema}
 
-Sending a message changes no talk component other than the routing
-observation: the message is published via NATS core (fire-and-forget,
-ephemeral), and $unsoundEmit$ latches only if an over-scoped defect
-stamps it with the sender's own repository or organization rather than
-the partner's identity.  Under $rmIdentity$ the message carries
-$subjectOf~partnerKey = partnerKey$ and the flag is untouched --- so
-messages, like accepts, reach a partner in any repository or
-organization.  This is the conversation-side of the same routing
-guarantee that governs the accept: the earlier draft's $\Xi TalkState$
-under-modelled the send, treating a message as observationally inert,
-which hid the very mis-routing today's defect exhibits.
+%%----------------------------------------------------------------------
+\subsection{SendMessage}
+%%----------------------------------------------------------------------
+
+User types a line during talk mode.  The line joins the talk's outbox
+behind every line queued before it ($owed' = owed + 1$), and the same call
+drains the outbox ($SendQueued$), so the partner reads the lines in the
+order they were typed.
+
+\begin{schema}{SendMessage}
+  \Delta TalkState \\
+  body? : MSGBODY
+\where
+  phase = tpConnected \\
+  owed' = owed + 1 \\
+  sending' = sending \\
+  phase' = phase \\
+  myUser' = myUser \\
+  myTty' = myTty \\
+  myKey' = myKey \\
+  myRepo' = myRepo \\
+  myOrg' = myOrg \\
+  partner' = partner \\
+  partnerTty' = partnerTty \\
+  partnerKey' = partnerKey \\
+  pendingInvites' = pendingInvites \\
+  queue' = queue \\
+  queueLen' = queueLen \\
+  visible' = visible \\
+  routeMode' = routeMode \\
+  unsoundEmit' = unsoundEmit
+\end{schema}
+
+Queueing a line changes no talk component but $owed$.  The routing
+observation belongs to the publish, so it is made by $SettleSent$: the line
+is published via NATS core (fire-and-forget, ephemeral), and $unsoundEmit$
+latches only if an over-scoped defect stamps it with the sender's own
+repository or organization rather than the partner's identity.  Under
+$rmIdentity$ the line carries $subjectOf~partnerKey = partnerKey$ and the
+flag is untouched --- so lines, like accepts, reach a partner in any
+repository or organization.  This is the conversation side of the same
+routing guarantee that governs the accept: an earlier draft's $\Xi
+TalkState$ under-modelled the send, treating a message as observationally
+inert, which hid the very mis-routing today's defect exhibits.
 
 %%----------------------------------------------------------------------
 \subsection{LocalEnd}
 %%----------------------------------------------------------------------
 
 User types \texttt{end} during talk mode.  Publishes an end
-notification and transitions to idle.
+notification and transitions to idle.  The talk's outbox is closed:
+each waiting line is reported as not sent, by the reply that ends the talk,
+and a line still in flight settles late ($SettleLate$) and reports what its
+publish did.  The reports are not modelled.
 
 \begin{schema}{LocalEnd}
   \Delta TalkState
@@ -1077,6 +1579,8 @@ notification and transitions to idle.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = 0 \\
+  sending' = zfalse \\
   ((unsoundEmit' = ztrue) \iff
     (unsoundEmit = ztrue \lor
       (routeMode = rmRepoScoped \land myRepo \neq keyRepo~partnerKey) \lor
@@ -1088,7 +1592,10 @@ notification and transitions to idle.
 %%----------------------------------------------------------------------
 
 User types \texttt{end} while waiting for an accept (inviting
-phase).  Cancels the invitation and returns to idle.
+phase).  Cancels the invitation and returns to idle.  The outbox is
+closed as $LocalEnd$ closes it: each waiting line is reported as not sent,
+by the reply that cancels the invitation, and a line in flight settles late.
+The reports are not modelled.
 
 \begin{schema}{CancelInvite}
   \Delta TalkState
@@ -1108,6 +1615,8 @@ phase).  Cancels the invitation and returns to idle.
   pendingInvites' = pendingInvites \\
   visible' = visible \\
   routeMode' = routeMode \\
+  owed' = 0 \\
+  sending' = zfalse \\
   unsoundEmit' = unsoundEmit
 \end{schema}
 
@@ -1126,11 +1635,14 @@ The following properties must hold in all reachable states:
 \item \textbf{Self-echo never queued.}  For all $n$ in $\ran queue$,
   $n.nfromKey \neq myKey$.
 
-\item \textbf{Pending invites only while idle.}  Invites are consumed
-  on entering talk mode ($RespondToInvite$) or remain in the set
-  until the next \texttt{talk} command.  The set is not modified
-  during the inviting or connected phases (except by
-  $RespondToInvite$ which transitions from idle).
+\item \textbf{Pending invites wait for a \texttt{talk} command.}  An invite
+  is recorded in every phase ($DrainInvite$) and stays in the set until a
+  \texttt{talk} command accepts it: $RespondToInvite$ on leaving idle,
+  $RespondToInviteWhileInviting$ and $RespondToInviteWhileConnected$ for the
+  partner's own invite.  The one invite never recorded is the mutual invite
+  $MutualAutoAccept$ consumes, and connecting ($DrainAcceptWhileInviting$,
+  $MutualAutoAccept$) consumes any invite from the session connected to, so
+  only a later invite from that session can be accepted again.
 
 \item \textbf{Handshake symmetry.}  If session~A is in $tpInviting$
   with $partner = B$, then session~B either is in $tpIdle$ (invite not
@@ -1163,9 +1675,8 @@ The following properties must hold in all reachable states:
 \item \textbf{Accept consent boundary.}  An inviter transitions to
   $tpConnected$ only via $DrainAcceptWhileInviting$ or
   $MutualAutoAccept$, and both guard on $partnerKey$: the accept's
-  origin ($(head~queue).nfromKey = partnerKey$) or the mutual invite's
-  origin ($partnerKey? = partnerKey$) must equal the session we
-  invited.  Since $SendInvite$ sets $partnerKey$ to $targetKey?$ and no
+  origin or the mutual invite's origin ($(head~queue).nfromKey =
+  partnerKey$ in both) must equal the session we invited.  Since $SendInvite$ sets $partnerKey$ to $targetKey?$ and no
   operation reassigns it while inviting, a session in $tpConnected$
   reached through the invite path is connected to exactly the peer it
   invited.  An accept from any other origin is drained by
@@ -1205,6 +1716,39 @@ The following properties must hold in all reachable states:
   constrains the route: both are presence and visibility attributes, and
   a reply routes to $partnerKey$ from locally-held state, with nothing to
   resolve and nothing to persist.
+
+\item \textbf{A line is owed only during a talk.}  $owed > 0 \implies
+  phase \neq tpIdle$.  A line joins the outbox by $SendInvite$,
+  $RespondToInvite$, $RespondToInviteWhileInviting$,
+  $RespondToInviteWhileConnected$, $AcceptRefusedWhileInviting$ or
+  $SendMessage$, each in a talk.  $LocalEnd$, $DrainEnd$ and $CancelInvite$
+  close the outbox and set $owed' = 0$, so a line is never owed with no talk
+  in progress; a line waiting when they run is reported as not sent, not
+  forgotten.  ProB verifies the invariant at both scopes, and the
+  reachability goals $owed > 0 \land phase = tpInviting$ and $owed > 0 \land
+  phase = tpConnected \land sending = zfalse$ are found, so a first line
+  waiting for its accept and a refused line waiting for its retry are both
+  reachable rather than vacuously excluded.
+
+\item \textbf{One line in flight, and it is owed.}  $sending = ztrue
+  \implies owed > 0$.  $SendQueuedOnAccept$ and $SendQueued$ take a line
+  only while none is in flight ($sending = zfalse$), so a line is never sent
+  twice at once and never overtaken.  $SettleSent$ and $SettleCutOff$ settle
+  it ($owed' = owed - 1$): only $SettleSent$ latches $unsoundEmit$, and
+  neither queues the line again.  $SettleRefused$ puts it back at the head
+  ($owed' = owed$), publishing nothing.  Every operation that ends or
+  replaces a talk clears $sending$, so a settle after that changes no
+  modelled state ($SettleLate$).  The reachability goals $sending = ztrue
+  \land phase = tpInviting$ and $sending = ztrue \land phase = tpConnected$
+  are found.
+
+\item \textbf{An accept keeps its talk's lines.}
+  $RespondToInviteWhileInviting$ keeps the outbox the invite began and
+  queues the accept's line behind the invite's, so both go, the invite's
+  first; a line with the same text as one waiting goes once.
+  $RespondToInviteWhileConnected$ and its failure keep every waiting line and
+  a line in flight.  $AcceptRefusedWhileInviting$ keeps the accept's line
+  with the invite's, for their accept of our invite to send.
 \end{enumerate}
 
 %%----------------------------------------------------------------------
@@ -1222,7 +1766,7 @@ subject is the identity and a reply routes to $partnerKey$; the two
 defects over-scope it --- $rmRepoScoped$ keys the subject on the
 repository, $rmOrgScoped$ on the organization, and in each the responder
 routes on its \emph{own} attribute.  Model checking the scope visits all
-$2{,}089$ states with $invariant\_violated = 0$ and no deadlock, and
+$8{,}489$ states with $invariant\_violated = 0$ and no deadlock, and
 covers every operation but the two connected-phase forged-frame
 operations (which need a third key, exhausted at the forgery scope).
 
@@ -1294,7 +1838,7 @@ identity routing (holds).}  As a reachability goal,
 probcli ... -goal "unsoundEmit=ztrue & routeMode=rmIdentity"
 \end{verbatim}
 
-ProB reports no such state after visiting all $2{,}089$: under
+ProB reports no such state after visiting all $8{,}489$: under
 pure-identity routing neither strand configuration exists.  (R1) and
 (R3) are the same fact seen twice --- as an invariant that holds and as
 a bad state that is unreachable --- which is the precise sense in which
@@ -1306,7 +1850,8 @@ A full cross-attribute conversation is reachable at this scope as a
 corollary of coverage: with $routeMode = rmIdentity$ and the two keys in
 different repositories and organizations, $SendInvite$,
 $RespondToInvite$, $DrainAcceptWhileInviting$, $SendMessage$,
-$DrainMessage$, $LocalEnd$ and $DrainEnd$ are all covered, so a session
+$SendQueued$, $SettleSent$, $DrainMessage$, $LocalEnd$ and $DrainEnd$ are all
+covered, so a session
 completes
 invite\,$\rightarrow$\,accept\,$\rightarrow$\,message\,$\rightarrow$\,end
 with every frame sound.  By the symmetry of the two instances the peer

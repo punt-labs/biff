@@ -18,6 +18,7 @@ from biff.client.connection import (
 from biff.client.failures import FAILURES
 from biff.client.host import HostConnector
 from biff.server.mcp_looks import McpLooks
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -27,7 +28,6 @@ if TYPE_CHECKING:
 __all__ = [
     "McpLink",
     "Reply",
-    "UnreadableReplyError",
 ]
 
 logger = logging.getLogger(__name__)
@@ -45,14 +45,9 @@ Any other may already have been carried out: a repeated ``write`` is a second
 message, a repeated ``wall`` a second post.
 """
 
-_OLDER: Final = (
-    "biffd is older than this biff mcp, or sent a reply it cannot read; "
-    "run: biff daemon restart"
+_UNREADABLE: Final = (
+    "biffd sent a reply this biff mcp cannot read; run: biff daemon restart"
 )
-
-
-class UnreadableReplyError(ConnectionError):
-    """biffd answered with something this server cannot use."""
 
 
 class UncertainRequestError(ConnectionError):
@@ -61,30 +56,32 @@ class UncertainRequestError(ConnectionError):
 
 @final
 class Reply(BaseModel):
-    """What a tool needs of a command's result: the text, and mail left behind.
+    """A command's result: its text and data, whether it failed, and mail left.
 
-    Fields a newer daemon adds are ignored, so the server keeps working across an
-    upgrade of biffd; a reply without the text is refused.
+    biffd sends ``data``, ``error`` and ``text`` with every result, and
+    nothing else but ``more``; a result that differs is refused, not guessed at.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     text: str
-    data: JsonValue = None
-    error: bool = False
+    data: JsonValue
+    error: bool
     more: int = 0
+    """Mail left after a ``read``; biffd leaves it out when none is left."""
 
     @classmethod
     def parse(cls, raw: JsonValue) -> Self:
         """Return *raw* as a reply.
 
         Raises:
-            UnreadableReplyError: *raw* has no ``text``, as an older daemon's reply.
+            UnreadableReplyError: *raw* lacks a field biffd always sends, or
+                carries one it never sends.
         """
         try:
             return cls.model_validate(raw)
         except ValidationError as exc:
-            raise UnreadableReplyError(_OLDER) from exc
+            raise UnreadableReplyError(_UNREADABLE) from exc
 
     @property
     def carries_mail(self) -> bool:

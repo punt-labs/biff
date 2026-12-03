@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar, cast
 
@@ -13,11 +14,13 @@ from biff.models import BiffConfig, WallPost
 from biff.server.app import create_server
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
+from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
+from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -25,7 +28,6 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
 
@@ -36,15 +38,7 @@ async def _no_biffd(_identity: ClientIdentity) -> DaemonClient:
 
 
 def _snapshot(**fields: object) -> ArrivalsSnapshot:
-    base: dict[str, object] = {
-        "mark": 0,
-        "unread": 0,
-        "wall": None,
-        "invites": [],
-        "talk_pending": 0,
-        "talk_lines": 0,
-    }
-    return ArrivalsSnapshot.of({**base, **fields})
+    return ArrivalsSnapshot.of({**QUIET_ARRIVALS, **fields})
 
 
 class _Rig:
@@ -149,36 +143,18 @@ async def test_a_wall_is_cleared_from_the_description_when_it_expires(
     assert '[WALL] "freeze"' in shown
 
 
-_OLD_BIFFD_REPLY: dict[str, object] = {
-    "mark": 4,
-    "unread": 2,
-    "wall": None,
-    "invites": [],
-    "talk_pending": 0,
-}
+@pytest.mark.parametrize("missing", sorted(QUIET_ARRIVALS))
+def test_a_reply_missing_a_field_biffd_always_sends_is_refused(missing: str) -> None:
+    reply = {k: v for k, v in QUIET_ARRIVALS.items() if k != missing}
 
-
-async def test_a_reply_from_an_older_biffd_degrades_to_no_plan_and_an_idle_talk(
-    rig: _Rig,
-) -> None:
-    """An older biffd sends neither ``plan`` nor the talk standing: show the rest."""
-    snapshot = ArrivalsSnapshot.of(_OLD_BIFFD_REPLY)
-
-    await rig.shown.show(snapshot, rig.shown.ticket())
-    shown = read_session_unread(rig.unread)
-
-    assert shown is not None
-    assert (shown.count, shown.plan, await rig.said("talk")) == (
-        2,
-        "",
-        TALK_BASE_DESCRIPTION,
-    )
+    with pytest.raises(ValueError, match=f"{missing} is missing"):
+        ArrivalsSnapshot.of(reply)
 
 
 class _Reply:
     """What biffd answers ``arrivals`` once the invite has expired."""
 
-    data: ClassVar[dict[str, object]] = {**_OLD_BIFFD_REPLY, "unread": 0}
+    data: ClassVar[dict[str, object]] = QUIET_ARRIVALS
 
 
 async def test_an_invite_that_expired_stops_showing_without_another_event(
@@ -200,7 +176,61 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     assert shown.startswith('[TALK] "eric" wants to talk')
 
 
+class _ListReply:
+    """An ``arrivals`` answer whose data is not the object biffd always sends."""
+
+    data: ClassVar[list[object]] = []
+
+
+async def test_arrivals_that_are_not_an_object_are_reported_not_ignored(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def garbled(_self: DaemonCalls, _method: str) -> Reply:
+        return cast("Reply", _ListReply())
+
+    monkeypatch.setattr(DaemonCalls, "look", garbled)
+    await rig.shown.show(_snapshot(unread=3), rig.shown.ticket())
+
+    await rig.shown.refresh()
+
+    assert "could not refresh the descriptions" in caplog.text
+    assert "(3 unread)" in await rig.said("read_messages")  # the last good display
+
+
 def test_a_reply_with_fields_this_client_does_not_know_is_read() -> None:
-    reply = {**_OLD_BIFFD_REPLY, "plan": "p", "phase": "idle", "future_field": 1}
+    reply = {**QUIET_ARRIVALS, "unread": 2, "future_field": 1}
 
     assert ArrivalsSnapshot.of(reply).unread == 2
+
+
+async def test_a_closed_link_starts_no_background_work(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Close means nothing more is drawn: a late tool reply asks biffd nothing."""
+    asked: list[str] = []
+
+    async def refresh(_self: DaemonDescriptions) -> None:
+        asked.append("arrivals")
+
+    monkeypatch.setattr(DaemonDescriptions, "refresh", refresh)
+    rig.shown.run_later(rig.shown.refresh())
+    await asyncio.sleep(0)
+    assert asked == ["arrivals"]  # open: the refresh runs
+    rig.shown.close()
+    rig.shown.run_later(rig.shown.refresh())
+    await asyncio.sleep(0)
+    assert asked == ["arrivals"]
+
+
+async def test_work_a_close_cancels_before_it_starts_is_closed(rig: _Rig) -> None:
+    """run_later, then close in the same turn: the work never runs, and is closed."""
+
+    async def nothing() -> None:
+        return None
+
+    work = nothing()
+    rig.shown.run_later(work)
+    rig.shown.close()
+    for _ in range(3):
+        await asyncio.sleep(0)
+    assert inspect.getcoroutinestate(work) == inspect.CORO_CLOSED

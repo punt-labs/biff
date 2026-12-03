@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.cli_daemon import DaemonCommand
 from biff.client.connection import ConnectionLostError
+from biff.safe_lines import SafeLines
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,7 +136,8 @@ class WatchCommand:
 
     @staticmethod
     def _failed(message: str) -> int:
-        sys.stderr.write(message + "\n")
+        """Print why the watch ended, each line of biffd's text cleaned; return 1."""
+        sys.stderr.write(f"{SafeLines(message)}\n")
         sys.stderr.flush()
         return 1
 

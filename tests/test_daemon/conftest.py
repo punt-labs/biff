@@ -160,7 +160,13 @@ async def harness(
     request: pytest.FixtureRequest,
     relay_seed: RelaySeed,
 ) -> AsyncIterator[Harness]:
-    """Run a daemon; ``indirect`` parametrization sets its request timeout."""
+    """Run a daemon; ``indirect`` parametrization sets its attach and request deadline.
+
+    The default is generous because a test machine under load (a full suite
+    beside other builds) can take over a second to answer one request; a test
+    that proves a deadline expires passes a short one of its own.
+    """
+    deadline = getattr(request, "param", 5.0)
     run_dir = RunDir(tmp_path / "run")
     factory = CountingFactory()
     # The daemon finds the session store and the hook's activity stamps under
@@ -177,8 +183,8 @@ async def harness(
         relay_factory=factory,
         heartbeat_interval=0.05,
         poll_interval=0.02,
-        attach_timeout=0.5,
-        request_timeout=getattr(request, "param", 0.5),
+        attach_timeout=deadline,
+        request_timeout=deadline,
         read_budget=4000,
         org_refresh_interval=0.05,
         relay_seed=relay_seed,

@@ -71,8 +71,8 @@ class DaemonSessionCloser:
 
         ``fallback`` means biffd was not reached (absent, too slow) or holds no
         such session: the local files are removed.  A refusal of the
-        hello (relay settings that differ from biffd's, an older biffd, another
-        protocol) ends nothing and keeps the local files, because biffd was
+        hello (relay settings that differ from biffd's, another protocol) ends
+        nothing and keeps the local files, because biffd was
         reached and its retention sweep finishes the session.  Every failure is
         logged, a refusal at ERROR, and a refusal or an unconfirmed end is also
         written to stderr.
