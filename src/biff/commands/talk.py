@@ -353,7 +353,9 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
     return False
 
 
-async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
+async def talk(
+    ctx: TalkContext, to: str, message: str, *, line: bool = False
+) -> CommandResult:
     """Accept an invite, send a message while connected, or start an invite.
 
     The single non-interactive dispatcher the MCP ``talk`` tool calls.  It peeks a
@@ -361,6 +363,10 @@ async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
     one exists), then routes to :func:`accept_invite`, :func:`send_line`, or
     :func:`invite`.  A supersession during the resolve await is refused rather
     than accepted against the stale key.
+
+    A *line* is typed into a live talk with *to* and is only ever sent there:
+    once a read took the talk's end, the session is idle, and the same call
+    would otherwise invite the partner again with the line as its opening.
     """
     talk_state = ctx.talk
     talk_state.absorb_idle_invites()
@@ -369,6 +375,14 @@ async def talk(ctx: TalkContext, to: str, message: str) -> CommandResult:
     except ValueError as exc:
         return CommandResult(text=str(exc), error=True)
     relay_key, display = target.relay_key, target.display
+    if line and (
+        talk_state.phase is not TalkPhase.CONNECTED
+        or talk_state.partner_key != relay_key
+    ):
+        return CommandResult(
+            text=f"Your talk with {display} ended, so this line was not sent.",
+            error=True,
+        )
 
     if target.invite_changed(ctx):
         return CommandResult(

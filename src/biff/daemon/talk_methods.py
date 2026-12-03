@@ -56,13 +56,18 @@ class TalkMethods:
 
     @staticmethod
     async def talk(ctx: CliContext, p: Params) -> CommandResult:
-        """Accept an invite, send a line while connected, or invite."""
+        """Accept an invite, send a line while connected, or invite.
+
+        With ``line`` set, the call only sends into the live talk with ``to``.
+        """
         to, message = p.text("to"), p.text("message", "")
+        line = p.flag("line", default=False)
         p.done()
         if not isinstance(ctx.relay, TalkTransport):
             return TalkMethods.reply(ctx, TalkMethods.NEEDS_NATS)
         await update_current_session(ctx)
-        return TalkMethods.reply(ctx, await talk_commands.talk(ctx, to, message))
+        done = await talk_commands.talk(ctx, to, message, line=line)
+        return TalkMethods.reply(ctx, done)
 
     @staticmethod
     def reply(ctx: CliContext, done: CommandResult) -> CommandResult:

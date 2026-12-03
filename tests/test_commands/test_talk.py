@@ -819,6 +819,34 @@ class TestTalkDispatcher:
         assert "sent to" in result.text.lower()
         assert kai.talk.phase is TalkPhase.CONNECTED
 
+    async def test_a_line_in_the_live_talk_is_sent(self, kai: CliContext) -> None:
+        await _register_eric(kai.relay)
+        kai.talk.begin_connected(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
+        )
+        result = await talk_commands.talk(kai, "@eric:tty2", "ping", line=True)
+        assert not result.error
+        assert result.joined
+
+    async def test_a_line_whose_talk_ended_invites_no_one(
+        self, kai: CliContext
+    ) -> None:
+        """A read took the hangup: the line typed after it is not an invite."""
+        await _register_eric(kai.relay)
+        result = await talk_commands.talk(kai, "@eric:tty2", "hi", line=True)
+        assert result.error
+        assert not result.joined
+        assert "ended" in result.text
+        assert kai.talk.phase is TalkPhase.IDLE
+
+    async def test_a_line_never_accepts_a_waiting_invite(self, kai: CliContext) -> None:
+        await _register_eric(kai.relay)
+        _feed_invite_from_eric(kai)
+        result = await talk_commands.talk(kai, "@eric", "hi", line=True)
+        assert result.error
+        assert kai.talk.phase is TalkPhase.IDLE
+        assert "eric" in kai.talk.pending_invites
+
 
 class TestALineTheEndDropped:
     """A first line never sent when the talk ends is named, once."""

@@ -136,7 +136,12 @@ class TalkConversation:
     async def _talk(self, to: str, opening: str) -> bool:
         """Run the talk; a connection lost in a request propagates to :meth:`run`."""
         say = self._console.say
-        outcome = await self._link.talk(to, opening)
+        try:
+            outcome = await self._link.talk(to, opening)
+        except UnreadableReplyError as exc:
+            # biffd may have invited or accepted: its text, shown here, says.
+            self._console.complain(self._view.unreadable(exc))
+            return False
         # A reply carries the session's standing, which may be another
         # terminal's talk, or none: only a reply that joined the addressed talk
         # goes on, whether or not it is an error.
@@ -210,7 +215,13 @@ class TalkConversation:
         if await self._accepted(peer):
             return True
         if not self._hung_up:
-            self._console.complain(f"Talk with {peer} timed out: no one answered.")
+            # After a reading this biff could not read, an answer may have come.
+            why = (
+                f"whether {peer} answered could not be read"
+                if self._told
+                else "no one answered"
+            )
+            self._console.complain(f"Talk with {peer} timed out: {why}.")
             self._timed_out = True
             await self._withdraw()
         return False
@@ -273,7 +284,7 @@ class TalkConversation:
                 elif not isinstance(got, str) or got.strip().lower() == "end":
                     break
                 else:
-                    await self._send(peer, got.strip())
+                    over = await self._send(peer, got.strip())
                     console.release()
         finally:
             console.set_prompt(resting)
@@ -306,27 +317,37 @@ class TalkConversation:
     async def _read(self) -> TalkReading | None:  # None: nothing readable came
         """Pull the talk from biffd; a reply this biff cannot read is shown.
 
-        The partner is still there, so an unreadable reading never ends the
-        talk.  It fails the same way at each tick: each complaint shows once.
+        The partner may still be there, so an unreadable reading never ends the
+        talk.  It fails the same way at each tick: the reason shows once, and
+        what biffd took off the session each time shows every time, since that
+        reading is the only place it remains.
         """
         self._link.pump.discard_talk()
         try:
             reading = await self._link.talk_read()
         except UnreadableReplyError as exc:
-            complaint = self._view.unreadable(exc)
-            if complaint != self._told:
-                self._told = complaint
+            shown = exc.reason == self._told
+            self._told = exc.reason
+            complaint = self._view.unreadable(exc, reason_shown=shown)
+            if complaint:
+                say = self._console.say
+                say(_CLEAR_LINE, end="")
                 self._console.complain(complaint)
+                say(self._console.prompt, end="")
             return None
         self._told = ""
         return reading
 
-    async def _send(self, peer: str, line: str) -> None:
-        """Send *line* to *peer*; an empty line sends nothing."""
+    async def _send(self, peer: str, line: str) -> bool:
+        """Send *line* to *peer*; return whether biffd says the talk is over.
+
+        An empty line sends nothing.  biffd sends a line only into the live
+        talk with *peer*, and refuses it once that talk is over.
+        """
         if not line:
-            return
+            return False
         try:
-            sent = await self._link.talk(peer, line)
+            sent = await self._link.talk_line(peer, line)
         except RequestTimeoutError:
             # biffd may still send it, or may not: say so, and keep talking.
             self._console.complain(
@@ -335,9 +356,15 @@ class TalkConversation:
                     f"been sent: {line}"
                 )
             )
-            return
+            return False
+        except UnreadableReplyError as exc:
+            # The reply went unread, not the talk: biffd's text says what it did.
+            unsent = terminal_safe(f"This line may or may not have been sent: {line}")
+            self._console.complain(f"{self._view.unreadable(exc)}\n{unsent}")
+            return False
         if sent.error:
             self._console.say(f"{_CLEAR_LINE}{terminal_safe(sent.text)}")
+        return not sent.joined
 
     async def _withdraw(self) -> None:
         """End the talk, or withdraw the invite; never raise out of a hangup.
@@ -349,6 +376,12 @@ class TalkConversation:
         """
         try:
             ended = await self._link.talk_end()
+        except UnreadableReplyError as exc:
+            # The end ran, and its reply names the first lines it settled.
+            self._console.complain(
+                f"biffd could not confirm the talk ended:\n{self._view.unreadable(exc)}"
+            )
+            return
         except (OSError, TimeoutError, DaemonError) as exc:
             # The end may have run without its reply reaching us, or not at all:
             # either way the first lines it names are not shown here.

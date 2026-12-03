@@ -10493,10 +10493,12 @@ what a talk read keeps when it is cut off (PL-1877). Spec: `docs/specs/talk.tex`
 
 **Decision.**
 
-1. **biffd sends the held line when the accept arrives.** The talk feed sends it
-   before it announces the accept, so a client woken by the announcement reads
-   after the line went out. A read sends it only when that send failed or when the
-   read itself completed a mutual invite. `TalkOpening` holds the line; whoever
+1. **biffd sends the held line when the accept arrives.** The talk feed starts the
+   send as its own task, so a publish that must dial holds no later frame, and then
+   announces the accept. A client woken by the announcement may read while the send
+   is in flight; that read reports the line as not there yet (`opening_sending`)
+   and the next read reports it went. A read sends it only when that send failed or
+   when the read itself completed a mutual invite. `TalkOpening` holds the line; whoever
    starts a send first takes it, so the line goes at most once.
 2. **Three notes, one wording.** A read reports the line as went, not there yet
    (being sent, or held after the relay refused it; the next read tries again) or
@@ -10518,9 +10520,26 @@ what a talk read keeps when it is cut off (PL-1877). Spec: `docs/specs/talk.tex`
    higher-key glare owes on `TalkState` (`owed_accept`); every read retries it, and
    only a successful send or the talk's end clears it.
 7. **A typed line never overtakes the first line.** `send_line` sends a held first
-   line first, and refuses the typed line while the relay refuses the first.
+   line first, and refuses the typed line while the relay refuses the first or
+   while another call is still sending it.
 8. **A cancelled description refresh never costs a reply.** The MCP talk tools
    return the reply and refresh tool descriptions in a separate task.
+9. **A typed line is only ever a line.** `biff talk` sends each typed line as a
+   `talk` request with `line: true`. biffd sends it only into the live talk with
+   that partner and otherwise refuses it, saying the talk ended. Without the flag,
+   a line typed after a read took the partner's hangup reached the idle dispatcher
+   and became a new invite, or accepted a waiting one. The agent's `talk` tool
+   keeps the dispatcher: an agent names its intent per call.
+10. **An unreadable answer still shows what it carried.** `UnreadableReplyError`
+    keeps biffd's text (`taken`) apart from the reason. `biff talk` shows the
+    reason once across repeated unreadable readings, shows each reading's lines,
+    and names a typed line it cannot confirm as one that may or may not have been
+    sent. Every `Error:` line is cleaned line by line (`SafeLines`), since
+    `terminal_safe` alone would join biffd's lines into one.
+11. **An invite put back is reaped on its deadline.** A failed accept restores the
+    invite it took with its first arrival; `PendingInvites.restore` ages the set at
+    once, so an accept that outlasted the deadline says to ask for a new invite
+    instead of to try again.
 
 **Rejected.**
 

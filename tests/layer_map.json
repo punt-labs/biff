@@ -251,6 +251,7 @@
   "biff.repl_readline": "cli",
   "biff.repo_toggle": "service",
   "biff.run_dir": "kernel",
+  "biff.safe_lines": "render",
   "biff.sender_text": "render",
   "biff.server": "server",
   "biff.server.app": "server",

@@ -1339,6 +1339,21 @@ class TestStaleInviteReapedOnRead:
         st = self._aged(monkeypatch, drained=True, age=PENDING_INVITE_TTL - 1.0)
         assert list(st.pending_invites) == ["eric"]
 
+    def test_an_invite_put_back_past_its_deadline_is_not_acceptable(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failed accept that outlived the invite must not call it acceptable."""
+        clock = [1000.0]
+        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
+        st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_idle()
+        taken = st.consume_pending_invite("eric")
+        assert taken is not None
+        clock[0] += PENDING_INVITE_TTL  # the accept failed only after this long
+        assert st.restore_pending_invite(taken) is False
+        assert st.pending_invites == {}
+
     def test_a_queued_message_never_ages_out(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

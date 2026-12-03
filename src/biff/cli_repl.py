@@ -20,6 +20,7 @@ from biff.models import WallPost
 from biff.repl_display import ReplDisplay
 from biff.repl_notify import NotifyState
 from biff.repl_readline import setup as setup_readline
+from biff.safe_lines import SafeLines
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -225,7 +226,7 @@ class ReplSession:
         except ConnectionLostError as exc:
             self._console.complain(terminal_safe(f"biffd connection lost: {exc}"))
         except DaemonCommand.FAILURES as exc:
-            self._console.complain(f"Error: {exc}")
+            self._console.complain(str(SafeLines(f"Error: {exc}")))
 
     def _timestamps(self, args: list[str]) -> None:
         """Handle the REPL-only ``timestamps on|off`` toggle."""

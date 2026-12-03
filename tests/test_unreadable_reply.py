@@ -17,3 +17,10 @@ def test_with_no_text_the_error_is_the_reason_alone() -> None:
 
 def test_an_error_made_without_biffd_text_carries_none() -> None:
     assert UnreadableReplyError("cannot read it").taken == ""
+
+
+def test_the_reason_is_the_message_without_biffd_text() -> None:
+    assert UnreadableReplyError.carrying("cannot read it", "▶ eric: hi").reason == (
+        "cannot read it"
+    )
+    assert UnreadableReplyError("garbled").reason == "garbled"

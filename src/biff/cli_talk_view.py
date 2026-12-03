@@ -6,8 +6,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
+from biff.commands.talk_read import TalkReadout
 from biff.formatting import format_talk_end, format_talk_line
 from biff.opening_notes import OpeningNotes
+from biff.safe_lines import SafeLines
 
 if TYPE_CHECKING:
     from biff.repl_display import ReplDisplay
@@ -66,17 +68,26 @@ class TalkView:
         ]
 
     @staticmethod
-    def unreadable(error: UnreadableReplyError) -> str:
-        """Say that a talk reading could not be read, safe for a terminal.
+    def unreadable(error: UnreadableReplyError, *, reason_shown: bool = False) -> str:
+        """Say that a talk reply could not be read, safe for a terminal.
 
         biffd took the talk off the session before it answered, so the text it
         sent beside the answer is shown here or nowhere; with none, its lines
-        may be lost.  Each line is cleaned apart, keeping the breaks between
-        the reason, biffd's text and the loss note.
+        may be lost.  A reply that fails the same way again leaves out the
+        reason, already shown (*reason_shown*), and keeps only what biffd took
+        this time: empty when it took nothing.  biffd's "nothing to read" line
+        is not something it took, so it is never shown.
         """
-        lost = "" if error.taken else "\nTalk lines biffd took may be lost."
-        lines = f"{error}{lost}".split("\n")
-        return "\n".join(terminal_safe(line) for line in lines)
+        taken = "\n".join(
+            line for line in error.taken.split("\n") if line != TalkReadout.NO_ACTIVITY
+        ).strip("\n")
+        if reason_shown:
+            parts = [taken]
+        elif error.taken:
+            parts = [error.reason, taken]
+        else:
+            parts = [error.reason, "Talk lines biffd took may be lost."]
+        return str(SafeLines("\n\n".join(part for part in parts if part)))
 
     @staticmethod
     def opening(reading: TalkReading) -> list[str]:

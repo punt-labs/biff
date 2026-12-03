@@ -95,15 +95,20 @@ class PendingInvites:
         """Remove and return *user*'s invite; ``None`` when there is none."""
         return self._by_user.pop(user, None)
 
-    def restore(self, invite: PendingInvite) -> bool:
+    def restore(
+        self, invite: PendingInvite, expiry: InviteExpiry, clock: float
+    ) -> bool:
         """Put back an invite a failed accept took, unless a newer one arrived.
 
         A new inviter may have filled the place it left, so the bound holds here
         as it does for :meth:`record`, and the invite put back may be the one
-        dropped.  Return whether its user still has an invite to accept.
+        dropped.  It keeps its first arrival, so the accept may have outlasted
+        it: *expiry* ages the set out at *clock* before the answer.  Return
+        whether its user still has an invite to accept.
         """
         if invite.user not in self._by_user:
             self._put(invite)
+        self.age_out(expiry, clock)
         return invite.user in self._by_user
 
     def _put(self, invite: PendingInvite) -> None:

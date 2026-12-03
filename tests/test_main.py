@@ -28,6 +28,7 @@ from biff.logging_config import configure_logging
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.claude_md import ClaudeMdImport
+from biff.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 
 runner = CliRunner()
@@ -612,6 +613,34 @@ class TestProductCommandErrorHandling:
         with _patched_daemon(daemon):
             result = runner.invoke(app, ["who"])
         assert (result.exit_code, str(failure) in result.output) == (1, True)
+
+    def test_a_failure_is_shown_line_by_line_without_escapes(self) -> None:
+        failure = UnreadableReplyError.carrying("cannot read it", "▶ eric\x1b[2J")
+        with _patched_daemon(_FakeDaemon(failure)):
+            result = runner.invoke(app, ["who"])
+        assert "Error: cannot read it\n\n▶ eric[2J\n" in result.output
+        assert "\x1b" not in result.output
+
+    @pytest.mark.parametrize(
+        ("argv", "runs"),
+        [
+            (["talk", "eric:tty2"], "biff.__main__.TalkConversation.alone"),
+            ([], "biff.__main__.ReplSession.interactive"),
+        ],
+        ids=["talk", "repl"],
+    )
+    def test_a_talk_or_repl_failure_is_shown_without_escapes(
+        self, argv: list[str], runs: str
+    ) -> None:
+        failure = UnreadableReplyError.carrying("cannot read it", "▶ eric\x1b[2J")
+        with (
+            _patched_daemon(_FakeDaemon(CommandResult(text=""))),
+            patch(runs, AsyncMock(side_effect=failure)),
+        ):
+            result = runner.invoke(app, argv)
+        assert result.exit_code == 1
+        assert "Error: cannot read it\n\n▶ eric[2J\n" in result.output
+        assert "\x1b" not in result.output
 
 
 class TestNatsErrorStaysOffTerminal:

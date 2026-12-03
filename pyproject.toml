@@ -292,7 +292,7 @@ prefixes = [
 imports = ["kernel", "wire"]
 
 [tool.oo-ratchet.layers.render]
-prefixes = ["_formatting", "formatting", "opening_notes", "sender_text", "who_columns"]
+prefixes = ["_formatting", "formatting", "opening_notes", "safe_lines", "sender_text", "who_columns"]
 imports = ["kernel", "wire", "engine"]
 
 [tool.oo-ratchet.layers.commands]

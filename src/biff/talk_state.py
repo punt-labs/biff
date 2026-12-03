@@ -548,16 +548,18 @@ class TalkState:
         *invite* is ``None`` when the accept consumed nothing (no usable invite
         was pending): nothing is restored, and nothing was lost.  Otherwise the
         answer is whether its user still has an invite to accept, which a full
-        list may have dropped.
+        list may have dropped, or which reached its deadline while the accept
+        failed.
 
         The accept path pops the invite *before* publishing the accept frame; a
         transient publish failure would otherwise discard it, so a retry would
         send a fresh *outbound* invite instead of re-accepting.  Restoring keeps
         the invite acceptable on the next attempt.  A newer invite from the same
-        user that arrived meanwhile is not overwritten (``setdefault``), so the
-        restore never clobbers a supersession.
+        user that arrived meanwhile is kept and the old one is not put back, so
+        the restore never clobbers a supersession.  The invite keeps its first
+        arrival, so it is reaped here once past its deadline, as on any read.
         """
-        return invite is None or self._pending.restore(invite)
+        return not invite or self._pending.restore(invite, _EXPIRY, time.monotonic())
 
     @property
     def opening(self) -> TalkOpening:

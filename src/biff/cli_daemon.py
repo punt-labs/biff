@@ -19,6 +19,7 @@ from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
+from biff.safe_lines import SafeLines
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -73,6 +74,15 @@ class ResultPrinter:
         elif not self._quiet:
             sys.stdout.write(result.text + "\n")
         sys.stdout.flush()
+
+    @staticmethod
+    def failed(exc: BaseException) -> None:
+        """Print why the command failed, each line cleaned for the terminal.
+
+        A failure can carry biffd's own text over several lines.
+        """
+        sys.stderr.write(f"{SafeLines(f'Error: {exc}')}\n")
+        sys.stderr.flush()
 
 
 @final

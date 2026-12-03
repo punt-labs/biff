@@ -56,17 +56,17 @@ class _Link:
         self.pump = MagicMock(lost="", wake=MagicMock())
         self.raises = raises
         self._phase = phase
-        self._talks = 0
 
     async def _go(self, name: str) -> None:
         if name in self.raises:
             raise LOST
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
-        # The first call opens the talk ("talk"); each later call sends a typed
-        # line ("send"), so a test can lose the connection at either.
-        self._talks += 1
-        await self._go("talk" if self._talks == 1 else "send")
+        await self._go("talk")
+        return _outcome(self._phase)
+
+    async def talk_line(self, to: str, line: str) -> TalkOutcome:
+        await self._go("send")
         return _outcome(self._phase)
 
     async def talk_read(self) -> TalkReading:

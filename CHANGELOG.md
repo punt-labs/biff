@@ -277,7 +277,19 @@
   back: whichever invite arrived first is dropped, the returned one included,
   and each drop is logged with the inviter's name; an accept that fails after
   its invite was dropped that way says to ask them to invite you again, not to
-  try again. A background refresh of the tool descriptions that fails is logged
+  try again; so does one that failed while its invite passed its deadline. A
+  line typed into `biff talk` is sent only into the live talk with that
+  partner: when the talk has ended, biffd refuses it, saying the talk ended,
+  and never sends it as a new invite or an accept, and `biff talk` ends the
+  conversation. When biffd's answer to an invite, a typed line or a hangup
+  cannot be read, `biff talk` says why and shows the partner's lines and
+  first-line reports biffd put in it; a typed line it cannot confirm is named
+  as one that may or may not have been sent. While talk readings stay
+  unreadable, the reason is shown once, each line biffd took is shown as it
+  comes, and the deadline note says whether they answered could not be read
+  instead of that no one answered. Every `Error:` line from `biff`, the REPL
+  and `biff talk` shows biffd's multi-line text line by line, with terminal
+  control characters removed. A background refresh of the tool descriptions that fails is logged
   naming the work, and still runs when keeping the calling client fails; an
   `arrivals` answer that is not an object is logged instead of ignored, and a
   `talk_listen` refusal still refreshes the descriptions. The biffd protocol is now version 3: after upgrading, a biffd still

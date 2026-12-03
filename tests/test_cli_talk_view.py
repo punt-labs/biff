@@ -328,4 +328,22 @@ def test_an_unreadable_reading_with_biffd_text_shows_it_and_loses_nothing() -> N
 
 def test_an_unreadable_reading_without_biffd_text_says_lines_may_be_lost() -> None:
     complaint = TalkView.unreadable(UnreadableReplyError("cannot read it"))
-    assert complaint == "cannot read it\nTalk lines biffd took may be lost."
+    assert complaint == "cannot read it\n\nTalk lines biffd took may be lost."
+
+
+def test_an_unreadable_reading_that_took_nothing_says_only_why() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "No pending talk activity.")
+    assert TalkView.unreadable(error) == "cannot read it"
+
+
+def test_a_reason_already_shown_leaves_only_what_biffd_took() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "▶ eric: again")
+    assert TalkView.unreadable(error, reason_shown=True) == "▶ eric: again"
+
+
+def test_a_reason_already_shown_with_nothing_taken_says_nothing() -> None:
+    for error in (
+        UnreadableReplyError("cannot read it"),
+        UnreadableReplyError.carrying("cannot read it", "No pending talk activity."),
+    ):
+        assert TalkView.unreadable(error, reason_shown=True) == ""

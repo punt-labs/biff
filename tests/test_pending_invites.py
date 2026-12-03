@@ -13,6 +13,10 @@ if TYPE_CHECKING:
     import pytest
 
 
+_NEVER = InviteExpiry(1e9)
+"""An expiry no invite in these tests reaches."""
+
+
 def _invite(user: str, key: str) -> TalkNotification:
     return TalkNotification.from_payload(
         {
@@ -65,7 +69,7 @@ def test_a_restored_invite_never_replaces_a_newer_one() -> None:
     taken = invites.pop("eric")
     assert taken is not None
     invites.record(_invite("eric", "eric:new00002"), arrived=2.0)
-    invites.restore(taken)
+    invites.restore(taken, _NEVER, 0.0)
     assert invites.snapshot()["eric"].session_key == "eric:new00002"
     assert invites.pop("nobody") is None
 
@@ -86,7 +90,7 @@ def test_a_restore_at_the_bound_evicts_the_oldest_too() -> None:
     taken = invites.pop("u050")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    invites.restore(taken)
+    invites.restore(taken, _NEVER, 0.0)
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u050" in users, "u000" in users, "late" in users) == (True, False, True)
@@ -106,7 +110,7 @@ def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
     with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
-        kept = invites.restore(taken)
+        kept = invites.restore(taken, _NEVER, 0.0)
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u000" in users, "u001" in users, "late" in users) == (False, True, True)
@@ -119,7 +123,7 @@ def test_a_restore_that_fits_says_the_invite_is_kept() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    assert invites.restore(taken)
+    assert invites.restore(taken, _NEVER, 0.0)
     assert "eric" in invites.snapshot()
 
 
@@ -132,3 +136,12 @@ def test_an_eviction_at_the_bound_is_logged_with_the_inviter(
     with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
         invites.record(_invite("late", "late:key00001"), arrived=600.0)
     assert "u000" in caplog.text
+
+
+def test_a_restore_past_the_deadline_says_the_invite_is_gone() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    taken = invites.pop("eric")
+    assert taken is not None
+    assert not invites.restore(taken, InviteExpiry(5.0), 10.0)
+    assert len(invites) == 0

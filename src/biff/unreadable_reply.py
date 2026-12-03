@@ -14,6 +14,7 @@ class UnreadableReplyError(ConnectionError):
     into a sentence for the person does the same for this one.
     """
 
+    _reason: str = ""
     _taken: str = ""
 
     @classmethod
@@ -24,8 +25,14 @@ class UnreadableReplyError(ConnectionError):
         when the answer cannot be read, its text is the only place they remain.
         """
         error = cls(f"{reason}\n\n{taken}" if taken else reason)
+        error._reason = reason
         error._taken = taken
         return error
+
+    @property
+    def reason(self) -> str:
+        """Why the answer could not be used, without biffd's text."""
+        return self._reason or str(self)
 
     @property
     def taken(self) -> str:

@@ -544,6 +544,25 @@ async def test_a_startup_read_it_cannot_read_is_shown_and_the_repl_starts() -> N
     assert "may be lost" in complaints[0]
 
 
+async def test_a_refusal_is_shown_line_by_line_without_escapes() -> None:
+    """A refusal can carry biffd's text: its lines stay apart and stay clean."""
+    console = MagicMock()
+    complaints: list[str] = []
+    console.complain = complaints.append
+    session = ReplSession(
+        command=cast("DaemonCommand", MagicMock()),
+        link=cast("DaemonLink", MagicMock()),
+        console=console,
+    )
+
+    async def refused() -> None:
+        raise UnreadableReplyError.carrying(_REASON, "▶ eric: hi\x1b[2J")
+
+    await session._guarded(refused())
+
+    assert complaints == [f"Error: {_REASON}\n\n▶ eric: hi[2J"]
+
+
 async def test_the_startup_read_is_retried_until_the_subscription_is_confirmed(
     harness: Harness,
     repo: Path,

@@ -111,6 +111,24 @@ async def test_biff_talk_to_someone_offline_says_so_and_fails(
     assert talked is False
 
 
+async def test_a_line_outside_a_talk_invites_no_one(
+    harness: Harness, repo: Path, bus: TalkBus
+) -> None:
+    """A line typed after a read took the hangup must not start a new talk."""
+    assert bus is not None
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    status = cast("dict[str, dict[str, str]]", await eric.request("status"))
+    eric_at = f"eric:{status['data']['tty_name']}"
+    link = await DaemonLink.open(_command(harness))
+    try:
+        sent = await link.talk_line(eric_at, "still there?")
+    finally:
+        await link.close()
+    assert (sent.error, sent.joined, sent.phase) == (True, False, "idle")
+    seen = _data(await eric.request("talk_read"))
+    assert seen["invites"] == []
+
+
 async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -560,11 +578,139 @@ async def test_an_unreadable_read_while_waiting_keeps_waiting() -> None:
     assert sum("biff daemon restart" in line for line in shown) == 1
 
 
+_REASON = "biffd sent a talk reply this biff cannot read; run: biff daemon restart"
+
+
+def _carrying(taken: str) -> UnreadableReplyError:
+    return UnreadableReplyError.carrying(_REASON, taken)
+
+
+async def test_an_unreadable_reply_to_a_line_names_it_and_the_talk_goes_on() -> None:
+    link = MagicMock()
+    link.talk_line = AsyncMock(side_effect=_carrying("Sent to eric:tty2."))
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=["typed line", "end"])
+
+    await _noted(link, shown, ticks=ticks)._converse("eric:tty2")
+
+    text = "\n".join(shown)
+    assert "Sent to eric:tty2." in text
+    assert "may or may not have been sent: typed line" in text
+    link.talk_end.assert_awaited_once()  # only the user's 'end'
+
+
+async def test_an_unreadable_reply_to_the_invite_is_shown_and_fails() -> None:
+    link = MagicMock()
+    link.talk = AsyncMock(side_effect=_carrying("Invited eric:tty2."))
+    link.set_plan = AsyncMock()
+    shown: list[str] = []
+
+    assert await _noted(link, shown).run("eric:tty2", "") is False
+
+    assert any(_REASON in line and "Invited eric:tty2." in line for line in shown)
+    link.set_plan.assert_not_awaited()
+
+
+async def test_a_line_whose_talk_ended_ends_the_conversation() -> None:
+    """biffd refused the line: the talk it was typed into is over."""
+    refused = "Your talk with eric:tty2 ended, so this line was not sent."
+    link = MagicMock()
+    link.talk_line = AsyncMock(
+        return_value=TalkOutcome(
+            text=refused,
+            error=True,
+            phase="idle",
+            peer="kai:tty1",
+            notes=(),
+            joined=False,
+        )
+    )
+    link.talk_read = AsyncMock(return_value=quiet_reading())
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=["hi", Tick.IDLE])
+
+    await _noted(link, shown, ticks=ticks)._converse("eric:tty2")
+
+    text = "\n".join(shown)
+    assert refused in text
+    assert "Talk with eric:tty2 ended." in text
+    link.talk_end.assert_not_awaited()
+    link.talk_line.assert_awaited_once_with("eric:tty2", "hi")
+
+
+async def test_a_deadline_after_an_unreadable_reading_never_says_no_one_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    link = MagicMock()
+    link.talk_read = AsyncMock(side_effect=_UNREADABLE)
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
+    shown: list[str] = []
+    conversation = _noted(link, shown, ticks=AsyncMock(return_value=Tick.IDLE))
+
+    assert await conversation._await_accept("eric:tty2") is False
+
+    text = "\n".join(shown)
+    assert "no one answered" not in text
+    assert "whether eric:tty2 answered could not be read" in text
+    link.talk_end.assert_awaited_once()
+
+
+async def test_each_unreadable_reading_shows_what_biffd_took_and_why_once() -> None:
+    link = MagicMock()
+    link.talk_read = AsyncMock(
+        side_effect=[
+            _carrying("▶ eric:tty2: one"),
+            _carrying("▶ eric:tty2: two"),
+            _carrying("No pending talk activity."),
+        ]
+    )
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=[Tick.IDLE, Tick.IDLE, Tick.IDLE, "end"])
+
+    await _noted(link, shown, ticks=ticks)._converse("eric:tty2")
+
+    text = "\n".join(shown)
+    assert (text.count("one"), text.count("two"), text.count(_REASON)) == (1, 1, 1)
+    assert "No pending talk activity." not in text
+    assert "may be lost" not in text
+
+
+async def test_an_unreadable_complaint_clears_the_line_and_redraws_the_prompt() -> None:
+    link = MagicMock()
+    link.talk_read = AsyncMock(side_effect=_UNREADABLE)
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=[Tick.IDLE, "end"])
+
+    await _noted(link, shown, ticks=ticks)._converse("eric:tty2")
+
+    at = next(i for i, line in enumerate(shown) if "biff daemon restart" in line)
+    assert (shown[at - 1], shown[at + 1]) == ("\r\033[K", "you> ")
+
+
+async def test_an_unreadable_hangup_shows_the_lines_biffd_named() -> None:
+    note = "⚠ Your first line may not have reached them: hello"
+    link = MagicMock()
+    link.talk_end = AsyncMock(side_effect=_carrying(note))
+    shown: list[str] = []
+
+    await _noted(link, shown)._withdraw()
+
+    text = "\n".join(shown)
+    assert "could not confirm the talk ended" in text
+    assert note in text
+    assert "may be lost" not in text
+
+
 async def test_a_line_biffd_does_not_answer_in_time_is_named_and_the_talk_goes_on() -> (
     None
 ):
     link = MagicMock()
-    link.talk = AsyncMock(side_effect=RequestTimeoutError("talk timed out"))
+    link.talk_line = AsyncMock(side_effect=RequestTimeoutError("talk timed out"))
     shown: list[str] = []
     await _noted(link, shown)._send("eric:tty2", "typed line")
     assert any(

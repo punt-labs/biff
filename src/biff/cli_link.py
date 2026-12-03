@@ -90,6 +90,14 @@ class DaemonLink:
         """Invite *to*, accept their invite, or send *message* in a live talk."""
         return TalkOutcome.of(await self._ask("talk", to=to, message=message))
 
+    async def talk_line(self, to: str, line: str) -> TalkOutcome:
+        """Send *line* in the live talk with *to*; never invite or accept.
+
+        biffd refuses the line when that talk is over, so a line typed after
+        the partner hung up never becomes a new invite.
+        """
+        return TalkOutcome.of(await self._ask("talk", to=to, message=line, line=True))
+
     async def talk_read(self) -> TalkReading:
         """Drain what the session's talk state holds.
 
