@@ -15,7 +15,7 @@ from typing import Self, cast, final
 
 import yaml
 
-from biff._stdlib import ensure_real_dir, is_regular_file
+from biff._stdlib import ensure_real_dir, exists_nofollow, is_regular_file
 from biff.config import find_git_root
 
 _WORKFLOW_NAME = "biff-notify.yml"
@@ -248,7 +248,7 @@ class NotifyWorkflow:
 def check_workflow_destination(root: Path, *, replace: bool) -> None:
     """Refuse an occupied workflow that differs from biff's current render."""
     target = root / ".github" / "workflows" / _WORKFLOW_NAME
-    if not target.exists(follow_symlinks=False) or replace:
+    if not exists_nofollow(target) or replace:
         return
     if check_ci_workflow(root):
         return

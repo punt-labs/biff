@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
 from enum import StrEnum
 from pathlib import Path
@@ -359,6 +360,37 @@ def is_regular_file(path: Path) -> bool:
     treated as "not ours" (absent) rather than read, overwritten, or deleted.
     """
     return path.is_file() and not path.is_symlink()
+
+
+def exists_nofollow(path: Path) -> bool:
+    """Return whether *path* names an entry, without following a final symlink.
+
+    Unlike ``Path.exists(follow_symlinks=False)``, which answers ``False`` for
+    any ``OSError`` on Python 3.14, only a missing entry or a missing parent
+    reads as absent. An unreadable parent directory raises ``PermissionError``,
+    so a caller never mistakes "cannot see it" for "not there".
+
+    Raises:
+        OSError: The filesystem could not answer, for a reason other than absence.
+    """
+    return _lstat_mode(path) is not None
+
+
+def is_file_nofollow(path: Path) -> bool:
+    """Return whether *path* is a regular file, never a symlink to one.
+
+    Raises:
+        OSError: The filesystem could not answer, for a reason other than absence.
+    """
+    mode = _lstat_mode(path)
+    return mode is not None and stat.S_ISREG(mode)
+
+
+def _lstat_mode(path: Path) -> int | None:
+    try:
+        return os.lstat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return None
 
 
 def write_enabled_marker(repo_root: Path) -> Path:

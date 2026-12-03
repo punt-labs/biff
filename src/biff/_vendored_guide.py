@@ -7,7 +7,11 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff._stdlib import ensure_real_dir
+from biff._stdlib import (
+    ensure_real_dir,
+    exists_nofollow,
+    is_file_nofollow,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,24 +35,24 @@ class VendoredGuide:
     def validate(self, *, refresh: bool) -> None:
         """Check the guide path and, for a refresh, its vendored ownership."""
         guide, inventory = self.paths
-        occupied = guide.exists(follow_symlinks=False)
-        if occupied and not guide.is_file(follow_symlinks=False):
+        occupied = exists_nofollow(guide)
+        if occupied and not is_file_nofollow(guide):
             msg = f"Expected a regular vendored guide: {guide}"
             raise ValueError(msg)
         if (
             refresh
             and occupied
             and not self.legacy_ownership
-            and not inventory.exists(follow_symlinks=False)
+            and not exists_nofollow(inventory)
         ):
             msg = f"Vendored ownership conflict: {guide} has no inventory"
             raise ValueError(msg)
-        if refresh and inventory.exists(follow_symlinks=False):
+        if refresh and exists_nofollow(inventory):
             self._validate_inventory(guide, inventory, occupied=occupied)
 
     @staticmethod
     def _validate_inventory(guide: Path, inventory: Path, *, occupied: bool) -> None:
-        if not inventory.is_file(follow_symlinks=False):
+        if not is_file_nofollow(inventory):
             msg = f"Cannot read vendored inventory: {inventory}"
             raise ValueError(msg)
         previous = set(inventory.read_text(encoding="utf-8").splitlines())
@@ -60,7 +64,7 @@ class VendoredGuide:
         """Deposit a missing guide or refresh a previously owned one."""
         self.validate(refresh=refresh)
         guide, inventory = self.paths
-        exists = guide.exists(follow_symlinks=False)
+        exists = exists_nofollow(guide)
         if exists and not refresh:
             return False
         want = (
@@ -70,7 +74,7 @@ class VendoredGuide:
         )
         ensure_real_dir(self.root, self.directory)
         changed = self._write_guide(guide, inventory, want, exists=exists)
-        if not inventory.exists(follow_symlinks=False):
+        if not exists_nofollow(inventory):
             with inventory.open("x", encoding="utf-8") as handle:
                 handle.write(f"{guide.name}\n")
         return changed

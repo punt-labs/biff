@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from biff._stdlib import git_query
+from biff._stdlib import exists_nofollow, git_query
 from biff.plugins.claude_code.claude_permissions import ProjectPermissions
 
 if TYPE_CHECKING:
@@ -49,7 +49,7 @@ class LegacyCleanup:
     def _project(self, change: PermissionChange) -> PermissionChange:
         local = ProjectPermissions(self.root, local=True)
         try:
-            if not self._has_local_file():
+            if not exists_nofollow(self.root / _LOCAL):
                 return change
             tracked = git_query(
                 self.root, "ls-files", "-z", "--", f":(icase,literal){_LOCAL}"
@@ -73,19 +73,6 @@ class LegacyCleanup:
         if cleaned.error:
             return self._skipped(change, _LOCAL, cleaned.error)
         return replace(change, stripped=(*change.stripped, *cleaned.stripped))
-
-    def _has_local_file(self) -> bool:
-        """Return whether ``settings.local.json`` exists.
-
-        ``Path.exists()`` answers false for every ``OSError`` on Python 3.14,
-        which would hide an unreadable ``.claude`` directory; ``lstat`` lets
-        any error but absence propagate.
-        """
-        try:
-            os.lstat(self.root / _LOCAL)
-        except (FileNotFoundError, NotADirectoryError):
-            return False
-        return True
 
     def _names_local_file(self, listing: bytes) -> bool:
         """Return whether an index entry in *listing* is ``settings.local.json``.

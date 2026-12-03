@@ -45,7 +45,13 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
+from biff._stdlib import (
+    Scope,
+    enabled_marker_path,
+    exists_nofollow,
+    is_regular_file,
+    scope_dir,
+)
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -302,12 +308,12 @@ class RepoEnablement:
         if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
             msg = "--clear-opt-out and --replace-workflow require --scope project"
             raise ValueError(msg)
-        if opt_out.exists(follow_symlinks=False) and not clear_opt_out:
+        if exists_nofollow(opt_out) and not clear_opt_out:
             msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
             raise ValueError(msg)
 
     def _inherit_project(self, disabled: Path) -> EnablementChange:
-        if disabled.exists(follow_symlinks=False):
+        if exists_nofollow(disabled):
             PersonalTargets(self._root).verify(disabled)
             disabled.unlink()
         return EnablementChange(
