@@ -201,6 +201,13 @@
 
 ### Fixed
 
+- The install-handoff runtime installs on macOS: its `chmod` no longer passes
+  `--`, which BSD `chmod` read as a file name, so a cached archive was refused
+  with `chmod: --: No such file or directory`.
+- `biff enable` reports "Permission cleanup skipped" when a `.claude` directory
+  cannot be searched. On Python 3.14 `Path.exists()` answers false for a
+  permission error, so the cleanup was skipped with no note and the grant
+  claimed a clean result.
 - The opening line of a talk invite reaches the partner as soon as they accept.
   biffd sends it when the accept arrives; before, it was sent only when the inviter
   next read its talk, so an agent that invited with a line sent it after the

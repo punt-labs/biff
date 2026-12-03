@@ -14,6 +14,7 @@ the enclosing project repo.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import subprocess
@@ -31,6 +32,10 @@ from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+# unlink() on a directory fails with EISDIR on Linux and EPERM on macOS.
+_UNLINK_DIRECTORY_ERRNOS = (errno.EISDIR, errno.EPERM)
 
 
 def _make_repo(root: Path) -> Path:
@@ -509,10 +514,11 @@ class TestCheckoutScope:
                 real_flock(fd, operation)
 
             monkeypatch.setattr(fcntl, "flock", finish_other_write)
-            with pytest.raises(IsADirectoryError):
+            with pytest.raises(OSError, match=r"Errno") as refused:
                 RepoEnablement(
                     repo, CliInvocation.plugin_registry(), Scope.LOCAL
                 ).enable()
+            assert refused.value.errno in _UNLINK_DIRECTORY_ERRNOS
 
         assert settings.read_text() == edited
 
@@ -541,8 +547,9 @@ class TestCheckoutScope:
             for path, data in previous.items():
                 path.write_bytes(data)
 
-        with pytest.raises(IsADirectoryError):
+        with pytest.raises(OSError, match=r"Errno") as refused:
             local.enable(refresh=existing)
+        assert refused.value.errno in _UNLINK_DIRECTORY_ERRNOS
 
         assert blocked.is_dir()
         assert not (directory / "enabled").exists()
