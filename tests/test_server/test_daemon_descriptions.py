@@ -14,6 +14,7 @@ from biff.models import BiffConfig, WallPost
 from biff.server.app import create_server
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
+from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
@@ -27,7 +28,6 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
 
