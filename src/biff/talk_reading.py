@@ -37,12 +37,13 @@ class TalkReading(Wire):
     reported once; ``opening_unsent`` says one is still owed and the next read
     retries it.  ``opening_sending`` says a send is still under way, and a
     later read reports the line; ``opening_failed`` names each first line
-    that may not have reached them: the talk ended before it went, or its
-    send was cut off or failed with an error that was not the relay's.
-    ``opening_unposted`` names each first line the talk ended before it was
-    sent: it never left.  ``opening_earlier`` names each first line of an
-    earlier talk, one that ended before a read could report it, that may not
-    have reached its partner;
+    that may not have reached them: the talk ended while it was being sent,
+    or its send was cut off or failed with an error that was not the relay's.
+    ``opening_unposted`` names each first line that never left: the talk
+    ended while it was still held, or the relay refused it.
+    ``opening_earlier`` names each first line of an earlier talk, one that
+    ended before a read could report it, that may not have reached its
+    partner;
     ``opening_earlier_unposted`` names each such line that never left, and
     ``opening_earlier_sent`` each that went to its partner.
     ``unsent`` names each line typed into a live talk that a cancellation may

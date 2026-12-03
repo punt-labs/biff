@@ -547,12 +547,7 @@ class TalkState:
             self._owed_accept = None
 
     def requeue(self, notifs: Sequence[TalkNotification]) -> None:
-        """Put frames a cut-off read drained back at the head of the queue.
-
-        The read had taken them but never reported them, so the next read must.
-        They are older than anything queued since, so at the queue bound they
-        are the first dropped, as overflow drops the oldest.
-        """
+        """Give back frames a cut-off read took; see ``TalkQueue.requeue``."""
         self._queue.requeue(notifs)
 
     def accepted_by(self, notif: TalkNotification) -> bool:

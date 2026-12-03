@@ -1023,6 +1023,17 @@ class TestWithdraw:
         st.drain_for_agent()
         assert st.pending_invites == {}
 
+    def test_withdraw_clears_both_the_recorded_and_the_queued_invite(self) -> None:
+        """A recorded match does not skip the queued copy: a drain cannot revive it."""
+        st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_for_agent()  # recorded as pending
+        st.receive(_invite("eric", OTHER_KEY))  # the same session invites again
+        assert st.receive(_withdraw("eric", OTHER_KEY)) is True
+        assert st.queued == 0
+        st.drain_for_agent()
+        assert st.pending_invites == {}
+
     def test_withdraw_one_of_several_preserves_others(self) -> None:
         """P-WD-2: withdrawing one inviter leaves the rest pending."""
         st = _make_state()
@@ -1527,45 +1538,115 @@ class TestOnlyAimMovesThePhase:
     ``_aim`` forgets a noted crossing whenever it moves the phase or the
     partner.  A transition that wrote those slots directly would keep a stale
     crossing, which a later resume could connect to the wrong talk; reading
-    the source finds such a write however it is reached.
+    the whole module finds such a write however it is spelled: through any
+    name (an alias of ``self``), in a nested or starred target, as a loop or
+    ``with`` target, by ``del``, or by ``setattr``/``delattr``.  A call to
+    those whose slot name is not a literal is reported as ``<dynamic>``.
     """
 
     _AIMED = frozenset({"_phase", "_partner", "_partner_tty", "_partner_key"})
+    _GUARDED = frozenset({*_AIMED, "_crossed"})
+    _DYNAMIC = "<dynamic>"
 
-    @staticmethod
-    def _writes() -> list[tuple[str, str, type[ast.stmt]]]:
-        """Each (method, slot, statement kind) that writes a guarded slot."""
-        tree = ast.parse(inspect.getsource(talk_state.TalkState))
-        found: list[tuple[str, str, type[ast.stmt]]] = []
-        for method in ast.walk(tree):
-            if not isinstance(method, ast.FunctionDef):
+    @classmethod
+    def _flat(cls, target: ast.expr) -> list[ast.expr]:
+        """The leaf targets of *target*: tuples, lists and stars unpacked."""
+        if isinstance(target, ast.Tuple | ast.List):
+            return [leaf for elt in target.elts for leaf in cls._flat(elt)]
+        if isinstance(target, ast.Starred):
+            return cls._flat(target.value)
+        return [target]
+
+    @classmethod
+    def _targets(cls, node: ast.AST) -> list[ast.expr]:
+        """The targets *node* binds or deletes; empty for any other node."""
+        match node:
+            case ast.Assign(targets=targets) | ast.Delete(targets=targets):
+                return [leaf for target in targets for leaf in cls._flat(target)]
+            case ast.AugAssign(target=target) | ast.AnnAssign(target=target):
+                return [target]
+            case ast.For(target=target) | ast.AsyncFor(target=target):
+                return cls._flat(target)
+            case ast.With(items=items) | ast.AsyncWith(items=items):
+                return [
+                    leaf
+                    for item in items
+                    if item.optional_vars is not None
+                    for leaf in cls._flat(item.optional_vars)
+                ]
+            case _:
+                return []
+
+    @classmethod
+    def _reflective(cls, node: ast.AST) -> str:
+        """The slot a ``setattr``/``delattr`` call names; empty for other nodes."""
+        match node:
+            case ast.Call(func=ast.Name(id="setattr" | "delattr"), args=[_, name, *_]):
+                if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                    return name.value
+                return cls._DYNAMIC
+            case _:
+                return ""
+
+    @classmethod
+    def _writes(
+        cls, source: str = inspect.getsource(talk_state)
+    ) -> list[tuple[str, str, type[ast.AST]]]:
+        """Each (function, slot, node kind) that writes a guarded slot."""
+        found: list[tuple[str, str, type[ast.AST]]] = []
+        for func in ast.walk(ast.parse(source)):
+            if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
-            for stmt in ast.walk(method):
-                if isinstance(stmt, ast.Assign):
-                    targets = [
-                        elt
-                        for target in stmt.targets
-                        for elt in (
-                            target.elts if isinstance(target, ast.Tuple) else [target]
-                        )
-                    ]
-                elif isinstance(stmt, ast.AugAssign | ast.AnnAssign):
-                    targets = [stmt.target]
-                else:
-                    continue
-                found.extend(
-                    (method.name, target.attr, type(stmt))
-                    for target in targets
+            for node in ast.walk(func):
+                slots = [
+                    target.attr
+                    for target in cls._targets(node)
                     if isinstance(target, ast.Attribute)
-                    and isinstance(target.value, ast.Name)
-                    and target.value.id == "self"
-                    and target.attr in {*TestOnlyAimMovesThePhase._AIMED, "_crossed"}
+                ]
+                if reflected := cls._reflective(node):
+                    slots.append(reflected)
+                found.extend(
+                    (func.name, slot, type(node))
+                    for slot in slots
+                    if slot in cls._GUARDED or slot == cls._DYNAMIC
                 )
         return found
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            "self._phase = 1",
+            "self._phase += 1",
+            "self._phase: int = 1",
+            "setattr(self, '_phase', 1)",
+            "setattr(self, name, 1)",
+            "delattr(self, '_phase')",
+            "del self._phase",
+            "[self._phase] = [1]",
+            "_x, (self._phase, _y) = 0, (1, 0)",
+            "*self._phase, = [1]",
+            "for self._phase in (1,): pass",
+            "with ctx() as self._phase: pass",
+            "me = self; me._phase = 1",
+        ],
+    )
+    def test_the_reader_sees_every_spelling_of_a_write(self, write: str) -> None:
+        source = f"class C:\n    async def send(self, name):\n        {write}\n"
+        assert {func for func, _, _ in self._writes(source)} == {"send"}
+
+    def test_the_reader_sees_a_write_in_a_function_outside_the_class(self) -> None:
+        source = "def helper(state):\n    state._partner_key = 2\n"
+        assert {(f, s) for f, s, _ in self._writes(source)} == {
+            ("helper", "_partner_key")
+        }
 
     def test_only_aim_writes_the_phase_and_partner(self) -> None:
         writers = {method for method, slot, _ in self._writes() if slot in self._AIMED}
         assert writers == {"_aim"}
+
+    def test_no_function_writes_a_slot_it_does_not_name(self) -> None:
+        """A ``setattr`` with a computed name could write any guarded slot."""
+        assert [w for w in self._writes() if w[1] == self._DYNAMIC] == []
 
     def test_a_crossing_is_cleared_only_by_aim_and_noted_only_while_connected(
         self,

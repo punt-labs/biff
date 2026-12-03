@@ -154,6 +154,18 @@ class TalkOpening:
         else:
             self._failed = (*self._failed, line)
 
+    def report_unposted(self, line: str, *, earlier: bool = False) -> None:
+        """Report *line* as one that never left; empty is ignored.
+
+        *earlier* marks a line whose talk is over and another may have begun.
+        """
+        if not line:
+            return
+        if earlier:
+            self._earlier_unposted = (*self._earlier_unposted, line)
+        else:
+            self._unposted = (*self._unposted, line)
+
     def report_unsent(self, line: str) -> None:
         """Report a line typed into a live talk that never left; empty is ignored."""
         if line:
@@ -167,7 +179,7 @@ class TalkOpening:
         without effect: its line was reported here.
         """
         self._hold += 1
-        self._unposted = (*self._unposted, *filter(None, (self._held,)))
+        self.report_unposted(self._held)
         self.report_failed(self._sending)
         self._held = self._sending = ""
         self._superseded = False
@@ -251,7 +263,8 @@ class TalkOpening:
         if hold != self._hold:  # the end already reported this line
             return
         if self._superseded:  # overtaken by an accept: never held again
-            held, failed = "", failed or held
+            self.report_unposted(held)  # the relay refused it: it never left
+            held = ""
         self._sending, self._held, self._superseded = "", held, False
         self._sent = sent or self._sent
         self.report_failed(failed)

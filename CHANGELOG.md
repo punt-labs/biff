@@ -306,9 +306,13 @@
   or inviting someone else, since `talk` refuses a second partner until then. A
   first line held while inviting is reported as "not sent" when the invite is
   withdrawn or the talk ends, in the reply, in `talk_read` and in `biff talk`,
-  never as one that "may not have reached them": it never left. Only a line cut
-  off mid-send keeps that warning. `talk_end` on an unanswered invite says the
-  invite was withdrawn. A
+  never as one that "may not have reached them": it never left. The same holds
+  for a first line the relay refused after your accept overtook it, for an
+  accept's own first line when the accept is cut off before it went, and for an
+  invite's held line that an accept dropped. Only a line cut off mid-send keeps
+  that warning. `talk_end` on an unanswered invite says the invite was
+  withdrawn, naming their session (`user:tty`) also when it could not reach
+  them. A
   line typed into `biff talk` is sent only into the live talk with that
   partner, matched against the partner the talk connected with, so a partner
   who renamed their tty or whose presence lapsed still gets it: when the talk

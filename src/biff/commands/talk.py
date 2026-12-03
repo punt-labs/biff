@@ -349,7 +349,7 @@ class TalkEnding:
         # library and CLI callers see a non-zero outcome, as for the other
         # publish failures.
         text = (
-            f"Talk invite to {partner} withdrawn locally; "
+            f"Talk invite to {self._display} withdrawn locally; "
             "their pending invite times out in ~5 min."
             if self._was_inviting
             else f"Talk session with {partner} ended locally, but reaching them "

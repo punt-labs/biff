@@ -109,3 +109,11 @@ def test_an_earlier_talks_unposted_line_is_named_as_never_sent_to_its_partner() 
     assert notes == (
         "Warning: a first line from an earlier talk was not sent to its partner: old",
     )
+
+
+def test_a_read_names_an_earlier_talks_unposted_line_as_never_sent() -> None:
+    """The agent read and the terminal view, not only the next invite."""
+    reading = quiet_reading(opening_earlier_unposted=("old",))
+    for notes in (_agent(reading), list(TalkView.opening(reading))):
+        assert any("was not sent to its partner: old" in n for n in notes), notes
+        assert not any("may not have reached" in n for n in notes), notes

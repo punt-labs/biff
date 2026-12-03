@@ -172,7 +172,11 @@ async def test_a_send_closed_mid_publish_is_reported_not_held_again() -> None:
 
 
 async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None:
-    """talk.tex SettleOpeningSupersededFailed: a superseded line never goes later."""
+    """talk.tex SettleOpeningSupersededFailed: never held again, and not sent.
+
+    The relay refused the frame, so the line is reported as one that could
+    not be sent, not as one that may have reached them.
+    """
     opening, relay = _holding("first"), _Relay(TimeoutError("wedged"))
     relay.gate = asyncio.Event()
     task = asyncio.create_task(opening.send(relay.publish))
@@ -180,8 +184,22 @@ async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None
     assert opening.take_held() == ""  # the accept overtook it in flight
     relay.gate.set()
     await task
-    assert (opening.held, opening.take_failed()) == ("", ("first",))
-    assert opening.take_failed() == ()
+    assert (opening.held, opening.take_failed()) == ("", ())
+    assert opening.take_unposted() == ("first",)
+    assert opening.take_unposted() == ()
+
+
+def test_a_line_reported_unposted_from_outside_is_named_once() -> None:
+    """An accept's own line that never left is reported as not sent."""
+    opening = TalkOpening()
+    opening.report_unposted("")
+    opening.report_unposted("own")
+    opening.report_unposted("old", earlier=True)
+    assert (opening.take_unposted(), opening.take_earlier_unposted()) == (
+        ("own",),
+        ("old",),
+    )
+    assert (opening.take_unposted(), opening.take_failed()) == ((), ())
 
 
 async def test_a_line_given_back_by_a_failed_accept_is_held_again() -> None:

@@ -98,18 +98,23 @@ class Acceptance:
         self,
         lines: tuple[str, ...] = (),
         *,
+        own: tuple[str, ...] = (),
         typed: tuple[str, ...] = (),
         earlier: bool = False,
     ) -> None:
         """Leave the lines a cancellation cut off for the next read to name.
 
-        *lines* are first lines; *earlier* says their talk is over: decide it
-        before any rollback, since a rollback itself ends the talk.  *typed*
-        lines, and a re-accept's own line, are reported as lines typed, never
-        as a first line: our invite, still out, holds that.
+        *lines* are first lines that may have gone; *own* are first lines that
+        never left, so they are named as not sent.  *earlier* says their talk
+        is over: decide it before any rollback, since a rollback itself ends
+        the talk.  *typed* lines, and a re-accept's own line, are reported as
+        lines typed, never as a first line: our invite, still out, holds that.
         """
+        opening = self._talk.opening
         for line in lines:
-            self._talk.opening.report_failed(line, earlier=earlier)
+            opening.report_failed(line, earlier=earlier)
+        for line in own:
+            opening.report_unposted(line, earlier=earlier)
         for line in (*typed, self._ordinary_line):
             self._talk.opening.report_unsent(line)
 
@@ -188,8 +193,8 @@ class Acceptance:
         except BaseException:
             earlier = not self._current
             self._talk.restore_pending_invite(consumed)
-            lost, own, typed, _ = self._undo()  # a cut-off publish may have gone
-            self._report_cut_off((*lost, *own), typed=typed, earlier=earlier)
+            lost, own, typed, _ = self._undo()  # own lines go only after it
+            self._report_cut_off(lost, own=own, typed=typed, earlier=earlier)
             logger.info("talk accept to %s cut off and rolled back", self._display)
             raise
         if not self._current:  # it ended meanwhile
@@ -206,16 +211,17 @@ class Acceptance:
     ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bool]:
         """Undo a failed accept; return the lines it leaves unsent.
 
-        The first tuple is what the opening held or was sending, which may have
-        reached them; the second is the accept's own first lines, which go only
-        after the accept does.  The third is a line typed with an accept made
-        while our invite was out: that invite holds the first line, so it is
-        never named as one.  The flag says their accept of our invite, which
-        crossed this one, connected the talk after all.  Its invite is put back
-        first, by the caller.  A talk that was live before the re-accept stays
-        live, with its line still owed.  Otherwise the session returns to the
-        state before the accept (talk.tex), so it is not stranded in a phantom
-        CONNECTED state, unless
+        The first tuple is the line the opening was sending, which may have
+        reached them; a line it still held never left, and the rollback leaves
+        it in the opening's report as not sent.  The second is the accept's
+        own first lines, which go only after the accept does.  The third is a
+        line typed with an accept made while our invite was out: that invite
+        holds the first line, so it is never named as one.  The flag says their
+        accept of our invite, which crossed this one, connected the talk after
+        all.  Its invite is put back first, by the caller.  A talk that was
+        live before the re-accept stays live, with its line still owed.
+        Otherwise the session returns to the state before the accept
+        (talk.tex), so it is not stranded in a phantom CONNECTED state, unless
         the talk already ended (or a new one began) while the accept was in
         flight.  That state is idle, or our own invite to them, still out on
         their side: were we idle, their accept of it would be dropped and they
@@ -353,7 +359,7 @@ class Acceptance:
                 logger.info("talk end after accept failed: %s", publish_failure(exc))
                 text += "; reaching them failed, so ask them to run talk_end."
             except BaseException:
-                self._report_cut_off(own, earlier=True)
+                self._report_cut_off(own=own, earlier=True)
                 raise
         notes = (*_NOTES.not_sent_lines(own), *self._unsent_notes(current=False))
         return self.reply(text, notes, error=bool(notes))
@@ -394,8 +400,11 @@ class Acceptance:
                 unsent = visible_text(self._message)
                 notes.append(f"⚠ Your line did not reach them; send it again: {unsent}")
             except BaseException:
-                cut = (self._dropped, self._first_line)
-                self._report_cut_off(cut, earlier=not self._current)
+                self._report_cut_off(
+                    (self._first_line,),  # its send may have gone
+                    own=(self._dropped,),  # the accept dropped it: never sent
+                    earlier=not self._current,
+                )
                 logger.info("talk accept line cut off: %s", self._message)
                 raise
             else:
