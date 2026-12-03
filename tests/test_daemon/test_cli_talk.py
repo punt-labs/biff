@@ -17,6 +17,7 @@ from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
+from biff.client.connection import RequestTimeoutError
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from tests.test_daemon.terminal import Screen, Typist
@@ -528,7 +529,9 @@ async def test_a_hangup_biffd_cannot_confirm_says_so(error: Exception) -> None:
     shown: list[str] = []
     await _noted(link, shown)._withdraw()
     assert any(
-        "could not confirm the talk ended" in line and "talk_read" in line
+        "could not confirm the talk ended" in line
+        and "may be lost" in line
+        and "talk_read" not in line
         for line in shown
     )
 
@@ -545,6 +548,7 @@ async def test_an_accept_whose_line_failed_still_opens_the_conversation(
             phase="connected",
             peer="eric:tty2",
             notes=(warning,),
+            joined=True,
         )
     )
     link.set_plan = AsyncMock()
@@ -554,3 +558,38 @@ async def test_an_accept_whose_line_failed_still_opens_the_conversation(
     await _noted(link, shown)._talk("eric:tty2", "hi")
     conversing.assert_awaited_once_with("eric:tty2")
     assert sum(warning in line for line in shown) == 1
+
+
+async def test_a_refusal_while_the_session_talks_to_another_never_joins_that_talk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A refused talk shows why and exits 1; another terminal's talk is left alone."""
+    refusal = "Already in a talk with alice:tty1 — use talk_end (or 'end') first."
+    link = MagicMock()
+    link.talk = AsyncMock(
+        return_value=TalkOutcome(
+            text=refusal, error=True, phase="connected", peer="alice:tty1"
+        )
+    )
+    link.set_plan = AsyncMock()
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    conversing = AsyncMock()
+    monkeypatch.setattr(TalkConversation, "_converse", conversing)
+    assert await _noted(link, shown)._talk("bob:tty2", "hi") is False
+    conversing.assert_not_awaited()
+    link.set_plan.assert_not_awaited()
+    link.talk_end.assert_not_awaited()
+    assert shown == [refusal]
+
+
+async def test_a_line_biffd_does_not_answer_in_time_is_named_and_the_talk_goes_on() -> (
+    None
+):
+    link = MagicMock()
+    link.talk = AsyncMock(side_effect=RequestTimeoutError("talk timed out"))
+    shown: list[str] = []
+    await _noted(link, shown)._send("eric:tty2", "typed line")
+    assert any(
+        "may not have been sent" in line and "typed line" in line for line in shown
+    ), shown

@@ -26,6 +26,8 @@ class TalkOutcome(Wire):
     phase: Phase = "idle"
     peer: str = ""
     notes: tuple[str, ...] = ()  # an older biffd sends none
+    joined: bool = False
+    """Whether the call left the caller in the talk it addressed, even on error."""
 
     @classmethod
     def of(cls, wire: WireResult) -> Self:

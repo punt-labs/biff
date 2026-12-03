@@ -150,7 +150,9 @@ async def test_a_hangup_biffd_never_acknowledges_is_logged_and_not_a_failure(
     complaint = _complained(console)
     assert "biffd connection lost" not in complaint
     assert "could not confirm the talk ended" in complaint
-    assert "talk_read names any line you typed" in complaint
+    # talk_read is an MCP tool; a CLI user reads the next biff talk or prompt.
+    assert "talk_read" not in complaint
+    assert "the next biff talk or the biff prompt" in complaint
 
 
 async def test_the_repl_prints_a_lost_request_and_keeps_its_prompt() -> None:

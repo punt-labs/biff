@@ -236,9 +236,14 @@
   and `biff talk` shows them: after an invite, after a hangup, and when the accept
   and the partner's hangup arrive together. In that last case `biff talk` ends the
   wait at once, never as a timeout; after an accept whose first line failed it
-  still opens the conversation; and when biffd cannot confirm a hangup it says so
-  and points to `talk_read`. The REPL's idle prompt shows the same first-line
-  reports.
+  still opens the conversation, which biffd marks with `joined`, so a refusal
+  never enters or hangs up a talk another terminal on the session owns; when
+  biffd cannot confirm a hangup it says the report of your lines may be lost;
+  and when biffd does not answer a typed line in time it names the line as one
+  that may not have been sent and keeps the conversation. An end cut off after it
+  told the partner (while biffd stamps activity, or the MCP tool refreshes its
+  description) leaves its reports for the next read. The REPL's idle prompt
+  shows the same first-line reports.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

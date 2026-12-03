@@ -10,7 +10,11 @@ from biff._formatting import terminal_safe
 from biff.cli_console import PromptedConsole, Tick
 from biff.cli_link import DaemonLink
 from biff.cli_talk_view import TalkView
-from biff.client.connection import ConnectionLostError, DaemonError
+from biff.client.connection import (
+    ConnectionLostError,
+    DaemonError,
+    RequestTimeoutError,
+)
 from biff.repl_display import ReplDisplay
 from biff.talk_state import PENDING_INVITE_TTL
 
@@ -129,13 +133,15 @@ class TalkConversation:
         """Run the talk; a connection lost in a request propagates to :meth:`run`."""
         say = self._console.say
         outcome = await self._link.talk(to, opening)
-        if outcome.phase == "idle":
+        # A refusal carries the session's standing, which may be another
+        # terminal's talk: only a reply that joined the addressed talk goes on.
+        if outcome.phase == "idle" or (outcome.error and not outcome.joined):
             say(terminal_safe(outcome.text))
             return not outcome.error
         # biffd's reply names lines an earlier talk or this accept left: show
         # each, since the conversation below prints its own words, not the reply.
-        # A talk that is under way despite an error (the accept went, its line
-        # did not) shows the whole reply, which holds its notes, and goes on.
+        # A talk joined despite an error (the accept went, its line did not)
+        # shows the whole reply, which holds its notes, and goes on.
         for text in (outcome.text,) if outcome.error else outcome.notes:
             say(terminal_safe(text))
         # The peer's name came off the network: the daemon cleans it, and so
@@ -294,7 +300,17 @@ class TalkConversation:
         """Send *line* to *peer*; an empty line sends nothing."""
         if not line:
             return
-        sent = await self._link.talk(peer, line)
+        try:
+            sent = await self._link.talk(peer, line)
+        except RequestTimeoutError:
+            # biffd may still send it, or may not: say so, and keep talking.
+            self._console.complain(
+                terminal_safe(
+                    f"biffd did not answer in time; this line may not have "
+                    f"been sent: {line}"
+                )
+            )
+            return
         if sent.error:
             self._console.say(f"{_CLEAR_LINE}{terminal_safe(sent.text)}")
 
@@ -314,8 +330,9 @@ class TalkConversation:
             logger.warning("could not tell biffd the talk ended", exc_info=True)
             self._console.complain(
                 terminal_safe(
-                    f"biffd could not confirm the talk ended ({exc}); "
-                    "talk_read names any line you typed that it did not report."
+                    f"biffd could not confirm the talk ended ({exc}); its report "
+                    "of the lines you typed may be lost, or may come at the next "
+                    "biff talk or the biff prompt."
                 )
             )
             return

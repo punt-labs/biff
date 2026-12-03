@@ -68,6 +68,10 @@ class TalkMethods:
             json_data={
                 **TalkReadout.standing_of(ctx.talk).model_dump(),
                 "notes": list(done.notes),
+                # Any success leaves the caller in the talk it addressed; an
+                # error did only when the command says so (an accept whose
+                # line failed), never a refusal naming another talk.
+                "joined": done.joined or not done.error,
             },
             error=done.error,
         )
@@ -87,12 +91,14 @@ class TalkMethods:
         was_talking = ctx.talk.phase is not TalkPhase.IDLE
         # The kernel resets the local state before it publishes, so the talk is
         # over whatever the relay does; stamping activity comes after, and an
-        # unreachable presence row must not undo that.
-        ended = await talk_commands.end_or_cancel(ctx)
+        # unreachable presence row must not undo that.  The reply, which takes
+        # the reports, comes last: a cancelled stamp leaves them for a read.
+        ending = await talk_commands.TalkEnding.begin(ctx)
         try:
             await update_current_session(ctx)
         except RELAY_ERRORS:
             logger.info("could not stamp activity after ending a talk", exc_info=True)
+        ended = ending.reply(ctx.talk)
         return CommandResult(
             text=ended.text,
             json_data={"ended": was_talking, "notes": list(ended.notes)},

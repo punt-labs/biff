@@ -12,14 +12,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+from unittest.mock import MagicMock
 
 import anyio
 import pytest
 
 import biff.commands.talk as talk_commands
+import biff.daemon.talk_methods as talk_methods
+import biff.server.tools.talk as mcp_talk
 from biff.cli_context import CliContext
 from biff.commands.talk_read import TalkReadout
+from biff.daemon.params import Params
+from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_echo
 from biff.models import BiffConfig, UserSession
 from biff.relay import LocalRelay
@@ -27,10 +32,14 @@ from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
+
+    from fastmcp import FastMCP
 
     from biff.commands._result import CommandResult
     from biff.relay import Relay
+    from biff.server.state import ServerState
     from biff.talk_types import PendingInvite
 
 _KAI_KEY = "kai:kaihex01"
@@ -1427,7 +1436,8 @@ class TestNoLineVanishes:
         )
         ended = await talk_commands.end_or_cancel(kai)
         assert ended.json_data == {
-            "notes": ["⚠ Your first line may not have reached them: hello"]
+            "notes": ["⚠ Your first line may not have reached them: hello"],
+            "joined": False,
         }
 
 
@@ -1590,3 +1600,90 @@ class TestEveryLineReachesSomeone:
 
 async def _quiet_line(_line: str) -> None:
     """A publish of one line that succeeds."""
+
+
+class TestAnEndTakesItsReportsAfterItsLastWait:
+    """An end cut off after it told the partner leaves its reports for a read."""
+
+    async def test_a_daemon_end_cut_off_while_it_stamps_activity_keeps_the_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        monkeypatch.setattr(talk_methods, "update_current_session", _cancelled)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await TalkMethods.talk_end(kai, Params("talk_end", {}))
+        assert kai.talk.phase is TalkPhase.IDLE
+        text = (await TalkReadout.take(kai)).text()
+        assert "⚠ Your first line may not have reached them: hello" in text
+
+    async def test_an_mcp_end_cut_off_while_it_refreshes_keeps_the_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tools: dict[str, Callable[..., Awaitable[str]]] = {}
+
+        class _Tools:
+            @staticmethod
+            def tool(
+                **named: object,
+            ) -> Callable[
+                [Callable[..., Awaitable[str]]], Callable[..., Awaitable[str]]
+            ]:
+                def keep(
+                    fn: Callable[..., Awaitable[str]],
+                ) -> Callable[..., Awaitable[str]]:
+                    tools[str(named["name"])] = fn
+                    return fn
+
+                return keep
+
+        state = MagicMock()
+        state.checkout_off = False
+        state.talk = kai.talk
+        monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
+        monkeypatch.setattr(TalkState, "send_end", _quiet)
+        monkeypatch.setattr(mcp_talk, "update_current_session", _quiet)
+        monkeypatch.setattr(mcp_talk, "refresh_talk", _cancelled)
+        mcp_talk.register(cast("FastMCP[ServerState]", _Tools()), state)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await tools["talk_end"]()
+        assert kai.talk.phase is TalkPhase.IDLE
+        text = (await TalkReadout.take(kai)).text()
+        assert "⚠ Your first line may not have reached them: hello" in text
+
+
+class TestAReplySaysWhetherItJoinedTheTalk:
+    """``joined`` marks a reply that left the caller in the talk it addressed."""
+
+    async def test_an_accept_whose_line_failed_joined_the_talk(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _feed_invite_from_eric(kai)
+        monkeypatch.setattr(TalkState, "send_accept", _quiet)
+        monkeypatch.setattr(TalkState, "send_message", _unreachable)
+        result = await _accept_eric(kai, "hi")
+        assert result.error
+        assert result.joined
+
+    async def test_a_refusal_for_another_talk_did_not_join_it(
+        self, kai: CliContext
+    ) -> None:
+        kai.talk.begin_connected(
+            partner="alice", partner_tty="tty1", partner_key="alice:alicehex"
+        )
+        result = await talk_commands.invite(
+            kai,
+            user="eric",
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            message="hi",
+        )
+        assert result.error
+        assert not result.joined

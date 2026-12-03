@@ -100,13 +100,20 @@ class Acceptance:
 
     @staticmethod
     def reply(
-        text: str, notes: tuple[str, ...], *, error: bool = False
+        text: str,
+        notes: tuple[str, ...],
+        *,
+        error: bool = False,
+        joined: bool = False,
     ) -> CommandResult:
-        """Return *text* with *notes* after it; ``json_data`` lists the notes."""
+        """Return *text* with *notes* after it; ``json_data`` lists the notes.
+
+        *joined* says the caller is in the talk it addressed, whatever *error*
+        says: a client enters that conversation, and no other.
+        """
         tail = "".join(f" {note}" for note in notes)
-        return CommandResult(
-            text=text + tail, json_data={"notes": list(notes)}, error=error
-        )
+        data = {"notes": list(notes), "joined": joined}
+        return CommandResult(text=text + tail, json_data=data, error=error)
 
     async def publish(
         self, relay_key: str, consumed: PendingInvite | None
@@ -161,7 +168,10 @@ class Acceptance:
             after = "the talk has ended."
         text = f"Could not reach {self._display} — accept not sent; {after}"
         return self.reply(
-            text, (*notes, *self._unsent_notes(current=current)), error=True
+            text,
+            (*notes, *self._unsent_notes(current=current)),
+            error=True,
+            joined=self._was_connected and current,
         )
 
     def _unsent_notes(self, *, current: bool) -> tuple[str, ...]:
@@ -232,7 +242,9 @@ class Acceptance:
         lines += notes
         lines.append("Use talk_read to see replies, talk_end to close.")
         return CommandResult(
-            text="\n".join(lines), json_data={"notes": notes}, error=error
+            text="\n".join(lines),
+            json_data={"notes": notes, "joined": True},
+            error=error,
         )
 
     def _ended_unsent(self, notes: list[str]) -> CommandResult:

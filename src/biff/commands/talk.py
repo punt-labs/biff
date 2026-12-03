@@ -16,7 +16,7 @@ error flag each front-end renders in its own idiom.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_accept import Acceptance
@@ -221,42 +221,70 @@ async def send_opening(ctx: TalkContext) -> str:
 
 
 async def end_or_cancel(ctx: TalkContext) -> CommandResult:
-    """Close the active talk session (talk.tex LocalEnd).
+    """Close the active talk session (talk.tex LocalEnd) and reply at once.
+
+    A caller with more to await before it replies uses :class:`TalkEnding`
+    directly, so the reports are taken after its last wait.
+    """
+    return (await TalkEnding.begin(ctx)).reply(ctx.talk)
+
+
+@final
+class TalkEnding:
+    """A talk end that has told the partner, and replies only when asked.
 
     An abandoned invite withdraws (``ntWithdraw``); a live conversation hangs up
-    (``end``).  The local reset and the returned text happen *before* and
-    *regardless of* the publish: the frame is a best-effort core-NATS publish, and
-    a wedged or reconnecting relay must never strand the local session in a
-    phantom talk state.  A transient failure has different consequences per phase:
-    a lost *withdraw* still clears the invitee via the pending-invite TTL sweep
-    (notification.tex ExpirePendingInvite), but a lost *end* has no such recovery
-    — the sweep reaps pending invites only, never a CONNECTED session, so the peer
-    may stay connected until it next interacts.  The returned text names the real
-    per-phase outcome rather than promising a timeout that does not apply.
+    (``end``).  The local reset happens *before* and *regardless of* the
+    publish: the frame is a best-effort core-NATS publish, and a wedged or
+    reconnecting relay must never strand the local session in a phantom talk
+    state.  A lost *withdraw* still clears the invitee via the pending-invite
+    TTL sweep (notification.tex ExpirePendingInvite), but a lost *end* has no
+    such recovery: the sweep reaps pending invites only, never a CONNECTED
+    session, so the reply names the real per-phase outcome.
+
+    The reports the end leaves are taken by :meth:`reply`, which awaits
+    nothing: a caller that awaits more after :meth:`begin` replies last, so a
+    cancellation in between leaves the reports for the next read.
     """
-    talk_state = ctx.talk
-    if talk_state.phase is TalkPhase.IDLE:
-        return CommandResult(text="No active talk session.")
-    partner = talk_state.partner
-    was_inviting = talk_state.phase is TalkPhase.INVITING
-    reached = await end_talk(ctx)
-    # Taken only once the publish returned: a cancelled publish leaves them for
-    # the next read.
-    notes = Acceptance.end_notes(talk_state)
-    if not reached:
-        # The local session ended, but the peer was not notified — signal it as
-        # an error so library/CLI callers see a non-zero outcome, consistent with
-        # the publish-failure returns of invite/accept_invite/send_line.
+
+    __slots__ = ("_partner", "_reached", "_was_idle", "_was_inviting")
+
+    _partner: str
+    _was_idle: bool
+    _was_inviting: bool
+    _reached: bool
+
+    @classmethod
+    async def begin(cls, ctx: TalkContext) -> Self:
+        """End *ctx*'s talk or withdraw its invite, telling the partner."""
+        self = super().__new__(cls)
+        talk_state = ctx.talk
+        self._partner = talk_state.partner
+        self._was_idle = talk_state.phase is TalkPhase.IDLE
+        self._was_inviting = talk_state.phase is TalkPhase.INVITING
+        self._reached = self._was_idle or await end_talk(ctx)
+        return self
+
+    def reply(self, talk_state: TalkState) -> CommandResult:
+        """Return the end's reply, taking the reports it names; awaits nothing."""
+        if self._was_idle:
+            return CommandResult(text="No active talk session.")
+        notes = Acceptance.end_notes(talk_state)
+        partner = self._partner
+        if self._reached:
+            return Acceptance.reply(f"Talk session with {partner} ended.", notes)
+        # The local session ended, but the peer was not notified: an error, so
+        # library and CLI callers see a non-zero outcome, as for the other
+        # publish failures.
         text = (
             f"Talk invite to {partner} withdrawn locally; "
             "their pending invite times out in ~5 min."
-            if was_inviting
+            if self._was_inviting
             else f"Talk session with {partner} ended locally, but reaching them "
             "failed — they may not know the talk ended; send nothing further "
             "or ask them to run talk_end."
         )
         return Acceptance.reply(text, notes, error=True)
-    return Acceptance.reply(f"Talk session with {partner} ended.", notes)
 
 
 async def end_talk(ctx: TalkContext) -> bool:

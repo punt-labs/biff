@@ -482,7 +482,7 @@ reported, as one that reached its partner.  A line typed into a live talk
 that a cancellation kept from leaving is reported, by the reply that ends the
 talk or by the next read, as one that may not have been sent.  Reports outlive
 the client that caused them: when the last client leaves, or an end is cut off
-while it tells the partner, they stay for the next read.  Reports are not
+while or after it tells the partner, they stay for the next read.  Reports are not
 modelled state, so the model records only that the flags clear.  A settle that arrives afterwards finds
 nothing in flight and changes no modelled state ($SettleOpeningLate$); the
 line was already reported, so the settle reports nothing and never holds the

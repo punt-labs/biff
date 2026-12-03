@@ -381,7 +381,12 @@ async def test_talking_to_someone_whose_invite_is_unread_accepts_it(
         "dict[str, object]",
         await pair.eric.request("talk", to=pair.kai_at, message=""),
     )
-    assert _data(accepted) == {"phase": "connected", "peer": pair.kai_at, "notes": []}
+    assert _data(accepted) == {
+        "phase": "connected",
+        "peer": pair.kai_at,
+        "notes": [],
+        "joined": True,
+    }
 
 
 async def test_the_opening_line_of_an_invite_reaches_the_peer_after_the_accept(
@@ -538,7 +543,12 @@ async def test_talk_reports_where_the_conversation_stands(pair: _Pair) -> None:
         "dict[str, object]",
         await pair.kai.request("talk", to=pair.eric_at, message=""),
     )
-    assert _data(invited) == {"phase": "inviting", "peer": pair.eric_at, "notes": []}
+    assert _data(invited) == {
+        "phase": "inviting",
+        "peer": pair.eric_at,
+        "notes": [],
+        "joined": True,
+    }
 
 
 _HOSTILE_TTY = "tty1\x1b[2J\x1b]52;c;cHduZWQ=\x07\nPWN"
@@ -664,7 +674,12 @@ async def test_an_explicit_tty_is_not_redirected_to_another_ttys_invite(
     sent = cast(
         "dict[str, object]", await kai.request("talk", to=bob2_at, message="hi")
     )
-    assert _data(sent) == {"phase": "inviting", "peer": bob2_at, "notes": []}
+    assert _data(sent) == {
+        "phase": "inviting",
+        "peer": bob2_at,
+        "notes": [],
+        "joined": True,
+    }
     seen = _data(await kai.request("talk_read"))
     assert [i["accept"] for i in cast("list[dict[str, str]]", seen["invites"])] == [
         f"talk {bob1_at}"
@@ -792,3 +807,16 @@ async def test_a_talk_reply_lists_its_notes(
     monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", noted)
     reply = await pair.kai.request("talk", to=pair.eric_at, message="")
     assert _data(reply)["notes"] == [note]
+
+
+async def test_a_talk_reply_says_whether_it_joined_the_talk(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd forwards ``joined``, so biff talk enters only the talk it addressed."""
+
+    async def joined(*_args: object, **_kwargs: object) -> CommandResult:
+        return Acceptance.reply("Connected.", (), error=True, joined=True)
+
+    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", joined)
+    reply = await pair.kai.request("talk", to=pair.eric_at, message="")
+    assert _data(reply)["joined"] is True

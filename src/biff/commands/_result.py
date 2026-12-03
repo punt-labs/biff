@@ -45,3 +45,16 @@ class CommandResult:
             msg = f"a result's notes must be a list of text, not {notes!r}"
             raise TypeError(msg)
         return tuple(cast("list[str]", notes))
+
+    @property
+    def joined(self) -> bool:
+        """Whether a talk reply left the caller in the talk it addressed.
+
+        An accept that went keeps the caller in that talk even when its line
+        failed, so a client may enter the conversation despite ``error``; a
+        refusal names another talk and must not.  False for any other result.
+        """
+        data = self.json_data
+        if not isinstance(data, dict):
+            return False
+        return cast("dict[str, object]", data).get("joined") is True

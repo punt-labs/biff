@@ -176,6 +176,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             nats.errors.Error: A NATS request or connection fails.
         """
         await update_current_session(state)
-        result = await talk_commands.end_or_cancel(state)
+        ending = await talk_commands.TalkEnding.begin(state)
         await refresh_talk(mcp, state)
-        return result.text
+        # Last, after every wait: a cancelled refresh leaves the reports the
+        # reply would take for the next talk_read.
+        return ending.reply(state.talk).text
