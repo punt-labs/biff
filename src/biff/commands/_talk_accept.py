@@ -9,12 +9,13 @@ new one begin, while the publish was in flight).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
 from biff.formatting import format_talk_echo, visible_text
 from biff.opening_notes import OpeningNotes
+from biff.pending_invites import Restored
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_opening import TalkOpening
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
@@ -35,8 +36,10 @@ class Acceptance:
     __slots__ = (
         "_display",
         "_dropped",
+        "_held",
         "_hold",
         "_message",
+        "_ours",
         "_talk",
         "_was_connected",
     )
@@ -44,9 +47,13 @@ class Acceptance:
     _talk: TalkState
     _display: str
     _message: str
+    _held: str
     _dropped: str
     _hold: int
     _was_connected: bool
+    _ours: tuple[str, str, str] | None
+    """Our invite outstanding when the accept began (partner, tty, key); None
+    when the session was not inviting, so a failed accept has none to resume."""
 
     def __new__(cls, talk: TalkState, display: str, message: str) -> Self:
         """Take our invite's line, if any; build it before the talk connects.
@@ -59,7 +66,12 @@ class Acceptance:
         self._talk = talk
         self._display = display
         self._was_connected = talk.phase is TalkPhase.CONNECTED
-        held = talk.opening.take_held() if talk.phase is TalkPhase.INVITING else ""
+        inviting = talk.phase is TalkPhase.INVITING
+        self._ours = (
+            (talk.partner, talk.partner_tty, talk.partner_key) if inviting else None
+        )
+        held = talk.opening.take_held() if inviting else ""
+        self._held = held
         replaced = bool(message) and not TalkOpening.same_line(held, message)
         self._dropped = held if replaced else ""
         self._message = message or held
@@ -140,11 +152,12 @@ class Acceptance:
             await self._talk.send_accept(to_key=relay_key)
         except RELAY_ERRORS:
             current = self._current  # a sent line is this talk's only while current
-            kept = self._talk.restore_pending_invite(consumed)
+            restored = self._talk.restore_pending_invite(consumed)
+            gone = self._gone(restored, consumed)
             undone = self._undo()
             went = self.went_notes(self._talk) if current else ()
             notes = (*went, *self.lost_notes(undone))
-            return self._not_reached(notes, current=current, kept=kept)
+            return self._not_reached(notes, current=current, gone=gone)
         except BaseException:
             earlier = not self._current
             self._talk.restore_pending_invite(consumed)
@@ -160,33 +173,85 @@ class Acceptance:
 
         Its invite is put back first, by the caller.  A talk that was live
         before the re-accept stays live, with its line still owed.  Otherwise
-        roll back to idle so the session is not stranded in a phantom
-        CONNECTED state, unless the talk already ended (or a new one began)
-        while the accept was in flight.  The reset reports what the opening
-        still held or was sending; the accept's own lines were taken out of
-        the opening first, so each line appears once.
+        the session returns to the state before the accept (talk.tex), so it
+        is not stranded in a phantom CONNECTED state, unless the talk already
+        ended (or a new one began) while the accept was in flight.  That state
+        is idle, or our own invite to them, still out on their side: were we
+        idle, their accept of it would be dropped and they would be connected
+        to no one.  The invite gets its first line back, and its reports stay
+        where they were, so only a line typed with the accept is lost.  The
+        reset to idle reports what the opening still held or was sending; the
+        accept's own lines were taken out of the opening first, so each line
+        appears once.
         """
         lost: tuple[str, ...] = ()
         if not self._was_connected and self._current:
+            if self._ours is not None:
+                partner, tty, key = self._ours
+                self._talk.resume_invite(
+                    partner=partner, partner_tty=tty, partner_key=key
+                )
+                self._talk.opening.give_back(self._held)
+                typed = self._message if self._dropped or not self._held else ""
+                return (typed,) if typed else ()
             self._talk.reset()
             lost = self._talk.opening.take_failed()
         return lost + tuple(line for line in (self._dropped, self._first_line) if line)
 
+    @property
+    def _resumed(self) -> str:
+        """Say our invite is out again, after an accept that connected nothing."""
+        talk = self._talk
+        ours = self._ours
+        if ours is None or talk.phase is not TalkPhase.INVITING:
+            return ""
+        return (
+            " Your invite to them is still out." if talk.partner_key == ours[2] else ""
+        )
+
+    _GONE: ClassVar[dict[Restored, str]] = {
+        Restored.KEPT: "try again.",
+        Restored.SUPERSEDED: "they invited you again from another session.",
+        Restored.DROPPED: (
+            "their invite was dropped from your full list of invites, "
+            "so ask them to invite you again."
+        ),
+        Restored.EXPIRED: ("their invite expired, so ask them to invite you again."),
+    }
+    """What an accept that connected nothing says, by what became of its invite."""
+
+    def _gone(self, restored: Restored, taken: PendingInvite | None) -> str:
+        """Say what to do next, given what became of the invite *taken*.
+
+        A newer invite from another session of the same user is named by the
+        address that accepts it: "try again" with the old address would send
+        a new invite, and with the bare user would accept a session never
+        answered.  *taken* is ``None`` when the accept took no invite.
+        """
+        if restored is Restored.SUPERSEDED and taken is not None:
+            newer = self._talk.pending_invites[taken.user]
+            address = f"{newer.user}:{newer.tty}" if newer.tty else newer.session_key
+            return (
+                f"{taken.user} invited you again from {address}; "
+                f"talk {address} accepts that invite."
+            )
+        return self._GONE[restored]
+
     def _not_reached(
-        self, notes: tuple[str, ...], *, current: bool, kept: bool
+        self,
+        notes: tuple[str, ...],
+        *,
+        current: bool,
+        gone: str,
     ) -> CommandResult:
         """Reply to an accept the relay refused.
 
-        *current* says its talk is live; *kept* says its invite is still there
-        to accept.  Without one, "try again" would send a new invite instead.
+        *current* says its talk is live; *gone* says, for an accept that
+        connected nothing, whether its invite is still there to accept and
+        what to do if not.  Without it, "try again" would send a new invite.
         """
-        if not self._was_connected and not kept:
-            after = (
-                "their invite was dropped from your full list of invites, "
-                "so ask them to invite you again."
-            )
-        elif not self._was_connected:
-            after = "try again."
+        if not self._was_connected:
+            after = gone + self._resumed
         elif current:
             after = "you are still connected to them."
         else:

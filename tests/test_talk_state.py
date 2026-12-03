@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from biff.nats_relay import NatsRelay
-from biff.pending_invites import MAX_PENDING_INVITES
+from biff.pending_invites import MAX_PENDING_INVITES, Restored
 from biff.relay import LocalRelay, Relay
 from biff.talk_state import (
     MAX_TALK_QUEUE,
@@ -1351,7 +1351,7 @@ class TestStaleInviteReapedOnRead:
         taken = st.consume_pending_invite("eric")
         assert taken is not None
         clock[0] += PENDING_INVITE_TTL  # the accept failed only after this long
-        assert st.restore_pending_invite(taken) is False
+        assert st.restore_pending_invite(taken) is Restored.EXPIRED
         assert st.pending_invites == {}
 
     def test_a_queued_message_never_ages_out(

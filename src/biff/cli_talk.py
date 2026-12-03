@@ -16,6 +16,7 @@ from biff.client.connection import (
     RequestTimeoutError,
 )
 from biff.repl_display import ReplDisplay
+from biff.safe_lines import SafeLines
 from biff.talk_state import PENDING_INVITE_TTL
 from biff.unreadable_reply import UnreadableReplyError
 
@@ -129,7 +130,7 @@ class TalkConversation:
         except ConnectionLostError as exc:
             # The daemon went away inside a request, not while the loop waited on
             # the event pump: it ends the talk the same way, in one place.
-            self._console.complain(terminal_safe(f"biffd connection lost: {exc}"))
+            self._console.complain(f"biffd connection lost: {SafeLines(str(exc))}")
             self._lost = True
             return False
 
@@ -140,20 +141,27 @@ class TalkConversation:
             outcome = await self._link.talk(to, opening)
         except UnreadableReplyError as exc:
             # biffd may have invited or accepted: its text, shown here, says.
-            self._console.complain(self._view.unreadable(exc))
+            # Ending it here could end another terminal's talk on this session;
+            # biffd ends it when this, its last client, goes.
+            began = terminal_safe(
+                f"biffd may have invited {to} or accepted their invite; it ends "
+                "that talk when this biff talk exits, unless another biff "
+                "command on this session is still running."
+            )
+            self._console.complain(f"{self._view.unreadable(exc)}\n{began}")
             return False
         # A reply carries the session's standing, which may be another
         # terminal's talk, or none: only a reply that joined the addressed talk
         # goes on, whether or not it is an error.
         if not outcome.joined:
-            say(terminal_safe(outcome.text))
+            say(str(SafeLines(outcome.text)))
             return not outcome.error
         # biffd's reply names lines an earlier talk or this accept left: show
         # each, since the conversation below prints its own words, not the reply.
         # A talk joined despite an error (the accept went, its line did not)
         # shows the whole reply, which holds its notes, and goes on.
         for text in (outcome.text,) if outcome.error else outcome.notes:
-            say(terminal_safe(text))
+            say(str(SafeLines(text)))
         # The peer's name came off the network: the daemon cleans it, and so
         # does every place it is shown or published.
         peer = terminal_safe(outcome.peer)
@@ -186,7 +194,7 @@ class TalkConversation:
                     return await self._at_deadline(peer)
                 if self._link.pump.lost:
                     self._console.complain(
-                        terminal_safe(f"biffd connection lost: {self._link.pump.lost}")
+                        f"biffd connection lost: {SafeLines(self._link.pump.lost)}"
                     )
                     self._lost = True
                     return False
@@ -274,7 +282,7 @@ class TalkConversation:
             while not over:
                 got = await console.next(wake)
                 if self._link.pump.lost:
-                    lost = terminal_safe(self._link.pump.lost)
+                    lost = SafeLines(self._link.pump.lost)
                     console.complain(f"biffd connection lost: {lost}")
                     self._lost = True
                     over = True
@@ -363,7 +371,7 @@ class TalkConversation:
             self._console.complain(f"{self._view.unreadable(exc)}\n{unsent}")
             return False
         if sent.error:
-            self._console.say(f"{_CLEAR_LINE}{terminal_safe(sent.text)}")
+            self._console.say(f"{_CLEAR_LINE}{SafeLines(sent.text)}")
         return not sent.joined
 
     async def _withdraw(self) -> None:
@@ -387,13 +395,11 @@ class TalkConversation:
             # either way the first lines it names are not shown here.
             logger.warning("could not tell biffd the talk ended", exc_info=True)
             self._console.complain(
-                terminal_safe(
-                    f"biffd could not confirm the talk ended ({exc}); its report "
-                    "of the lines you typed may be lost, or may come at the next "
-                    "biff talk or the biff prompt."
-                )
+                f"biffd could not confirm the talk ended: {SafeLines(str(exc))}\n"
+                "Its report of the lines you typed may be lost, or may come at "
+                "the next biff talk or the biff prompt."
             )
             return
         shown = (ended.text,) if ended.error else ended.notes
         for text in shown:
-            self._console.say(f"{_CLEAR_LINE}{terminal_safe(text)}")
+            self._console.say(f"{_CLEAR_LINE}{SafeLines(text)}")

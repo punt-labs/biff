@@ -184,6 +184,25 @@ async def test_a_superseded_line_that_fails_is_reported_not_held_again() -> None
     assert opening.take_failed() == ()
 
 
+async def test_a_line_given_back_by_a_failed_accept_is_held_again() -> None:
+    """The accept never went, so a refused send is not overtaken: it holds again."""
+    opening, relay = _holding("first"), _Relay(TimeoutError("wedged"))
+    relay.gate = asyncio.Event()
+    task = asyncio.create_task(opening.send(relay.publish))
+    await relay.entered.wait()
+    opening.give_back(opening.take_held())  # the accept was refused
+    relay.gate.set()
+    await task
+    assert (opening.held, opening.take_failed()) == ("first", ())
+
+
+def test_a_held_line_given_back_waits_for_the_accept_as_before() -> None:
+    opening = _holding("first")
+    hold = opening.hold_number
+    opening.give_back(opening.take_held())
+    assert (opening.held, opening.hold_number) == ("first", hold)
+
+
 async def test_a_line_a_bug_dropped_is_reported_once() -> None:
     opening, relay = _holding("first"), _Relay(ValueError("a bug"))
     with pytest.raises(ValueError, match="a bug"):

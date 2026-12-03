@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from enum import Enum, auto
 from typing import TYPE_CHECKING, Self, final
 
 from biff.talk_types import PendingInvite
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from biff.invite_expiry import InviteExpiry
     from biff.talk_types import TalkNotification
 
-__all__ = ["MAX_PENDING_INVITES", "PendingInvites"]
+__all__ = ["MAX_PENDING_INVITES", "PendingInvites", "Restored"]
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,19 @@ oldest invite by arrival, which is the new one itself when it arrived before
 every invite held (an invite put back after a failed accept keeps its first
 arrival); superseding an existing inviter overwrites in place and never drops.
 """
+
+
+class Restored(Enum):
+    """What became of an invite a failed accept put back."""
+
+    KEPT = auto()
+    """It can be accepted again, or the accept had taken none to lose."""
+    SUPERSEDED = auto()
+    """Another session of its user invited meanwhile; that invite stays instead."""
+    DROPPED = auto()
+    """Newer inviters filled the list, and it was the oldest."""
+    EXPIRED = auto()
+    """It reached its deadline while the accept failed."""
 
 
 @final
@@ -96,20 +110,33 @@ class PendingInvites:
         return self._by_user.pop(user, None)
 
     def restore(
-        self, invite: PendingInvite, expiry: InviteExpiry, clock: float
-    ) -> bool:
+        self,
+        invite: PendingInvite | None,  # None: the accept took no invite
+        expiry: InviteExpiry,
+        clock: float,
+    ) -> Restored:
         """Put back an invite a failed accept took, unless a newer one arrived.
 
         A new inviter may have filled the place it left, so the bound holds here
         as it does for :meth:`record`, and the invite put back may be the one
         dropped.  It keeps its first arrival, so the accept may have outlasted
-        it: *expiry* ages the set out at *clock* before the answer.  Return
-        whether its user still has an invite to accept.
+        it: *expiry* ages the set out at *clock* before the answer.  Say whether
+        that invite can still be accepted and, when not, why: an invite from
+        another session of its user replaced it, or it expired (whether or not
+        the list was also full), or the full list dropped it.
         """
+        if invite is None:
+            return Restored.KEPT
         if invite.user not in self._by_user:
             self._put(invite)
         self.age_out(expiry, clock)
-        return invite.user in self._by_user
+        if (current := self._by_user.get(invite.user)) is not None:
+            if current.session_key == invite.session_key:
+                return Restored.KEPT
+            return Restored.SUPERSEDED
+        if expiry.pending({invite.user: invite}, clock):
+            return Restored.DROPPED
+        return Restored.EXPIRED
 
     def _put(self, invite: PendingInvite) -> None:
         """Keep *invite*; a new inviter at the cap drops the oldest by arrival.

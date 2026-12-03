@@ -120,6 +120,16 @@ class TalkOpening:
         self._superseded = bool(self._sending)
         return line
 
+    def give_back(self, line: str) -> None:
+        """Hold again the line :meth:`take_held` took, for an accept that never went.
+
+        The invite is out again, so the line waits for their accept as before,
+        and a send in flight is no longer overtaken: if the relay refuses it,
+        its line is held again too.  Only an accept of the same hold gives back.
+        """
+        self._held = line
+        self._superseded = False
+
     def report_failed(self, line: str, *, earlier: bool = False) -> None:
         """Report *line* as one that may not have reached them; empty is ignored.
 

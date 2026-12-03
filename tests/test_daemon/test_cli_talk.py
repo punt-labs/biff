@@ -612,6 +612,52 @@ async def test_an_unreadable_reply_to_the_invite_is_shown_and_fails() -> None:
     link.set_plan.assert_not_awaited()
 
 
+async def test_an_unreadable_reply_to_the_invite_says_how_to_end_what_it_began() -> (
+    None
+):
+    """biffd may have accepted: the user is told how to reach that talk and end it."""
+    link = MagicMock()
+    link.talk = AsyncMock(side_effect=_carrying(""))
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+
+    assert await _noted(link, shown).run("eric:tty2", "") is False
+
+    assert any(
+        "biffd may have invited eric:tty2 or accepted their invite" in line
+        and "ends that talk when this biff talk exits" in line
+        for line in shown
+    ), shown
+    link.talk_end.assert_not_awaited()  # the session may hold another terminal's talk
+
+
+async def test_a_talk_biff_talk_leaves_by_exiting_is_ended_for_the_peer(
+    harness: Harness, repo: Path, bus: TalkBus
+) -> None:
+    """What the unreadable-invite note promises: exiting ends what biffd began."""
+    assert bus is not None
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    status = cast("dict[str, dict[str, str]]", await eric.request("status"))
+    eric_at = f"eric:{status['data']['tty_name']}"
+    link = await DaemonLink.open(_command(harness))
+    try:
+        await link.talk(eric_at, "")  # its reply unread, as it were
+        async with asyncio.timeout(5.0):
+            invites: list[dict[str, str]] = []
+            while not invites:
+                seen = _data(await eric.request("talk_read"))
+                invites = cast("list[dict[str, str]]", seen["invites"])
+                await asyncio.sleep(0.01)
+        await eric.request("talk", to=f"kai:{invites[0]['tty']}", message="")
+    finally:
+        await link.close()  # biff talk exits
+    async with asyncio.timeout(5.0):
+        ended = False
+        while not ended:
+            ended = bool(_data(await eric.request("talk_read"))["ended"])
+            await asyncio.sleep(0.01)
+
+
 async def test_a_line_whose_talk_ended_ends_the_conversation() -> None:
     """biffd refused the line: the talk it was typed into is over."""
     refused = "Your talk with eric:tty2 ended, so this line was not sent."

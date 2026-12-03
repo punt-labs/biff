@@ -23,7 +23,7 @@ from collections import deque
 from typing import TYPE_CHECKING, Protocol, Self, final, runtime_checkable
 
 from biff.invite_expiry import InviteExpiry
-from biff.pending_invites import PendingInvites
+from biff.pending_invites import PendingInvites, Restored
 from biff.talk_opening import TalkOpening
 from biff.talk_types import (
     MAX_BODY_LEN,
@@ -138,10 +138,7 @@ class TalkState:
         self._my_tty = tty
         self._my_tty_name = tty_name
         self._my_key = session_key
-        self._phase = TalkPhase.IDLE
-        self._partner = user
-        self._partner_tty = tty
-        self._partner_key = session_key
+        self._aim(TalkPhase.IDLE, user, tty, session_key)
         self._pending = PendingInvites()
         self._queue = deque()
         self._opening = TalkOpening()
@@ -508,10 +505,24 @@ class TalkState:
         carries no text, so it waits here until the partner accepts.
         """
         self._opening.hold(opening)
-        self._phase = TalkPhase.INVITING
-        self._partner = partner
-        self._partner_tty = partner_tty
-        self._partner_key = partner_key
+        self._aim(TalkPhase.INVITING, partner, partner_tty, partner_key)
+
+    def resume_invite(
+        self, *, partner: str, partner_tty: str, partner_key: str
+    ) -> None:
+        """Return to our invite after an accept of theirs connected nothing.
+
+        A failed accept is the accept not having happened (talk.tex): our
+        invite is still out on their side, so their accept of it must find us
+        inviting.  It is the same invite, so the opening is not held anew; the
+        accept gives its line back (:meth:`TalkOpening.give_back`).
+        """
+        self._aim(TalkPhase.INVITING, partner, partner_tty, partner_key)
+
+    def _aim(self, phase: TalkPhase, partner: str, tty: str, key: str) -> None:
+        """Set the phase and the partner it is with; idle names this session."""
+        self._phase = phase
+        self._partner, self._partner_tty, self._partner_key = partner, tty, key
 
     def begin_connected(
         self, *, partner: str, partner_tty: str, partner_key: str
@@ -525,10 +536,7 @@ class TalkState:
         """
         if self._phase is TalkPhase.IDLE:
             self._opening.start()
-        self._phase = TalkPhase.CONNECTED
-        self._partner = partner
-        self._partner_tty = partner_tty
-        self._partner_key = partner_key
+        self._aim(TalkPhase.CONNECTED, partner, partner_tty, partner_key)
 
     def consume_pending_invite(self, user: str) -> PendingInvite | None:
         """Pop and return the pending invite for *user*.
@@ -542,24 +550,22 @@ class TalkState:
         self.expire_stale_invites()
         return self._pending.pop(user)
 
-    def restore_pending_invite(self, invite: PendingInvite | None) -> bool:
-        """Re-insert an invite consumed by a failed accept; say if one remains.
+    def restore_pending_invite(self, invite: PendingInvite | None) -> Restored:
+        """Re-insert an invite consumed by a failed accept; say what became of it.
 
         *invite* is ``None`` when the accept consumed nothing (no usable invite
-        was pending): nothing is restored, and nothing was lost.  Otherwise the
-        answer is whether its user still has an invite to accept, which a full
-        list may have dropped, or which reached its deadline while the accept
-        failed.
+        was pending): nothing is restored, and nothing was lost.  Otherwise
+        its user still has an invite to accept, or a full list dropped it, or
+        it reached its deadline while the accept failed.
 
-        The accept path pops the invite *before* publishing the accept frame; a
-        transient publish failure would otherwise discard it, so a retry would
-        send a fresh *outbound* invite instead of re-accepting.  Restoring keeps
-        the invite acceptable on the next attempt.  A newer invite from the same
+        The accept pops the invite *before* publishing the accept frame; a
+        failed publish would otherwise lose it, and a retry would send a fresh
+        *outbound* invite instead of re-accepting.  A newer invite from the same
         user that arrived meanwhile is kept and the old one is not put back, so
         the restore never clobbers a supersession.  The invite keeps its first
         arrival, so it is reaped here once past its deadline, as on any read.
         """
-        return not invite or self._pending.restore(invite, _EXPIRY, time.monotonic())
+        return self._pending.restore(invite, _EXPIRY, time.monotonic())
 
     @property
     def opening(self) -> TalkOpening:
@@ -635,10 +641,7 @@ class TalkState:
         """Return to idle, clearing the partner sentinels (talk.tex LocalEnd)."""
         self._opening.clear()
         self._owed_accept = None
-        self._phase = TalkPhase.IDLE
-        self._partner = self._my_user
-        self._partner_tty = self._my_tty
-        self._partner_key = self._my_key
+        self._aim(TalkPhase.IDLE, self._my_user, self._my_tty, self._my_key)
 
     def set_tty_name(self, tty_name: str) -> None:
         """Update the display tty name used in outgoing notification frames."""

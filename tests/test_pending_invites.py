@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from biff.invite_expiry import InviteExpiry
-from biff.pending_invites import MAX_PENDING_INVITES, PendingInvites
+from biff.pending_invites import MAX_PENDING_INVITES, PendingInvites, Restored
 from biff.talk_types import TalkNotification
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u000" in users, "u001" in users, "late" in users) == (False, True, True)
-    assert not kept
+    assert kept is Restored.DROPPED
     assert "u000" in caplog.text
 
 
@@ -123,8 +123,42 @@ def test_a_restore_that_fits_says_the_invite_is_kept() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    assert invites.restore(taken, _NEVER, 0.0)
+    assert invites.restore(taken, _NEVER, 0.0) is Restored.KEPT
     assert "eric" in invites.snapshot()
+
+
+def test_a_restore_after_a_newer_invite_from_that_user_says_superseded() -> None:
+    """A newer session of the user invited meanwhile: it stays, the taken one goes.
+
+    The answer is not KEPT, since the invite the accept took cannot be
+    accepted again; a retry would invite that session or accept the newer one.
+    """
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    taken = invites.pop("eric")
+    assert taken is not None
+    invites.record(_invite("eric", "eric:new00002"), arrived=2.0)
+    assert invites.restore(taken, _NEVER, 3.0) is Restored.SUPERSEDED
+    assert invites.snapshot()["eric"].session_key == "eric:new00002"
+
+
+def test_a_restore_of_nothing_taken_loses_nothing() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    assert invites.restore(None, _NEVER, 0.0) is Restored.KEPT
+    assert "eric" in invites.snapshot()
+
+
+def test_a_restore_expired_and_crowded_out_says_it_expired() -> None:
+    """An invite past its deadline is gone for that reason, whatever else holds."""
+    invites = PendingInvites()
+    for n in range(MAX_PENDING_INVITES):
+        invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
+    taken = invites.pop("u000")
+    assert taken is not None
+    invites.record(_invite("late", "late:key00001"), arrived=600.0)
+    restored = invites.restore(taken, InviteExpiry(100.0), 115.0)
+    assert restored is Restored.EXPIRED
 
 
 def test_an_eviction_at_the_bound_is_logged_with_the_inviter(
@@ -143,5 +177,6 @@ def test_a_restore_past_the_deadline_says_the_invite_is_gone() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    assert not invites.restore(taken, InviteExpiry(5.0), 10.0)
+    restored = invites.restore(taken, InviteExpiry(5.0), 10.0)
+    assert restored is Restored.EXPIRED
     assert len(invites) == 0

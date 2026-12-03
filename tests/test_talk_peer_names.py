@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkOutcome
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.talk_types import PendingInvite, TalkNotification
 
 if TYPE_CHECKING:
@@ -55,7 +55,7 @@ async def test_a_hostile_peer_name_reaches_neither_the_terminal_nor_the_plan() -
         )
     )
     link.set_plan = AsyncMock()
-    link.talk_end = AsyncMock()
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
     said: list[str] = []
     console = MagicMock()
     console.prompt = "kai> "

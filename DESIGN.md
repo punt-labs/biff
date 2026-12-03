@@ -10525,21 +10525,44 @@ what a talk read keeps when it is cut off (PL-1877). Spec: `docs/specs/talk.tex`
 8. **A cancelled description refresh never costs a reply.** The MCP talk tools
    return the reply and refresh tool descriptions in a separate task.
 9. **A typed line is only ever a line.** `biff talk` sends each typed line as a
-   `talk` request with `line: true`. biffd sends it only into the live talk with
-   that partner and otherwise refuses it, saying the talk ended. Without the flag,
-   a line typed after a read took the partner's hangup reached the idle dispatcher
-   and became a new invite, or accepted a waiting one. The agent's `talk` tool
-   keeps the dispatcher: an agent names its intent per call.
+   `talk` request with `line: true`. biffd (`_TypedLine` in `commands/talk.py`) matches the address
+   against the partner the session connected with, by name and display tty, with
+   no presence lookup and never an accept: a partner who renamed their tty or whose
+   presence lapsed is still the one talking. It sends the line into that live talk,
+   refuses it once the talk ended, saying so, and refuses a line addressed to anyone
+   else while the talk goes on. Without the flag, a line typed after a read took the
+   partner's hangup reached the idle dispatcher and became a new invite, or
+   accepted a waiting one. The agent's `talk` tool keeps the dispatcher: an agent
+   names its intent per call.
 10. **An unreadable answer still shows what it carried.** `UnreadableReplyError`
     keeps biffd's text (`taken`) apart from the reason. `biff talk` shows the
     reason once across repeated unreadable readings, shows each reading's lines,
     and names a typed line it cannot confirm as one that may or may not have been
-    sent. Every `Error:` line is cleaned line by line (`SafeLines`), since
-    `terminal_safe` alone would join biffd's lines into one.
-11. **An invite put back is reaped on its deadline.** A failed accept restores the
-    invite it took with its first arrival; `PendingInvites.restore` ages the set at
-    once, so an accept that outlasted the deadline says to ask for a new invite
-    instead of to try again.
+    sent. An invite whose answer is unreadable is not ended by `biff talk`, since
+    the session may hold another terminal's talk; the complaint says biffd ends
+    whatever it began when `biff talk`, its last client, exits. Every `Error:` line,
+    and every reply, note and lost-connection text `biff talk` or `biff watch`
+    prints, is cleaned line by line (`SafeLines`), since `terminal_safe` alone would
+    join biffd's lines into one.
+11. **An invite put back is reaped on its deadline, and says why it is gone.** A
+    failed accept restores the invite it took with its first arrival;
+    `PendingInvites.restore` ages the set at once and answers `Restored`: kept,
+    superseded by an invite from another session of the same user, dropped by the
+    full list, or expired. Kept means the very invite taken, by session key, not
+    any invite from that user. An expired invite is named as expired even when the
+    list was also full. The accept's reply says to try again only when it was kept;
+    when superseded it names the newer session's address, since "try again" would
+    invite the old session or accept one never answered; otherwise it names the
+    cause and asks for a new invite.
+12. **A failed accept made while inviting returns to that invite.** talk.tex treats
+    a failed accept publish as the accept not having happened. Made while our own
+    invite to the same partner is out, the accept takes our held line
+    (`TalkOpening.take_held`); on failure `TalkState.resume_invite` restores the
+    inviting phase and partner and `TalkOpening.give_back` holds the line again,
+    without a new hold, so reports and a send in flight stay with this invite.
+    Rolling back to idle instead left our invite out on their side with nothing to
+    take their accept, so they connected to no one. Only a line typed with the
+    accept, which is not the line given back, is named as lost.
 
 **Rejected.**
 

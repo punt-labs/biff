@@ -266,7 +266,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_talk.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -301,7 +301,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_watch.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.833,
@@ -532,7 +532,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/commands/talk.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 10.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2488,8 +2488,8 @@
     "efferent_coupling": 4.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.756,
-    "avg_lcom": 0.756
+    "max_lcom": 0.793,
+    "avg_lcom": 0.793
   },
   "src/biff/talk_types.py": {
     "efferent_coupling": 2.0,

@@ -276,20 +276,35 @@
   invites stay within their bound of 100 even when a failed accept puts one
   back: whichever invite arrived first is dropped, the returned one included,
   and each drop is logged with the inviter's name; an accept that fails after
-  its invite was dropped that way says to ask them to invite you again, not to
-  try again; so does one that failed while its invite passed its deadline. A
+  its invite was dropped that way says so and to ask them to invite you again,
+  not to try again; one that failed while its invite passed its deadline says
+  the invite expired, and to ask them to invite you again; one that failed
+  after another session of the same user invited you names that session's
+  address to accept, instead of telling you to try again, which would have
+  invited the old session or accepted one you never answered. When both of
+  you invited each other and your accept fails, your own invite stays out,
+  still holding its first line, so their accept of it still connects you;
+  before, the session went idle, their accept was dropped, and they were left
+  connected to no one. Only a line typed with the failed accept is named as
+  lost. A
   line typed into `biff talk` is sent only into the live talk with that
-  partner: when the talk has ended, biffd refuses it, saying the talk ended,
-  and never sends it as a new invite or an accept, and `biff talk` ends the
-  conversation. When biffd's answer to an invite, a typed line or a hangup
+  partner, matched against the partner the talk connected with, so a partner
+  who renamed their tty or whose presence lapsed still gets it: when the talk
+  has ended, biffd refuses it, saying the talk ended, and never sends it as a
+  new invite or an accept, and `biff talk` ends the conversation; a line
+  addressed to anyone else is refused and the talk goes on. When biffd's
+  answer to an invite, a typed line or a hangup
   cannot be read, `biff talk` says why and shows the partner's lines and
   first-line reports biffd put in it; a typed line it cannot confirm is named
-  as one that may or may not have been sent. While talk readings stay
+  as one that may or may not have been sent, and an invite it cannot confirm
+  says biffd ends whatever talk it began when `biff talk` exits, unless another
+  biff command on that session is still running. While talk readings stay
   unreadable, the reason is shown once, each line biffd took is shown as it
   comes, and the deadline note says whether they answered could not be read
-  instead of that no one answered. Every `Error:` line from `biff`, the REPL
-  and `biff talk` shows biffd's multi-line text line by line, with terminal
-  control characters removed. A background refresh of the tool descriptions that fails is logged
+  instead of that no one answered. Every `Error:` line from `biff`, the REPL,
+  `biff watch` and `biff talk`, and every reply, note, refusal and lost
+  connection `biff talk` shows, keeps biffd's multi-line text line by line,
+  with terminal control characters removed. A background refresh of the tool descriptions that fails is logged
   naming the work, and still runs when keeping the calling client fails; an
   `arrivals` answer that is not an object is logged instead of ignored, and a
   `talk_listen` refusal still refreshes the descriptions. The biffd protocol is now version 3: after upgrading, a biffd still

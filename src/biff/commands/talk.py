@@ -25,6 +25,7 @@ from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
+from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
@@ -224,6 +225,54 @@ async def send_line(
     )
 
 
+@final
+class _TypedLine:
+    """A line typed into a live talk: it goes there or nowhere, never as an invite.
+
+    The address it was typed to is matched against the partner the session is
+    connected to, by the name and display tty it connected with, not looked up
+    in presence again: a partner who renamed their tty or whose presence lapsed
+    is still the one talking, and a lookup that missed would refuse a line into
+    a live talk.  Once a read took the talk's end the session is idle, and the
+    line is refused rather than sent as a new invite or as an accept.
+    """
+
+    __slots__ = ("_ctx",)
+
+    _ctx: TalkContext
+
+    def __new__(cls, ctx: TalkContext) -> Self:
+        """Type lines into *ctx*'s talk."""
+        self = super().__new__(cls)
+        self._ctx = ctx
+        return self
+
+    async def send(self, to: str, message: str) -> CommandResult:
+        """Send *message* into the live talk with *to*, or refuse it and say why."""
+        talk_state = self._ctx.talk
+        partner, partner_tty = talk_state.partner, talk_state.partner_tty
+        try:
+            user, tty = parse_address(to)
+        except ValueError as exc:
+            return CommandResult(text=str(exc), error=True)
+        if talk_state.phase is not TalkPhase.CONNECTED:
+            return CommandResult(
+                text=f"Your talk with {to} ended, so this line was not sent.",
+                error=True,
+            )
+        if user != partner or tty not in (None, partner_tty):
+            return CommandResult(
+                text=f"You are talking with {partner}:{partner_tty}, not {to}, so "
+                "this line was not sent.",
+                error=True,
+            )
+        key = talk_state.partner_key
+        done = await send_line(
+            self._ctx, to_key=key, display=f"{partner}:{partner_tty}", message=message
+        )
+        return Acceptance.settled(done, talk_state, key)
+
+
 async def send_opening(ctx: TalkContext) -> None:
     """Send the opening line still owed, while connected.
 
@@ -364,10 +413,11 @@ async def talk(
     :func:`invite`.  A supersession during the resolve await is refused rather
     than accepted against the stale key.
 
-    A *line* is typed into a live talk with *to* and is only ever sent there:
-    once a read took the talk's end, the session is idle, and the same call
-    would otherwise invite the partner again with the line as its opening.
+    A *line* is typed into a live talk with *to* and is only ever sent there
+    (:class:`_TypedLine`).
     """
+    if line:
+        return await _TypedLine(ctx).send(to, message)
     talk_state = ctx.talk
     talk_state.absorb_idle_invites()
     try:
@@ -375,15 +425,6 @@ async def talk(
     except ValueError as exc:
         return CommandResult(text=str(exc), error=True)
     relay_key, display = target.relay_key, target.display
-    if line and (
-        talk_state.phase is not TalkPhase.CONNECTED
-        or talk_state.partner_key != relay_key
-    ):
-        return CommandResult(
-            text=f"Your talk with {display} ended, so this line was not sent.",
-            error=True,
-        )
-
     if target.invite_changed(ctx):
         return CommandResult(
             text=f"{target.user}'s invite changed while connecting — try talk again.",
