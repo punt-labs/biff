@@ -331,6 +331,15 @@ class QueuedNotification:
     notif: TalkNotification
     arrived: float
 
+    def withdrawn_by(self, inviter: str, withdraw_key: str) -> bool:
+        """Whether a withdrawal from *inviter*'s *withdraw_key* cancels this frame."""
+        notif = self.notif
+        return (
+            notif.is_invite
+            and notif.nfrom == inviter
+            and notif.nfrom_key == withdraw_key
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AgentDrain:

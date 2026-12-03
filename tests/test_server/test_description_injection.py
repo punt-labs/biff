@@ -112,7 +112,7 @@ def test_neither_talk_read_nor_the_description_prints_a_hostile_command(
             "to_key": "kai:t",
         }
     )
-    talk.drain_idle()
+    talk.drain_for_agent()
 
     described = TalkDescription.of(talk)
 

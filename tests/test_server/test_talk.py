@@ -491,7 +491,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.partner_tty == "tty6"
         hint = TalkDescription.of(state.talk)
@@ -518,7 +518,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.phase is TalkPhase.IDLE  # rolled back, not stuck CONNECTED
@@ -536,7 +536,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "jfreeman" in state.talk.pending_invites  # restored, not lost
@@ -548,7 +548,7 @@ class TestDoTalk:
         ]
         state, nc = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         # Relay recovers; the retry must re-accept the still-pending invite.
@@ -567,7 +567,7 @@ class TestDoTalk:
         """
         state, _ = self._state([])  # jfreeman offline → resolution fails
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         assert "jfreeman" in state.talk.pending_invites
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "not online" in result.text.lower()
@@ -580,7 +580,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         assert "jfreeman" in state.talk.pending_invites
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.pending_invites == {}  # consumed on success
@@ -616,7 +616,7 @@ class TestDoTalk:
         ]
         state, nc = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # the invite we peek
+        state.talk.drain_for_agent()  # the invite we peek
 
         async def _supersede_during_resolve(
             _repos: object,
@@ -632,7 +632,7 @@ class TestDoTalk:
                     "to_key": "kai:kaihex01",
                 }
             )
-            state.talk.drain_idle()
+            state.talk.drain_for_agent()
             return sessions
 
         state.relay.get_sessions_for_repos = AsyncMock(
@@ -814,7 +814,7 @@ class TestDoTalkNoClobber:
                 "to_key": "kai:kaihex01",
             }
         )
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
 
     async def test_connected_to_a_talk_b_refuses_and_keeps_connection(self) -> None:
         """``talk B`` while connected to A blocks, keeps A, sends nothing."""
@@ -956,7 +956,7 @@ class TestTalkDescriptionActions:
                 "to_key": "kai:kaihex01",
             }
         )
-        talk.drain_idle()
+        talk.drain_for_agent()
         desc = TalkDescription.of(talk)
         assert "[TALK]" in desc
         assert "talk_read" in desc

@@ -77,7 +77,7 @@ class TestTalkDescriptionMarker:
                 "to_key": "kai:t",
             }
         )
-        talk.drain_idle()  # record the pending invite
+        talk.drain_for_agent()  # record the pending invite
         assert TalkDescription.of(talk).startswith("[TALK]")
 
 

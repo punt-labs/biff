@@ -30,7 +30,7 @@ def _invite_from_eric(ctx: CliContext) -> None:
             "to_key": ctx.session_key,
         }
     )
-    ctx.talk.drain_idle()
+    ctx.talk.drain_for_agent()
 
 
 async def test_a_bare_name_resolves_to_the_session_that_invited(

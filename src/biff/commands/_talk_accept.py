@@ -94,16 +94,24 @@ class Acceptance:
         """A re-accept's line: a message in a live talk, not a first line."""
         return self._message if self._was_connected else ""
 
-    def _report_cut_off(self, lines: tuple[str, ...], *, earlier: bool) -> None:
+    def _report_cut_off(
+        self,
+        lines: tuple[str, ...] = (),
+        *,
+        typed: tuple[str, ...] = (),
+        earlier: bool = False,
+    ) -> None:
         """Leave the lines a cancellation cut off for the next read to name.
 
-        *earlier* says their talk is over: decide it before any rollback,
-        since a rollback itself ends the talk.  A re-accept's own line is
-        reported as a typed line that may not have been sent.
+        *lines* are first lines; *earlier* says their talk is over: decide it
+        before any rollback, since a rollback itself ends the talk.  *typed*
+        lines, and a re-accept's own line, are reported as lines typed, never
+        as a first line: our invite, still out, holds that.
         """
         for line in lines:
             self._talk.opening.report_failed(line, earlier=earlier)
-        self._talk.opening.report_unsent(self._ordinary_line)
+        for line in (*typed, self._ordinary_line):
+            self._talk.opening.report_unsent(line)
 
     @staticmethod
     def reply(
@@ -165,18 +173,23 @@ class Acceptance:
         except RELAY_ERRORS:
             current = self._current  # a sent line is this talk's only while current
             restoration = self._talk.restore_pending_invite(consumed)
-            gone = restoration.next_step
-            lost, own, joined = self._undo()
+            lost, own, typed, joined = self._undo()
+            gone = self._next_step(restoration)
             if joined:
-                return await self._joined_by_theirs(own, restoration)
-            went = self.went_notes(self._talk) if current else ()
-            notes = (*went, *self.lost_notes(lost), *self.not_sent_notes(own))
+                return await self._joined_by_theirs(typed, restoration)
+            went = _NOTES.went_from(self._talk.opening) if current else ()
+            notes = (
+                *went,
+                *_NOTES.lost_lines(lost),
+                *_NOTES.not_sent_lines(own),
+                *(self._line_not_sent(line, live=False) for line in typed),
+            )
             return self._not_reached(notes, current=current, gone=gone)
         except BaseException:
             earlier = not self._current
             self._talk.restore_pending_invite(consumed)
-            lost, own, _ = self._undo()  # a cut-off publish may have gone
-            self._report_cut_off((*lost, *own), earlier=earlier)
+            lost, own, typed, _ = self._undo()  # a cut-off publish may have gone
+            self._report_cut_off((*lost, *own), typed=typed, earlier=earlier)
             logger.info("talk accept to %s cut off and rolled back", self._display)
             raise
         if not self._current:  # it ended meanwhile
@@ -188,12 +201,16 @@ class Acceptance:
         """The first lines only this accept would have sent: never sent if it failed."""
         return tuple(line for line in (self._dropped, self._first_line) if line)
 
-    def _undo(self) -> tuple[tuple[str, ...], tuple[str, ...], bool]:
-        """Undo a failed accept; return the first lines it leaves unsent.
+    def _undo(
+        self,
+    ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bool]:
+        """Undo a failed accept; return the lines it leaves unsent.
 
         The first tuple is what the opening held or was sending, which may have
-        reached them; the second is the accept's own lines, which go only after
-        the accept does.  The flag says their accept of our invite, which
+        reached them; the second is the accept's own first lines, which go only
+        after the accept does.  The third is a line typed with an accept made
+        while our invite was out: that invite holds the first line, so it is
+        never named as one.  The flag says their accept of our invite, which
         crossed this one, connected the talk after all.  Its invite is put back
         first, by the caller.  A talk that was live before the re-accept stays
         live, with its line still owed.  Otherwise the session returns to the
@@ -208,7 +225,7 @@ class Acceptance:
         so each line appears once.
         """
         if self._was_connected or not self._current:
-            return (), self._own_lines, False
+            return (), self._own_lines, (), False
         if self._ours is not None:
             partner, tty, key = self._ours
             joined = self._talk.resume_invite(
@@ -216,12 +233,12 @@ class Acceptance:
             )
             self._talk.opening.give_back(self._held)
             typed = self._message if self._dropped or not self._held else ""
-            return (), ((typed,) if typed else ()), joined
+            return (), (), ((typed,) if typed else ()), joined
         self._talk.reset()
-        return self._talk.opening.take_failed(), self._own_lines, False
+        return self._talk.opening.take_failed(), self._own_lines, (), False
 
     async def _joined_by_theirs(
-        self, own: tuple[str, ...], restoration: Restoration
+        self, typed: tuple[str, ...], restoration: Restoration
     ) -> CommandResult:
         """Reply to an accept that failed after their accept of our invite.
 
@@ -235,21 +252,33 @@ class Acceptance:
         try:
             await self._talk.send_opening()
         except BaseException:
-            self._report_cut_off(own, earlier=False)
+            self._report_cut_off(typed=typed)
             raise
         said = (
             f"Connected to {self._display} — they accepted your invite; "
             "your accept of theirs did not reach them."
         )
-        notes = list(self.not_sent_notes(own))
+        notes = [self._line_not_sent(line, live=True) for line in typed]
         if waiting := self._talk.opening.held:  # refused again: a read retries it
             notes.append(
                 "⚠ Your first line has not gone yet; talk_read sends it again: "
                 + visible_text(waiting)
             )
         if restoration.outcome is Restored.SUPERSEDED:
-            notes.append(restoration.next_step)
-        return self._connected_reply([said], notes, error=bool(own or waiting))
+            notes.append(self._next_step(restoration))
+        return self._connected_reply([said], notes, error=bool(typed or waiting))
+
+    def _next_step(self, restoration: Restoration) -> str:
+        """Say what to do next, once the rollback has settled the session.
+
+        A talk or an invite with another session refuses the newer invite's
+        accept, so the advice then starts with talk_end.
+        """
+        talk = self._talk
+        busy = talk.phase is not TalkPhase.IDLE and (
+            talk.partner_key != restoration.listed.session_key
+        )
+        return restoration.next_step(busy=busy)
 
     @property
     def _resumed(self) -> str:
@@ -296,8 +325,13 @@ class Acceptance:
         """
         if not self._ordinary_line:
             return ()
-        again = "; send it again" if current else ""
-        return (f"⚠ Your line was not sent{again}: {visible_text(self._message)}",)
+        return (self._line_not_sent(self._message, live=current),)
+
+    @staticmethod
+    def _line_not_sent(line: str, *, live: bool) -> str:
+        """Warn that a typed *line* never left; resend it only while *live*."""
+        again = "; send it again" if live else ""
+        return f"⚠ Your line was not sent{again}: {visible_text(line)}"
 
     async def _outlived(self, relay_key: str) -> CommandResult:
         """Reply to an accept that landed after its talk ended.
@@ -321,7 +355,7 @@ class Acceptance:
             except BaseException:
                 self._report_cut_off(own, earlier=True)
                 raise
-        notes = (*self.not_sent_notes(own), *self._unsent_notes(current=False))
+        notes = (*_NOTES.not_sent_lines(own), *self._unsent_notes(current=False))
         return self.reply(text, notes, error=bool(notes))
 
     async def _connected(self, relay_key: str) -> CommandResult:
@@ -402,42 +436,5 @@ class Acceptance:
         """
         text = f"Accepted {self._display}, but the talk has since ended."
         first = (self._first_line,) if self._first_line else ()
-        named = (*notes, *self.lost_notes(first), *self._unsent_notes(current=False))
+        named = (*notes, *_NOTES.lost_lines(first), *self._unsent_notes(current=False))
         return self.reply(text, named, error=True)
-
-    @staticmethod
-    def went_notes(talk: TalkState) -> tuple[str, ...]:
-        """Name the first line that went before the talk ended, once."""
-        went = talk.opening.take_sent()
-        return (_NOTES.went(went),) if went else ()
-
-    @classmethod
-    def end_notes(cls, talk: TalkState) -> tuple[str, ...]:
-        """Name the first lines an end leaves: the one that went, any that may not."""
-        opening = talk.opening
-        lost = cls.lost_notes(opening.take_failed())
-        unsent = (_NOTES.unsent(line) for line in opening.take_unsent())
-        return (*cls.went_notes(talk), *lost, *unsent, *cls.earlier_notes(talk))
-
-    @staticmethod
-    def earlier_notes(talk: TalkState) -> tuple[str, ...]:
-        """Name, once, an earlier talk's first lines: lost ones, then ones that went."""
-        opening = talk.opening
-        return (
-            *(_NOTES.earlier(line) for line in opening.take_earlier()),
-            *(_NOTES.earlier_went(line) for line in opening.take_earlier_sent()),
-        )
-
-    @staticmethod
-    def lost_notes(lines: tuple[str, ...]) -> tuple[str, ...]:
-        """Return a sentence for each first line that may not have reached them.
-
-        No note advises a resend: an accept or an end reply says itself whether
-        the talk is still live.
-        """
-        return tuple(_NOTES.lost(line, live=False) for line in lines)
-
-    @staticmethod
-    def not_sent_notes(lines: tuple[str, ...]) -> tuple[str, ...]:
-        """Return a sentence for each first line that was never sent."""
-        return tuple(_NOTES.not_sent(line) for line in lines)

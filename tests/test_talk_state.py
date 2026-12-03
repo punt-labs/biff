@@ -212,7 +212,7 @@ class TestReceive:
         """A keyless withdraw cannot apply to all sessions — dropped, invite intact."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.receive(_withdraw("eric", OTHER_KEY, to_key="")) is False
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
@@ -233,7 +233,7 @@ class TestReceive:
     def test_overflow_drops_oldest(self) -> None:
         """ReceiveOverflow: at the bound, the oldest is dropped, newest kept."""
         st = _make_state()
-        # Connected to the sender so drain_connected surfaces the partner's
+        # Connected to the sender so the drain surfaces the partner's
         # messages (DrainForeignMessage binds surfacing to the partner key).
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         for i in range(MAX_TALK_QUEUE):
@@ -241,7 +241,7 @@ class TestReceive:
         assert st.queued == MAX_TALK_QUEUE
         st.receive(_message("eric", OTHER_KEY, "newest"))
         assert st.queued == MAX_TALK_QUEUE
-        drained = st.drain_connected()[0]
+        drained = st.drain_for_agent().messages
         bodies = [n.nbody for n in drained]
         assert "m0" not in bodies  # oldest evicted
         assert bodies[0] == "m1"
@@ -255,7 +255,7 @@ class TestReceive:
 
 
 # ---------------------------------------------------------------------------
-# drain_idle — DrainInvite (talk.tex §DrainInvite)
+# Draining while idle — DrainInvite (talk.tex §DrainInvite)
 # ---------------------------------------------------------------------------
 
 
@@ -263,37 +263,38 @@ class TestDrainIdle:
     def test_records_pending_invite(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        drained = st.drain_idle()
-        assert len(drained) == 1
+        drain = st.drain_for_agent()
+        assert list(drain.pending) == ["eric"]
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
     def test_newer_invite_supersedes(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", "eric:oldsess"))
-        st.drain_idle()
+        st.drain_for_agent()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
     def test_multiple_invite_senders(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.receive(_invite("priya", "priya:xyz"))
-        st.drain_idle()
+        st.drain_for_agent()
         assert _pending_keys(st) == {"eric": OTHER_KEY, "priya": "priya:xyz"}
 
     def test_accept_not_recorded(self) -> None:
         st = _make_state()
         st.receive(_accept("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.pending_invites == {}
 
     def test_returns_all_drained(self) -> None:
         st = _make_state()
         st.receive(_message("eric", OTHER_KEY, "hi"))
         st.receive(_invite("eric", OTHER_KEY))
-        drained = st.drain_idle()
-        assert len(drained) == 2
+        drain = st.drain_for_agent()
+        assert [n.nbody for n in drain.messages] == ["hi"]
+        assert list(drain.pending) == ["eric"]
         assert st.queued == 0
 
 
@@ -315,6 +316,53 @@ class TestDrainWhileInviting:
         drain = st.drain_for_agent()
         assert (drain.auto_accept, drain.pending) == (None, {})
         assert st.phase is TalkPhase.CONNECTED
+
+    @staticmethod
+    def _inviting_with_their_invite() -> TalkState:
+        """Their invite drained while idle, then ours to the same session."""
+        st = _make_state()
+        st.receive(_invite("eric", OTHER_KEY))
+        st.drain_for_agent()
+        st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        return st
+
+    def test_their_accept_consumes_their_own_recorded_invite(self) -> None:
+        """DrainAcceptWhileInviting: pendingInvites' = pendingInvites ⩥ {partnerKey}."""
+        st = self._inviting_with_their_invite()
+        st.receive(_accept("eric", OTHER_KEY))
+        st.drain_for_agent()
+        assert (st.phase, _pending_keys(st)) == (TalkPhase.CONNECTED, {})
+
+    def test_an_accept_naming_another_user_still_consumes_the_partners_invite(
+        self,
+    ) -> None:
+        """The spec removes by session key, whatever user the frame names."""
+        st = self._inviting_with_their_invite()
+        st.receive(_accept("mallory", OTHER_KEY))
+        st.drain_for_agent()
+        assert (st.phase, _pending_keys(st)) == (TalkPhase.CONNECTED, {})
+
+    def test_an_accept_that_connects_leaves_no_crossing_behind(self) -> None:
+        """Connecting changes the phase, so it forgets any crossing noted before."""
+        st = self._inviting_with_their_invite()
+        st.receive(_accept("eric", OTHER_KEY))  # seen while inviting
+        st.drain_for_agent()
+        assert st.phase is TalkPhase.CONNECTED
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert joined is False
+
+    def test_a_foreign_accept_during_a_failed_accept_does_not_connect(self) -> None:
+        """Only the partner's own accept is consent to resume connected."""
+        st = self._inviting_with_their_invite()
+        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
+        st.receive(_accept("mallory", "mallory:99999999"))
+        st.drain_for_agent()
+        joined = st.resume_invite(
+            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
+        )
+        assert (joined, st.phase) == (False, TalkPhase.INVITING)
 
     def test_empty_queue_keeps_inviting(self) -> None:
         st = self._inviting(OTHER_KEY)
@@ -433,7 +481,8 @@ class TestOpeningHeld:
 
 
 # ---------------------------------------------------------------------------
-# drain_connected — DrainMessage / DrainEnd (talk.tex §DrainMessage, §DrainEnd)
+# Draining while connected — DrainMessage / DrainEnd (talk.tex §DrainMessage,
+# §DrainEnd)
 # ---------------------------------------------------------------------------
 
 
@@ -446,26 +495,26 @@ class TestDrainConnected:
     def test_message_surfaced(self) -> None:
         st = self._connected()
         st.receive(_message("eric", OTHER_KEY, "hello"))
-        surfaced, ended = st.drain_connected()
-        assert ended is False
-        assert len(surfaced) == 1
-        assert surfaced[0].nbody == "hello"
+        drain = st.drain_for_agent()
+        assert not any(n.is_end for n in drain.messages)
+        assert st.phase is TalkPhase.CONNECTED
+        assert len(drain.messages) == 1
+        assert drain.messages[0].nbody == "hello"
 
-    def test_invite_and_accept_dropped(self) -> None:
+    def test_invite_and_accept_not_surfaced(self) -> None:
         st = self._connected()
         st.receive(_invite("eric", OTHER_KEY))
         st.receive(_accept("eric", OTHER_KEY))
-        surfaced, ended = st.drain_connected()
-        assert surfaced == []
-        assert ended is False
+        drain = st.drain_for_agent()
+        assert drain.messages == ()
+        assert st.phase is TalkPhase.CONNECTED
 
     def test_end_resets_to_idle(self) -> None:
         st = self._connected()
         st.receive(_end("eric", OTHER_KEY))
-        surfaced, ended = st.drain_connected()
-        assert ended is True
-        assert len(surfaced) == 1
-        assert surfaced[0].is_end
+        drain = st.drain_for_agent()
+        assert any(n.is_end for n in drain.messages)
+        assert len(drain.messages) == 1
         assert st.phase is TalkPhase.IDLE
         assert st.partner == MY_USER  # sentinel restored
 
@@ -473,9 +522,9 @@ class TestDrainConnected:
         st = self._connected()
         st.receive(_message("eric", OTHER_KEY, "bye"))
         st.receive(_end("eric", OTHER_KEY))
-        surfaced, ended = st.drain_connected()
-        assert ended is True
-        assert len(surfaced) == 2
+        drain = st.drain_for_agent()
+        assert any(n.is_end for n in drain.messages)
+        assert len(drain.messages) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -494,33 +543,6 @@ class TestConnectedPartnerBinding:
         st = _make_state()
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         return st
-
-    def test_drain_connected_drops_foreign_message(self) -> None:
-        st = self._connected()
-        st.receive(_message("mallory", _FORGED_KEY, "forged", to_key=MY_KEY))
-        surfaced, ended = st.drain_connected()
-        assert surfaced == []
-        assert ended is False
-
-    def test_drain_connected_ignores_foreign_end(self) -> None:
-        st = self._connected()
-        st.receive(_end("mallory", _FORGED_KEY))
-        _surfaced, ended = st.drain_connected()
-        assert ended is False
-        assert st.phase is TalkPhase.CONNECTED  # forged end did not hang us up
-
-    def test_drain_connected_surfaces_partner_message(self) -> None:
-        st = self._connected()
-        st.receive(_message("eric", OTHER_KEY, "real", to_key=MY_KEY))
-        surfaced, _ended = st.drain_connected()
-        assert [n.nbody for n in surfaced] == ["real"]
-
-    def test_drain_connected_partner_end_resets(self) -> None:
-        st = self._connected()
-        st.receive(_end("eric", OTHER_KEY))
-        _surfaced, ended = st.drain_connected()
-        assert ended is True
-        assert st.phase is TalkPhase.IDLE
 
     def test_drain_for_agent_drops_foreign_message_while_connected(self) -> None:
         st = self._connected()
@@ -667,7 +689,7 @@ class TestConsumePendingInvite:
         st = _make_state()
         for user, key in mapping.items():
             st.receive(_invite(user, key))
-        st.drain_idle()
+        st.drain_for_agent()
         return st
 
     def test_found_returns_invite(self) -> None:
@@ -690,7 +712,7 @@ class TestConsumePendingInvite:
     def test_empty_key_treated_as_none(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", ""))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.consume_pending_invite("eric") is None
 
 
@@ -756,16 +778,6 @@ class TestTransitions:
         st.receive(_accept("eric", OTHER_KEY))
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         return st
-
-    def test_their_accept_drained_while_connected_makes_a_resume_connect(
-        self,
-    ) -> None:
-        st = self._accepted_while_inviting_then_connected()
-        st.drain_connected()
-        joined = st.resume_invite(
-            partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
-        )
-        assert (joined, st.phase) == (True, TalkPhase.CONNECTED)
 
     def test_their_accept_an_agent_drains_while_connected_makes_a_resume_connect(
         self,
@@ -941,7 +953,7 @@ class TestHintNamesSession:
         """A keyless invite cannot name a session, so it never becomes pending."""
         st = _make_state()
         st.receive(_invite("eric", ""))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.pending_invites == {}
 
     def test_recorded_invite_always_carries_a_named_session(self) -> None:
@@ -966,7 +978,7 @@ class TestWithdraw:
         """P-WD-1: a withdraw drops an invite already drained into pending."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert _pending_keys(st) == {"eric": OTHER_KEY}
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
         assert st.pending_invites == {}
@@ -978,7 +990,7 @@ class TestWithdraw:
         assert st.queued == 1
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
         assert st.queued == 0
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.pending_invites == {}
 
     def test_withdraw_one_of_several_preserves_others(self) -> None:
@@ -986,7 +998,7 @@ class TestWithdraw:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.receive(_invite("priya", "priya:xyz"))
-        st.drain_idle()
+        st.drain_for_agent()
         st.receive(_withdraw("eric", OTHER_KEY))
         assert _pending_keys(st) == {"priya": "priya:xyz"}
 
@@ -994,7 +1006,7 @@ class TestWithdraw:
         """P-WD-neg: withdrawing an unknown inviter changes nothing."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.receive(_withdraw("zed", "zed:999")) is False
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
@@ -1002,7 +1014,7 @@ class TestWithdraw:
         """WithdrawArrive: a withdraw whose key matches the invite clears it."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
         assert st.pending_invites == {}
 
@@ -1016,7 +1028,7 @@ class TestWithdraw:
         """
         st = _make_state()
         st.receive(_invite("eric", "eric:sessionB"))  # the live invite
-        st.drain_idle()
+        st.drain_for_agent()
         assert _pending_keys(st) == {"eric": "eric:sessionB"}
         # A stale withdraw keyed to eric's earlier session A arrives late.
         assert st.receive(_withdraw("eric", "eric:sessionA")) is False
@@ -1026,7 +1038,7 @@ class TestWithdraw:
         """WithdrawForeign: a withdraw whose key names another session is dropped."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.receive(_withdraw("eric", "eric:wrongkey")) is False
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
@@ -1044,7 +1056,7 @@ class TestWithdraw:
         # A withdraw keyed to eric's earlier session A arrives before we drain.
         assert st.receive(_withdraw("eric", "eric:sessionA")) is False
         assert st.queued == 1  # the live queued invite is preserved
-        st.drain_idle()
+        st.drain_for_agent()
         assert _pending_keys(st) == {"eric": "eric:sessionB"}
 
 
@@ -1068,7 +1080,7 @@ class TestHasPendingTraffic:
         """A drained invite (queue empty) is traffic — not silence to sleep on."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()  # invite moves to pending; queue drains to empty
+        st.drain_for_agent()  # invite moves to pending; queue drains to empty
         assert st.queued == 0
         assert st.has_pending_traffic is True
 
@@ -1113,7 +1125,7 @@ class TestExpiry:
         monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: arrived)
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         return st, st.pending_invites["eric"].arrived
 
     def test_fresh_invite_survives_a_tick(
@@ -1140,7 +1152,7 @@ class TestExpiry:
         # A second, fresher invite recorded one second after the first.
         monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: arrived + 1.0)
         st.receive(_invite("priya", "priya:xyz"))
-        st.drain_idle()
+        st.drain_for_agent()
         priya_arrived = st.pending_invites["priya"].arrived
         # Sweep at a time that has matured eric but not priya.
         now = arrived + PENDING_INVITE_TTL
@@ -1191,7 +1203,7 @@ class TestExpiry:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))  # enqueued at T=1000
         monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: 1200.0)
-        st.drain_idle()  # drained 200s later; arrived must stay 1000, not 1200
+        st.drain_for_agent()  # drained 200s later; arrived must stay 1000, not 1200
         assert st.pending_invites["eric"].arrived == 1000.0
         # Not yet reaped just before the original window closes.
         assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL - 0.001) == 0
@@ -1302,14 +1314,14 @@ class TestPendingBound:
     def _fill_to_cap(st: TalkState) -> None:
         for i in range(MAX_PENDING_INVITES):
             st.receive(_invite(f"u{i}", f"u{i}:s{i}"))
-        st.drain_idle()
+        st.drain_for_agent()
 
     def test_new_inviter_at_cap_evicts_oldest(self) -> None:
         st = _make_state()
         self._fill_to_cap(st)
         assert len(st.pending_invites) == MAX_PENDING_INVITES
         st.receive(_invite("newcomer", "newcomer:sess"))
-        st.drain_idle()
+        st.drain_for_agent()
         assert len(st.pending_invites) == MAX_PENDING_INVITES  # still bounded
         assert "u0" not in st.pending_invites  # oldest-by-arrival evicted
         assert "newcomer" in st.pending_invites
@@ -1318,7 +1330,7 @@ class TestPendingBound:
         st = _make_state()
         self._fill_to_cap(st)
         st.receive(_invite("u0", "u0:newsession"))  # same inviter, new session
-        st.drain_idle()
+        st.drain_for_agent()
         assert len(st.pending_invites) == MAX_PENDING_INVITES  # nothing evicted
         assert st.pending_invites["u0"].session_key == "u0:newsession"
 
@@ -1339,16 +1351,16 @@ class TestPendingBound:
         for i in range(MAX_PENDING_INVITES):
             clock[0] = 1000.0 + i  # u0 arrives oldest, u99 newest
             st.receive(_invite(f"u{i}", f"u{i}:s{i}"))
-            st.drain_idle()
+            st.drain_for_agent()
         # Supersede u0 at a fresh, newest time: refreshes arrival, keeps position.
         clock[0] = 1150.0
         st.receive(_invite("u0", "u0:refreshed"))
-        st.drain_idle()
+        st.drain_for_agent()
         assert st.pending_invites["u0"].arrived == 1150.0
         # New inviter at the cap must evict u1 (the true oldest by arrival).
         clock[0] = 1151.0
         st.receive(_invite("newcomer", "newcomer:sess"))
-        st.drain_idle()
+        st.drain_for_agent()
         assert "u1" not in st.pending_invites  # true oldest-by-arrival evicted
         assert "u0" in st.pending_invites  # refreshed — not evicted
         assert "newcomer" in st.pending_invites
@@ -1358,7 +1370,7 @@ class TestPendingBound:
         st = _make_state()
         for i in range(MAX_PENDING_INVITES + 50):
             st.receive(_invite(f"u{i}", f"u{i}:s{i}"))
-            st.drain_idle()  # drain each so the queue bound never masks this
+            st.drain_for_agent()  # drain each so the queue bound never masks this
             assert len(st.pending_invites) <= MAX_PENDING_INVITES
         assert len(st.pending_invites) == MAX_PENDING_INVITES
 
@@ -1405,7 +1417,7 @@ class TestStaleInviteReapedOnRead:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         if drained:
-            st.drain_idle()
+            st.drain_for_agent()
         clock[0] += age
         return st
 
@@ -1453,7 +1465,7 @@ class TestStaleInviteReapedOnRead:
         monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        st.drain_idle()
+        st.drain_for_agent()
         taken = st.consume_pending_invite("eric")
         assert taken is not None
         clock[0] += PENDING_INVITE_TTL  # the accept failed only after this long

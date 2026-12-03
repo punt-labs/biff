@@ -303,62 +303,11 @@ class TalkState:
         """
         matched = self._pending.withdraw(inviter, withdraw_key)
         before = len(self._queue)
-        self._queue = deque(
-            q
-            for q in self._queue
-            if not (
-                q.notif.is_invite
-                and q.notif.nfrom == inviter
-                and q.notif.nfrom_key == withdraw_key
-            )
-        )
+        kept = (q for q in self._queue if not q.withdrawn_by(inviter, withdraw_key))
+        self._queue = deque(kept)
         return matched or len(self._queue) != before
 
     # -- Drain (talk.tex Drain* operations) --
-
-    def drain_idle(self) -> list[TalkNotification]:
-        """Drain the queue while idle; record invites in ``pendingInvites``.
-
-        Mirrors talk.tex ``DrainInvite``: each invite maps its sender to
-        the invite's originating session key so a later ``talk`` command
-        can target its accept.  A newer invite supersedes the older one
-        (function override).  Returns every drained notification for the
-        front-end to render.
-        """
-        drained = self._drain_queued()
-        for q in drained:
-            if q.notif.is_invite:
-                self._pending.record(q.notif, arrived=q.arrived)
-        return [q.notif for q in drained]
-
-    def drain_connected(self) -> tuple[list[TalkNotification], bool]:
-        """Drain the queue while connected; surface messages and remote hangup.
-
-        Mirrors talk.tex ``DrainMessage`` (a message is displayed) and
-        ``DrainEnd`` (an end frame returns us to idle).  Invites and
-        accepts are protocol noise here and dropped.  A message or end whose
-        originating key is not the connected partner's is a foreign frame
-        (talk.tex ``DrainForeignMessage`` / ``DrainForeignEnd``): it is
-        dequeued and skipped so a forged frame cannot inject a line into the
-        conversation or hang it up.  Returns ``(notifications, ended)`` where
-        *ended* is ``True`` when the partner hung up; on hangup the state
-        resets to idle.
-        """
-        surfaced: list[TalkNotification] = []
-        ended = False
-        for q in self._drain_queued():
-            notif = q.notif
-            if notif.is_invite or notif.is_accept:
-                self._note_crossing(notif)
-                continue
-            if notif.nfrom_key != self._partner_key:
-                continue  # DrainForeignMessage / DrainForeignEnd — not the partner
-            if notif.is_end:
-                ended = True
-            surfaced.append(notif)
-        if ended:
-            self.reset()
-        return surfaced, ended
 
     def drain_for_agent(self) -> AgentDrain:
         """Drain the whole queue in one non-modal pass for the MCP agent.
@@ -408,7 +357,7 @@ class TalkState:
         # Defer the reset until the whole batch drains: resetting mid-loop flips
         # phase CONNECTED→IDLE and disarms the foreign-frame guard for every
         # later frame, so a forged message trailing the partner's end would fall
-        # through and surface.  drain_connected uses the same deferred-reset.
+        # through and surface.
         if ended:
             self.reset()
         return AgentDrain(
@@ -433,8 +382,8 @@ class TalkState:
             and notif.nfrom_key == self._partner_key
             and self._my_key > self._partner_key
         ):
-            self._phase = TalkPhase.CONNECTED
-            self._pending.withdraw(notif.nfrom, notif.nfrom_key)
+            self._connect()
+            self._pending.consume_session(notif.nfrom_key)
             self._owed_accept = notif
             return True
         self._pending.record(notif, arrived=arrived)
@@ -449,8 +398,8 @@ class TalkState:
         sessions stays (talk.tex ``DrainAcceptWhileInviting``).
         """
         if self.accepted_by(notif):
-            self._phase = TalkPhase.CONNECTED
-            self._pending.withdraw(notif.nfrom, notif.nfrom_key)
+            self._connect()
+            self._pending.consume_session(notif.nfrom_key)
         else:
             self._note_crossing(notif)
 
@@ -524,7 +473,7 @@ class TalkState:
         phase = TalkPhase.CONNECTED if crossed else TalkPhase.INVITING
         self._aim(phase, partner, partner_tty, partner_key)
         if crossed:
-            self._pending.withdraw(partner, partner_key)
+            self._pending.consume_session(partner_key)
         return crossed
 
     def _aim(self, phase: TalkPhase, partner: str, tty: str, key: str) -> None:
@@ -536,6 +485,12 @@ class TalkState:
         self._crossed = False
         self._phase = phase
         self._partner, self._partner_tty, self._partner_key = partner, tty, key
+
+    def _connect(self) -> None:
+        """Connect to the session we invited, which has just accepted."""
+        self._aim(
+            TalkPhase.CONNECTED, self._partner, self._partner_tty, self._partner_key
+        )
 
     def begin_connected(
         self, *, partner: str, partner_tty: str, partner_key: str
@@ -672,8 +627,7 @@ class TalkState:
             raise ValueError(msg)
         self._my_tty = tty
         self._my_key = session_key
-        self._partner_tty = tty
-        self._partner_key = session_key
+        self._aim(TalkPhase.IDLE, self._partner, tty, session_key)
 
     # -- Send (ephemeral core-NATS publish — talk.tex Send*/publish side effects) --
 
@@ -718,7 +672,7 @@ class TalkState:
     def _drain_queued(self) -> list[QueuedNotification]:
         """Pop all queued notifications in FIFO order, keeping arrival stamps.
 
-        Invite-recording drains (``drain_idle``, ``drain_for_agent``) need each
+        The invite-recording drain (``drain_for_agent``) needs each
         frame's enqueue time to carry an invite's original TTL anchor into
         ``PendingInvite.arrived`` — so the pending window measures from arrival,
         not from drain.

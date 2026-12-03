@@ -53,8 +53,7 @@ class Restoration:
     same aging as *outcome*, so a later look that finds it gone cannot
     contradict the answer."""
 
-    @property
-    def next_step(self) -> str:
+    def next_step(self, *, busy: bool = False) -> str:
         """Say what to do next, given what became of the invite put back.
 
         A newer invite from another session of the same user is named by the
@@ -64,14 +63,19 @@ class Restoration:
         :attr:`~biff.talk_types.PendingInvite.accept_command`, which prints no
         address outside the ``talk`` grammar: the newer invite's tty is the
         sender's text.  The newer invite is the one the put-back listed, never
-        looked up again: it may age out in between.
+        looked up again: it may age out in between.  *busy* says the session is
+        in a talk or an invite with another session, which refuses that accept
+        until talk_end.
         """
         if self.outcome is not Restored.SUPERSEDED:
             return _NEXT_STEP[self.outcome]
         newer = self.listed
         said = f"{newer.user} invited you again from another session"
         command = newer.accept_command
-        return f"{said}; {command} accepts that invite." if command else f"{said}."
+        if not command:
+            return f"{said}."
+        after = "after talk_end, " if busy else ""
+        return f"{said}; {after}{command} accepts that invite."
 
 
 _NEXT_STEP = {
@@ -83,7 +87,7 @@ _NEXT_STEP = {
     Restored.EXPIRED: "their invite expired, so ask them to invite you again.",
 }
 """What to do after a put-back, by its outcome; a superseded one names the newer
-invite itself (:attr:`Restoration.next_step`)."""
+invite itself (:meth:`Restoration.next_step`)."""
 
 
 @final
@@ -149,6 +153,19 @@ class PendingInvites:
             return False
         del self._by_user[inviter]
         return True
+
+    def consume_session(self, session_key: str) -> None:
+        """Drop every invite from *session_key*, whatever user it names.
+
+        Connecting to a session consumes its invite (talk.tex removes every
+        entry whose value is ``partnerKey``): the match is the key, so a frame
+        that names another user cannot leave the partner's invite.
+        """
+        self._by_user = {
+            user: invite
+            for user, invite in self._by_user.items()
+            if invite.session_key != session_key
+        }
 
     def pop(self, user: str) -> PendingInvite | None:
         """Remove and return *user*'s invite; ``None`` when there is none."""

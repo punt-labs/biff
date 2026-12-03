@@ -150,7 +150,7 @@ class TestAcceptRestoresPendingInvite:
             tty_name="tty1",
         )
         talk.receive(self._invite_frame("kai:kaihex01"))
-        talk.drain_idle()  # record the pending invite
+        talk.drain_for_agent()  # record the pending invite
         assert "jfreeman" in talk.pending_invites
         ctx = MagicMock()
         ctx.talk = talk

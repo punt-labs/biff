@@ -11,6 +11,7 @@ from biff.formatting import visible_text
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from biff.talk_opening import TalkOpening
     from biff.talk_reading import TalkReading
 
 __all__ = ["OpeningNotes"]
@@ -88,6 +89,37 @@ class OpeningNotes:
     def unsent(self, line: str) -> str:
         """Warn that a *line* typed into a live talk may not have been sent."""
         return self._warned("a line you typed may not have been sent", line)
+
+    def lost_lines(self, lines: tuple[str, ...]) -> tuple[str, ...]:
+        """Warn, per first line, that it may not have reached them.
+
+        No note advises a resend: an accept or an end reply says itself whether
+        the talk is still live.
+        """
+        return tuple(self.lost(line, live=False) for line in lines)
+
+    def not_sent_lines(self, lines: tuple[str, ...]) -> tuple[str, ...]:
+        """Warn, per first line, that it was never sent."""
+        return tuple(self.not_sent(line) for line in lines)
+
+    def went_from(self, opening: TalkOpening) -> tuple[str, ...]:
+        """Name the first line that went before the talk ended, once."""
+        went = opening.take_sent()
+        return (self.went(went),) if went else ()
+
+    def earlier_from(self, opening: TalkOpening) -> tuple[str, ...]:
+        """Name, once, an earlier talk's first lines: lost ones, then ones that went."""
+        return (
+            *(self.earlier(line) for line in opening.take_earlier()),
+            *(self.earlier_went(line) for line in opening.take_earlier_sent()),
+        )
+
+    def left_by_end(self, opening: TalkOpening) -> tuple[str, ...]:
+        """Name the first lines an end leaves: the one that went, any that may not."""
+        lost = self.lost_lines(opening.take_failed())
+        unsent = (self.unsent(line) for line in opening.take_unsent())
+        went = self.went_from(opening)
+        return (*went, *lost, *unsent, *self.earlier_from(opening))
 
     def unsettled(self, reading: TalkReading) -> list[str]:
         """Return every note *reading* carries but the first line that went.

@@ -63,6 +63,16 @@ def test_a_withdrawal_from_another_session_changes_nothing() -> None:
     assert len(invites) == 0
 
 
+def test_consuming_a_session_drops_its_invites_by_key_alone() -> None:
+    """Whatever user an entry names, the session key decides; others stay."""
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:live0001"), arrived=1.0)
+    invites.record(_invite("mallory", "eric:live0001"), arrived=2.0)
+    invites.record(_invite("zed", "zed:other001"), arrived=3.0)
+    invites.consume_session("eric:live0001")
+    assert list(invites.snapshot()) == ["zed"]
+
+
 def test_a_restored_invite_never_replaces_a_newer_one() -> None:
     invites = PendingInvites()
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
@@ -157,13 +167,18 @@ def test_the_next_step_after_a_put_back_names_what_to_do() -> None:
     invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
     taken = invites.pop("eric")
     assert taken is not None
-    assert invites.restore(taken, _NEVER, 2.0).next_step == "try again."
+    assert invites.restore(taken, _NEVER, 2.0).next_step() == "try again."
     taken = invites.pop("eric")
     assert taken is not None
     invites.record(_invite("eric", "eric:new00002"), arrived=3.0)
-    assert invites.restore(taken, _NEVER, 4.0).next_step == (
+    restoration = invites.restore(taken, _NEVER, 4.0)
+    assert restoration.next_step() == (
         "eric invited you again from another session; "
         "talk eric:tty2 accepts that invite."
+    )
+    assert restoration.next_step(busy=True) == (
+        "eric invited you again from another session; "
+        "after talk_end, talk eric:tty2 accepts that invite."
     )
 
 

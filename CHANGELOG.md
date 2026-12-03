@@ -295,11 +295,15 @@
   was on its way. If the relay refuses that first line, the reply says it has
   not gone yet and `talk_read` sends it again. Only a line typed
   with the failed accept is named as not sent: it was never sent, and a
-  cancellation cutting off the first line still names it at the next read.
-  Connecting to one of a user's sessions, by their accept or by both of you
-  inviting each other, removes only that session's invite: a newer invite from
-  another of their sessions stays to be answered, and the reply to a failed
-  accept that ends connected gives the `talk` command that accepts it. A
+  cancellation cutting off the first line or the accept names it at the next
+  read as a line you typed that may not have been sent, never as the talk's
+  first line. Connecting to one of a user's sessions, by their accept or by
+  both of you inviting each other, removes only that session's invite, matched
+  by its session key whatever user the frame names: a newer
+  invite from another of their sessions stays to be answered, and the reply to
+  a failed accept gives the `talk` command that accepts it, preceded by "after
+  talk_end" when you are in a talk or inviting someone else, since `talk`
+  refuses a second partner until then. A
   line typed into `biff talk` is sent only into the live talk with that
   partner, matched against the partner the talk connected with, so a partner
   who renamed their tty or whose presence lapsed still gets it: when the talk

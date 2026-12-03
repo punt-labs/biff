@@ -23,6 +23,7 @@ from biff.commands._talk_accept import Acceptance
 from biff.commands._talk_relay import publish_failure
 from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
+from biff.opening_notes import OpeningNotes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 from biff.tty import parse_address
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
     from biff.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
+
+_NOTES = OpeningNotes.for_agent()
 
 
 class TalkContext(Protocol):
@@ -141,7 +144,7 @@ async def invite(
         talk_state.reset()
         return Acceptance.reply(
             f"Could not reach {display} — invite not sent; try again.",
-            Acceptance.end_notes(talk_state),
+            _NOTES.left_by_end(talk_state.opening),
             error=True,
         )
     after = (
@@ -150,7 +153,7 @@ async def invite(
         else "When they accept, talk_read shows replies."
     )
     return Acceptance.reply(
-        f"Invite sent to {display}. {after}", Acceptance.earlier_notes(talk_state)
+        f"Invite sent to {display}. {after}", _NOTES.earlier_from(talk_state.opening)
     )
 
 
@@ -331,7 +334,7 @@ class TalkEnding:
         """Return the end's reply, taking the reports it names; awaits nothing."""
         if self._was_idle:
             return CommandResult(text="No active talk session.")
-        notes = Acceptance.end_notes(talk_state)
+        notes = _NOTES.left_by_end(talk_state.opening)
         partner = self._partner
         if self._reached:
             return Acceptance.reply(f"Talk session with {partner} ended.", notes)

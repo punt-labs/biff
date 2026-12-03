@@ -13,8 +13,8 @@ import re
 import pytest
 
 from biff.cli_talk_view import TalkView
-from biff.commands._talk_accept import Acceptance
 from biff.commands.talk_read import TalkReadout
+from biff.opening_notes import OpeningNotes
 from biff.talk_reading import TalkReading, TalkStanding
 from biff.talk_types import AgentDrain
 from tests._reading import quiet_reading
@@ -68,4 +68,4 @@ def test_the_agent_and_the_terminal_say_the_same_thing(
 
 def test_an_end_names_a_lost_line_as_a_read_does() -> None:
     reading = quiet_reading(opening_failed=("hi",))
-    assert list(Acceptance.lost_notes(("hi",))) == _agent(reading)
+    assert list(OpeningNotes.for_agent().lost_lines(("hi",))) == _agent(reading)
