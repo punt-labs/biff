@@ -11,11 +11,16 @@ from __future__ import annotations
 import re
 from typing import Literal
 
+import pytest
+
 from biff.cli_talk_view import TalkView
+from biff.line_report import LineReport
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from biff.talk_types import TalkNotification
 from biff.talk_wire import WireInvite, WireMessage
+from biff.unreadable_reply import UnreadableReplyError
+from tests._reading import quiet_reading
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -45,6 +50,7 @@ def _invite(user: str = "eric", tty: str = "tty2") -> WireInvite:
             "tty": tty,
             "label": f"{user}:{tty}",
             "accept": f"talk {user}:{tty}",
+            "key": f"{user}:{tty}-key",
         }
     )
 
@@ -52,19 +58,7 @@ def _invite(user: str = "eric", tty: str = "tty2") -> WireInvite:
 def _reading(
     messages: tuple[WireMessage, ...] = (), invites: tuple[WireInvite, ...] = ()
 ) -> TalkReading:
-    return TalkReading(
-        lines=(),
-        messages=messages,
-        invites=invites,
-        ended=False,
-        accept_published=True,
-        opening="",
-        opening_unsent=False,
-        dropped=0,
-        ready=True,
-        phase="idle",
-        peer="",
-    )
+    return quiet_reading(messages=messages, invites=invites)
 
 
 def _view(*, stamped: bool = False) -> TalkView:
@@ -176,10 +170,22 @@ class TestBanners:
         """Two senders `talk` cannot address: neither hides the other."""
         view = _view()
         first = WireInvite.model_validate(
-            {"from": "J F", "tty": "tty1", "label": "J F:tty1"}
+            {
+                "from": "J F",
+                "tty": "tty1",
+                "label": "J F:tty1",
+                "accept": None,
+                "key": "k1",
+            }
         )
         second = WireInvite.model_validate(
-            {"from": "a@b", "tty": "tty2", "label": "a@b:tty2"}
+            {
+                "from": "a@b",
+                "tty": "tty2",
+                "label": "a@b:tty2",
+                "accept": None,
+                "key": "k2",
+            }
         )
 
         lines = view.banners(_reading(invites=(first, second)))
@@ -189,19 +195,6 @@ class TestBanners:
         assert ("J F" in text, "a@b" in text) == (True, True)
         assert "run who" in text
         assert " to accept" not in text.replace("accepts", "")
-
-    def test_an_invite_from_an_older_biffd_with_an_empty_accept_is_announced(
-        self,
-    ) -> None:
-        """A biffd started before the upgrade sends ``accept: ""`` for it."""
-        old = WireInvite.model_validate(
-            {"from": "J F", "tty": "tty1", "label": "J F:tty1", "accept": ""}
-        )
-
-        lines = _view().banners(_reading(invites=(old,)))
-
-        assert len(lines) == 1
-        assert "its address is not one `talk` accepts: run who" in _strip_ansi(lines[0])
 
     def test_message_shows_sender_prefix(self) -> None:
         lines = _view().banners(_reading((_message("message", body="hi there"),)))
@@ -237,6 +230,7 @@ class TestBanners:
                 "tty": "tty2",
                 "label": "eric:tty2",
                 "accept": "talk eric:tty2\x1b[2J",
+                "key": "eric:k",
             }
         )
         lines = _view().banners(_reading(invites=(hostile,)))
@@ -260,3 +254,101 @@ class TestDropped:
 
     def test_nothing_is_said_when_nothing_was_lost(self) -> None:
         assert _view().dropped(_reading()) == []
+
+
+def _report(line: str, outcome: str, partner: str = "eric") -> LineReport:
+    return LineReport.model_validate(
+        {"line": line, "partner": partner, "outcome": outcome}
+    )
+
+
+def test_a_line_that_went_to_the_peer_shown_echoes_as_typed() -> None:
+    reading = _reading().model_copy(
+        update={
+            "reports": (_report("hello", "sent"),),
+            "phase": "connected",
+            "peer": "eric",
+        }
+    )
+    assert TalkView.line_notes(reading) == ["you> hello"]
+
+
+def test_a_line_that_went_to_an_earlier_partner_names_that_partner() -> None:
+    reading = _reading().model_copy(
+        update={
+            "reports": (_report("old", "sent", "bob"),),
+            "phase": "connected",
+            "peer": "eric",
+        }
+    )
+    assert TalkView.line_notes(reading) == ["Your line went to bob: old"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "warning"),
+    [
+        ("maybe_sent", "Warning: your line to eric may not have been sent: hello"),
+        ("not_sent", "Warning: your line to eric was not sent: hello"),
+    ],
+)
+def test_a_line_that_did_not_surely_go_is_a_warning_naming_its_partner(
+    outcome: str, warning: str
+) -> None:
+    reading = _reading().model_copy(update={"reports": (_report("hello", outcome),)})
+    assert TalkView.line_notes(reading) == [warning]
+
+
+def test_a_line_not_there_yet_has_one_note() -> None:
+    reading = _reading().model_copy(
+        update={"waiting": ("hello",), "phase": "connected", "peer": "eric"}
+    )
+    assert TalkView.line_notes(reading) == [
+        "Your line to eric has not gone yet; it shows here when it does: hello"
+    ]
+
+
+def test_an_idle_prompt_names_every_line_report() -> None:
+    """A read at an idle prompt takes these out of biffd: it must show them."""
+    reading = _reading().model_copy(
+        update={
+            "reports": (
+                _report("went", "sent"),
+                _report("lost", "maybe_sent"),
+                _report("old", "not_sent", "bob"),
+            ),
+        }
+    )
+    shown = "\n".join(TalkView(ReplDisplay()).banners(reading))
+    for line in ("went", "lost", "old"):
+        assert line in shown
+
+
+def test_an_unreadable_reading_with_biffd_text_shows_it_and_loses_nothing() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "▶ eric: hi\x1b[2J")
+    complaint = TalkView.unreadable(error)
+    assert complaint.startswith("cannot read it\n\n▶ eric: hi")
+    assert "\x1b" not in complaint
+    assert "may be lost" not in complaint
+
+
+def test_an_unreadable_reading_without_biffd_text_says_lines_may_be_lost() -> None:
+    complaint = TalkView.unreadable(UnreadableReplyError("cannot read it"))
+    assert complaint == "cannot read it\n\nTalk lines biffd took may be lost."
+
+
+def test_an_unreadable_reading_that_took_nothing_says_only_why() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "No pending talk activity.")
+    assert TalkView.unreadable(error) == "cannot read it"
+
+
+def test_a_reason_already_shown_leaves_only_what_biffd_took() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "▶ eric: again")
+    assert TalkView.unreadable(error, reason_shown=True) == "▶ eric: again"
+
+
+def test_a_reason_already_shown_with_nothing_taken_says_nothing() -> None:
+    for error in (
+        UnreadableReplyError("cannot read it"),
+        UnreadableReplyError.carrying("cannot read it", "No pending talk activity."),
+    ):
+        assert TalkView.unreadable(error, reason_shown=True) == ""

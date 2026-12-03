@@ -9,17 +9,13 @@ never on the subject.
 
 Three properties are proven end to end:
 
-* Same org, different repos complete a full talk (a former repo-keying
-  regression).
-* Different orgs, mutually peered so both are visible, complete a full talk —
-  org was over-scoping, just like repo.
+* Same org, different repos complete a full talk.
+* Different orgs, mutually peered so both are visible, complete a full talk.
 * A peer you cannot see cannot be talked to: resolution raises and no frame is
   ever published (no silent strand).
 
-The subject-level counterexamples show both the repo-keyed and the org-keyed
-subject would strand the cross-org pair, and both would have stranded the
-same-org/different-repo pair under repo keying — only the identity subject
-delivers.
+The subject string itself, with no repo or org segment, is pinned by
+``tests/test_server/test_cross_repo.py``.
 """
 
 from __future__ import annotations
@@ -31,7 +27,6 @@ import nats as nats_lib
 import pytest
 
 from biff.models import BiffConfig
-from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
     from tests._daemon_relays import DaemonRelays
@@ -172,7 +167,11 @@ class TestSameOrgDifferentRepoTalk:
         assert "wants to talk" in read
 
         result = await eric_vox.call("talk_end")
-        assert "ended" in result
+        # The line waits for the accept, so a withdrawn invite never sends it.
+        kai = kai_biff.state.session_key
+        assert result == (
+            f"Invite to {kai} withdrawn. ⚠ Your line to {kai} was not sent: ping?"
+        )
 
         await asyncio.sleep(0.3)
         read = await kai_biff.call("talk_read")
@@ -240,41 +239,3 @@ class TestVisibilityGate:
         finally:
             await sub.unsubscribe()  # pyright: ignore[reportUnknownMemberType]
             await nc.close()
-
-
-class TestIdentitySubjectCounterexamples:
-    """Repo-keyed and org-keyed subjects both strand; the identity subject does not.
-
-    subjectOf keys on the identity alone.  Keying on the repository OR the
-    organization puts a publisher and a cross-repo/cross-org subscriber on
-    different subjects, so the frame is undeliverable (ReceiveNotForSubject) —
-    the strand identity routing excludes.
-    """
-
-    def test_identity_subject_ignores_repo_and_org(self) -> None:
-        """Different repos AND different orgs resolve to one identity subject."""
-        alpha = NatsRelay(
-            url="nats://localhost", repo_name=_ALPHA_REPO, stream_prefix="biff-test"
-        )
-        beta = NatsRelay(
-            url="nats://localhost", repo_name=_BETA_REPO, stream_prefix="biff-test"
-        )
-        assert alpha.talk_notify_subject("eric:eeee0b7a") == beta.talk_notify_subject(
-            "eric:eeee0b7a"
-        )
-        assert alpha.talk_notify_subject("eric:eeee0b7a") == (
-            "biff-test.talk.notify.eric:eeee0b7a"
-        )
-
-    def test_repo_keyed_subject_strands_cross_repo(self) -> None:
-        """A repo-keyed subject: same-org peers in different repos never meet."""
-        kai_repo_subject = f"biff-test.{_KAI_REPO}.talk.notify.eric:eeee0022"
-        eric_repo_subject = f"biff-test.{_ERIC_REPO}.talk.notify.eric:eeee0022"
-        assert kai_repo_subject != eric_repo_subject
-
-    def test_org_keyed_subject_strands_cross_org(self) -> None:
-        """An org-keyed subject: cross-org peers land in different namespaces."""
-        # org = the ``owner`` before ``__`` in a sanitized repo name.
-        alpha_org_subject = "biff-test.org-alpha.talk.notify.eric:eeee0b7a"
-        beta_org_subject = "biff-test.org-beta.talk.notify.eric:eeee0b7a"
-        assert alpha_org_subject != beta_org_subject

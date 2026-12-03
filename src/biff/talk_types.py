@@ -75,14 +75,6 @@ class TalkPhase(Enum):
     CONNECTED = auto()  # tpConnected — exchanging messages
 
 
-class AcceptOutcome(Enum):
-    """Result of polling for an accept while inviting (talk.tex handshake)."""
-
-    NONE = auto()  # nothing yet — keep waiting
-    ACCEPTED = auto()  # the partner accepted our invite
-    AUTO_ACCEPT = auto()  # mutual invite; we are the higher key and auto-accept
-
-
 @dataclass(frozen=True, slots=True)
 class PendingInvite:
     """A pending talk invite awaiting a response (notification.tex ``talkPending``).
@@ -339,6 +331,15 @@ class QueuedNotification:
     notif: TalkNotification
     arrived: float
 
+    def withdrawn_by(self, inviter: str, withdraw_key: str) -> bool:
+        """Whether a withdrawal from *inviter*'s *withdraw_key* cancels this frame."""
+        notif = self.notif
+        return (
+            notif.is_invite
+            and notif.nfrom == inviter
+            and notif.nfrom_key == withdraw_key
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AgentDrain:
@@ -363,3 +364,8 @@ class AgentDrain:
     pending: Mapping[str, PendingInvite]
     # None is the documented "no mutual-glare auto-accept happened" contract.
     auto_accept: TalkNotification | None = None
+
+    @property
+    def hung_up(self) -> bool:
+        """Whether the pass took the connected partner's hangup and reset the talk."""
+        return any(notif.is_end for notif in self.messages)

@@ -15,6 +15,7 @@ import pytest
 from biff._stdlib import display_repo_name
 from biff.formatting import LAST_SPECS, WHO_SPECS, format_last, format_who
 from biff.models import BiffConfig, SessionEvent, UserSession
+from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
 from biff.server.tools._session import get_or_create_session
 from tests._config_fields import extract_biff_fields
 from tests._state import create_state
@@ -196,8 +197,6 @@ class TestKvKeyFormat:
     """NatsRelay._kv_key uses 3-part repo-scoped keys."""
 
     def test_kv_key_includes_repo(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         relay = NatsRelay(
             url="nats://localhost", repo_name="myrepo", stream_prefix="biff-test"
         )
@@ -205,8 +204,6 @@ class TestKvKeyFormat:
         assert key == "myrepo.kai.abc123"
 
     def test_subject_for_key_includes_repo(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         relay = NatsRelay(
             url="nats://localhost", repo_name="myrepo", stream_prefix="biff-test"
         )
@@ -214,8 +211,6 @@ class TestKvKeyFormat:
         assert subject == "biff-test.myrepo.inbox.kai.abc123"
 
     def test_subject_for_key_cross_repo(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         relay = NatsRelay(
             url="nats://localhost", repo_name="myrepo", stream_prefix="biff-test"
         )
@@ -227,8 +222,6 @@ class TestReservedKvNamespaces:
     """Encryption key namespace is reserved."""
 
     def test_key_in_reserved(self) -> None:
-        from biff.nats_relay import RESERVED_KV_NAMESPACES
-
         assert "key" in RESERVED_KV_NAMESPACES
 
 
@@ -236,37 +229,25 @@ class TestValidateRepo:
     """NatsRelay._validate_repo rejects NATS-illegal repo names."""
 
     def test_valid_repo(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         assert NatsRelay._validate_repo("punt-labs__biff") == "punt-labs__biff"
 
     def test_rejects_dots(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("punt.labs")
 
     def test_rejects_wildcards(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("repo*")
 
     def test_rejects_gt(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("repo>")
 
     def test_rejects_spaces(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("my repo")
 
     def test_rejects_empty(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("")
 
@@ -277,7 +258,6 @@ class TestValidateRepo:
         validator uses, so the family never disagrees on what an escape
         character is.
         """
-        from biff.nats_relay import NatsRelay
 
         with pytest.raises(ValueError, match="Invalid repo name"):
             NatsRelay._validate_repo("repo:name")
@@ -328,8 +308,6 @@ class TestTalkNotifySubjectIdentityKeyed:
     """
 
     def test_subject_is_identity_alone(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         relay = NatsRelay(
             url="nats://localhost",
             repo_name="punt-labs__biff",
@@ -338,32 +316,32 @@ class TestTalkNotifySubjectIdentityKeyed:
         subject = relay.talk_notify_subject("kai:abc123")
         assert subject == "biff-test.talk.notify.kai:abc123"
 
-    def test_subject_ignores_repo_and_org(self) -> None:
-        """Relays in different repos AND different orgs share one subject."""
-        from biff.nats_relay import NatsRelay
+    @staticmethod
+    def _subjects(sender_repo: str, peer_repo: str, key: str) -> tuple[str, str]:
+        """The subject a sender publishes to and the one the peer hears on."""
 
-        biff_relay = NatsRelay(
-            url="nats://localhost",
-            repo_name="org-alpha__biff",
-            stream_prefix="biff-test",
+        sender, peer = (
+            NatsRelay(url="nats://localhost", repo_name=repo, stream_prefix="biff-test")
+            for repo in (sender_repo, peer_repo)
         )
-        vox_relay = NatsRelay(
-            url="nats://localhost",
-            repo_name="org-beta__vox",
-            stream_prefix="biff-test",
-        )
-        # Different repos, different orgs — the identity subject is identical,
-        # so a reply reaches the peer regardless of either coordinate.
-        assert biff_relay.talk_notify_subject(
-            "eric:vox111"
-        ) == vox_relay.talk_notify_subject("eric:vox111")
-        assert biff_relay.talk_notify_subject("eric:vox111") == (
-            "biff-test.talk.notify.eric:vox111"
-        )
+        return sender.talk_notify_subject(key), peer.talk_notify_subject(key)
+
+    def test_peers_in_two_repos_of_one_org_meet_on_one_subject(self) -> None:
+        """No repository segment: a repo-keyed subject would strand them."""
+        kai_repo, eric_repo = "punt-labs__biff", "punt-labs__vox"
+        published, heard = self._subjects(kai_repo, eric_repo, "eric:eeee0022")
+        assert published == heard == "biff-test.talk.notify.eric:eeee0022"
+        assert not {"biff", "vox", kai_repo, eric_repo} & set(published.split("."))
+
+    def test_peers_in_two_orgs_meet_on_one_subject(self) -> None:
+        """No organization segment: an org-keyed subject would strand them."""
+        alpha, beta = "org-alpha__biff", "org-beta__vox"
+        published, heard = self._subjects(alpha, beta, "eric:eeee0b7a")
+        assert published == heard == "biff-test.talk.notify.eric:eeee0b7a"
+        segments = set(published.split("."))
+        assert not {"org-alpha", "org-beta", alpha, beta} & segments
 
     def test_invalid_identity_raises(self) -> None:
-        from biff.nats_relay import NatsRelay
-
         relay = NatsRelay(
             url="nats://localhost", repo_name="myrepo", stream_prefix="biff-test"
         )

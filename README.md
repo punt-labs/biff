@@ -233,7 +233,7 @@ Teammates with the biff status bar installed see `WALL: release freeze` in bold 
 ```text
 > /talk kai "can you review PR #42?"
 
-Invite sent to kai. When they accept, talk_read shows replies.
+Invite sent to kai. Your first line goes to them when they accept; talk_read shows replies.
 ```
 
 Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Talk messages are not stored; they reach only a session that is connected at the time. Either side can end the conversation.

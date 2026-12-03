@@ -16,6 +16,7 @@ from biff.formatting import HEADER_PREFIX
 from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay
 from biff.server.talk_description import TalkDescription
+from biff.talk_reading import TalkStanding
 from biff.talk_state import TalkState
 from biff.talk_types import AgentDrain, PendingInvite, TalkNotification, TalkPhase
 from tests._trust_phrases import assert_no_trust_phrase
@@ -171,6 +172,19 @@ class TestFormatAgentDrain:
         rendered = TalkReadout(AgentDrain(messages=(msg,), pending={})).rendered()
         assert rendered.count("\n") == 0
 
+    def test_a_line_still_being_sent_is_named_as_on_its_way(self) -> None:
+        """A read during the accept's send must not look like nothing happened."""
+        text = TalkReadout(
+            AgentDrain(messages=(), pending={}),
+            standing=TalkStanding(phase="connected", peer="eric:tty2"),
+            waiting=("hi",),
+        ).text()
+        owed = (
+            "Your line to eric:tty2 has not gone yet; "
+            "talk_read reports when it does: hi"
+        )
+        assert owed in text.split("\n")
+
 
 class TestResolveTalkTarget:
     """SessionAddress.talk_target maps a session address to a specific session key.
@@ -232,8 +246,8 @@ class TestResolveTalkTarget:
     def test_cross_repo_resolves_identity_not_repo(self) -> None:
         """A cross-repo peer resolves to its identity key — repo is not routed.
 
-        Talk routes on (org, identity) (talk.tex ``subjectOf``); the peer's
-        repository never enters the resolution.  The local repo still wins a
+        Talk routes on the identity alone (talk.tex ``subjectOf k = k``); the
+        peer's repository never enters the resolution.  The local repo still wins a
         tty_name collision (presence), but no target repo is returned.
         """
         sessions = [
@@ -276,8 +290,8 @@ class TestTalkNotificationToKey:
     async def test_broadcast_publishes_no_wake(self) -> None:
         """A bare ``user`` target (write/wall) has no identity subject to wake.
 
-        Talk frames route on ``(org, identity)`` (talk.tex ``subjectOf``); a
-        bare-user broadcast names no single session, so no instant-wake frame
+        Talk frames route on the identity alone (talk.tex ``subjectOf k = k``);
+        a bare-user broadcast names no single session, so no instant-wake frame
         is published.  The recipient still drains the durable inbox on its
         next poll tick.
         """
@@ -313,7 +327,7 @@ class TestValidatedSenderKey:
 class TestTalkEndResilience:
     """talk end resets local state even when the best-effort publish fails.
 
-    Exercises ``commands.talk.end_or_cancel`` directly with a mock NatsRelay
+    Exercises ``commands.talk.TalkEnding`` directly with a mock NatsRelay
     whose publish raises: LocalRelay's ``send_*`` is a no-op and can never fail,
     so the transient-failure paths need an injectable relay.
     """
@@ -337,7 +351,9 @@ class TestTalkEndResilience:
         state = MagicMock()
         state.talk = talk
         state.relay = relay
-        result = await talk_commands.end_or_cancel(cast("TalkContext", state))
+        result = (
+            await talk_commands.TalkEnding.begin(cast("TalkContext", state))
+        ).reply(state.talk)
         assert talk.phase is TalkPhase.IDLE  # reset despite the publish failure
         assert "~5 min" in result.text  # the accurate pending-invite TTL promise
         assert result.error  # transient publish failure signals a non-zero outcome
@@ -363,7 +379,9 @@ class TestTalkEndResilience:
         state = MagicMock()
         state.talk = talk
         state.relay = relay
-        result = await talk_commands.end_or_cancel(cast("TalkContext", state))
+        result = (
+            await talk_commands.TalkEnding.begin(cast("TalkContext", state))
+        ).reply(state.talk)
         assert talk.phase is TalkPhase.IDLE  # local session ended regardless
         lowered = result.text.lower()
         assert "min" not in lowered  # no false ~5-min timeout promise
@@ -393,7 +411,9 @@ class TestTalkEndResilience:
         state.talk = talk
         state.relay = relay
         with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
-            await talk_commands.end_or_cancel(cast("TalkContext", state))
+            (await talk_commands.TalkEnding.begin(cast("TalkContext", state))).reply(
+                state.talk
+            )
         records = [r for r in caplog.records if r.name == "biff.commands.talk"]
         assert records  # the failure was logged
         assert all(r.levelno == logging.INFO for r in records)
@@ -449,7 +469,7 @@ class TestDoTalk:
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman:tty6", "hi")
         frame = json.loads(nc.publish.call_args[0][1])
         assert (frame["body"], frame["from_tty"]) == ("", "tty1")
-        assert state.talk.opening == "hi"
+        assert [entry.line for entry in state.talk.lines.outbox.waiting] == ["hi"]
 
     async def test_invite_names_the_renamed_tty(self) -> None:
         """After a rename syncs state.talk, an invite names the NEW tty.
@@ -475,7 +495,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.partner_tty == "tty6"
         hint = TalkDescription.of(state.talk)
@@ -502,7 +522,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.phase is TalkPhase.IDLE  # rolled back, not stuck CONNECTED
@@ -520,7 +540,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "jfreeman" in state.talk.pending_invites  # restored, not lost
@@ -532,7 +552,7 @@ class TestDoTalk:
         ]
         state, nc = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         # Relay recovers; the retry must re-accept the still-pending invite.
@@ -551,7 +571,7 @@ class TestDoTalk:
         """
         state, _ = self._state([])  # jfreeman offline → resolution fails
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # record the pending invite
+        state.talk.drain_for_agent()  # record the pending invite
         assert "jfreeman" in state.talk.pending_invites
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "not online" in result.text.lower()
@@ -564,7 +584,7 @@ class TestDoTalk:
         ]
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
         assert "jfreeman" in state.talk.pending_invites
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.pending_invites == {}  # consumed on success
@@ -583,13 +603,15 @@ class TestDoTalk:
         result = await talk_commands.talk(
             cast("TalkContext", state), "@jfreeman:tty6", "hello"
         )
-        assert "not sent" in result.text.lower()  # transient, actionable
+        assert result.error
+        assert "your line waits" in result.text  # queued, never to be resent
+        assert [entry.line for entry in state.talk.lines.outbox.waiting] == ["hello"]
         assert state.talk.phase is TalkPhase.CONNECTED  # connection left intact
 
     async def test_invite_superseded_during_resolve_refuses(self) -> None:
         """A supersession during the resolve await must not accept the stale key.
 
-        ``talk`` peeks the pending invite, then awaits ``resolve_target``.
+        ``talk`` peeks the pending invite, then awaits ``TalkTarget.resolve``.
         The always-on talk subscription can supersede the invite (a newer
         session of the same user) during that await.  Accepting the stale
         snapshot — or consuming a replacement invite — is a TOCTOU: the handler
@@ -600,7 +622,7 @@ class TestDoTalk:
         ]
         state, nc = self._state(sessions)
         state.talk.receive(self._invite_frame())
-        state.talk.drain_idle()  # the invite we peek
+        state.talk.drain_for_agent()  # the invite we peek
 
         async def _supersede_during_resolve(
             _repos: object,
@@ -616,7 +638,7 @@ class TestDoTalk:
                     "to_key": "kai:kaihex01",
                 }
             )
-            state.talk.drain_idle()
+            state.talk.drain_for_agent()
             return sessions
 
         state.relay.get_sessions_for_repos = AsyncMock(
@@ -633,9 +655,9 @@ class TestDoTalk:
 class TestAgentAutoAcceptPublish:
     """talk_read/talk_listen publish the accept a mutual glare owes (F4).
 
-    ``drain_for_agent`` connects the higher-key side but is pure state; the
-    caller must emit the accept frame or the lower-key partner never connects
-    (talk.tex ``MutualAutoAccept``).
+    ``drain_for_agent`` connects the higher-key side but is pure state: it
+    records the accept as owed, and the read must emit it or the lower-key
+    partner never connects (talk.tex ``MutualAutoAccept``).
     """
 
     @staticmethod
@@ -674,7 +696,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # connects us; signals the accept
         assert drain.auto_accept is not None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state), drain)
+        await TalkReadout.publish_owed_accept(cast("ServerState", state))
 
         payload = json.loads(nc.publish.call_args[0][1])
         assert payload["type"] == "accept"
@@ -695,7 +717,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # plain invite — no glare
         assert drain.auto_accept is None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state), drain)
+        await TalkReadout.publish_owed_accept(cast("ServerState", state))
 
         nc.publish.assert_not_awaited()
 
@@ -725,9 +747,7 @@ class TestAgentAutoAcceptPublish:
         # Best-effort: a wedged relay must not raise out of talk_read, but the
         # persistent failure is reported so the agent (which cannot see the log)
         # learns the partner may not have connected.
-        published = await TalkReadout.publish_owed_accept(
-            cast("ServerState", state), drain
-        )
+        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
         assert published is False
         assert state.relay.get_nc.await_count == 2  # retried once
         assert state.talk.phase is TalkPhase.CONNECTED  # still locally connected
@@ -740,9 +760,7 @@ class TestAgentAutoAcceptPublish:
         state, nc = self._state()
         drain = self._glare_drain(state)
 
-        published = await TalkReadout.publish_owed_accept(
-            cast("ServerState", state), drain
-        )
+        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
         assert published is True
         nc.publish.assert_awaited_once()  # one attempt, no retry
 
@@ -802,7 +820,7 @@ class TestDoTalkNoClobber:
                 "to_key": "kai:kaihex01",
             }
         )
-        state.talk.drain_idle()
+        state.talk.drain_for_agent()
 
     async def test_connected_to_a_talk_b_refuses_and_keeps_connection(self) -> None:
         """``talk B`` while connected to A blocks, keeps A, sends nothing."""
@@ -944,7 +962,7 @@ class TestTalkDescriptionActions:
                 "to_key": "kai:kaihex01",
             }
         )
-        talk.drain_idle()
+        talk.drain_for_agent()
         desc = TalkDescription.of(talk)
         assert "[TALK]" in desc
         assert "talk_read" in desc

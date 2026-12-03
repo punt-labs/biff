@@ -48,8 +48,8 @@ class SlowForwardingRelay(CappedRelay):
         await super().deliver(message, sender_key=sender_key, target_repo=target_repo)
 
 
-# The test is about volume, not the timeout: 250 forwards at 3 ms take 0.75 s,
-# over the harness's default 0.5 s request budget, so it sets its own.
+# The test is about volume, not the timeout: 250 forwards at 3 ms take 0.75 s
+# unloaded, so it sets a budget well past that to measure volume alone.
 @pytest.mark.parametrize("harness", [10.0], indirect=True)
 async def test_an_end_forwards_more_mail_than_one_fetch_returns(
     harness: Harness,

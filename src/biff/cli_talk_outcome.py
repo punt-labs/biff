@@ -2,47 +2,79 @@
 
 from __future__ import annotations
 
-from typing import Self, final
+from typing import ClassVar, Self, final
 
 from pydantic import ValidationError
 
-from biff.cli_daemon_wire import UnreadableReplyError, WireResult
+from biff.cli_daemon_wire import WireResult
 from biff.talk_reading import Phase, TalkStanding
 from biff.talk_wire import Wire
+from biff.unreadable_reply import UnreadableReplyError
 
-__all__ = ["TalkOutcome", "TalkUnavailableError"]
+__all__ = ["TalkEnded", "TalkOutcome", "TalkUnavailableError"]
 
 
 class TalkUnavailableError(ConnectionError):
     """biffd refused to read talk: the session's relay carries none."""
 
 
-@final
-class TalkOutcome(Wire):
-    """What ``talk`` did: the words to show, and where the conversation stands."""
+class _TalkReply(Wire):
+    """A talk reply: the words to show, and the notes listed apart.
+
+    biffd sends every field a subclass declares, so a reply missing one is refused.
+    """
+
+    _UNREADABLE: ClassVar[str] = (
+        "biffd sent a talk reply this biff cannot read; run: biff daemon restart"
+    )
 
     text: str
     error: bool
-    phase: Phase = "idle"
-    peer: str = ""
+    notes: tuple[str, ...]
 
     @classmethod
     def of(cls, wire: WireResult) -> Self:
-        """Return the outcome *wire* describes.
+        """Return the reply *wire* describes.
 
         Raises:
-            UnreadableReplyError: The standing the reply carries is not one.
+            UnreadableReplyError: The reply lacks a field, or one is not its
+                type; the message carries biffd's text, which holds the
+                first-line reports biffd took and cannot give again.
         """
-        standing = wire.data if isinstance(wire.data, dict) else {}
+        if not isinstance(wire.data, dict):
+            raise cls._refused(wire)
         try:
             return cls.model_validate(
-                {"text": wire.text, "error": wire.error, **standing}
+                {**wire.data, "text": wire.text, "error": wire.error}
             )
         except ValidationError as exc:
-            msg = "biffd sent a talk reply this biff cannot read"
-            raise UnreadableReplyError(msg) from exc
+            raise cls._refused(wire) from exc
+
+    @classmethod
+    def _refused(cls, wire: WireResult) -> UnreadableReplyError:
+        """Name the refusal, followed by the text biffd sent with it."""
+        return UnreadableReplyError.carrying(cls._UNREADABLE, wire.text)
+
+
+@final
+class TalkOutcome(_TalkReply):
+    """What ``talk`` did, and where the conversation stands."""
+
+    phase: Phase
+    peer: str
+    joined: bool
+    """Whether the call left the caller in the talk it addressed, even on error."""
 
     @property
     def standing(self) -> TalkStanding:
         """Where the conversation stands after the call."""
         return TalkStanding(phase=self.phase, peer=self.peer)
+
+
+@final
+class TalkEnded(_TalkReply):
+    """What ``talk_end`` did."""
+
+    _UNREADABLE: ClassVar[str] = (
+        "biffd sent a talk end this biff cannot read; run: biff daemon restart"
+    )

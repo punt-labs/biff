@@ -170,7 +170,6 @@ async def test_the_deadline_counts_the_time_the_process_took_to_start(
 @pytest.mark.parametrize(
     "refusal",
     [
-        DaemonError(ErrorCode.BAD_HELLO, "an older biffd does not know ends"),
         DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's"),
         DaemonError(ErrorCode.UNSUPPORTED_VERSION, "client speaks protocol 1"),
     ],

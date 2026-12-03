@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff._stdlib import expand_bead_id
-from biff.cli_daemon_wire import UnreadableReplyError, WireResult
+from biff.cli_daemon_wire import WireResult
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
 from biff.client.nudge import DaemonNudge
 from biff.config import load_cli_config
@@ -19,6 +19,8 @@ from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
+from biff.safe_lines import SafeLines
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -72,6 +74,15 @@ class ResultPrinter:
         elif not self._quiet:
             sys.stdout.write(result.text + "\n")
         sys.stdout.flush()
+
+    @staticmethod
+    def failed(exc: BaseException) -> None:
+        """Print why the command failed, each line cleaned for the terminal.
+
+        A failure can carry biffd's own text over several lines.
+        """
+        sys.stderr.write(f"{SafeLines(f'Error: {exc}')}\n")
+        sys.stderr.flush()
 
 
 @final

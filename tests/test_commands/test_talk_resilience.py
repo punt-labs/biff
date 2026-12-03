@@ -48,10 +48,10 @@ class TestWithdrawTalkInviteResilience:
         ctx.relay = relay
         ctx.session_key = "kai:abc"
 
-        # The withdraw delegates to the shared end_or_cancel kernel, so the
+        # The withdraw delegates to the shared TalkEnding kernel, so the
         # best-effort publish failure is logged under biff.commands.talk.
         with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
-            await talk_commands.end_or_cancel(ctx)
+            (await talk_commands.TalkEnding.begin(ctx)).reply(ctx.talk)
 
         assert talk.phase is TalkPhase.IDLE  # local state reset despite the failure
         records = [r for r in caplog.records if r.name == "biff.commands.talk"]
@@ -150,7 +150,7 @@ class TestAcceptRestoresPendingInvite:
             tty_name="tty1",
         )
         talk.receive(self._invite_frame("kai:kaihex01"))
-        talk.drain_idle()  # record the pending invite
+        talk.drain_for_agent()  # record the pending invite
         assert "jfreeman" in talk.pending_invites
         ctx = MagicMock()
         ctx.talk = talk

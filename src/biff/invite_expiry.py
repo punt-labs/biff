@@ -10,6 +10,19 @@ if TYPE_CHECKING:
 
     from biff.talk_types import PendingInvite, QueuedNotification
 
+PENDING_INVITE_TTL = 300.0
+"""Seconds a pending talk invite survives unanswered (notification.tex
+``maxInviteAge`` / ``ExpirePendingInvite``).
+
+An invite whose inviter never returns and never sends an ``ntWithdraw``
+would otherwise strand the ``[TALK]`` marker forever.  Invites older than
+this are reaped when invites are read or answered.  Five minutes comfortably exceeds
+several talk poll cycles (~1 min each), so a genuinely-waiting invite is
+never reaped before the agent can act, while a stranded marker still
+self-heals within a bounded, human-scale window.  ``ntWithdraw`` is the fast
+clean path; this TTL is the crash/disconnect backstop.
+"""
+
 
 class InviteExpiry:
     """Reap invites whose monotonic age has reached a time-to-live.

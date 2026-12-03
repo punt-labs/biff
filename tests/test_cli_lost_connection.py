@@ -20,13 +20,13 @@ from biff.cli_daemon import DaemonCommand
 from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkOutcome
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
 from biff.client.connection import ConnectionLostError
-from biff.commands import CommandResult
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
+from tests._reading import quiet_reading
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -35,25 +35,18 @@ LOST = ConnectionLostError("biffd closed the connection (code 1001)")
 
 
 def _reading(phase: str, *, ended: bool = False) -> TalkReading:
-    return TalkReading.model_validate(
-        {
-            "lines": [],
-            "messages": [],
-            "invites": [],
-            "ended": ended,
-            "accept_published": True,
-            "opening": "",
-            "opening_unsent": False,
-            "dropped": 0,
-            "ready": True,
-            "phase": phase,
-            "peer": "eric:tty2",
-        }
-    )
+    return quiet_reading(phase=phase, ended=ended, peer="eric:tty2")
 
 
 def _outcome(phase: str) -> TalkOutcome:
-    return TalkOutcome(text="ok", error=False, phase=phase, peer="eric:tty2")  # type: ignore[arg-type]
+    return TalkOutcome(
+        text="ok",
+        error=False,
+        phase=phase,  # type: ignore[arg-type]
+        peer="eric:tty2",
+        notes=(),
+        joined=phase != "idle",
+    )
 
 
 class _Link:
@@ -62,27 +55,30 @@ class _Link:
     def __init__(self, *, phase: str, raises: set[str]) -> None:
         self.pump = MagicMock(lost="", wake=MagicMock())
         self.raises = raises
-        self._phase = phase
-        self._talks = 0
+        self.error: Exception = LOST
+        self.opened = _outcome(phase)
+        self.line_sent = _outcome(phase)
+        self.ended = TalkEnded(text="ended", error=False, notes=())
 
     async def _go(self, name: str) -> None:
         if name in self.raises:
-            raise LOST
+            raise self.error
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
-        # The first call opens the talk ("talk"); each later call sends a typed
-        # line ("send"), so a test can lose the connection at either.
-        self._talks += 1
-        await self._go("talk" if self._talks == 1 else "send")
-        return _outcome(self._phase)
+        await self._go("talk")
+        return self.opened
+
+    async def talk_line(self, to: str, line: str) -> TalkOutcome:
+        await self._go("send")
+        return self.line_sent
 
     async def talk_read(self) -> TalkReading:
         await self._go("talk_read")
         return _reading("inviting")
 
-    async def talk_end(self) -> CommandResult:
+    async def talk_end(self) -> TalkEnded:
         await self._go("talk_end")
-        return CommandResult(text="ended")
+        return self.ended
 
     async def set_plan(self, text: str) -> None:
         await self._go("set_plan")
@@ -136,14 +132,23 @@ async def test_a_request_lost_in_flight_ends_the_talk_as_lost(
 async def test_a_hangup_biffd_never_acknowledges_is_logged_and_not_a_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A lost hang-up leaves the exit status alone: biffd resets its side anyway."""
+    """A lost hang-up leaves the exit status alone: biffd resets its side anyway.
+
+    It is not reported as a lost connection, but the user is told the end was
+    not confirmed, so a typed line biffd did not report is not silently lost.
+    """
     link = _Link(phase="connected", raises={"talk_end"})
     console = _console(["end"])
     with caplog.at_level(logging.WARNING, logger="biff.cli_talk"):
         talked = await _talk(link, console).run("eric:tty2", "")
     assert talked is True  # ended by the user
     assert "could not tell biffd the talk ended" in caplog.text
-    assert _complained(console) == ""  # nothing is reported as a loss
+    complaint = _complained(console)
+    assert "biffd connection lost" not in complaint
+    assert "could not confirm the talk ended" in complaint
+    # talk_read is an MCP tool; a CLI user reads the next biff talk or prompt.
+    assert "talk_read" not in complaint
+    assert "the next biff talk or the biff prompt" in complaint
 
 
 async def test_the_repl_prints_a_lost_request_and_keeps_its_prompt() -> None:
@@ -194,11 +199,20 @@ class _Client:
             raise LOST
         replies: dict[str, object] = {
             "talk": {
-                "data": {"phase": "connected", "peer": "eric:tty2"},
+                "data": {
+                    "phase": "connected",
+                    "peer": "eric:tty2",
+                    "notes": [],
+                    "joined": True,
+                },
                 "error": False,
                 "text": "ok",
             },
-            "talk_end": {"data": {"ended": True}, "error": False, "text": "ended"},
+            "talk_end": {
+                "data": {"ended": True, "notes": []},
+                "error": False,
+                "text": "ended",
+            },
             "plan": {"data": None, "error": False, "text": ""},
         }
         return replies[method]
@@ -222,10 +236,8 @@ async def test_a_plan_the_real_link_cannot_set_never_ends_the_talk() -> None:
 
 async def test_a_hangup_biffd_could_not_deliver_is_shown_and_not_a_failure() -> None:
     link = _Link(phase="connected", raises=set())
-    link.talk_end = AsyncMock(  # type: ignore[method-assign]
-        return_value=CommandResult(
-            text="ended locally; the peer may not know", error=True
-        )
+    link.ended = TalkEnded(
+        text="ended locally; the peer may not know", error=True, notes=()
     )
     console = _console(["end"])
     assert await _talk(link, console).run("eric:tty2", "") is True
@@ -254,3 +266,96 @@ async def test_the_shell_exits_when_the_standing_connection_records_a_loss() -> 
     await asyncio.wait_for(session.run({"unread": 0, "wall": None}), timeout=1.0)
     said = " ".join(str(c.args[0]) for c in console.say.call_args_list)
     assert "biffd connection lost" in said
+
+
+# biffd's text runs over lines and may carry escapes: each line is cleaned and
+# its breaks are kept, so its lines never run together.
+_MULTI = "biffd said\n\x1b[31mrun: biff doctor"
+_SHOWN = "biffd said\n[31mrun: biff doctor"
+
+
+def _said(console: MagicMock) -> str:
+    return "\n".join(str(c.args[0]) for c in console.say.call_args_list if c.args)
+
+
+def _reply(text: str, *, joined: bool) -> TalkOutcome:
+    return TalkOutcome(
+        text=text,
+        error=True,
+        phase="connected" if joined else "idle",
+        peer="eric:tty2",
+        notes=(),
+        joined=joined,
+    )
+
+
+async def test_a_request_lost_in_flight_keeps_biffds_lines() -> None:
+    link = _Link(phase="inviting", raises={"talk"})
+    link.error = ConnectionLostError(_MULTI)
+    console = _console([])
+    assert await _talk(link, console).run("eric:tty2", "") is False
+    assert _complained(console) == f"biffd connection lost: {_SHOWN}"
+
+
+@pytest.mark.parametrize("phase", ["inviting", "connected"])
+async def test_a_connection_the_pump_lost_keeps_biffds_lines(phase: str) -> None:
+    link = _Link(phase=phase, raises=set())
+    link.pump.lost = _MULTI
+    console = _console([Tick.IDLE])
+    assert await _talk(link, console).run("eric:tty2", "") is False
+    assert _complained(console) == f"biffd connection lost: {_SHOWN}"
+
+
+async def test_a_hangup_biffd_never_confirms_keeps_its_lines() -> None:
+    link = _Link(phase="connected", raises={"talk_end"})
+    link.error = OSError(_MULTI)
+    console = _console(["end"])
+    assert await _talk(link, console).run("eric:tty2", "") is True
+    assert _SHOWN in _complained(console)
+
+
+async def test_a_reply_that_joined_no_talk_keeps_its_lines() -> None:
+    link = _Link(phase="idle", raises=set())
+    link.opened = _reply(_MULTI, joined=False)
+    console = _console([])
+    assert await _talk(link, console).run("eric:tty2", "") is False
+    assert _SHOWN in _said(console)
+
+
+async def test_a_joined_reply_that_is_an_error_keeps_its_lines() -> None:
+    link = _Link(phase="connected", raises=set())
+    link.opened = _reply(_MULTI, joined=True)
+    console = _console(["end"])
+    assert await _talk(link, console).run("eric:tty2", "") is True
+    assert _SHOWN in _said(console)
+
+
+async def test_the_notes_of_a_joined_talk_keep_their_lines() -> None:
+    link = _Link(phase="connected", raises=set())
+    link.opened = TalkOutcome(
+        text="ok",
+        error=False,
+        phase="connected",
+        peer="eric:tty2",
+        notes=(_MULTI,),
+        joined=True,
+    )
+    console = _console(["end"])
+    assert await _talk(link, console).run("eric:tty2", "") is True
+    assert _SHOWN in _said(console)
+
+
+async def test_a_refused_line_keeps_biffds_lines() -> None:
+    link = _Link(phase="connected", raises=set())
+    link.line_sent = _reply(_MULTI, joined=True)
+    console = _console(["a line", "end"])
+    assert await _talk(link, console).run("eric:tty2", "") is True
+    assert _SHOWN in _said(console)
+
+
+async def test_a_hangup_biffd_reports_failed_keeps_its_lines() -> None:
+    link = _Link(phase="connected", raises=set())
+    link.ended = TalkEnded(text=_MULTI, error=True, notes=())
+    console = _console(["end"])
+    assert await _talk(link, console).run("eric:tty2", "") is True
+    assert _SHOWN in _said(console)

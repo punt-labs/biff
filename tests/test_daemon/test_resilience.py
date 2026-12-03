@@ -245,6 +245,7 @@ async def test_a_failed_hello_leaves_no_lock_behind(
     assert harness.daemon._core.sessions._locks == {}
 
 
+@pytest.mark.parametrize("harness", [0.5], indirect=True)
 async def test_a_relay_that_never_answers_the_hello_is_a_named_timeout(
     harness: Harness, relays: list[FlakyRelay]
 ) -> None:
@@ -271,6 +272,7 @@ async def test_a_slow_request_does_not_block_the_next_one(
     await slow
 
 
+@pytest.mark.parametrize("harness", [0.5], indirect=True)
 async def test_a_request_the_relay_never_finishes_is_an_internal_error(
     harness: Harness, relays: list[FlakyRelay]
 ) -> None:

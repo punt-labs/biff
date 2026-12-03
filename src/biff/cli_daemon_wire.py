@@ -1,4 +1,4 @@
-"""What biffd answers a command with, read tolerantly and refused clearly."""
+"""What biffd answers a command with, read strictly and refused clearly."""
 
 from __future__ import annotations
 
@@ -7,46 +7,40 @@ from typing import Self, final
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from biff.commands import CommandResult
+from biff.unreadable_reply import UnreadableReplyError
 
-__all__ = ["UnreadableReplyError", "WireResult"]
+__all__ = ["WireResult"]
 
-_OLDER = (
-    "biffd is older than this biff, or sent a reply this biff cannot read; "
-    "run: biff daemon restart"
-)
-
-
-class UnreadableReplyError(ConnectionError):
-    """biffd answered with something this client cannot use."""
+_UNREADABLE = "biffd sent a reply this biff cannot read; run: biff daemon restart"
 
 
 @final
 class WireResult(BaseModel):
     """The ``{data, error, text, more}`` result of one command.
 
-    Fields a newer daemon adds are ignored, so a client keeps working across an
-    upgrade of biffd; a reply missing a field this client needs is refused.
+    biffd sends ``data``, ``error`` and ``text`` with every result, and
+    nothing else but ``more``; a result that differs is refused, not guessed at.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     data: JsonValue
     error: bool
     text: str
     more: int = 0
+    """Mail left after a ``read``; biffd leaves it out when none is left."""
 
     @classmethod
     def parse(cls, raw: JsonValue) -> Self:
         """Return *raw* as a result.
 
         Raises:
-            UnreadableReplyError: *raw* lacks a field every reply has, as an
-                older daemon's does.
+            UnreadableReplyError: *raw* lacks a field every reply has.
         """
         try:
             return cls.model_validate(raw)
         except ValidationError as exc:
-            raise UnreadableReplyError(_OLDER) from exc
+            raise UnreadableReplyError(_UNREADABLE) from exc
 
     def command_result(self) -> CommandResult:
         """Return what the command prints, saying when mail is left to read."""

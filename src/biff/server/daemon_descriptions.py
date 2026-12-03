@@ -5,27 +5,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from contextvars import Context
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_context
 
-from biff.formatting import (
-    format_remaining,
-    terminal_safe,
-)
 from biff.models import UnreadSummary
-from biff.sender_text import SenderText
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.server.background_work import BackgroundWork
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
+from biff.server.wall_description import WALL_BASE_DESCRIPTION, WallDescription
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -60,9 +54,7 @@ class DaemonDescriptions:
     """
 
     __slots__ = (
-        "_background",
         "_calls",
-        "_closed",
         "_deadline",
         "_epoch",
         "_invites",
@@ -75,6 +67,7 @@ class DaemonDescriptions:
         "_state",
         "_ticket",
         "_told",
+        "_work",
     )
 
     _mcp: FastMCP[ServerState]
@@ -86,8 +79,7 @@ class DaemonDescriptions:
     _last: ArrivalsSnapshot | None
     _deadline: asyncio.TimerHandle | None
     _retry: asyncio.TimerHandle | None
-    _background: set[asyncio.Task[None]]
-    _closed: bool
+    _work: BackgroundWork
     _epoch: int
     _told: str
     _rename: str
@@ -107,8 +99,7 @@ class DaemonDescriptions:
         self._last = None
         self._deadline = None
         self._retry = None
-        self._background = set()
-        self._closed = False
+        self._work = BackgroundWork()
         self._epoch = 0
         self._told = ""
         self._rename = ""
@@ -141,14 +132,13 @@ class DaemonDescriptions:
         are left as they were.
         """
         ticket = self.ticket()
-        await self._remember_client()
+        await BackgroundWork.remember_client()
         try:
             data = (await self._calls.look("arrivals")).data
-            snapshot = (
-                ArrivalsSnapshot.of(cast("dict[str, object]", data))
-                if isinstance(data, dict)
-                else None
-            )
+            if not isinstance(data, dict):
+                msg = f"biffd's arrivals are not an object: {type(data).__name__}"
+                raise ValueError(msg)
+            snapshot = ArrivalsSnapshot.of(cast("dict[str, object]", data))
         except (ToolError, ValueError) as exc:
             # Nothing readable came: keep the last good display, with what has
             # expired since taken off it, and keep the timer going.
@@ -156,8 +146,7 @@ class DaemonDescriptions:
             await self._rerender()
             return
         self._told = ""
-        if snapshot is not None:
-            await self.show(snapshot, ticket)
+        await self.show(snapshot, ticket)
 
     def _say(self, exc: Exception) -> None:
         """Warn of a failure to refresh, once per cause until a refresh succeeds."""
@@ -172,12 +161,12 @@ class DaemonDescriptions:
     def open(self) -> None:
         """Draw again: a session is followed, and nothing of the last one is kept."""
         self._forget()
-        self._closed = False
+        self._work.open()
 
     def close(self) -> None:
         """Draw nothing more, and stop the timers and tasks that would draw later."""
         self._forget()
-        self._closed = True
+        self._work.close()
 
     def _forget(self) -> None:
         """Drop what was held of a session: its snapshot, timers and what was said."""
@@ -185,8 +174,7 @@ class DaemonDescriptions:
             if timer is not None:
                 timer.cancel()
         self._deadline = self._retry = None
-        for task in tuple(self._background):
-            task.cancel()
+        self._work.cancel()
         self._last = None
         self._told = ""
         self._rename = ""
@@ -194,20 +182,6 @@ class DaemonDescriptions:
         self._invites.forget()
         self._epoch += 1  # a show still drawing the old session stops at its next step
         self._newest = self._ticket + 1  # and an answer asked for before is dropped
-
-    @staticmethod
-    async def _remember_client() -> None:
-        """Keep the handshake session of the client calling, to notify it later.
-
-        A client of the legacy handshake can be told of a changed description only
-        on the session it initialised; the event that changes one arrives on the
-        feed, in no request, so a tool call is where the session is seen.
-        """
-        try:
-            ctx = get_context()
-        except RuntimeError:
-            return  # not inside a request
-        await PROCESS_SESSION.handshake_delivery.capture_session(ctx.session)
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, unless one asked for later has been shown.
@@ -229,7 +203,7 @@ class DaemonDescriptions:
 
     async def _show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         async with self._lock:
-            if self._closed or ticket < self._newest:
+            if self._work.closed or ticket < self._newest:
                 return
             self._newest = ticket
             self._last = snapshot
@@ -269,24 +243,17 @@ class DaemonDescriptions:
         if wall is None or wall.is_expired:
             queue.remove_by_kind("wall")
             return WALL_BASE_DESCRIPTION
-        # The wall's text and sender are another session's words: no terminal
-        # escapes, and one bound on the sender however long its parts are.
-        text = terminal_safe(wall.text)
-        sender = SenderText.sender(wall.from_user, wall.from_tty)
+        shown = WallDescription(wall)
         seconds = (wall.expires_at - datetime.now(UTC)).total_seconds()
         queue.add(
             DisplayItem(
                 kind="wall",
-                text=f"{sender}: {text}",
+                text=shown.line,
                 source_key=f"wall:{wall.posted_at.isoformat()}",
                 expires_at=queue.expires_from_now(max(0.0, seconds)),
             )
         )
-        return (
-            f"[WALL] {SenderText.body(wall.text)} — {sender}, "
-            "expires in "
-            f"{format_remaining(wall.expires_at)}. Use wall(clear=True) to remove."
-        )
+        return shown.description
 
     def _write_status(self, snapshot: ArrivalsSnapshot) -> None:
         """Write the status file the status line reads."""
@@ -335,7 +302,7 @@ class DaemonDescriptions:
         self._deadline = None
         last = self._last
         if last is not None:
-            self._spawn(self.refresh() if last.invites else self._rerender())
+            self.run_later(self.refresh() if last.invites else self._rerender())
 
     async def _rerender(self) -> None:
         """Draw the held snapshot as of now: expired invites and wall are gone.
@@ -362,15 +329,15 @@ class DaemonDescriptions:
 
     def _flush(self) -> None:
         self._retry = None
-        self._spawn(self._send_owed())
+        self.run_later(self._send_owed())
 
     async def _send_owed(self) -> None:
         await PROCESS_SESSION.handshake_delivery.flush_owed()
         self._watch_owed()
 
-    def _spawn(self, work: Coroutine[object, object, None]) -> None:
-        # A fresh context: a timer set inside a request would otherwise carry that
-        # request, and a notification sent from it would go to a call that is over.
-        task = asyncio.create_task(work, context=Context())
-        self._background.add(task)
-        task.add_done_callback(self._background.discard)
+    def run_later(self, work: Coroutine[object, object, None]) -> None:
+        """Run *work* in the background, apart from the calling request.
+
+        A closed session draws nothing more, so *work* is closed unstarted.
+        """
+        self._work.run(work)

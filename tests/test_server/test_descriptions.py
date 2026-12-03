@@ -366,10 +366,10 @@ class TestTalkSignal:
         """
         talk = self._talk(tmp_path)
         talk.receive(self._invite("eric:aaa"))
-        talk.drain_idle()
+        talk.drain_for_agent()
         before = TalkDescription.signal(talk)
         talk.receive(self._invite("eric:bbb"))  # supersedes; count stays 1
-        talk.drain_idle()
+        talk.drain_for_agent()
         after = TalkDescription.signal(talk)
         assert len(talk.pending_invites) == 1
         assert before != after
@@ -398,7 +398,7 @@ class TestTalkDescriptionAcceptHint:
                 "to_key": "kai:t",
             }
         )
-        talk.drain_idle()  # records the pending invite
+        talk.drain_for_agent()  # records the pending invite
 
         desc = TalkDescription.of(talk)
 
@@ -1551,7 +1551,7 @@ class TestTalkCallbackPreservesWireTypes:
 
         # A forged frame: "body" is JSON null, not a string. "type": "message"
         # makes this a modeled frame (not a wake poke) so it is actually
-        # enqueued and observable via drain_idle().
+        # enqueued and observable via drain_for_agent().
         msg = MagicMock()
         msg.data = json.dumps(
             {
@@ -1564,7 +1564,7 @@ class TestTalkCallbackPreservesWireTypes:
         ).encode()
         await on_talk(msg)
 
-        drained = state.talk.drain_idle()
+        drained = state.talk.drain_for_agent().messages
         assert len(drained) == 1
         # The documented default for a non-str value (empty string), never
         # the stringified "None".

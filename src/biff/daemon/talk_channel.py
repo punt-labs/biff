@@ -67,9 +67,11 @@ class TalkChannel:
         conversation for ever: its peer's lines would go to a subject nobody
         reads and its next talk would be refused.  The kernel resets the state
         first and publishes best effort, so this never raises for a relay outage.
+        Nobody is here to tell, so the first lines the end leaves stay for the
+        next client's read.
         """
         if ctx.talk.phase is not TalkPhase.IDLE:
-            await talk_commands.end_or_cancel(ctx)
+            await talk_commands.end_talk(ctx)
 
     async def ready(self, timeout: float) -> bool:
         """Return whether frames for this session are being received.

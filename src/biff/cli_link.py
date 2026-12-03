@@ -5,14 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from pydantic import ValidationError
-
-from biff.cli_daemon_wire import UnreadableReplyError, WireResult
+from biff.cli_daemon_wire import WireResult
 from biff.cli_events import EventPump
-from biff.cli_talk_outcome import TalkOutcome, TalkUnavailableError
+from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.connection import DaemonError
-from biff.commands import CommandResult
 from biff.talk_reading import TalkReading
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -77,32 +75,49 @@ class DaemonLink:
         await self._client.close()
 
     async def status(self) -> dict[str, JsonValue]:
-        """Return the session's ``status`` data: user, tty name, unread, wall."""
+        """Return the session's ``status`` data: user, tty name, unread, wall.
+
+        Raises:
+            UnreadableReplyError: biffd's ``status`` data is not a record.
+        """
         data = (await self._ask("status")).data
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            msg = "biffd sent a status this biff cannot read"
+            raise UnreadableReplyError(msg)
+        return data
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
         """Invite *to*, accept their invite, or send *message* in a live talk."""
         return TalkOutcome.of(await self._ask("talk", to=to, message=message))
+
+    async def talk_line(self, to: str, line: str) -> TalkOutcome:
+        """Send *line* in the live talk with *to*; never invite or accept.
+
+        biffd refuses the line when that talk is over, so a line typed after
+        the partner hung up never becomes a new invite.
+        """
+        return TalkOutcome.of(await self._ask("talk", to=to, message=line, line=True))
 
     async def talk_read(self) -> TalkReading:
         """Drain what the session's talk state holds.
 
         Raises:
             TalkUnavailableError: The session's relay carries no talk.
+            UnreadableReplyError: The reading lacks a field biffd always sends;
+                the message carries biffd's text, which holds the lines it took.
         """
         wire = await self._ask("talk_read")
         if wire.error:
             raise TalkUnavailableError(wire.text)
-        try:
-            return TalkReading.model_validate(wire.data)
-        except ValidationError as exc:
-            msg = "biffd sent a talk reading this biff cannot read"
-            raise UnreadableReplyError(msg) from exc
+        return TalkReading.parse(wire.data, wire.text)
 
-    async def talk_end(self) -> CommandResult:
-        """End the talk, or withdraw the invite."""
-        return (await self._ask("talk_end")).command_result()
+    async def talk_end(self) -> TalkEnded:
+        """End the talk, or withdraw the invite.
+
+        Raises:
+            UnreadableReplyError: The reply's notes are not text.
+        """
+        return TalkEnded.of(await self._ask("talk_end"))
 
     async def set_plan(self, text: str) -> None:
         """Set the plan shown in ``who``; a failure is logged, not raised.

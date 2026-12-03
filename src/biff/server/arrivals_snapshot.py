@@ -53,11 +53,11 @@ class ArrivalsSnapshot:
     talk_pending: int
     talk_lines: int
     mesg_on: bool
-    plan: str = ""
-    phase: str = "idle"
-    partner: str = ""
-    partner_tty: str = ""
-    tty_name: str = ""
+    plan: str
+    phase: str
+    partner: str
+    partner_tty: str
+    tty_name: str
 
     @classmethod
     def of(cls, data: dict[str, object]) -> Self:
@@ -78,13 +78,13 @@ class ArrivalsSnapshot:
                 wall=cls._wall(data["wall"]),
                 invites=cls._invites(data["invites"]),
                 talk_pending=cls._count("talk_pending", data["talk_pending"]),
-                talk_lines=cls._count("talk_lines", data.get("talk_lines", 0)),
-                mesg_on=cls._flag("mesg", data.get("mesg", True)),
-                plan=cls._text("plan", data.get("plan", "")),
-                phase=cls._text("phase", data.get("phase", "idle")),
-                partner=cls._text("partner", data.get("partner", "")),
-                partner_tty=cls._text("partner_tty", data.get("partner_tty", "")),
-                tty_name=cls._text("tty_name", data.get("tty_name", "")),
+                talk_lines=cls._count("talk_lines", data["talk_lines"]),
+                mesg_on=cls._flag("mesg", data["mesg"]),
+                plan=cls._text("plan", data["plan"]),
+                phase=cls._text("phase", data["phase"]),
+                partner=cls._text("partner", data["partner"]),
+                partner_tty=cls._text("partner_tty", data["partner_tty"]),
+                tty_name=cls._text("tty_name", data["tty_name"]),
             )
         except KeyError as exc:
             msg = f"an arrivals reply this client cannot read: {exc.args[0]} is missing"

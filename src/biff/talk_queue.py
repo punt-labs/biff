@@ -1,0 +1,125 @@
+"""The bounded queue of talk frames waiting to be read, with its overflow count."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import deque
+from typing import TYPE_CHECKING, Self, final
+
+from biff.talk_types import QueuedNotification
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from biff.invite_expiry import InviteExpiry
+    from biff.talk_types import PendingInvite, TalkNotification
+
+logger = logging.getLogger(__name__)
+
+MAX_TALK_QUEUE = 100
+"""Bound on the notification queue (talk.tex ``maxQueueLen``, DES-044).
+
+An unbounded queue is a flood/DoS vector: a peer can enqueue faster than
+the 2s poll drains, growing memory without limit.  The queue is capped
+with drop-oldest so the newest ``MAX_TALK_QUEUE`` notifications are
+always retained.
+"""
+
+
+@final
+class TalkQueue:
+    """Frames received and not yet read, oldest first, capped at a limit.
+
+    An unbounded queue is a flood vector: a peer can enqueue faster than the
+    poll drains, growing memory without limit.  At the limit the oldest frame
+    is dropped, so the newest *limit* frames are always kept, and the drops
+    are counted until :meth:`take_dropped` reads them (talk.tex
+    ``ReceiveOverflow``).  Each frame keeps its arrival time, the anchor of an
+    undrained invite's time-to-live.
+    """
+
+    __slots__ = ("_dropped", "_items", "_limit")
+
+    _limit: int
+    _items: deque[QueuedNotification]
+    _dropped: int
+
+    def __new__(cls, limit: int) -> Self:
+        """Create an empty queue that keeps at most *limit* frames."""
+        self = super().__new__(cls)
+        self._limit = limit
+        self._items = deque()
+        self._dropped = 0
+        return self
+
+    def __len__(self) -> int:
+        """Return how many frames wait."""
+        return len(self._items)
+
+    def notifications(self) -> tuple[TalkNotification, ...]:
+        """Return the waiting frames, oldest first, leaving them queued."""
+        return tuple(q.notif for q in self._items)
+
+    def invite_senders(self) -> tuple[str, ...]:
+        """Return the distinct senders of waiting invites, in arrival order."""
+        return tuple(
+            dict.fromkeys(q.notif.nfrom for q in self._items if q.notif.is_invite)
+        )
+
+    def push(self, notif: TalkNotification) -> None:
+        """Append *notif*, dropping the oldest frame when the queue is full."""
+        if len(self._items) >= self._limit:
+            self._items.popleft()
+            if not self._dropped:  # once per overflow, however long the flood
+                logger.warning("talk queue full: dropping the oldest frames")
+            self._dropped += 1
+        self._items.append(QueuedNotification(notif, time.monotonic()))
+
+    def requeue(self, notifs: Sequence[TalkNotification]) -> None:
+        """Put frames a cut-off read took back at the head of the queue.
+
+        They are older than anything queued since, so over the limit they are
+        the first dropped, as overflow drops the oldest.
+        """
+        now = time.monotonic()
+        self._items.extendleft(QueuedNotification(n, now) for n in reversed(notifs))
+        while len(self._items) > self._limit:
+            self._items.popleft()
+            self._dropped += 1
+
+    def withdraw(self, inviter: str, withdraw_key: str) -> bool:
+        """Remove the invite *withdraw_key* of *inviter* sent; say whether one was."""
+        before = len(self._items)
+        kept = (q for q in self._items if not q.withdrawn_by(inviter, withdraw_key))
+        self._items = deque(kept)
+        return len(self._items) != before
+
+    def expire(self, expiry: InviteExpiry, clock: float) -> int:
+        """Drop the invites *expiry* judges stale at *clock*; return how many."""
+        before = len(self._items)
+        self._items = expiry.queued(self._items, clock)
+        return before - len(self._items)
+
+    def seconds_left(
+        self, expiry: InviteExpiry, held: Mapping[str, PendingInvite], clock: float
+    ) -> float | None:
+        """Seconds until the oldest invite, here or in *held*, goes stale."""
+        return expiry.seconds_left(held, self._items, clock)
+
+    def take_all(self) -> list[QueuedNotification]:
+        """Remove and return every frame, oldest first, with its arrival time."""
+        taken = list(self._items)
+        self._items.clear()
+        return taken
+
+    def take_invites(self) -> list[QueuedNotification]:
+        """Remove and return the invites, leaving every other frame in place."""
+        invites = [q for q in self._items if q.notif.is_invite]
+        self._items = deque(q for q in self._items if not q.notif.is_invite)
+        return invites
+
+    def take_dropped(self) -> int:
+        """Return how many frames overflow dropped since the last call, and reset."""
+        dropped, self._dropped = self._dropped, 0
+        return dropped

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
@@ -49,6 +50,8 @@ class TalkBus:
         self.published: list[tuple[str, bytes]] = []
         self.subscribed: Counter[str] = Counter()  # per subject
         self.broken = False
+        self.refused_types: set[str] = set()  # frame types publish refuses
+        self.refusals = 0  # publishes refused so far
         self.subscribe_delay = 0.0
         self.subscribe_block: asyncio.Event | None = None
         self.flush_gate: asyncio.Event | None = None
@@ -58,7 +61,10 @@ class TalkBus:
         self.relays: list[TalkBusRelay] = []
 
     async def publish(self, subject: str, payload: bytes) -> None:
-        if self.broken:
+        if self.broken or (
+            self.refused_types and json.loads(payload)["type"] in self.refused_types
+        ):
+            self.refusals += 1
             msg = "the relay is wedged"
             raise TimeoutError(msg)
         self.published.append((subject, payload))

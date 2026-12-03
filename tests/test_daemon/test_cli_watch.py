@@ -154,6 +154,25 @@ async def test_a_daemon_that_is_down_exits_one_on_stderr(
     )
 
 
+async def test_a_refusal_is_shown_line_by_line_without_escapes(
+    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """biffd's text keeps its lines, and loses the escapes it should not carry."""
+
+    def refused() -> int:
+        msg = "biffd refused\n\x1b[31mrun: biff doctor"
+        raise ConnectionError(msg)
+
+    command = DaemonCommand(
+        user_override="kai", session_ref=None, run_dir=harness.run_dir, nudge=refused
+    )
+    code = await WatchCommand(command, Lines()).run()
+    assert (code, capsys.readouterr().err) == (
+        1,
+        "Error: biffd refused\n[31mrun: biff doctor\n",
+    )
+
+
 async def test_a_watch_whose_reader_left_ends_without_another_event(
     harness: Harness, repo: Path
 ) -> None:

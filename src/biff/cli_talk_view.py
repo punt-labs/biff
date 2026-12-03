@@ -6,12 +6,16 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
+from biff.commands.talk_read import TalkReadout
 from biff.formatting import format_talk_end, format_talk_line
+from biff.line_notes import LineNotes
+from biff.safe_lines import SafeLines
 
 if TYPE_CHECKING:
     from biff.repl_display import ReplDisplay
     from biff.talk_reading import TalkReading
     from biff.talk_wire import WireMessage
+    from biff.unreadable_reply import UnreadableReplyError
 
 __all__ = ["TalkView"]
 
@@ -63,6 +67,37 @@ class TalkView:
             f"{_DIM}{reading.dropped} talk lines were lost: the queue was full{_RESET}"
         ]
 
+    @staticmethod
+    def unreadable(error: UnreadableReplyError, *, reason_shown: bool = False) -> str:
+        """Say that a talk reply could not be read, safe for a terminal.
+
+        biffd took the talk off the session before it answered, so the text it
+        sent beside the answer is shown here or nowhere; with none, its lines
+        may be lost.  A reply that fails the same way again leaves out the
+        reason, already shown (*reason_shown*), and keeps only what biffd took
+        this time: empty when it took nothing.  biffd's "nothing to read" line
+        is not something it took, so it is never shown.
+        """
+        taken = "\n".join(
+            line for line in error.taken.split("\n") if line != TalkReadout.NO_ACTIVITY
+        ).strip("\n")
+        if reason_shown:
+            parts = [taken]
+        elif error.taken:
+            parts = [error.reason, taken]
+        else:
+            parts = [error.reason, "Talk lines biffd took may be lost."]
+        return str(SafeLines("\n\n".join(part for part in parts if part)))
+
+    @staticmethod
+    def line_notes(reading: TalkReading) -> list[str]:
+        """Say what became of each line *reading* reports, then what still waits.
+
+        A line that went to the peer shown echoes as the transcript would have
+        shown it typed; the rest are the notes every surface words the same way.
+        """
+        return LineNotes.for_terminal().for_reading(reading)
+
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
         self._announced &= {(i.sender, i.tty, i.key) for i in reading.invites}
@@ -83,14 +118,23 @@ class TalkView:
         return lines
 
     def banners(self, reading: TalkReading) -> list[str]:
-        """Render what reached an idle prompt: new invites, and stray lines."""
+        """Render what reached an idle prompt: invites, stray lines, line reports.
+
+        The read took its line reports out of biffd, so they show here or
+        nowhere.
+        """
         stray = [
             line
             for message in reading.messages
             if message.kind == "message" and message.body
             for line in self._lines(message, _YELLOW)
         ]
-        return [*self.dropped(reading), *self.invites(reading), *stray]
+        return [
+            *self.dropped(reading),
+            *self.invites(reading),
+            *stray,
+            *self.line_notes(reading),
+        ]
 
     def _lines(self, message: WireMessage, colour: str) -> list[str]:
         shown = format_talk_line(message.label, message.body, stamp=self._stamp())

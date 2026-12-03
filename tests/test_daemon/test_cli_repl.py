@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from typing import TYPE_CHECKING, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -16,6 +17,7 @@ from biff.cli_repl import ReplSession
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.talk_reading import TalkReading
+from biff.unreadable_reply import UnreadableReplyError
 from tests.test_daemon.terminal import Screen, Typist, eventually
 
 if TYPE_CHECKING:
@@ -359,17 +361,19 @@ async def test_a_line_from_a_stranger_at_an_idle_prompt_is_announced(
     await talkers.repl.screen.shows("stray line")
 
 
-async def test_a_line_that_cannot_be_sent_is_reported_and_the_talk_goes_on(
+async def test_a_line_that_cannot_be_sent_waits_and_goes_before_the_next(
     talkers: Talkers,
 ) -> None:
+    """A refused line is reported as waiting, then goes first, once."""
     await talkers.connect()
     talkers.bus.broken = True
-    talkers.repl.typist.type("lost line")
-    await talkers.repl.screen.shows("message not sent")
+    talkers.repl.typist.type("held line")
+    await talkers.repl.screen.shows("your line waits")
     talkers.bus.broken = False
-    talkers.repl.typist.type("kept line")
-    assert await talkers.lines_at_eric(1) == [
-        f"{HEADER_PREFIX}{talkers.kai_at}: kept line"
+    talkers.repl.typist.type("next line")
+    assert await talkers.lines_at_eric(2) == [
+        f"{HEADER_PREFIX}{talkers.kai_at}: held line",
+        f"{HEADER_PREFIX}{talkers.kai_at}: next line",
     ]
 
 
@@ -476,6 +480,89 @@ async def test_a_failed_talk_read_is_retried_so_the_invite_is_still_announced(
     monkeypatch.setattr(DaemonLink, "talk_read", flaky)
     await talkers.eric.request("talk", to=talkers.kai_at, message="")
     await talkers.repl.screen.shows("wants to talk")
+
+
+_REASON = "biffd sent a talk reading this biff cannot read; run: biff daemon restart"
+
+
+async def _read_unreadably(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch, error: UnreadableReplyError
+) -> list[int]:
+    """Have kai's first talk read fail with *error*; return the read count."""
+    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.05)
+    real = DaemonLink.talk_read
+    reads = [0]
+
+    async def garbled(self: DaemonLink) -> TalkReading:
+        reads[0] += 1
+        if reads[0] == 1:
+            raise error
+        return await real(self)
+
+    monkeypatch.setattr(DaemonLink, "talk_read", garbled)
+    await talkers.eric.request("talk", to=talkers.kai_at, message="")
+    await eventually(lambda: "biff daemon restart" in _err(talkers.repl))
+    await asyncio.sleep(0.5)  # ten idle ticks: a kept debt would read again
+    return reads
+
+
+async def test_a_talk_reading_it_cannot_read_is_shown_not_retried(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd already took those lines: only this error still names them."""
+    error = UnreadableReplyError.carrying(_REASON, "▶ eric:tty1: deploy is blocked")
+    reads = await _read_unreadably(talkers, monkeypatch, error)
+    assert "deploy is blocked" in _err(talkers.repl)
+    assert "may be lost" not in _err(talkers.repl)
+    assert reads == [1]
+
+
+async def test_an_unreadable_reply_with_no_talk_text_says_lines_may_be_lost(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reply itself was unreadable: what biffd took is nowhere to show."""
+    reads = await _read_unreadably(talkers, monkeypatch, UnreadableReplyError(_REASON))
+    assert "may be lost" in _err(talkers.repl)
+    assert reads == [1]
+
+
+async def test_a_startup_read_it_cannot_read_is_shown_and_the_repl_starts() -> None:
+    """The held talk is unreadable, not the REPL: it says so and goes on."""
+    link = MagicMock()
+    link.talk_read = AsyncMock(side_effect=UnreadableReplyError(_REASON))
+    console = MagicMock()
+    complaints: list[str] = []
+    console.complain = complaints.append
+    session = ReplSession(
+        command=cast("DaemonCommand", MagicMock()),
+        link=cast("DaemonLink", link),
+        console=console,
+    )
+
+    await session.collect_held_talk()
+
+    assert len(complaints) == 1
+    assert "biff daemon restart" in complaints[0]
+    assert "may be lost" in complaints[0]
+
+
+async def test_a_refusal_is_shown_line_by_line_without_escapes() -> None:
+    """A refusal can carry biffd's text: its lines stay apart and stay clean."""
+    console = MagicMock()
+    complaints: list[str] = []
+    console.complain = complaints.append
+    session = ReplSession(
+        command=cast("DaemonCommand", MagicMock()),
+        link=cast("DaemonLink", MagicMock()),
+        console=console,
+    )
+
+    async def refused() -> None:
+        raise UnreadableReplyError.carrying(_REASON, "▶ eric: hi\x1b[2J")
+
+    await session._guarded(refused())
+
+    assert complaints == [f"Error: {_REASON}\n\n▶ eric: hi[2J"]
 
 
 async def test_the_startup_read_is_retried_until_the_subscription_is_confirmed(

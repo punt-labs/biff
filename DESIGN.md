@@ -10117,7 +10117,7 @@ default, the next deletes the in-process server, the last deletes `biff serve`.
    no launch refusal for them: the daemon's admission rule is the one place that
    refuses a conflicting value. A hook that cannot open its session logs why and
    says so in the SessionStart context. A SessionEnd that biffd refuses (relay
-   settings that differ, an older biffd) ends nothing and removes nothing, because
+   settings that differ) ends nothing and removes nothing, because
    biffd was reached and reads no sentinels: it logs at ERROR, writes the
    refusal to stderr and exits 1 (an unconfirmed end does too). The wrapper script
    detaches the call and discards its output and status, because Claude Code
@@ -10436,13 +10436,11 @@ field is cleaned of terminal escapes and bounded (200 characters; a wall 512), a
 count is a whole number up to a billion. The display stops with the feed (`close`)
 and draws again when the feed follows a session (`open`).
 
-**Mixed versions.** biffd and the plugin ship together, but a user can run an old
-biffd until `biff daemon restart`. A newer client reading an older biffd's `arrivals`
-reply finds no `plan`, `phase`, `partner` or `partner_tty`: the plan is empty in the
-status file, the `talk` description shows an idle talk (no "connected to"), and
-everything else is shown as usual. An older client reading a newer reply ignores the
-fields it does not know. Both are tested (`ArrivalsSnapshot.of` reads every new field
-with a default and no unknown key).
+**One version.** biffd and the plugin ship together, and no client reads an older
+biffd's reply: biffd always sends every `arrivals` field, and `ArrivalsSnapshot.of`
+refuses a reply missing one (`ValueError`, said once per cause, the last good display
+kept). A biffd still running from before an upgrade is restarted with
+`biff daemon restart`.
 
 ## DES-107: `biff mcp` and the Session Hooks Are Daemon-Only
 
@@ -10485,3 +10483,161 @@ the user can no longer choose, and what the hooks do without a reaper.
 - *Deleting the in-process server in the same pull request.* About 760 tests build
   it; porting them to the daemon rig is the larger change and goes first.
 - *Keeping the sentinel write for a missing biffd.* Nothing would read it.
+
+## DES-108: Every Talk Line Goes Through One Outbox, and a Read Loses Nothing It Took
+
+**Date:** 2026-12-03
+**Status:** SETTLED
+**Topic:** How a talk's outgoing lines (an invite's first line, an accept's line,
+typed lines) are sent and reported, and what a talk read keeps when it is cut off
+(PL-1877). Spec: `docs/specs/talk.tex` (the outbox: `owed`, `sending`).
+
+**Decision.**
+
+1. **One outbox per talk holds every outgoing line.** `Outbox`
+   (`talk_outbox.py`) is an ordered queue; `TalkLines` gives each talk a new one
+   (`renew`) and closes the old. An invite's first line, an accept's line and a
+   typed line all join it with `add`. Only a drain sends, one line at a time and
+   in order, holding the lock, so no line overtakes another and none is sent
+   twice at once. Every outbox of a session shares one lock, owned by
+   `TalkLines`: a new talk's line waits for the last talk's line still in
+   flight, so a session has one line on the wire at a time. A talk holds the
+   lock through `Outbox.holding()`, which marks that outbox as the holder;
+   `drain_if_free` skips only when its own talk's drain or accept holds the
+   lock and otherwise waits, so a read never skips its line because another
+   talk's line is in flight. An accept takes the
+   lock before it looks at the outbox and holds it while it publishes, so a line
+   our invite has in flight finishes first, and no line goes before the accept
+   decides whether the talk happened. The accept captures its talk's outbox and
+   partner before it waits: if the talk ended while it waited, it publishes
+   nothing, puts its line into that closed outbox (reported `not_sent`), and
+   restores the invite; a cancellation while it waits restores the invite,
+   queues its line in that outbox so the rollback reports it, and undoes the
+   accept. A drain asks whether the talk's lines may go (`ready`) with the lock
+   held and before each line: `send_queued` asks whether the session is still
+   connected, because a failed accept returns the session to its invite with
+   the same outbox, and a drain that waited across that must leave the lines
+   for their accept. Its line is addressed to the partner it was accepting,
+   never to a talk that began while it waited. `Outbox.holds` covers waiting, in-flight
+   and already-gone lines, so an accept's line the same as one our invite sent
+   or is sending is not queued again.
+2. **Each line settles once, and the drain decides how.** Sent: reported `sent`.
+   Refused by the relay: back at the head of the queue, so it goes first on the
+   next drain. Cut off (a cancellation or a bug): the publish carries a
+   `Handoff` that `TalkFrame.publish` marks just before it hands the frame to
+   the connection. Marked, the line is reported `maybe_sent` and never sent
+   again, because the relay may hold the frame. Unmarked, the frame never
+   reached the connection, so the line is treated as refused: back at the head,
+   or `not_sent` if its talk has ended. An accept cut off after its handoff
+   keeps the talk connected and the invite consumed, since the partner may
+   hold it; before its handoff it rolls back as a refused accept does. An
+   invite carries a `Handoff` too: cut off before it, the session returns to
+   idle, since the partner never got the invite; after it, the invite stays
+   out. Dialling can outlast the invite's talk (another call ends it, or the
+   partner's own invite connects it), so `Invitation` (`commands/_talk_invite.py`)
+   acts only while the session is still inviting in the talk it began: the
+   `Handoff` is given a `still_wanted` check that `TalkFrame.publish` asks with
+   the connection in hand, so an overtaken invite is never handed over, and a
+   failed or cut-off invite rolls back only its own talk and replies with only
+   its own lines' reports. The frame's subject is named before the handoff is
+   marked, so an address the relay rejects counts as never sent. Closing the outbox
+   when its talk ends reports each waiting line `not_sent`; a line in flight then
+   reports what its publish did. `LineReports` keeps every outcome until a reply
+   or a read takes it, and each report names its partner, so a report from an
+   ended talk is never read as a later talk's.
+3. **biffd drains on the accept.** The talk feed starts the drain as its own task
+   (`TalkLines.sending()`, bound to the outbox current at the accept), so a
+   publish that must dial holds no later frame, and then announces the accept. A
+   client woken by the announcement may read while the line is in flight; that
+   read names it as not gone yet (`waiting`) and the next read reports it.
+4. **One wording per outcome.** `LineNotes` owns the sentences for `sent`,
+   `not_sent`, `maybe_sent`, a waiting line, a line waiting for their accept and
+   a line on its way as the talk ended; the MCP tools and `biff talk` differ only
+   in the warning mark, the escaping, and where a later report shows. The wire
+   carries `reports` (`LineReport`: `line`, `partner`, `outcome`) and `waiting`.
+5. **Joined is read when the reply leaves.** biffd marks a `talk` reply `joined`
+   only if the session is in the talk the call addressed at that moment; `biff talk`
+   enters a conversation on that mark alone.
+6. **Replies are read strictly.** `WireResult` and `Reply` forbid unknown fields and
+   require `data`, `error` and `text`; `TalkReading.parse` requires every field. An
+   unreadable reply raises `UnreadableReplyError` naming `biff daemon restart`
+   before any mail is confirmed. There is no compatibility path: every machine runs
+   one release.
+7. **A read loses nothing it took.** `TalkReadout.take` drains, then sends what is
+   owed. A cancellation during those sends puts the drained frames back at the head
+   of the queue (`TalkState.requeue`) and re-raises. A drain that saw the partner's
+   end has reset the talk, so it owes no send and has no point to be cut off at.
+8. **The mutual accept stays owed until it goes.** The drain records the accept a
+   higher-key glare owes on `TalkState` (`owed_accept`); every read retries it, and
+   only a successful send or the talk's end clears it.
+9. **A typed line never overtakes the first line.** `send_line` queues the typed
+   line behind every line before it and drains; while the relay refuses the head
+   the typed line waits too, and the reply says so and not to send it again.
+   `send_line` claims its line's report (`LineReports.claim`) until its reply
+   is built, so a concurrent read does not take it first and leave the typer's
+   reply silent; a read and an end still take every unclaimed report. The
+   accept takes no claim: an end that races it must be able to name the
+   accept's lines.
+10. **A cancelled description refresh never costs a reply.** The MCP talk tools
+   return the reply and refresh tool descriptions in a separate task.
+11. **A typed line is only ever a line.** `biff talk` sends each typed line as a
+   `talk` request with `line: true`. biffd (`_TypedLine` in `commands/talk.py`) matches the address
+   against the partner the session connected with, by name and display tty, with
+   no presence lookup and never an accept: a partner who renamed their tty or whose
+   presence lapsed is still the one talking. It sends the line into that live talk,
+   refuses it once the talk ended, saying so, and refuses a line addressed to anyone
+   else while the talk goes on. Without the flag, a line typed after a read took the
+   partner's hangup reached the idle dispatcher and became a new invite, or
+   accepted a waiting one. The agent's `talk` tool keeps the dispatcher: an agent
+   names its intent per call.
+12. **An unreadable answer still shows what it carried.** `UnreadableReplyError`
+    keeps biffd's text (`taken`) apart from the reason. `biff talk` shows the
+    reason once across repeated unreadable readings, shows each reading's lines,
+    and names a typed line it cannot confirm as one that may or may not have been
+    sent. An invite whose answer is unreadable is not ended by `biff talk`, since
+    the session may hold another terminal's talk; the complaint says biffd ends
+    whatever it began when `biff talk`, its last client, exits. Every `Error:` line,
+    and every reply, note and lost-connection text `biff talk` or `biff watch`
+    prints, is cleaned line by line (`SafeLines`), since `terminal_safe` alone would
+    join biffd's lines into one.
+13. **An invite put back is reaped on its deadline, and says why it is gone.** A
+    failed accept restores the invite it took with its first arrival;
+    `PendingInvites.restore` ages the set at once and answers `Restored`: kept,
+    superseded by an invite from another session of the same user, dropped by the
+    full list, or expired. Kept means the very invite taken, by session key, not
+    any invite from that user. An expired invite is named as expired even when the
+    list was also full. The accept's reply says to try again only when it was kept;
+    when superseded it gives the command that accepts the newer invite, since "try
+    again" would invite the old session or accept one never answered. That command
+    is `PendingInvite.accept_command`, never the newer invite's tty as sent: an
+    address outside the `talk` grammar leaves the command out, so the sender's text
+    never reaches the reply. Otherwise the reply names the cause and asks for a new
+    invite.
+14. **A failed accept made while inviting returns to that invite.** Made while our
+    own invite to the same partner is out, the accept queues its line behind the
+    invite's in the same outbox (a line the same as one the invite queued, has
+    in flight or already sent goes once); on
+    failure `TalkState.resume_invite` restores the inviting phase and partner and
+    the outbox keeps both lines, so their accept of our invite sends them, the
+    invite's first (talk.tex `AcceptRefusedWhileInviting`). Rolling back to idle
+    instead left our invite out on their side with nothing to take their accept, so
+    they connected to no one. A failed accept from idle closes the new talk's
+    outbox, reporting its line `not_sent`; a failed re-accept in a live talk still
+    sends its line there.
+
+**Rejected.**
+
+- *Sending the line with the invite.* The invite carries no text by protocol, so a
+  partner who never accepts never sees the line.
+- *Ignoring unknown reply fields for a newer biffd.* Compatibility code needs
+  explicit approval, and the release upgrades every machine at once.
+- *Reporting a held line as "relay unreachable".* "Not gone yet" covers a line in
+  flight and a refused one with the same promise, true in both: the next drain
+  sends it.
+- *Flags per kind of line.* The first design kept the invite's first line in
+  `TalkOpening` (held, sending, superseded) and an accept's line apart as a
+  pending flag, each with its own send and its own settle paths. Each new case (a
+  glare accept, a refused line, a re-accept, a talk ending mid-send) needed new
+  flag combinations, and lines could overtake each other or be dropped when one
+  kind superseded another. One ordered queue with three outcomes makes order and
+  exactly-once reporting properties of the queue, not of each caller.
