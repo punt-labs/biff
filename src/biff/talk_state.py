@@ -542,11 +542,13 @@ class TalkState:
         self.expire_stale_invites()
         return self._pending.pop(user)
 
-    def restore_pending_invite(self, invite: PendingInvite | None) -> None:
-        """Re-insert an invite consumed by a failed accept publish.
+    def restore_pending_invite(self, invite: PendingInvite | None) -> bool:
+        """Re-insert an invite consumed by a failed accept; say if one remains.
 
         *invite* is ``None`` when the accept consumed nothing (no usable invite
-        was pending), and then there is nothing to restore.
+        was pending): nothing is restored, and nothing was lost.  Otherwise the
+        answer is whether its user still has an invite to accept, which a full
+        list may have dropped.
 
         The accept path pops the invite *before* publishing the accept frame; a
         transient publish failure would otherwise discard it, so a retry would
@@ -555,8 +557,7 @@ class TalkState:
         user that arrived meanwhile is not overwritten (``setdefault``), so the
         restore never clobbers a supersession.
         """
-        if invite is not None:
-            self._pending.restore(invite)
+        return invite is None or self._pending.restore(invite)
 
     @property
     def opening(self) -> TalkOpening:

@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from typing import TYPE_CHECKING, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -479,27 +480,68 @@ async def test_a_failed_talk_read_is_retried_so_the_invite_is_still_announced(
     await talkers.repl.screen.shows("wants to talk")
 
 
-async def test_a_talk_reading_it_cannot_read_is_shown_not_retried(
-    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """biffd already took those lines: only this error still names them."""
+_REASON = "biffd sent a talk reading this biff cannot read; run: biff daemon restart"
+
+
+async def _read_unreadably(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch, error: UnreadableReplyError
+) -> list[int]:
+    """Have kai's first talk read fail with *error*; return the read count."""
+    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.05)
     real = DaemonLink.talk_read
-    unreadable = [
-        UnreadableReplyError(
-            "biffd sent a talk reading this biff cannot read; run: biff daemon "
-            "restart\n\n▶ eric:tty1: deploy is blocked"
-        )
-    ]
+    reads = [0]
 
     async def garbled(self: DaemonLink) -> TalkReading:
-        if unreadable:
-            raise unreadable.pop()
+        reads[0] += 1
+        if reads[0] == 1:
+            raise error
         return await real(self)
 
     monkeypatch.setattr(DaemonLink, "talk_read", garbled)
     await talkers.eric.request("talk", to=talkers.kai_at, message="")
-    await eventually(lambda: "deploy is blocked" in _err(talkers.repl))
-    assert "biff daemon restart" in _err(talkers.repl)
+    await eventually(lambda: "biff daemon restart" in _err(talkers.repl))
+    await asyncio.sleep(0.5)  # ten idle ticks: a kept debt would read again
+    return reads
+
+
+async def test_a_talk_reading_it_cannot_read_is_shown_not_retried(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """biffd already took those lines: only this error still names them."""
+    error = UnreadableReplyError.carrying(_REASON, "▶ eric:tty1: deploy is blocked")
+    reads = await _read_unreadably(talkers, monkeypatch, error)
+    assert "deploy is blocked" in _err(talkers.repl)
+    assert "may be lost" not in _err(talkers.repl)
+    assert reads == [1]
+
+
+async def test_an_unreadable_reply_with_no_talk_text_says_lines_may_be_lost(
+    talkers: Talkers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reply itself was unreadable: what biffd took is nowhere to show."""
+    reads = await _read_unreadably(talkers, monkeypatch, UnreadableReplyError(_REASON))
+    assert "may be lost" in _err(talkers.repl)
+    assert reads == [1]
+
+
+async def test_a_startup_read_it_cannot_read_is_shown_and_the_repl_starts() -> None:
+    """The held talk is unreadable, not the REPL: it says so and goes on."""
+    link = MagicMock()
+    link.talk_read = AsyncMock(side_effect=UnreadableReplyError(_REASON))
+    console = MagicMock()
+    complaints: list[str] = []
+    console.complain = complaints.append
+    session = ReplSession(
+        command=cast("DaemonCommand", MagicMock()),
+        link=cast("DaemonLink", link),
+        console=console,
+    )
+
+    await session.collect_held_talk()
+
+    assert len(complaints) == 1
+    assert "biff daemon restart" in complaints[0]
+    assert "may be lost" in complaints[0]
 
 
 async def test_the_startup_read_is_retried_until_the_subscription_is_confirmed(

@@ -51,8 +51,9 @@ class BackgroundWork:
         self._closed = False
 
     def close(self) -> None:
-        """Run no more work."""
+        """Run no more work, and cancel what is still running."""
         self._closed = True
+        self.cancel()
 
     def cancel(self) -> None:
         """Cancel every task still running."""
@@ -73,7 +74,8 @@ class BackgroundWork:
         # A fresh context: a timer set inside a request would otherwise carry that
         # request, and a notification sent from it would go to a call that is over.
         later = self._after(self.caller(), work)
-        task = asyncio.create_task(later, context=Context())
+        # Named for *work*, so a failure logged later says which work it was.
+        task = asyncio.create_task(later, name=repr(work), context=Context())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         # However the task ends -- even cancelled by a close before its first
@@ -107,7 +109,9 @@ class BackgroundWork:
         """Log what background work failed with: no caller awaits it."""
         if task.cancelled() or (error := task.exception()) is None:
             return
-        logger.warning("background description work failed", exc_info=error)
+        logger.warning(
+            "background description work %s failed", task.get_name(), exc_info=error
+        )
 
     @classmethod
     async def _after(

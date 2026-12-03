@@ -266,7 +266,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/cli_talk.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

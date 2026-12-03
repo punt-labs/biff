@@ -18,6 +18,7 @@ from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
 from biff.talk_types import TalkNotification
 from biff.talk_wire import WireInvite, WireMessage
+from biff.unreadable_reply import UnreadableReplyError
 from tests._reading import quiet_reading
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -315,3 +316,16 @@ def test_an_idle_prompt_names_every_first_line_report() -> None:
     shown = "\n".join(TalkView(ReplDisplay()).banners(reading))
     for line in ("went", "lost", "old", "old-went", "typed"):
         assert line in shown
+
+
+def test_an_unreadable_reading_with_biffd_text_shows_it_and_loses_nothing() -> None:
+    error = UnreadableReplyError.carrying("cannot read it", "▶ eric: hi\x1b[2J")
+    complaint = TalkView.unreadable(error)
+    assert complaint.startswith("cannot read it\n\n▶ eric: hi")
+    assert "\x1b" not in complaint
+    assert "may be lost" not in complaint
+
+
+def test_an_unreadable_reading_without_biffd_text_says_lines_may_be_lost() -> None:
+    complaint = TalkView.unreadable(UnreadableReplyError("cannot read it"))
+    assert complaint == "cannot read it\nTalk lines biffd took may be lost."

@@ -264,7 +264,10 @@
   missing or unknown field, naming `biff daemon restart`, before any mail is
   marked read; a refused talk reading, talk reply or talk end still shows the
   partner's lines and first-line reports biffd took into it, and the REPL shows
-  such a talk reading at once instead of saying it will retry. Accepting a
+  such a talk reading at once instead of saying it will retry. At REPL start
+  and inside `biff talk` such a reading is shown once and the REPL starts or the
+  talk goes on, never hanging up on the partner; when it carried none of biffd's
+  text, it says talk lines biffd took may be lost. Accepting a
   partner's invite while already talking with them sends your owed first line
   before the accept's own line, or holds that line back and says so; if the talk
   ends meanwhile, the accept's line is not sent and the reply says the talk
@@ -272,9 +275,12 @@
   nothing, and does not warn that the partner may not have joined. The pending
   invites stay within their bound of 100 even when a failed accept puts one
   back: whichever invite arrived first is dropped, the returned one included,
-  and each drop is logged with the inviter's name. A background refresh of the
-  tool descriptions that fails is logged, and still runs when keeping the
-  calling client fails. The biffd protocol is now version 3: after upgrading, a biffd still
+  and each drop is logged with the inviter's name; an accept that fails after
+  its invite was dropped that way says to ask them to invite you again, not to
+  try again. A background refresh of the tool descriptions that fails is logged
+  naming the work, and still runs when keeping the calling client fails; an
+  `arrivals` answer that is not an object is logged instead of ignored, and a
+  `talk_listen` refusal still refreshes the descriptions. The biffd protocol is now version 3: after upgrading, a biffd still
   running the old version is refused at connect, naming `biff daemon restart`,
   so it never drains talk lines into a reading the new client cannot read.
   `talk`, `talk_read`, `talk_listen` and `talk_end` still let biff notify the

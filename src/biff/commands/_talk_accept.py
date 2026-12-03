@@ -140,38 +140,52 @@ class Acceptance:
             await self._talk.send_accept(to_key=relay_key)
         except RELAY_ERRORS:
             current = self._current  # a sent line is this talk's only while current
-            undone = self._undo(consumed)
+            kept = self._talk.restore_pending_invite(consumed)
+            undone = self._undo()
             went = self.went_notes(self._talk) if current else ()
-            return self._not_reached((*went, *self.lost_notes(undone)), current=current)
+            notes = (*went, *self.lost_notes(undone))
+            return self._not_reached(notes, current=current, kept=kept)
         except BaseException:
             earlier = not self._current
-            self._report_cut_off(self._undo(consumed), earlier=earlier)
+            self._talk.restore_pending_invite(consumed)
+            self._report_cut_off(self._undo(), earlier=earlier)
             logger.info("talk accept to %s cut off and rolled back", self._display)
             raise
         if not self._current:  # it ended meanwhile
             return await self._outlived(relay_key)
         return await self._connected(relay_key)
 
-    def _undo(self, consumed: PendingInvite | None) -> tuple[str, ...]:
+    def _undo(self) -> tuple[str, ...]:
         """Undo a failed accept; return the first lines that never reached them.
 
-        A talk that was live before the re-accept stays live, with its line
-        still owed.  Otherwise roll back to idle so the session is not stranded
-        in a phantom CONNECTED state, unless the talk already ended (or a new
-        one began) while the accept was in flight.  The reset reports what the
-        opening still held or was sending; the accept's own lines were taken
-        out of the opening first, so each line appears once.
+        Its invite is put back first, by the caller.  A talk that was live
+        before the re-accept stays live, with its line still owed.  Otherwise
+        roll back to idle so the session is not stranded in a phantom
+        CONNECTED state, unless the talk already ended (or a new one began)
+        while the accept was in flight.  The reset reports what the opening
+        still held or was sending; the accept's own lines were taken out of
+        the opening first, so each line appears once.
         """
-        self._talk.restore_pending_invite(consumed)
         lost: tuple[str, ...] = ()
         if not self._was_connected and self._current:
             self._talk.reset()
             lost = self._talk.opening.take_failed()
         return lost + tuple(line for line in (self._dropped, self._first_line) if line)
 
-    def _not_reached(self, notes: tuple[str, ...], *, current: bool) -> CommandResult:
-        """Reply to an accept the relay refused; *current* says its talk is live."""
-        if not self._was_connected:
+    def _not_reached(
+        self, notes: tuple[str, ...], *, current: bool, kept: bool
+    ) -> CommandResult:
+        """Reply to an accept the relay refused.
+
+        *current* says its talk is live; *kept* says its invite is still there
+        to accept.  Without one, "try again" would send a new invite instead.
+        """
+        if not self._was_connected and not kept:
+            after = (
+                "their invite was dropped from your full list of invites, "
+                "so ask them to invite you again."
+            )
+        elif not self._was_connected:
             after = "try again."
         elif current:
             after = "you are still connected to them."
@@ -234,15 +248,18 @@ class Acceptance:
         error = False
         if self._message:
             try:
-                if await self._first_line_waits():
+                waits = await self._first_line_waits()
+                # Checked first: a first line held after the await may belong
+                # to a new talk with the same partner, not to this one.
+                if not self._current:  # it ended while the first line went
+                    return self._ended_unsent(notes)
+                if waits:
                     unsent = visible_text(self._message)
                     notes.append(
                         "⚠ Your first line has not gone yet, so this line was "
                         f"not sent; send it again: {unsent}"
                     )
                     return self._connected_reply(lines, notes, error=True)
-                if not self._current:  # it ended while the first line went
-                    return self._ended_unsent(notes)
                 await self._talk.send_message(to_key=relay_key, body=self._message)
             except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))

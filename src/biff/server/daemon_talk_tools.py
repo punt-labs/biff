@@ -154,6 +154,9 @@ class DaemonTalkTools:
             try:
                 reading = TalkReading.parse(reply.data, reply.text)
             except UnreadableReplyError as exc:
+                # biffd took what it read all the same: a stale [TALK]
+                # marker would send the agent back to read nothing.
+                self._descriptions.run_later(self._descriptions.refresh())
                 raise ToolError(str(exc)) from exc
             standing = standing or reading.phase
             # An acceptance renders no line, but it moves the conversation on.

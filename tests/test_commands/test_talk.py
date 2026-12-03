@@ -29,6 +29,7 @@ from biff.daemon.talk_channel import TalkChannel
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_echo
 from biff.models import BiffConfig, UserSession
+from biff.pending_invites import MAX_PENDING_INVITES
 from biff.relay import LocalRelay
 from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
@@ -429,10 +430,16 @@ class TestAcceptInvite:
         assert "first line" in result.text
         assert "typed" in result.text
 
+    @pytest.mark.parametrize("reconnected", [False, True])
     async def test_a_re_accept_line_is_not_sent_once_the_talk_ends(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, *, reconnected: bool
     ) -> None:
-        """The talk ends while the owed first line is sent: its line stays home."""
+        """The talk ends while the owed first line is sent: its line stays home.
+
+        A new invite to the same partner holding its own first line is not the
+        talk this accept was made in, so it is neither "connected" nor asked to
+        take the line again.
+        """
         self._connected_with_a_line_owed(kai)
         gate = asyncio.Event()
         sent: list[str] = []
@@ -449,6 +456,10 @@ class TestAcceptInvite:
         while not kai.talk.opening.sending:
             await asyncio.sleep(0)
         kai.talk.reset()  # a talk_end from another call
+        if reconnected:
+            kai.talk.begin_invite(
+                partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="new"
+            )
         gate.set()
         result = await accepting
         assert "typed" not in sent
@@ -456,6 +467,41 @@ class TestAcceptInvite:
         assert "Connected" not in result.text
         assert "ended" in result.text
         assert "typed" in result.text
+
+    async def test_a_failed_accept_whose_invite_the_full_list_dropped_says_so(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Newer inviters filled the list: "try again" would send a new invite.
+
+        The invite put back is the oldest, so the cap drops it; the reply must
+        not send the user to retry an accept that no longer exists.
+        """
+        _feed_invite_from_eric(kai)
+
+        async def refused_once_the_list_filled(
+            _talk: TalkState, *, to_key: str
+        ) -> None:
+            for n in range(MAX_PENDING_INVITES):
+                kai.talk.receive(
+                    {
+                        "type": "invite",
+                        "from": f"u{n:03d}",
+                        "from_tty": "tty9",
+                        "from_key": f"u{n:03d}:key{n:05d}",
+                        "body": "",
+                        "to_key": _KAI_KEY,
+                    }
+                )
+            kai.talk.drain_for_agent()
+            raise TimeoutError
+
+        monkeypatch.setattr(TalkState, "send_accept", refused_once_the_list_filled)
+        result = await _accept_eric(kai, "")
+        assert len(kai.talk.pending_invites) == MAX_PENDING_INVITES
+        assert "eric" not in kai.talk.pending_invites
+        assert result.error
+        assert "try again" not in result.text
+        assert "invite you again" in result.text
 
     async def test_a_broken_stream_on_the_accept_rolls_it_back(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch

@@ -14,6 +14,8 @@ class UnreadableReplyError(ConnectionError):
     into a sentence for the person does the same for this one.
     """
 
+    _taken: str = ""
+
     @classmethod
     def carrying(cls, reason: str, taken: str) -> Self:
         """Say *reason*, then *taken*: the text biffd sent beside the answer.
@@ -21,4 +23,11 @@ class UnreadableReplyError(ConnectionError):
         biffd takes lines and reports off the session before it answers, so
         when the answer cannot be read, its text is the only place they remain.
         """
-        return cls(f"{reason}\n\n{taken}" if taken else reason)
+        error = cls(f"{reason}\n\n{taken}" if taken else reason)
+        error._taken = taken
+        return error
+
+    @property
+    def taken(self) -> str:
+        """The text biffd sent beside the answer; empty when there was none."""
+        return self._taken

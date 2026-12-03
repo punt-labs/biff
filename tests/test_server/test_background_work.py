@@ -117,6 +117,39 @@ async def test_work_that_fails_in_the_background_is_logged(
     assert "refresh broke" in _logged_here(caplog)
 
 
+async def test_the_failure_line_names_the_work_that_failed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A log that keeps only messages still says which work failed."""
+
+    async def refresh_the_wall() -> None:
+        msg = "broke"
+        raise ValueError(msg)
+
+    with caplog.at_level(logging.WARNING, logger=_HERE):
+        BackgroundWork().run(refresh_the_wall())
+        await _settle()
+    messages = [r.getMessage() for r in caplog.records if r.name == _HERE]
+    assert any("refresh_the_wall" in message for message in messages), messages
+
+
+async def test_a_close_cancels_work_still_running() -> None:
+    gate = asyncio.Event()
+    finished: list[str] = []
+
+    async def waiting() -> None:
+        await gate.wait()
+        finished.append("work")
+
+    work = BackgroundWork()
+    work.run(waiting())
+    await _settle()
+    work.close()
+    gate.set()
+    await _settle()
+    assert finished == []
+
+
 async def test_cancelled_work_is_not_logged_as_a_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

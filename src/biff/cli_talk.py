@@ -17,6 +17,7 @@ from biff.client.connection import (
 )
 from biff.repl_display import ReplDisplay
 from biff.talk_state import PENDING_INVITE_TTL
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,6 +56,7 @@ class TalkConversation:
         "_lost",
         "_prompt",
         "_timed_out",
+        "_told",
         "_view",
     )
 
@@ -66,6 +68,7 @@ class TalkConversation:
     _lost: bool
     _timed_out: bool
     _hung_up: bool
+    _told: str
 
     def __new__(
         cls, *, link: DaemonLink, console: Console, view: TalkView, prompt: str
@@ -80,6 +83,7 @@ class TalkConversation:
         self._lost = False
         self._timed_out = False
         self._hung_up = False
+        self._told = ""
         return self
 
     @classmethod
@@ -218,8 +222,9 @@ class TalkConversation:
         ``False`` and marks the conversation hung up, so the wait stops there.
         """
         say = self._console.say
-        self._link.pump.discard_talk()
-        reading = await self._link.talk_read()
+        reading = await self._read()
+        if reading is None:  # nothing readable came: keep waiting
+            return False
         for banner in [*self._view.dropped(reading), *self._view.invites(reading)]:
             say(f"{_CLEAR_LINE}{banner}")
         # The accepter's opening line renders once Connected prints.
@@ -264,7 +269,7 @@ class TalkConversation:
                     over = True
                 elif got is Tick.IDLE:
                     wake.clear()
-                    over = (await self._show_arrivals()).ended
+                    over = await self._show_arrivals()
                 elif not isinstance(got, str) or got.strip().lower() == "end":
                     break
                 else:
@@ -276,10 +281,11 @@ class TalkConversation:
                 await self._withdraw()
         console.say(f"{_CLEAR_LINE}Talk with {peer} ended.")
 
-    async def _show_arrivals(self) -> TalkReading:
-        """Print what the peer sent, above a fresh prompt; return what was read."""
-        self._link.pump.discard_talk()
-        reading = await self._link.talk_read()
+    async def _show_arrivals(self) -> bool:
+        """Print what the peer sent, above a fresh prompt; return whether it ended."""
+        reading = await self._read()
+        if reading is None:  # nothing readable came: the talk goes on
+            return False
         # biffd sends the first line as the accept arrives; a send still under
         # way when Connected printed is reported by a later read.
         shown = [
@@ -295,6 +301,24 @@ class TalkConversation:
                 say(line)
             if not reading.ended:
                 say(self._console.prompt, end="")
+        return reading.ended
+
+    async def _read(self) -> TalkReading | None:  # None: nothing readable came
+        """Pull the talk from biffd; a reply this biff cannot read is shown.
+
+        The partner is still there, so an unreadable reading never ends the
+        talk.  It fails the same way at each tick: each complaint shows once.
+        """
+        self._link.pump.discard_talk()
+        try:
+            reading = await self._link.talk_read()
+        except UnreadableReplyError as exc:
+            complaint = self._view.unreadable(exc)
+            if complaint != self._told:
+                self._told = complaint
+                self._console.complain(complaint)
+            return None
+        self._told = ""
         return reading
 
     async def _send(self, peer: str, line: str) -> None:

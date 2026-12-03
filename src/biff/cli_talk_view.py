@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from biff.repl_display import ReplDisplay
     from biff.talk_reading import TalkReading
     from biff.talk_wire import WireMessage
+    from biff.unreadable_reply import UnreadableReplyError
 
 __all__ = ["TalkView"]
 
@@ -63,6 +64,19 @@ class TalkView:
         return [
             f"{_DIM}{reading.dropped} talk lines were lost: the queue was full{_RESET}"
         ]
+
+    @staticmethod
+    def unreadable(error: UnreadableReplyError) -> str:
+        """Say that a talk reading could not be read, safe for a terminal.
+
+        biffd took the talk off the session before it answered, so the text it
+        sent beside the answer is shown here or nowhere; with none, its lines
+        may be lost.  Each line is cleaned apart, keeping the breaks between
+        the reason, biffd's text and the loss note.
+        """
+        lost = "" if error.taken else "\nTalk lines biffd took may be lost."
+        lines = f"{error}{lost}".split("\n")
+        return "\n".join(terminal_safe(line) for line in lines)
 
     @staticmethod
     def opening(reading: TalkReading) -> list[str]:

@@ -129,11 +129,16 @@ def test_a_reply_with_a_field_biffd_never_sends_is_refused() -> None:
 
 
 async def test_a_listen_refuses_a_reading_it_cannot_read() -> None:
-    """The person is told what to run, not handed a bare validation trace."""
+    """The person is told what to run, not handed a bare validation trace.
+
+    biffd took what it read all the same, so the descriptions are refreshed:
+    a stale ``[TALK]`` marker would send the agent to read nothing.
+    """
     garbled = Reply(text="?", data={"lines": []}, error=False)
-    tools, _ = _tools({"talk_read": garbled})
+    tools, shown = _tools({"talk_read": garbled})
     with pytest.raises(ToolError, match="biff daemon restart"):
         await tools.talk_listen(1)
+    assert shown.refreshed == 1
 
 
 async def test_a_reading_it_cannot_read_still_shows_the_lines_biffd_took() -> None:

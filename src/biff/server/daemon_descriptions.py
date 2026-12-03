@@ -135,11 +135,10 @@ class DaemonDescriptions:
         await BackgroundWork.remember_client()
         try:
             data = (await self._calls.look("arrivals")).data
-            snapshot = (
-                ArrivalsSnapshot.of(cast("dict[str, object]", data))
-                if isinstance(data, dict)
-                else None
-            )
+            if not isinstance(data, dict):
+                msg = f"biffd's arrivals are not an object: {type(data).__name__}"
+                raise ValueError(msg)
+            snapshot = ArrivalsSnapshot.of(cast("dict[str, object]", data))
         except (ToolError, ValueError) as exc:
             # Nothing readable came: keep the last good display, with what has
             # expired since taken off it, and keep the timer going.
@@ -147,8 +146,7 @@ class DaemonDescriptions:
             await self._rerender()
             return
         self._told = ""
-        if snapshot is not None:
-            await self.show(snapshot, ticket)
+        await self.show(snapshot, ticket)
 
     def _say(self, exc: Exception) -> None:
         """Warn of a failure to refresh, once per cause until a refresh succeeds."""

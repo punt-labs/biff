@@ -522,6 +522,44 @@ async def test_a_reply_that_joined_no_talk_never_converses(
     link.talk_end.assert_not_awaited()
 
 
+_UNREADABLE = UnreadableReplyError(
+    "biffd sent a talk reading this biff cannot read; run: biff daemon restart"
+)
+
+
+async def test_an_unreadable_read_in_a_talk_is_shown_once_and_never_hangs_up() -> None:
+    """The partner is still there: only the user's 'end' ends the talk."""
+    link = MagicMock()
+    link.talk_read = AsyncMock(side_effect=_UNREADABLE)
+    link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
+    shown: list[str] = []
+    ticks = AsyncMock(side_effect=[Tick.IDLE, Tick.IDLE, "end"])
+
+    await _noted(link, shown, ticks=ticks)._converse("eric:tty2")
+
+    assert link.talk_read.await_count == 2
+    link.talk_end.assert_awaited_once()  # the user's 'end', nothing earlier
+    complaints = [line for line in shown if "biff daemon restart" in line]
+    assert len(complaints) == 1, shown
+    assert "may be lost" in complaints[0]
+
+
+async def test_an_unreadable_read_while_waiting_keeps_waiting() -> None:
+    link = MagicMock()
+    link.talk_read = AsyncMock(
+        side_effect=[_UNREADABLE, quiet_reading(phase="connected", peer="eric:tty2")]
+    )
+    link.talk_end = AsyncMock()
+    shown: list[str] = []
+    ticks = AsyncMock(return_value=Tick.IDLE)
+    conversation = _noted(link, shown, ticks=ticks)
+
+    assert await conversation._await_accept("eric:tty2") is True
+
+    link.talk_end.assert_not_awaited()
+    assert sum("biff daemon restart" in line for line in shown) == 1
+
+
 async def test_a_line_biffd_does_not_answer_in_time_is_named_and_the_talk_goes_on() -> (
     None
 ):

@@ -171,6 +171,27 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     assert shown.startswith('[TALK] "eric" wants to talk')
 
 
+class _ListReply:
+    """An ``arrivals`` answer whose data is not the object biffd always sends."""
+
+    data: ClassVar[list[object]] = []
+
+
+async def test_arrivals_that_are_not_an_object_are_reported_not_ignored(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def garbled(_self: DaemonCalls, _method: str) -> Reply:
+        return cast("Reply", _ListReply())
+
+    monkeypatch.setattr(DaemonCalls, "look", garbled)
+    await rig.shown.show(_snapshot(unread=3), rig.shown.ticket())
+
+    await rig.shown.refresh()
+
+    assert "could not refresh the descriptions" in caplog.text
+    assert "(3 unread)" in await rig.said("read_messages")  # the last good display
+
+
 def test_a_reply_with_fields_this_client_does_not_know_is_read() -> None:
     reply = {**QUIET_ARRIVALS, "unread": 2, "future_field": 1}
 

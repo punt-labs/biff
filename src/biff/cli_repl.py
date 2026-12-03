@@ -135,6 +135,9 @@ class ReplSession:
             reading = await self._link.talk_read()
         except TalkUnavailableError:
             return  # this relay carries no talk, so nothing can be held
+        except UnreadableReplyError as exc:
+            self._unreadable(exc)  # the reading failed, not the REPL
+            return
         # Held state is read at once; until the server confirms the subscription
         # the tick reads again, so nothing delivered meanwhile is missed.
         self._talk_unread = not reading.ready
@@ -268,16 +271,22 @@ class ReplSession:
             self._told_no_talk = True
             return ["Talk is not available on this relay."]
         except UnreadableReplyError as exc:
-            # biffd already took what it read into this message: a retry cannot
-            # bring it back, so the person sees it now, and nothing is owed.
-            self._talk_unread = False
-            self._console.complain(terminal_safe(str(exc)))
+            self._unreadable(exc)
             return []
         except DaemonCommand.FAILURES as exc:
             logger.warning("could not read talk, will retry: %s", exc)
             return []
         self._talk_unread = not reading.ready
         return self._view.banners(reading)
+
+    def _unreadable(self, exc: UnreadableReplyError) -> None:
+        """Show a talk reading this biff cannot read; owe no further read.
+
+        It fails the same way each time, and what biffd took is in its message
+        or nowhere: the person sees it now, and nothing is owed.
+        """
+        self._talk_unread = False
+        self._console.complain(self._view.unreadable(exc))
 
     def _note(self, event: Event) -> list[str]:
         """Return the banners a mail or wall event calls for."""

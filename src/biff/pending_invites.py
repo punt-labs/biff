@@ -20,9 +20,10 @@ MAX_PENDING_INVITES = 100
 
 The drop-oldest analog of the talk queue bound (DES-044): without it a peer
 forging invites from a stream of distinct sessions could grow the set without
-limit even as the queue stays bounded.  At the cap a new inviter evicts the
-oldest-by-arrival entry; superseding an existing inviter overwrites in place
-and never evicts.
+limit even as the queue stays bounded.  At the cap a new inviter drops the
+oldest invite by arrival, which is the new one itself when it arrived before
+every invite held (an invite put back after a failed accept keeps its first
+arrival); superseding an existing inviter overwrites in place and never drops.
 """
 
 
@@ -65,9 +66,11 @@ class PendingInvites:
         *arrived* carries the frame's original enqueue time so the TTL window is
         anchored to arrival, not to drain time; ``None`` means now.
 
-        At the cap a new inviter evicts the oldest by arrival time, not by
+        At the cap a new inviter drops the oldest by arrival time, not by
         insertion order: superseding an inviter refreshes its ``arrived``
-        without moving its key (notification.tex TalkInviteArriveOverflow).
+        without moving its key.  A frame older than every invite held is the
+        one dropped (notification.tex TalkInviteArriveOverflow and
+        TalkInviteArriveTooOld).
         """
         try:
             invite = PendingInvite.from_notification(notif, arrived=arrived)
@@ -92,14 +95,16 @@ class PendingInvites:
         """Remove and return *user*'s invite; ``None`` when there is none."""
         return self._by_user.pop(user, None)
 
-    def restore(self, invite: PendingInvite) -> None:
+    def restore(self, invite: PendingInvite) -> bool:
         """Put back an invite a failed accept took, unless a newer one arrived.
 
         A new inviter may have filled the place it left, so the bound holds here
-        as it does for :meth:`record`.
+        as it does for :meth:`record`, and the invite put back may be the one
+        dropped.  Return whether its user still has an invite to accept.
         """
         if invite.user not in self._by_user:
             self._put(invite)
+        return invite.user in self._by_user
 
     def _put(self, invite: PendingInvite) -> None:
         """Keep *invite*; a new inviter at the cap drops the oldest by arrival.

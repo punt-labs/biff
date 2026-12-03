@@ -92,18 +92,35 @@ def test_a_restore_at_the_bound_evicts_the_oldest_too() -> None:
     assert ("u050" in users, "u000" in users, "late" in users) == (True, False, True)
 
 
-def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter() -> None:
-    """The invite put back is itself the oldest: it, not a newer one, is dropped."""
+def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The invite put back is itself the oldest: it, not a newer one, is dropped.
+
+    The drop is logged with its inviter, and the restore says the invite is gone.
+    """
     invites = PendingInvites()
     for n in range(MAX_PENDING_INVITES):
         invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
     taken = invites.pop("u000")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    invites.restore(taken)
+    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+        kept = invites.restore(taken)
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
     assert ("u000" in users, "u001" in users, "late" in users) == (False, True, True)
+    assert not kept
+    assert "u000" in caplog.text
+
+
+def test_a_restore_that_fits_says_the_invite_is_kept() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    taken = invites.pop("eric")
+    assert taken is not None
+    assert invites.restore(taken)
+    assert "eric" in invites.snapshot()
 
 
 def test_an_eviction_at_the_bound_is_logged_with_the_inviter(
