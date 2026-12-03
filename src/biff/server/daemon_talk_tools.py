@@ -11,9 +11,12 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
-from biff.commands.talk_read import TalkReadout
+from fastmcp.exceptions import ToolError
+
 from biff.server.dormant_guard import track_activity
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
+from biff.talk_reading import TalkReading
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
     from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
+    from biff.talk_reading import Phase
 
 __all__ = ["DaemonTalkTools"]
 
@@ -99,9 +103,7 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return await self._shown(
-            await self._descriptions.ask("talk", to=to, message=message)
-        )
+        return self._shown(await self._descriptions.ask("talk", to=to, message=message))
 
     async def talk_read(self) -> str:
         """Read pending talk invitations and consume queued talk messages.
@@ -120,7 +122,7 @@ class DaemonTalkTools:
                 the message names the cause and the command that repairs it.
         """
         # Reading is not work: replying with `talk` stamps activity, a poll does not.
-        return await self._shown(await self._descriptions.ask("talk_read"))
+        return self._shown(await self._descriptions.ask("talk_read"))
 
     async def talk_listen(self, timeout: int = 30) -> str:
         """Wait for talk traffic before consuming the pending state.
@@ -137,26 +139,27 @@ class DaemonTalkTools:
             and unconfirmed mutual-invite accepts are reported in text.
 
         Raises:
-            ToolError: biffd is not installed, did not start, or refused the call;
-                the message names the cause and the command that repairs it.
+            ToolError: biffd is not installed, did not start, or refused the call,
+                or sent a reading this server cannot read; the message names the
+                cause and the command that repairs it.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + float(timeout)
-        standing = ""
+        standing: Phase | None = None
         while True:
             reply = await self._descriptions.ask("talk_read")
-            data = reply.data
-            phase = str(data.get("phase", "")) if isinstance(data, dict) else ""
-            standing = standing or phase
+            if reply.error:
+                return self._shown(reply)
+            try:
+                reading = TalkReading.parse(reply.data)
+            except UnreadableReplyError as exc:
+                raise ToolError(str(exc)) from exc
+            standing = standing or reading.phase
             # An acceptance renders no line, but it moves the conversation on.
-            if (
-                reply.error
-                or reply.text != TalkReadout.NO_ACTIVITY
-                or phase != standing
-            ):
-                return await self._shown(reply)
+            if reading.has_news or reading.phase != standing:
+                return self._shown(reply)
             if loop.time() >= deadline:
-                return await self._shown(reply)
+                return self._shown(reply)
             await asyncio.sleep(min(_LISTEN_EVERY, deadline - loop.time()))
 
     async def talk_end(self) -> str:
@@ -173,9 +176,13 @@ class DaemonTalkTools:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        return await self._shown(await self._descriptions.ask("talk_end"))
+        return self._shown(await self._descriptions.ask("talk_end"))
 
-    async def _shown(self, reply: Reply) -> str:
-        """Return *reply*'s text after showing what biffd now holds of the talk."""
-        await self._descriptions.refresh()
+    def _shown(self, reply: Reply) -> str:
+        """Return *reply*'s text; what biffd now holds of the talk is shown after.
+
+        biffd took the partner's lines and the first-line reports into *reply*,
+        so nothing that can be cancelled runs between receiving it and returning.
+        """
+        self._descriptions.run_later(self._descriptions.refresh())
         return reply.text

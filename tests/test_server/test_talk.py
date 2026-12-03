@@ -649,9 +649,9 @@ class TestDoTalk:
 class TestAgentAutoAcceptPublish:
     """talk_read/talk_listen publish the accept a mutual glare owes (F4).
 
-    ``drain_for_agent`` connects the higher-key side but is pure state; the
-    caller must emit the accept frame or the lower-key partner never connects
-    (talk.tex ``MutualAutoAccept``).
+    ``drain_for_agent`` connects the higher-key side but is pure state: it
+    records the accept as owed, and the read must emit it or the lower-key
+    partner never connects (talk.tex ``MutualAutoAccept``).
     """
 
     @staticmethod
@@ -690,7 +690,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # connects us; signals the accept
         assert drain.auto_accept is not None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state), drain)
+        await TalkReadout.publish_owed_accept(cast("ServerState", state))
 
         payload = json.loads(nc.publish.call_args[0][1])
         assert payload["type"] == "accept"
@@ -711,7 +711,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # plain invite — no glare
         assert drain.auto_accept is None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state), drain)
+        await TalkReadout.publish_owed_accept(cast("ServerState", state))
 
         nc.publish.assert_not_awaited()
 
@@ -741,9 +741,7 @@ class TestAgentAutoAcceptPublish:
         # Best-effort: a wedged relay must not raise out of talk_read, but the
         # persistent failure is reported so the agent (which cannot see the log)
         # learns the partner may not have connected.
-        published = await TalkReadout.publish_owed_accept(
-            cast("ServerState", state), drain
-        )
+        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
         assert published is False
         assert state.relay.get_nc.await_count == 2  # retried once
         assert state.talk.phase is TalkPhase.CONNECTED  # still locally connected
@@ -756,9 +754,7 @@ class TestAgentAutoAcceptPublish:
         state, nc = self._state()
         drain = self._glare_drain(state)
 
-        published = await TalkReadout.publish_owed_accept(
-            cast("ServerState", state), drain
-        )
+        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
         assert published is True
         nc.publish.assert_awaited_once()  # one attempt, no retry
 

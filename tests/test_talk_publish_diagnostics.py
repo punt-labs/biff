@@ -22,6 +22,7 @@ from biff.commands.talk import (
 from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
 from biff.relay import Relay
+from biff.talk_opening import TalkOpening
 from biff.talk_state import TalkState
 from biff.talk_types import TalkPhase
 
@@ -113,6 +114,8 @@ async def test_send_failure_reaches_file_without_interrupting_repl(
     state.phase = TalkPhase.CONNECTED
     state.partner_key = "private-key"
     state.send_message = AsyncMock(side_effect=TimeoutError("private-error"))
+    state.opening = TalkOpening()  # no first line owed: the typed line goes alone
+    state.send_opening = AsyncMock()
     ctx = MagicMock(spec=TalkContext)
     ctx.talk = state
     root = logging.getLogger()

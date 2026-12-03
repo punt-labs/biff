@@ -1,0 +1,109 @@
+"""The sentences that tell a person what became of the first lines of a talk."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Self, final
+
+from biff._formatting import terminal_safe
+from biff.formatting import visible_text
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from biff.talk_reading import TalkReading
+
+__all__ = ["OpeningNotes"]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class OpeningNotes:
+    """One wording for every surface that reports a first line.
+
+    A surface chooses only how it marks a warning, how it makes a remote line
+    safe to show, and where the person sees a line once it settles.  The
+    sentences themselves are written here once, so the agent's ``talk_read``,
+    the terminal and an end's notes never name the same fact two ways.
+    """
+
+    _mark: str
+    _capital: bool
+    _shows: str
+    _safe: Callable[[str], str]
+
+    @classmethod
+    def for_agent(cls) -> Self:
+        """Return the notes an agent reads in a tool's text."""
+        return cls(
+            _mark="⚠ ",
+            _capital=True,
+            _shows="talk_read reports when it does",
+            _safe=visible_text,
+        )
+
+    @classmethod
+    def for_terminal(cls) -> Self:
+        """Return the notes a person reads in a terminal talk."""
+        return cls(
+            _mark="Warning: ",
+            _capital=False,
+            _shows="it shows here when it does",
+            _safe=terminal_safe,
+        )
+
+    def went(self, line: str) -> str:
+        """Say that the first *line* reached them."""
+        return f"Your first line went to them: {self._safe(line)}"
+
+    def owed(self) -> str:
+        """Say that the first line is still on its way."""
+        return f"Your first line has not reached them yet; {self._shows}."
+
+    def lost(self, line: str, *, live: bool) -> str:
+        """Warn that the first *line* may not have reached them.
+
+        A resend is advised only while the talk is *live*: after it ends there
+        is nowhere to send it.
+        """
+        advice = "; send it again if needed" if live else ""
+        return self._warned(f"your first line may not have reached them{advice}", line)
+
+    def earlier(self, line: str) -> str:
+        """Warn that an earlier talk's first *line* may not have reached its partner."""
+        return self._warned(
+            "a first line from an earlier talk may not have reached its partner", line
+        )
+
+    def earlier_went(self, line: str) -> str:
+        """Say that an earlier talk's first *line* reached its partner."""
+        return (
+            f"A first line from an earlier talk went to its partner: {self._safe(line)}"
+        )
+
+    def unsent(self, line: str) -> str:
+        """Warn that a *line* typed into a live talk may not have been sent."""
+        return self._warned("a line you typed may not have been sent", line)
+
+    def unsettled(self, reading: TalkReading) -> list[str]:
+        """Return every note *reading* carries but the first line that went.
+
+        A surface shows the line that went its own way (a sentence, or an echo
+        in the transcript) and then these, in this order.
+        """
+        live = reading.phase == "connected"
+        owed = (
+            [self.owed()] if reading.opening_unsent or reading.opening_sending else []
+        )
+        return [
+            *owed,
+            *(self.lost(line, live=live) for line in reading.opening_failed),
+            *(self.earlier(line) for line in reading.opening_earlier),
+            *(self.earlier_went(line) for line in reading.opening_earlier_sent),
+            *(self.unsent(line) for line in reading.unsent),
+        ]
+
+    def _warned(self, sentence: str, line: str) -> str:
+        if self._capital:
+            sentence = sentence[:1].upper() + sentence[1:]
+        return f"{self._mark}{sentence}: {self._safe(line)}"

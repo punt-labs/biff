@@ -9,7 +9,6 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.cli_daemon import DaemonCommand
-from biff.cli_daemon_wire import UnreadableReplyError
 from biff.client.connection import DaemonUnreachableError
 from biff.client.nudge import DaemonNudge
 from biff.commands import CommandResult
@@ -20,6 +19,7 @@ from biff.markers import has_plan_marker
 from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
 from biff.supervision.health import HealthProbes
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -198,15 +198,19 @@ async def test_a_reply_from_an_older_biffd_is_refused_before_mail_is_confirmed(
     assert "precious" in await _text(_command(harness), "read")
 
 
-async def test_a_field_a_newer_biffd_adds_is_ignored(
+async def test_a_reply_with_a_field_biffd_never_sends_is_refused(
     harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A reply this biff does not know is refused, and the mail stays unread."""
     await _leave_mail(harness, repo)
+    with monkeypatch.context() as patch:
 
-    def add_field(result: dict[str, JsonValue]) -> None:
-        result["future"] = 1
+        def add_field(result: dict[str, JsonValue]) -> None:
+            result["future"] = 1
 
-    _reshape_replies(monkeypatch, add_field)
+        _reshape_replies(patch, add_field)
+        with pytest.raises(UnreadableReplyError, match="biff daemon restart"):
+            await _command(harness).call("read")
     assert "precious" in await _text(_command(harness), "read")
 
 

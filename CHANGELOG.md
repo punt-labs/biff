@@ -252,7 +252,15 @@
   is not ready, its refusal is a whole talk reply that `biff talk` reads as not
   joined, and the REPL refuses a `status` reply it cannot read instead of
   starting from an empty one. The REPL's idle prompt shows the same first-line
-  reports.
+  reports. `talk_listen` keeps waiting while the first line is only still owed,
+  and returns on a line, an invite, a hangup or a report. A read cut off while it
+  sends puts the partner's lines it had taken back for the next read. When both
+  sides invited each other, the accept this side owes is tried again by every
+  read until it goes out, instead of once. A first line the relay refused goes
+  before the next line you type, and while it cannot go the typed line is refused
+  too, saying so, so the partner never reads them out of order. biff and `biff mcp`
+  refuse a biffd reply or talk reading with a missing or unknown field, naming
+  `biff daemon restart`, before any mail is marked read.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

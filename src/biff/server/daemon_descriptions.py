@@ -335,7 +335,7 @@ class DaemonDescriptions:
         self._deadline = None
         last = self._last
         if last is not None:
-            self._spawn(self.refresh() if last.invites else self._rerender())
+            self.run_later(self.refresh() if last.invites else self._rerender())
 
     async def _rerender(self) -> None:
         """Draw the held snapshot as of now: expired invites and wall are gone.
@@ -362,13 +362,23 @@ class DaemonDescriptions:
 
     def _flush(self) -> None:
         self._retry = None
-        self._spawn(self._send_owed())
+        self.run_later(self._send_owed())
 
     async def _send_owed(self) -> None:
         await PROCESS_SESSION.handshake_delivery.flush_owed()
         self._watch_owed()
 
-    def _spawn(self, work: Coroutine[object, object, None]) -> None:
+    def run_later(self, work: Coroutine[object, object, None]) -> None:
+        """Run *work* in the background, apart from the calling request.
+
+        A tool whose reply carries what biffd took off the session refreshes
+        this way: awaited, a cancelled refresh would lose the reply, and biffd
+        cannot give it again.  A closed session draws nothing more, so *work*
+        is closed unstarted.
+        """
+        if self._closed:
+            work.close()
+            return
         # A fresh context: a timer set inside a request would otherwise carry that
         # request, and a notification sent from it would go to a call that is over.
         task = asyncio.create_task(work, context=Context())

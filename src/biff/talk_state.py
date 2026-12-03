@@ -23,22 +23,23 @@ from collections import deque
 from typing import TYPE_CHECKING, Protocol, Self, final, runtime_checkable
 
 from biff.invite_expiry import InviteExpiry
+from biff.pending_invites import PendingInvites
 from biff.talk_opening import TalkOpening
 from biff.talk_types import (
     MAX_BODY_LEN,
     AgentDrain,
-    PendingInvite,
     QueuedNotification,
     TalkNotification,
     TalkPhase,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine, Mapping
+    from collections.abc import Coroutine, Mapping, Sequence
 
     from nats.aio.client import Client as NatsClient
 
     from biff.relay import Relay
+    from biff.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
 
@@ -49,16 +50,6 @@ An unbounded queue is a flood/DoS vector: a peer can enqueue faster than
 the 2s poll drains, growing memory without limit.  The queue is capped
 with drop-oldest so the newest ``MAX_TALK_QUEUE`` notifications are
 always retained.
-"""
-
-MAX_PENDING_INVITES = 100
-"""Bound on the drained pending-invite set (notification.tex ``maxPending``).
-
-The drop-oldest analog of ``MAX_TALK_QUEUE`` (DES-044) for ``talkPending``:
-without it a peer forging invites from a stream of distinct sessions could
-grow ``_pending`` without limit even as the queue stays bounded.  At the cap a
-new inviter evicts the oldest-by-arrival entry; superseding an existing
-inviter overwrites in place and never evicts.
 """
 
 PENDING_INVITE_TTL = 300.0
@@ -103,6 +94,7 @@ class TalkState:
         "_my_tty_name",
         "_my_user",
         "_opening",
+        "_owed_accept",
         "_partner",
         "_partner_key",
         "_partner_tty",
@@ -122,9 +114,11 @@ class TalkState:
     _partner: str
     _partner_tty: str
     _partner_key: str
-    _pending: dict[str, PendingInvite]
+    _pending: PendingInvites
     _queue: deque[QueuedNotification]
     _opening: TalkOpening
+    # None is "no mutual-invite accept is owed", not a failure.
+    _owed_accept: TalkNotification | None
     _dropped: int
     _subscribed: bool
 
@@ -148,9 +142,10 @@ class TalkState:
         self._partner = user
         self._partner_tty = tty
         self._partner_key = session_key
-        self._pending = {}
+        self._pending = PendingInvites()
         self._queue = deque()
         self._opening = TalkOpening()
+        self._owed_accept = None
         self._dropped = 0
         self._subscribed = False
         return self
@@ -212,12 +207,12 @@ class TalkState:
         ``PENDING_INVITE_TTL`` is aged out as it is read.
         """
         self.expire_stale_invites()
-        return dict(self._pending)
+        return self._pending.snapshot()
 
     def peek(self) -> tuple[tuple[TalkNotification, ...], dict[str, PendingInvite]]:
         """Return the queued frames and the pending invites, draining neither."""
         self.expire_stale_invites()
-        return tuple(q.notif for q in self._queue), dict(self._pending)
+        return tuple(q.notif for q in self._queue), self._pending.snapshot()
 
     @property
     def queued(self) -> int:
@@ -322,10 +317,7 @@ class TalkState:
         ``True`` when something was removed, so the caller wakes the poller and
         re-derives the description.
         """
-        pending = self._pending.get(inviter)
-        matched = pending is not None and pending.session_key == withdraw_key
-        if matched:
-            del self._pending[inviter]
+        matched = self._pending.withdraw(inviter, withdraw_key)
         before = len(self._queue)
         self._queue = deque(
             q
@@ -352,42 +344,8 @@ class TalkState:
         drained = self._drain_queued()
         for q in drained:
             if q.notif.is_invite:
-                self._record_invite(q.notif, arrived=q.arrived)
+                self._pending.record(q.notif, arrived=q.arrived)
         return [q.notif for q in drained]
-
-    def _record_invite(
-        self, notif: TalkNotification, *, arrived: float | None = None
-    ) -> None:
-        """Record an invite in the pending set (notification.tex TalkInviteArrive).
-
-        Construction is the single validation gate: a frame whose session key
-        does not name a session is rejected by :meth:`PendingInvite.from_notification`
-        and dropped here with a debug log rather than recorded, since it could
-        only render a bare ``talk user`` hint that fails at the prompt
-        (HintNamesSession).  The newest invite from a user supersedes the older.
-
-        *arrived* carries the frame's original enqueue time so the TTL window is
-        anchored to arrival, not to drain time — otherwise a late drain would
-        restart the clock and let a stale invite outlive ``PENDING_INVITE_TTL``.
-
-        The set is bounded at ``MAX_PENDING_INVITES``: a new inviter recorded at
-        the cap evicts the oldest-by-arrival entry first (drop-oldest), while
-        superseding an existing inviter overwrites in place and never evicts.
-        """
-        try:
-            invite = PendingInvite.from_notification(notif, arrived=arrived)
-        except ValueError:
-            logger.debug("dropping malformed invite frame")
-            return
-        at_capacity = len(self._pending) >= MAX_PENDING_INVITES
-        if notif.nfrom not in self._pending and at_capacity:
-            # Evict the true oldest by arrival time, not by dict insertion order:
-            # superseding an inviter refreshes its ``arrived`` without moving its
-            # key, so ``next(iter(...))`` could evict a recently-refreshed invite
-            # (notification.tex TalkInviteArriveOverflow evicts oldest-by-arrival).
-            oldest = min(self._pending, key=lambda u: self._pending[u].arrived)
-            del self._pending[oldest]
-        self._pending[notif.nfrom] = invite
 
     def drain_connected(self) -> tuple[list[TalkNotification], bool]:
         """Drain the queue while connected; surface messages and remote hangup.
@@ -470,7 +428,7 @@ class TalkState:
             self.reset()
         return AgentDrain(
             messages=tuple(messages),
-            pending=dict(self._pending),
+            pending=self._pending.snapshot(),
             auto_accept=auto_accept,
         )
 
@@ -491,9 +449,10 @@ class TalkState:
             and self._my_key > self._partner_key
         ):
             self._phase = TalkPhase.CONNECTED
-            self._pending.pop(notif.nfrom, None)
+            self._pending.pop(notif.nfrom)
+            self._owed_accept = notif
             return True
-        self._record_invite(notif, arrived=arrived)
+        self._pending.record(notif, arrived=arrived)
         return False
 
     def _absorb_accept(self, notif: TalkNotification) -> None:
@@ -505,7 +464,7 @@ class TalkState:
         """
         if self.accepted_by(notif):
             self._phase = TalkPhase.CONNECTED
-            self._pending.pop(notif.nfrom, None)
+            self._pending.pop(notif.nfrom)
 
     def expire_stale_invites(self, *, now: float | None = None) -> int:
         """Reap invites older than the TTL, drained or not; return the count.
@@ -524,7 +483,7 @@ class TalkState:
         """
         clock = time.monotonic() if now is None else now
         before = len(self._pending) + len(self._queue)
-        self._pending = _EXPIRY.pending(self._pending, clock)
+        self._pending.age_out(_EXPIRY, clock)
         self._queue = _EXPIRY.queued(self._queue, clock)
         return before - len(self._pending) - len(self._queue)
 
@@ -534,7 +493,9 @@ class TalkState:
         Negative once past it and not yet reaped.  Does not reap: the poller
         arms its one-shot wake from this so the ``[TALK]`` marker clears.
         """
-        return _EXPIRY.seconds_left(self._pending, self._queue, time.monotonic())
+        return _EXPIRY.seconds_left(
+            self._pending.snapshot(), self._queue, time.monotonic()
+        )
 
     # -- Local transitions (talk.tex Send*/Respond/End operations) --
 
@@ -579,7 +540,7 @@ class TalkState:
         hint reads ``talk user:ttyN``, never the opaque session-key hex.
         """
         self.expire_stale_invites()
-        return self._pending.pop(user, None)
+        return self._pending.pop(user)
 
     def restore_pending_invite(self, invite: PendingInvite | None) -> None:
         """Re-insert an invite consumed by a failed accept publish.
@@ -595,7 +556,7 @@ class TalkState:
         restore never clobbers a supersession.
         """
         if invite is not None:
-            self._pending.setdefault(invite.user, invite)
+            self._pending.restore(invite)
 
     @property
     def opening(self) -> TalkOpening:
@@ -606,6 +567,39 @@ class TalkState:
         """Return a coroutine that sends this talk's held line to this partner."""
         key = self._partner_key
         return self._opening.send(lambda line: self.send_message(to_key=key, body=line))
+
+    @property
+    def owed_accept(self) -> TalkNotification | None:
+        """The mutual invite whose accept is owed and not yet sent, if any.
+
+        The lower-key partner connects only on our accept (talk.tex
+        ``MutualAutoAccept``), so it stays owed through every refused or
+        cut-off send until one goes out or the talk ends.  ``None`` when
+        nothing is owed.
+        """
+        return self._owed_accept
+
+    def accept_sent(self, owed: TalkNotification) -> None:
+        """Record that the accept owed to *owed* went out.
+
+        A talk that ended or was replaced while it was sending owes nothing
+        now, and keeps whatever it owes instead.
+        """
+        if self._owed_accept is owed:
+            self._owed_accept = None
+
+    def requeue(self, notifs: Sequence[TalkNotification]) -> None:
+        """Put frames a cut-off read drained back at the head of the queue.
+
+        The read had taken them but never reported them, so the next read must.
+        They are older than anything queued since, so at the queue bound they
+        are the first dropped, as overflow drops the oldest.
+        """
+        now = time.monotonic()
+        self._queue.extendleft(QueuedNotification(n, now) for n in reversed(notifs))
+        while len(self._queue) > MAX_TALK_QUEUE:
+            self._queue.popleft()
+            self._dropped += 1
 
     def accepted_by(self, notif: TalkNotification) -> bool:
         """Whether *notif* accepts the invite this session has outstanding."""
@@ -629,7 +623,7 @@ class TalkState:
         kept: deque[QueuedNotification] = deque()
         for queued in self._queue:
             if queued.notif.is_invite:
-                self._record_invite(queued.notif, arrived=queued.arrived)
+                self._pending.record(queued.notif, arrived=queued.arrived)
             else:
                 kept.append(queued)
         self._queue = kept
@@ -637,6 +631,7 @@ class TalkState:
     def reset(self) -> None:
         """Return to idle, clearing the partner sentinels (talk.tex LocalEnd)."""
         self._opening.clear()
+        self._owed_accept = None
         self._phase = TalkPhase.IDLE
         self._partner = self._my_user
         self._partner_tty = self._my_tty

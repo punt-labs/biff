@@ -5,13 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from pydantic import ValidationError
-
-from biff.cli_daemon_wire import UnreadableReplyError, WireResult
+from biff.cli_daemon_wire import WireResult
 from biff.cli_events import EventPump
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.connection import DaemonError
 from biff.talk_reading import TalkReading
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -96,15 +95,12 @@ class DaemonLink:
 
         Raises:
             TalkUnavailableError: The session's relay carries no talk.
+            UnreadableReplyError: The reading lacks a field biffd always sends.
         """
         wire = await self._ask("talk_read")
         if wire.error:
             raise TalkUnavailableError(wire.text)
-        try:
-            return TalkReading.model_validate(wire.data)
-        except ValidationError as exc:
-            msg = "biffd sent a talk reading this biff cannot read"
-            raise UnreadableReplyError(msg) from exc
+        return TalkReading.parse(wire.data)
 
     async def talk_end(self) -> TalkEnded:
         """End the talk, or withdraw the invite.

@@ -10,7 +10,13 @@ __all__ = ["Wire", "WireInvite", "WireMessage"]
 
 
 class Wire(BaseModel):
-    """A wire object: fields a newer daemon adds are ignored."""
+    """A wire object, read for the fields its model names.
+
+    One record answers several readers: a talk reply carries the standing, the
+    notes and ``joined``, and ``TalkEnded`` reads only the notes.  So a field a
+    model does not name is passed over; a field it names and biffd left out is
+    refused.
+    """
 
     model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 

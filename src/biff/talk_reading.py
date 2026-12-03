@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal, final
+from typing import Final, Literal, Self, final
+
+from pydantic import JsonValue, ValidationError
 
 from biff.talk_wire import Wire, WireInvite, WireMessage
+from biff.unreadable_reply import UnreadableReplyError
 
 __all__ = ["TalkReading", "TalkStanding"]
 
 type Phase = Literal["idle", "inviting", "connected"]
+
+_UNREADABLE: Final = (
+    "biffd sent a talk reading this biff cannot read; run: biff daemon restart"
+)
 
 
 @final
@@ -59,7 +66,38 @@ class TalkReading(Wire):
     phase: Phase
     peer: str
 
+    @classmethod
+    def parse(cls, raw: JsonValue) -> Self:
+        """Return the reading biffd sent as *raw*.
+
+        Raises:
+            UnreadableReplyError: *raw* lacks a field biffd always sends, or one
+                is not its type.
+        """
+        try:
+            return cls.model_validate(raw)
+        except ValidationError as exc:
+            raise UnreadableReplyError(_UNREADABLE) from exc
+
     @property
-    def standing(self) -> TalkStanding:
-        """Where the conversation stands after the read."""
-        return TalkStanding(phase=self.phase, peer=self.peer)
+    def has_news(self) -> bool:
+        """Whether the read took anything off the talk that its reader must see.
+
+        A first line still owed or still being sent is where the talk stands,
+        not news: a read reports it again until it settles.  Everything else
+        the read drained is reported once, so a listen that saw it must return.
+        """
+        reports = (
+            self.opening_failed,
+            self.opening_earlier,
+            self.opening_earlier_sent,
+            self.unsent,
+        )
+        return (
+            bool(self.lines)
+            or self.ended
+            or bool(self.opening)
+            or any(reports)
+            or self.dropped > 0
+            or not self.accept_published
+        )

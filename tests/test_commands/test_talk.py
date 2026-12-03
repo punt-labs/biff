@@ -996,7 +996,7 @@ class TestEveryFirstLineIsAccounted:
         result = await _accept_eric(kai, "second")
         assert "Your invite's first line was not sent: first" in result.text
         assert "older" not in result.text
-        earlier = "⚠ A line from an earlier talk may not have reached its partner"
+        earlier = "⚠ A first line from an earlier talk may not have reached its partner"
         assert f"{earlier}: older" in (await TalkReadout.take(kai)).text()
 
     async def test_a_refused_accept_after_a_new_invite_keeps_that_invite(
@@ -1102,14 +1102,14 @@ class TestEveryFirstLineIsAccounted:
         wire.accept_gate.set()
         with pytest.raises(asyncio.CancelledError):
             await accepting
-        earlier = "⚠ A line from an earlier talk may not have reached its partner"
+        earlier = "⚠ A first line from an earlier talk may not have reached its partner"
         assert f"{earlier}: hi" in (await TalkReadout.take(kai)).text()
 
 
 class TestAnEarlierTalksLine:
     """A line an earlier talk left unreported is named once, as that talk's."""
 
-    _EARLIER = "⚠ A line from an earlier talk may not have reached its partner"
+    _EARLIER = "⚠ A first line from an earlier talk may not have reached its partner"
     _LOST = "⚠ Your first line may not have reached them"
 
     @staticmethod
@@ -1174,7 +1174,7 @@ class TestAnEarlierTalksLine:
 class TestEveryCutOffLineIsNamed:
     """Every line a cancellation or a refusal leaves is named, under its own talk."""
 
-    _EARLIER = "⚠ A line from an earlier talk may not have reached its partner"
+    _EARLIER = "⚠ A first line from an earlier talk may not have reached its partner"
     _LIVE = "⚠ Your first line may not have reached them; send it again if needed"
 
     @staticmethod
@@ -1795,3 +1795,55 @@ class TestJoinedIsTheSessionsStandingAfterTheCall:
         result = await talk_commands.talk(kai, "@eric", "hello")
         assert kai.talk.phase is TalkPhase.IDLE
         assert not result.joined
+
+
+class TestTypedLineAfterAHeldFirstLine:
+    """A first line the relay refused goes before anything typed after it."""
+
+    @staticmethod
+    def _wire(monkeypatch: pytest.MonkeyPatch, *, refusing: bool) -> list[str]:
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            if refusing:
+                raise TimeoutError(to_key)
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        return sent
+
+    async def _refused_first_line(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._wire(monkeypatch, refusing=True)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _eric_accepts_kais_invite(kai)
+        await TalkReadout.take(kai)  # the relay refuses: the line is held
+
+    async def test_the_held_first_line_goes_before_the_typed_one(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await self._refused_first_line(kai, monkeypatch)
+        sent = self._wire(monkeypatch, refusing=False)
+        await talk_commands.send_line(
+            kai, to_key=_ERIC_KEY, display="eric:tty2", message="second"
+        )
+        assert sent == ["first", "second"]
+        assert (
+            "Your first line went to them: first"
+            in (await TalkReadout.take(kai)).text()
+        )
+
+    async def test_a_typed_line_waits_while_the_first_line_cannot_go(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await self._refused_first_line(kai, monkeypatch)
+        result = await talk_commands.send_line(
+            kai, to_key=_ERIC_KEY, display="eric:tty2", message="second"
+        )
+        assert result.error
+        assert "first line" in result.text
+        assert "not sent" in result.text
+        assert kai.talk.opening.held == "first"

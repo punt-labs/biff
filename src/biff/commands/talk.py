@@ -155,6 +155,8 @@ async def send_line(
 
     A failed publish leaves the connection intact — core NATS is best-effort, not
     a teardown — and returns an actionable "not sent" notice rather than raising.
+    A first line still owed is sent first; while the relay refuses it, the
+    typed line is refused too, so the partner never reads them out of order.
     An empty *message* is a caller error: there is nothing to send.
 
     Enforces its own precondition (PY-EH-1): the state must be CONNECTED to
@@ -175,6 +177,17 @@ async def send_line(
             error=True,
         )
     try:
+        # The first line goes before anything typed after it: one the relay
+        # refused is still held, and while it is, nothing typed may overtake it.
+        await send_opening(ctx)
+        if talk_state.opening.held:
+            return CommandResult(
+                text=(
+                    f"Could not reach {display} — your first line has not gone "
+                    "yet, so this message was not sent; try again."
+                ),
+                error=True,
+            )
         await ctx.talk.send_message(to_key=to_key, body=message)
     except RELAY_ERRORS as exc:
         logger.info("talk send failed: %s", publish_failure(exc))

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
 from biff.formatting import format_talk_end, format_talk_line
+from biff.opening_notes import OpeningNotes
 
 if TYPE_CHECKING:
     from biff.repl_display import ReplDisplay
@@ -65,39 +66,13 @@ class TalkView:
 
     @staticmethod
     def opening(reading: TalkReading) -> list[str]:
-        """Echo the first line *reading* reports as sent, or say where it is."""
-        advice = "; send it again if needed" if reading.phase == "connected" else ""
-        pending = (
-            "Your opening line has not reached them yet; it shows here when it does."
-        )
-        shown = [
-            line
-            for owed, line in (
-                (reading.opening, f"you> {terminal_safe(reading.opening)}"),
-                (reading.opening_unsent or reading.opening_sending, pending),
-            )
-            if owed
-        ]
-        labelled = (
-            (
-                f"Warning: your opening line may not have reached them{advice}",
-                reading.opening_failed,
-            ),
-            (
-                "Warning: a line from an earlier talk may not have reached its partner",
-                reading.opening_earlier,
-            ),
-            (
-                "An opening line from an earlier talk went to its partner",
-                reading.opening_earlier_sent,
-            ),
-            ("Warning: a line you typed may not have been sent", reading.unsent),
-        )
-        return shown + [
-            f"{label}: {terminal_safe(line)}"
-            for label, lines in labelled
-            for line in lines
-        ]
+        """Echo the first line *reading* reports as sent, then every other note.
+
+        The line that went shows as the transcript would have shown it typed;
+        the rest are the notes every surface words the same way.
+        """
+        echo = [f"you> {terminal_safe(reading.opening)}"] if reading.opening else []
+        return [*echo, *OpeningNotes.for_terminal().unsettled(reading)]
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""

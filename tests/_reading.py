@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from biff.talk_reading import TalkReading
 
-QUIET_READING: Final[dict[str, object]] = {
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+QUIET_READING: Final[dict[str, JsonValue]] = {
     "lines": [],
     "messages": [],
     "invites": [],

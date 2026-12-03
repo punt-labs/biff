@@ -18,9 +18,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from biff.nats_relay import NatsRelay
+from biff.pending_invites import MAX_PENDING_INVITES
 from biff.relay import LocalRelay, Relay
 from biff.talk_state import (
-    MAX_PENDING_INVITES,
     MAX_TALK_QUEUE,
     PENDING_INVITE_TTL,
     TalkState,
@@ -1190,7 +1190,7 @@ class TestAgentAutoAcceptSignal:
 
 
 class TestPendingBound:
-    """``_pending`` is bounded at ``MAX_PENDING_INVITES`` (drop-oldest)."""
+    """The pending set is bounded at ``MAX_PENDING_INVITES`` (drop-oldest)."""
 
     @staticmethod
     def _fill_to_cap(st: TalkState) -> None:

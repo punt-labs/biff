@@ -174,3 +174,22 @@ def test_a_reply_with_fields_this_client_does_not_know_is_read() -> None:
     reply = {**QUIET_ARRIVALS, "unread": 2, "future_field": 1}
 
     assert ArrivalsSnapshot.of(reply).unread == 2
+
+
+async def test_a_closed_link_starts_no_background_work(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Close means nothing more is drawn: a late tool reply asks biffd nothing."""
+    asked: list[str] = []
+
+    async def refresh(_self: DaemonDescriptions) -> None:
+        asked.append("arrivals")
+
+    monkeypatch.setattr(DaemonDescriptions, "refresh", refresh)
+    rig.shown.run_later(rig.shown.refresh())
+    await asyncio.sleep(0)
+    assert asked == ["arrivals"]  # open: the refresh runs
+    rig.shown.close()
+    rig.shown.run_later(rig.shown.refresh())
+    await asyncio.sleep(0)
+    assert asked == ["arrivals"]

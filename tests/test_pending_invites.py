@@ -1,0 +1,72 @@
+"""The pending-invite set: one invite per user, bounded, aged out, never forged."""
+
+from __future__ import annotations
+
+from biff.invite_expiry import InviteExpiry
+from biff.pending_invites import MAX_PENDING_INVITES, PendingInvites
+from biff.talk_types import TalkNotification
+
+
+def _invite(user: str, key: str) -> TalkNotification:
+    return TalkNotification.from_payload(
+        {
+            "type": "invite",
+            "from": user,
+            "from_tty": "tty2",
+            "from_key": key,
+            "body": "",
+            "to_key": "kai:kaihex01",
+        }
+    )
+
+
+def test_a_newer_invite_from_a_user_supersedes_the_older() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    invites.record(_invite("eric", "eric:new00002"), arrived=2.0)
+    assert invites.snapshot()["eric"].session_key == "eric:new00002"
+    assert len(invites) == 1
+
+
+def test_an_invite_that_names_no_session_is_not_recorded() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", ""), arrived=1.0)
+    assert len(invites) == 0
+
+
+def test_at_the_bound_a_new_inviter_evicts_the_oldest_by_arrival() -> None:
+    invites = PendingInvites()
+    for n in range(MAX_PENDING_INVITES):
+        invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
+    invites.record(_invite("u000", "u000:refresh1"), arrived=500.0)  # supersedes
+    invites.record(_invite("late", "late:key00001"), arrived=600.0)
+    users = invites.snapshot()
+    assert len(users) == MAX_PENDING_INVITES
+    assert ("u000" in users, "u001" in users, "late" in users) == (True, False, True)
+
+
+def test_a_withdrawal_from_another_session_changes_nothing() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:live0001"), arrived=1.0)
+    assert not invites.withdraw("eric", "eric:stale001")
+    assert invites.withdraw("eric", "eric:live0001")
+    assert len(invites) == 0
+
+
+def test_a_restored_invite_never_replaces_a_newer_one() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("eric", "eric:old00001"), arrived=1.0)
+    taken = invites.pop("eric")
+    assert taken is not None
+    invites.record(_invite("eric", "eric:new00002"), arrived=2.0)
+    invites.restore(taken)
+    assert invites.snapshot()["eric"].session_key == "eric:new00002"
+    assert invites.pop("nobody") is None
+
+
+def test_age_out_drops_only_invites_past_the_ttl() -> None:
+    invites = PendingInvites()
+    invites.record(_invite("old", "old:key00001"), arrived=0.0)
+    invites.record(_invite("new", "new:key00001"), arrived=9.0)
+    invites.age_out(InviteExpiry(5.0), 10.0)
+    assert list(invites.snapshot()) == ["new"]

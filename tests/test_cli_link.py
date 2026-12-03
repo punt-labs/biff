@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Self, cast
 
 import pytest
 
-from biff.cli_daemon_wire import UnreadableReplyError
 from biff.cli_link import DaemonLink
+from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient

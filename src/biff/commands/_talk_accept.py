@@ -9,11 +9,12 @@ new one begin, while the publish was in flight).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff.commands._result import CommandResult
 from biff.commands._talk_relay import publish_failure
 from biff.formatting import format_talk_echo, visible_text
+from biff.opening_notes import OpeningNotes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_opening import TalkOpening
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
@@ -24,19 +25,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_NOTES = OpeningNotes.for_agent()
+
 
 @final
 class Acceptance:
     """An accept made from one talk state, before that state connects."""
-
-    LOST: ClassVar[str] = "⚠ Your first line may not have reached them"
-    EARLIER: ClassVar[str] = (
-        "⚠ A line from an earlier talk may not have reached its partner"
-    )
-    EARLIER_WENT: ClassVar[str] = (
-        "A first line from an earlier talk went to its partner"
-    )
-    UNSENT: ClassVar[str] = "⚠ A line you typed may not have been sent"
 
     __slots__ = (
         "_display",
@@ -278,34 +272,30 @@ class Acceptance:
     def went_notes(talk: TalkState) -> tuple[str, ...]:
         """Name the first line that went before the talk ended, once."""
         went = talk.opening.take_sent()
-        return (f"Your first line went to them: {visible_text(went)}",) if went else ()
+        return (_NOTES.went(went),) if went else ()
 
     @classmethod
     def end_notes(cls, talk: TalkState) -> tuple[str, ...]:
         """Name the first lines an end leaves: the one that went, any that may not."""
         opening = talk.opening
         lost = cls.lost_notes(opening.take_failed())
-        unsent = (
-            f"{cls.UNSENT}: {visible_text(line)}" for line in opening.take_unsent()
-        )
+        unsent = (_NOTES.unsent(line) for line in opening.take_unsent())
         return (*cls.went_notes(talk), *lost, *unsent, *cls.earlier_notes(talk))
 
-    @classmethod
-    def earlier_notes(cls, talk: TalkState) -> tuple[str, ...]:
+    @staticmethod
+    def earlier_notes(talk: TalkState) -> tuple[str, ...]:
         """Name, once, an earlier talk's first lines: lost ones, then ones that went."""
         opening = talk.opening
         return (
-            *(
-                f"{cls.EARLIER}: {visible_text(line)}"
-                for line in opening.take_earlier()
-            ),
-            *(
-                f"{cls.EARLIER_WENT}: {visible_text(line)}"
-                for line in opening.take_earlier_sent()
-            ),
+            *(_NOTES.earlier(line) for line in opening.take_earlier()),
+            *(_NOTES.earlier_went(line) for line in opening.take_earlier_sent()),
         )
 
-    @classmethod
-    def lost_notes(cls, lines: tuple[str, ...]) -> tuple[str, ...]:
-        """Return a sentence for each first line that may not have reached them."""
-        return tuple(f"{cls.LOST}: {visible_text(line)}" for line in lines)
+    @staticmethod
+    def lost_notes(lines: tuple[str, ...]) -> tuple[str, ...]:
+        """Return a sentence for each first line that may not have reached them.
+
+        No note advises a resend: an accept or an end reply says itself whether
+        the talk is still live.
+        """
+        return tuple(_NOTES.lost(line, live=False) for line in lines)

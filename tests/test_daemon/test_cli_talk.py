@@ -12,13 +12,13 @@ import pytest
 from biff._formatting import HEADER_PREFIX
 from biff.cli_console import Tick
 from biff.cli_daemon import DaemonCommand
-from biff.cli_daemon_wire import UnreadableReplyError
 from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
 from biff.client.connection import RequestTimeoutError
 from biff.repl_display import ReplDisplay
+from biff.unreadable_reply import UnreadableReplyError
 from tests._reading import quiet_reading
 from tests.test_daemon.terminal import Screen, Typist
 
@@ -357,7 +357,7 @@ async def test_an_invite_reply_shows_its_notes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     link = MagicMock()
-    note = "⚠ A line from an earlier talk may not have reached its partner: old"
+    note = "⚠ A first line from an earlier talk may not have reached its partner: old"
     link.talk = AsyncMock(
         return_value=TalkOutcome(
             text=f"Invite sent to eric:tty2. When they accept... {note}",

@@ -10483,3 +10483,51 @@ the user can no longer choose, and what the hooks do without a reaper.
 - *Deleting the in-process server in the same pull request.* About 760 tests build
   it; porting them to the daemon rig is the larger change and goes first.
 - *Keeping the sentinel write for a missing biffd.* Nothing would read it.
+
+## DES-108: The Opening Line Leaves on the Accept, and a Read Loses Nothing It Took
+
+**Date:** 2026-12-03
+**Status:** SETTLED
+**Topic:** When a talk invite's opening line is sent, how its fate is reported, and
+what a talk read keeps when it is cut off (PL-1877). Spec: `docs/specs/talk.tex`.
+
+**Decision.**
+
+1. **biffd sends the held line when the accept arrives.** The talk feed sends it
+   before it announces the accept, so a client woken by the announcement reads
+   after the line went out. A read sends it only when that send failed or when the
+   read itself completed a mutual invite. `TalkOpening` holds the line; whoever
+   starts a send first takes it, so the line goes at most once.
+2. **Three notes, one wording.** A read reports the line as went, not there yet
+   (being sent, or held after the relay refused it; the next read tries again) or
+   may not have reached them. `OpeningNotes` owns the sentences; the MCP tools and
+   `biff talk` differ only in the warning mark and where a later report shows.
+3. **Joined is read when the reply leaves.** biffd marks a `talk` reply `joined`
+   only if the session is in the talk the call addressed at that moment; `biff talk`
+   enters a conversation on that mark alone.
+4. **Replies are read strictly.** `WireResult` and `Reply` forbid unknown fields and
+   require `data`, `error` and `text`; `TalkReading.parse` requires every field. An
+   unreadable reply raises `UnreadableReplyError` naming `biff daemon restart`
+   before any mail is confirmed. There is no compatibility path: every machine runs
+   one release.
+5. **A read loses nothing it took.** `TalkReadout.take` drains, then sends what is
+   owed. A cancellation during those sends puts the drained frames back at the head
+   of the queue (`TalkState.requeue`) and re-raises. A drain that saw the partner's
+   end has reset the talk, so it owes no send and has no point to be cut off at.
+6. **The mutual accept stays owed until it goes.** The drain records the accept a
+   higher-key glare owes on `TalkState` (`owed_accept`); every read retries it, and
+   only a successful send or the talk's end clears it.
+7. **A typed line never overtakes the first line.** `send_line` sends a held first
+   line first, and refuses the typed line while the relay refuses the first.
+8. **A cancelled description refresh never costs a reply.** The MCP talk tools
+   return the reply and refresh tool descriptions in a separate task.
+
+**Rejected.**
+
+- *Sending the line with the invite.* The invite carries no text by protocol, so a
+  partner who never accepts never sees the line.
+- *Ignoring unknown reply fields for a newer biffd.* Compatibility code needs
+  explicit approval, and the release upgrades every machine at once.
+- *Reporting a held line as "relay unreachable".* "Not there yet" covers a line in
+  flight and a refused one with the same promise, true in both: the next read sends
+  it.

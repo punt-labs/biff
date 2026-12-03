@@ -1,0 +1,71 @@
+"""Every surface tells a person the same thing about their first lines.
+
+The agent's ``talk_read`` text, the terminal's talk view and the notes a talk
+or an end reply carries differ only in how they mark a warning; the sentence
+after the mark is one wording, so a person never reads "opening line" in one
+place and "first line" in another for the same fact.
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from biff.cli_talk_view import TalkView
+from biff.commands._talk_accept import Acceptance
+from biff.commands.talk_read import TalkReadout
+from biff.talk_reading import TalkReading, TalkStanding
+from biff.talk_types import AgentDrain
+from tests._reading import quiet_reading
+
+_MARK = re.compile(r"^(⚠ |Warning: )")
+
+
+def _sentence(note: str) -> str:
+    """Return *note* without its warning mark, its first letter in capitals."""
+    bare = _MARK.sub("", note)
+    return bare[:1].upper() + bare[1:]
+
+
+def _agent(reading: TalkReading) -> list[str]:
+    readout = TalkReadout(
+        AgentDrain(messages=(), pending={}),
+        standing=TalkStanding(phase=reading.phase, peer=reading.peer),
+        opening_unsent=reading.opening_unsent,
+        opening_sending=reading.opening_sending,
+        opening_failed=reading.opening_failed,
+        opening_earlier=reading.opening_earlier,
+        opening_earlier_sent=reading.opening_earlier_sent,
+        unsent=reading.unsent,
+    )
+    return readout.text().split("\n")[1:]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"opening_unsent": True},
+        {"opening_failed": ("hi",)},
+        {"opening_failed": ("hi",), "phase": "connected", "peer": "eric:tty2"},
+        {"opening_earlier": ("hi",)},
+        {"opening_earlier_sent": ("hi",)},
+        {"unsent": ("hi",)},
+    ],
+    ids=["owed", "lost", "lost_live", "earlier", "earlier_went", "unsent"],
+)
+def test_the_agent_and_the_terminal_say_the_same_thing(
+    changed: dict[str, object],
+) -> None:
+    reading = quiet_reading(**changed)
+    terminal = [_sentence(note) for note in TalkView.opening(reading)]
+    agent = [_sentence(note) for note in _agent(reading)]
+    owed = "has not reached them yet"
+    assert [n.split(";")[0] if owed in n else n for n in terminal] == [
+        n.split(";")[0] if owed in n else n for n in agent
+    ]
+
+
+def test_an_end_names_a_lost_line_as_a_read_does() -> None:
+    reading = quiet_reading(opening_failed=("hi",))
+    assert list(Acceptance.lost_notes(("hi",))) == _agent(reading)

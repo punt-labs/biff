@@ -259,7 +259,7 @@ def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
         update={"opening_failed": ("hello",), "phase": "connected", "peer": "eric"}
     )
     warning = (
-        "Warning: your opening line may not have reached them; "
+        "Warning: your first line may not have reached them; "
         "send it again if needed: hello"
     )
     assert TalkView.opening(reading) == [warning]
@@ -268,7 +268,7 @@ def test_a_first_line_lost_in_a_live_talk_says_to_send_it_again() -> None:
 def test_a_first_line_lost_when_the_talk_ended_gives_no_advice() -> None:
     reading = _reading().model_copy(update={"opening_failed": ("hello",)})
     assert TalkView.opening(reading) == [
-        "Warning: your opening line may not have reached them: hello"
+        "Warning: your first line may not have reached them: hello"
     ]
 
 
@@ -277,7 +277,8 @@ def test_an_earlier_talks_line_is_named_as_that_talks() -> None:
         update={"opening_earlier": ("old",), "phase": "connected", "peer": "bob"}
     )
     warning = (
-        "Warning: a line from an earlier talk may not have reached its partner: old"
+        "Warning: a first line from an earlier talk "
+        "may not have reached its partner: old"
     )
     assert TalkView.opening(reading) == [warning]
 
@@ -286,7 +287,7 @@ def test_an_earlier_talks_line_is_named_as_that_talks() -> None:
 def test_a_first_line_not_there_yet_has_one_note(state: str) -> None:
     reading = _reading().model_copy(update={state: True})
     assert TalkView.opening(reading) == [
-        "Your opening line has not reached them yet; it shows here when it does."
+        "Your first line has not reached them yet; it shows here when it does."
     ]
 
 
@@ -295,7 +296,7 @@ def test_an_earlier_talks_sent_line_and_an_unsent_line_are_named() -> None:
         update={"opening_earlier_sent": ("went",), "unsent": ("typed",)}
     )
     assert TalkView.opening(reading) == [
-        "An opening line from an earlier talk went to its partner: went",
+        "A first line from an earlier talk went to its partner: went",
         "Warning: a line you typed may not have been sent: typed",
     ]
 

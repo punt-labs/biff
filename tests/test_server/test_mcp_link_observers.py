@@ -30,7 +30,7 @@ class _Looker:
         if self.fails:
             msg = "biffd closed the connection"
             raise ConnectionLostError(msg)
-        return {"text": method}
+        return {"data": None, "error": False, "text": method}
 
     async def close(self) -> None:
         self.closed = True
