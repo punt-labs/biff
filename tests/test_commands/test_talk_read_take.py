@@ -127,3 +127,32 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
     sent.clear()
     await TalkReadout.take(kai)
     assert sent == [], "an accept that went out is not sent again"
+
+
+async def test_a_read_that_drained_a_hangup_sends_nothing_it_could_lose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hangup reset the talk: nothing is owed, so nothing can cut the read off.
+
+    A requeued end frame would be dropped by the next drain, which is no longer
+    connected, so the hangup must be reported by the read that took it.
+    """
+    kai = _ctx(tmp_path)
+
+    async def quiet(_talk: TalkState, **_to: str) -> None:
+        return None
+
+    monkeypatch.setattr(TalkState, "send_message", quiet)
+    kai.talk.begin_invite(partner="eric", partner_tty="tty2", partner_key=_ERIC)
+    kai.talk.receive(_frame("accept", _KAI))
+    await TalkReadout.take(kai)
+    kai.talk.receive(_frame("message", _KAI, "bye now"))
+    kai.talk.receive(_frame("end", _KAI))
+
+    async def cut_off(_ctx: CliContext) -> bool:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(TalkReadout, "publish_owed_accept", cut_off)
+    text = (await TalkReadout.take(kai)).text()
+    assert "bye now" in text
+    assert "eric" in text

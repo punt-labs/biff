@@ -134,3 +134,14 @@ async def test_a_listen_refuses_a_reading_it_cannot_read() -> None:
     tools, _ = _tools({"talk_read": garbled})
     with pytest.raises(ToolError, match="biff daemon restart"):
         await tools.talk_listen(1)
+
+
+async def test_a_reading_it_cannot_read_still_shows_the_lines_biffd_took() -> None:
+    """biffd drained the partner's lines into the text; the refusal carries them."""
+    line = '▶ "eric:tty2": deploy is blocked'
+    garbled = Reply(text=line, data={"lines": [line]}, error=False)
+    tools, _ = _tools({"talk_read": garbled})
+    with pytest.raises(ToolError) as caught:
+        await tools.talk_listen(1)
+    assert "biff daemon restart" in str(caught.value)
+    assert line in str(caught.value)

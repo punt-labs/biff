@@ -95,12 +95,19 @@ class DaemonLink:
 
         Raises:
             TalkUnavailableError: The session's relay carries no talk.
-            UnreadableReplyError: The reading lacks a field biffd always sends.
+            UnreadableReplyError: The reading lacks a field biffd always sends;
+                the message carries biffd's text, which holds the lines it took.
         """
         wire = await self._ask("talk_read")
         if wire.error:
             raise TalkUnavailableError(wire.text)
-        return TalkReading.parse(wire.data)
+        try:
+            return TalkReading.parse(wire.data)
+        except UnreadableReplyError as exc:
+            # biffd already took the partner's lines into this text, and cannot
+            # give them again: the refusal carries them.
+            taken = f"\n\n{wire.text}" if wire.text else ""
+            raise UnreadableReplyError(f"{exc}{taken}") from exc
 
     async def talk_end(self) -> TalkEnded:
         """End the talk, or withdraw the invite.

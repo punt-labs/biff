@@ -355,3 +355,8 @@ class AgentDrain:
     pending: Mapping[str, PendingInvite]
     # None is the documented "no mutual-glare auto-accept happened" contract.
     auto_accept: TalkNotification | None = None
+
+    @property
+    def hung_up(self) -> bool:
+        """Whether the pass took the connected partner's hangup and reset the talk."""
+        return any(notif.is_end for notif in self.messages)

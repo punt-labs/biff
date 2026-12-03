@@ -257,10 +257,21 @@
   sends puts the partner's lines it had taken back for the next read. When both
   sides invited each other, the accept this side owes is tried again by every
   read until it goes out, instead of once. A first line the relay refused goes
-  before the next line you type, and while it cannot go the typed line is refused
-  too, saying so, so the partner never reads them out of order. biff and `biff mcp`
-  refuse a biffd reply or talk reading with a missing or unknown field, naming
-  `biff daemon restart`, before any mail is marked read.
+  before the next line you type, and while it cannot go, or is still on its way,
+  the typed line is refused too, saying so, so the partner never reads them out
+  of order. biff and `biff mcp` refuse a biffd reply or talk reading with a
+  missing or unknown field, naming `biff daemon restart`, before any mail is
+  marked read; a refused talk reading, talk reply or talk end still shows the
+  partner's lines and first-line reports biffd took into it. Accepting a
+  partner's invite while already talking with them sends your owed first line
+  before the accept's own line, or holds that line back and says so. A read that
+  takes the partner's hangup reports it at once and sends nothing. The pending
+  invites stay within their bound of 100 even when a failed accept puts one
+  back. The biffd protocol is now version 3: after upgrading, a biffd still
+  running the old version is refused at connect, naming `biff daemon restart`,
+  so it never drains talk lines into a reading the new client cannot read.
+  `talk`, `talk_read`, `talk_listen` and `talk_end` still let biff notify the
+  calling client of changed tool descriptions on the older MCP handshake.
 
 - A `biff mcp` process that biffd holds opens no relay connection at all. Its tool
   descriptions (`(N unread)`, `[TALK]`, the wall), the status file and the spoken wall

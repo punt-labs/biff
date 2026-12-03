@@ -24,7 +24,9 @@ class _TalkReply(Wire):
     biffd sends every field a subclass declares, so a reply missing one is refused.
     """
 
-    _UNREADABLE: ClassVar[str] = "biffd sent a talk reply this biff cannot read"
+    _UNREADABLE: ClassVar[str] = (
+        "biffd sent a talk reply this biff cannot read; run: biff daemon restart"
+    )
 
     text: str
     error: bool
@@ -35,16 +37,24 @@ class _TalkReply(Wire):
         """Return the reply *wire* describes.
 
         Raises:
-            UnreadableReplyError: The reply lacks a field, or one is not its type.
+            UnreadableReplyError: The reply lacks a field, or one is not its
+                type; the message carries biffd's text, which holds the
+                first-line reports biffd took and cannot give again.
         """
         if not isinstance(wire.data, dict):
-            raise UnreadableReplyError(cls._UNREADABLE)
+            raise cls._refused(wire)
         try:
             return cls.model_validate(
                 {**wire.data, "text": wire.text, "error": wire.error}
             )
         except ValidationError as exc:
-            raise UnreadableReplyError(cls._UNREADABLE) from exc
+            raise cls._refused(wire) from exc
+
+    @classmethod
+    def _refused(cls, wire: WireResult) -> UnreadableReplyError:
+        """Name the refusal, followed by the text biffd sent with it."""
+        taken = f"\n\n{wire.text}" if wire.text else ""
+        return UnreadableReplyError(f"{cls._UNREADABLE}{taken}")
 
 
 @final
@@ -66,4 +76,6 @@ class TalkOutcome(_TalkReply):
 class TalkEnded(_TalkReply):
     """What ``talk_end`` did."""
 
-    _UNREADABLE: ClassVar[str] = "biffd sent a talk end this biff cannot read"
+    _UNREADABLE: ClassVar[str] = (
+        "biffd sent a talk end this biff cannot read; run: biff daemon restart"
+    )

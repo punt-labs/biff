@@ -60,14 +60,17 @@ class TalkReadout:
         The reports are taken after the last send, so the caller replies with
         no wait between taking them and returning.  A read cut off during a
         send puts the frames it drained back for the next read: it reported
-        none of them.
+        none of them.  A read that took the partner's hangup sends nothing: the
+        reset left nothing owed, and a requeued end would be dropped by the next
+        read, which is no longer connected, so this read must report it.
         """
         talk = ctx.talk
         drain = talk.drain_for_agent()
         published = False
         try:
-            published = await cls.publish_owed_accept(ctx)  # before the line
-            await talk_commands.send_opening(ctx)
+            if not drain.hung_up:
+                published = await cls.publish_owed_accept(ctx)  # before the line
+                await talk_commands.send_opening(ctx)
         except Exception:
             # A bug, not an unreachable relay: the drain already took the
             # partner's lines from the queue, so this read must still show them.

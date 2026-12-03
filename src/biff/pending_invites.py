@@ -74,10 +74,7 @@ class PendingInvites:
         except ValueError:
             logger.debug("dropping malformed invite frame")
             return
-        invites = self._by_user
-        if notif.nfrom not in invites and len(invites) >= MAX_PENDING_INVITES:
-            del invites[min(invites, key=lambda u: invites[u].arrived)]
-        invites[notif.nfrom] = invite
+        self._put(invite)
 
     def withdraw(self, inviter: str, withdraw_key: str) -> bool:
         """Drop *inviter*'s invite if it came from *withdraw_key*; say whether.
@@ -96,8 +93,20 @@ class PendingInvites:
         return self._by_user.pop(user, None)
 
     def restore(self, invite: PendingInvite) -> None:
-        """Put back an invite a failed accept took, unless a newer one arrived."""
-        self._by_user.setdefault(invite.user, invite)
+        """Put back an invite a failed accept took, unless a newer one arrived.
+
+        A new inviter may have filled the place it left, so the bound holds here
+        as it does for :meth:`record`.
+        """
+        if invite.user not in self._by_user:
+            self._put(invite)
+
+    def _put(self, invite: PendingInvite) -> None:
+        """Keep *invite*; a new inviter at the cap evicts the oldest by arrival."""
+        invites = self._by_user
+        if invite.user not in invites and len(invites) >= MAX_PENDING_INVITES:
+            del invites[min(invites, key=lambda u: invites[u].arrived)]
+        invites[invite.user] = invite
 
     def age_out(self, expiry: InviteExpiry, clock: float) -> None:
         """Drop the invites *expiry* says are too old at *clock*."""

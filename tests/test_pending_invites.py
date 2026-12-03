@@ -70,3 +70,17 @@ def test_age_out_drops_only_invites_past_the_ttl() -> None:
     invites.record(_invite("new", "new:key00001"), arrived=9.0)
     invites.age_out(InviteExpiry(5.0), 10.0)
     assert list(invites.snapshot()) == ["new"]
+
+
+def test_a_restore_at_the_bound_evicts_the_oldest_too() -> None:
+    """A failed accept puts its invite back; a newer inviter filled the gap."""
+    invites = PendingInvites()
+    for n in range(MAX_PENDING_INVITES):
+        invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
+    taken = invites.pop("u050")
+    assert taken is not None
+    invites.record(_invite("late", "late:key00001"), arrived=600.0)
+    invites.restore(taken)
+    users = invites.snapshot()
+    assert len(users) == MAX_PENDING_INVITES
+    assert ("u050" in users, "u000" in users, "late" in users) == (True, False, True)

@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
 
     from fastmcp import FastMCP
+    from mcp.server.session import ServerSession
     from pydantic import JsonValue
 
     from biff.server.mcp_link import Action, McpLink, Reply
@@ -196,18 +197,25 @@ class DaemonDescriptions:
         self._newest = self._ticket + 1  # and an answer asked for before is dropped
 
     @staticmethod
-    async def _remember_client() -> None:
+    def _caller() -> ServerSession | None:  # None: not inside a request
+        """Return the session of the request being served, if one is."""
+        try:
+            return get_context().session
+        except RuntimeError:
+            return None
+
+    @classmethod
+    async def _remember_client(cls, caller: ServerSession | None = None) -> None:
         """Keep the handshake session of the client calling, to notify it later.
 
         A client of the legacy handshake can be told of a changed description only
         on the session it initialised; the event that changes one arrives on the
-        feed, in no request, so a tool call is where the session is seen.
+        feed, in no request, so a tool call is where the session is seen.  Work
+        run later passes the *caller* it saw, since it runs in no request.
         """
-        try:
-            ctx = get_context()
-        except RuntimeError:
-            return  # not inside a request
-        await PROCESS_SESSION.handshake_delivery.capture_session(ctx.session)
+        session = caller or cls._caller()
+        if session is not None:
+            await PROCESS_SESSION.handshake_delivery.capture_session(session)
 
     async def show(self, snapshot: ArrivalsSnapshot, ticket: int) -> None:
         """Show *snapshot*, unless one asked for later has been shown.
@@ -373,7 +381,8 @@ class DaemonDescriptions:
 
         A tool whose reply carries what biffd took off the session refreshes
         this way: awaited, a cancelled refresh would lose the reply, and biffd
-        cannot give it again.  A closed session draws nothing more, so *work*
+        cannot give it again.  The calling client is still kept, as an awaited
+        refresh would keep it.  A closed session draws nothing more, so *work*
         is closed unstarted.
         """
         if self._closed:
@@ -381,6 +390,20 @@ class DaemonDescriptions:
             return
         # A fresh context: a timer set inside a request would otherwise carry that
         # request, and a notification sent from it would go to a call that is over.
-        task = asyncio.create_task(work, context=Context())
+        later = self._after(self._caller(), work)
+        task = asyncio.create_task(later, context=Context())
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+        # However the task ends -- even cancelled by a close before its first
+        # step -- *work* is closed; closing work that ran is a no-op.
+        task.add_done_callback(lambda _task: work.close())
+
+    @classmethod
+    async def _after(
+        cls,
+        caller: ServerSession | None,  # None: run_later was called in no request
+        work: Coroutine[object, object, None],
+    ) -> None:
+        """Keep *caller*, then run *work*."""
+        await cls._remember_client(caller)
+        await work

@@ -234,6 +234,13 @@ class Acceptance:
         error = False
         if self._message:
             try:
+                if await self._first_line_waits():
+                    unsent = visible_text(self._message)
+                    notes.append(
+                        "⚠ Your first line has not gone yet, so this line was "
+                        f"not sent; send it again: {unsent}"
+                    )
+                    return self._connected_reply(lines, notes, error=True)
                 await self._talk.send_message(to_key=relay_key, body=self._message)
             except RELAY_ERRORS as exc:
                 logger.info("talk accept line not sent: %s", publish_failure(exc))
@@ -249,10 +256,30 @@ class Acceptance:
                 raise
             else:
                 lines.append(format_talk_echo("Sent:", self._message[:MAX_BODY_LEN]))
-        lines += notes
-        lines.append("Use talk_read to see replies, talk_end to close.")
+        return self._connected_reply(lines, notes, error=error)
+
+    async def _first_line_waits(self) -> bool:
+        """Send the first line a talk already live still owes; say if it waits.
+
+        Only a re-accept made while connected can find one: an accept that
+        connects the talk sends its line beside the opening, which reports
+        itself.  A first line refused again, or still on its way from another
+        call, would be overtaken by this accept's line.
+        """
+        if not self._was_connected:
+            return False
+        await self._talk.send_opening()
+        opening = self._talk.opening
+        return bool(opening.held or opening.sending)
+
+    @staticmethod
+    def _connected_reply(
+        lines: list[str], notes: list[str], *, error: bool
+    ) -> CommandResult:
+        """Join a connected accept's reply: what happened, its notes, what next."""
+        text = [*lines, *notes, "Use talk_read to see replies, talk_end to close."]
         return CommandResult(
-            text="\n".join(lines),
+            text="\n".join(text),
             json_data={"notes": notes},
             error=error,
         )

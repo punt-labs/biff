@@ -14,22 +14,26 @@ if TYPE_CHECKING:
 
 
 class _Client:
-    """A connection whose ``status`` reply carries the given data."""
+    """A connection whose one reply, to *method*, carries the given data."""
 
     data: object
+    method: str
+    text: str
 
-    def __new__(cls, data: object) -> Self:
+    def __new__(cls, data: object, method: str, text: str) -> Self:
         self = super().__new__(cls)
         self.data = data
+        self.method = method
+        self.text = text
         return self
 
     async def request(self, method: str, **_params: object) -> object:
-        assert method == "status"
-        return {"data": self.data, "error": False, "text": ""}
+        assert method == self.method
+        return {"data": self.data, "error": False, "text": self.text}
 
 
-def _link(data: object) -> DaemonLink:
-    return DaemonLink(cast("DaemonClient", _Client(data)))
+def _link(data: object, method: str = "status", text: str = "") -> DaemonLink:
+    return DaemonLink(cast("DaemonClient", _Client(data, method, text)))
 
 
 async def test_a_status_reply_is_read_as_sent() -> None:
@@ -43,3 +47,13 @@ async def test_a_status_reply_that_is_not_a_record_is_refused(data: object) -> N
     """biffd always sends a record; anything else must not pass as an empty one."""
     with pytest.raises(UnreadableReplyError, match="status"):
         await _link(data).status()
+
+
+async def test_a_talk_reading_it_cannot_read_still_names_the_lines_biffd_took() -> None:
+    """biffd drained the partner's lines into the text; the refusal carries them."""
+    line = '▶ "eric:tty2": deploy is blocked'
+    link = _link({"lines": [line]}, method="talk_read", text=line)
+    with pytest.raises(UnreadableReplyError) as caught:
+        await link.talk_read()
+    assert "biff daemon restart" in str(caught.value)
+    assert line in str(caught.value)

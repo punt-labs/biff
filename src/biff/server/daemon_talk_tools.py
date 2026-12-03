@@ -141,7 +141,8 @@ class DaemonTalkTools:
         Raises:
             ToolError: biffd is not installed, did not start, or refused the call,
                 or sent a reading this server cannot read; the message names the
-                cause and the command that repairs it.
+                cause and the command that repairs it, followed by biffd's text,
+                which holds the lines it took.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + float(timeout)
@@ -153,7 +154,10 @@ class DaemonTalkTools:
             try:
                 reading = TalkReading.parse(reply.data)
             except UnreadableReplyError as exc:
-                raise ToolError(str(exc)) from exc
+                # biffd already took the partner's lines into this text, and
+                # cannot give them again: the refusal carries them.
+                taken = f"\n\n{reply.text}" if reply.text else ""
+                raise ToolError(f"{exc}{taken}") from exc
             standing = standing or reading.phase
             # An acceptance renders no line, but it moves the conversation on.
             if reading.has_news or reading.phase != standing:

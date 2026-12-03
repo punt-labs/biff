@@ -259,6 +259,30 @@ async def test_a_daemon_of_another_protocol_version_is_named_not_garbled(
     assert str(PROTOCOL_VERSION + 1) in caught.value.message
 
 
+async def test_a_biffd_whose_talk_reading_lacks_the_first_line_fields_is_refused(
+    run_dir: RunDir,
+) -> None:
+    """A protocol-2 biffd drains talk lines into a reading this client rejects.
+
+    Refusing it at the handshake keeps those lines in biffd's queue until the
+    restart, instead of draining them into a reply nobody can read.
+    """
+
+    async def handle(ws: ServerConnection) -> None:
+        await ws.recv()
+        old = {"type": "proof", "version": 2, "novel": 1}
+        await ws.send(json.dumps(old))
+        await ws.wait_closed()
+
+    run_dir.ensure_token()
+    async with serve(handle, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        with pytest.raises(DaemonError) as caught:
+            await DaemonClient.connect(run_dir=run_dir, identity=_identity(), port=port)
+    assert caught.value.code is ErrorCode.UNSUPPORTED_VERSION
+    assert "biffd speaks protocol 2" in caught.value.message
+
+
 async def test_an_unsupported_version_reply_to_the_challenge_is_surfaced(
     run_dir: RunDir,
 ) -> None:
@@ -266,9 +290,9 @@ async def test_an_unsupported_version_reply_to_the_challenge_is_surfaced(
         await ws.recv()
         error = {
             "code": ErrorCode.UNSUPPORTED_VERSION.value,
-            "message": "client speaks protocol 1, biffd speaks 2",
+            "message": f"client speaks protocol 1, biffd speaks {PROTOCOL_VERSION}",
         }
-        reply = {"type": "reply", "version": 2, "id": 0, "error": error}
+        reply = {"type": "reply", "version": PROTOCOL_VERSION, "id": 0, "error": error}
         await ws.send(json.dumps(reply))
         await ws.wait_closed()
 

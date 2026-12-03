@@ -60,3 +60,17 @@ def test_an_end_reply_carries_its_notes() -> None:
     ended = TalkEnded.of(_wire({"ended": True, "notes": ["n"]}))
 
     assert ended.notes == ("n",)
+
+
+@pytest.mark.parametrize("reply", [TalkOutcome, TalkEnded])
+@pytest.mark.parametrize("data", [None, {"garbled": True}])
+def test_a_refused_reply_still_names_what_biffd_took(
+    reply: type[TalkOutcome] | type[TalkEnded], data: object
+) -> None:
+    """biffd took the first-line reports into the text; the refusal carries them."""
+    note = "⚠ Your first line may not have reached them: hi"
+    wire = WireResult.model_validate({"data": data, "error": False, "text": note})
+    with pytest.raises(UnreadableReplyError) as caught:
+        reply.of(wire)
+    assert note in str(caught.value)
+    assert "biff daemon restart" in str(caught.value)

@@ -392,6 +392,43 @@ class TestAcceptInvite:
         assert "still connected" in result.text
         assert "⚠ Your line was not sent; send it again: new line" in result.text
 
+    async def test_a_re_accept_sends_the_owed_first_line_before_its_own(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Connected, first line owed: a re-accept's line never goes before it."""
+        self._connected_with_a_line_owed(kai)
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        monkeypatch.setattr(TalkState, "send_accept", _quiet)
+        result = await _accept_eric(kai, "typed")
+        assert not result.error
+        assert sent == ["hi", "typed"]
+
+    async def test_a_re_accept_line_waits_while_the_first_line_cannot_go(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The relay refuses the owed first line: the re-accept's line is not sent."""
+        self._connected_with_a_line_owed(kai)
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            if body == "hi":
+                raise TimeoutError(to_key)
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        monkeypatch.setattr(TalkState, "send_accept", _quiet)
+        result = await _accept_eric(kai, "typed")
+        assert result.error
+        assert sent == []
+        assert kai.talk.opening.held == "hi"
+        assert "first line" in result.text
+        assert "typed" in result.text
+
     async def test_a_broken_stream_on_the_accept_rolls_it_back(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1847,3 +1884,34 @@ class TestTypedLineAfterAHeldFirstLine:
         assert "first line" in result.text
         assert "not sent" in result.text
         assert kai.talk.opening.held == "first"
+
+    async def test_a_typed_line_waits_while_the_first_line_is_on_its_way(
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate = asyncio.Event()
+        sent: list[str] = []
+
+        async def wire(_talk: TalkState, *, to_key: str, body: str) -> None:
+            if body == "first" and not gate.is_set():
+                await gate.wait()
+                raise TimeoutError(to_key)
+            sent.append(body)
+
+        monkeypatch.setattr(TalkState, "send_message", wire)
+        kai.talk.begin_invite(
+            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="first"
+        )
+        _eric_accepts_kais_invite(kai)
+        reading = asyncio.create_task(TalkReadout.take(kai))
+        while not kai.talk.opening.sending:
+            await asyncio.sleep(0)
+        typed = await talk_commands.send_line(
+            kai, to_key=_ERIC_KEY, display="eric:tty2", message="second"
+        )
+        gate.set()
+        await reading
+        again = await talk_commands.send_line(
+            kai, to_key=_ERIC_KEY, display="eric:tty2", message="second"
+        )
+        assert (typed.error, again.error) == (True, False)
+        assert sent == ["first", "second"]
