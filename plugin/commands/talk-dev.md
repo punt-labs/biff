@@ -20,7 +20,7 @@ Examples:
 
 1. Call `mcp__plugin_biff-dev_tty__talk` with the parsed values.
 2. Incoming messages from the partner appear on the status bar automatically (0-2s). No need to poll or call talk_listen.
-3. When the user wants to reply, send with `mcp__plugin_biff-dev_tty__write` to the same user.
+3. When the user wants to reply, send with `mcp__plugin_biff-dev_tty__talk` to the established partner's session address (`<user>:<tty>`) when available, so the reply goes over the active talk connection. Reserve `mcp__plugin_biff-dev_tty__write` for explicitly requested durable messages.
 4. When the user says to stop, call `mcp__plugin_biff-dev_tty__talk_end`.
 
 If `$ARGUMENTS` is "end", call `mcp__plugin_biff-dev_tty__talk_end` directly.
