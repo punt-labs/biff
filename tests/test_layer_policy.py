@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from oo_ratchet.design.declared_layers import DeclaredLayers
+from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
