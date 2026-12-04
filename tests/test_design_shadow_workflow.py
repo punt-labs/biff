@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 import textwrap
 from pathlib import Path
 
@@ -103,13 +104,41 @@ async def test_shadow_publishes_success_empty_and_error_reports(
     stdout, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
     assert argv_log.read_text().strip() == (
-        f"run oo-ratchet design src/biff/ --shadow-check {base}"
+        f"run oo-ratchet design src/biff/ --base-ref {base}"
     )
     report = summary.read_text()
     assert report.startswith(f"Earlier step\n### {STEP}")
     assert report == "Earlier step\n" + stdout.decode()
     assert report.endswith("```\n")
     assert output in report
+
+
+@pytest.mark.asyncio
+async def test_shadow_flags_exist_in_the_installed_oo_ratchet() -> None:
+    """The workflow test stubs ``uv``, so only the real CLI can reject a flag.
+
+    The step swallows failures to stay advisory; a flag the pinned oo-ratchet
+    dropped would turn the report into a usage error nobody sees fail.
+    """
+    recipe = (
+        (ROOT / "Makefile")
+        .read_text()
+        .split("\ndesign-shadow:", 1)[1]
+        .split("\n\n", 1)[0]
+    )
+    flags = {word for word in recipe.split() if word.startswith("--")}
+    assert flags
+    process = await asyncio.create_subprocess_exec(
+        str(Path(sys.executable).with_name("oo-ratchet")),
+        "design",
+        "--help",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await process.communicate()
+    assert process.returncode == 0, stderr.decode()
+    accepted = set(stdout.decode().replace("[", " ").replace("]", " ").split())
+    assert flags <= accepted
 
 
 @pytest.mark.asyncio
