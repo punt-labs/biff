@@ -190,16 +190,16 @@ Ask these in order and stop at the first yes:
 
 ## How it is enforced
 
-`oo-ratchet layers src/biff --check` (punt-oo-ratchet 0.5.0) reads every
+`oo-ratchet layers src/biff --check` (punt-oo-ratchet 0.9.1) reads every
 module's imports and reports each import that breaks the table above. It runs
-in `make check` as `make check-layers`, against `.oo-layers-baseline.json`,
+in `make check` as `make check-layers`, against `.punt-labs/oo-ratchet/layers-baseline.json`,
 which lists the known violations:
 
 - A new violation fails `make check`.
 - Fixing a violation and not removing it from the baseline also fails, so the
   baseline only shrinks.
 - `make update-layers` rewrites the baseline after a fix and appends a line to
-  `.oo-layers-audit.jsonl`. It never adds a violation.
+  `.punt-labs/oo-ratchet/layers-audit.jsonl`. It never adds a violation.
 - CI runs `check-layers` beside the other ratchets, against the merge base on
   pull requests and against the previous commit on `main`.
 
@@ -252,7 +252,7 @@ configuration.
 ## Where biff stands today
 
 Measured on `main` at `a924a7b`, 2026-11-22: 121 modules, 19 imports that
-break the table (`.oo-layers-baseline.json`). On `968e4c5` the same table,
+break the table (`.punt-labs/oo-ratchet/layers-baseline.json`). On `968e4c5` the same table,
 before the Claude Code modules moved and the plugin registry landed, counted
 25. Most modules still sit flat in `src/biff/`; the package names
 above describe where each one is headed, not today's directories.
