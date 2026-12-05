@@ -10705,9 +10705,9 @@ adds what the old stack mixed in: whether a module does IO.
 `daemon_application` 98, `daemon_adapters` 30, `daemon_entry` 4,
 `tools_domain` 7, `tools_application` 8, `tools_adapters` 25,
 `tools_adapters_claude_code` 36, `tools_entry` 15, `testing` 4. The 13-layer table
-held 10 violations; the grid finds 199, because it forbids imports the old table
+held 10 violations; the grid finds 201, because it forbids imports the old table
 allowed (an application module importing an adapter, a client module importing the
-in-process server). Of the 199, 21 are `client` imports of `daemon` layers and 32
+in-process server). Of the 201, 21 are `client` imports of `daemon` layers and 32
 are the reverse; 62 are `daemon_application` importing `daemon_adapters`. The goal
-tables allow exactly those measured counts: layers 199, design 74, oo 54, coupling
+tables allow exactly those measured counts: layers 201, design 74, oo 54, coupling
 93, suppressions 192.

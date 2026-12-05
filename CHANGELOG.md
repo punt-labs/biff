@@ -8,7 +8,7 @@
   ring grid instead of 13 named layers. The components are core, client, daemon
   and tools; the rings, inward to outward, are domain, application, adapters and
   entry. A module may import its own component's and core's modules at its ring
-  or inside it. `docs/design/grid-map.csv` places every module. The 199 existing
+  or inside it. `docs/design/grid-map.csv` places every module. The 201 existing
   imports the grid forbids are recorded in the layer baseline and can only
   shrink; the PR carries the `layers-policy-change` label, and oo-ratchet 0.9.3
   accepts a baseline row only for an import that exists on `main`, that `main`'s

@@ -270,7 +270,7 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 
 ## Where biff stands today
 
-370 modules, and 199 imports that break the grid
+370 modules, and 201 imports that break the grid
 (`.punt-labs/oo-ratchet/layers-baseline.json`). The count by what crosses:
 
 | From | To | Count | Why it matters |
@@ -283,9 +283,10 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 | `tools_application` | `tools_adapters` | 13 | Enablement and `biff doctor` call git hooks, guide deposition and rollback files directly |
 | `tools_*` | `client_*` | 10 | The Claude Code adapter calls biffd through the client's connection |
 | `core_*` | `daemon_adapters` or `core_adapters` | 8 | A shared type or helper imports the relay for a constant or a type |
+| `tools_adapters` | `tools_adapters_claude_code` | 2 | `biff.user_scope` and `biff.cli_display` import the Claude Code adapter; only `tools_entry` may |
 | other | | 18 | Client application code importing client adapters, application code importing `core_adapters`, and cross-component entry points |
 
-`daemon_application` importing `biff.relay` alone accounts for 27 of the 199:
+`daemon_application` importing `biff.relay` alone accounts for 27 of the 201:
 `relay.py` holds the `Relay` protocol and the file-backed `LocalRelay` in one
 module, so every consumer of the protocol imports an adapter. Splitting the
 protocol into the application ring removes those edges.

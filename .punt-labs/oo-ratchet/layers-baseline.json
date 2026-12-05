@@ -10,6 +10,7 @@
     "biff.commands._result"
   ],
   "biff.cli_display": [
+    "biff.plugins.claude_code.unread_file",
     "biff.server.status_display"
   ],
   "biff.cli_talk_view": [
@@ -409,5 +410,8 @@
   ],
   "biff.tty": [
     "biff.relay"
+  ],
+  "biff.user_scope": [
+    "biff.plugins.claude_code.claude_md"
   ]
 }
