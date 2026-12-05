@@ -112,19 +112,24 @@ def _grid_rows() -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
+def _adapter_tool(module: str) -> str:
+    """Return the tool whose adapter package holds ``module``, or ``""``.
+
+    An adapter is a package under ``biff/plugins/``; a plain module there,
+    such as ``plugins/contract.py``, is shared plugin code, not an adapter.
+    """
+    parts = module.split(".")
+    if parts[:2] != ["biff", "plugins"] or len(parts) < 3:
+        return ""
+    return parts[2] if (SRC / "biff" / "plugins" / parts[2]).is_dir() else ""
+
+
 def _grid_layer(row: dict[str, str]) -> str:
     """Return the layer name a grid-map row stands for."""
     if row["component"] == TESTING:
         return TESTING
-    parts = row["module"].split(".")
-    is_adapter = (
-        row["component"] == "tools"
-        and parts[:2] == ["biff", "plugins"]
-        and len(parts) > 2
-        and parts[2] != "contract"
-    )
-    if is_adapter:
-        return f"{ADAPTER_PREFIX}{parts[2]}"
+    if tool := _adapter_tool(row["module"]):
+        return f"{ADAPTER_PREFIX}{tool}"
     return f"{row['component']}_{row['ring']}"
 
 
@@ -163,8 +168,7 @@ def test_plugin_adapter_rows_are_tools_adapters() -> None:
     wrong = {
         row["module"]: (row["component"], row["ring"])
         for row in _grid_rows()
-        if row["module"].startswith("biff.plugins.")
-        and row["module"].split(".")[2:3] not in ([], ["contract"])
+        if _adapter_tool(row["module"])
         and (row["component"], row["ring"]) != ("tools", "adapters")
     }
     assert wrong == {}
@@ -341,44 +345,51 @@ def test_client_and_daemon_layers_do_not_import_each_other() -> None:
     assert crossing == []
 
 
-def _biff_imports(source: str, module: str, *, is_package: bool) -> set[str]:
-    """Every ``biff.*`` module a source file imports, relative imports resolved.
+def _biff_imports(
+    source: str, module: str, *, is_package: bool
+) -> set[tuple[str, str]]:
+    """Every ``biff.*`` import in a source file, relative imports resolved.
 
-    ``module`` is the importing module's dotted name; a package's own
-    ``__init__`` resolves relative imports against itself.
+    Each import is ``(module, member)``: ``from P import n`` gives ``(P, n)``
+    and ``import P`` gives ``(P, "")``.  ``module`` is the importing module's
+    dotted name; a package's own ``__init__`` resolves relative imports
+    against itself.
     """
     package = module if is_package else module.rpartition(".")[0]
-    found: set[str] = set()
+    found: set[tuple[str, str]] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
                 anchor = package.rsplit(".", node.level - 1)[0]
                 base = f"{anchor}.{base}" if base else anchor
-            found.add(base)
-            found.update(f"{base}.{alias.name}" for alias in node.names)
+            found.update((base, alias.name) for alias in node.names)
         elif isinstance(node, ast.Import):
-            found.update(alias.name for alias in node.names)
-    return {name for name in found if name.split(".")[0] == "biff"}
+            found.update((alias.name, "") for alias in node.names)
+    return {pair for pair in found if pair[0].split(".")[0] == "biff"}
 
 
-def _resolve(name: str, modules: set[str]) -> str:
-    """Return the module ``name`` names, or the module it is an attribute of.
+def _resolve(imported: tuple[str, str], modules: set[str]) -> str:
+    """Return the biff module an import reaches.
 
-    Raises ``LookupError`` when it is neither, for instance ``from biff import
-    Name``, which is a re-export from the package root and so names no layer.
+    ``(P, n)`` reaches ``P.n`` when that is a module, otherwise ``P`` itself,
+    since ``n`` is then a name defined in ``P``.  ``P`` must be a module:
+    ``from biff import Name`` (a re-export from the package root) and ``from
+    biff.client.nosuch import X`` both raise ``LookupError`` rather than
+    being credited to some enclosing package.
     """
-    target = name
-    while target and target not in modules:
-        target = target.rpartition(".")[0]
-    if not target:
-        msg = f"{name} resolves to no biff module; import the module it comes from"
+    base, member = imported
+    if member and f"{base}.{member}" in modules:
+        return f"{base}.{member}"
+    if base not in modules:
+        msg = f"{base} resolves to no biff module; import the module it comes from"
         raise LookupError(msg)
-    return target
+    return base
 
 
 def _client_reach() -> set[str]:
-    """Return ``"<client module> -> <layer>"`` for each import out of client/core."""
+    """Return ``"<client module> -> <layer>"`` for each import a client module
+    makes outside the client and core components."""
     declared = DeclaredLayers(_layer_table())
     modules = set(_modules())
     reached: set[str] = set()
@@ -389,8 +400,8 @@ def _client_reach() -> set[str]:
         is_package = not path.exists()
         if is_package:
             path = SRC / module.replace(".", "/") / "__init__.py"
-        for name in _biff_imports(path.read_text(), module, is_package=is_package):
-            layer = str(declared.layer(_resolve(name, modules)))
+        for imported in _biff_imports(path.read_text(), module, is_package=is_package):
+            layer = str(declared.layer(_resolve(imported, modules)))
             if layer.split("_")[0] not in ("client", "core"):
                 reached.add(f"{module} -> {layer}")
     return reached
@@ -399,16 +410,28 @@ def _client_reach() -> set[str]:
 def test_relative_imports_resolve_against_the_importing_package() -> None:
     source = "from ..daemon import sessions\nfrom . import host\nimport biff.run_dir\n"
     assert _biff_imports(source, "biff.client.connection", is_package=False) == {
-        "biff.daemon",
-        "biff.daemon.sessions",
-        "biff.client",
-        "biff.client.host",
-        "biff.run_dir",
+        ("biff.daemon", "sessions"),
+        ("biff.client", "host"),
+        ("biff.run_dir", ""),
     }
     assert _biff_imports("from . import x\n", "biff.client", is_package=True) == {
-        "biff.client",
-        "biff.client.x",
+        ("biff.client", "x"),
     }
+
+
+def test_an_imported_name_resolves_to_its_module() -> None:
+    modules = {"biff.client", "biff.client.host"}
+    assert _resolve(("biff.client", "host"), modules) == "biff.client.host"
+    assert _resolve(("biff.client", "Host"), modules) == "biff.client"
+
+
+def test_an_import_from_a_missing_submodule_is_an_error() -> None:
+    names = _biff_imports(
+        "from biff.client.nosuch import X\n", "biff.client.x", is_package=False
+    )
+    with pytest.raises(LookupError, match=r"resolves to no biff module"):
+        for name in names:
+            _resolve(name, {"biff.client", "biff.client.x"})
 
 
 def test_an_import_from_the_package_root_is_an_error() -> None:

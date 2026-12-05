@@ -10671,6 +10671,13 @@ asserts the `pyproject.toml` table equals the result. It also checks that
 `docs/design/grid-map.csv` lists every module once with the layer
 `pyproject.toml` gives it, that each placement marked a judgement carries its
 reason, and that `.punt-labs/oo-ratchet/rings.toml` agrees with the grid.
+A module takes the layer of its longest matching prefix, and a package prefix
+covers every module under it, so a new module in a package is assigned the
+package's layer and the gate does not flag it. `test_every_module_keeps_its_layer`
+and `test_grid_map_covers_every_module_once` catch it instead, until someone
+places it in `grid-map.csv` and `tests/layer_map.json`. A baseline that grows
+with the policy change is accepted only by oo-ratchet 0.9.3 or later, run with
+`--allow-config-change` on a PR labelled `layers-policy-change`.
 `make design-rings` runs the advisory four-ring design check with that file.
 `[tool.oo-ratchet.goal]` tables report the distance to the target for the layers,
 design, oo, coupling and suppressions checks in advise mode.

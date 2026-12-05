@@ -210,10 +210,12 @@ reportPrivateUsage = false
 # rings run inward to outward as domain, application, adapters, entry.  A layer
 # may import its own component's layers and core's, at its ring or inside it;
 # `tools_entry` may also import every client and daemon layer; no layer imports
-# `testing`.  Each `biff.plugins.<tool>` adapter is a `tools_adapters_<tool>` layer
-# so sibling adapters cannot import each other.  docs/design/grid-map.csv lists
-# every module's cell; tests/test_layer_policy.py derives each `imports` list
-# from those rules.  Prefixes are exact module or package names, never globs.
+# `testing`.  Each `biff.plugins.<tool>` adapter is a `tools_adapters_<tool>`
+# layer, and only `tools_entry` and `testing` import one, so neither shared tools
+# code nor another adapter depends on a plugin adapter.  docs/design/grid-map.csv
+# lists every module's cell; tests/test_layer_policy.py derives each `imports`
+# list from those rules.  Prefixes are exact module or package names, never
+# globs; a module takes the layer of its longest matching prefix.
 [tool.oo-ratchet.layers.client_adapters]
 prefixes = [
     "client.connection",
