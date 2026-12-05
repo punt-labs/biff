@@ -10662,8 +10662,9 @@ A layer may import the layers of its own component and of `core` at its ring or
 inside it. `tools_entry` may also import every client and daemon layer. No layer
 imports `testing`. Client and daemon never import each other. Each
 `biff.plugins.<tool>` adapter stays a layer of its own, `tools_adapters_<tool>`,
-so sibling adapters cannot import each other. One `oo-ratchet layers` run gates
-all of it, including imports between components.
+so sibling adapters cannot import each other. Only `tools_entry` and `testing`
+import an adapter layer, so shared tools code never imports a plugin adapter. One
+`oo-ratchet layers` run gates all of it, including imports between components.
 
 `tests/test_layer_policy.py` derives every layer's `imports` from those rules and
 asserts the `pyproject.toml` table equals the result. It also checks that

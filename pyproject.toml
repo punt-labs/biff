@@ -600,7 +600,6 @@ imports = [
     "core_adapters",
     "core_application",
     "core_domain",
-    "tools_adapters_claude_code",
     "tools_application",
     "tools_domain",
 ]

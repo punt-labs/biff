@@ -60,8 +60,8 @@ Two ideas decide which component a module belongs to:
 `docs/design/grid-map.csv` is the source of truth: it lists every module with
 its component and ring, and marks each placement that was a judgement rather
 than an obvious fit, with the reason. `[tool.oo-ratchet.layers.*]` in
-`pyproject.toml` is generated from the same placements, and a test keeps the two
-equal.
+`pyproject.toml` carries the same placements as prefixes, and a test keeps the
+two equal.
 
 | Cell | Modules | Holds |
 |------|--------:|-------|
@@ -86,9 +86,10 @@ equal.
 ### Plugin adapters
 
 Each `biff.plugins.<tool>` package is a layer of its own,
-`tools_adapters_<tool>`. It may import what `tools_adapters` may, except
-another tool's adapter, so sibling adapters cannot import each other. The plugin
-contract (`plugins/contract.py`) is `tools_domain`, so every adapter and the
+`tools_adapters_<tool>`. It may import what `tools_adapters` may. Only
+`tools_entry` (and `testing`) may import an adapter layer, so adapters depend on
+biff and never the reverse, and sibling adapters cannot import each other. The
+plugin contract (`plugins/contract.py`) is `tools_domain`, so every adapter and the
 enablement code can import it.
 
 ### Python adapters versus shipped plugins
@@ -188,7 +189,7 @@ needs is `daemon`; the command line, hooks and installer are `tools`.
 
 ## How it is enforced
 
-`oo-ratchet layers src/biff --check` (punt-oo-ratchet 0.9.1) reads every
+`oo-ratchet layers src/biff --check` (punt-oo-ratchet 0.9.3) reads every
 module's imports and reports each import that breaks the grid. It runs in
 `make check` as `make check-layers`, against
 `.punt-labs/oo-ratchet/layers-baseline.json`, which lists the known violations:
@@ -202,17 +203,24 @@ module's imports and reports each import that breaks the grid. It runs in
   pull requests and against the previous commit on `main`.
 
 The layers are declared in `pyproject.toml` as `[tool.oo-ratchet.layers.<name>]`
-tables. Each has `prefixes` (module names relative to `biff`; the longest match
-wins) and `imports` (the layers it may import). The gate fails closed: every
-module except the package root must belong to a layer, and every layer must
-match a module. Prefixes are exact module or package names, never globs, so a
-new module in a mixed package fails as unassigned until someone places it.
+tables. Each has `prefixes` (module names relative to `biff`) and `imports`
+(the layers it may import). A prefix names a module and everything under it, and
+a module belongs to the layer with the longest matching prefix. Prefixes are
+exact module or package names, never globs. A new module under a package
+prefix therefore lands in that package's layer without anyone placing it; for
+instance a new `biff.server.x` joins `client_entry`. Two tests catch that:
+`test_every_module_keeps_its_layer` fails on a module absent from
+`tests/layer_map.json`, and `test_grid_map_covers_every_module_once` fails on a
+module absent from `docs/design/grid-map.csv`. Another test fails on a prefix
+that names no module, so a typo or a dead layer cannot pass. The gate itself
+reports a module that no prefix matches as unassigned.
 
 The gate sees imports, not labels, so `tests/test_layer_policy.py` pins the
 policy itself:
 
 - Each layer's `imports` must equal what the grid rules derive from the layer
-  names.
+  names. The rules include that only `tools_entry` and `testing` import a
+  plugin adapter layer.
 - `docs/design/grid-map.csv` must list every module once, and every row must
   match the module's layer in `pyproject.toml`. Every judgement row names its
   reason.
