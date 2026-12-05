@@ -31,11 +31,19 @@ fi
 # Determine the release-prep commit to restore from
 RELEASE_PREP_COMMIT="${1:-}"
 if [[ -z "$RELEASE_PREP_COMMIT" ]]; then
-  RELEASE_PREP_COMMIT="$(git -C "$REPO_ROOT" log -n 1 --grep='prepare plugin for release' --pretty=format:%H || true)"
+  RELEASE_PREP_COMMIT="$(git -C "$REPO_ROOT" log -n 1 --grep='prepare plugin for release' --pretty=format:%H)"
   if [[ -z "$RELEASE_PREP_COMMIT" ]]; then
     echo "Error: could not find a 'prepare plugin for release' commit. Pass a commit or tag as the first argument." >&2
     exit 1
   fi
+fi
+
+# Resolve the parent before any file is touched: a typo, an unfetched tag or a
+# root commit must fail here, not after plugin.json is half-edited and the
+# rerun then refuses on "uncommitted changes".
+if ! PARENT="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "${RELEASE_PREP_COMMIT}^{commit}^")"; then
+  echo "Error: '${RELEASE_PREP_COMMIT}' does not name a commit with a parent; nothing was changed." >&2
+  exit 1
 fi
 
 echo "Restoring dev state from release-prep commit ${RELEASE_PREP_COMMIT:0:12}"
@@ -61,8 +69,14 @@ p.write_text(json.dumps(d, indent=2) + '\n')
 # to tolerate the no-commands case — but it also swallowed a genuine add
 # failure in the case where commands WERE restored, and the commit below then
 # shipped without them while reporting success.
-if git -C "$REPO_ROOT" ls-tree "${RELEASE_PREP_COMMIT}^" -- plugin/commands/ | grep -q .; then
-  git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- plugin/commands/
+#
+# The listing is captured, not piped into `grep -q`: under pipefail, grep
+# exiting on the first match can kill ls-tree with SIGPIPE, the pipeline then
+# reads as false, and the commands are silently not restored. A failing
+# ls-tree stops the script under `set -e` instead of reading as "none".
+parent_commands="$(git -C "$REPO_ROOT" ls-tree "$PARENT" -- plugin/commands/)"
+if [[ -n "$parent_commands" ]]; then
+  git -C "$REPO_ROOT" checkout "$PARENT" -- plugin/commands/
   git -C "$REPO_ROOT" add plugin/commands/
 fi
 
