@@ -1,28 +1,415 @@
 {
-  "biff._nats_connection": [
+  "biff.changed_file": [
     "biff.relay"
   ],
-  "biff.caller_identity": [
-    "biff.session_routing"
+  "biff.cli_context": [
+    "biff.relay"
+  ],
+  "biff.cli_daemon_wire": [
+    "biff.commands",
+    "biff.commands._result"
+  ],
+  "biff.cli_display": [
+    "biff.plugins.claude_code.unread_file",
+    "biff.server.status_display"
+  ],
+  "biff.cli_talk_view": [
+    "biff.commands.talk_read"
+  ],
+  "biff.client.host": [
+    "biff.client.connection",
+    "biff.run_dir"
+  ],
+  "biff.client.nudge": [
+    "biff.run_dir",
+    "biff.supervision.starter"
+  ],
+  "biff.commands._messaging": [
+    "biff.relay"
+  ],
+  "biff.commands._relay_counters": [
+    "biff.relay"
+  ],
+  "biff.commands._relay_line": [
+    "biff.relay"
+  ],
+  "biff.commands._status_report": [
+    "biff._stdlib"
+  ],
+  "biff.commands._talk_accept": [
+    "biff.talk_frame"
+  ],
+  "biff.commands._talk_invite": [
+    "biff.talk_frame"
+  ],
+  "biff.commands.finger": [
+    "biff.ethos_team"
+  ],
+  "biff.commands.key": [
+    "biff.commands._result",
+    "biff.key_store",
+    "biff.key_vault",
+    "biff.nostr_directory"
+  ],
+  "biff.commands.talk": [
+    "biff.relay",
+    "biff.talk_frame"
+  ],
+  "biff.commands.wall_broadcast": [
+    "biff.nats_relay",
+    "biff.relay"
+  ],
+  "biff.commands.who": [
+    "biff.nostr_directory"
+  ],
+  "biff.commands.write_routing": [
+    "biff._stdlib",
+    "biff.relay"
+  ],
+  "biff.config": [
+    "biff.relay",
+    "biff.relay_config"
+  ],
+  "biff.daemon.channel_check_methods": [
+    "biff.channel_check_pending"
+  ],
+  "biff.daemon.check_hop": [
+    "biff.channel_check_pending"
+  ],
+  "biff.daemon.heartbeat": [
+    "biff.daemon.activity_stamp",
+    "biff.relay"
+  ],
+  "biff.daemon.mail_transfer": [
+    "biff.relay"
+  ],
+  "biff.daemon.orgs": [
+    "biff.relay"
+  ],
+  "biff.daemon.presence": [
+    "biff.relay"
+  ],
+  "biff.daemon.push_feed": [
+    "biff.channel_check_pending",
+    "biff.channel_check_wire",
+    "biff.relay"
+  ],
+  "biff.daemon.relay_identity": [
+    "biff.nats_connection"
+  ],
+  "biff.daemon.relays": [
+    "biff.relay",
+    "biff.relay_select"
+  ],
+  "biff.daemon.resolver": [
+    "biff.config"
+  ],
+  "biff.daemon.session_drain": [
+    "biff.relay"
+  ],
+  "biff.daemon.session_end": [
+    "biff.daemon.unread_files",
+    "biff.relay"
+  ],
+  "biff.daemon.session_host": [
+    "biff.daemon.session_store",
+    "biff.relay"
+  ],
+  "biff.daemon.session_methods": [
+    "biff.daemon.session_pointer",
+    "biff.daemon.session_store"
+  ],
+  "biff.daemon.session_restore": [
+    "biff.daemon.harness_records"
+  ],
+  "biff.daemon.session_select": [
+    "biff.config",
+    "biff.daemon.session_pointer",
+    "biff.daemon.session_store"
+  ],
+  "biff.daemon.session_sweep": [
+    "biff.daemon.session_pointer",
+    "biff.daemon.session_store"
+  ],
+  "biff.daemon.session_verbs": [
+    "biff.daemon.session_store"
+  ],
+  "biff.daemon.sessions": [
+    "biff.daemon.harness_records",
+    "biff.relay"
+  ],
+  "biff.daemon.spill": [
+    "biff.daemon.seed_key",
+    "biff.daemon.spill_file",
+    "biff.relay"
+  ],
+  "biff.daemon.talk_channel": [
+    "biff.relay"
+  ],
+  "biff.daemon.talk_feed": [
+    "biff.relay"
+  ],
+  "biff.dispatch": [
+    "biff.cli_context",
+    "biff.cli_plan",
+    "biff.commands",
+    "biff.commands._result"
+  ],
+  "biff.doctor": [
+    "biff._stdlib",
+    "biff.ci_workflow",
+    "biff.config",
+    "biff.git_hooks",
+    "biff.nats_connection",
+    "biff.nats_relay",
+    "biff.relay_check"
+  ],
+  "biff.enablement": [
+    "biff._enablement_artifacts",
+    "biff._enablement_rollback",
+    "biff._enablement_rollback.undo",
+    "biff._stdlib",
+    "biff.ci_workflow",
+    "biff.git_hooks",
+    "biff.personal_targets"
+  ],
+  "biff.formatting": [
+    "biff._stdlib",
+    "biff.ethos_team"
+  ],
+  "biff.integration.wall_voice": [
+    "biff.integration.vox"
+  ],
+  "biff.plugins.claude_code.channel_check_ask": [
+    "biff.client.connection",
+    "biff.client.nudge"
+  ],
+  "biff.plugins.claude_code.channel_check_report": [
+    "biff.relay"
+  ],
+  "biff.plugins.claude_code.channel_check_target": [
+    "biff.nats_relay",
+    "biff.relay_select"
+  ],
+  "biff.plugins.claude_code.daemon_session": [
+    "biff.client.connection",
+    "biff.client.failures",
+    "biff.session_registry"
+  ],
+  "biff.plugins.claude_code.daemon_session_end": [
+    "biff.client.connection",
+    "biff.client.failures"
+  ],
+  "biff.plugins.claude_code.hook_daemon": [
+    "biff.client.connection",
+    "biff.client.host"
+  ],
+  "biff.plugins.claude_code.statusline": [
+    "biff.relay"
   ],
   "biff.plugins.claude_code.unread_file": [
     "biff.server.display_queue"
   ],
+  "biff.presence_liveness": [
+    "biff.relay"
+  ],
+  "biff.relay_check": [
+    "biff.relay_config"
+  ],
+  "biff.repo_toggle": [
+    "biff._stdlib",
+    "biff.git_hooks"
+  ],
+  "biff.server": [
+    "biff.server.app"
+  ],
   "biff.server.app": [
-    "biff.integration.vox"
+    "biff._stdlib",
+    "biff.integration.vox",
+    "biff.nats_relay",
+    "biff.relay",
+    "biff.server.caller_middleware",
+    "biff.server.caller_policy",
+    "biff.server.channel_server",
+    "biff.server.daemon_calls",
+    "biff.server.process_session",
+    "biff.server.server_instructions",
+    "biff.server.session_capture"
+  ],
+  "biff.server.caller_middleware": [
+    "biff.server.state"
+  ],
+  "biff.server.channel_check_sub": [
+    "biff.channel_check_wire",
+    "biff.nats_relay"
+  ],
+  "biff.server.channel_emitter": [
+    "biff.relay_errors",
+    "biff.server.channel"
+  ],
+  "biff.server.channel_gate": [
+    "biff.relay_errors"
+  ],
+  "biff.server.channel_reading": [
+    "biff.relay",
+    "biff.talk_state"
+  ],
+  "biff.server.daemon_calls": [
+    "biff.server.state"
+  ],
+  "biff.server.daemon_channel": [
+    "biff.client.connection"
+  ],
+  "biff.server.daemon_channel_tools": [
+    "biff.commands.channel_ack_text",
+    "biff.server.state"
+  ],
+  "biff.server.daemon_descriptions": [
+    "biff.server.state"
+  ],
+  "biff.server.daemon_talk_tools": [
+    "biff.server.state"
+  ],
+  "biff.server.daemon_tools": [
+    "biff.server.state"
+  ],
+  "biff.server.daemon_write_tools": [
+    "biff.server.state"
+  ],
+  "biff.server.dormant_guard": [
+    "biff.server.state"
   ],
   "biff.server.entrypoints": [
-    "biff._cli_runtime"
+    "biff._cli_runtime",
+    "biff.server.state"
+  ],
+  "biff.server.hook_activity": [
+    "biff.relay"
   ],
   "biff.server.launch": [
-    "biff.plugins.claude_code.statusline"
+    "biff.plugins.claude_code.statusline",
+    "biff.server.state",
+    "biff.server.state_factory"
   ],
-  "biff.session_routing": [
-    "biff.tty"
+  "biff.server.mcp_assembly": [
+    "biff.server.app",
+    "biff.server.state"
   ],
-  "biff.talk_types": [
-    "biff._formatting",
-    "biff.tty"
+  "biff.server.mcp_link": [
+    "biff.client.connection"
+  ],
+  "biff.server.mcp_looks": [
+    "biff.client.connection"
+  ],
+  "biff.server.poller_supervisor": [
+    "biff._stdlib",
+    "biff.session_lock"
+  ],
+  "biff.server.process_session": [
+    "biff.server.handshake_delivery"
+  ],
+  "biff.server.state": [
+    "biff._stdlib",
+    "biff.relay",
+    "biff.server.arrivals_snapshot",
+    "biff.server.channel_check",
+    "biff.server.channel_emitter",
+    "biff.server.display_queue",
+    "biff.server.status_display"
+  ],
+  "biff.server.state_factory": [
+    "biff.relay",
+    "biff.relay_select",
+    "biff.server.status_display"
+  ],
+  "biff.server.talk_description": [
+    "biff.talk_state"
+  ],
+  "biff.server.tools._descriptions": [
+    "biff.nats_relay",
+    "biff.server.display_queue",
+    "biff.server.process_session",
+    "biff.server.talk_description",
+    "biff.server.wall_description"
+  ],
+  "biff.server.tools._session": [
+    "biff.server.process_session"
+  ],
+  "biff.server.tools.biff_relay": [
+    "biff.config"
+  ],
+  "biff.server.tools.biff_toggle": [
+    "biff._stdlib"
+  ],
+  "biff.server.tools.channel_ack": [
+    "biff.check_stamp_file",
+    "biff.nats_relay"
+  ],
+  "biff.server.tools.finger": [
+    "biff.ethos_team",
+    "biff.server.dormant_guard"
+  ],
+  "biff.server.tools.last": [
+    "biff.server.dormant_guard"
+  ],
+  "biff.server.tools.mesg": [
+    "biff.server.dormant_guard"
+  ],
+  "biff.server.tools.messaging": [
+    "biff.server.dormant_guard",
+    "biff.server.process_session"
+  ],
+  "biff.server.tools.plan": [
+    "biff._stdlib",
+    "biff.plan_marker",
+    "biff.server.dormant_guard"
+  ],
+  "biff.server.tools.poll_config": [
+    "biff.config",
+    "biff.nats_relay"
+  ],
+  "biff.server.tools.talk": [
+    "biff.nats_relay",
+    "biff.server.dormant_guard",
+    "biff.server.talk_description"
+  ],
+  "biff.server.tools.tty": [
+    "biff.server.dormant_guard",
+    "biff.server.process_session"
+  ],
+  "biff.server.tools.wall": [
+    "biff.markers",
+    "biff.server.dormant_guard",
+    "biff.server.wall_description"
+  ],
+  "biff.server.tools.who": [
+    "biff.nostr_directory",
+    "biff.server.dormant_guard"
+  ],
+  "biff.server.transport_runtime": [
+    "biff.server.state"
+  ],
+  "biff.server.wake": [
+    "biff.local_watch",
+    "biff.relay",
+    "biff.server.poller_health"
+  ],
+  "biff.session_registry": [
+    "biff._stdlib",
+    "biff.relay"
+  ],
+  "biff.supervision.biffd": [
+    "biff.run_dir"
+  ],
+  "biff.talk_outbox": [
+    "biff.talk_frame"
+  ],
+  "biff.talk_state": [
+    "biff.relay",
+    "biff.talk_frame"
+  ],
+  "biff.tty": [
+    "biff.relay"
   ],
   "biff.user_scope": [
     "biff.plugins.claude_code.claude_md"

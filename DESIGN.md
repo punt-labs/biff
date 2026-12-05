@@ -8784,7 +8784,8 @@ the poller's wall-countdown and invite-expiry jobs, removed. DES-063's
 
 ## DES-088: Package Structure — Layers, a Plugin Contract, and Room for biffd
 
-**Status.** Ratified by the operator, 2026-11-22. Full standard:
+**Status.** Ratified by the operator, 2026-11-22. Amended by DES-109, which
+replaces the thirteen layers with a component x ring grid. Full standard:
 `docs/design/package-structure.md`.
 
 > biffd's design is DES-095 and `docs/design/biffd.md`.
@@ -10641,3 +10642,79 @@ typed lines) are sent and reported, and what a talk read keeps when it is cut of
   flag combinations, and lines could overtake each other or be dropped when one
   kind superseded another. One ordered queue with three outcomes makes order and
   exactly-once reporting properties of the queue, not of each caller.
+
+## DES-109: The Layers Become a Component x Ring Grid
+
+**Status.** Amends DES-088. Approved by the operator, 2026-12-04. The standard is
+`docs/design/package-structure.md`; the placement of every module is
+`docs/design/grid-map.csv`.
+
+**Decision.** The 13 layers of DES-088 (`kernel`, `wire`, `engine`, `render`,
+`commands`, `server`, `plugins`, `service`, `claude_code`, `client`, `daemon`,
+`cli`, `testing`) are replaced by named layers on two axes. Components:
+`core` (shared), `client` (the per-session `biff mcp` process and its
+biffd-facing code), `daemon` (biffd, its commands and the MCP tool logic) and
+`tools` (the command line, hooks, installer, `biff doctor`, plugins). Rings,
+inside out: `domain`, `application`, `adapters`, `entry`. A layer is
+`<component>_<ring>`; `testing` stays its own layer.
+
+A layer may import the layers of its own component and of `core` at its ring or
+inside it. `tools_entry` may also import every client and daemon layer. No layer
+imports `testing`. Client and daemon never import each other. Each
+`biff.plugins.<tool>` adapter stays a layer of its own, `tools_adapters_<tool>`,
+so sibling adapters cannot import each other. Only `tools_entry` and `testing`
+import an adapter layer, so shared tools code never imports a plugin adapter. One
+`oo-ratchet layers` run gates all of it, including imports between components.
+
+`tests/test_layer_policy.py` derives every layer's `imports` from those rules and
+asserts the `pyproject.toml` table equals the result. It also checks that
+`docs/design/grid-map.csv` lists every module once with the layer
+`pyproject.toml` gives it, that each placement marked a judgement carries its
+reason, and that `.punt-labs/oo-ratchet/rings.toml` agrees with the grid.
+A module takes the layer of its longest matching prefix, and a package prefix
+covers every module under it, so a new module in a package is assigned the
+package's layer and the gate does not flag it. `test_every_module_keeps_its_layer`
+and `test_grid_map_covers_every_module_once` catch it instead, until someone
+places it in `grid-map.csv` and `tests/layer_map.json`. A baseline that grows
+with the policy change is accepted only by oo-ratchet 0.9.3 or later, run with
+`--allow-config-change` on a PR labelled `layers-policy-change`.
+`make design-rings` runs the advisory four-ring design check with that file.
+`[tool.oo-ratchet.goal]` tables report the distance to the target for the layers,
+design, oo, coupling and suppressions checks in advise mode.
+
+**Why.** Keeping `client` and `daemon` apart keeps the per-session process small:
+a `biff mcp` process that imports the relay carries the relay. The old table
+could not say that, because `engine` held both the relay and the types the client
+needs, and `client` could import only `kernel` and `wire`. A grid states it once
+and gates it in the same run that gates every other import, so cross-component
+imports are visible in the baseline rather than in a second tool. The ring axis
+adds what the old stack mixed in: whether a module does IO.
+
+**Rejected.**
+
+- *Four rings only.* It says where IO is but not which process a module belongs
+  to, so the client rule cannot be written. The ring axis survives as the
+  advisory `rings.toml` check.
+- *Separate ratchet runs per component.* Each run sees only its own imports, so an
+  import from one component into another would pass every run.
+- *Deleting the in-process MCP server first.* It removes the client-to-daemon
+  imports at the cost of a large change nobody can review beside a policy change.
+  The grid records those imports as baseline entries that can only shrink.
+- *Placing a module where it breaks no rule.* A module that imports something
+  its cell may not is a violation in the baseline. `relay.py` is `daemon_adapters`
+  because its `LocalRelay` does IO, though it also holds the `Relay` protocol; the
+  commands that import the protocol are the 27 baseline entries to fix by
+  splitting it.
+
+**Evidence.** 370 modules in 17 cells: `core_domain` 45, `core_application` 1,
+`core_adapters` 23, `client_domain` 14, `client_application` 16,
+`client_adapters` 17, `client_entry` 5, `daemon_domain` 22,
+`daemon_application` 98, `daemon_adapters` 30, `daemon_entry` 4,
+`tools_domain` 7, `tools_application` 8, `tools_adapters` 25,
+`tools_adapters_claude_code` 36, `tools_entry` 15, `testing` 4. The 13-layer table
+held 10 violations; the grid finds 201, because it forbids imports the old table
+allowed (an application module importing an adapter, a client module importing the
+in-process server). Of the 201, 21 are `client` imports of `daemon` layers and 32
+are the reverse; 62 are `daemon_application` importing `daemon_adapters`. The goal
+tables allow exactly those measured counts: layers 201, design 74, oo 54, coupling
+93, suppressions 192.

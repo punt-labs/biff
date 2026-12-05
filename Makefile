@@ -16,10 +16,13 @@ LAYERS_BASE =
 DESIGN_BASE ?= origin/main
 override export DESIGN_BASE := $(value DESIGN_BASE)
 
-.PHONY: design-shadow
+.PHONY: design-shadow design-rings
 
 design-shadow: ## Report advisory design changes; never part of check
 	uv run oo-ratchet design "$(SRC)" --base-ref "$${DESIGN_BASE}"
+
+design-rings: ## Report the four-ring layering advisories; never part of check
+	uv run oo-ratchet design "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'

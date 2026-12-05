@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The layer check (`make check-layers`) now holds `src/biff` to a component by
+  ring grid instead of 13 named layers. The components are core, client, daemon
+  and tools; the rings, inward to outward, are domain, application, adapters and
+  entry. A module may import its own component's and core's modules at its ring
+  or inside it. `docs/design/grid-map.csv` places every module. The 201 existing
+  imports the grid forbids are recorded in the layer baseline and can only
+  shrink; the PR carries the `layers-policy-change` label, and oo-ratchet 0.9.3
+  accepts a baseline row only for an import that exists on `main`, that `main`'s
+  policy allowed, and that the grid forbids. No runtime behavior changes.
+
+### Fixed
+
+- After a release, `scripts/restore-dev-plugin.sh` restores every dev command
+  the release removed. It piped `git ls-tree` into `grep -q`; under `pipefail`,
+  grep stopping at the first line could kill `ls-tree` with SIGPIPE, and the
+  script then reported success with no commands restored. A failing `ls-tree`
+  now stops the script. A commit argument that does not resolve to a commit
+  with a parent is refused before `plugin.json` is edited, so a typo no longer
+  leaves a half-applied change that blocks the rerun.
+
 ## [1.27.0] - 2026-12-03
 
 ### Added
