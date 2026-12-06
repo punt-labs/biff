@@ -59,10 +59,6 @@ GUARDED_PACKAGES: Final = frozenset({"biff.server", "biff.server.tools"})
 _IN_PROCESS_SERVER: Final = (
     "create_server builds the in-process server it wraps; removed by U9"
 )
-_SERVER_PACKAGE: Final = (
-    "the package imports create_server, so any import below biff.server loads the "
-    "in-process server; removed by U9"
-)
 _TOOLS_PACKAGE: Final = (
     "the package registers every in-process tool, so any import below "
     "biff.server.tools loads them; removed by U9"
@@ -71,7 +67,6 @@ _TOOLS_PACKAGE: Final = (
 # (importer, imported) -> why the import is still there.
 KNOWN_EDGES: Final[dict[tuple[str, str], str]] = {
     ("biff.server.mcp_assembly", "biff.server.app"): _IN_PROCESS_SERVER,
-    ("biff.server", "biff.server.app"): _SERVER_PACKAGE,
     **{
         ("biff.server.tools", f"biff.server.tools.{tool}"): _TOOLS_PACKAGE
         for tool in (
@@ -90,13 +85,12 @@ KNOWN_EDGES: Final[dict[tuple[str, str], str]] = {
 }
 
 # Roots whose import closure is checked, and the FORBIDDEN modules each still loads.
-# The command layer loads none of them: it is a client of the relay, not of the
-# in-process server.  The daemon-held server loads them all through the
-# ``biff.server`` package, until the in-process server is deleted.
-_EVERYTHING: Final = FORBIDDEN
+# The command layer and the daemon-backed tools load none of them.  The assembly
+# loads them all, because it wraps the in-process server's ``create_server``,
+# until the in-process server is deleted.
 EXPECTED_REACH: Final[dict[str, frozenset[str]]] = {
-    "biff.server.daemon_tools": _EVERYTHING,
-    "biff.server.mcp_assembly": _EVERYTHING,
+    "biff.server.daemon_tools": frozenset(),
+    "biff.server.mcp_assembly": FORBIDDEN,
     "biff.commands.wall_broadcast": frozenset(),
     "biff.commands.write": frozenset(),
     "biff.commands.finger": frozenset(),

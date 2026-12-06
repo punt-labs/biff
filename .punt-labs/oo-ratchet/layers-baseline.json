@@ -220,9 +220,6 @@
     "biff._stdlib",
     "biff.git_hooks"
   ],
-  "biff.server": [
-    "biff.server.app"
-  ],
   "biff.server.app": [
     "biff._stdlib",
     "biff.integration.vox",
