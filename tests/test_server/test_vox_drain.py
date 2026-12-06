@@ -47,7 +47,17 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
         patch("asyncio.create_subprocess_exec", spawn),
     ):
         vox.speak_fire_and_forget("test")
-        await entered.wait()
+        # A spawn that failed never sets the event: fail with the spawn's own
+        # error instead of waiting for the suite's timeout to kill the run.
+        waiting = asyncio.ensure_future(entered.wait())
+        await asyncio.wait(
+            {waiting, *vox._background_tasks},
+            timeout=30,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        assert entered.is_set(), [
+            t.exception() for t in vox._background_tasks if t.done()
+        ]
         await asyncio.wait_for(vox.drain_background_tasks(), timeout=2)
     assert processes and all(proc.returncode is not None for proc in processes)
     assert not vox._spawned_procs
