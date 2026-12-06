@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from biff.models import UserSession
     from tests.test_daemon.conftest import Harness
 
 
@@ -326,3 +327,67 @@ async def test_a_closed_pool_hands_out_no_relay(tmp_path: Path) -> None:
         pool.acquire(resolved)
     assert refused.value.reply_error.code is ErrorCode.RELAY_CLOSED
     assert (len(built), pool.connection_count) == (1, 0)
+
+
+@final
+class StallingRelay(LocalRelay):
+    """A relay whose first ``get_session`` waits, or fails, as the test says."""
+
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        entered: asyncio.Event,
+        release: asyncio.Event,
+        failure: OSError | None,
+    ) -> None:
+        super().__init__(data_dir)
+        self._entered = entered
+        self._release = release
+        self._failure = failure
+
+    async def get_session(self, session_key: str) -> UserSession | None:
+        self._entered.set()
+        await self._release.wait()
+        if self._failure is not None:
+            raise self._failure
+        return await super().get_session(session_key)
+
+
+def _kept_ids(harness: Harness) -> list[str]:
+    records = HarnessRecords(harness.sessions.root.parent / "harness-sessions")
+    return [kept.hello.session_id for kept in records.load()]
+
+
+async def test_a_register_that_fails_leaves_no_record(harness: Harness) -> None:
+    """ClientAttachRefused is Xi: a hello refused after the record was kept drops it."""
+    entered, release = asyncio.Event(), asyncio.Event()
+    release.set()
+    failure = ConnectionRefusedError("relay down")
+    harness.factory.relay_type = lambda path: StallingRelay(
+        path, entered=entered, release=release, failure=failure
+    )
+    with pytest.raises(DaemonError) as refused:
+        await harness.connect("s-eric", "eric", client="mcp")
+    assert refused.value.code == "internal"
+    assert _kept_ids(harness) == []
+
+
+async def test_a_hello_mid_register_when_the_relays_close_is_refused(
+    harness: Harness,
+) -> None:
+    """A hello past ``acquire`` finds the relays closed: refused, nothing kept."""
+    entered, release = asyncio.Event(), asyncio.Event()
+    harness.factory.relay_type = lambda path: StallingRelay(
+        path, entered=entered, release=release, failure=None
+    )
+    hello = asyncio.create_task(harness.connect("s-eric", "eric", client="mcp"))
+    async with asyncio.timeout(5.0):
+        await entered.wait()
+    await harness.daemon._core.pool.close()
+    release.set()
+    with pytest.raises(DaemonError) as refused:
+        await hello
+    assert refused.value.code == "relay_closed"
+    assert _kept_ids(harness) == []
+    assert harness.daemon.status().sessions == ()

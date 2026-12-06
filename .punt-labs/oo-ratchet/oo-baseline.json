@@ -1305,14 +1305,11 @@
     "future_annotations": 1.0
   },
   "src/biff/daemon/harness_records.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.31,
+    "avg_params": 1.36,
     "max_complexity": 4.0,
-    "avg_complexity": 1.85,
-    "module_size": 146.0,
-    "classes_per_module": 3.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.0,
+    "module_size": 162.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1792,9 +1789,9 @@
   "src/biff/daemon/sessions.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.86,
-    "max_complexity": 9.0,
-    "avg_complexity": 1.83,
-    "module_size": 384.0,
+    "max_complexity": 8.0,
+    "avg_complexity": 1.81,
+    "module_size": 386.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

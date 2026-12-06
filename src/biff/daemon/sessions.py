@@ -468,15 +468,20 @@ class SessionTable:
             reopened = session is not None
             if session is None:
                 relay = relays.acquire(resolved)  # refuses before anything is kept
-                if key.role != CLI_ROLE and not restoring:
-                    self._records.keep(hello)  # before the relay can list a session
-                session = await Session.register(
-                    hello,
-                    resolved,
-                    relay,
-                    heartbeat_interval=self._interval,
-                    org_refresh_interval=self._org_interval,
-                )
+                with self._records.kept_while_opening(
+                    hello, keep=key.role != CLI_ROLE and not restoring
+                ):
+                    session = await Session.register(
+                        hello,
+                        resolved,
+                        relay,
+                        heartbeat_interval=self._interval,
+                        org_refresh_interval=self._org_interval,
+                    )
+                    # The relays may have closed while register awaited one: a
+                    # closed pool refuses this as relay_closed too.  A presence
+                    # row it wrote stays on the relay until its liveness lapses.
+                    relays.acquire(resolved)
                 self._sessions[key] = session
                 if self._sink is not None:
                     session.outbox.seal(partial(self._sink, session))

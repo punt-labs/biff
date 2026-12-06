@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,14 +13,14 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from biff.daemon.durable_file import DurableFile, UnsyncedError
 from biff.daemon.refusal import RefusalError
+from biff.daemon.session_key import SessionKey
 from biff.frame_client import ClientType, Hello
 from biff.frame_reply import ErrorCode
 from biff.relay_seed import NO_RELAY_SETTINGS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
-    from biff.daemon.session_key import SessionKey
     from biff.relay_seed import RelaySeed
 
 __all__ = ["HarnessRecords", "KeptSession"]
@@ -117,6 +118,31 @@ class HarnessRecords:
         except OSError as exc:
             msg = f"cannot keep the session record in {self._root}: {exc}"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
+
+    @contextmanager
+    def kept_while_opening(self, hello: Hello, *, keep: bool) -> Generator[None]:
+        """Keep *hello*'s record (when *keep*) while its session opens.
+
+        The record is written before the relay can list the session, and removed
+        again if the opening raises, so a restart restores only sessions that
+        attached.
+
+        Raises:
+            RefusalError: The record cannot be written (see :meth:`keep`).
+        """
+        if keep:
+            self.keep(hello)
+        try:
+            yield
+        except BaseException:
+            if keep:
+                logger.info(
+                    "session %s did not open; dropping its record in %s",
+                    hello.session_id,
+                    self._root,
+                )
+                self.remove(SessionKey.of(hello))
+            raise
 
     def mark(self, key: SessionKey, dormant_since: datetime | None) -> None:
         """Record when the session's last connection left (``None``: one is on it)."""
