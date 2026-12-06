@@ -49,9 +49,8 @@ def _is_biff_enabled() -> bool:
     """Check ``config.local.yaml`` enabled gating (lazy import)."""
     from biff._stdlib import find_git_root, is_enabled  # noqa: PLC0415
 
-    repo_root = find_git_root()
     try:
-        return repo_root is not None and is_enabled(repo_root)
+        return (root := find_git_root()) is not None and is_enabled(root)
     except OSError as exc:  # a hook cannot fail a call: name the unreadable path
         logger.warning("biff cannot read %s: %s", exc.filename, exc.strerror)
         return False
@@ -61,8 +60,7 @@ def _has_beads() -> bool:
     """Check whether beads is available (``.beads/`` exists in git root)."""
     from biff._stdlib import find_git_root  # noqa: PLC0415
 
-    repo_root = find_git_root()
-    return repo_root is not None and (repo_root / ".beads").is_dir()
+    return (root := find_git_root()) is not None and (root / ".beads").is_dir()
 
 
 def _is_lux_enabled() -> bool:

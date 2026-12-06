@@ -1,7 +1,7 @@
 {
-  "total": 144,
+  "total": 131,
   "by_category": {
-    "noqa": 90,
+    "noqa": 77,
     "type_ignore": 4,
     "pylint_disable": 0,
     "pyright_ignore": 15,
@@ -62,7 +62,7 @@
       "noqa": 7
     },
     "src/biff/relay.py": {
-      "noqa": 20
+      "noqa": 7
     },
     "src/biff/repl_readline.py": {
       "noqa": 1
@@ -116,5 +116,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-06T11:31:49Z"
+  "updated_at": "2026-12-06T15:47:50Z"
 }
