@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-07-15T00:00:00+00:00",
+  "timestamp": "2026-12-06T00:00:00+00:00",
   "probcli_version": "1.15.1-final",
   "setsize": 2,
   "ok": true,
-  "states_analysed": 48,
-  "transitions_fired": 327,
+  "states_analysed": 753867,
+  "transitions_fired": 10162602,
   "checks": [
     {
       "name": "init",
@@ -19,128 +19,153 @@
     {
       "name": "cbc_assertions",
       "status": "passed",
-      "detail": "OK"
+      "detail": "No counter-example to ASSERTION exists"
     },
     {
       "name": "cbc_deadlock",
       "status": "passed",
-      "detail": "deadlock-free"
+      "detail": "No DEADLOCK state found"
     },
     {
       "name": "model_check",
       "status": "passed",
-      "detail": "48 states, 327 transitions, all open states visited, invariant_violated:0, deadlocked:0"
+      "detail": "753867 states, 10162602 transitions, all open states visited, invariant_violated:0, deadlocked:0 (setsize 2)"
     },
     {
       "name": "ctl_talk_sub_liveness",
       "status": "passed",
-      "detail": "AG(connState /= closed & talkSubGen < generation => EF talkSubGen = generation) TRUE"
+      "detail": "AG(connState /= closed & subGen(talk) < generation => EF subGen(talk) = generation) TRUE (setsize 1, 43789 states)"
+    },
+    {
+      "name": "ctl_inboxNotify_sub_liveness",
+      "status": "passed",
+      "detail": "AG(connState /= closed & subGen(inboxNotify) < generation => EF subGen(inboxNotify) = generation) TRUE (setsize 1, 43789 states)"
+    },
+    {
+      "name": "ctl_wallNotify_sub_liveness",
+      "status": "passed",
+      "detail": "AG(connState /= closed & subGen(wallNotify) < generation => EF subGen(wallNotify) = generation) TRUE (setsize 1, 43789 states)"
+    },
+    {
+      "name": "ctl_channelCheck_sub_liveness",
+      "status": "passed",
+      "detail": "AG(connState /= closed & subGen(channelCheck) < generation => EF subGen(channelCheck) = generation) TRUE (setsize 1, 43789 states)"
     }
   ],
   "operations": [
     {
-      "name": "EnsureConnected",
-      "times_fired": 19,
+      "name": "ClearWall",
+      "times_fired": 296520,
       "covered": true
     },
     {
-      "name": "Disconnect",
-      "times_fired": 9,
+      "name": "ClientAttach",
+      "times_fired": 741440,
+      "covered": true
+    },
+    {
+      "name": "ClientAttachRefused",
+      "times_fired": 24850,
+      "covered": true
+    },
+    {
+      "name": "ClientDetach",
+      "times_fired": 741440,
       "covered": true
     },
     {
       "name": "Close",
-      "times_fired": 38,
+      "times_fired": 160685,
       "covered": true
     },
     {
-      "name": "ResetInfrastructure",
-      "times_fired": 29,
+      "name": "DaemonExit",
+      "times_fired": 753830,
       "covered": true
     },
     {
-      "name": "Request",
-      "times_fired": 18,
-      "covered": true
-    },
-    {
-      "name": "WedgeDetected",
-      "times_fired": 9,
-      "covered": true
-    },
-    {
-      "name": "Reconnect",
-      "times_fired": 9,
-      "covered": true
-    },
-    {
-      "name": "ForceReconnect",
-      "times_fired": 9,
-      "covered": true
-    },
-    {
-      "name": "StaleRequestTimeout",
-      "times_fired": 20,
-      "covered": true
-    },
-    {
-      "name": "Subscribe",
-      "times_fired": 6,
-      "covered": true
-    },
-    {
-      "name": "SubscribeRetry",
-      "times_fired": 6,
-      "covered": true
-    },
-    {
-      "name": "UpdateSession",
-      "times_fired": 36,
+      "name": "DaemonStart",
+      "times_fired": 35,
       "covered": true
     },
     {
       "name": "DeleteSession",
-      "times_fired": 18,
+      "times_fired": 338880,
+      "covered": true
+    },
+    {
+      "name": "Disconnect",
+      "times_fired": 296520,
+      "covered": true
+    },
+    {
+      "name": "EnsureConnectFailed",
+      "times_fired": 148400,
+      "covered": true
+    },
+    {
+      "name": "EnsureConnected",
+      "times_fired": 444920,
+      "covered": true
+    },
+    {
+      "name": "FlushWindowForceTeardown",
+      "times_fired": 148260,
+      "covered": true
+    },
+    {
+      "name": "ForceReconnect",
+      "times_fired": 148260,
+      "covered": true
+    },
+    {
+      "name": "ReconnectEpochObserved",
+      "times_fired": 197680,
+      "covered": true
+    },
+    {
+      "name": "ReconnectSocketUp",
+      "times_fired": 148260,
+      "covered": true
+    },
+    {
+      "name": "Request",
+      "times_fired": 593040,
       "covered": true
     },
     {
       "name": "SetWall",
-      "times_fired": 36,
+      "times_fired": 1186080,
       "covered": true
     },
     {
-      "name": "ClearWall",
-      "times_fired": 9,
+      "name": "StaleForceTeardown",
+      "times_fired": 296520,
       "covered": true
     },
     {
-      "name": "StartWatching",
-      "times_fired": 9,
+      "name": "StaleRequestTimeout",
+      "times_fired": 794640,
       "covered": true
     },
     {
-      "name": "SnapshotDone",
-      "times_fired": 9,
+      "name": "Subscribe",
+      "times_fired": 853440,
       "covered": true
     },
     {
-      "name": "ReceiveEntry",
-      "times_fired": 9,
+      "name": "SubscribeRetry",
+      "times_fired": 853440,
       "covered": true
     },
     {
-      "name": "HandleTimeout",
-      "times_fired": 9,
+      "name": "UpdateSession",
+      "times_fired": 847200,
       "covered": true
     },
     {
-      "name": "HandleError",
-      "times_fired": 9,
-      "covered": true
-    },
-    {
-      "name": "RequestShutdown",
-      "times_fired": 9,
+      "name": "WedgeDetected",
+      "times_fired": 148260,
       "covered": true
     }
   ]
