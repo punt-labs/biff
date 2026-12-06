@@ -39,6 +39,8 @@
   `biff` no longer imports the poller, wake, poller-health, hook-activity or
   channel-check modules. No command or tool changes for users.
 - The `watchdog` dependency. Only the deleted filesystem watch used it.
+- `biff.DormantRelay`, the relay that answered nothing for a checkout with biff
+  off. Nothing uses it once the MCP process holds no relay.
 - The channel sender's in-process relay path. It reads arrivals only from
   biffd; the relay path and the NATS relay's reconnect-listener hook that only
   it registered are deleted.
@@ -54,6 +56,13 @@
   the refusal arrives together with a lost connection. The channel feed now
   treats that case as a refusal, so it shows the `biff doctor` notice instead of
   reconnecting at once.
+- An enablement marker biff cannot read (a `.punt-labs/biff` directory it may
+  not search) is no longer taken to mean biff is off. A tool call fails and
+  names the path, `biff doctor` reports it, and the SessionStart hook logs it.
+  Before, every tool answered that biff was disabled, with nothing said why.
+- biffd's reason for refusing a session no longer reaches any `biff` log: the
+  SessionStart hook, `biff talk`, `biff link` and the CLI event pump log the
+  refusal's code, as `biff mcp` does.
 - Every failure to stop vox's speech processes at exit is logged, not only the
   first, and a talk queue that drops frames on a requeue logs the same warning
   as one that drops them on arrival.
