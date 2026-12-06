@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 from contextlib import suppress
 from unittest.mock import patch
@@ -104,3 +105,35 @@ async def test_failed_executable_does_not_block_neighbor_or_repeat_drain() -> No
     await asyncio.gather(vox.drain_background_tasks(), vox.drain_background_tasks())
     assert proc.returncode is not None
     assert not vox._spawned_procs and not vox._creating and not vox._draining
+
+
+@pytest.mark.vox
+async def test_every_drain_failure_is_logged_and_the_first_is_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    procs = [
+        await asyncio.create_subprocess_exec(
+            sys.executable, "-c", "import time; time.sleep(60)"
+        )
+        for _ in range(2)
+    ]
+    vox._spawned_procs.update(procs)
+
+    async def failing_stop(proc: asyncio.subprocess.Process) -> None:
+        proc.kill()
+        await proc.wait()
+        vox._spawned_procs.discard(proc)
+        msg = f"cannot stop pid {proc.pid}"
+        raise OSError(msg)
+
+    with (
+        patch.object(vox, "_stop_process", failing_stop),
+        caplog.at_level(logging.WARNING, logger="biff.integration.vox"),
+        pytest.raises(OSError, match="cannot stop pid"),
+    ):
+        await vox.drain_background_tasks()
+    logged = [r for r in caplog.records if r.exc_info is not None]
+    assert sorted(str(r.exc_info[1]) for r in logged if r.exc_info) == sorted(
+        f"cannot stop pid {p.pid}" for p in procs
+    )
+    assert not vox._draining

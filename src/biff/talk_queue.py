@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_OVERFLOW_WARNING = "talk queue full: dropping the oldest frames"
+
 MAX_TALK_QUEUE = 100
 """Bound on the notification queue (talk.tex ``maxQueueLen``, DES-044).
 
@@ -71,7 +73,7 @@ class TalkQueue:
         """Append *notif*, dropping the oldest frame when the queue is full."""
         if len(self._items) >= self._limit and not self._dropped:
             # once per overflow, however long the flood
-            logger.warning("talk queue full: dropping the oldest frames")
+            logger.warning(_OVERFLOW_WARNING)
         self._items.append(QueuedNotification(notif, time.monotonic()))
         self._trim()
 
@@ -83,6 +85,8 @@ class TalkQueue:
         """
         now = time.monotonic()
         self._items.extendleft(QueuedNotification(n, now) for n in reversed(notifs))
+        if len(self._items) > self._limit and not self._dropped:
+            logger.warning(_OVERFLOW_WARNING)
         self._trim()
 
     def _trim(self) -> None:

@@ -471,13 +471,19 @@ class SessionTable:
                 with self._records.kept_while_opening(
                     hello, keep=key.role != CLI_ROLE and not restoring
                 ):
-                    session = await Session.register(
-                        hello,
-                        resolved,
-                        relay,
-                        heartbeat_interval=self._interval,
-                        org_refresh_interval=self._org_interval,
-                    )
+                    try:
+                        session = await Session.register(
+                            hello,
+                            resolved,
+                            relay,
+                            heartbeat_interval=self._interval,
+                            org_refresh_interval=self._org_interval,
+                        )
+                    except Exception:
+                        # A pool that closed while register awaited refuses here
+                        # as relay_closed, chained to register's own failure.
+                        relays.acquire(resolved)
+                        raise
                     # The relays may have closed while register awaited one: a
                     # closed pool refuses this as relay_closed too.  A presence
                     # row it wrote stays on the relay until its liveness lapses.

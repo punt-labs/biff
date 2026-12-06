@@ -39,7 +39,7 @@ class WallVoice(Protocol):
         ...
 
     async def drain(self) -> None:
-        """Wait for speech still in flight, so none outlives the event loop."""
+        """Stop speech in flight and reap its processes before the loop closes."""
         ...
 
 
@@ -124,5 +124,9 @@ class StatusDisplay:
             self._voice.speak(wall)
 
     async def drain(self) -> None:
-        """Wait for walls still being spoken; called once, at shutdown."""
+        """Stop vox's speech processes and reap them; called once, at shutdown.
+
+        Speech is cut off, not awaited: reaping lets asyncio's child watcher
+        release every PID before the event loop closes.
+        """
         await self._voice.drain()

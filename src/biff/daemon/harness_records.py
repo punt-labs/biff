@@ -124,7 +124,8 @@ class HarnessRecords:
         """Keep *hello*'s record (when *keep*) while its session opens.
 
         The record is written before the relay can list the session, and removed
-        again if the opening raises, so a restart restores only sessions that
+        again if the opening raises.  A daemon killed while the session is still
+        opening leaves the record, so a restart may restore a session that never
         attached.
 
         Raises:

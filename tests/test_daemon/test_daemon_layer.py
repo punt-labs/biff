@@ -391,3 +391,23 @@ async def test_a_hello_mid_register_when_the_relays_close_is_refused(
     assert refused.value.code == "relay_closed"
     assert _kept_ids(harness) == []
     assert harness.daemon.status().sessions == ()
+
+
+async def test_a_register_that_fails_after_the_relays_close_is_relay_closed(
+    harness: Harness,
+) -> None:
+    """A relay error from a pool closed mid-register is the closed pool's refusal."""
+    entered, release = asyncio.Event(), asyncio.Event()
+    failure = ConnectionRefusedError("relay closed under register")
+    harness.factory.relay_type = lambda path: StallingRelay(
+        path, entered=entered, release=release, failure=failure
+    )
+    hello = asyncio.create_task(harness.connect("s-eric", "eric", client="mcp"))
+    async with asyncio.timeout(5.0):
+        await entered.wait()
+    await harness.daemon._core.pool.close()
+    release.set()
+    with pytest.raises(DaemonError) as refused:
+        await hello
+    assert refused.value.code == "relay_closed"
+    assert _kept_ids(harness) == []

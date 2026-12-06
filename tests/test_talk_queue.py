@@ -126,3 +126,27 @@ class TestExpiry:
         queue = TalkQueue(10)
         queue.push(_frame("invite", "priya"))
         assert queue.expire(InviteExpiry(1e9), 0.0) == 0
+
+
+class TestRequeueOverflowWarning:
+    def test_a_requeue_overflow_logs_one_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        queue = TalkQueue(2)
+        queue.push(_frame("message", "eric", "new"))
+        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+            queue.requeue(
+                [_frame("message", "eric", "a"), _frame("message", "eric", "b")]
+            )
+        assert len(caplog.records) == 1
+
+    def test_a_push_flood_after_a_requeue_overflow_does_not_warn_again(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        queue = TalkQueue(2)
+        queue.push(_frame("message", "eric", "new"))
+        queue.requeue([_frame("message", "eric", "a"), _frame("message", "eric", "b")])
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+            queue.push(_frame("message", "eric", "c"))
+        assert caplog.records == []

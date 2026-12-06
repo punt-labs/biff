@@ -200,6 +200,9 @@ async def drain_background_tasks() -> None:
 async def _drain() -> None:
     """Kill spawned vox processes and await their background tasks.
 
+    Does not wait for speech to finish: it cancels the speech tasks and stops
+    the children.  Every failure is logged; the first is then raised.
+
     Called during server shutdown to ensure asyncio's child watcher
     deregisters all PIDs before the event loop closes.  Without this,
     SIGCHLD fires ``_do_waitpid`` on a closed loop, producing logging
@@ -238,11 +241,18 @@ async def _drain() -> None:
         failures.extend(
             result for result in results if isinstance(result, BaseException)
         )
-        for failure in failures:
-            if failure is not None:
-                raise failure
+        _raise_first(failures)
     finally:
         _draining = bool(_creating or _spawned_procs or _background_tasks)
+
+
+def _raise_first(failures: list[BaseException | None]) -> None:
+    """Log every failure, then raise the first: only one can propagate."""
+    raised = [failure for failure in failures if failure is not None]
+    for failure in raised:
+        logger.warning("vox drain failed: %r", failure, exc_info=failure)
+    if raised:
+        raise raised[0]
 
 
 async def _spawn(args: list[str]) -> None:
