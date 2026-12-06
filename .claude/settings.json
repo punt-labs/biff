@@ -114,7 +114,10 @@
       "mcp__plugin_biff_tty__*",
       "mcp__plugin_github_github__*",
       "mcp__plugin_quarry_quarry__*",
-      "mcp__quarry__*"
+      "mcp__quarry__*",
+      "Bash(z-spec:*)",
+      "mcp__plugin_z-spec_zspec__*",
+      "Skill(z-spec:*)"
     ],
     "deny": [
       "Bash(curl:*)",
@@ -136,6 +139,15 @@
       "Bash(wget:*)",
       "Edit(.env)",
       "Edit(.envrc)"
+    ],
+    "ask": [
+      "Bash(z-spec enable:*)",
+      "Bash(z-spec disable:*)",
+      "Bash(z-spec mcp:*)",
+      "mcp__plugin_z-spec_zspec__enablement",
+      "Skill(z-spec:enable)",
+      "Skill(z-spec:disable)",
+      "Skill(z-spec:setup)"
     ]
   }
 }

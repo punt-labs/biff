@@ -2,6 +2,25 @@
   "specification": "docs/specs/nats-relay.tex",
   "testDirectory": "tests/",
   "timestamp": "2026-12-06T10:00:00Z",
+  "summary": {
+    "covered": 32,
+    "total": 32,
+    "percentage": 100
+  },
+  "byCategory": {
+    "invariant": {
+      "covered": 5,
+      "total": 5
+    },
+    "effect": {
+      "covered": 16,
+      "total": 16
+    },
+    "precondition": {
+      "covered": 11,
+      "total": 11
+    }
+  },
   "constraints": [
     {
       "text": "holdsHandle = {} (no client holds a relay handle)",
