@@ -37,8 +37,10 @@ class TalkQueue:
     poll drains, growing memory without limit.  At the limit the oldest frame
     is dropped, so the newest *limit* frames are always kept, and the drops
     are counted until :meth:`take_dropped` reads them (talk.tex
-    ``ReceiveOverflow``).  Each frame keeps its arrival time, the anchor of an
-    undrained invite's time-to-live.
+    ``ReceiveOverflow``).  The log warns once per count: at the first drop
+    after :meth:`take_dropped` last reported, so a flood logs one line and the
+    reader is told how many frames it lost.  Each frame keeps its arrival time,
+    the anchor of an undrained invite's time-to-live.
     """
 
     __slots__ = ("_dropped", "_items", "_limit")
@@ -72,7 +74,7 @@ class TalkQueue:
     def push(self, notif: TalkNotification) -> None:
         """Append *notif*, dropping the oldest frame when the queue is full."""
         if len(self._items) >= self._limit and not self._dropped:
-            # once per overflow, however long the flood
+            # once until take_dropped reports the drops, however long the flood
             logger.warning(_OVERFLOW_WARNING)
         self._items.append(QueuedNotification(notif, time.monotonic()))
         self._trim()

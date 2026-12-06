@@ -10739,8 +10739,7 @@ now that every messaging tool is biffd's.
    session release and the poller. So are the modules only that code reached:
    `poller_supervisor`, `wake`, `poller_health`, `hook_activity`,
    `channel_check_sub`, `tools/_descriptions`, `local_watch`, `directory_kqueue`,
-   `arrival_handler` and `abandoned_canaries`. A state always gets `DormantRelay`
-   unless a test passes a relay.
+   `arrival_handler` and `abandoned_canaries`. The state holds no relay.
 3. **A terminating signal only terminates.** biffd owns the session's row and files,
    so the handler restores the default disposition and re-delivers the signal. It
    cleans up nothing.
@@ -10790,7 +10789,7 @@ now that every messaging tool is biffd's.
   classes regain the cohesion they lose: each `TalkState.send_*` now publishes
   the frame `_frame` builds on `self._relay` (LCOM 0.774 to 0.768), and
   `TalkQueue` drops overflowed frames in one `_trim` that `push` and `requeue`
-  share (LCOM stays 0.121). A `TalkSender` class split out of `TalkState` was
+  share (LCOM 0.121 to 0.106, with the requeue warning). A `TalkSender` class split out of `TalkState` was
   tried and rejected: it added a public name and an LCOM of 0.527 to
   `talk_frame.py`. `DisplayQueue`'s two clock helpers went once `add` took the
   item's lifetime.
