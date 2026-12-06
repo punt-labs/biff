@@ -36,18 +36,6 @@ FORBIDDEN: Final = frozenset(
     {
         "biff.server.app",
         "biff.server.tools._descriptions",
-        "biff.server.tools._session",
-        "biff.server.tools._tasks",
-        "biff.server.tools.channel_ack",
-        "biff.server.tools.finger",
-        "biff.server.tools.last",
-        "biff.server.tools.mesg",
-        "biff.server.tools.messaging",
-        "biff.server.tools.plan",
-        "biff.server.tools.talk",
-        "biff.server.tools.tty",
-        "biff.server.tools.wall",
-        "biff.server.tools.who",
     }
 )
 
@@ -59,29 +47,9 @@ GUARDED_PACKAGES: Final = frozenset({"biff.server", "biff.server.tools"})
 _IN_PROCESS_SERVER: Final = (
     "create_server builds the in-process server it wraps; removed by U9"
 )
-_TOOLS_PACKAGE: Final = (
-    "the package registers every in-process tool, so any import below "
-    "biff.server.tools loads them; removed by U9"
-)
-
 # (importer, imported) -> why the import is still there.
 KNOWN_EDGES: Final[dict[tuple[str, str], str]] = {
     ("biff.server.mcp_assembly", "biff.server.app"): _IN_PROCESS_SERVER,
-    **{
-        ("biff.server.tools", f"biff.server.tools.{tool}"): _TOOLS_PACKAGE
-        for tool in (
-            "channel_ack",
-            "finger",
-            "last",
-            "mesg",
-            "messaging",
-            "plan",
-            "talk",
-            "tty",
-            "wall",
-            "who",
-        )
-    },
 }
 
 # Roots whose import closure is checked, and the FORBIDDEN modules each still loads.

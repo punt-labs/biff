@@ -13,7 +13,6 @@ import sys
 import threading
 import time
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
@@ -28,7 +27,7 @@ import biff.failure_log as failure_log
 import biff.local_watch as local_watch
 from biff.commands._messaging import deliver_with_retry
 from biff.local_watch import LocalWatch, WatchKeeper
-from biff.models import BiffConfig, Message, UserSession, WallPost
+from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from biff.server import poller_supervisor
 from biff.server.app import create_server
@@ -338,35 +337,6 @@ class TestDeliveryFailureLog:
             for r in caplog.records
         )
         assert "No space left on device" in logged
-
-
-class TestWallDeadlineFollowsTheRelay:
-    async def test_a_display_item_that_expires_early_does_not_disarm_the_wake(
-        self, tmp_path: Path
-    ) -> None:
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        now = datetime.now(UTC)
-        await state.relay.set_wall(
-            WallPost(
-                text="freeze",
-                from_user="eric",
-                posted_at=now,
-                expires_at=now + timedelta(seconds=30),
-            )
-        )
-        seen = await _descriptions._active_tick(
-            mcp, state, _descriptions._Seen(), gate=_descriptions._InboxPokeGate()
-        )
-        # The monotonic display clock runs ahead of the relay's wall clock.
-        real = state.display_queue._clock
-        object.__setattr__(state.display_queue, "_clock", lambda: real() + 60.0)
-        state.display_queue.snapshot()  # the item is purged
-        wall = await mcp.get_tool("wall")
-        assert wall is not None
-        assert "[WALL]" in (wall.description or "")  # the wall is still shown
-        left = _descriptions._seconds_until_deadline(state, seen)
-        assert 20 < left < 31  # the deadline follows the relay's expiry
 
 
 class TestTalkListenWaitsOnAnEvent:

@@ -23,10 +23,9 @@ from biff.local_watch import LocalWatch, WatchKeeper
 from biff.models import BiffConfig, Message
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.server import app, channel, poller_supervisor
+from biff.server import channel, poller_supervisor
 from biff.server.app import create_server
 from biff.server.channel import ChannelLink, ChannelUnavailableError
-from biff.server.poller_supervisor import PollerSupervisor
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
@@ -61,15 +60,6 @@ async def _until(check: Callable[[], bool], what: str, limit: float = 15.0) -> N
         pytest.fail(f"never happened: {what}")
 
 
-def _marked(description: str | None) -> bool:
-    return (description or "").startswith(_MARK)
-
-
-async def _dying(*_a: object, **_k: object) -> None:
-    msg = "deterministic bug"
-    raise RuntimeError(msg)
-
-
 @pytest.fixture(autouse=True)
 def _fast_restarts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(poller_supervisor, "_RESTART_DELAY", 0.01)
@@ -77,145 +67,6 @@ def _fast_restarts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(poller_supervisor, "_DEGRADED_AFTER", 3)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     reset_session()
-
-
-class TestTheMarkerIsState:
-    async def test_a_refresh_does_not_erase_it_while_the_poller_is_dead(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(_descriptions, "poll_inbox", _dying)
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        PollerSupervisor(live, mcp, state).start()
-        tool = await mcp.get_tool("read_messages")
-        assert tool is not None
-        await _until(lambda: _marked(tool.description), "the marker is shown")
-        await _descriptions.refresh_read_messages(mcp, state)  # a /who-style refresh
-        assert _marked(tool.description)
-        live.shutdown.set()
-
-    async def test_every_death_at_or_past_the_threshold_keeps_it_shown(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(_descriptions, "poll_inbox", _dying)
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        PollerSupervisor(live, mcp, state).start()
-        tool = await mcp.get_tool("read_messages")
-        assert tool is not None
-        await _until(lambda: _marked(tool.description), "the marker is shown")
-        for _ in range(15):
-            await asyncio.sleep(0.05)
-            await _descriptions.refresh_read_messages(mcp, state)
-            assert _marked(tool.description)
-        live.shutdown.set()
-
-    async def test_a_full_pass_with_a_liveness_check_clears_it(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        calls: list[int] = []
-
-        def flaky(*a: object, **k: object) -> object:
-            calls.append(1)
-            if len(calls) <= 3:
-                return _dying()
-            return _REAL_POLL(*a, **k)  # type: ignore[arg-type]
-
-        monkeypatch.setattr(_descriptions, "poll_inbox", flaky)
-        monkeypatch.setattr(_descriptions, "_WATCH_LIVENESS_INTERVAL", 0.3)
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        PollerSupervisor(live, mcp, state).start()
-        tool = await mcp.get_tool("read_messages")
-        assert tool is not None
-        await _until(lambda: _marked(tool.description), "the marker is shown")
-        await _until(lambda: not _marked(tool.description), "the marker clears")
-        live.shutdown.set()
-        await asyncio.sleep(0.1)
-
-    async def test_a_restarted_poller_that_has_not_yet_checked_liveness_keeps_it(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        calls: list[int] = []
-
-        def flaky(*a: object, **k: object) -> object:
-            calls.append(1)
-            if len(calls) <= 3:
-                return _dying()
-            return _REAL_POLL(*a, **k)  # type: ignore[arg-type]
-
-        monkeypatch.setattr(_descriptions, "poll_inbox", flaky)
-        monkeypatch.setattr(_descriptions, "_WATCH_LIVENESS_INTERVAL", 3600.0)
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        PollerSupervisor(live, mcp, state).start()
-        tool = await mcp.get_tool("read_messages")
-        assert tool is not None
-        await _until(lambda: _marked(tool.description), "the marker is shown")
-        await _until(lambda: len(calls) > 3, "the poller is restarted")
-        await asyncio.sleep(0.5)  # it has completed its first pass, not a check
-        assert _marked(tool.description)
-        live.shutdown.set()
-        await asyncio.sleep(0.1)
-
-
-class TestADeathIsJudgedByLivenessPasses:
-    async def test_dying_at_each_liveness_pass_still_counts_in_a_row(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        async def lives_long_then_dies(*_a: object, **_k: object) -> None:
-            await asyncio.sleep(0.12)  # longer than the cap, never a check
-            msg = "dies at its liveness pass"
-            raise RuntimeError(msg)
-
-        monkeypatch.setattr(_descriptions, "poll_inbox", lives_long_then_dies)
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        PollerSupervisor(live, mcp, state).start()
-        tool = await mcp.get_tool("read_messages")
-        assert tool is not None
-        await _until(lambda: _marked(tool.description), "the marker is shown")
-        live.shutdown.set()
-
-
-class TestARestartThatRaisesIsRetried:
-    async def test_it_shows_the_marker_and_tries_again(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        calls: list[int] = []
-
-        def poll(*a: object, **k: object) -> object:
-            calls.append(1)
-            if len(calls) == 1:
-                return _dying()
-            if len(calls) == 2:
-                msg = "cannot build the poller"
-                raise RuntimeError(msg)
-            return _REAL_POLL(*a, **k)  # type: ignore[arg-type]
-
-        monkeypatch.setattr(_descriptions, "poll_inbox", poll)
-        monkeypatch.setattr(
-            poller_supervisor, "_DEGRADED_AFTER", 100
-        )  # only this branch
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        with caplog.at_level(logging.ERROR, logger="biff.server.poller_supervisor"):
-            PollerSupervisor(live, mcp, state).start()
-            tool = await mcp.get_tool("read_messages")
-            assert tool is not None
-            await _until(lambda: _marked(tool.description), "the marker is shown")
-            await _until(lambda: len(calls) >= 3, "the spawn is retried")
-        live.shutdown.set()
-        await asyncio.sleep(0.1)
 
 
 class _BrokenWatch(LocalWatch):

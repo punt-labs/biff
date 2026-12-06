@@ -7,31 +7,24 @@ Real objects throughout: a real ``LocalRelay``, a real filesystem watch, a real
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import shutil
 import stat
 import threading
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff import talk_state
-from biff.invite_expiry import InviteExpiry
 from biff.local_watch import LocalWatch, WatchKeeper
-from biff.models import BiffConfig, Message, UnreadSummary, WallPost
-from biff.nats_relay import NatsRelay
+from biff.models import BiffConfig, Message, UnreadSummary
 from biff.relay import LocalRelay
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import poll_inbox
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -68,114 +61,6 @@ async def _stop(task: asyncio.Task[None]) -> None:
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
-
-
-def _wall(seconds: float) -> WallPost:
-    now = datetime.now(UTC)
-    return WallPost(
-        text="freeze",
-        from_user="eric",
-        posted_at=now,
-        expires_at=now + timedelta(seconds=seconds),
-    )
-
-
-def _display_kinds(state: ServerState) -> list[str]:
-    assert state.unread_path is not None
-    items = json.loads(state.unread_path.read_text())["display_items"]
-    return [item["kind"] for item in items]
-
-
-class TestExpiryClearsWithoutAnotherEvent:
-    """A displayed wall or invite clears at its deadline, with no other event."""
-
-    async def test_local_wall_clears_at_its_expiry(self, state: ServerState) -> None:
-        mcp = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        try:
-            wall = await mcp.get_tool("wall")
-            assert wall is not None
-            await state.relay.set_wall(_wall(2.0))
-            await _until(lambda: "[WALL]" in (wall.description or ""), "wall shown")
-            await _until(
-                lambda: wall.description == WALL_BASE_DESCRIPTION, "wall cleared"
-            )
-            await _until(lambda: "wall" not in _display_kinds(state), "status file")
-        finally:
-            await _stop(task)
-
-    async def test_local_invite_marker_clears_at_the_ttl(
-        self, state: ServerState, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(talk_state, "_EXPIRY", InviteExpiry(1.5))
-        mcp = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        try:
-            talk = await mcp.get_tool("talk")
-            assert talk is not None
-            await asyncio.sleep(0.5)
-            state.talk.receive(
-                {
-                    "type": "invite",
-                    "from": "eric",
-                    "from_key": "eric:abcd",
-                    "to_key": state.session_key,
-                    "body": "hi",
-                }
-            )
-            state.wake.wake()
-            await _until(lambda: "[TALK]" in (talk.description or ""), "marker shown")
-            await _until(lambda: "[TALK]" not in (talk.description or ""), "cleared")
-        finally:
-            await _stop(task)
-
-    async def test_nats_wall_clears_at_its_expiry(self, tmp_path: Path) -> None:
-        expires = datetime.now(UTC) + timedelta(seconds=2)
-        post = WallPost(
-            text="freeze",
-            from_user="eric",
-            posted_at=datetime.now(UTC),
-            expires_at=expires,
-        )
-
-        async def get_wall(**_: object) -> WallPost | None:
-            return post if datetime.now(UTC) < expires else None
-
-        nc = AsyncMock()
-
-        async def subscribe(subject: str, *, cb: object) -> AsyncMock:
-            del subject, cb
-            return AsyncMock()
-
-        nc.subscribe = AsyncMock(side_effect=subscribe)
-        relay = MagicMock(spec=NatsRelay)
-        relay.get_nc = AsyncMock(return_value=nc)
-        relay.connection_generation = 0
-        relay.talk_notify_subject = MagicMock(return_value="t")
-        relay.inbox_notify_subject = MagicMock(return_value="i")
-        relay.wall_notify_subject = MagicMock(return_value="w")
-        relay.get_wall = AsyncMock(side_effect=get_wall)
-        relay.get_unread_summary = AsyncMock(return_value=UnreadSummary(count=0))
-        relay.get_session = AsyncMock(return_value=None)
-        state = create_state(
-            BiffConfig(user="kai", repo_name=_REPO),
-            tmp_path,
-            tty="tty1",
-            hostname="h",
-            pwd="/t",
-            relay=relay,
-        )
-        mcp = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        try:
-            wall = await mcp.get_tool("wall")
-            assert wall is not None
-            await _until(lambda: "[WALL]" in (wall.description or ""), "wall shown")
-            await _until(
-                lambda: wall.description == WALL_BASE_DESCRIPTION, "wall cleared"
-            )
-        finally:
-            await _stop(task)
 
 
 def _fstat(fd: int) -> os.stat_result | None:

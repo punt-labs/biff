@@ -12,8 +12,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
-import pytest
-
 import biff.arrival_handler as arrival_handler
 import biff.local_watch as local_watch
 from biff.local_watch import LocalWatch, WatchKeeper
@@ -27,7 +25,7 @@ from biff.server.tools import _descriptions
 from tests._state import create_state
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import pytest
 
 
 def _state(tmp_path: Path) -> ServerState:
@@ -39,15 +37,6 @@ def _state(tmp_path: Path) -> ServerState:
         pwd="/p",
         unread_path=tmp_path / "status" / "unread.json",
     )
-
-
-async def _until(check: Callable[[], bool], what: str, limit: float = 15.0) -> None:
-    try:
-        async with asyncio.timeout(limit):
-            while not check():
-                await asyncio.sleep(0.02)
-    except TimeoutError:
-        pytest.fail(f"never happened: {what}")
 
 
 def _snapshot(directory: Path) -> tuple[list[str], int]:
@@ -157,36 +146,6 @@ class TestRestartPolicy:
         live.shutdown.set()  # cleanup begins
         await asyncio.sleep(0.6)
         assert len(starts) == 1
-
-    async def test_repeated_deaths_degrade_the_description_with_few_tracebacks(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        async def dying(*_a: object, **_k: object) -> None:
-            msg = "deterministic bug"
-            raise RuntimeError(msg)
-
-        monkeypatch.setattr(_descriptions, "poll_inbox", dying)
-        monkeypatch.setattr(poller_supervisor, "_RESTART_DELAY", 0.01)
-        monkeypatch.setattr(poller_supervisor, "_DEGRADED_AFTER", 3)
-        monkeypatch.setenv("HOME", str(tmp_path / "home"))
-        state = _state(tmp_path)
-        mcp = create_server(state)
-        live = app._LiveSession()
-        with caplog.at_level(logging.WARNING, logger="biff.server.poller_supervisor"):
-            PollerSupervisor(live, mcp, state).start()
-            tool = await mcp.get_tool("read_messages")
-            assert tool is not None
-            await _until(
-                lambda: (tool.description or "").startswith("[biff: notifications"),
-                "the description says notifications stopped",
-            )
-            await asyncio.sleep(0.3)
-            live.shutdown.set()
-        with_traceback = [r for r in caplog.records if r.exc_info]
-        assert len(with_traceback) <= 2  # first death and the escalation
 
 
 class TestMailboxesKeepWhatTheyCannotParse:

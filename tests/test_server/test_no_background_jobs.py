@@ -11,11 +11,9 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import inspect
-import json
 import time
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -23,14 +21,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig, Message, UnreadSummary, WallPost
+from biff.models import BiffConfig, UnreadSummary
 from biff.nats_relay import NatsRelay
 from biff.server import app
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import poll_inbox
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.testing.caller import StampedClient, caller_for
 from tests._state import create_state
 
@@ -51,23 +48,6 @@ def state(tmp_path: Path) -> ServerState:
         pwd="/test",
         unread_path=tmp_path / "status" / "unread.json",
     )
-
-
-async def _eventually(check: Callable[[], bool], what: str) -> None:
-    """Wait up to ``_DEADLINE`` for *check*, failing with *what* if it never holds."""
-    async with asyncio.timeout(_DEADLINE + 1.0):
-        end = asyncio.get_running_loop().time() + _DEADLINE
-        while not check():
-            if asyncio.get_running_loop().time() > end:
-                pytest.fail(f"not detected within {_DEADLINE}s: {what}")
-            await asyncio.sleep(0.01)
-
-
-def _unread_count(state: ServerState) -> int:
-    assert state.unread_path is not None
-    if not state.unread_path.exists():
-        return -1
-    return int(json.loads(state.unread_path.read_text())["count"])
 
 
 async def _stop(task: asyncio.Task[None]) -> None:
@@ -116,44 +96,6 @@ async def _idle(
     assert not task.done(), "poller exited while idling"
 
 
-class TestLocalRelayWatch:
-    """The local relay's arrivals reach the poller through a filesystem watch."""
-
-    async def test_watch_delivers_bare_user_targeted_message_and_wall(
-        self, state: ServerState
-    ) -> None:
-        mcp = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        try:
-            await _eventually(lambda: _unread_count(state) == 0, "initial refresh")
-
-            await state.relay.deliver(
-                Message(from_user="eric", to_user="kai:tty1", body="targeted")
-            )
-            await _eventually(lambda: _unread_count(state) == 1, "targeted message")
-
-            await state.relay.deliver(
-                Message(from_user="eric", to_user="kai", body="bare user")
-            )
-            await _eventually(lambda: _unread_count(state) == 2, "bare-user message")
-
-            now = datetime.now(UTC)
-            await state.relay.set_wall(
-                WallPost(
-                    text="deploy freeze",
-                    from_user="eric",
-                    posted_at=now,
-                    expires_at=now + timedelta(hours=1),
-                )
-            )
-            wall = await mcp.get_tool("wall")
-            assert wall is not None
-            await _eventually(lambda: "[WALL]" in (wall.description or ""), "wall post")
-            assert wall.description != WALL_BASE_DESCRIPTION
-        finally:
-            await _stop(task)
-
-
 def _nats_state(tmp_path: Path) -> ServerState:
     nc = AsyncMock()
 
@@ -190,19 +132,6 @@ def _assert_only(delays: list[float], interval: float) -> None:
 class TestNoTimers:
     """With no arrivals the poller schedules nothing but the liveness check."""
 
-    async def test_local_relay_poller_schedules_only_the_watch_liveness_check(
-        self, state: ServerState, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        spy = _TimerSpy(monkeypatch)
-        mcp: FastMCP[ServerState] = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        try:
-            await _idle(task, lambda: _unread_count(state) == 0)
-        finally:
-            await _stop(task)
-        assert spy.delays
-        _assert_only(spy.delays, _descriptions._WATCH_LIVENESS_INTERVAL)
-
     async def test_nats_poller_schedules_only_the_liveness_reconcile(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -218,44 +147,6 @@ class TestNoTimers:
             await _stop(task)
         assert spy.delays
         _assert_only(spy.delays, _descriptions._SUB_RECONCILE_INTERVAL)
-
-    async def test_a_displayed_wall_arms_one_deadline_wake_and_clearing_it_ends_it(
-        self, state: ServerState, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        mcp: FastMCP[ServerState] = create_server(state)
-        task = asyncio.create_task(poll_inbox(mcp, state))
-        wall = await mcp.get_tool("wall")
-        assert wall is not None
-        try:
-            await _idle(task, lambda: _unread_count(state) == 0, spins=10)
-            await state.relay.set_wall(_wall_for(30))
-            await _eventually(
-                lambda: "[WALL]" in (wall.description or ""), "wall shown"
-            )
-            spy = _TimerSpy(monkeypatch)
-            state.wake.wake()
-            await _idle(task, lambda: True, spins=200)
-            assert any(25 < d < 31 for d in spy.delays), spy.delays
-            await state.relay.set_wall(None)
-            await _eventually(
-                lambda: wall.description == WALL_BASE_DESCRIPTION, "wall cleared"
-            )
-            spy.delays.clear()
-            state.wake.wake()  # re-arm the wait; nothing is displayed now
-            await _idle(task, lambda: True, spins=200)
-            _assert_only(spy.delays, _descriptions._WATCH_LIVENESS_INTERVAL)
-        finally:
-            await _stop(task)
-
-
-def _wall_for(seconds: float) -> WallPost:
-    now = datetime.now(UTC)
-    return WallPost(
-        text="deploy freeze",
-        from_user="eric",
-        posted_at=now,
-        expires_at=now + timedelta(seconds=seconds),
-    )
 
 
 def _server_task_names() -> set[str]:

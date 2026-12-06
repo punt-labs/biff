@@ -1,14 +1,15 @@
-"""The read-only MCP tools, answered by biffd, say what the in-process tools say.
+"""The MCP tools biffd answers, and the checkout tools the server answers itself.
 
-The golden conversation of ``tests/_mcp_golden.py`` runs here with ``who``,
-``finger``, ``last`` and ``read_messages`` going through a real daemon; every
-other tool still runs in the server's own process.  Both reach one local relay.
+The golden conversation of ``tests/_mcp_golden.py`` runs here with every
+messaging tool going through a real daemon; only the tools that edit the
+checkout's configuration run in the server's own process.  Both reach one local
+relay.
 """
 
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -42,14 +43,12 @@ from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
 from biff.session_routing import SessionRouting
-from biff.testing import Transcript
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
 from tests._daemon_rig import (
     REPO,
     DaemonCaller,
     DaemonRig,
-    SessionRecordingClient,
     config,
     rig,
     running,
@@ -59,9 +58,8 @@ from tests._state import create_state
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Mapping
 
-    from fastmcp.tools import Tool
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
@@ -95,21 +93,20 @@ async def test_the_reads_went_to_biffd(rig: DaemonRig) -> None:
     assert set(rig.asked) == READS | {"status"}  # status names the session's tty
 
 
-async def test_the_tools_a_daemon_server_lists_are_the_ones_the_in_process_server_lists(
-    rig: DaemonRig, tmp_path: Path
+async def test_a_server_biffd_answers_lists_every_tool_and_no_other(
+    rig: DaemonRig,
 ) -> None:
-    config = BiffConfig(user="kai", repo_name=REPO)
-    plain = create_server(create_state(config, tmp_path / "plain"))
-    served_state = create_state(config, tmp_path / "served")
-    served = create_server(served_state)
-    McpAssembly.answer_from(rig.link("kai"), served, served_state)
+    kai = await rig.client("kai")
 
-    def listing(tools: Sequence[Tool]) -> dict[str, tuple[object, ...]]:
-        return {t.name: (t.description, t.parameters, t.meta) for t in tools}
+    tools = {t.name: t for t in await kai.server.list_tools()}
 
-    assert listing(list(await served.list_tools())) == listing(
-        list(await plain.list_tools())
-    )
+    assert set(tools) == {
+        *("who", "finger", "last", "get_poll_status", "read_messages"),
+        *("write", "plan", "mesg", "tty", "wall"),
+        *("talk", "talk_read", "talk_listen", "talk_end"),
+        *("biff", "status", "biff_relay", "set_poll_interval"),
+    }
+    assert tools["read_messages"].meta == {"anthropic/alwaysLoad": True}
 
 
 async def test_binding_a_session_starts_the_channel_feed_on_biffd(
@@ -453,18 +450,15 @@ async def test_activation_detach_preserves_a_pending_read_ack(rig: DaemonRig) ->
     assert again == "No new messages."
 
 
-async def test_a_malformed_finger_address_fails_as_it_does_in_process(
-    rig: DaemonRig, tmp_path: Path
+async def test_a_malformed_finger_address_is_a_tool_error_naming_it(
+    rig: DaemonRig,
 ) -> None:
-    served = await rig.client("kai")
-    plain = await _plain(tmp_path, rig.stack)
-    with pytest.raises(ToolError) as want:
-        await plain.call("finger", user="kai:")
+    kai = await rig.client("kai")
 
-    with pytest.raises(ToolError) as got:
-        await served.call("finger", user="kai:")
+    with pytest.raises(ToolError, match=r"Empty TTY in address: 'kai:'"):
+        await kai.call("finger", user="kai:")
 
-    assert str(got.value) == str(want.value)
+    assert "finger" not in rig.asked  # refused before biffd is asked
 
 
 async def test_reading_mail_counts_as_activity_and_an_empty_read_does_not(
@@ -517,25 +511,6 @@ async def test_a_session_biffd_holds_on_another_relay_says_how_to_let_it_go(
 
     with pytest.raises(ToolError, match=r"biff daemon restart"):
         await resumed.call("who")
-
-
-async def _plain(tmp_path: Path, stack: AsyncExitStack) -> DaemonCaller:
-    """An in-process server's client, over a relay of its own."""
-    state = create_state(
-        BiffConfig(user="kai", repo_name=REPO),
-        tmp_path / "plain",
-        hostname="test-host",
-        pwd="/test",
-    )
-    server = create_server(state)
-    stamped = StampedClient(FastMCPTransport(server))
-    await stack.enter_async_context(stamped)
-    recording = SessionRecordingClient(
-        client=stamped,
-        transcript=Transcript(title=""),
-        session="kai-session",
-    )
-    return DaemonCaller("kai", stamped, recording, state, "kai-session", server)
 
 
 async def test_a_write_goes_to_biffd_and_an_empty_address_is_answered_in_text(

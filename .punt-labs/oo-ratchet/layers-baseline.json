@@ -329,59 +329,14 @@
     "biff.server.talk_description",
     "biff.server.wall_description"
   ],
-  "biff.server.tools._session": [
-    "biff.server.process_session"
-  ],
   "biff.server.tools.biff_relay": [
     "biff.config"
   ],
   "biff.server.tools.biff_toggle": [
     "biff._stdlib"
   ],
-  "biff.server.tools.channel_ack": [
-    "biff.check_stamp_file",
-    "biff.nats_relay"
-  ],
-  "biff.server.tools.finger": [
-    "biff.ethos_team",
-    "biff.server.dormant_guard"
-  ],
-  "biff.server.tools.last": [
-    "biff.server.dormant_guard"
-  ],
-  "biff.server.tools.mesg": [
-    "biff.server.dormant_guard"
-  ],
-  "biff.server.tools.messaging": [
-    "biff.server.dormant_guard",
-    "biff.server.process_session"
-  ],
-  "biff.server.tools.plan": [
-    "biff._stdlib",
-    "biff.plan_marker",
-    "biff.server.dormant_guard"
-  ],
   "biff.server.tools.poll_config": [
-    "biff.config",
-    "biff.nats_relay"
-  ],
-  "biff.server.tools.talk": [
-    "biff.nats_relay",
-    "biff.server.dormant_guard",
-    "biff.server.talk_description"
-  ],
-  "biff.server.tools.tty": [
-    "biff.server.dormant_guard",
-    "biff.server.process_session"
-  ],
-  "biff.server.tools.wall": [
-    "biff.markers",
-    "biff.server.dormant_guard",
-    "biff.server.wall_description"
-  ],
-  "biff.server.tools.who": [
-    "biff.nostr_directory",
-    "biff.server.dormant_guard"
+    "biff.config"
   ],
   "biff.server.transport_runtime": [
     "biff.server.state"

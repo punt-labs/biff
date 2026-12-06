@@ -306,21 +306,9 @@ biff.server.talk_description,client,application,no,
 biff.server.tool_list_send,client,adapters,no,
 biff.server.tools,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools._descriptions,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools._session,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools._tasks,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.biff_relay,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.biff_toggle,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.channel_ack,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.finger,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.last,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.mesg,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.messaging,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.plan,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.poll_config,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.talk,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.tty,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.wall,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.who,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.transport_runtime,client,entry,no,
 biff.server.wake,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.wall_description,client,domain,no,

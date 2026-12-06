@@ -1,7 +1,7 @@
 {
-  "total": 192,
+  "total": 188,
   "by_category": {
-    "noqa": 113,
+    "noqa": 109,
     "type_ignore": 9,
     "pylint_disable": 0,
     "pyright_ignore": 28,
@@ -85,16 +85,6 @@
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
     },
-    "src/biff/server/tools/mesg.py": {
-      "noqa": 1
-    },
-    "src/biff/server/tools/messaging.py": {
-      "noqa": 2
-    },
-    "src/biff/server/tools/wall.py": {
-      "noqa": 1,
-      "per_file_ignores": 1
-    },
     "src/biff/session_registry.py": {
       "noqa": 1
     },
@@ -140,6 +130,9 @@
     "src/biff/nostr_directory.py": {
       "per_file_ignores": 1
     },
+    "src/biff/server/tools/wall.py": {
+      "per_file_ignores": 1
+    },
     "src/biff/mcp_server.py": {
       "per_file_ignores": 2
     },
@@ -147,5 +140,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-11-29T23:34:32Z"
+  "updated_at": "2026-12-06T03:28:57Z"
 }

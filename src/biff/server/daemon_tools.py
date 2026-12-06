@@ -7,7 +7,7 @@ panel line and the model's context, so nothing here reformats it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from fastmcp.exceptions import ToolError
 
@@ -34,15 +34,6 @@ READ_MESSAGES_META = {"anthropic/alwaysLoad": True}
 @final
 class DaemonReadTools:
     """Registers the read-only tools on a server, backed by one link to biffd."""
-
-    NAMES: ClassVar[tuple[str, ...]] = (
-        "who",
-        "finger",
-        "last",
-        "read_messages",
-        "get_poll_status",
-    )
-    """The tools it registers: the in-process tools it replaces."""
 
     __slots__ = ("_descriptions", "_mcp", "_state")
 

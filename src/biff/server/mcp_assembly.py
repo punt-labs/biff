@@ -82,8 +82,6 @@ class McpAssembly:
         state.snapshots.show_in(descriptions)
         object.__setattr__(state, "biffd_tty_name", descriptions.tty_name)
         for family in _FAMILIES:
-            for name in family.NAMES:
-                server.local_provider.remove_tool(name)
             family(server, state, descriptions).register()
         # ``channel_ack`` exists only while channel mode serves: biffd's answers it.
         server.attach_channel_tools(DaemonChannelAck(server, state, link).register)

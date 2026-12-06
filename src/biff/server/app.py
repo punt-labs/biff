@@ -46,7 +46,7 @@ from biff.server.relay_lifecycle import RelayLifecycle
 from biff.server.server_instructions import SERVER_INSTRUCTIONS
 from biff.server.session_capture import SessionCaptureMiddleware
 from biff.server.state import ServerState
-from biff.server.tools import _descriptions, register_all_tools, register_channel_tools
+from biff.server.tools import _descriptions, register_all_tools
 from biff.tty import build_session_key
 
 logger = logging.getLogger(__name__)
@@ -1247,7 +1247,9 @@ class _LiveSession:
                 name = await state.biffd_tty_name()
             except ToolError as exc:
                 if str(exc) != self.refusal:  # once per cause, until one succeeds
-                    logger.warning("biffd has not accepted this session: %s", exc)
+                    # The reason can name another user; the caller gets it as the
+                    # tool error, and biffd's own log keeps it for its operator.
+                    logger.warning("biffd has not accepted this session")
                     self.refusal = str(exc)
                 raise BiffdRefusedError(str(exc)) from exc
             self.refusal = ""
@@ -1335,5 +1337,4 @@ def create_server(
         mcp.add_middleware(CheckoutMiddleware(state))
     mcp.attach_emitter(state.emitter)
     register_all_tools(mcp, state)
-    mcp.attach_channel_tools(lambda: register_channel_tools(mcp, state))
     return mcp

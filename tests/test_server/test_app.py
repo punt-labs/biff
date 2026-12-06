@@ -62,15 +62,11 @@ class TestCreateServer:
         mcp = create_server(state)
         assert mcp.name == "biff"
 
-    async def test_registers_all_tools(self, state: ServerState) -> None:
+    async def test_registers_only_the_checkout_tools(self, state: ServerState) -> None:
+        # biffd answers every messaging tool; McpAssembly.answer_from adds them.
         mcp = create_server(state)
         tool_names = {t.name for t in await mcp.list_tools()}
-        assert "mesg" in tool_names
-        assert "write" in tool_names
-        assert "read_messages" in tool_names
-        assert "finger" in tool_names
-        assert "who" in tool_names
-        assert "plan" in tool_names
+        assert tool_names == {"biff", "status", "biff_relay", "set_poll_interval"}
 
     async def test_no_duplicate_tools(self, state: ServerState) -> None:
         mcp = create_server(state)

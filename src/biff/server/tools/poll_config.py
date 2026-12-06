@@ -1,4 +1,4 @@
-"""Poll interval configuration tools — ``set_poll_interval`` / ``get_poll_status``.
+"""Poll interval configuration tool — ``set_poll_interval``.
 
 Lets users record the polling cadence that ``/biff:read`` schedules and
 persist it to ``config.local.yaml``.  The server runs no timer for it
@@ -11,7 +11,6 @@ import re
 from typing import TYPE_CHECKING
 
 from biff.config import ensure_gitignore_yaml, load_yaml_local, write_yaml_config
-from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -54,7 +53,7 @@ _DISABLE_RESPONSE = (
 
 
 def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
-    """Register poll configuration tools."""
+    """Register the poll configuration tool."""
 
     @mcp.tool(name="set_poll_interval", description=_SET_POLL_INTERVAL_DESCRIPTION)
     async def set_poll_interval(interval: str) -> str:
@@ -99,35 +98,3 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             f"Poll interval set to {interval} ({parsed}s). "
             "Mail nudges start now; the server reads the cadence after a restart."
         )
-
-    @mcp.tool(
-        name="get_poll_status",
-        description="Show the current poll interval and whether polling is active.",
-    )
-    async def get_poll_status() -> str:
-        """Inspect the current polling cadence and relay timeout counters.
-
-        Call without arguments to diagnose the running server, not pending config
-        changes. Read in-memory state only; this does not issue a relay request.
-
-        Returns:
-            Whether periodic polling is enabled and its interval. For NATS, append
-            cumulative timeouts and attempted requests when any have been made.
-        """
-        interval = state.config.poll_interval
-        if interval <= 0:
-            status = "Polling: disabled"
-        else:
-            if interval >= 60 and interval % 60 == 0:
-                display = f"{interval / 60:g}m"
-            else:
-                display = f"{interval:g}s"
-            status = f"Polling: active, interval={display} ({interval:g}s)"
-
-        relay = state.relay
-        if isinstance(relay, NatsRelay) and relay.total_attempts > 0:
-            status += (
-                f"\nNATS relay: {relay.total_timeouts} timeout(s) / "
-                f"{relay.total_attempts} request(s) since server start"
-            )
-        return status

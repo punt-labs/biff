@@ -14,7 +14,6 @@ from mcp.server.session import ServerSession
 from mcp.shared.message import SessionMessage
 from typer.testing import CliRunner
 
-from biff.models import Message
 from biff.server import channel, handshake_delivery
 from biff.server.app import create_server
 from biff.server.channel import (
@@ -26,7 +25,6 @@ from biff.server.tools import _descriptions
 from biff.server.tools._descriptions import (
     _InboxPokeGate,
     poll_inbox,
-    refresh_read_messages,
 )
 from tests._session_reset import reset_session
 
@@ -105,22 +103,6 @@ class TestAFailingFlushDoesNotSkipTheTick:
                 )
 
         assert [r.levelno for r in caplog.records] == [logging.ERROR]
-
-
-class TestRefreshNeverFailsTheCallersResult:
-    async def test_a_code_bug_in_the_notify_does_not_fail_the_refresh(
-        self, state: ServerState
-    ) -> None:
-        await state.relay.deliver(
-            Message(from_user="eric", to_user=_KAI_SESSION, body="hi")
-        )
-        delivery = PROCESS_SESSION.handshake_delivery
-        broken = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
-        broken.send_tool_list_changed = AsyncMock(side_effect=TypeError("bug"))
-        await delivery.capture_session(broken)
-
-        assert await refresh_read_messages(create_server(state), state)
-        assert delivery._pending_notify
 
 
 class TestOwedDebtIsRetriedOnEveryWake:
