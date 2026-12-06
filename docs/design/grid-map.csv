@@ -173,6 +173,7 @@ biff.integration.vox,tools,adapters,no,
 biff.integration.wall_voice,tools,application,no,
 biff.invite_expiry,core,domain,no,
 biff.marker_error,core,domain,no,
+biff.relay_config_error,core,domain,no,
 biff.key_store,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.key_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.key_wiring,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
@@ -271,6 +272,7 @@ biff.server.channel_rate,client,domain,no,
 biff.server.channel_reading,client,application,no,
 biff.server.channel_server,client,adapters,no,
 biff.checkout,daemon,application,yes,whether biff is off in the checkout the MCP process serves
+biff.checkout_reading,daemon,application,no,
 biff.server.client_summary,client,domain,no,
 biff.server.daemon_arrivals,client,application,no,
 biff.server.daemon_calls,client,adapters,no,

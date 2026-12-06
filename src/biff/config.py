@@ -41,6 +41,7 @@ from biff._stdlib import (
 from biff.config_error import ConfigFileError
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
+from biff.relay_config_error import RelayConfigError
 from biff.relay_seed import RelaySeed, SecretStrength
 from biff.stale_transport import StaleTransport
 from biff.typed_yaml import PYYAML
@@ -328,7 +329,7 @@ def relay_layers_error(
     layers = [("config.yaml", shared), ("config.local.yaml", local)]
     try:
         _relay_config().RelayLayers.of(layers).resolve()
-    except SystemExit as exc:
+    except RelayConfigError as exc:
         return str(exc)
     return None
 

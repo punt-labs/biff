@@ -47,7 +47,7 @@ def _server(
     mcp.add_middleware(
         CallerIdentityMiddleware(
             CallerPolicy(binder, default_caller),
-            Checkout.fixed(None, dormant=False).pinned,
+            Checkout.fixed(None, dormant=False).reserved,
         )
     )
     return mcp, seen

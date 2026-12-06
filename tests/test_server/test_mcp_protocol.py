@@ -22,7 +22,7 @@ async def test_subscription_uses_configured_bus() -> None:
         bus,
         Middleware(),
         CallerPolicy(lambda _caller: nullcontext()),
-        Checkout.fixed(None, dormant=False).pinned,
+        Checkout.fixed(None, dormant=False).reserved,
     )
 
     async with (

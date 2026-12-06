@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
-
-from biff._stdlib import is_enabled
-
-if TYPE_CHECKING:
-    from pathlib import Path
+import logging
+from typing import Self, final
 
 __all__ = ["UnreadableMarkerNote"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -17,25 +15,29 @@ class UnreadableMarkerNote:
     """The one line a SessionStart hook adds when an enablement marker is unreadable.
 
     Every gated hook goes quiet then, and a hook's stderr reaches no one, so the
-    session is told through its context, naming the path.
+    session is told through its context, naming the path the read failed on.
     """
 
-    _root: Path | None  # None outside a git checkout, where no marker exists
+    _error: OSError  # the failure reading the markers, which names the path
 
-    def __new__(cls, root: Path | None) -> Self:
-        """Hold the checkout whose markers the note is about."""
+    def __new__(cls, error: OSError) -> Self:
+        """Hold the failure that kept biff from reading the markers."""
         self = super().__new__(cls)
-        self._root = root
+        self._error = error
         return self
 
-    def text(self) -> str:
-        """Return the note, or an empty string when the markers can be read."""
-        try:
-            if self._root is not None:
-                is_enabled(self._root)
-        except OSError as exc:
-            return (
-                f"biff is not running here: it cannot read {exc.filename}: "
-                f"{exc.strerror}. Fix its permissions, then restart Claude Code."
-            )
-        return ""
+    def report(self) -> str:
+        """Log the failure; return the session's note, or "" when it names no path.
+
+        A failure with no path is the checkout itself going missing (a deleted
+        working directory): there is no marker to name, so only the log says it.
+        """
+        path, reason = self._error.filename, self._error.strerror
+        if path is None:
+            logger.warning("biff cannot find its checkout: %s", reason)
+            return ""
+        logger.warning("biff cannot read %s: %s", path, reason)
+        return (
+            f"biff is not running here: it cannot read {path}: {reason}. "
+            "Fix its permissions, then restart Claude Code."
+        )

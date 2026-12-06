@@ -28,7 +28,7 @@ class NotificationServer[LifespanT](FastMCP[LifespanT]):
         bus: SubscriptionBus,
         handshake: Middleware,
         policy: CallerPolicy,
-        pin: Callable[[], AbstractContextManager[bool]],
+        pin: Callable[[], AbstractContextManager[None]],
     ) -> None:
         """Register Biff's subscription and middleware handlers.
 
@@ -36,7 +36,7 @@ class NotificationServer[LifespanT](FastMCP[LifespanT]):
             bus: The local event bus used by Biff's description refreshes.
             handshake: Middleware to capture the handshake-era session.
             policy: Caller validation and session binding for tool calls.
-            pin: Takes one reading of the enablement markers for a tool call.
+            pin: Holds one reading of the enablement markers for a tool call.
         """
         self._mcp_server.add_request_handler(
             "subscriptions/listen", SubscriptionsListenRequestParams, ListenHandler(bus)

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
+from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.unloggable import UnloggableError
 
@@ -919,9 +920,9 @@ def _session_gate(*, resume: bool) -> None:
     """
     try:
         enabled = _biff_enablement()
-    except OSError:
-        note = _lifecycle(_read_hook_input()).checkout_note()
-        _emit(_hook_context("SessionStart", note))
+    except OSError as exc:
+        if note := UnreadableMarkerNote(exc).report():
+            _emit(_hook_context("SessionStart", note))
         return
     if enabled:
         _run_session_start(resume=resume)

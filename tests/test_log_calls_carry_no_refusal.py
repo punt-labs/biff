@@ -16,7 +16,9 @@ in ``_ALLOWED`` by file, enclosing function and expression:
 * a message argument (positional, ``msg=``, ``args=`` or ``extra=``) that uses a
   *held* exception other than through ``UnloggableError.loggable(...)``,
   ``RefusalError.place_of(...)``, ``DaemonCommand.words_of(...)``, ``type(...)``,
-  or the ``.why`` of an account.
+  or the ``.why`` of an account.  An unnamed failure counts the same: a zero-
+  argument ``task.exception()`` or a ``gather(..., return_exceptions=True)`` used
+  directly as the argument.
 
 An exception is *held* in a function when it is bound by an ``except`` that names
 a type that can carry a refusal; is a parameter annotated with an exception type,
@@ -27,7 +29,10 @@ True)`` or from another held value (a key beside it in ``zip``, ``.items()`` or
 ``enumerate`` is not); is captured by a ``match`` pattern (``case X() as err``)
 over a held value or a refusal type; or is a name assigned from an expression that
 uses a held exception (``text = str(exc)``, ``e2 = exc``, ``msg = f"... {exc}"``).
-A function or lambda inside another holds what the outer one holds, except under a
+Binding is settled per function (and module) to a fixed point: a name bound from
+a held value anywhere in the function is held at every read of it, above the
+assignment (the next turn of a loop) or in a closure defined before it.  A
+function or lambda inside another holds what the outer one holds, except under a
 name its own parameters take: it runs later but reads the same exception.
 
 The types a handler can hold come from the class hierarchy, not a list: every
@@ -35,8 +40,9 @@ class under ``src/biff`` that reaches ``UnloggableError`` by its bases, and ever
 base of those through the builtins (``UnreadableReplyError`` is a
 ``ConnectionError``, so a handler for ``ConnectionError`` or ``OSError`` may hold
 one).  A handler for a refusal type or a catch-all (``Exception``) always holds
-one.  A handler for a base class holds one only when its ``try`` body can raise
-one: it calls a function that raises or builds an unloggable failure, or calls one
+one.  A handler for a base class, ``ExceptionGroup`` or ``BaseExceptionGroup``
+(``except`` or ``except*``) holds one only when its ``try`` body can raise one:
+it calls a function that raises or builds an unloggable failure, or calls one
 that does, followed by name through the modules the file imports from.  A handler
 whose body only reads a local file is not held.
 
@@ -50,7 +56,9 @@ logged by another method, a ``functools.partial`` of a log method, an exception
 reached through a container, a call through a function passed in as a value, and
 a method reached only through an inherited class in a module the file does not
 import are all invisible to it.  A ``gather`` whose awaitables arrive as a bare
-name is taken to hold a failure, since the work cannot be seen.
+name is taken to hold a failure, since the work cannot be seen.  Binding is
+by name within a function, not by flow: a name assigned a failure on one path is
+held on every path, which can flag a read that never sees it.
 ``tests/test_unloggable_log_sites.py`` drives real refusals through the real log
 paths and is the second guard for those.
 """
@@ -99,6 +107,7 @@ _CATCH_ALLS = frozenset({"Exception", "BaseException", "ToolError"})
 
 # Refusal types that are not ``UnloggableError`` subclasses: the MCP tool's
 # ``BiffdRefusedError`` (a ``ToolError``) and biffd's handshake refusal.
+_EXCEPTION_GROUPS = frozenset({"ExceptionGroup", "BaseExceptionGroup"})
 _OTHER_REFUSALS = frozenset({"BiffdRefusedError", "HandshakeRefusedError"})
 
 
@@ -140,8 +149,12 @@ def _refusal_types() -> frozenset[str]:
 
 
 def _base_types() -> frozenset[str]:
-    """Return the base classes of a refusal: a handler for one may hold it."""
-    return _exception_families()[1] - _CATCH_ALLS
+    """Return the types that may hold a refusal: its bases and exception groups.
+
+    An exception group is no base of a refusal, but it carries whatever the
+    tasks of a ``TaskGroup`` raised.
+    """
+    return (_exception_families()[1] | _EXCEPTION_GROUPS) - _CATCH_ALLS
 
 
 # A parameter annotated with a type ending so is an exception that can arrive.
@@ -834,6 +847,9 @@ class _Scanner(ast.NodeVisitor):
         self.generic_visit(node)
         self._scope.pop()
 
+    def visit_Module(self, node: ast.Module) -> None:
+        self._visit_settled(node)
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._enter_function(node)
 
@@ -843,14 +859,31 @@ class _Scanner(ast.NodeVisitor):
     def _enter_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         self._enter_closure(node.args, _names_bound_from_account(node))
         self._scope.append(node.name)
-        self.generic_visit(node)
+        self._visit_settled(node)
         self._scope.pop()
         self._leave_closure()
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
         self._enter_closure(node.args, set())
-        self.generic_visit(node)
+        self._visit_settled(node)
         self._leave_closure()
+
+    def _visit_settled(self, node: ast.AST) -> None:
+        """Visit *node* until the held names stop growing; keep the last visit.
+
+        A name is held wherever it is read once it is bound from a held value
+        anywhere in the function: before the assignment in the text (the next
+        turn of a loop), or in a closure defined above it.  Each visit starts
+        from what the one before found; the sites of all but the last are
+        dropped, because they were found with fewer names held.
+        """
+        mark = len(self._sites)
+        while True:
+            before = set(self._held)
+            del self._sites[mark:]
+            self.generic_visit(node)
+            if self._held == before:
+                return
 
     def _enter_closure(self, arguments: ast.arguments, accounts: set[str]) -> None:
         """Enter a function or lambda: it sees what the code around it holds.
@@ -1013,10 +1046,31 @@ class _Scanner(ast.NodeVisitor):
             if keyword.arg is None:
                 self._add(node, f"**{ast.unparse(keyword.value)}", safe=False)
         for arg in _message_arguments(node, method):
-            if _prints_current_failure(arg) or any(
-                _exposes(arg, name, self._accounts) for name in self._names()
+            if (
+                _prints_current_failure(arg)
+                or self._exposes_a_failure_in_hand(arg)
+                or any(_exposes(arg, name, self._accounts) for name in self._names())
             ):
                 self._add(node, f"message: {ast.unparse(arg)}", safe=False)
+
+    def _exposes_a_failure_in_hand(self, node: ast.expr | ast.comprehension) -> bool:
+        """Whether *node* uses ``task.exception()`` or gathered failures, unnamed.
+
+        The same words-of-a-failure calls as ``_exposes`` make it safe.
+        """
+        if isinstance(node, ast.Call):
+            spelled = ast.unparse(node.func)
+            if spelled in _WORDS_OF_A_FAILURE or spelled == _ACCOUNT:
+                return False
+        if isinstance(node, ast.expr) and (
+            _is_exception_call(node) or self._gathers_failures(node)
+        ):
+            return True
+        return any(
+            self._exposes_a_failure_in_hand(child)
+            for child in ast.iter_child_nodes(node)
+            if isinstance(child, ast.expr | ast.comprehension)
+        )
 
     def _is_safe(self, expr: str, keyword: ast.keyword) -> bool:
         """Whether the traceback asked for is none, withheld or an account's."""
@@ -1615,6 +1669,154 @@ _GATHER = "await asyncio.gather(*tasks, return_exceptions=True)"
 )
 def test_a_name_drawn_from_failures_is_held(source: str, found: list[str]) -> None:
     assert _exprs(source) == found
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        # (1a) Bound later in the text, read on the next turn of a loop.
+        (
+            (
+                "def f(jobs):\n"
+                "    last = None\n"
+                "    for job in jobs:\n"
+                "        if last:\n"
+                "            logger.warning('previous failed: %s', last)\n"
+                "        try:\n"
+                "            job()\n"
+                "        except DaemonError as exc:\n"
+                "            last = exc\n"
+            ),
+            ["message: last"],
+        ),
+        # (1b) A closure defined before the binding it reads.
+        (
+            (
+                "def f(g):\n"
+                "    def report():\n"
+                "        logger.warning('failed: %s', saved)\n"
+                "    try:\n"
+                "        g()\n"
+                "    except DaemonError as exc:\n"
+                "        saved = exc\n"
+                "    report()\n"
+            ),
+            ["message: saved"],
+        ),
+        # A name chained through several later bindings.
+        (
+            (
+                "def f(g):\n"
+                "    logger.warning('%s', c)\n"
+                "    c = b\n"
+                "    b = a\n"
+                "    try:\n"
+                "        g()\n"
+                "    except DaemonError as exc:\n"
+                "        a = exc\n"
+            ),
+            ["message: c"],
+        ),
+        # A later binding from something that is not a failure stays clear.
+        (
+            (
+                "def f(g):\n"
+                "    logger.warning('%s', note)\n"
+                "    try:\n"
+                "        g()\n"
+                "    except DaemonError as exc:\n"
+                "        note = 'failed'\n"
+            ),
+            [],
+        ),
+        # (2) An exception group around biffd calls.
+        (
+            (
+                f"{_ASKS_BIFFD}async def f():\n"
+                "    try:\n"
+                "        async with asyncio.TaskGroup() as tg:\n"
+                "            tg.create_task(DaemonClient.connect())\n"
+                "    except ExceptionGroup as failed:\n"
+                "        logger.warning('x %s', failed)\n"
+            ),
+            ["message: failed"],
+        ),
+        (
+            (
+                f"{_ASKS_BIFFD}async def f():\n"
+                "    try:\n"
+                "        await DaemonClient.connect()\n"
+                "    except BaseExceptionGroup as failed:\n"
+                "        logger.warning('x %s', failed)\n"
+            ),
+            ["message: failed"],
+        ),
+        (
+            (
+                f"{_ASKS_BIFFD}async def f():\n"
+                "    try:\n"
+                "        await DaemonClient.connect()\n"
+                "    except* OSError as failed:\n"
+                "        logger.warning('x %s', failed)\n"
+            ),
+            ["message: failed"],
+        ),
+        (
+            (
+                "async def f(path):\n"
+                "    try:\n"
+                "        path.read_text()\n"
+                "    except ExceptionGroup as failed:\n"
+                "        logger.warning('x %s', failed)\n"
+            ),
+            [],
+        ),
+        (
+            "def f(failed: ExceptionGroup):\n    logger.warning('x %s', failed)\n",
+            ["message: failed"],
+        ),
+        # (3) A task's failure given straight to the log.
+        (
+            "def f(task):\n    logger.warning('work failed: %s', task.exception())\n",
+            ["message: task.exception()"],
+        ),
+        (
+            "def f(task):\n    logger.warning('failed: %s', str(task.exception()))\n",
+            ["message: str(task.exception())"],
+        ),
+        (
+            "def f(task):\n    logger.warning(f'failed: {task.exception()}')\n",
+            ["message: f'failed: {task.exception()}'"],
+        ),
+        (
+            (
+                "def f(task):\n"
+                "    words = UnloggableError.loggable(task.exception())\n"
+                "    logger.warning('x', UnloggableError.loggable(task.exception()))\n"
+                "    logger.warning('failed: %s', words)\n"
+            ),
+            [],
+        ),
+        (
+            "def f(task):\n    logger.warning('failed: %s', type(task.exception()))\n",
+            [],
+        ),
+        ("def f(fut):\n    logger.warning('late: %s', fut.exception(5))\n", []),
+    ],
+)
+def test_the_scan_catches_what_a_single_pass_missed(
+    source: str, found: list[str]
+) -> None:
+    assert _exprs(source) == found
+
+
+def test_a_gather_given_straight_to_the_log_is_held() -> None:
+    source = (
+        "async def f(tasks):\n"
+        "    logger.warning('%s', await asyncio.gather(*tasks, return_exceptions=1))\n"
+    )
+
+    assert len(_exprs(source)) == 1
 
 
 @pytest.mark.parametrize(

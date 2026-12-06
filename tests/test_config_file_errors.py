@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
@@ -223,12 +223,15 @@ class _Refusing:
     """A binder that reads the markers, as the real one does, then is refused."""
 
     checkout: Checkout
+    # What happens while the bind waits its turn, before it reads the markers.
+    waiting: Callable[[], None] = lambda: None
 
     def __call__(self, caller: CallerIdentity) -> _Refusing:
         del caller
         return self
 
     async def __aenter__(self) -> None:
+        self.waiting()
         with self.checkout.pinned():
             msg = "biffd refused"
             raise BiffdRefusedError(msg)
@@ -256,7 +259,7 @@ async def test_a_refused_settings_call_still_reads_the_markers_once(
         return "ok"
 
     mcp.add_middleware(
-        CallerIdentityMiddleware(CallerPolicy(_Refusing(checkout)), checkout.pinned)
+        CallerIdentityMiddleware(CallerPolicy(_Refusing(checkout)), checkout.reserved)
     )
     async with Client(mcp) as client:
         await client.call_tool(
@@ -264,6 +267,34 @@ async def test_a_refused_settings_call_still_reads_the_markers_once(
         )
 
     assert len(reads) == 1
+
+
+async def test_a_call_reads_the_markers_after_it_has_waited_its_turn(
+    tmp_path: Path,
+) -> None:
+    enabled = [True]
+    checkout = Checkout.following(tmp_path, lambda: enabled[0])
+    seen: list[bool] = []
+    mcp = FastMCP("t")
+
+    @mcp.tool
+    async def biff_relay() -> str:
+        seen.append(checkout.off)
+        return "ok"
+
+    def disabled_meanwhile() -> None:
+        enabled[0] = False
+
+    binder = _Refusing(checkout, disabled_meanwhile)
+    mcp.add_middleware(
+        CallerIdentityMiddleware(CallerPolicy(binder), checkout.reserved)
+    )
+    async with Client(mcp) as client:
+        await client.call_tool(
+            "biff_relay", {"_caller": {"session_id": "s", "agent_id": "a"}}
+        )
+
+    assert seen == [True]
 
 
 # -- the SessionStart hook ----------------------------------------------------
@@ -286,3 +317,26 @@ def test_session_start_tells_the_session_which_marker_it_cannot_read(
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
     assert str(biff_dir) in context
+
+
+@pytest.mark.parametrize("payload", [{}, {"cwd": "/nonexistent"}])
+@pytest.mark.parametrize("command", ["cc_session_start", "cc_session_resume"])
+def test_session_start_in_a_deleted_directory_says_nothing_and_logs_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    command: str,
+    payload: dict[str, object],
+) -> None:
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+    monkeypatch.setattr(hook, "_read_hook_input", lambda: dict(payload))
+
+    with caplog.at_level(logging.WARNING):
+        getattr(hook, command)()
+
+    assert capsys.readouterr().out == ""
+    assert "cannot find its checkout" in caplog.text

@@ -74,13 +74,16 @@
   exiting after it has written the markers.
 - A Claude Code session started in a checkout whose enablement marker biff
   cannot read is told so in its context, with the path, since every hook then
-  stays quiet. The plugin's shell gate no longer reads a marker directory it
-  cannot search as "biff is off"; it hands the checkout to `biff-hook`.
+  stays quiet. At SessionStart the plugin's shell gate no longer reads a marker
+  directory it cannot search as "biff is off"; it hands the checkout to
+  `biff-hook`. Every other hook still treats such a checkout as off.
 - One tool call reads the enablement markers once, so turning biff on or off
   while a call runs can no longer attach a session and then refuse the call.
-  This holds when biffd refuses the call and a settings tool runs anyway, and
-  in a worker thread the call runs code in; a background task the call starts
-  reads the markers afresh rather than inheriting the reading.
+  The markers are read once the call has waited its turn, so a disable that
+  lands while it waits is seen. This holds when biffd refuses the call and a
+  settings tool runs anyway, and in a worker thread the call runs code in; a
+  background task the call starts, and anything still running after the call
+  ends, reads the markers afresh rather than inheriting the reading.
 - biffd's reason for refusing a session no longer reaches any `biff` log: the
   SessionStart and SessionEnd hooks, `biff talk`, `biff link`, the REPL and the
   CLI event pump log the refusal's code, as `biff mcp` does.

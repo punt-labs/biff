@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import threading
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
@@ -99,6 +100,54 @@ def test_a_pin_answers_in_the_task_that_took_it() -> None:
             return checkout.off
 
     assert asyncio.run(scenario()) is False
+
+
+def test_a_reserved_reading_is_taken_by_its_first_reader() -> None:
+    async def scenario() -> tuple[bool, bool]:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        with checkout.reserved():
+            enabled[0] = False  # changes while the call waits its turn
+            first = checkout.off
+            enabled[0] = True
+            with checkout.pinned() as pinned:
+                return first, pinned
+
+    assert asyncio.run(scenario()) == (True, True)
+
+
+def test_a_loop_callback_scheduled_in_a_pin_reads_the_markers_afresh() -> None:
+    async def scenario() -> bool:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        with checkout.pinned():
+            asyncio.get_running_loop().call_soon(
+                lambda: answer.set_result(checkout.off)
+            )
+        enabled[0] = False
+        return await answer
+
+    assert asyncio.run(scenario()) is True
+
+
+def test_a_thread_still_running_after_its_pin_reads_the_markers_afresh() -> None:
+    async def scenario() -> bool:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        released = threading.Event()
+
+        def late() -> bool:
+            released.wait(5)
+            return checkout.off
+
+        with checkout.pinned():
+            work = asyncio.ensure_future(asyncio.to_thread(late))
+        enabled[0] = False
+        released.set()
+        return await work
+
+    assert asyncio.run(scenario()) is True
 
 
 def test_a_worker_thread_inside_a_pin_answers_with_the_pin() -> None:

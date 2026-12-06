@@ -10784,20 +10784,26 @@ now that every messaging tool is biffd's.
     instead of answering "absent". `Checkout.off` raises a `ToolError` naming the
     path (`UnreadableMarkerError`, `biff/marker_error.py`), so a tool call fails
     with it; `Checkout` is built `fixed` or `following` and holds one reader.
-    One tool call reads it once: the caller-identity middleware pins the reading
-    when the call arrives (`Checkout.pinned`, a `ContextVar`), `_LiveSession.call`
-    keeps it, and a settings tool that runs after biffd refused the bind answers
-    with the same reading. The pin records the task that took it, so a task the
-    call spawns, which can outlive it, reads the markers afresh; a worker thread
-    the call runs code in (a sync tool, `asyncio.to_thread`) has no task and ends
-    with the call, so it answers from the pin. The plan gate denies an edit when
-    it cannot read a marker; the other hooks log it and stay out of the way.
+    One tool call reads it once. The caller-identity middleware reserves a
+    reading when the call arrives (`Checkout.reserved`, a `ContextVar` holding
+    a `_Reading`), and the call's first reader takes it: `_LiveSession.call`,
+    after the call has waited its turn, so a disable that lands while it waits
+    is seen; or a settings tool run after biffd refused the bind. Every later
+    reader in the call answers with that reading. The reading records the task
+    and thread that reserved it and is closed when the call's block ends. A
+    task the call spawns, which can outlive it, and a loop callback, which runs
+    on the loop's thread, read the markers afresh; a worker thread the call
+    runs code in (a sync tool, `asyncio.to_thread`) answers with the reading
+    until the call ends, and afresh after. The plan gate denies an edit when it
+    cannot read a marker; the other hooks log it and stay out of the way.
     SessionStart tells the session the path (`UnreadableMarkerNote`), because a
-    hook's stderr reaches no one: the shell gate (`plugin/hooks/repo-enabled.sh`)
-    hands a marker directory it cannot search to `biff-hook`, and
-    `hook._session_gate` emits only the note when the read fails. Enablement and
-    `biff doctor` report an unreadable file by its path. `DormantRelay`,
-    unreachable once no state holds a relay, is deleted.
+    hook's stderr reaches no one: the two SessionStart scripts hand a checkout
+    with a marker directory the shell cannot search to `biff-hook`
+    (`biff_checkout_unreadable`, `plugin/hooks/repo-enabled.sh`), and
+    `hook._session_gate` builds the note from the failed read itself. Every
+    other hook script treats such a checkout as off and starts nothing.
+    Enablement and `biff doctor` report an unreadable file by its path.
+    `DormantRelay`, unreachable once no state holds a relay, is deleted.
 11. **A bad config file fails the call, not the server.** A `config.yaml` or
     `config.local.yaml` that cannot be read, is not UTF-8, is not valid YAML,
     is not a mapping, or holds a value YAML cannot build raises
@@ -10807,9 +10813,11 @@ now that every messaging tool is biffd's.
     `as_exit()`. Before, the loaders raised `SystemExit`, which inside a tool
     call ended the MCP server. A config that is not a mapping is an error, never
     zero-config. The relay section's own checks (`RelayFile`, `RelayLayers`)
-    still raise `SystemExit` for a command to exit on; `biff_relay` returns
-    their message as text, and `biff doctor` and `biff enable` report it as a
-    failed check, so doctor runs every check.
+    raise `RelayConfigError` (`biff/relay_config_error.py`), a `SystemExit`
+    so a command exits with the message; `biff_relay` returns it as text, and
+    `biff doctor` and `biff enable` report it as a failed check, so doctor runs
+    every check. Those callers catch `RelayConfigError` alone, so an unrelated
+    exit still ends the command.
 12. **A static scan keeps biffd's words out of every log line it can see.**
     `tests/test_log_calls_carry_no_refusal.py` walks `src/biff` outside biffd.
     The exception types it treats as able to carry a refusal come from the
@@ -10847,8 +10855,9 @@ now that every messaging tool is biffd's.
 deleted modules). `server/app.py` went from 807 to 240 by oo-ratchet's module-size
 count, and its max complexity from 13 to 6 (`.punt-labs/oo-ratchet/oo-baseline.json`).
 Against `main`, the design scan adds no gate-capable finding and removes 70;
-it adds two advisory findings: feature envy on `_LiveSession._detach`, and
-split cohesion on `StatusDisplay`. Across the change, 24 source
+it adds three advisory findings: feature envy on `_LiveSession._detach`, and
+split cohesion on `StatusDisplay` and on `Checkout`, whose `reserved` keys the
+call's reading by the checkout's identity and reads none of its fields. Across the change, 24 source
 modules were deleted (13 under `server/tools/`, 9 engine modules elsewhere, and
 `biff.session_lock` and `server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
 violations from 201 to 154.

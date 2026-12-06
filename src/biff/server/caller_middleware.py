@@ -42,7 +42,7 @@ class CallerIdentityMiddleware(Middleware):
     """
 
     def __init__(
-        self, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[bool]]
+        self, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[None]]
     ) -> None:
         self._policy = policy
         self._pin = pin
@@ -59,8 +59,9 @@ class CallerIdentityMiddleware(Middleware):
         """
         caller = self._policy.resolve(context.message.arguments)
         entered = False
-        # One reading of the markers for the whole call: the bind keeps it, and
-        # a settings tool run after a refused bind answers with the same one.
+        # One reading of the markers for the whole call, taken by its first
+        # reader once the bind has waited its turn; a settings tool run after a
+        # refused bind answers with the same one.
         with self._pin():
             try:
                 async with self._policy.bind(caller):

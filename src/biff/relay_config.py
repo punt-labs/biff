@@ -21,6 +21,7 @@ from typing import Self, cast
 
 from biff._stdlib import find_git_root, get_repo_common_root
 from biff.models import RelayAuth
+from biff.relay_config_error import RelayConfigError
 
 DEMO_RELAY_URL = "tls://connect.ngs.global"
 DEMO_CREDS_PATH = Path(str(importlib.resources.files("biff.data") / "demo.creds"))
@@ -59,14 +60,16 @@ class RelayFile:
         """Check the relay section of the config dict *raw* read from *name*.
 
         Raises:
-            SystemExit: The section is malformed or contradicts itself.
+            RelayConfigError: The section is malformed or contradicts itself.
         """
         if "relays" in raw:
-            raise SystemExit(f"{name}: unknown key 'relays'; did you mean 'relay'?")
+            raise RelayConfigError(
+                f"{name}: unknown key 'relays'; did you mean 'relay'?"
+            )
         section: object = raw.get("relay")
         if section is not None and not isinstance(section, dict):
             kind = type(section).__name__
-            raise SystemExit(f"{name}: 'relay' must be a mapping, not {kind}.")
+            raise RelayConfigError(f"{name}: 'relay' must be a mapping, not {kind}.")
         file = cls(name, cast("dict[str, object]", section or {}))
         file._check_keys()
         file._check_types()
@@ -98,7 +101,7 @@ class RelayFile:
         if declared is None:
             return "nats" if self.url_text() else "local"
         if declared not in RELAY_TYPES:
-            raise SystemExit(
+            raise RelayConfigError(
                 f"Unknown relay type in {self.name}.\n"
                 f"Set type to one of: {', '.join(RELAY_TYPES)}."
             )
@@ -125,7 +128,7 @@ class RelayFile:
             if isinstance(value := flat.get(key), str) and value
         }
         if len(present) > 1:
-            raise SystemExit(
+            raise RelayConfigError(
                 f"Conflicting auth in relay section of {self.name}: "
                 f"{', '.join(sorted(present))}\n"
                 "Set at most one of 'token', 'nkeys_seed', or 'user_credentials'."
@@ -136,7 +139,7 @@ class RelayFile:
         unknown = self.section.keys() - self._KEYS
         if unknown:
             # The count only: a misplaced token can be a key, and a key is text.
-            raise SystemExit(
+            raise RelayConfigError(
                 f"{self.name}: {len(unknown)} unknown key(s) in relay section."
                 f"\nAllowed: {', '.join(sorted(self._KEYS))}."
             )
@@ -144,18 +147,20 @@ class RelayFile:
     def _check_types(self) -> None:
         url = self.section.get("url")
         if url is not None and not isinstance(url, str):
-            raise SystemExit(
+            raise RelayConfigError(
                 f"{self.name}: relay.url must be a string, not {type(url).__name__}."
             )
         for key in self._BOOL_KEYS:
             if key in self.section and not isinstance(self.section[key], bool):
-                raise SystemExit(f"{self.name}: relay.{key} must be true or false.")
+                raise RelayConfigError(
+                    f"{self.name}: relay.{key} must be true or false."
+                )
 
     def _check_fit(self) -> None:
         """Reject keys that contradict this file's own ``type``."""
         kind = self.kind()
         if kind == "nats" and not self.url_text():
-            raise SystemExit(
+            raise RelayConfigError(
                 f"{self.name}: relay type: nats requires relay.url "
                 "(for example nats://host:4222)."
             )
@@ -171,7 +176,7 @@ class RelayFile:
             if present
         ]
         if extras:
-            raise SystemExit(
+            raise RelayConfigError(
                 f"{self.name}: relay type: {kind} cannot be combined with "
                 f"{', '.join(extras)} in the same file."
             )
@@ -192,7 +197,7 @@ class RelayLayers:
         """Return the relay these files choose.
 
         Raises:
-            SystemExit: Credentials meet a relay that cannot take them (the
+            RelayConfigError: Credentials meet a relay that cannot take them (the
                 local relay takes none, and the public demo relay must never
                 receive your own), or no relay at all.
         """
@@ -214,7 +219,9 @@ class RelayLayers:
 
     def _reject_orphan_auth(self) -> None:
         if any(file.auth() for file in self.files):
-            raise SystemExit("relay credentials are set but no relay type or url is.")
+            raise RelayConfigError(
+                "relay credentials are set but no relay type or url is."
+            )
 
     @staticmethod
     def _tls(files: Sequence[RelayFile]) -> bool:
@@ -231,7 +238,7 @@ class RelayLayers:
             if kind == "demo"
             else "the local relay takes none"
         )
-        raise SystemExit(
+        raise RelayConfigError(
             f"relay type: {kind} cannot use credentials or tls_handshake_first; "
             f"{reason}."
         )

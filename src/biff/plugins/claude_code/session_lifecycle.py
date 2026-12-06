@@ -14,7 +14,6 @@ from biff.config_error import ConfigFileError
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
-from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 
 __all__ = ["SessionLifecycle"]
@@ -98,18 +97,12 @@ class SessionLifecycle:
     def checkout_note(self) -> str:
         """Return what the session must be told about this checkout's settings.
 
-        A stale transport, and a marker biff cannot read.  A hook's stderr
-        reaches no one, so the context is the only place the session learns that
-        biff stays off here for want of a permission.
+        A hook's stderr reaches no one, so a transport setting the checkout or
+        shell still carries is said in the session's context.
         """
         cwd = self._data.get("cwd")
         root = find_git_root(Path(cwd) if isinstance(cwd, str) and cwd else None)
-        return " ".join(
-            filter(
-                None,
-                (self._transport_note(root), UnreadableMarkerNote(root).text()),
-            )
-        )
+        return self._transport_note(root)
 
     @staticmethod
     def _transport_note(root: Path | None) -> str:

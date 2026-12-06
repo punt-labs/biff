@@ -11,6 +11,7 @@ from biff.config import load_config_file, load_yaml_config
 from biff.config_error import ConfigFileError
 from biff.plugins.contract import CheckResult
 from biff.relay_config import RelayFile, RelayLocation
+from biff.relay_config_error import RelayConfigError
 
 _CONFIG_FILES = ("config.yaml", "config.local.yaml")
 
@@ -86,7 +87,7 @@ class LocalRelayCheck:
         try:
             committed = RelayFile.parse("config.yaml", load_yaml_config(repo_root))
         # The relay section's own checks still exit; doctor and enable must go on.
-        except (ConfigFileError, SystemExit) as exc:
+        except (ConfigFileError, RelayConfigError) as exc:
             return (
                 f"the committed config cannot be used, so CI cannot be checked: {exc}"
             )

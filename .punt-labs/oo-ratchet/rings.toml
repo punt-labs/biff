@@ -42,6 +42,7 @@ domain = [
     "biff.frames",
     "biff.invite_expiry",
     "biff.marker_error",
+    "biff.relay_config_error",
     "biff.line_notes",
     "biff.line_report",
     "biff.log_hint",
@@ -96,6 +97,7 @@ domain = [
 application = [
     "biff._enablement_plugins",
     "biff.checkout",
+    "biff.checkout_reading",
     "biff.cli_context",
     "biff.client.held_reply",
     "biff.client.host",
