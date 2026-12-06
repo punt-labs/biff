@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-import textwrap
 from pathlib import Path
+from typing import cast
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/lint.yml"
@@ -39,14 +40,33 @@ def test_check_runs_the_enforced_design_gate() -> None:
     assert "DESIGN_BASE ?= origin/main" in _makefile()
 
 
-def gate_step() -> str:
-    """Extract the design step, excluding YAML comments and later steps."""
-    source = "\n".join(
-        line
-        for line in WORKFLOW.read_text().splitlines()
-        if not line.lstrip().startswith("#")
-    )
-    return source.split(f"      - name: {STEP}\n", 1)[1].split("\n      - ", 1)[0]
+def _mapping(value: object) -> dict[str, object]:
+    assert isinstance(value, dict)
+    return cast("dict[str, object]", value)
+
+
+def _workflow() -> dict[str, object]:
+    return _mapping(yaml.safe_load(WORKFLOW.read_text()))
+
+
+def _lint_job() -> dict[str, object]:
+    return _mapping(_mapping(_workflow()["jobs"])["lint"])
+
+
+def gate_step() -> dict[str, object]:
+    """The design step as GitHub Actions reads it, comments inside ``run`` kept."""
+    steps = _lint_job()["steps"]
+    assert isinstance(steps, list)
+    named = [_mapping(item) for item in cast("list[object]", steps)]
+    (step,) = (item for item in named if item.get("name") == STEP)
+    return step
+
+
+def gate_script() -> str:
+    """The step's ``run`` text, byte for byte what the runner writes to disk."""
+    script = gate_step()["run"]
+    assert isinstance(script, str)
+    return script
 
 
 def test_design_step_gates_the_pull_request() -> None:
@@ -54,12 +74,34 @@ def test_design_step_gates_the_pull_request() -> None:
     assert "shadow" not in source
     assert source.index("- name: Ratchets (PR") < source.index(f"- name: {STEP}")
     step = gate_step()
-    assert "github.event_name == 'pull_request'" in step
-    assert "continue-on-error" not in step
-    assert "|| true" not in step
-    assert "DESIGN_BASE: origin/${{ github.base_ref }}" in step
-    assert "${{" not in step.split("run: |\n", 1)[1]
-    assert "make check-design" in step
+    assert step["if"] == "${{ !cancelled() && github.event_name == 'pull_request' }}"
+    assert step["env"] == {"DESIGN_BASE": "origin/${{ github.base_ref }}"}
+    assert "make check-design" in gate_script()
+    assert "|| true" not in gate_script()
+
+
+def test_expressions_never_reach_the_script() -> None:
+    """Actions expands ``${{ }}`` before bash runs, in comments too."""
+    assert "${{" not in gate_script()
+
+
+@pytest.mark.parametrize("scope", ["step", "job", "workflow"])
+def test_nothing_overrides_the_default_shell_or_softens_failure(scope: str) -> None:
+    """The default shell is ``bash -e {0}``; each override below changes it.
+
+    ``continue-on-error`` on the job turns a failed step into a green check.
+    """
+    holders = {
+        "step": gate_step(),
+        "job": _lint_job(),
+        "workflow": _workflow(),
+    }
+    holder = holders[scope]
+    assert "continue-on-error" not in holder
+    assert "shell" not in holder
+    assert "shell" not in _mapping(_mapping(holder.get("defaults", {})).get("run", {}))
+    if scope != "step":
+        assert "if" not in holder
 
 
 @pytest.mark.parametrize(
@@ -96,16 +138,14 @@ async def test_gate_reports_and_keeps_the_status(
         "GATE_OUTPUT": output,
         "GATE_STATUS": str(status),
     }
-    script = textwrap.dedent(gate_step().split("run: |\n", 1)[1])
+    # Actions' default shell, with no ``shell:`` set anywhere: ``bash -e {0}``,
+    # so no pipefail unless the script sets it itself.
+    script_file = tmp_path / "step.sh"
+    script_file.write_text(gate_script())
     process = await asyncio.create_subprocess_exec(
         "/bin/bash",
-        "--noprofile",
-        "--norc",
         "-e",
-        "-o",
-        "pipefail",
-        "-c",
-        script,
+        str(script_file),
         cwd=ROOT,
         env=env,
         stdout=asyncio.subprocess.PIPE,
