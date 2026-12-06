@@ -174,6 +174,50 @@ def test_a_process_whose_arguments_macos_refuses_is_unreadable(
     assert proc.pid in biffd_guard.scan().unreadable
 
 
+def _macos_refusal() -> SystemError:
+    """The error psutil on macOS raises for a refused ``KERN_PROCARGS2``."""
+    denied = PermissionError(13, "force permission denied")
+    refused = SystemError("proc_cmdline returned a result with an exception set")
+    refused.__cause__ = denied
+    return refused
+
+
+def test_a_daemon_whose_arguments_macos_refuses_is_still_described(
+    biffd_guard: BiffdGuard,
+    monkeypatch: pytest.MonkeyPatch,
+    idle_child: subprocess.Popen[bytes],
+) -> None:
+    """The reap report describes a daemon whose command line became unreadable."""
+    proc = idle_child
+
+    def refuse(self: psutil.Process) -> list[str]:
+        raise _macos_refusal()
+
+    monkeypatch.setattr(psutil.Process, "cmdline", refuse)
+    assert str(proc.pid) in biffd_guard.describe(psutil.Process(proc.pid))
+
+
+def test_a_daemon_whose_environment_macos_refuses_is_not_the_runs(
+    biffd_guard: BiffdGuard,
+    monkeypatch: pytest.MonkeyPatch,
+    idle_child: subprocess.Popen[bytes],
+) -> None:
+    """A biffd outside this process whose environment is refused is not claimed."""
+    proc = idle_child
+    real = psutil.Process.cmdline
+
+    def as_biffd(self: psutil.Process) -> list[str]:
+        return ["biffd"] if self.pid == proc.pid else real(self)
+
+    def refuse(self: psutil.Process) -> dict[str, str]:
+        raise _macos_refusal()
+
+    monkeypatch.setattr(psutil.Process, "cmdline", as_biffd)
+    monkeypatch.setattr(psutil.Process, "environ", refuse)
+    monkeypatch.setattr(psutil.Process, "children", lambda self, recursive: [])
+    assert proc.pid not in {daemon.pid for daemon in biffd_guard.scan().biffd}
+
+
 @pytest.mark.parametrize(
     ("cmdline", "expected"),
     [
