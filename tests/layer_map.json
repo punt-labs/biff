@@ -258,7 +258,6 @@
   "biff.server.caller_middleware": "client_adapters",
   "biff.server.caller_policy": "client_adapters",
   "biff.server.channel": "client_adapters",
-  "biff.server.channel_arrivals": "client_application",
   "biff.server.channel_check": "client_application",
   "biff.server.channel_content": "client_domain",
   "biff.server.channel_emitter": "client_application",

@@ -246,7 +246,6 @@ prefixes = [
     "client.host",
     "client.nudge",
     "server.arrivals_snapshot",
-    "server.channel_arrivals",
     "server.channel_check",
     "server.channel_emitter",
     "server.channel_gate",

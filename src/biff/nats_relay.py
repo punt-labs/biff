@@ -474,8 +474,9 @@ class NatsRelay(InboxFetch):
         self._names_kv: KeyValue | None = None
         # Set only by close() — the permanent "the session is ending" state;
         # a wedge teardown leaves it unset, so the next call redials. Checked
-        # by _live_nc_or_reconnect so a poke fire_and_forget arriving after
-        # close() cannot resurrect a client nothing owns or will ever close.
+        # by _live_nc_or_reconnect so a wake poke (_publish_inbox_notification,
+        # _publish_wall_notification) arriving after close() cannot resurrect a
+        # client nothing owns or will ever close.
         self._closed = False
         self._connect_lock = asyncio.Lock()
         self._wtmp_available: bool = False
@@ -499,16 +500,11 @@ class NatsRelay(InboxFetch):
         # reconnected one — it is true in both — so the epoch carries the datum
         # ``is_connected`` does not.
         self._reconnect_epoch = 0
-        self._reconnect_listeners: list[Callable[[], None]] = []
         self._missing = MissingStore(logger)
         # Session keys for which heartbeat() has already logged a missing-
         # session warning -- caps the warning at once per key rather than
         # once per heartbeat tick, which runs on a fixed interval forever.
         self._heartbeat_missing_warned: set[str] = set()
-
-    def _auth_kwargs(self) -> dict[str, str]:
-        """Build authentication keyword arguments for ``nats.connect()``."""
-        return self._auth.as_nats_kwargs() if self._auth is not None else {}
 
     def _tls_kwargs(self) -> dict[str, bool]:
         """Build TLS keyword arguments for ``nats.connect()``.
@@ -754,8 +750,6 @@ class NatsRelay(InboxFetch):
             # client object and _generation are unchanged — nats-py reconnects
             # in place — so the epoch is the only signal that this happened.
             self._reconnect_epoch += 1
-            for listener in self._reconnect_listeners:
-                listener()  # subscriptions are live again
 
         async def _on_closed() -> None:
             if self._generation != generation:
@@ -783,7 +777,7 @@ class NatsRelay(InboxFetch):
         """Call ``nats.connect()``, raising a redacted error on failure.
 
         ``auth_kwargs`` is a plain dict holding the raw token/seed/creds
-        value once :meth:`_auth_kwargs` expands ``RelayAuth`` into it --
+        value once ``RelayAuth.as_nats_kwargs`` expands it into it --
         unlike ``RelayAuth`` itself, this dict has no ``repr=False``
         protection. ``raise ... from None`` inside an ``except`` clause
         does NOT prevent the raw exception (and the traceback frame
@@ -798,7 +792,7 @@ class NatsRelay(InboxFetch):
         ``RelayConnectError().__context__ is None``, not merely
         display-suppressed.
         """
-        auth_kwargs = self._auth_kwargs()
+        auth_kwargs = self._auth.as_nats_kwargs() if self._auth is not None else {}
         error_kind: str | None = None
         nc = NatsClient()
         connected = False
@@ -1680,16 +1674,6 @@ class NatsRelay(InboxFetch):
         if self._missing.gone(exc, self._stream_name):
             msg = f"stream {self._stream_name} is missing"
             raise StoreMissingError(msg) from exc
-
-    def add_reconnect_listener(self, callback: Callable[[], None]) -> None:
-        """Call *callback* after each in-place reconnect, once subscriptions are live.
-
-        Core NATS replays nothing published while the connection was down, so a
-        listener reads durable state and announces what it missed.  The callback
-        runs on the event loop and must not block.
-        """
-        self._reconnect_listeners.append(callback)
-        logger.debug("reconnect listener added for %s", self._repo_name)
 
     async def inbox_high_water(self, session_key: str) -> int:
         """Return the larger stream sequence of the last message in either inbox.

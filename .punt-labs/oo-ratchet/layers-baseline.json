@@ -236,13 +236,6 @@
     "biff.relay_errors",
     "biff.server.channel"
   ],
-  "biff.server.channel_gate": [
-    "biff.relay_errors"
-  ],
-  "biff.server.channel_reading": [
-    "biff.relay",
-    "biff.talk_state"
-  ],
   "biff.server.daemon_calls": [
     "biff.server.state"
   ],

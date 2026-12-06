@@ -108,7 +108,6 @@ class DaemonChannelFeed:
         self._arrivals = DaemonArrivals()
         self._hub = hub or SnapshotHub()
         self._emitter = ChannelEmitter(
-            None,
             self.poke,
             check=check,
             limit=limit,

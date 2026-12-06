@@ -24,8 +24,6 @@ async def _caller(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
     return await rig.client(
         "kai",
         config=BiffConfig(user="kai", repo_name="_test-relay-tool"),
-        hostname="test-host",
-        pwd="/test",
         repo_root=tmp_path,
     )
 

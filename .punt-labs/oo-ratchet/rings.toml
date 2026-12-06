@@ -173,7 +173,6 @@ application = [
     "biff.repo_toggle",
     "biff.server.app",
     "biff.server.arrivals_snapshot",
-    "biff.server.channel_arrivals",
     "biff.server.channel_check",
     "biff.server.channel_emitter",
     "biff.server.channel_gate",

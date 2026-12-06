@@ -4,34 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol
 
 from biff.server.channel_content import ChannelEvent, EventKind
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    from biff.relay import Relay
-    from biff.talk_state import TalkState
-
-
-class ArrivalSource(Protocol):
-    """What the emitter reads: the relay, the talk state and this session's key."""
-
-    @property
-    def relay(self) -> Relay:
-        """The relay mail and walls arrive through."""
-        ...
-
-    @property
-    def talk(self) -> TalkState:
-        """The held talk state."""
-        ...
-
-    @property
-    def session_key(self) -> str:
-        """This session's ``user:tty`` key."""
-        ...
 
 
 class EventSink(Protocol):
@@ -56,15 +34,6 @@ class ArrivalReader(Protocol):
 
     async def reading(self, kind: EventKind) -> Reading:
         """Read *kind* now: its fingerprint, whether it is newer, and its event."""
-        ...
-
-
-@runtime_checkable
-class ReconnectNotifier(Protocol):
-    """A relay that reports an in-place reconnect to its listeners."""
-
-    def add_reconnect_listener(self, callback: Callable[[], None]) -> None:
-        """Call *callback* each time the connection is back."""
         ...
 
 

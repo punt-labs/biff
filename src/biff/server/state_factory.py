@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from biff.models import BiffConfig
 from biff.relay import DormantRelay, Relay
 from biff.server.state import RepoToggle, ServerState
-from biff.tty import generate_tty, get_hostname, get_pwd
+from biff.tty import generate_tty
 
 if TYPE_CHECKING:
     from biff.server.status_display import StatusDisplay
@@ -23,7 +23,7 @@ class StateBlueprint:
     :class:`~biff.relay.DormantRelay`, the relay that does nothing, unless a
     test passes an explicit *relay*.
 
-    Runtime identity (tty, hostname, pwd) is auto-generated when not
+    The runtime tty is auto-generated when not
     provided: each server instance gets a unique session key.
     """
 
@@ -34,8 +34,6 @@ class StateBlueprint:
     unread_path: Path | None = None
     unread_dir: Path | None = None
     tty: str | None = None
-    hostname: str | None = None
-    pwd: str | None = None
     dormant: bool = False
     follow_enablement: bool = False
     repo_root: Path | None = None
@@ -43,14 +41,12 @@ class StateBlueprint:
 
     def build(self) -> ServerState:
         """Create the ``ServerState`` this blueprint describes."""
-        tty, hostname, pwd = self._identity()
+        tty = self.tty or generate_tty()
         return ServerState(
             config=self.config,
             relay=self._selected_relay(),
             repo_common_root=self._common_root(),
             tty=tty,
-            hostname=hostname,
-            pwd=pwd,
             unread_path=self.unread_path,
             unread_dir=self.unread_dir,
             dormant=self.dormant,
@@ -73,11 +69,3 @@ class StateBlueprint:
         ``Path("")``, matching the fail-open contract in DES-054.
         """
         return self.repo_common_root or self.repo_root or Path()
-
-    def _identity(self) -> tuple[str, str, str]:
-        """Return ``(tty, hostname, pwd)``, generated where not given."""
-        return (
-            self.tty or generate_tty(),
-            self.hostname or get_hostname(),
-            self.pwd or get_pwd(),
-        )

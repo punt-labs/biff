@@ -354,9 +354,9 @@ async def test_a_repository_asked_for_twice_is_the_same_repository(
 
 
 async def test_state_fields_reach_the_server_behind_the_client(rig: DaemonRig) -> None:
-    client = await rig.client("kai", hostname="another-host", dormant=True)
+    client = await rig.client("kai", dormant=True)
 
-    assert (client.state.hostname, client.state.dormant) == ("another-host", True)
+    assert client.state.dormant is True
 
 
 async def test_a_config_given_to_a_client_is_the_one_its_state_has(

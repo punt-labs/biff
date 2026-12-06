@@ -10,6 +10,8 @@ from biff.cli_display import CliDisplay
 from biff.models import BiffConfig
 from biff.relay import Relay
 from biff.relay_select import RelaySelector
+from biff.server.channel_emitter import ChannelEmitter
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.state import ServerState
 from biff.server.state_factory import StateBlueprint
 
@@ -21,8 +23,6 @@ class StateFields(TypedDict, total=False):
     unread_path: Path | None
     unread_dir: Path | None
     tty: str | None
-    hostname: str | None
-    pwd: str | None
     dormant: bool
     follow_enablement: bool
     repo_root: Path | None
@@ -44,9 +44,23 @@ def create_state(
         fields["relay"] = RelaySelector(config, data_dir).select(
             dormant=dormant and not following
         )
-    return StateBlueprint(
+    state = StateBlueprint(
         config,
         CliInvocation.repo_toggle(),
         CliDisplay.status_display(),
         **fields,
     ).build()
+    # ``McpAssembly.feed_channel_from`` gives the product's state its emitter; a
+    # test that has no biffd link gets one over arrivals that never change.
+    arrivals = DaemonArrivals()
+    object.__setattr__(
+        state,
+        "emitter",
+        ChannelEmitter(
+            lambda: None,
+            arrivals=arrivals,
+            gate=DaemonGate(arrivals),
+            check=state.channel_check,
+        ),
+    )
+    return state

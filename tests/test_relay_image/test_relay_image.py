@@ -84,14 +84,10 @@ class TestPresenceAndMessaging:
         kai = await rig.client(
             "kai",
             config=_client_config(relay_container, "kai"),
-            hostname="test-host",
-            pwd="/test",
         )
         eric = await rig.client(
             "eric",
             config=_client_config(relay_container, "eric"),
-            hostname="test-host",
-            pwd="/test",
         )
 
         await kai.call("plan", message="verifying the relay image")
@@ -110,14 +106,10 @@ class TestPresenceAndMessaging:
         kai = await rig.client(
             "kai",
             config=_client_config(relay_container, "kai"),
-            hostname="test-host",
-            pwd="/test",
         )
         eric = await rig.client(
             "eric",
             config=_client_config(relay_container, "eric"),
-            hostname="test-host",
-            pwd="/test",
         )
 
         await kai.call("write", to="@eric", message="relay image works")

@@ -13,12 +13,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.models import BiffConfig, Message
+from biff.models import BiffConfig
 from biff.server import channel
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel import ChannelLink
+from biff.server.channel_emitter import ChannelEmitter
 from biff.server.channel_handshake import ChannelHandshake
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
+from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state
 from tests.test_channel_emitter import _Sink
 
@@ -33,6 +37,7 @@ class _Wired:
     state: ServerState
     sink: _Sink
     link: ChannelLink
+    arrivals: DaemonArrivals
 
 
 @pytest.fixture(autouse=True)
@@ -41,12 +46,21 @@ def _short_send_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _wire(state: ServerState) -> _Wired:
+    arrivals = DaemonArrivals()
+    arrivals.refresh(ArrivalsSnapshot.of(QUIET_ARRIVALS))
+    emitter = ChannelEmitter(
+        lambda: None,
+        arrivals=arrivals,
+        gate=DaemonGate(arrivals),
+        check=state.channel_check,
+    )
+    object.__setattr__(state, "emitter", emitter)
     sink = _Sink()
     link = ChannelLink()
     link.observe(sink)
-    state.emitter.serve(link)
-    state.emitter.initialized()
-    return _Wired(state, sink, link)
+    emitter.serve(link)
+    emitter.initialized()
+    return _Wired(state, sink, link, arrivals)
 
 
 @pytest.fixture
@@ -55,8 +69,6 @@ def wired(tmp_path: Path) -> _Wired:
         BiffConfig(user="kai", repo_name="_test-wiring"),
         tmp_path / "relay",
         tty="tty1",
-        hostname="test-host",
-        pwd="/test",
     )
     return _wire(state)
 
@@ -72,8 +84,8 @@ class TestSecondInitializeWithADebt:
         )
         await PROCESS_SESSION.handshake_delivery.capture_session(session)
         PROCESS_SESSION.handshake_delivery._pending_notify = True
-        await state.relay.deliver(
-            Message(from_user="eric", to_user=state.session_key, body="hi")
+        wired.arrivals.refresh(
+            ArrivalsSnapshot.of({**QUIET_ARRIVALS, "mark": 1, "unread": 1})
         )
         on_request, on_notify = AsyncMock(return_value={}), AsyncMock()
         request, notify = ChannelHandshake.watch(state.emitter, on_request, on_notify)

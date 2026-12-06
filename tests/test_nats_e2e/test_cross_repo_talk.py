@@ -55,7 +55,7 @@ async def _serve(
 ) -> DaemonCaller:
     """Return the client of *user* in *repo* peered with *peers*."""
     config = BiffConfig(user=user, repo_name=repo, relay_url=nats_server, peers=peers)
-    return await rig.client(user, config=config, hostname="h", pwd="/w")
+    return await rig.client(user, config=config)
 
 
 @pytest.fixture
@@ -214,9 +214,9 @@ class TestVisibilityGate:
         identity subject sees nothing.
         """
         kai_cfg = BiffConfig(user="kai", repo_name=_KAI_REPO, relay_url=nats_server)
-        kai_r = await rig.client("kai", config=kai_cfg, hostname="h", pwd="/w")
+        kai_r = await rig.client("kai", config=kai_cfg)
         eric_cfg = BiffConfig(user="eric", repo_name=_ERIC_REPO, relay_url=nats_server)
-        eric_r = await rig.client("eric", config=eric_cfg, hostname="h", pwd="/w")
+        eric_r = await rig.client("eric", config=eric_cfg)
         eric_state = eric_r.state
         await eric_r.call("plan", message="on vox")
 

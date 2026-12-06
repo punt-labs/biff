@@ -34,23 +34,17 @@ def _text(result: Any) -> str:
 
 @pytest.fixture
 async def kai_session_1(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
-    )
+    return await rig.client("kai", session_id="kai-1")
 
 
 @pytest.fixture
 async def kai_session_2(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "kai", session_id="kai-2", hostname="host-a", pwd="/project/b"
-    )
+    return await rig.client("kai", session_id="kai-2")
 
 
 @pytest.fixture
 async def eric_session(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
-    )
+    return await rig.client("eric", session_id="eric-1")
 
 
 @pytest.fixture
@@ -163,15 +157,11 @@ class TestOfflineDelivery:
 
     async def test_broadcast_persists_offline(self, rig: DaemonRig) -> None:
         # Eric sends to @kai — kai has NO active session (offline delivery)
-        eric = await rig.client(
-            "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
-        )
+        eric = await rig.client("eric", session_id="eric-1")
         await eric.call("write", to="@kai", message="offline msg")
 
         # Kai comes online later and reads the message
-        kai = await rig.client(
-            "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
-        )
+        kai = await rig.client("kai", session_id="kai-1")
         assert "offline msg" in await kai.call("read_messages")
 
 

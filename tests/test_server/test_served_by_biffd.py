@@ -17,7 +17,7 @@ __all__ = ["rig"]
 
 @pytest.fixture
 async def kai(rig: DaemonRig) -> DaemonCaller:
-    return await rig.unbound_client("kai", "_test-biffd", hostname="h", pwd="/p")
+    return await rig.unbound_client("kai", "_test-biffd")
 
 
 async def _biffd_registers(state: ServerState, session_id: str) -> str:

@@ -1,9 +1,6 @@
 [
   "biff.server.caller_middleware -> daemon_application",
   "biff.server.channel_emitter -> daemon_domain",
-  "biff.server.channel_gate -> daemon_domain",
-  "biff.server.channel_reading -> daemon_adapters",
-  "biff.server.channel_reading -> daemon_application",
   "biff.server.daemon_calls -> daemon_application",
   "biff.server.daemon_channel_tools -> daemon_application",
   "biff.server.daemon_channel_tools -> daemon_domain",

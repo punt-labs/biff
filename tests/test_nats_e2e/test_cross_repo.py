@@ -32,7 +32,7 @@ async def kai_biff(rig: DaemonRig, nats_server: str) -> DaemonCaller:
         relay_url=nats_server,
         peers=("_test-vox",),
     )
-    return await rig.client("kai", config=config, hostname="host-biff", pwd="/biff")
+    return await rig.client("kai", config=config)
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ async def eric_vox(rig: DaemonRig, nats_server: str) -> DaemonCaller:
         relay_url=nats_server,
         peers=("_test-biff",),
     )
-    return await rig.client("eric", config=config, hostname="host-vox", pwd="/vox")
+    return await rig.client("eric", config=config)
 
 
 @pytest.fixture
@@ -55,9 +55,7 @@ async def priya_quarry(rig: DaemonRig, nats_server: str) -> DaemonCaller:
         repo_name="_test-quarry",
         relay_url=nats_server,
     )
-    return await rig.client(
-        "priya", config=config, hostname="host-quarry", pwd="/quarry"
-    )
+    return await rig.client("priya", config=config)
 
 
 class TestCrossRepoPresence:

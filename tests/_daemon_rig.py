@@ -353,8 +353,6 @@ class DaemonRig:
             raise ValueError(msg)
         where = self._repo_of(repo, config)
         session = session_id or f"{user}-session{self.session_suffix}"
-        fields.setdefault("hostname", "test-host")
-        fields.setdefault("pwd", "/test")
         # The state has no relay of its own; a test seeds and reads the one biffd
         # holds, through the files it shares.
         fields.setdefault("relay", LocalRelay(where.data_dir))

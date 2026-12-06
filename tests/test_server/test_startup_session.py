@@ -21,8 +21,6 @@ def state(tmp_path: Path) -> ServerState:
     return create_state(
         BiffConfig(user="kai", repo_name="_test-startup", poll_interval=0.05),
         tmp_path / "data",
-        hostname="h",
-        pwd="/p",
         unread_dir=tmp_path / "unread",
     )
 

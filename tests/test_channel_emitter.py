@@ -1,27 +1,27 @@
-"""The channel emitter: detection, content, record, rate and the deferred send.
+"""The channel emitter: content, record, rate and the deferred send.
 
 Each test names the obligation of ``docs/specs/notification.tex`` ("What the
-implementation owes") it proves, as ``O<n>``.  The relay is the real local
-relay; the client is a real ``ChannelLink`` over a write stream the test
-controls, because a fake link that raises would prove nothing about what the
-SDK does with a stalled write.
+implementation owes") it proves, as ``O<n>``.  The emitter reads what biffd
+reports (``DaemonArrivals``); the client is a real ``ChannelLink`` over a write
+stream the test controls, because a fake link that raises would prove nothing
+about what the SDK does with a stalled write.  How each kind of arrival is
+detected from biffd's snapshots is covered by ``test_daemon_arrivals.py``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.invite_expiry import PENDING_INVITE_TTL
-from biff.models import Message, UnreadSummary, UserSession, WallPost
-from biff.relay import LocalRelay
+from biff.frames import Event
+from biff.models import WallPost
 from biff.server import channel
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel import ChannelLink
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
@@ -30,18 +30,17 @@ from biff.server.channel_emitter import (
     RETRY_SECONDS,
     ChannelEmitter,
 )
+from biff.server.channel_gate import Gate
 from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit
-from biff.talk_state import TalkState
+from biff.server.channel_reading import Reading
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from mcp.shared.message import SessionMessage
-
-_ME = "kai:abc12345"
-_PEER = "eric:def67890"
 
 
 class _Clock:
@@ -88,107 +87,184 @@ def _params(frame: dict[str, object]) -> dict[str, object]:
     return cast("dict[str, object]", frame["params"])
 
 
-class _CountingRelay(LocalRelay):
-    """A local relay whose unread count a test can script, and whose reads it counts."""
+class _Arrivals:
+    """``DaemonArrivals`` that counts readings and can fail the mail one."""
 
-    scripted: list[int] | None = None
-    reads = 0
-    fails_with: Exception | None = None
-    session_fails_with: Exception | None = None
+    def __init__(self, inner: DaemonArrivals) -> None:
+        self.inner = inner
+        self.reads = 0
+        self.fails_with: Exception | None = None
 
-    async def inbox_high_water(self, session_key: str) -> int:
+    async def reading(self, kind: EventKind) -> Reading:
         self.reads += 1
-        if self.fails_with is not None:
+        if self.fails_with is not None and kind is EventKind.MAIL:
             raise self.fails_with
-        return await super().inbox_high_water(session_key)
+        return await self.inner.reading(kind)
 
-    async def get_session(self, session_key: str) -> UserSession | None:
-        if self.session_fails_with is not None:
-            raise self.session_fails_with
-        return await super().get_session(session_key)
 
-    async def get_unread_summary(self, session_key: str) -> UnreadSummary:
-        if self.scripted:
-            return UnreadSummary(count=self.scripted.pop(0))
-        return await super().get_unread_summary(session_key)
+class _Gate:
+    """``DaemonGate`` whose mesg read a test can make fail."""
+
+    def __init__(self, inner: DaemonGate) -> None:
+        self._inner = inner
+        self.unreadable = False
+
+    def initializing(self) -> None:
+        self._inner.initializing()
+
+    def initialized(self) -> None:
+        self._inner.initialized()
+
+    async def state(self) -> Gate:
+        gate = await self._inner.state()
+        return Gate.UNREADABLE if self.unreadable and gate is Gate.OPEN else gate
 
 
 @dataclass
-class _Source:
-    relay: _CountingRelay
-    talk: TalkState
-    session_key: str = _ME
+class _Biffd:
+    """What biffd would report for the session: the snapshot and its talk events."""
+
+    arrivals: DaemonArrivals
+    mark: int = 0
+    unread: int = 0
+    mesg_on: bool = True
+    wall: WallPost | None = None
+    invites: list[tuple[str, str]] = field(
+        default_factory=lambda: cast("list[tuple[str, str]]", [])
+    )
+    lines: int = 0
+    walls_posted: int = 0
+
+    def push(self) -> None:
+        self.arrivals.refresh(
+            ArrivalsSnapshot(
+                mark=self.mark,
+                unread=self.unread,
+                wall=self.wall,
+                invites=tuple(self.invites),
+                talk_pending=0,
+                talk_lines=self.lines,
+                mesg_on=self.mesg_on,
+                plan="",
+                phase="idle",
+                partner="",
+                partner_tty="",
+                tty_name="",
+            )
+        )
 
 
 @dataclass
 class _Rig:
     emitter: ChannelEmitter
-    source: _Source
+    arrivals: _Arrivals
+    gate: _Gate
+    biffd: _Biffd
     sink: _Sink
     clock: _Clock
     link: ChannelLink
     wakes: list[int]
     check: ChannelCheck
 
-    async def mail(self, n: int = 1, *, to: str = _ME, sender: str = "eric") -> None:
-        for i in range(n):
-            await self.source.relay.deliver(
-                Message(from_user=sender, to_user=to, body=f"SECRET-BODY-{i}")
-            )
+    def build_emitter(
+        self, wake: Callable[[], None], *, limit: RateLimit | None = None
+    ) -> ChannelEmitter:
+        """Return another emitter over the same arrivals, closed until initialised."""
+        return ChannelEmitter(
+            wake,
+            arrivals=self.arrivals,
+            gate=_Gate(DaemonGate(self.arrivals.inner)),
+            limit=limit,
+            clock=self.clock,
+        )
 
-    async def wall(
+    def mail(self, n: int = 1) -> None:
+        self.biffd.mark += n
+        self.biffd.unread += n
+        self.biffd.push()
+
+    def read_mail(self) -> None:
+        """Read every message: the unread count falls, the mark does not."""
+        self.biffd.unread = 0
+        self.biffd.push()
+
+    def wall(
         self, *, user: str = "eric", tty: str = "tty9", text: str = "SECRET-WALL"
     ) -> WallPost:
+        self.biffd.walls_posted += 1
         post = WallPost(
             text=text,
             from_user=user,
             from_tty=tty,
-            posted_at=datetime.now(UTC),
+            posted_at=datetime(2030, 1, 1, tzinfo=UTC)
+            + timedelta(seconds=self.biffd.walls_posted),
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
-        await self.source.relay.set_wall(post)
+        self.show_wall(post)
         return post
 
-    def invite(
-        self, *, user: str = "eric", tty: str = "tty9", key: str = _PEER
-    ) -> None:
-        self.emitter.receive_frame(
-            {
-                "type": "invite",
-                "from": user,
-                "from_tty": tty,
-                "from_key": key,
-                "to_key": _ME,
-                "body": "SECRET-INVITE",
-            }
-        )
+    def show_wall(self, post: WallPost) -> None:
+        self.biffd.wall = post
+        self.biffd.push()
+
+    def invite(self, *, user: str = "eric", tty: str = "tty9") -> None:
+        """Invite: a sender that invites again has withdrawn and sent anew."""
+        key = (user, tty)
+        if key in self.biffd.invites:
+            self.biffd.invites.remove(key)
+            self.biffd.push()
+        self.biffd.invites.append(key)
+        self.biffd.push()
+
+    def withdraw(self, *, user: str, tty: str) -> None:
+        self.biffd.invites.remove((user, tty))
+        self.biffd.push()
+
+    def partner_message(self) -> None:
+        self.biffd.lines += 1
+        self.biffd.arrivals.count(Event(seq=1, kind="talk_line", data={}))
+        self.biffd.push()
+
+    def drain_talk(self) -> None:
+        """``talk_read`` took every queued line."""
+        self.biffd.lines = 0
+        self.biffd.push()
+
+    def rebind(self) -> None:
+        """The server follows another session, whose inbox starts from nothing."""
+        self.biffd.arrivals.forget()
+        self.biffd.mark = 0
+        self.biffd.unread = 0
+        self.biffd.push()
 
     def open(self) -> None:
         self.emitter.initialized()
 
-    async def mesg(self, *, enabled: bool) -> None:
-        """Write the session record the way ``/mesg`` does."""
-        await self.source.relay.update_session(
-            UserSession(user="kai", tty="abc12345", biff_enabled=enabled)
-        )
+    def mesg(self, *, enabled: bool) -> None:
+        """Say what ``/mesg`` wrote into the session record."""
+        self.biffd.mesg_on = enabled
+        self.biffd.push()
 
 
 @pytest.fixture
-def rig(tmp_path: Path) -> _Rig:
-    relay = _CountingRelay(data_dir=tmp_path)
-    talk = TalkState(
-        relay=relay, user="kai", tty="abc12345", session_key=_ME, tty_name="tty1"
-    )
-    source = _Source(relay, talk)
+def rig() -> _Rig:
+    arrivals = DaemonArrivals()
+    arrivals.is_whom("kai", frozenset({"tty1"}))
+    biffd = _Biffd(arrivals)
+    biffd.push()
+    flaky = _Arrivals(arrivals)
+    gate = _Gate(DaemonGate(arrivals))
     wakes: list[int] = []
     clock = _Clock()
     check = ChannelCheck(clock)
-    emitter = ChannelEmitter(source, lambda: wakes.append(1), clock=clock, check=check)
+    emitter = ChannelEmitter(
+        lambda: wakes.append(1), arrivals=flaky, gate=gate, clock=clock, check=check
+    )
     sink = _Sink()
     link = ChannelLink()
     link.observe(sink)
     emitter.serve(link)
-    return _Rig(emitter, source, sink, clock, link, wakes, check)
+    return _Rig(emitter, flaky, gate, biffd, sink, clock, link, wakes, check)
 
 
 @pytest.fixture(autouse=True)
@@ -204,7 +280,7 @@ class TestInitialisationGate:
         self, rig: _Rig
     ) -> None:
         """O1."""
-        await rig.wall()
+        rig.wall()
 
         await rig.emitter.check()
         assert rig.sink.frames == []
@@ -215,16 +291,16 @@ class TestInitialisationGate:
 
     async def test_nothing_is_read_before_initialized(self, rig: _Rig) -> None:
         """O1: a gated pass touches no relay."""
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        assert rig.source.relay.reads == 0
+        assert rig.arrivals.reads == 0
 
     async def test_a_second_initialize_closes_the_gate_until_initialized(
         self, rig: _Rig
     ) -> None:
         """O1."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.emitter.initializing()
 
         await rig.emitter.check()
@@ -249,14 +325,14 @@ class TestMesg:
     ) -> None:
         """O2."""
         rig.open()
-        await rig.mesg(enabled=False)
-        await rig.mail(2)
-        await rig.wall()
+        rig.mesg(enabled=False)
+        rig.mail(2)
+        rig.wall()
 
         await rig.emitter.check()
         assert rig.sink.frames == []
 
-        await rig.mesg(enabled=True)
+        rig.mesg(enabled=True)
         await rig.emitter.check()
         assert sorted(m["kind"] for m in rig.sink.metas) == ["mail", "wall"]
 
@@ -269,18 +345,6 @@ class TestMesg:
         rig.emitter.tool_called()
         assert rig.wakes == [1]
 
-    async def test_an_unreadable_session_record_closes_the_gate_loudly(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """O2."""
-        rig.open()
-        await rig.mail()
-        rig.source.relay.session_fails_with = TimeoutError()
-        with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
-            await rig.emitter.check()
-        assert rig.sink.frames == []
-        assert [r.levelname for r in caplog.records] == ["WARNING"]
-
 
 # -- O3: owed is derived, per kind ----------------------------------------------
 
@@ -291,9 +355,9 @@ class TestMail:
     ) -> None:
         """O3, O6."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail(9)
+        rig.mail(9)
         await rig.emitter.check()  # inside the window: held, not sent
         assert len(rig.sink.frames) == 1
 
@@ -307,11 +371,10 @@ class TestMail:
     ) -> None:
         """O3: two read, two arrive."""
         rig.open()
-        await rig.mail(2)
+        rig.mail(2)
         await rig.emitter.check()
-        keys = [m.id for m in await rig.source.relay.fetch(_ME)]
-        await rig.source.relay.mark_read(_ME, keys)
-        await rig.mail(2)
+        rig.read_mail()
+        rig.mail(2)
         rig.clock.advance(31)
 
         await rig.emitter.check()
@@ -321,49 +384,25 @@ class TestMail:
             {"kind": "mail", "count": "2"},
         ]
 
-    async def test_a_flapping_count_does_not_hide_or_repeat_an_arrival(
-        self, rig: _Rig
-    ) -> None:
-        """O3: a stale fetch after a read reports 2, 1, 2; the mark is what counts."""
-        rig.open()
-        await rig.mail(2)
-        rig.source.relay.scripted = [2, 1, 2]
-
-        await rig.emitter.check()
-        rig.clock.advance(31)
-        await rig.emitter.check()  # the same arrivals: nothing new
-        rig.clock.advance(31)
-        await rig.emitter.check()
-
-        assert rig.sink.metas == [{"kind": "mail", "count": "2"}]
-
     async def test_mail_names_no_sender_and_no_body(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail(sender="mallory")
+        rig.mail()
         await rig.emitter.check()
         assert "mallory" not in rig.sink.contents[0]
         assert "SECRET" not in rig.sink.contents[0]
-
-    async def test_a_broadcast_mail_to_the_user_inbox_is_announced(
-        self, rig: _Rig
-    ) -> None:
-        rig.open()
-        await rig.mail(to="kai")
-        await rig.emitter.check()
-        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
 
 class TestWall:
     async def test_a_wall_names_a_claimed_sender_and_no_body(self, rig: _Rig) -> None:
         rig.open()
-        await rig.wall(text="SECRET-WALL")
+        rig.wall(text="SECRET-WALL")
         await rig.emitter.check()
         assert rig.sink.contents == ["Call wall: new wall from eric:tty9."]
 
     async def test_this_sessions_own_wall_emits_nothing(self, rig: _Rig) -> None:
         """O3."""
         rig.open()
-        await rig.wall(user="kai", tty="tty1")
+        rig.wall(user="kai", tty="tty1")
         await rig.emitter.check()
         assert rig.sink.frames == []
 
@@ -372,7 +411,7 @@ class TestWall:
     ) -> None:
         """O3: the key is (posted_at, from_user, from_tty); time left is not in it."""
         rig.open()
-        await rig.wall()
+        rig.wall()
         await rig.emitter.check()
         rig.clock.advance(120)
         await rig.emitter.check()
@@ -382,10 +421,10 @@ class TestWall:
     async def test_each_wall_key_is_announced_once(self, rig: _Rig) -> None:
         """O3."""
         rig.open()
-        await rig.wall(text="first")
+        rig.wall(text="first")
         await rig.emitter.check()
         rig.clock.advance(31)
-        await rig.wall(text="second")  # a new post, a new posted_at
+        rig.wall(text="second")  # a new post, a new posted_at
         await rig.emitter.check()
         await rig.emitter.check()
         assert [m["kind"] for m in rig.sink.metas] == ["wall", "wall"]
@@ -395,14 +434,14 @@ class TestWall:
     ) -> None:
         """O3: the session user's other tty is shown by its address."""
         rig.open()
-        await rig.wall(user="kai", tty="tty7")
+        rig.wall(user="kai", tty="tty7")
         await rig.emitter.check()
         assert rig.sink.contents == ["Call wall: new wall from kai:tty7."]
 
     async def test_a_128_character_sender_is_a_teammate(self, rig: _Rig) -> None:
         """O3."""
         rig.open()
-        await rig.wall(user="e" * 128)
+        rig.wall(user="e" * 128)
         await rig.emitter.check()
         assert rig.sink.contents[0].startswith("Call wall: new wall from a teammate")
 
@@ -419,16 +458,6 @@ class TestTalk:
         assert rig.sink.metas == [{"kind": "talk_invite"}]
         assert rig.sink.contents[0].startswith("Call talk_read: talk invite from")
         assert "SECRET" not in rig.sink.contents[0]
-
-    async def test_queued_to_pending_is_not_a_new_invite(self, rig: _Rig) -> None:
-        """O3."""
-        rig.open()
-        rig.invite()
-        await rig.emitter.check()
-        rig.source.talk.drain_for_agent()
-        rig.clock.advance(31)
-        await rig.emitter.check()
-        assert len(rig.sink.frames) == 1
 
     async def test_the_same_session_inviting_again_is_announced_again(
         self, rig: _Rig
@@ -447,63 +476,22 @@ class TestTalk:
     ) -> None:
         """O3."""
         rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "SECRET-MSG",
-            }
-        )
+        rig.partner_message()
         await rig.emitter.check()
         assert rig.sink.contents == [
             "Call talk_read: new message from your talk partner."
         ]
-
-    async def test_a_message_from_another_session_is_not_announced(
-        self, rig: _Rig
-    ) -> None:
-        """O3: after the partner-key check."""
-        rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "x",
-                "from_key": "mallory:1",
-                "to_key": _ME,
-                "body": "b",
-            }
-        )
-        await rig.emitter.check()
-        assert rig.sink.frames == []
 
     async def test_a_message_after_talk_read_drained_the_queue_is_announced(
         self, rig: _Rig
     ) -> None:
         """O3."""
         rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        frame = {
-            "type": "message",
-            "from": "eric",
-            "from_key": _PEER,
-            "to_key": _ME,
-            "body": "b",
-        }
-        rig.emitter.receive_frame(frame)
+        rig.partner_message()
         await rig.emitter.check()
-        rig.source.talk.drain_for_agent()
+        rig.drain_talk()
         rig.clock.advance(31)
-        rig.emitter.receive_frame(frame)
+        rig.partner_message()
         await rig.emitter.check()
         assert len(rig.sink.frames) == 2
 
@@ -515,9 +503,8 @@ class TestNeverStale:
     async def test_mail_read_before_the_send_is_not_announced(self, rig: _Rig) -> None:
         """O4."""
         rig.open()
-        await rig.mail()
-        for m in await rig.source.relay.fetch(_ME):
-            await rig.source.relay.mark_read(_ME, [m.id])
+        rig.mail()
+        rig.read_mail()
         await rig.emitter.check()
         assert rig.sink.frames == []
 
@@ -527,10 +514,11 @@ class TestNeverStale:
         rig.invite()
         await rig.emitter.check()  # announced; now a second one is held
         rig.clock.advance(1)
-        rig.invite(key="eric:other")
+        rig.invite(tty="tty8")
         await rig.emitter.check()
         assert rig.emitter.held == {EventKind.TALK_INVITE}
-        rig.source.talk.expire_stale_invites(now=_far_future())
+        rig.biffd.invites.clear()  # biffd drops an invite past its TTL
+        rig.biffd.push()
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
@@ -543,20 +531,9 @@ class TestNeverStale:
     ) -> None:
         """O4: only a queued message from the accepted partner is live."""
         rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "b",
-            }
-        )
-        rig.source.talk.drain_for_agent()
-        rig.invite(user="sam", key="sam:third")  # queued, and not a message
+        rig.partner_message()
+        rig.drain_talk()
+        rig.invite(user="sam", tty="tty3")  # queued, and not a message
 
         await rig.emitter.check()
 
@@ -565,26 +542,15 @@ class TestNeverStale:
     async def test_a_drained_message_queue_is_not_announced(self, rig: _Rig) -> None:
         """O4."""
         rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "b",
-            }
-        )
-        rig.source.talk.drain_for_agent()
+        rig.partner_message()
+        rig.drain_talk()
         await rig.emitter.check()
         assert rig.sink.frames == []
 
     async def test_an_expired_wall_is_not_announced(self, rig: _Rig) -> None:
         """O4."""
         rig.open()
-        await rig.source.relay.set_wall(
+        rig.show_wall(
             WallPost.model_construct(
                 text="old",
                 from_user="eric",
@@ -597,12 +563,6 @@ class TestNeverStale:
         assert rig.sink.frames == []
 
 
-def _far_future() -> float:
-    import time
-
-    return time.monotonic() + PENDING_INVITE_TTL + 5
-
-
 # -- O5: the record -------------------------------------------------------------
 
 
@@ -612,7 +572,7 @@ class TestRecord:
     ) -> None:
         """O5."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.sink.stall = True
         await rig.emitter.check()
         assert rig.sink.frames == []
@@ -627,11 +587,11 @@ class TestRecord:
     async def test_a_mail_arriving_during_the_send_survives_it(self, rig: _Rig) -> None:
         """O5: the record is the value read before the send, not at completion."""
         rig.open()
-        await rig.mail()
+        rig.mail()
 
         async def arrives_mid_send() -> None:
             rig.sink.on_send.clear()
-            await rig.mail()
+            rig.mail()
 
         rig.sink.on_send.append(arrives_mid_send)
         await rig.emitter.check()
@@ -645,7 +605,7 @@ class TestRecord:
     ) -> None:
         """O5."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.link.detach()
         await rig.emitter.check()
         rig.link.observe(rig.sink)
@@ -662,9 +622,9 @@ class TestRate:
     async def test_one_event_per_kind_per_thirty_seconds(self, rig: _Rig) -> None:
         """O6."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert len(rig.sink.frames) == 1
 
@@ -681,9 +641,9 @@ class TestRate:
     ) -> None:
         """O6."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.wall()
+        rig.wall()
         await rig.emitter.check()
         assert [m["kind"] for m in rig.sink.metas] == ["mail", "wall"]
 
@@ -691,7 +651,7 @@ class TestRate:
         """O6."""
         rig.open()
         for _ in range(12):
-            await rig.mail()
+            rig.mail()
             await rig.emitter.check()
             rig.clock.advance(31)
         assert len(rig.sink.frames) == 10
@@ -702,17 +662,14 @@ class TestRate:
 
     async def test_the_limit_is_configurable(self, rig: _Rig) -> None:
         """O6."""
-        tight = ChannelEmitter(
-            rig.source,
-            rig.wakes.clear,
-            limit=RateLimit(per_kind=5, limit=2, span=60),
-            clock=rig.clock,
+        tight = rig.build_emitter(
+            rig.wakes.clear, limit=RateLimit(per_kind=5, limit=2, span=60)
         )
         tight.serve(rig.link)
         tight.initialized()
-        await rig.mail()
+        rig.mail()
         await tight.check()
-        await rig.mail()
+        rig.mail()
         rig.clock.advance(6)
         await tight.check()
         assert len(rig.sink.frames) == 2
@@ -727,7 +684,7 @@ class TestTimer:
         rig.open()
         await rig.emitter.check()
         assert not rig.emitter.is_timer_armed()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert not rig.emitter.is_timer_armed()  # sent, nothing held
 
@@ -736,9 +693,9 @@ class TestTimer:
     ) -> None:
         """O7."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert rig.emitter.is_timer_armed()
         assert rig.emitter.held == {EventKind.MAIL}
@@ -752,10 +709,10 @@ class TestTimer:
     async def test_a_closed_link_arms_nothing(self, rig: _Rig) -> None:
         """O7."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.link.detach()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert not rig.emitter.is_timer_armed()
 
@@ -766,14 +723,17 @@ class TestTimer:
         # One second is ten times the stall simulated below; the same limiter logic
         # is covered without a real clock by the tests around this one.
         real = ChannelEmitter(
-            rig.source, lambda: None, limit=RateLimit(per_kind=1.0, limit=10, span=60)
+            lambda: None,
+            arrivals=rig.arrivals,
+            gate=_Gate(DaemonGate(rig.arrivals.inner)),
+            limit=RateLimit(per_kind=1.0, limit=10, span=60),
         )
         real.serve(rig.link)
         real.initialized()
-        await rig.mail()
+        rig.mail()
         await real.check()
         await asyncio.sleep(0.1)  # a slow runner between the two checks
-        await rig.mail()
+        rig.mail()
         await real.check()
         assert real.is_timer_armed()
 
@@ -790,9 +750,9 @@ class TestTimer:
     async def test_firing_sends_a_held_kind(self, rig: _Rig) -> None:
         """O8: send."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.clock.advance(31)
         await rig.emitter.deferred_send()
@@ -801,12 +761,11 @@ class TestTimer:
     async def test_firing_drops_a_kind_nothing_is_owed_for(self, rig: _Rig) -> None:
         """O8: drop."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        for m in await rig.source.relay.fetch(_ME):
-            await rig.source.relay.mark_read(_ME, [m.id])
+        rig.read_mail()
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
@@ -820,11 +779,11 @@ class TestTimer:
     ) -> None:
         """O8: TimerGated."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mesg(enabled=False)
+        rig.mesg(enabled=False)
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
@@ -832,16 +791,16 @@ class TestTimer:
         assert len(rig.sink.frames) == 1
         assert rig.emitter.held == frozenset()
         assert not rig.emitter.is_timer_armed()
-        await rig.mesg(enabled=True)
+        rig.mesg(enabled=True)
         await rig.emitter.check()
         assert len(rig.sink.frames) == 2  # still owed: the record never moved
 
     async def test_firing_before_initialize_releases_the_kind(self, rig: _Rig) -> None:
         """O8: TimerGated."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.emitter.initializing()
         rig.clock.advance(31)
@@ -858,12 +817,12 @@ class TestTimer:
     ) -> None:
         """O8: the first timeout re-arms the kind; the second releases it."""
         rig.open()
-        await rig.mail()
-        await rig.wall()
+        rig.mail()
+        rig.wall()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         rig.clock.advance(1)
-        await rig.wall(text="again")
+        rig.wall(text="again")
         rig.clock.advance(31)
         rig.sink.stall = True
         await rig.emitter.check()  # both time out once
@@ -879,14 +838,14 @@ class TestTimer:
     ) -> None:
         """O8."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         rig.clock.advance(31)
         rig.sink.stall = True
         await rig.emitter.check()  # mail times out once
         rig.sink.stall = False
-        await rig.wall()
+        rig.wall()
         rig.clock.advance(1)
         rig.sink.stall = True
         await rig.emitter.check()  # wall times out once; mail twice
@@ -897,7 +856,7 @@ class TestTimer:
 class TestRetry:
     async def _dormant_mail(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.sink.stall = True
         await rig.emitter.check()
         rig.clock.advance(2)
@@ -924,7 +883,7 @@ class TestRetry:
     async def test_a_later_arrival_retries_it(self, rig: _Rig) -> None:
         """O9."""
         await self._dormant_mail(rig)
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert rig.sink.metas == [{"kind": "mail", "count": "2"}]
 
@@ -954,7 +913,7 @@ class TestReconnect:
     ) -> None:
         """O10: the missed arrival."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.emitter.reconnected()
         await rig.emitter.check()
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
@@ -964,7 +923,7 @@ class TestReconnect:
     ) -> None:
         """O10: unread and live is not newer."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.clock.advance(31)
         rig.emitter.reconnected()
@@ -975,22 +934,9 @@ class TestReconnect:
         self, rig: _Rig
     ) -> None:
         """O10."""
-        quiet = ChannelEmitter(rig.source, rig.wakes.clear)
+        quiet = rig.build_emitter(rig.wakes.clear)
         quiet.reconnected()
         assert quiet.held == frozenset()
-
-    async def test_the_nats_relay_reports_an_in_place_reconnect(self) -> None:
-        """O10: the listener the emitter registers is called by the relay."""
-        from biff.nats_relay import NatsRelay
-
-        relay = NatsRelay(url="nats://127.0.0.1:1", repo_name="x")
-        called: list[int] = []
-        relay.add_reconnect_listener(lambda: called.append(1))
-        callbacks = relay._connection_callbacks(relay._generation)
-
-        await callbacks["reconnected_cb"]()
-
-        assert called == [1]
 
 
 # -- O11, O13, O14: dormancy, session independence ------------------------------
@@ -1001,13 +947,13 @@ class TestChannelModeOff:
         self, rig: _Rig
     ) -> None:
         """O11."""
-        off = ChannelEmitter(rig.source, rig.wakes.clear)
+        off = rig.build_emitter(rig.wakes.clear)
         off.initialized()
-        await rig.mail()
-        await rig.wall()
+        rig.mail()
+        rig.wall()
         await off.check()
         assert rig.sink.frames == []
-        assert rig.source.relay.reads == 0
+        assert rig.arrivals.reads == 0
         assert not off.is_timer_armed()
 
     async def test_gates_do_not_wake_the_poller_with_channel_mode_off(
@@ -1015,7 +961,7 @@ class TestChannelModeOff:
     ) -> None:
         """O11."""
         woken: list[int] = []
-        off = ChannelEmitter(rig.source, lambda: woken.append(1))
+        off = rig.build_emitter(lambda: woken.append(1))
         off.initialized()
         off.tool_called()
         assert woken == []
@@ -1030,7 +976,7 @@ class TestSessionIndependence:
 
         PROCESS_SESSION.handshake_delivery._session = None
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert len(rig.sink.frames) == 1
 
@@ -1041,21 +987,10 @@ class TestSessionIndependence:
 class TestNoBodies:
     async def test_no_event_contains_a_body(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
-        await rig.wall()
+        rig.mail()
+        rig.wall()
         rig.invite()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "SECRET-MSG",
-            }
-        )
+        rig.partner_message()
         await rig.emitter.check()
         assert len(rig.sink.frames) == 4
         assert all("SECRET" not in c for c in rig.sink.contents)
@@ -1071,7 +1006,7 @@ class TestFailureLogging:
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.sink.stall = True
         with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
@@ -1086,7 +1021,7 @@ class TestFailureLogging:
     ) -> None:
         rig.open()
 
-        rig.source.relay.fails_with = KeyError("bug")
+        rig.arrivals.fails_with = KeyError("bug")
         with caplog.at_level("ERROR", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
         assert [r.levelname for r in caplog.records] == ["ERROR"]
@@ -1096,8 +1031,8 @@ class TestFailureLogging:
     ) -> None:
         rig.open()
 
-        rig.source.relay.fails_with = TimeoutError()
-        await rig.wall()
+        rig.arrivals.fails_with = TimeoutError()
+        rig.wall()
         with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
         assert [r.levelname for r in caplog.records] == ["WARNING"]
@@ -1113,10 +1048,10 @@ class TestFailedReads:
     ) -> None:
         """A relay hiccup must not strand an arrival until the next one."""
         rig.open()
-        await rig.mail()
-        rig.source.relay.fails_with = TimeoutError()
+        rig.mail()
+        rig.arrivals.fails_with = TimeoutError()
         await rig.emitter.check()
-        rig.source.relay.fails_with = None
+        rig.arrivals.fails_with = None
         assert rig.emitter.held == {EventKind.MAIL}
         assert rig.emitter.is_timer_armed()
 
@@ -1130,8 +1065,8 @@ class TestFailedReads:
     ) -> None:
         """The retry is capped, so persistent failure is not a cadence."""
         rig.open()
-        await rig.mail()
-        rig.source.relay.fails_with = TimeoutError()
+        rig.mail()
+        rig.arrivals.fails_with = TimeoutError()
         with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
             for _ in range(10):
@@ -1143,10 +1078,10 @@ class TestFailedReads:
 
     async def test_a_gate_read_that_fails_is_retried(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
-        rig.source.relay.session_fails_with = TimeoutError()
+        rig.mail()
+        rig.gate.unreadable = True
         await rig.emitter.check()
-        rig.source.relay.session_fails_with = None
+        rig.gate.unreadable = False
         assert rig.emitter.is_timer_armed()
 
         rig.clock.advance(2)
@@ -1159,18 +1094,18 @@ class TestFailedReads:
     ) -> None:
         """Mesg off releases; mesg unreadable does not."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()  # held by the rate window
         rig.clock.advance(31)
-        rig.source.relay.session_fails_with = TimeoutError()
+        rig.gate.unreadable = True
 
         await rig.emitter.deferred_send()
 
         assert rig.emitter.held == {EventKind.MAIL}
         assert rig.emitter.is_timer_armed()
-        rig.source.relay.session_fails_with = None
+        rig.gate.unreadable = False
         rig.clock.advance(2)
         await rig.emitter.deferred_send()
         assert [m["count"] for m in rig.sink.metas] == ["1", "2"]
@@ -1179,17 +1114,17 @@ class TestFailedReads:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.clock.advance(31)
-        rig.source.relay.fails_with = TimeoutError()
+        rig.arrivals.fails_with = TimeoutError()
 
         await rig.emitter.deferred_send()
 
         assert rig.emitter.held == {EventKind.MAIL}
-        rig.source.relay.fails_with = None
+        rig.arrivals.fails_with = None
         rig.clock.advance(2)
         await rig.emitter.deferred_send()
         assert len(rig.sink.frames) == 2
@@ -1200,12 +1135,12 @@ class TestClose:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert rig.emitter.is_timer_armed()
-        reads = rig.source.relay.reads
+        reads = rig.arrivals.reads
 
         await rig.emitter.close()
         rig.clock.advance(31)
@@ -1213,31 +1148,31 @@ class TestClose:
         await rig.emitter.check()
 
         assert not rig.emitter.is_timer_armed()
-        assert rig.source.relay.reads == reads
+        assert rig.arrivals.reads == reads
         assert not rig.emitter.is_enabled
 
     async def test_a_timer_that_fires_after_the_link_closed_reads_nothing(
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         rig.link.detach()
-        reads = rig.source.relay.reads
+        reads = rig.arrivals.reads
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
 
-        assert rig.source.relay.reads == reads
+        assert rig.arrivals.reads == reads
         assert rig.emitter.held == frozenset()
 
     async def test_a_closed_link_is_not_logged_as_will_retry(
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.link.detach()
         with caplog.at_level("DEBUG", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
@@ -1249,9 +1184,9 @@ class TestClose:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         em = rig.emitter
         async with em._lock:  # a check in progress when the timer fires
@@ -1268,7 +1203,7 @@ class TestOutsideChannelMode:
     async def test_a_reconnect_still_wakes_the_poller(self, rig: _Rig) -> None:
         """A subscription rebind must wake the default-mode poller too."""
         woken: list[int] = []
-        off = ChannelEmitter(rig.source, lambda: woken.append(1))
+        off = rig.build_emitter(lambda: woken.append(1))
         off.reconnected()
         assert woken == [1]
         assert off.held == frozenset()
@@ -1282,10 +1217,8 @@ class TestWithdrawnInvite:
         rig.invite()  # eric, announced
         await rig.emitter.check()
         rig.clock.advance(31)
-        rig.invite(user="ann", tty="tty3", key="ann:x")
-        rig.emitter.receive_frame(
-            {"type": "withdraw", "from": "ann", "from_key": "ann:x", "to_key": _ME}
-        )
+        rig.invite(user="ann", tty="tty3")
+        rig.withdraw(user="ann", tty="tty3")
 
         await rig.emitter.check()
 
@@ -1295,38 +1228,9 @@ class TestWithdrawnInvite:
     async def test_the_sender_is_the_newest_live_invite(self, rig: _Rig) -> None:
         rig.open()
         rig.invite()
-        rig.invite(user="ann", tty="tty3", key="ann:x")
+        rig.invite(user="ann", tty="tty3")
         await rig.emitter.check()
         assert "ann:tty3" in rig.sink.contents[0]
-
-
-class TestPartnerMessagesOnly:
-    async def test_a_queued_invite_after_a_drain_is_not_a_message(
-        self, rig: _Rig
-    ) -> None:
-        """Covered by TestNeverStale; here with an end frame as the other frame."""
-        rig.open()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "b",
-            }
-        )
-        rig.source.talk.drain_for_agent()
-        rig.source.talk.begin_connected(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {"type": "end", "from": "eric", "from_key": _PEER, "to_key": _ME}
-        )
-        await rig.emitter.check()
-        assert "talk_message" not in [m["kind"] for m in rig.sink.metas]
 
 
 class TestAuditLog:
@@ -1336,7 +1240,7 @@ class TestAuditLog:
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
-        await rig.mail(2, sender="mallory")
+        rig.mail(2)
         with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
             await rig.emitter.check()
         lines = [r.getMessage() for r in caplog.records]
@@ -1348,56 +1252,16 @@ class TestAuditLog:
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
-            await rig.mail()
+            rig.mail()
             await rig.emitter.check()
-            await rig.mail()
+            rig.mail()
             await rig.emitter.check()
         held = [r.getMessage() for r in caplog.records if "held" in r.getMessage()]
         assert len(held) == 1
         assert "by the rate limit" in held[0]
-
-    async def test_mesg_off_and_back_are_logged_once_each(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        rig.open()
-        await rig.mesg(enabled=False)
-        with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
-            await rig.emitter.check()
-            await rig.emitter.check()
-            await rig.mesg(enabled=True)
-            await rig.emitter.check()
-        lines = [r.getMessage() for r in caplog.records]
-        assert lines == ["channel events held: mesg is off", "channel events flowing"]
-
-    async def test_waiting_for_initialize_is_logged(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
-            await rig.emitter.check()
-        assert [r.getMessage() for r in caplog.records] == [
-            "channel events held: the client is not initialised"
-        ]
-
-
-def _partner(rig: _Rig) -> None:
-    rig.source.talk.begin_connected(
-        partner="eric", partner_tty="tty9", partner_key=_PEER
-    )
-
-
-def _partner_message(rig: _Rig, body: str = "b") -> None:
-    rig.emitter.receive_frame(
-        {
-            "type": "message",
-            "from": "eric",
-            "from_key": _PEER,
-            "to_key": _ME,
-            "body": body,
-        }
-    )
 
 
 class TestTimerDropPerKind:
@@ -1406,13 +1270,13 @@ class TestTimerDropPerKind:
     ) -> None:
         """O4: TimerDrop for a wall."""
         rig.open()
-        await rig.wall(text="one")
+        rig.wall(text="one")
         await rig.emitter.check()
         rig.clock.advance(1)
-        await rig.wall(text="two")
+        rig.wall(text="two")
         await rig.emitter.check()  # held by the window
         assert rig.emitter.held == {EventKind.WALL}
-        await rig.wall(user="kai", tty="tty1", text="mine")  # replaces it
+        rig.wall(user="kai", tty="tty1", text="mine")  # replaces it
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
@@ -1426,13 +1290,12 @@ class TestTimerDropPerKind:
     ) -> None:
         """O4: TimerDrop for a talk message."""
         rig.open()
-        _partner(rig)
-        _partner_message(rig)
+        rig.partner_message()
         await rig.emitter.check()
-        _partner_message(rig)
+        rig.partner_message()
         await rig.emitter.check()  # held by the window
         assert rig.emitter.held == {EventKind.TALK_MESSAGE}
-        rig.source.talk.drain_for_agent()
+        rig.drain_talk()
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
@@ -1446,12 +1309,12 @@ class TestRecordAdvancesToTheValueReadBeforeTheSend:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.wall(text="one")
+        rig.wall(text="one")
 
         async def posts_another() -> None:
             rig.sink.on_send.clear()
             rig.clock.advance(1)
-            await rig.wall(text="two")
+            rig.wall(text="two")
 
         rig.sink.on_send.append(posts_another)
         await rig.emitter.check()
@@ -1468,7 +1331,7 @@ class TestRecordAdvancesToTheValueReadBeforeTheSend:
 
         async def another_invite() -> None:
             rig.sink.on_send.clear()
-            rig.invite(user="ann", tty="tty3", key="ann:x")
+            rig.invite(user="ann", tty="tty3")
 
         rig.sink.on_send.append(another_invite)
         await rig.emitter.check()
@@ -1482,12 +1345,11 @@ class TestRecordAdvancesToTheValueReadBeforeTheSend:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        _partner(rig)
-        _partner_message(rig)
+        rig.partner_message()
 
         async def another_message() -> None:
             rig.sink.on_send.clear()
-            _partner_message(rig)
+            rig.partner_message()
 
         rig.sink.on_send.append(another_message)
         await rig.emitter.check()
@@ -1503,28 +1365,12 @@ class TestOwnWallAndCounters:
     ) -> None:
         """O3: posting a wall replaces the current one, so it is no longer live."""
         rig.open()
-        await rig.wall(user="eric", tty="tty9", text="theirs")
-        await rig.wall(user="kai", tty="tty1", text="mine")
+        rig.wall(user="eric", tty="tty9", text="theirs")
+        rig.wall(user="kai", tty="tty1", text="mine")
 
         await rig.emitter.check()
 
         assert rig.sink.frames == []
-
-    async def test_a_queue_overflow_never_lowers_the_invite_counter(
-        self, rig: _Rig
-    ) -> None:
-        """O3: after 150 invites overflow the queue, a new one still counts."""
-        rig.open()
-        for _ in range(150):
-            rig.invite()
-        await rig.emitter.check()
-        rig.source.talk.drain_for_agent()
-        rig.clock.advance(31)
-        rig.invite()
-
-        await rig.emitter.check()
-
-        assert len(rig.sink.frames) == 2
 
     async def test_a_reconnect_never_marks_a_talk_frame(self, rig: _Rig) -> None:
         """O10: only mail and wall can be missed; talk frames are not recovered."""
@@ -1545,14 +1391,14 @@ class TestRetryThenGated:
     ) -> None:
         """O8: TimerGated releases the kind, including its retry count."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.sink.stall = True
         await rig.emitter.check()  # times out once: held for one retry
-        await rig.mesg(enabled=False)
+        rig.mesg(enabled=False)
         rig.clock.advance(2)
         await rig.emitter.deferred_send()  # released, record unchanged
         assert rig.emitter.held == frozenset()
-        await rig.mesg(enabled=True)
+        rig.mesg(enabled=True)
 
         await rig.emitter.check()  # times out once more
 
@@ -1561,22 +1407,22 @@ class TestRetryThenGated:
     async def test_a_gated_firing_releases_every_held_kind(self, rig: _Rig) -> None:
         """O8: two kinds held, mesg off at firing: both released, both still owed."""
         rig.open()
-        await rig.mail()
-        await rig.wall(text="one")
+        rig.mail()
+        rig.wall(text="one")
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         rig.clock.advance(1)
-        await rig.wall(text="two")
+        rig.wall(text="two")
         await rig.emitter.check()
         assert rig.emitter.held == {EventKind.MAIL, EventKind.WALL}
-        await rig.mesg(enabled=False)
+        rig.mesg(enabled=False)
         rig.clock.advance(31)
 
         await rig.emitter.deferred_send()
 
         assert rig.emitter.held == frozenset()
         assert not rig.emitter.is_timer_armed()
-        await rig.mesg(enabled=True)
+        rig.mesg(enabled=True)
         await rig.emitter.check()
         assert len(rig.sink.frames) == 4
 
@@ -1584,7 +1430,7 @@ class TestRetryThenGated:
 class TestRetryDelay:
     async def test_the_re_armed_kind_waits_the_retry_delay(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.sink.stall = True
         await rig.emitter.check()  # times out once
         rig.sink.stall = False
@@ -1601,9 +1447,9 @@ class TestRetryDelay:
 class TestCloseCancelsTheHandle:
     async def test_close_cancels_the_armed_handle(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         handle = rig.emitter._timer
         assert handle is not None
@@ -1618,9 +1464,9 @@ class TestFiredHandle:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
-        await rig.mail()
+        rig.mail()
         await rig.emitter.check()
         assert rig.emitter.is_timer_armed()
         armed_during_send: list[bool] = []
@@ -1640,32 +1486,12 @@ class TestFiredHandle:
 
 
 class TestSustainedOutage:
-    async def test_an_unreadable_gate_with_nothing_owed_holds_and_logs_nothing_more(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        rig.open()
-        await rig.emitter.check()  # healthy, nothing owed
-        rig.source.relay.session_fails_with = TimeoutError()
-        with caplog.at_level("WARNING", logger="biff"):
-            for _ in range(5):
-                rig.emitter.tool_called()
-                await rig.emitter.check()
-                for _ in range(4):
-                    rig.clock.advance(2)
-                    await rig.emitter.deferred_send()
-
-        assert rig.emitter.held == frozenset()
-        assert not rig.emitter.is_timer_armed()
-        warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-        assert len(warnings) == 1
-        assert "channel mesg read failed" in warnings[0]
-
     async def test_giving_up_is_logged_once_per_episode_and_recovery_is_logged(
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
-        await rig.mail()
-        rig.source.relay.fails_with = TimeoutError()
+        rig.mail()
+        rig.arrivals.fails_with = TimeoutError()
         with caplog.at_level("WARNING", logger="biff"):
             await rig.emitter.check()
             for _ in range(12):
@@ -1678,7 +1504,7 @@ class TestSustainedOutage:
                     await rig.emitter.deferred_send()
             gave_up = [r for r in caplog.records if "retry (mail)" in r.getMessage()]
             assert len(gave_up) == 1
-            rig.source.relay.fails_with = None
+            rig.arrivals.fails_with = None
             rig.emitter.tool_called()
             await rig.emitter.check()
 
@@ -1688,8 +1514,8 @@ class TestSustainedOutage:
         self, rig: _Rig
     ) -> None:
         rig.open()
-        await rig.mail()
-        rig.source.relay.session_fails_with = TimeoutError()
+        rig.mail()
+        rig.gate.unreadable = True
         await rig.emitter.check()
         assert rig.emitter.held == {EventKind.MAIL}
 
@@ -1698,15 +1524,15 @@ class TestFreshEpisode:
     async def test_a_new_episode_gets_every_retry(self, rig: _Rig) -> None:
         """Misses of an earlier episode do not survive a mesg-off release."""
         rig.open()
-        await rig.mail()
-        rig.source.relay.fails_with = TimeoutError()
+        rig.mail()
+        rig.arrivals.fails_with = TimeoutError()
         await rig.emitter.check()  # miss 1
         rig.clock.advance(2)
         await rig.emitter.deferred_send()  # miss 2
-        await rig.mesg(enabled=False)
+        rig.mesg(enabled=False)
         rig.clock.advance(2)
         await rig.emitter.deferred_send()  # released
-        await rig.mesg(enabled=True)
+        rig.mesg(enabled=True)
 
         await rig.emitter.check()  # a new episode: miss 1
         for _ in range(MAX_READ_RETRIES - 1):
@@ -1720,70 +1546,11 @@ class TestFreshEpisode:
 
     async def test_close_forgets_the_misses(self, rig: _Rig) -> None:
         rig.open()
-        await rig.mail()
-        rig.source.relay.fails_with = TimeoutError()
+        rig.mail()
+        rig.arrivals.fails_with = TimeoutError()
         await rig.emitter.check()
         await rig.emitter.close()
         assert rig.emitter.held == frozenset()
-
-
-class _SequenceRelay(_CountingRelay):
-    """A relay whose inbox marks are one global sequence, as the NATS stream's are."""
-
-    def __init__(self, data_dir: Path, marks: dict[str, int]) -> None:
-        super().__init__(data_dir=data_dir)
-        self.marks = marks
-
-    async def inbox_high_water(self, session_key: str) -> int:
-        return self.marks.get(session_key, 0)
-
-
-class TestOpeningReply:
-    async def test_a_reply_that_completes_the_handshake_is_announced(
-        self, rig: _Rig
-    ) -> None:
-        """An accept with an opening line reaches an inviter still INVITING."""
-        rig.open()
-        rig.source.talk.begin_invite(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {"type": "accept", "from": "eric", "from_key": _PEER, "to_key": _ME}
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "hello",
-            }
-        )
-
-        await rig.emitter.check()
-
-        assert [m["kind"] for m in rig.sink.metas] == ["talk_message"]
-
-    async def test_a_message_from_the_invited_session_before_it_accepts_is_not(
-        self, rig: _Rig
-    ) -> None:
-        rig.open()
-        rig.source.talk.begin_invite(
-            partner="eric", partner_tty="tty9", partner_key=_PEER
-        )
-        rig.emitter.receive_frame(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_key": _PEER,
-                "to_key": _ME,
-                "body": "hello",
-            }
-        )
-
-        await rig.emitter.check()
-
-        assert rig.sink.frames == []
 
 
 class TestMailAcrossARebind:
@@ -1792,94 +1559,16 @@ class TestMailAcrossARebind:
     ) -> None:
         """/clear re-points the session; the old inbox's mark must not hide new mail."""
         rig.open()
-        await rig.mail(3)
+        rig.mail(3)
         await rig.emitter.check()
         assert len(rig.sink.frames) == 1
-        rig.source.session_key = "kai:tty2"
+        rig.rebind()
         rig.clock.advance(31)
-        await rig.mail(1, to="kai:tty2")
+        rig.mail(1)
 
         await rig.emitter.check()
 
         assert [m["count"] for m in rig.sink.metas] == ["3", "1"]
-
-    async def test_a_lower_stream_sequence_for_the_new_inbox_is_still_new(
-        self, tmp_path: Path
-    ) -> None:
-        relay = _SequenceRelay(tmp_path, {"kai:old": 100, "kai:new": 50})
-        talk = TalkState(
-            relay=relay, user="kai", tty="old", session_key="kai:old", tty_name="t"
-        )
-        source = _Source(relay, talk, session_key="kai:old")
-        sink = _Sink()
-        link = ChannelLink()
-        link.observe(sink)
-        clock = _Clock()
-        emitter = ChannelEmitter(source, lambda: None, clock=clock)
-        emitter.serve(link)
-        emitter.initialized()
-        relay.scripted = [2, 1]
-        await emitter.check()
-        source.session_key = "kai:new"
-        clock.advance(31)
-
-        await emitter.check()
-
-        assert [m["count"] for m in sink.metas] == ["2", "1"]
-
-
-class TestHeldMailAcrossARebind:
-    async def test_the_deferred_send_reads_the_new_inbox_with_its_own_mark(
-        self, rig: _Rig
-    ) -> None:
-        rig.open()
-        await rig.mail(2)
-        await rig.emitter.check()  # old inbox: sent, mark recorded for it
-        await rig.mail(1)
-        await rig.emitter.check()  # held by the window
-        assert rig.emitter.held == {EventKind.MAIL}
-        rig.source.session_key = "kai:tty2"  # /clear re-points the session
-        await rig.mail(1, to="kai:tty2")
-        rig.clock.advance(31)
-
-        await rig.emitter.deferred_send()
-
-        assert [m["count"] for m in rig.sink.metas] == ["2", "1"]
-        assert rig.emitter.held == frozenset()
-        rig.clock.advance(31)
-        await rig.emitter.check()
-        assert len(rig.sink.frames) == 2  # nothing double-announced
-
-    async def test_an_empty_new_inbox_sends_nothing_at_firing(self, rig: _Rig) -> None:
-        rig.open()
-        await rig.mail(1)
-        await rig.emitter.check()
-        await rig.mail(1)
-        await rig.emitter.check()
-        rig.source.session_key = "kai:tty2"
-        rig.clock.advance(31)
-
-        await rig.emitter.deferred_send()
-
-        assert len(rig.sink.frames) == 1
-        assert rig.emitter.held == frozenset()
-        assert not rig.emitter.is_timer_armed()
-
-    async def test_returning_to_the_old_inbox_does_not_repeat_its_announcement(
-        self, rig: _Rig
-    ) -> None:
-        rig.open()
-        await rig.mail(2)
-        await rig.emitter.check()
-        rig.source.session_key = "kai:tty2"
-        rig.clock.advance(31)
-        await rig.emitter.check()
-        rig.source.session_key = _ME
-        rig.clock.advance(31)
-
-        await rig.emitter.check()
-
-        assert len(rig.sink.frames) == 1
 
 
 class TestChannelCheck:
@@ -1928,7 +1617,7 @@ class TestChannelCheck:
     async def test_a_check_changes_no_delivery(self, rig: _Rig) -> None:
         """The check takes no rate slot and leaves arrivals owed."""
         rig.open()
-        await rig.mail()
+        rig.mail()
         rig.check.request(self._REPLY)
         await rig.emitter.check()
         assert sorted(m["kind"] for m in rig.sink.metas) == ["channel_check", "mail"]
@@ -2032,15 +1721,15 @@ class TestWakes:
         """ReadBegin takes the lock: the push's pass and the poll's do not both send."""
         rig.open()
         rig.sink.on_send.append(_yield)  # a send gives the other pass its chance
-        await rig.mail()
+        rig.mail()
         await asyncio.gather(rig.emitter.check(), rig.emitter.check())
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
     async def test_a_pass_reads_every_kind_with_no_push(self, rig: _Rig) -> None:
         """PollWake needs nothing: mail and a wall both go out from one bare pass."""
         rig.open()
-        await rig.mail()
-        await rig.wall()
+        rig.mail()
+        rig.wall()
         await rig.emitter.check()
         assert {m["kind"] for m in rig.sink.metas} == {"mail", "wall"}
 
@@ -2050,8 +1739,8 @@ class TestWakes:
         """Fairness: a wall that changes before every pass never starves the mail."""
         rig.open()
         for turn in range(4):
-            await rig.wall(text=f"wall {turn}")
-            await rig.mail()
+            rig.wall(text=f"wall {turn}")
+            rig.mail()
             rig.clock.advance(120)  # each kind's window is open again
             await rig.emitter.check()
             sent = [m["kind"] for m in rig.sink.metas[-2:]]
@@ -2064,10 +1753,10 @@ class TestWakes:
     ) -> None:
         """The wall's window is closed, the mail's is open: mail is not held for it."""
         rig.open()
-        await rig.wall(text="first")
+        rig.wall(text="first")
         await rig.emitter.check()
-        await rig.wall(text="second")  # held: the wall sent a moment ago
-        await rig.mail()
+        rig.wall(text="second")  # held: the wall sent a moment ago
+        rig.mail()
         await rig.emitter.check()
         assert [m["kind"] for m in rig.sink.metas] == ["wall", "mail"]
         assert EventKind.WALL in rig.emitter.held

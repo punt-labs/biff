@@ -238,25 +238,22 @@ send that empties the held set cancels the timer. It
 is part of delivering held arrivals, not a periodic job. Later arrivals in a window only raise the state
 the pending timer will send.
 
-**Reconnect catch-up.** Mail wakes, wall pokes and talk frames reach the server
-over core NATS, which does not replay anything published while the connection
-was down. The daemon's `PushFeed` and `TalkFeed` (`daemon/push_feed.py`,
-`daemon/talk_feed.py`) hold the subscriptions. Each re-checks on a timer and
-re-subscribes only when `connection_generation` changed; an in-place nats-py
-reconnect keeps the generation and advances `_reconnect_epoch` in
-`NatsRelay._on_reconnect`. Removing the unread backstop would leave mail that
-arrived during that gap unannounced. So the pair `(connection_generation,
-_reconnect_epoch)` is the trigger: `NatsRelay` gains
-`add_reconnect_listener(callback)`, and the channel sender registers the
-summarizer as the callback. The listener runs only after subscriptions are
-live again, so mail landing between the catch-up read and the rebind cannot
-be missed. After an in-place reconnect nats-py has already replayed every SUB
-(`TalkFeed`'s own docstring), so `_on_reconnect` calls the
-listeners. After a fresh dial the feed's `_reconcile` rebinds the SUBs on its
-next tick; the dial itself calls nothing. The callback then reads durable state (`inbox_high_water`, the unread count, `get_wall`)
-and sends whatever is owed. This is a reaction to a connectivity event, not a
-loop. Talk frames are core NATS only and are not durable; one lost during the
-gap is not recovered, as today.
+**Reconnect catch-up.** Mail wakes, wall pokes and talk frames travel over
+core NATS, which does not replay anything published while the connection was
+down. biffd does not depend on them for mail or the wall: its arrival poll
+(`daemon/arrival_poll.py`) reads durable state (the inbox high-water mark, the
+unread count and the wall) on every pass, so an arrival whose wake was lost is
+found on the next pass. The wakes only shorten the wait: biffd's `PushFeed`
+(`daemon/push_feed.py`) turns each poke into an immediate pass. A pass that fails marks the session degraded and sends a
+`degraded` event; the first pass that succeeds afterwards sends `recovered`.
+The MCP process's channel feed (`server/daemon_channel.py`) answers
+`recovered`, and every new subscription to biffd, with
+`ChannelEmitter.reconnected()`, which wakes the sender to send whatever is owed.
+This is a reaction to a connectivity event, not a loop of its own. Talk frames
+are core NATS only and are not durable: biffd's `TalkFeed`
+(`daemon/talk_feed.py`) subscribes again when `connection_generation` rises,
+an in-place nats-py reconnect replays the subscription itself, and a frame
+lost during the gap is not recovered.
 
 In channel mode a timed-out send keeps the stdio session. Today
 `_notify_standalone` clears the stored session on any failure and only a tool

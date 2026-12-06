@@ -56,10 +56,6 @@ class RepoToggle(Protocol):
         ...
 
 
-def _no_pass() -> None:
-    """Ask for no pass: a state's own emitter has no poller to wake."""
-
-
 @dataclass(frozen=True)
 class ServerState:
     """Immutable container for all server-wide shared state."""
@@ -90,8 +86,6 @@ class ServerState:
     display_queue: DisplayQueue = field(default_factory=DisplayQueue)
     tool_events: NotificationBus = field(default_factory=NotificationBus, compare=False)
     tty: str = ""
-    hostname: str = ""
-    pwd: str = ""
     unread_path: Path | None = None
     dormant: bool = False
     follow_enablement: bool = False
@@ -99,9 +93,9 @@ class ServerState:
     talk: TalkState = field(init=False)
     # The doctor's pending channel check: one token, one request a minute.
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
-    # Sends channel events; dormant until channel mode gives it a link (DES-087).
-    # The product replaces it with the one biffd's channel feed drives.
-    emitter: ChannelEmitter = field(init=False)
+    # Sends channel events (DES-087).  ``McpAssembly.feed_channel_from`` sets it,
+    # once, to the emitter biffd's channel feed drives; until then it is unset.
+    emitter: ChannelEmitter = field(init=False, compare=False)
     # Where the channel feed of a client of biffd offers each snapshot it takes.
     snapshots: SnapshotHub = field(default_factory=SnapshotHub, compare=False)
     # Called with the session ``bind`` points the server at; the channel feed of
@@ -148,11 +142,6 @@ class ServerState:
                 tty=self.tty,
                 session_key=self.session_key,
             ),
-        )
-        object.__setattr__(
-            self,
-            "emitter",
-            ChannelEmitter(self, _no_pass, check=self.channel_check),
         )
 
     @property

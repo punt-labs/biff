@@ -94,23 +94,16 @@ class TestCreateState:
             state.config = BiffConfig(user="other", repo_name=_TEST_REPO)  # type: ignore[misc]
 
 
-class TestNatsRelayAuthKwargs:
-    """Unit tests for NatsRelay._auth_kwargs() — no NATS server needed."""
-
-    def test_no_auth(self) -> None:
-        relay = NatsRelay(url="nats://host")
-        assert relay._auth_kwargs() == {}
+class TestRelayAuthKwargs:
+    """Unit tests for RelayAuth.as_nats_kwargs() — no NATS server needed."""
 
     def test_token(self) -> None:
-        relay = NatsRelay(url="nats://host", auth=RelayAuth(token="s3cret"))
-        assert relay._auth_kwargs() == {"token": "s3cret"}
+        assert RelayAuth(token="s3cret").as_nats_kwargs() == {"token": "s3cret"}
 
     def test_nkeys_seed(self) -> None:
         auth = RelayAuth(nkeys_seed="/path/to.nk")
-        relay = NatsRelay(url="nats://host", auth=auth)
-        assert relay._auth_kwargs() == {"nkeys_seed": "/path/to.nk"}
+        assert auth.as_nats_kwargs() == {"nkeys_seed": "/path/to.nk"}
 
     def test_user_credentials(self) -> None:
         auth = RelayAuth(user_credentials="/path/to.creds")
-        relay = NatsRelay(url="nats://host", auth=auth)
-        assert relay._auth_kwargs() == {"user_credentials": "/path/to.creds"}
+        assert auth.as_nats_kwargs() == {"user_credentials": "/path/to.creds"}
