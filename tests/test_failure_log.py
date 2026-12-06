@@ -121,32 +121,6 @@ class TestExpectedFailuresLatchPerType:
         assert [r.levelno for r in recoveries] == [logging.WARNING]
 
 
-class TestThroughTheCallers:
-    async def test_a_poller_bug_after_a_timeout_is_not_masked(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        from biff.server.tools import _descriptions
-        from tests._session_reset import reset_session
-
-        reset_session()
-        calls = [TimeoutError("slow"), KeyError("bug"), KeyError("bug")]
-
-        async def tick(*_args: object, **_kwargs: object) -> None:
-            raise calls.pop(0)
-
-        monkeypatch.setattr(_descriptions, "_active_tick", tick)
-        with caplog.at_level(logging.WARNING):
-            for _ in range(3):
-                await _descriptions._safe_tick(
-                    None,  # type: ignore[arg-type]
-                    None,  # type: ignore[arg-type]
-                    _descriptions._Seen(),
-                    gate=None,  # type: ignore[arg-type]
-                )
-
-        assert [r.levelno for r in caplog.records] == [logging.WARNING, logging.ERROR]
-
-
 class TestALastingBugReminds:
     def test_a_bug_that_never_goes_away_logs_error_every_reminder_period(
         self, caplog: pytest.LogCaptureFixture, clock: Callable[[float], None]
@@ -161,43 +135,6 @@ class TestALastingBugReminds:
         assert len(errors) == 1 + (6000 - 30) // int(REMINDER_SECONDS)
         assert "still failing" in errors[-1].getMessage()
         assert "attempts" in errors[-1].getMessage()
-
-
-class TestThePollerTreatsANatsOutageAsTransport:
-    async def test_a_connection_closed_tick_is_a_warning_with_reminders(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-        clock: Callable[[float], None],
-    ) -> None:
-        import nats.errors
-
-        from biff.server.tools import _descriptions
-        from tests._session_reset import reset_session
-
-        reset_session()
-
-        async def tick(*_args: object, **_kwargs: object) -> None:
-            raise nats.errors.ConnectionClosedError
-
-        monkeypatch.setattr(_descriptions, "_active_tick", tick)
-        with caplog.at_level(logging.WARNING):
-            for _ in range(2):
-                await _descriptions._safe_tick(
-                    None,  # type: ignore[arg-type]
-                    None,  # type: ignore[arg-type]
-                    _descriptions._Seen(),
-                    gate=None,  # type: ignore[arg-type]
-                )
-            clock(REMINDER_SECONDS)
-            await _descriptions._safe_tick(
-                None,  # type: ignore[arg-type]
-                None,  # type: ignore[arg-type]
-                _descriptions._Seen(),
-                gate=None,  # type: ignore[arg-type]
-            )
-
-        assert [r.levelno for r in caplog.records] == [logging.WARNING] * 2
 
 
 class TestRelayErrors:

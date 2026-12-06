@@ -162,7 +162,6 @@ class _Rig:
             BiffConfig(user=user, repo_name=self.repo, relay_url=self.nats.url),
             self.base / f"data-{session_id}",
             unread_dir=unread,
-            served_by_biffd=True,
         )
         link = self.link(user)
         feed = McpAssembly.feed_channel_from(link, state)

@@ -14,14 +14,14 @@ def _state(tmp_path: Path):
 
 
 def test_new_state_is_unbound(tmp_path: Path) -> None:
-    assert _state(tmp_path).is_bound is False
+    assert _state(tmp_path).bound_session_id is None
 
 
 def test_bind_sets_tty_and_session_key(tmp_path: Path) -> None:
     state = _state(tmp_path)
     routing = SessionRouting("sess-1")
     state.bind(routing)
-    assert state.is_bound is True
+    assert state.bound_session_id is not None
     assert state.tty == routing.routing_id
     assert state.session_key == routing.session_key("rmh")
 

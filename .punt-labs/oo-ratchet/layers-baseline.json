@@ -221,10 +221,6 @@
     "biff.git_hooks"
   ],
   "biff.server.app": [
-    "biff._stdlib",
-    "biff.integration.vox",
-    "biff.nats_relay",
-    "biff.relay",
     "biff.server.caller_middleware",
     "biff.server.caller_policy",
     "biff.server.channel_server",
@@ -235,10 +231,6 @@
   ],
   "biff.server.caller_middleware": [
     "biff.server.state"
-  ],
-  "biff.server.channel_check_sub": [
-    "biff.channel_check_wire",
-    "biff.nats_relay"
   ],
   "biff.server.channel_emitter": [
     "biff.relay_errors",
@@ -280,9 +272,6 @@
     "biff._cli_runtime",
     "biff.server.state"
   ],
-  "biff.server.hook_activity": [
-    "biff.relay"
-  ],
   "biff.server.launch": [
     "biff.plugins.claude_code.statusline",
     "biff.server.state",
@@ -298,10 +287,6 @@
   "biff.server.mcp_looks": [
     "biff.client.connection"
   ],
-  "biff.server.poller_supervisor": [
-    "biff._stdlib",
-    "biff.session_lock"
-  ],
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
   ],
@@ -316,18 +301,10 @@
   ],
   "biff.server.state_factory": [
     "biff.relay",
-    "biff.relay_select",
     "biff.server.status_display"
   ],
   "biff.server.talk_description": [
     "biff.talk_state"
-  ],
-  "biff.server.tools._descriptions": [
-    "biff.nats_relay",
-    "biff.server.display_queue",
-    "biff.server.process_session",
-    "biff.server.talk_description",
-    "biff.server.wall_description"
   ],
   "biff.server.tools.biff_relay": [
     "biff.config"
@@ -340,11 +317,6 @@
   ],
   "biff.server.transport_runtime": [
     "biff.server.state"
-  ],
-  "biff.server.wake": [
-    "biff.local_watch",
-    "biff.relay",
-    "biff.server.poller_health"
   ],
   "biff.session_registry": [
     "biff._stdlib",

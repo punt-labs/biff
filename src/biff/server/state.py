@@ -20,8 +20,6 @@ from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.display_queue import DisplayQueue
-from biff.server.hook_activity import HookActivity
-from biff.server.wake import WakeSignal
 from biff.session_routing import SessionRouting
 from biff.talk_state import TalkState
 from biff.tty import build_session_key
@@ -58,6 +56,10 @@ class RepoToggle(Protocol):
         ...
 
 
+def _no_pass() -> None:
+    """Ask for no pass: a state's own emitter has no poller to wake."""
+
+
 @dataclass(frozen=True)
 class ServerState:
     """Immutable container for all server-wide shared state."""
@@ -85,30 +87,20 @@ class ServerState:
     # Writes the status file and speaks walls.  Required: ``cli`` builds it with
     # the concrete writer and voice, so the server imports neither.
     display: StatusDisplay
-    wake: WakeSignal = field(default_factory=WakeSignal)
     display_queue: DisplayQueue = field(default_factory=DisplayQueue)
     tool_events: NotificationBus = field(default_factory=NotificationBus, compare=False)
     tty: str = ""
     hostname: str = ""
     pwd: str = ""
     unread_path: Path | None = None
-    owns_relay: bool = True
-    # biffd holds this session's presence row, so this process registers,
-    # heartbeats, reaps and releases nothing of it, and opens no relay connection.
-    served_by_biffd: bool = False
     dormant: bool = False
     follow_enablement: bool = False
     repo_root: Path | None = None
-    org_repos: frozenset[str] = field(default_factory=lambda: frozenset[str]())
-    # ``time.monotonic()`` of the last org-repos refresh attempt (success or
-    # failure). ``None`` before the first attempt. Throttles ``_refresh_org_repos``
-    # so this non-critical, stale-tolerant call stops competing with user-facing
-    # calls for the shared connection's wedge-detection budget.
-    org_repos_refreshed_at: float | None = None
     talk: TalkState = field(init=False)
     # The doctor's pending channel check: one token, one request a minute.
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
     # Sends channel events; dormant until channel mode gives it a link (DES-087).
+    # The product replaces it with the one biffd's channel feed drives.
     emitter: ChannelEmitter = field(init=False)
     # Where the channel feed of a client of biffd offers each snapshot it takes.
     snapshots: SnapshotHub = field(default_factory=SnapshotHub, compare=False)
@@ -143,11 +135,9 @@ class ServerState:
         """Compose the shared ephemeral talk state from this server's identity.
 
         ``TalkState`` is mutable and held by reference inside the frozen
-        state — the same seating ``WakeSignal`` and ``DisplayQueue``
-        get.  The always-on talk subscription feeds it every frame and the
-        state-returning tool drains it (talk_state.py, DES-020/021).  The
-        display ``tty_name`` is populated after registration via
-        ``TalkState.set_tty_name``.
+        state, as ``DisplayQueue`` is.  The talk subscription feeds it every
+        frame and the talk tools drain it.  The display ``tty_name`` is set
+        once biffd names the session, via ``TalkState.set_tty_name``.
         """
         object.__setattr__(
             self,
@@ -162,23 +152,13 @@ class ServerState:
         object.__setattr__(
             self,
             "emitter",
-            ChannelEmitter(self, self.wake.wake, check=self.channel_check),
+            ChannelEmitter(self, _no_pass, check=self.channel_check),
         )
 
     @property
     def session_key(self) -> str:
         """Composite key ``{user}:{tty}`` for this server instance."""
         return build_session_key(self.config.user, self.tty)
-
-    async def heartbeat(self) -> None:
-        """Keep this session alive in the relay, carrying the hook's tool stamp."""
-        activity = HookActivity(self.relay, self.session_key, self.unread_path)
-        await activity.heartbeat()
-
-    @property
-    def is_bound(self) -> bool:
-        """Whether a caller has declared the session this server serves."""
-        return self.bound_session_id is not None
 
     def bind(self, routing: SessionRouting) -> None:
         """Point this server at the session *routing* names.
@@ -205,13 +185,3 @@ class ServerState:
             not self.checkout_off
         ):  # a repo that has not enabled biff opens nothing in biffd
             self.session_bound(routing)
-
-    @property
-    def visible_repos(self) -> frozenset[str]:
-        """All repos visible to this session: self + explicit peers + org-discovered.
-
-        Merges ``config.visible_repos`` (repo_name + explicit peers) with
-        org-discovered repos from ``NatsRelay.discover_repos_for_org()``
-        (DES-034).
-        """
-        return self.config.visible_repos | self.org_repos

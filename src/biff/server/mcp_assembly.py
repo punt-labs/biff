@@ -42,11 +42,7 @@ class McpAssembly:
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        # Always True: biffd holds the session.  The state's in-process branches
-        # (served_by_biffd=False) are reached only by tests.
-        state = McpLaunch(self.resolved, self.toggle, self.display).state(
-            served_by_biffd=True
-        )
+        state = McpLaunch(self.resolved, self.toggle, self.display).state()
         link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)

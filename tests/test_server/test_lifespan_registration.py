@@ -20,15 +20,12 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, TypedDict
 
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from tests._daemon_rig import rig
-from tests._state import create_state
 
 if TYPE_CHECKING:
     import pytest
 
-    from tests._daemon_rig import DaemonRig
 
 __all__ = ["rig"]
 
@@ -41,38 +38,6 @@ class _RegistrationMetadata(TypedDict):
     hostname: str
     pwd: str
     repo: str
-
-
-class TestLifespanRegistration:
-    """A served session's first call has biffd write a fully formed KV row."""
-
-    async def test_active_lifespan_registers_primary_with_tty_name(
-        self, rig: DaemonRig
-    ) -> None:
-        config = BiffConfig(
-            user="kai",
-            display_name="Kai",
-            kind="human",
-            repo_name="_test-lifespan-primary",
-        )
-        kai = await rig.client(
-            "kai",
-            config=config,
-            hostname="test-host",
-            pwd="/test",
-            served_by_biffd=True,
-            bound=False,
-        )
-        state = kai.state
-
-        assert state.is_bound is False, "nothing registers before a caller"
-        assert await state.relay.get_sessions() == []
-        await kai.client.call_tool("who", {})
-        session = await state.relay.get_session(state.session_key)
-
-        assert session is not None
-        assert session.tty_name, "primary row must have non-empty tty_name"
-        assert session.user == "kai"
 
 
 class TestRegisterSessionHelper:
@@ -203,128 +168,6 @@ class TestRegisterSessionHelper:
         assert owner == foreign_key, (
             "foreign-owned reservation must not be revoked by re-register"
         )
-
-
-class TestOrgReposRefresh:
-    """_refresh_org_repos() updates state.org_repos from relay discovery."""
-
-    async def test_org_repos_refreshed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """New repos discovered after startup appear in state.org_repos."""
-        from unittest.mock import AsyncMock
-
-        from biff.server.app import _refresh_org_repos
-
-        config = BiffConfig(
-            user="kai",
-            display_name="Kai",
-            kind="human",
-            repo_name="_test-org-refresh",
-            orgs=("punt-labs",),
-        )
-        state = create_state(
-            config,
-            tmp_path,
-            tty="a1b2c3d4",
-            hostname="test-host",
-            pwd="/test",
-        )
-        assert state.org_repos == frozenset()
-
-        # LocalRelay lacks discover_repos_for_orgs — inject it directly.
-        state.relay.discover_repos_for_orgs = AsyncMock(  # type: ignore[attr-defined]
-            return_value=frozenset({"_test-org-refresh", "_test-new-repo"})
-        )
-        # Make isinstance(state.relay, NatsRelay) pass.
-        monkeypatch.setattr("biff.server.app.NatsRelay", type(state.relay))
-
-        await _refresh_org_repos(state)
-
-        assert "_test-new-repo" in state.org_repos
-        assert "_test-org-refresh" in state.org_repos
-
-    async def test_noop_without_orgs(self, tmp_path: Path) -> None:
-        """No refresh when config.orgs is empty."""
-        from biff.server.app import _refresh_org_repos
-
-        config = BiffConfig(
-            user="kai",
-            display_name="Kai",
-            kind="human",
-            repo_name="_test-no-orgs",
-        )
-        state = create_state(config, tmp_path, tty="a1b2c3d4", hostname="h", pwd="/")
-
-        await _refresh_org_repos(state)
-
-        assert state.org_repos == frozenset()
-
-    async def test_throttled_within_interval(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Suppress the relay call, not just the state update, within the throttle.
-
-        Presence checks are stale-tolerant and must not consume a request on every
-        heartbeat tick, contributing avoidable timeouts to wedge detection.
-        """
-        from unittest.mock import AsyncMock
-
-        from biff.server.app import _refresh_org_repos
-
-        config = BiffConfig(
-            user="kai",
-            display_name="Kai",
-            kind="human",
-            repo_name="_test-org-throttle",
-            orgs=("punt-labs",),
-        )
-        state = create_state(
-            config, tmp_path, tty="a1b2c3d4", hostname="test-host", pwd="/test"
-        )
-        discover = AsyncMock(return_value=frozenset({"_test-org-throttle"}))
-        state.relay.discover_repos_for_orgs = discover  # type: ignore[attr-defined]
-        monkeypatch.setattr("biff.server.app.NatsRelay", type(state.relay))
-
-        await _refresh_org_repos(state)
-        assert discover.call_count == 1
-
-        await _refresh_org_repos(state)
-        assert discover.call_count == 1  # still 1 — throttled, no relay call
-
-    async def test_refresh_runs_again_after_interval_elapses(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Past the throttle window, the next tick refreshes again."""
-        import time
-        from unittest.mock import AsyncMock
-
-        from biff.server import app as app_module
-        from biff.server.app import _refresh_org_repos
-
-        config = BiffConfig(
-            user="kai",
-            display_name="Kai",
-            kind="human",
-            repo_name="_test-org-throttle-elapsed",
-            orgs=("punt-labs",),
-        )
-        state = create_state(
-            config, tmp_path, tty="a1b2c3d4", hostname="test-host", pwd="/test"
-        )
-        discover = AsyncMock(return_value=frozenset({"_test-org-throttle-elapsed"}))
-        state.relay.discover_repos_for_orgs = discover  # type: ignore[attr-defined]
-        monkeypatch.setattr("biff.server.app.NatsRelay", type(state.relay))
-
-        clock = [1000.0]
-        monkeypatch.setattr(time, "monotonic", lambda: clock[0])
-
-        await _refresh_org_repos(state)
-        assert discover.call_count == 1
-
-        clock[0] += app_module._ORG_REPOS_REFRESH_INTERVAL + 1.0
-        await _refresh_org_repos(state)
-        assert discover.call_count == 2
 
 
 class TestResumeReclaim:
@@ -544,92 +387,3 @@ class TestResumeReclaim:
         assert await relay.fetch(f"kai:{new_sid}") == []
         # It is still parked on the old key (stranded, not misrouted).
         assert [m.body for m in await relay.fetch(f"kai:{old_sid}")] == ["old"]
-
-
-class TestReapSentinels:
-    """The reaper must not log out the LIVE session under identity routing."""
-
-    _KW: ClassVar[_RegistrationMetadata] = {
-        "display_name": "Kai",
-        "kind": "agent",
-        "hostname": "h",
-        "pwd": "/",
-        "repo": "_test-reap",
-    }
-
-    async def test_reap_skips_our_own_live_sentinel(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A leftover sentinel for our own key is consumed, not reaped.
-
-        Under identity routing a resumed session carries the SAME key as its
-        just-exited incarnation, so reaping the prior sentinel would wipe the
-        live session's presence: log it out, release the reclaimed alias, and
-        delete its KV row.
-        """
-        from biff.server import app as app_mod, poller_supervisor
-        from biff.server.app import _write_sentinel
-        from biff.session_registry import register_session
-
-        config = BiffConfig(
-            user="kai", display_name="Kai", kind="agent", repo_name="_test-reap"
-        )
-        sid = "2f5a1c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"
-        state = create_state(config, tmp_path, tty=sid, hostname="h", pwd="/")
-
-        # Live registration under our own key (KV row + alias reservation).
-        _, tty_name = await register_session(state.relay, "kai", sid, **self._KW)
-
-        # Prior incarnation left a sentinel for the SAME key.
-        def _sentinels(_repo: str) -> Path:
-            return tmp_path / "sentinels"
-
-        monkeypatch.setattr(app_mod, "sentinel_dir", _sentinels)
-        monkeypatch.setattr(poller_supervisor, "sentinel_dir", _sentinels)
-        _write_sentinel("_test-reap", state.session_key)
-
-        await poller_supervisor.SentinelReaper.reap(state)
-
-        # Presence survives: KV row intact, alias retained.
-        sessions = await state.relay.get_sessions()
-        assert any(s.tty == sid for s in sessions), "live session must survive reap"
-        assert tty_name in await state.relay.list_reserved_names("kai")
-        # Sentinel consumed (no re-processing).
-        safe = state.session_key.replace(":", "-")
-        assert not (tmp_path / "sentinels" / safe).exists()
-
-    async def test_reap_still_reaps_a_foreign_sentinel(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A sentinel for a DIFFERENT (dead) key is still reaped normally."""
-        from biff.models import UserSession
-        from biff.server import app as app_mod, poller_supervisor
-        from biff.server.app import _write_sentinel
-        from biff.session_registry import register_session
-
-        config = BiffConfig(
-            user="kai", display_name="Kai", kind="agent", repo_name="_test-reap"
-        )
-        sid = "2f5a1c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"
-        state = create_state(config, tmp_path, tty=sid, hostname="h", pwd="/")
-        await register_session(state.relay, "kai", sid, **self._KW)
-
-        # A dead prior session under a DIFFERENT key.
-        dead_sid = "dead0000-0000-0000-0000-000000000000"
-        await state.relay.update_session(
-            UserSession(user="kai", tty=dead_sid, tty_name="tty9", repo="_test-reap")
-        )
-
-        def _sentinels(_repo: str) -> Path:
-            return tmp_path / "sentinels"
-
-        monkeypatch.setattr(app_mod, "sentinel_dir", _sentinels)
-        monkeypatch.setattr(poller_supervisor, "sentinel_dir", _sentinels)
-        _write_sentinel("_test-reap", f"kai:{dead_sid}")
-
-        await poller_supervisor.SentinelReaper.reap(state)
-
-        sessions = await state.relay.get_sessions()
-        assert all(s.tty != dead_sid for s in sessions), "dead session must be reaped"
-        # Our live session is untouched.
-        assert any(s.tty == sid for s in sessions)

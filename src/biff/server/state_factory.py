@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from biff.models import BiffConfig
 from biff.relay import DormantRelay, Relay
-from biff.relay_select import RelaySelector
 from biff.server.state import RepoToggle, ServerState
 from biff.tty import generate_tty, get_hostname, get_pwd
 
@@ -20,21 +19,15 @@ if TYPE_CHECKING:
 class StateBlueprint:
     """What a ``ServerState`` is built from; :meth:`build` creates it.
 
-    Relay selection (in priority order):
-
-    1. An explicit *relay* always wins (used by tests).
-    2. When *dormant* is ``True``, or biffd holds the session, uses
-       :class:`~biff.relay.DormantRelay`.
-    3. ``config.relay_url`` selects
-       :class:`~biff.nats_relay.NatsRelay`.
-    4. Otherwise :class:`~biff.relay.LocalRelay`.
+    biffd holds the session and its relay connection, so the state gets
+    :class:`~biff.relay.DormantRelay`, the relay that does nothing, unless a
+    test passes an explicit *relay*.
 
     Runtime identity (tty, hostname, pwd) is auto-generated when not
     provided: each server instance gets a unique session key.
     """
 
     config: BiffConfig
-    data_dir: Path
     toggle: RepoToggle
     display: StatusDisplay
     relay: Relay | None = None
@@ -44,11 +37,9 @@ class StateBlueprint:
     hostname: str | None = None
     pwd: str | None = None
     dormant: bool = False
-    served_by_biffd: bool = False
     follow_enablement: bool = False
     repo_root: Path | None = None
     repo_common_root: Path | None = None
-    org_repos: frozenset[str] | None = None
 
     def build(self) -> ServerState:
         """Create the ``ServerState`` this blueprint describes."""
@@ -62,30 +53,16 @@ class StateBlueprint:
             pwd=pwd,
             unread_path=self.unread_path,
             unread_dir=self.unread_dir,
-            owns_relay=self.relay is None,
             dormant=self.dormant,
-            served_by_biffd=self.served_by_biffd,
             follow_enablement=self.follow_enablement,
             repo_root=self.repo_root,
-            org_repos=self.org_repos or frozenset(),
             toggle=self.toggle,
             display=self.display,
         )
 
     def _selected_relay(self) -> Relay:
-        """Return the explicit relay, or the one the configuration selects.
-
-        A process whose session biffd holds opens no relay connection, so it gets
-        the relay that does nothing.
-        """
-        if self.relay is not None:
-            return self.relay
-        return DormantRelay() if self.served_by_biffd else self._configured_relay()
-
-    def _configured_relay(self) -> Relay:
-        return RelaySelector(self.config, self.data_dir).select(
-            dormant=self.dormant and not self.follow_enablement
-        )
+        """Return the explicit relay, or the one that does nothing."""
+        return DormantRelay() if self.relay is None else self.relay
 
     def _common_root(self) -> Path:
         """Return the repo's common root, falling back as the loader does.

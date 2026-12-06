@@ -14,11 +14,10 @@ Import the fixtures into a ``conftest.py`` to use them::
 
     __all__ = [...]  # the same names
 
-A client's state is ``served_by_biffd=True`` unless a test says otherwise, as
-``biff mcp`` builds it: biffd holds the session's presence and the in-process
-poller, heartbeat and registration do not run beside it.  The state's ``relay`` is
-then a ``LocalRelay`` over the data directory biffd's relay uses, so a test can seed
-and read it; the daemon registers sessions from ``/test`` on host ``test-host``.
+A client's state is built as ``biff mcp`` builds it: biffd holds the session's
+presence.  The state's ``relay`` is a ``LocalRelay`` over the data directory
+biffd's relay uses, so a test can seed and read it; the daemon registers sessions
+from ``/test`` on host ``test-host``.
 """
 
 from __future__ import annotations
@@ -300,10 +299,9 @@ class DaemonRig:
         session = session_id or f"{user}-session{self.session_suffix}"
         fields.setdefault("hostname", "test-host")
         fields.setdefault("pwd", "/test")
-        if fields.setdefault("served_by_biffd", True):
-            # A state biffd serves has no relay of its own; a test seeds and reads
-            # the one biffd holds, through the files it shares.
-            fields.setdefault("relay", LocalRelay(where.data_dir))
+        # The state has no relay of its own; a test seeds and reads the one biffd
+        # holds, through the files it shares.
+        fields.setdefault("relay", LocalRelay(where.data_dir))
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
@@ -347,7 +345,6 @@ class DaemonRig:
         in the repository *repo_name*, served by biffd, and its unread files are
         under the rig's directory unless *fields* name another.
         """
-        fields.setdefault("served_by_biffd", True)
         fields.setdefault("unread_dir", self.base.parent / "unread")
         return await self.client(
             user,

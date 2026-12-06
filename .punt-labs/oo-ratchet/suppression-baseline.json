@@ -1,10 +1,10 @@
 {
-  "total": 188,
+  "total": 154,
   "by_category": {
-    "noqa": 109,
-    "type_ignore": 9,
+    "noqa": 93,
+    "type_ignore": 4,
     "pylint_disable": 0,
-    "pyright_ignore": 28,
+    "pyright_ignore": 15,
     "file_level": 1,
     "per_file_ignores": 41
   },
@@ -67,20 +67,8 @@
     "src/biff/repl_readline.py": {
       "noqa": 1
     },
-    "src/biff/server/app.py": {
-      "noqa": 6,
-      "type_ignore": 5,
-      "pyright_ignore": 8
-    },
     "src/biff/server/handshake_delivery.py": {
       "noqa": 1
-    },
-    "src/biff/server/poller_supervisor.py": {
-      "noqa": 1
-    },
-    "src/biff/server/tools/_descriptions.py": {
-      "noqa": 9,
-      "pyright_ignore": 5
     },
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
@@ -140,5 +128,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-06T03:28:57Z"
+  "updated_at": "2026-12-06T04:26:46Z"
 }

@@ -35,7 +35,6 @@ SRC: Final = Path(__file__).resolve().parents[1] / "src"
 FORBIDDEN: Final = frozenset(
     {
         "biff.server.app",
-        "biff.server.tools._descriptions",
     }
 )
 

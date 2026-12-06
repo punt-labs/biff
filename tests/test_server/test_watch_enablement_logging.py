@@ -10,7 +10,6 @@ from biff.server import app
 
 if TYPE_CHECKING:
     import pytest
-    from fastmcp import FastMCP
 
     from biff.server.state import ServerState
 
@@ -25,8 +24,8 @@ async def _watch(
     passes: list[int] = []
     done = asyncio.Event()
 
-    async def sync(mcp: object, state: object) -> None:
-        del mcp, state
+    async def sync(state: object) -> None:
+        del state
         passes.append(1)
         if len(passes) > len(outcomes):
             done.set()
@@ -41,11 +40,7 @@ async def _watch(
 
     monkeypatch.setattr(live, "_sync_activation", sync)
     monkeypatch.setattr(asyncio, "sleep", quick)
-    task = asyncio.create_task(
-        live.watch_enablement(
-            cast("FastMCP[ServerState]", None), cast("ServerState", None)
-        )
-    )
+    task = asyncio.create_task(live.watch_enablement(cast("ServerState", None)))
     await done.wait()
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)

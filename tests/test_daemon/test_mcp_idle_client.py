@@ -64,7 +64,6 @@ async def _idle(
         BiffConfig(user="kai", repo_name=REPO),
         tmp_path / "held",
         unread_dir=tmp_path / "unread-held",
-        served_by_biffd=True,
     )
     link = rig.link("kai")
     feed = McpAssembly.feed_channel_from(link, state)
@@ -139,7 +138,6 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
         tmp_path / "pending",
-        served_by_biffd=True,
     )
     link = rig.link("kai")
     shown = McpAssembly.answer_from(link, create_server(state), state)

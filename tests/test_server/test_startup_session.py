@@ -34,5 +34,5 @@ async def test_absent_or_malformed_env_session_stays_unbound(
     else:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", value)
     async with StampedClient(FastMCPTransport(create_server(state))):
-        assert not state.is_bound
+        assert state.bound_session_id is None
         assert await state.relay.get_sessions() == []

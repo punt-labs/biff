@@ -32,7 +32,7 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory(
             CliInvocation.repo_toggle(), CliDisplay.status_display()
         )
     state = server.call_args.args[0]
-    assert state.is_bound is False
+    assert state.bound_session_id is None
     assert state.unread_dir == UNREAD_DIR
     assert state.unread_path is None
 

@@ -10,8 +10,6 @@ biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
 biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"
 biff._vendored_guide,tools,adapters,no,
-biff.abandoned_canaries,daemon,adapters,no,
-biff.arrival_handler,daemon,adapters,no,
 biff.caller_identity,core,domain,no,
 biff.caller_stamp,tools,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
 biff.changed_file,core,adapters,no,
@@ -155,7 +153,6 @@ biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through th
 biff.daemon.wakes,daemon,domain,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
 biff.deferred_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.directory_kqueue,daemon,adapters,no,
 biff.dispatch,tools,application,yes,parses a REPL line and runs it in-process through the commands
 biff.doctor,tools,application,yes,"orchestrates every environment check; it also probes NATS, which a tools-application module may not import"
 biff.enablement,tools,application,no,
@@ -181,7 +178,6 @@ biff.keychain_vault,tools,adapters,yes,key custody runs in the `biff key` CLI pr
 biff.line_notes,core,domain,no,
 biff.line_report,core,domain,no,
 biff.local_tty_names,daemon,adapters,no,
-biff.local_watch,daemon,adapters,no,
 biff.log_hint,core,domain,no,
 biff.logging_config,core,domain,no,
 biff.mailbox_line,daemon,domain,no,
@@ -264,7 +260,6 @@ biff.server.caller_policy,client,adapters,no,
 biff.server.channel,client,adapters,no,
 biff.server.channel_arrivals,client,application,no,
 biff.server.channel_check,client,application,no,
-biff.server.channel_check_sub,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.channel_content,client,domain,no,
 biff.server.channel_emitter,client,application,no,
 biff.server.channel_gate,client,application,no,
@@ -286,15 +281,12 @@ biff.server.display_queue,client,domain,no,
 biff.server.dormant_guard,client,application,no,
 biff.server.entrypoints,client,entry,no,
 biff.server.handshake_delivery,client,adapters,no,
-biff.server.hook_activity,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.invite_clock,client,domain,no,
 biff.server.launch,client,entry,no,
 biff.server.mcp_assembly,client,entry,no,
 biff.server.mcp_link,client,application,no,
 biff.server.mcp_looks,client,application,no,
 biff.server.mcp_protocol,client,adapters,no,
-biff.server.poller_health,client,domain,no,
-biff.server.poller_supervisor,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.process_session,client,application,no,
 biff.server.relay_lifecycle,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.server_instructions,client,domain,no,
@@ -305,12 +297,10 @@ biff.server.status_display,client,domain,no,
 biff.server.talk_description,client,application,no,
 biff.server.tool_list_send,client,adapters,no,
 biff.server.tools,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools._descriptions,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.biff_relay,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.biff_toggle,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.tools.poll_config,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.transport_runtime,client,entry,no,
-biff.server.wake,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
 biff.server.wall_description,client,domain,no,
 biff.session_edit,daemon,domain,no,
 biff.session_handle,tools,adapters,yes,a per-session file only the Claude Code hooks read and write

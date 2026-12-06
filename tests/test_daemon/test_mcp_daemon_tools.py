@@ -182,7 +182,6 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
         BiffConfig(user="kai", repo_name=REPO),
         tmp_path / "named",
         unread_dir=unread,
-        served_by_biffd=True,
     )
     server = create_server(state)
     link = rig.link("kai")
@@ -240,7 +239,6 @@ async def test_a_daemon_held_server_never_reaches_the_relay(
         tmp_path / "gated",
         relay=cast("Relay", wire),
         unread_dir=tmp_path / "unread-gated",
-        served_by_biffd=True,
     )
     server = create_server(state)
     link = {
@@ -270,7 +268,6 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
         BiffConfig(user="kai", repo_name=REPO),
         rig.base,
         unread_dir=unread,
-        served_by_biffd=True,
     )
     server = create_server(state)
     link = rig.link("kai")

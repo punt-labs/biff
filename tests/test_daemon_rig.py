@@ -440,11 +440,11 @@ async def test_a_rig_that_fails_to_stop_still_stops_everything_else(
 
 async def test_an_unbound_client_binds_on_its_first_call(rig: DaemonRig) -> None:
     client = await rig.client("kai", bound=False)
-    before = client.state.is_bound
+    before = client.state.bound_session_id is not None
 
     await client.call("who")
 
-    assert (before, client.state.is_bound) == (False, True)
+    assert (before, (client.state.bound_session_id is not None)) == (False, True)
 
 
 async def test_a_client_whose_user_differs_from_its_configs_is_refused(
@@ -516,7 +516,7 @@ async def test_a_tracked_client_is_a_legacy_client_whose_notifications_are_count
     rig: DaemonRig,
 ) -> None:
     tracker = NotificationTracker()
-    kai = await rig.client("kai", tracker=tracker, served_by_biffd=True)
+    kai = await rig.client("kai", tracker=tracker)
     eric = await rig.client("eric")
     await kai.call("who")
     before = tracker.tool_list_changed_count

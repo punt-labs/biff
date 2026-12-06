@@ -13,9 +13,7 @@ from tests._state import create_state
 class TestTrackActivity:
     """The decorator runs the wrapped body in an enabled repo."""
 
-    async def test_runs_the_body_without_waking_the_poller(
-        self, tmp_path: Path
-    ) -> None:
+    async def test_runs_the_body(self, tmp_path: Path) -> None:
         config = BiffConfig(user="kai", repo_name="test")
         state = create_state(config, tmp_path, repo_root=tmp_path)
 
@@ -24,8 +22,6 @@ class TestTrackActivity:
             return "ran"
 
         assert await tool() == "ran"
-        # A tool call is not an arrival: it must not run a poller pass.
-        assert not state.wake.is_set
 
     async def test_passes_arguments_through(self, tmp_path: Path) -> None:
         config = BiffConfig(user="kai", repo_name="test")

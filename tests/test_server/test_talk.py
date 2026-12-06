@@ -24,7 +24,6 @@ from tests._trust_phrases import assert_no_trust_phrase
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
     from biff.relay import Relay
-    from biff.server.state import ServerState
 
 
 class TestFormatAgentDrain:
@@ -696,7 +695,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # connects us; signals the accept
         assert drain.auto_accept is not None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state))
+        await TalkReadout.publish_owed_accept(cast("TalkContext", state))
 
         payload = json.loads(nc.publish.call_args[0][1])
         assert payload["type"] == "accept"
@@ -717,7 +716,7 @@ class TestAgentAutoAcceptPublish:
         drain = state.talk.drain_for_agent()  # plain invite — no glare
         assert drain.auto_accept is None
 
-        await TalkReadout.publish_owed_accept(cast("ServerState", state))
+        await TalkReadout.publish_owed_accept(cast("TalkContext", state))
 
         nc.publish.assert_not_awaited()
 
@@ -747,7 +746,7 @@ class TestAgentAutoAcceptPublish:
         # Best-effort: a wedged relay must not raise out of talk_read, but the
         # persistent failure is reported so the agent (which cannot see the log)
         # learns the partner may not have connected.
-        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
+        published = await TalkReadout.publish_owed_accept(cast("TalkContext", state))
         assert published is False
         assert state.relay.get_nc.await_count == 2  # retried once
         assert state.talk.phase is TalkPhase.CONNECTED  # still locally connected
@@ -760,7 +759,7 @@ class TestAgentAutoAcceptPublish:
         state, nc = self._state()
         drain = self._glare_drain(state)
 
-        published = await TalkReadout.publish_owed_accept(cast("ServerState", state))
+        published = await TalkReadout.publish_owed_accept(cast("TalkContext", state))
         assert published is True
         nc.publish.assert_awaited_once()  # one attempt, no retry
 
