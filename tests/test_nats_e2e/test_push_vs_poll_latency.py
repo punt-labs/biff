@@ -1,9 +1,14 @@
 """Compare push-driven broadcast detection with an explicit read.
 
 Push trials use relay delivery, including its notification poke. Poke-less
-trials publish directly to JetStream, so the receiver has nothing to wake
-it: the server runs no timer (DES-087), and only an explicit read finds
-the message.
+trials publish directly to JetStream, so nothing wakes biffd's read of the
+receiver's session: its own poll in ``push_rig`` is a minute away, and only an
+explicit read finds the message.
+
+biffd announces a fall of the count (mail read) only on its next pass, never on
+the read itself, so after a read the description keeps the old count until then.
+The trials therefore never wait for a drop: push trial *i* waits for the count to
+rise to *i + 1*, and a poke-less trial checks that the description did not change.
 """
 
 from __future__ import annotations
@@ -14,28 +19,18 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig, Message, UnreadSummary
-from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing import NotificationTracker
-from biff.testing.caller import StampedClient
-from tests._session_reset import reset_session
-from tests._state import create_state
+from biff.models import Message
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-    from pathlib import Path
-
     from fastmcp import Client
 
-    from biff.server.state import ServerState
+    from biff.models import BiffConfig
+    from biff.nats_relay import NatsRelay
+    from tests._daemon_rig import DaemonRig
 
 pytestmark = pytest.mark.nats_local
 
-_TEST_REPO = "_test-push-vs-poll-latency"
-_KAI_TTY = "aaaa00f1"
 _TRIALS = 3
 
 # Longer than the retired 2s poll tick: a poke-less message that no timer
@@ -53,8 +48,8 @@ async def _publish_broadcast_without_poke(
 ) -> None:
     """Publish a broadcast message straight to JetStream, bypassing the poke.
 
-    The message lands in the durable inbox without a wake poke, so the poller
-    must discover it through the ``_InboxPokeGate`` backstop.
+    The message lands in the durable inbox without a wake poke, so nothing but
+    an explicit read finds it.
 
     Uses ``sender``'s own JetStream context and subject-naming method
     (private, white-box access — mirrors ``test_inbox_push.py``'s
@@ -73,21 +68,26 @@ async def _publish_broadcast_without_poke(
     )
 
 
+async def _read_messages_description(client: Client[Any]) -> str:
+    """Return the read_messages tool description as the client lists it."""
+    tools = await client.list_tools()
+    return next(t.description or "" for t in tools if t.name == "read_messages")
+
+
 async def _wait_for_unread_description(
-    client: Client[Any], *, timeout: float
+    client: Client[Any], *, count: int, timeout: float
 ) -> float | None:
-    """Poll ``list_tools()`` until ``read_messages`` shows "1 unread".
+    """Poll ``list_tools()`` until ``read_messages`` shows *count* unread.
 
     Returns the ``time.monotonic()`` reading at the moment the mutated
     description was observed, or ``None`` on timeout (the caller
     converts this to the ``-1.0`` miss sentinel).
     """
+    shown = f"({count} unread)"
     deadline = asyncio.get_event_loop().time() + timeout
     while asyncio.get_event_loop().time() < deadline:
-        tools = await client.list_tools()
-        for tool in tools:
-            if tool.name == "read_messages" and "1 unread" in (tool.description or ""):
-                return time.monotonic()
+        if shown in await _read_messages_description(client):
+            return time.monotonic()
         await asyncio.sleep(0.1)
     return None
 
@@ -105,20 +105,19 @@ class _LatencyTrials:
     ``src/biff/testing``.
     """
 
-    __slots__ = ("_client", "_kai_state", "_tracker")
+    __slots__ = ("_client", "_user")
 
-    def __init__(
-        self,
-        client: Client[Any],
-        tracker: NotificationTracker,
-        kai_state: ServerState,
-    ) -> None:
+    def __init__(self, client: Client[Any], user: str) -> None:
         self._client = client
-        self._tracker = tracker
-        self._kai_state = kai_state
+        self._user = user
 
     async def run_push(self, sender: NatsRelay) -> list[float]:
-        """Measure push-path (real ``deliver()``) latency, ``_TRIALS`` times."""
+        """Measure push-path (real ``deliver()``) latency, ``_TRIALS`` times.
+
+        The inbox is drained once, after the last trial: trial *i* is detected
+        when the announced count rises to *i + 1*, which only its own poke can
+        cause inside the trial's wait.
+        """
         latencies: list[float] = []
         for i in range(_TRIALS):
             t_send = time.monotonic()
@@ -130,21 +129,22 @@ class _LatencyTrials:
                 )
             )
             t_recv = await _wait_for_unread_description(
-                self._client, timeout=_TRIAL_TIMEOUT
+                self._client, count=i + 1, timeout=_TRIAL_TIMEOUT
             )
             latencies.append(t_recv - t_send if t_recv is not None else -1.0)
-            await _drain_inbox(self._client)
+        await _drain_inbox(self._client)
         return latencies
 
     async def run_unpoked(self, sender: NatsRelay) -> list[bool]:
         """For each trial, whether the poke-less message stayed undetected.
 
-        A trial passes (``True``) when the description still shows no unread
-        mail after ``_NO_TIMER_WAIT`` and an explicit ``read_messages`` then
-        returns the message.
+        A trial passes (``True``) when the description is unchanged after
+        ``_NO_TIMER_WAIT`` and an explicit ``read_messages`` then returns the
+        message.
         """
         outcomes: list[bool] = []
         for i in range(_TRIALS):
+            before = await _read_messages_description(self._client)
             await _publish_broadcast_without_poke(
                 sender,
                 to_user=self._session_user(),
@@ -152,15 +152,13 @@ class _LatencyTrials:
                 body=f"unpoked trial {i}",
             )
             await asyncio.sleep(_NO_TIMER_WAIT)
-            undetected = (
-                await _wait_for_unread_description(self._client, timeout=0.2) is None
-            )
+            undetected = await _read_messages_description(self._client) == before
             result = await self._client.call_tool("read_messages", {})
             outcomes.append(undetected and f"unpoked trial {i}" in str(result))
         return outcomes
 
     def _session_user(self) -> str:
-        return self._kai_state.config.user
+        return self._user
 
 
 def _print_comparison(push: list[float], unpoked: list[bool]) -> None:
@@ -181,52 +179,18 @@ def _print_comparison(push: list[float], unpoked: list[bool]) -> None:
     print(f"\nno poke: {held}/{len(unpoked)} waited for an explicit read")
 
 
-@pytest.fixture
-async def kai_latency(
-    nats_server: str, tmp_path: Path
-) -> AsyncIterator[tuple[Client[Any], NotificationTracker, ServerState]]:
-    """A ``kai`` MCP server for both arms."""
-    reset_session()
-    tracker = NotificationTracker()
-    config = BiffConfig(
-        user="kai",
-        repo_name=_TEST_REPO,
-        relay_url=nats_server,
-    )
-    state = create_state(
-        config, tmp_path / "kai", tty=_KAI_TTY, hostname="test-host", pwd="/test"
-    )
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp), message_handler=tracker) as client:
-        await client.call_tool("who", {})
-        yield client, tracker, state
-    reset_session()
-
-
-@pytest.fixture
-async def sender_relay(nats_server: str) -> AsyncIterator[NatsRelay]:
-    """A bare ``NatsRelay`` for the sender side — no MCP server needed."""
-    relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
-    try:
-        yield relay
-    finally:
-        await relay.close()
-
-
 class TestPushVsPollLatency:
     """Push detects a broadcast; with no poke, no timer does."""
 
     async def test_push_beats_poll(
-        self,
-        kai_latency: tuple[Client[Any], NotificationTracker, ServerState],
-        sender_relay: NatsRelay,
+        self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
-        kai_client, _tracker, kai_state = kai_latency
-        await asyncio.sleep(1.0)  # let the poller establish subscribe_inbox_notify
+        kai = await push_rig.attach(config, feed=True)
+        await asyncio.sleep(1.0)  # let biffd's push feed subscribe
 
-        trials = _LatencyTrials(kai_client, _tracker, kai_state)
-        push_latencies = await trials.run_push(sender_relay)
-        unpoked = await trials.run_unpoked(sender_relay)
+        trials = _LatencyTrials(kai.client, config.user)
+        push_latencies = await trials.run_push(sender)
+        unpoked = await trials.run_unpoked(sender)
 
         _print_comparison(push_latencies, unpoked)
 
@@ -238,44 +202,3 @@ class TestPushVsPollLatency:
         # of runner slowness.
         assert push_avg < 2.0, f"push averaged {push_avg * 1000:.1f}ms, expected < 2s"
         assert all(unpoked), f"a timer found a poke-less message: {unpoked}"
-
-
-class TestLoadReduction:
-    """With no arrivals, the server asks the relay for unread counts only at start."""
-
-    async def test_idle_unread_summary_calls_stop_after_startup(
-        self,
-        nats_server: str,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Idle time issues no ``stream_info`` round trip at all (DES-087)."""
-        reset_session()
-        config = BiffConfig(user="kai", repo_name=_TEST_REPO, relay_url=nats_server)
-        state = create_state(
-            config, tmp_path / "kai", tty=_KAI_TTY, hostname="test-host", pwd="/test"
-        )
-
-        call_times: list[float] = []
-        original = state.relay.get_unread_summary
-
-        async def _counting_get_unread_summary(session_key: str) -> UnreadSummary:
-            call_times.append(time.monotonic())
-            return await original(session_key)
-
-        monkeypatch.setattr(
-            state.relay, "get_unread_summary", _counting_get_unread_summary
-        )
-
-        mcp = create_server(state)
-        async with StampedClient(FastMCPTransport(mcp)) as client:
-            await client.call_tool("who", {})
-            await asyncio.sleep(2.0)  # startup settles
-            settled = len(call_times)
-            await asyncio.sleep(_NO_TIMER_WAIT * 2)
-            idle = len(call_times) - settled
-        reset_session()
-
-        print(f"\nunread summary calls: {settled} at startup, {idle} while idle")
-        assert settled, "the server never checked unread counts at startup"
-        assert idle == 0, f"{idle} unread summary calls while idle: a timer is running"

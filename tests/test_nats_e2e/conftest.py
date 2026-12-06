@@ -4,6 +4,10 @@ A real in-process ``BiffDaemon`` over ``NatsRelay`` (the shared daemon rig), wit
 MCP server per user in front of it, connected by in-memory transport.  Exercises the
 same tool interactions as the subprocess tests with NATS as the relay backend instead
 of the filesystem.
+
+``push_rig`` is the same daemon with its own poll far slower than any latency a push
+test asserts, so an arrival seen in time was carried by the push; ``sender`` is a bare
+``NatsRelay`` in the test repository, a peer with no MCP server and no biffd.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import nats
 import pytest
 
 from biff.models import BiffConfig
+from biff.nats_relay import NatsRelay
 from tests._daemon_relays import DaemonRelays
 from tests._daemon_rig import (
     DaemonCaller,
@@ -31,7 +36,6 @@ from tests._daemon_rig import (
     transcript,
 )
 from tests._transcripts import save_if_marked
-from tests.test_nats_e2e._inprocess import eric_tracked, kai_tracked
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -44,19 +48,22 @@ __all__ = [
     "eric",
     "eric_client",
     "eric_state",
-    "eric_tracked",
     "kai",
     "kai_client",
     "kai_state",
-    "kai_tracked",
+    "push_rig",
     "recorder",
     "rig",
+    "sender",
     "shared_data_dir",
     "state",
     "transcript",
 ]
 
 _TEST_REPO = "_test-nats-e2e"
+# Far above every push latency a test asserts (6 s at most, 12 s for a resubscribe),
+# so biffd's own clock cannot be what found an arrival.
+_PUSH_ONLY_POLL = 60.0
 
 
 @pytest.fixture(autouse=True)
@@ -113,24 +120,41 @@ async def rig(
     save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
 
-async def _attach(rig: DaemonRig, user: str, config: BiffConfig) -> DaemonCaller:
-    """Return *user*'s client after biffd has registered its session.
+@pytest.fixture(name="push_rig")
+async def push_rig(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    config: BiffConfig,
+    daemon_relays: DaemonRelays,
+) -> AsyncIterator[DaemonRig]:
+    """A daemon whose own poll is too slow to explain any arrival a test waits for."""
+    async with running(
+        tmp_path,
+        monkeypatch,
+        daemon_relays,
+        repo_name=config.repo_name,
+        poll_interval=_PUSH_ONLY_POLL,
+    ) as env:
+        yield env
 
-    The state is unbound until the first call, so the MCP server writes no presence
-    of its own: the session's row and its login event are biffd's.
-    """
-    caller = await rig.client(user, config=config, bound=False)
-    await caller.call("who")
-    return caller
+
+@pytest.fixture(name="sender")
+async def sender(nats_server: str, config: BiffConfig) -> AsyncIterator[NatsRelay]:
+    """A bare relay in the test repository: a peer with no MCP server."""
+    relay = NatsRelay(url=nats_server, repo_name=config.repo_name, name="test-sender")
+    try:
+        yield relay
+    finally:
+        await relay.close()
 
 
 @pytest.fixture(name="kai")
 async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
     """The MCP client of user kai, attached through biffd."""
-    return await _attach(rig, "kai", config)
+    return await rig.attach(config)
 
 
 @pytest.fixture(name="eric")
 async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
     """The MCP client of user eric, in kai's repository, attached through biffd."""
-    return await _attach(rig, "eric", config.model_copy(update={"user": "eric"}))
+    return await rig.attach(config.model_copy(update={"user": "eric"}))

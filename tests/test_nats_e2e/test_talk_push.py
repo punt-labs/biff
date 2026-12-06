@@ -1,15 +1,15 @@
 """NATS E2E tests for talk push notifications (ephemeral model).
 
-Exercises the full always-on chain:
-  subscribe_talk → TalkState.receive → poller wake → refresh_talk →
-  notify_tool_list_changed → model calls talk_read
+Exercises the always-on chain biffd holds for a session:
+  talk subscription → the session's TalkState → arrivals snapshot →
+  the MCP server's talk description → tool_list_changed → talk_read
 
-Two MCP servers (kai and eric) backed by NatsRelay via FastMCPTransport.
-An external NATS client publishes talk frames to simulate the CLI → MCP
-push path.  Tests verify that an unsolicited frame is held in the server's
-TalkState, the talk tool description updates to prompt ``talk_read``,
-``tool_list_changed`` fires, ``talk_read`` returns the content, and
-self-echo is rejected.
+kai's MCP server is fed by biffd's arrivals subscription, as ``biff mcp`` is.  An
+external NATS client publishes talk frames on kai's session subject to simulate the
+CLI → MCP push path.  Tests verify that an unsolicited frame is held for kai, the
+talk tool description updates to prompt ``talk_read``, ``tool_list_changed`` fires,
+``talk_read`` returns the content, a frame from kai's own session is dropped, and the
+subscription survives biffd's relay dialling a new client.
 """
 
 from __future__ import annotations
@@ -22,14 +22,19 @@ import nats as nats_lib
 import pytest
 from mcp.types import TextContent
 
-from biff.nats_relay import NatsRelay
-from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 
 if TYPE_CHECKING:
     from fastmcp import Client
 
+    from biff.models import BiffConfig
+    from tests._daemon_relays import DaemonRelays
+    from tests._daemon_rig import DaemonCaller, DaemonRig
+
 pytestmark = pytest.mark.nats_local
+
+# Long enough for biffd's talk feed to subscribe once the session attaches.
+_SUBSCRIBED = 3.0
 
 
 async def _publish_talk_frame(
@@ -90,23 +95,25 @@ async def _talk_read(client: Client[Any]) -> str:
 class TestTalkPushNotification:
     """An external NATS talk frame updates held state and prompts talk_read."""
 
-    async def _register(
-        self, kai_client: Client[Any], eric_client: Client[Any]
-    ) -> None:
-        await eric_client.call_tool("plan", {"message": "available"})
-        await kai_client.call_tool("plan", {"message": "working"})
+    async def _attach(
+        self,
+        rig: DaemonRig,
+        config: BiffConfig,
+        tracker: NotificationTracker | None = None,
+    ) -> DaemonCaller:
+        """Attach kai, fed by biffd, and eric, and let biffd's talk feed subscribe."""
+        kai = await rig.attach(config, feed=True, tracker=tracker)
+        eric = await rig.attach(config.model_copy(update={"user": "eric"}))
+        await eric.call("plan", message="available")
+        await kai.call("plan", message="working")
+        await asyncio.sleep(_SUBSCRIBED)
+        return kai
 
     async def test_frame_updates_talk_description(
-        self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
         """An external message frame flips the description to prompt talk_read."""
-        kai_client, _kt, kai_state = kai_tracked
-        eric_client, _et, _es = eric_tracked
-        await self._register(kai_client, eric_client)
-        await asyncio.sleep(3.0)  # let the poller establish subscribe_talk
+        kai = await self._attach(push_rig, config)
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:
@@ -115,38 +122,24 @@ class TestTalkPushNotification:
                 from_user="eric",
                 body="PR looks good",
                 from_key="eric:eeee0002",
-                to_key=kai_state.session_key,
+                to_key=kai.state.session_key,
             )
-            desc = await _wait_for_talk_description(kai_client, "[TALK]")
+            desc = await _wait_for_talk_description(kai.client, "[TALK]")
             assert "new message" in desc
             # The body is surfaced by talk_read, not the description.
-            read = await _talk_read(kai_client)
+            read = await _talk_read(kai.client)
             assert "PR looks good" in read
         finally:
             await nc.close()
 
     async def test_frame_fires_tool_list_changed(
-        self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
-        """An external frame triggers tool_list_changed via the suspenders path."""
-        kai_client, kai_tracker, kai_state = kai_tracked
-        eric_client, eric_tracker, _es = eric_tracked
-        await self._register(kai_client, eric_client)
-        await asyncio.sleep(3.0)
+        """An external frame makes kai's server send tool_list_changed."""
+        tracker = NotificationTracker()
+        kai = await self._attach(push_rig, config, tracker)
 
-        # The poller fires the list-changed push via the stored ServerSession.
-        # Both in-process servers share that module-level reference (existing
-        # design), so count across both trackers to prove a push fired.
-        def _count() -> int:
-            return (
-                kai_tracker.tool_list_changed_count
-                + eric_tracker.tool_list_changed_count
-            )
-
-        before = _count()
+        before = tracker.tool_list_changed_count
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:
             await _publish_talk_frame(
@@ -154,29 +147,26 @@ class TestTalkPushNotification:
                 from_user="eric",
                 body="notification test",
                 from_key="eric:eeee0002",
-                to_key=kai_state.session_key,
+                to_key=kai.state.session_key,
             )
-            await _wait_for_talk_description(kai_client, "[TALK]")
-            # The suspenders notification is delivered asynchronously — poll for it.
+            await _wait_for_talk_description(kai.client, "[TALK]")
+            # The notification is delivered asynchronously — poll for it.
             deadline = asyncio.get_event_loop().time() + 3.0
-            while _count() <= before and asyncio.get_event_loop().time() < deadline:
-                await kai_client.list_tools()
+            while (
+                tracker.tool_list_changed_count <= before
+                and asyncio.get_event_loop().time() < deadline
+            ):
+                await kai.client.list_tools()
                 await asyncio.sleep(0.2)
-            assert _count() > before
+            assert tracker.tool_list_changed_count > before
         finally:
             await nc.close()
 
     async def test_read_returns_all_rapid_messages(
-        self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
         """Rapid messages are all held and surfaced by a single talk_read."""
-        kai_client, _kt, kai_state = kai_tracked
-        eric_client, _et, _es = eric_tracked
-        await self._register(kai_client, eric_client)
-        await asyncio.sleep(3.0)
+        kai = await self._attach(push_rig, config)
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:
@@ -186,68 +176,88 @@ class TestTalkPushNotification:
                     from_user="eric",
                     body=f"rapid message {i}",
                     from_key="eric:eeee0002",
-                    to_key=kai_state.session_key,
+                    to_key=kai.state.session_key,
                 )
-            await _wait_for_talk_description(kai_client, "[TALK]")
-            read = await _talk_read(kai_client)
+            await _wait_for_talk_description(kai.client, "[TALK]")
+            read = await _talk_read(kai.client)
             assert "rapid message 0" in read
             assert "rapid message 2" in read
         finally:
             await nc.close()
 
     async def test_self_echo_rejected(
-        self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
-        """Frames from our own session key are ignored (self-echo filter)."""
-        kai_client, _kt, kai_state = kai_tracked
-        eric_client, _et, _es = eric_tracked
-        await self._register(kai_client, eric_client)
-        await asyncio.sleep(3.0)
+        """A frame from kai's own session key is not held (talk.tex ReceiveSelfEcho)."""
+        kai = await self._attach(push_rig, config)
 
-        desc_before = await _get_talk_description(kai_client)
+        desc_before = await _get_talk_description(kai.client)
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:
             await _publish_talk_frame(
                 nc,
                 from_user="eric",
                 body="should be ignored",
-                from_key=kai_state.session_key,
-                to_key=kai_state.session_key,
+                from_key=kai.state.session_key,
+                to_key=kai.state.session_key,
             )
             await asyncio.sleep(1.0)
-            assert kai_state.talk.queued == 0
-            desc_after = await _get_talk_description(kai_client)
+            desc_after = await _get_talk_description(kai.client)
             assert desc_before == desc_after
+            # Nothing was held: the read that drains biffd's talk state is empty.
+            assert "should be ignored" not in await _talk_read(kai.client)
+        finally:
+            await nc.close()
+
+    async def test_other_session_accepted(
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
+    ) -> None:
+        """A frame from another session is held, attributed by its bare identity.
+
+        The ``@`` is an input-only address prefix (``talk @eric:tty2``); presence
+        and inbox render the sender without it, so the held line names ``eric``
+        and ``eric:tty2``, never ``@eric``.
+        """
+        kai = await self._attach(push_rig, config)
+
+        nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
+        try:
+            await _publish_talk_frame(
+                nc,
+                from_user="eric",
+                body="hello from eric",
+                from_key="eric:tty2",
+                to_key=kai.state.session_key,
+            )
+            await _wait_for_talk_description(kai.client, "[TALK]")
+            read = await _talk_read(kai.client)
+            assert "hello from eric" in read
+            assert "eric" in read
+            assert "@eric" not in read
         finally:
             await nc.close()
 
     async def test_resubscribes_after_client_replacement(
         self,
+        push_rig: DaemonRig,
+        config: BiffConfig,
         nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        daemon_relays: DaemonRelays,
     ) -> None:
-        """A forced client replacement re-establishes the orphaned talk SUB.
+        """A forced client replacement re-establishes biffd's orphaned talk SUB.
 
-        Closing the poller's NATS client and redialing is the proactive
+        Closing biffd's NATS client and redialing is the proactive
         force-reconnect signature: the always-on talk SUB is orphaned on the
-        closed client, and the fresh client carries none.  The poller must
-        detect the generation bump and re-subscribe, or an unsolicited invite
-        is silently lost — the destructive orphaned-SUB x silent-drop
-        interaction.  Since the old client is closed, a frame can only reach
-        ``TalkState`` through a SUB re-established on the new client
-        (``nats-relay.tex`` ``talkSubGen``).
+        closed client, and the fresh client carries none.  biffd's talk feed must
+        detect the generation bump and re-subscribe, or an unsolicited invite is
+        silently lost — the destructive orphaned-SUB x silent-drop interaction.
+        Since the old client is closed, a frame can only reach kai's talk state
+        through a SUB re-established on the new client (``nats-relay.tex``
+        ``talkSubGen``).
         """
-        kai_client, _kt, kai_state = kai_tracked
-        eric_client, _et, _es = eric_tracked
-        await self._register(kai_client, eric_client)
-        await asyncio.sleep(3.0)  # let the poller establish subscribe_talk
+        kai = await self._attach(push_rig, config)
 
-        relay = kai_state.relay
-        assert isinstance(relay, NatsRelay)
+        relay = daemon_relays.nats(config.repo_name)
         bound_generation = relay.connection_generation
 
         # Force the client replacement: close the live client, then redial.
@@ -259,10 +269,10 @@ class TestTalkPushNotification:
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:
-            # The poller re-subscribes on its next tick after the generation
+            # The feed re-subscribes on its next check after the generation
             # bump; retry the publish until the fresh SUB catches a frame. A
             # frame published before the re-subscribe lands is dropped (core
-            # NATS has no listener), so a single publish would race the tick.
+            # NATS has no listener), so a single publish would race the check.
             loop = asyncio.get_running_loop()
             deadline = loop.time() + 12.0
             desc = ""
@@ -272,15 +282,15 @@ class TestTalkPushNotification:
                     from_user="eric",
                     body="after reconnect",
                     from_key="eric:eeee0002",
-                    to_key=kai_state.session_key,
+                    to_key=kai.state.session_key,
                 )
                 await asyncio.sleep(1.0)
-                desc = await _get_talk_description(kai_client)
+                desc = await _get_talk_description(kai.client)
                 if "[TALK]" in desc:
                     break
             assert "[TALK]" in desc
             assert "new message" in desc
-            read = await _talk_read(kai_client)
+            read = await _talk_read(kai.client)
             assert "after reconnect" in read
         finally:
             await nc.close()

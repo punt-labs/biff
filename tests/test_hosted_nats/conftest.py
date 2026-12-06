@@ -11,9 +11,12 @@ using credentials from environment variables:
 At most one auth env var should be set.
 
 Connection budget: hosted accounts often have low connection limits
-(e.g. 5 per app on Synadia Cloud starter).  This module uses two
-session-scoped connections (kai relay, eric relay) and reuses them
-across all tests.
+(e.g. 5 per app on Synadia Cloud starter).  This module holds two
+connections at most: one session-scoped relay that purges the test
+repository after each test, and the one relay each test's biffd opens.
+kai and eric share that repository, so biffd serves both over one
+connection, as it does any two sessions of one repository; it closes the
+connection when the test's daemon stops.
 
 All async fixtures use ``loop_scope="session"`` to match the tests'
 ``pytest.mark.asyncio(loop_scope="session")``.  Without this, pytest-
@@ -24,27 +27,27 @@ test body runs on the session-scoped loop — deadlock.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Generator
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+import uuid
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import pytest_asyncio
-from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing import RecordingClient, Transcript
-from biff.testing.caller import StampedClient
-from tests._session_reset import reset_session
-from tests._state import create_state
+from tests._daemon_rig import DaemonCaller, DaemonRig, running
+from tests._transcripts import save_if_marked
 
 if TYPE_CHECKING:
-    from fastmcp import Client
+    from pathlib import Path
 
-_TRANSCRIPT_DIR = Path(__file__).parent.parent / "transcripts"
-_TEST_REPO = "_test-hosted-nats"
+    from biff.daemon.relays import ResolvedSession
+    from biff.testing import Transcript
+
+# The demo account is shared by every run anywhere; a repository of this run's
+# own keeps another run's purge and session ends off this run's keys.
+_TEST_REPO = f"_test-hosted-nats-{uuid.uuid4().hex[:8]}"
 _STREAM_PREFIX = "biff-dev"
 
 
@@ -89,30 +92,14 @@ def hosted_nats_auth() -> RelayAuth | None:
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
-async def kai_relay(
+async def purge_relay(
     hosted_nats_url: str, hosted_nats_auth: RelayAuth | None
 ) -> AsyncIterator[NatsRelay]:
-    """Session-scoped NatsRelay for kai — one connection for all tests."""
+    """Session-scoped NatsRelay that purges the test repository between tests."""
     relay = NatsRelay(
         url=hosted_nats_url,
         auth=hosted_nats_auth,
-        name="biff-test-kai",
-        repo_name=_TEST_REPO,
-        stream_prefix=_STREAM_PREFIX,
-    )
-    yield relay
-    await relay.close()
-
-
-@pytest_asyncio.fixture(scope="session", loop_scope="session")
-async def eric_relay(
-    hosted_nats_url: str, hosted_nats_auth: RelayAuth | None
-) -> AsyncIterator[NatsRelay]:
-    """Session-scoped NatsRelay for eric — one connection for all tests."""
-    relay = NatsRelay(
-        url=hosted_nats_url,
-        auth=hosted_nats_auth,
-        name="biff-test-eric",
+        name="biff-test-purge",
         repo_name=_TEST_REPO,
         stream_prefix=_STREAM_PREFIX,
     )
@@ -126,81 +113,68 @@ async def eric_relay(
 
 @pytest_asyncio.fixture(autouse=True, loop_scope="session")
 async def _cleanup_nats(  # pyright: ignore[reportUnusedFunction]
-    kai_relay: NatsRelay,
-    eric_relay: NatsRelay,
+    purge_relay: NatsRelay,
 ) -> AsyncIterator[None]:
     """Purge NATS data after each test for isolation.
 
     Purges KV keys and stream messages but keeps the bucket and
     stream intact.  Avoids propagation delays on hosted NATS servers
     that occur when rapidly deleting and recreating infrastructure.
-    Also resets the module-level session reference used by the
-    background poller to prevent stale cross-test state.
     """
     yield
-    reset_session()
-    await kai_relay.purge_data()
-    await eric_relay.purge_data()
+    await purge_relay.purge_data()
 
 
 @pytest.fixture
-def shared_data_dir(tmp_path: Path) -> Path:
-    """Shared data directory for unread state files."""
-    return tmp_path
+def config(hosted_nats_url: str, hosted_nats_auth: RelayAuth | None) -> BiffConfig:
+    """kai's configuration: the test repository on the hosted relay."""
+    return BiffConfig(
+        user="kai",
+        repo_name=_TEST_REPO,
+        relay_url=hosted_nats_url,
+        relay_auth=hosted_nats_auth,
+    )
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def rig(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    config: BiffConfig,
+) -> AsyncIterator[DaemonRig]:
+    """A biffd whose one relay is the hosted NATS server, under the dev prefix."""
+
+    def hosted(resolved: ResolvedSession) -> NatsRelay:
+        target = resolved.config
+        return NatsRelay(
+            url=target.relay_url or "",
+            auth=target.relay_auth,
+            name="biff-test-biffd",
+            repo_name=target.repo_name,
+            stream_prefix=_STREAM_PREFIX,
+        )
+
+    async with running(
+        tmp_path, monkeypatch, hosted, repo_name=_TEST_REPO, remote=True
+    ) as env:
+        yield env
+    save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
 
 
 @pytest.fixture
-def transcript(request: pytest.FixtureRequest) -> Generator[Transcript]:
-    t = Transcript(title="")
-    yield t
-    node = cast("pytest.Item", request.node)  # pyright: ignore[reportUnknownMemberType]
-    marker = node.get_closest_marker("transcript")
-    if marker and t.entries:
-        _TRANSCRIPT_DIR.mkdir(exist_ok=True)
-        slug = node.name.replace("[", "_").replace("]", "")
-        path = _TRANSCRIPT_DIR / f"{slug}.txt"
-        path.write_text(t.render())
+def transcript(rig: DaemonRig) -> Transcript:
+    """The transcript every client of the rig records into."""
+    return rig.transcript
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def kai_client(
-    kai_relay: NatsRelay,
-    shared_data_dir: Path,
-) -> AsyncIterator[Client[Any]]:
-    """MCP client for kai, reusing the session-scoped relay."""
-    config = BiffConfig(user="kai", repo_name=_TEST_REPO)
-    state = create_state(config, shared_data_dir / "kai", relay=kai_relay)
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
+async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """kai's MCP client, attached through biffd."""
+    return await rig.attach(config)
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def eric_client(
-    eric_relay: NatsRelay,
-    shared_data_dir: Path,
-) -> AsyncIterator[Client[Any]]:
-    """MCP client for eric, reusing the session-scoped relay."""
-    config = BiffConfig(user="eric", repo_name=_TEST_REPO)
-    state = create_state(config, shared_data_dir / "eric", relay=eric_relay)
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-
-
-@pytest_asyncio.fixture(loop_scope="session")
-async def kai(
-    kai_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for kai in hosted NATS E2E tests."""
-    return RecordingClient(client=kai_client, transcript=transcript, user="kai")
-
-
-@pytest_asyncio.fixture(loop_scope="session")
-async def eric(
-    eric_client: Client[Any],
-    transcript: Transcript,
-) -> RecordingClient:
-    """Recording client for eric in hosted NATS E2E tests."""
-    return RecordingClient(client=eric_client, transcript=transcript, user="eric")
+async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """eric's MCP client in kai's repository, attached through biffd."""
+    return await rig.attach(config.model_copy(update={"user": "eric"}))

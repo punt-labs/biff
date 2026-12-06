@@ -57,7 +57,7 @@ _KV_STREAM = f"KV_{_KV_BUCKET}"
 _WTMP_STREAM = f"{_STREAM_PREFIX}-wtmp"
 
 # Scale: 20 real NATS connections, each a separate NatsRelay.
-# Account allows 100; we use 20 + 2 from hosted E2E fixtures = 22.
+# Account allows 100; we use 20 + 1 from the hosted conftest's purge relay = 21.
 _N_RELAYS = 20
 
 # Per-stream consumer limit from Synadia Cloud account settings.
