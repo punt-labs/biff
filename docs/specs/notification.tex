@@ -49,21 +49,34 @@ clients should list tools again after reconnecting.
 
 The notification pipeline has a ``belt and suspenders'' design: tool
 handlers fire notifications via the MCP request context (belt path),
-while a background poller fires them via a stored
-\texttt{ServerSession} reference (suspenders path).  NATS subscription
-callbacks and KV watchers only wake the poller from napping; the
-poller detects the changes on the wake they cause and fires the
-notification from the MCP server's own coroutine context.
+while the daemon-driven path fires them via a stored
+\texttt{ServerSession} reference (suspenders path).  The \texttt{biff
+mcp} process runs no relay subscription, no poller and no filesystem
+watch.  biffd, the per-user daemon, holds the session.  Its
+\texttt{ArrivalPoll} (\texttt{daemon/arrival\_poll.py}) reads the
+durable state---the inbox high-water mark, the unread count and the
+wall---on every pass; its \texttt{PushFeed} (\texttt{daemon/push\_feed.py})
+turns a relay poke into an immediate pass; its \texttt{TalkFeed}
+(\texttt{daemon/talk\_feed.py}) holds the talk subscription.  Each
+finding becomes an event, and the MCP process's channel feed
+(\texttt{server/daemon\_channel.py}, \texttt{DaemonChannelFeed}) takes
+the events and hands the snapshot to \texttt{DaemonDescriptions}
+(\texttt{server/daemon\_descriptions.py}).  That class rewrites the tool
+descriptions and the status file, and asks
+\texttt{HandshakeDelivery} (\texttt{server/handshake\_delivery.py}) to
+fire \texttt{tools/list\_changed} from the MCP server's own coroutine
+context, with no request context: that call is the suspenders path.
 
-The session reference is captured eagerly during the server's lifespan
-startup, before the NATS connection is established and before the
-background poller begins---this is what closes the biff-8g0 defect
-class, in which the poller could wake before any session had ever been
-captured.  NATS callbacks and KV watchers do not fire notifications
-directly---they are unreliable from background coroutine
-contexts---but they wake the poller, so the pass that wake starts
-detects the changes via its own reads and attempts
-the notification.
+The session reference is captured eagerly, by
+\texttt{HandshakeDelivery.capture\_session()} on \texttt{initialize},
+before any event from biffd can reach \texttt{DaemonDescriptions}---this
+is what closes the biff-8g0 defect class, in which a delivery could be
+attempted before any session had ever been captured.  The arrival
+notice that biffd receives from the relay is never itself a
+notification to the client: it starts an \texttt{ArrivalPoll} pass, the
+pass reads the durable state, and the finding reaches the client as an
+event that \texttt{DaemonDescriptions} turns into a description change
+and an attempt to notify.
 
 \emph{Whether that attempt succeeds is a separate question from
 whether a session was ever captured, and Sections~\ref{sec:state}
@@ -76,7 +89,7 @@ recovery,'' Section~\ref{sec:sessionloss}) is what happens when that
 failure is not recorded: the session reference is cleared, the
 description-changed flag is left set, and nothing tells the next
 client reconnect that a notification is owed.  The governing property
-is not ``the poller always has a valid session''---that is false, once
+is not ``the delivery path always has a valid session''---that is false, once
 a send can fail---but the accounting safety property $notifyLost =
 zfalse$: every suspenders failure is recorded, so recovery is
 guaranteed rather than accidental.
@@ -185,7 +198,8 @@ is recorded rather than silently absorbed.
 \end{zed}
 
 The three call sites that write $pendingNotify$ as the consequence of an
-awaited send: the background poller (Section~\ref{sec:sessionloss}), the
+awaited send: the daemon-driven path, \texttt{HandshakeDelivery.notify()}
+called with no request context (Section~\ref{sec:sessionloss}), the
 belt path (Section~\ref{sec:notifycore}), and the capture/reconnect flush
 (Sections~\ref{sec:sessioncapture} and~\ref{sec:sessionloss}).
 Section~\ref{sec:race} splits each into a read/decide step and a
@@ -569,9 +583,10 @@ been notified.
 
 The MCP server lifespan startup captures the session reference
 eagerly, before the NATS connection is established and before the
-background poller begins.  This is the key operation that prevents
-the biff-8g0 bug class: by the time any NATS callback can fire,
-the session is guaranteed to have been captured at least once.
+first event from biffd reaches \texttt{DaemonDescriptions}.  This is the
+key operation that prevents the biff-8g0 bug class: by the time any
+delivery can be attempted outside a tool call, the session is
+guaranteed to have been captured at least once.
 
 $CaptureSession$ below is the case in which there is nothing to
 flush---no description changed while the server was starting up---so
@@ -800,8 +815,8 @@ by itself invalidate it; only a failed \emph{send} does
 %%----------------------------------------------------------------------
 
 A tool handler runs \emph{inside} the MCP request-response cycle; the
-background poller and the NATS subscription callbacks run \emph{outside}
-it.  The component $toolContext$ records which of the two the system is
+channel feed's event handling in \texttt{DaemonDescriptions} and
+biffd's own passes and subscriptions run \emph{outside} it.  The component $toolContext$ records which of the two the system is
 currently in: $ztrue$ during a tool call, $zfalse$ otherwise.  The
 distinction is not decoration.  It selects the notification path---belt
 when a request context is available, suspenders when it is not---and it
@@ -1240,10 +1255,14 @@ written.
 
 \subsection{Suspenders Path (No Tool Context), idealised}
 
-Background poller: no request context, so the eagerly captured
-session reference is used to send the notification instead.  NATS
-callbacks do not use this path directly---they set description-changed
-flags that the poller detects on the wake they cause.  This schema is the
+Daemon-driven delivery: \texttt{DaemonDescriptions} runs on the channel
+feed's events, with no request context, so the eagerly captured
+session reference is used to send the notification instead
+(\texttt{HandshakeDelivery.notify()} with no context, then
+\texttt{\_notify\_standalone}).  biffd's push and talk subscriptions do not
+use this path directly---a poke starts an \texttt{ArrivalPoll} pass, and
+the event that pass produces reaches this path through the channel
+feed.  This schema is the
 \emph{idealised} suspenders path, kept for continuity with the earlier
 drafts: it assumes the send always succeeds whenever
 $session = sessCaptured$.  Section~\ref{sec:sessionloss} replaces this
@@ -1323,9 +1342,9 @@ that Section~\ref{sec:state}'s erratum has since retracted.  That
 claim is false: a suspenders send can fail independently of NATS
 connectivity, and root cause~\#1 (Section~\ref{sec:sessionloss}) is
 exactly the case in which the resulting drop was, until the fix given
-there, never recorded and never recovered.  NATS callbacks still defer
-to the poller and wake it so that its next pass
-\emph{attempts} the notification promptly; whether that attempt
+there, never recorded and never recovered.  A relay poke still
+only starts a pass in biffd, so that the pass and the event it
+produces \emph{attempt} the notification promptly; whether that attempt
 succeeds is the question Section~\ref{sec:sessionloss} answers.
 
 %%----------------------------------------------------------------------
@@ -1410,8 +1429,8 @@ tool context and a live NATS connection.
 \subsection{Talk Start (Tool Handler)}
 
 The talk tool initiates a conversation.  Runs inside tool context,
-and arranges for the background poller to subscribe to NATS talk
-notifications.
+and arranges for biffd's \texttt{TalkFeed} to hold the NATS talk
+subscription for the session.
 
 \begin{schema}{TalkStart}
   \Delta NotificationState \\
@@ -1547,23 +1566,24 @@ handles the receive-side effects.
 
 \subsection{KV Wall Receive}
 
-Models the effects that occur when the periodic status poller, running
-in the MCP server coroutine context, detects that the wall KV entry
-has changed (typically after being woken by the NATS KV watcher).
-The watcher itself runs \emph{outside} any tool handler context in a
-background asyncio task and only wakes the poller; it does \emph{not}
-update the wall description, modify the display queue, or fire an MCP
-notification directly---sending notifications from a background task
-is unreliable for the same reason as NATS subscription callbacks.
+Models the effects that occur when biffd reports a changed wall and
+\texttt{DaemonDescriptions} shows it.  In biffd, an \texttt{ArrivalPoll}
+pass reads the wall (on a wall poke that \texttt{PushFeed} turns into
+a pass, or on the pass's own interval) and announces a change as an
+event.  Nothing in biffd or in the channel feed updates the wall
+description, modifies the display queue, or fires an MCP notification:
+the MCP process's \texttt{DaemonDescriptions} does all three from the
+snapshot the event carries, outside any tool handler context, in the MCP
+server's own coroutine context.
 
-After being woken, the poller runs a pass (there is no periodic tick;
-Section~\ref{sec:timers}), reads the wall value from KV, detects any change, applies
-this schema to update the wall description and display queue, and then
-fires the notification from the MCP server's coroutine context.
+This schema is the description and queue update that
+\texttt{DaemonDescriptions} makes (it raises $wallDescChanged$); the
+notification that follows is attempted by the operations of
+Section~\ref{sec:sessionloss}.
 
 The precondition $natsConn = natsConnected$ implies
-$session = sessCaptured$ (by state invariant), so the poller will
-have a valid session when it fires the deferred notification.
+$session = sessCaptured$ (by state invariant), so the delivery path will
+have a valid session when it fires the notification.
 
 \begin{schema}{KVWallReceive}
   \Delta NotificationState \\
@@ -1652,16 +1672,20 @@ an MCP notification directly---sending notifications from a NATS
 callback is unreliable because Claude~Code intermittently ignores
 them (different coroutine context from the MCP server).
 
-Instead, the callback sets $talkDescChanged' = ztrue$ and the
-background poller ($PollTick$) detects the change on the wake the callback
-causes and fires the notification from the MCP server's own coroutine
-context.  This is the same pattern wall uses: state mutation is
-decoupled from notification delivery.
+Instead, the operation sets $talkDescChanged' = ztrue$ and the
+notification is attempted afterwards by the operations of
+Section~\ref{sec:sessionloss}, from the MCP server's own coroutine
+context.  In the code the talk subscription is biffd's
+\texttt{TalkFeed}; a talk frame becomes an event, and
+\texttt{DaemonDescriptions} edits the \texttt{talk} description from the
+snapshot and then calls \texttt{HandshakeDelivery.notify()}.  This is the
+same pattern wall uses: state mutation is decoupled from notification
+delivery.
 
 The precondition $talkSubscribed = ztrue$ implies
 $natsConn = natsConnected$ (by state invariant), which in turn implies
-$session = sessCaptured$.  The poller will therefore have a valid
-session when it fires the deferred notification.
+$session = sessCaptured$.  The delivery path will therefore have a valid
+session when it fires the notification.
 
 \begin{schema}{NatsTalkCallback}
   \Delta NotificationState \\
@@ -1742,9 +1766,8 @@ message has no session identity to target (talk.tex $subjectOf$ requires
 a $user:tty$ recipient), so the wake poke names only the bare repo+user
 pair the durable inbox is partitioned by---there is nothing in the frame
 for this callback to decode, and therefore nothing it can write into
-$unreadCount$ or $readDesc$.  Recomputing those still requires the actual
-$stream\_info$ round-trip, which only the poller performs, on its next
-tick.
+$unreadCount$ or $readDesc$.  Recomputing those still requires reading the durable inbox, which only
+biffd's \texttt{ArrivalPoll} pass performs (the pass the poke starts).
 
 \begin{schema}{MessagePushCallback}
   \Xi NotificationState
@@ -1758,11 +1781,11 @@ variable---$unreadCount$, $readDesc$, $pendingNotify$, and $notifyLost$
 included---because it never calls \texttt{refresh\_read\_messages} or
 \texttt{HandshakeDelivery.notify()} directly (DES-020/DES-021); the code
 side of this callback does exactly one visible-to-the-model-adjacent
-thing, waking the poller out of napping, and that wake lives entirely
-outside $NotificationState$'s vocabulary---the poller's active/napping
-timer is a separate, untimed mechanism the model does not represent, the
-same way $KVWallReceive$'s and $NatsTalkCallback$'s own wake effect is
-already out of scope here.  Because $MessagePushCallback$ changes nothing,
+thing, starting an \texttt{ArrivalPoll} pass (\texttt{PushFeed} turns the
+poke into a pass), and that wake lives entirely outside
+$NotificationState$'s vocabulary---it is \texttt{PushWake} of
+\texttt{notification-mail-event.tex}, a separate mechanism this model does
+not represent.  Because $MessagePushCallback$ changes nothing,
 adding it falsifies no existing property: $NotifyGuarantee$ and
 $notifyLost = zfalse$ (Section~\ref{sec:sessionloss}) both range only over
 the states $NatsTalkCallback$/$KVWallReceive$/$PollTick$ already reach, and
@@ -1770,7 +1793,8 @@ a purely additive self-loop operation cannot remove a state, an edge, or a
 counterexample-witnessing path any existing $AG$/$EF$ property depends on.
 This is the mechanical extension the design anticipated
 (\texttt{design-nats-push.md} \S4): a third ``wake, defer the send'' source,
-following the $NatsTalkCallback$/$KVWallReceive$ template, added with no
+following the $NatsTalkCallback$/$KVWallReceive$ template; the code
+named in this paragraph is \texttt{PushFeed}'s \texttt{\_on\_poke}, added with no
 reconciliation of any conflicting model or code because none exists.
 
 \subsection{Sync Unread File}
@@ -1837,13 +1861,17 @@ Called after any state change that affects what the status bar shows.
   watchState' = watchState
 \end{schema}
 
-\subsection{Poll Tick (Background Poller)}
+\subsection{Poll Tick (Idle Pass)}
 \label{sec:polltick}
 
-A background poller wake.  Runs outside tool context.  The poller has no
-periodic tick (Section~\ref{sec:timers}); this schema is the wake that finds
-nothing changed, such as a liveness check on a healthy connection, and it is
-the \emph{idle} case only---nothing has changed, so there is
+A pass that finds nothing changed.  Runs outside tool context.  The
+pass is \texttt{ArrivalPoll}'s in biffd, run on a poke or on its interval,
+followed in the MCP process by \texttt{DaemonDescriptions.\_show} when the
+snapshot it receives shows no description change (it then only retries
+any owed notification with \texttt{flush\_owed()}).  The MCP process has
+no tick of its own (Section~\ref{sec:timers}); this schema is the
+pass that finds nothing changed, such as a liveness check on a healthy
+connection, and it is the \emph{idle} case only---nothing has changed, so there is
 nothing to attempt.  Section~\ref{sec:sessionloss} gives the three
 operations that cover the remaining case, $wallDescChanged = ztrue \lor
 talkDescChanged = ztrue$: a successful suspenders send, a failed one
@@ -1920,8 +1948,10 @@ recovery.''  A suspenders send can fail---the stored
 \texttt{ServerSession} may be attached to a stream the client has
 already torn down---independently of whether the NATS connection
 itself is healthy.  \texttt{HandshakeDelivery.notify()}'s suspenders branch
-catches exactly this and clears the stored session reference so the
-poller stops hammering a dead stream:
+catches exactly this and clears the stored session reference so that
+no later send is made on a dead stream.  The defect modelled here is a
+failure path that clears the reference without recording the debt; its
+shape is:
 
 \begin{verbatim}
 if _session is not None:
@@ -1947,8 +1977,8 @@ one flag that exists to remember an owed notification, $pendingNotify$,
 is never set.
 
 $PollTickNotifyBegin$ is the read/decide step: a changed flag is set,
-the session looks captured, so the poller commits to attempting a
-send.  Nothing about the send's outcome is known yet.
+the session looks captured, so the delivery path commits to attempting
+a send.  Nothing about the send's outcome is known yet.
 
 \begin{schema}{PollTickNotifyBegin}
   \Delta NotificationState
@@ -2015,8 +2045,8 @@ $PollTickNotifyOk$ commits a successful send: releases $siteSuspenders$
 from $inFlight$, clears the changed flags, and---the biff-6vuv
 amendment---also clears $pendingNotify$.  Earlier drafts left
 $pendingNotify$ untouched here on the argument that ``the suspenders path
-never has anything of its own to flush, only the current tick's own
-delivery to report''; that argument proves too little.  $NotifyBelt$
+never has anything of its own to flush, only the current delivery's own
+report''; that argument proves too little.  $NotifyBelt$
 (Section~\ref{sec:beltpath}) clears $pendingNotify$ unconditionally for
 exactly the reason restated here: whichever site armed the flag, a send
 that just succeeded delivered the \emph{current} tool description, which
@@ -2614,9 +2644,9 @@ Transitions fired: 4630
 \end{verbatim}
 
 Step~5 mutates the wall description and sets $wallDescChanged' =
-ztrue$; nothing has been sent yet, that is the poller's job on its
-next tick.  Step~6 is the suspenders send failing on that very next
-tick: $session' = sessNone$, $wallDescChanged$ is left $ztrue$ (the
+ztrue$; nothing has been sent yet, that is the next delivery
+attempt's job.  Step~6 is the suspenders send failing on that very next
+attempt: $session' = sessNone$, $wallDescChanged$ is left $ztrue$ (the
 client was not told), $pendingNotify' = pendingNotify = zfalse$ (the
 drop is not recorded), $notifyLost' = ztrue$.  The resulting state is
 exactly the one the task asks for: $wallDescChanged = ztrue$ (activity
@@ -2693,8 +2723,8 @@ its own; nothing plays that role for the suspenders path once $session$
 is lost.  The operations that restore it---$CaptureSession$,
 $RecaptureSession$, $CaptureSessionFlushOk$, $NotifyBelt$---are all
 environment-triggered (server startup, a client reconnect, a fresh tool
-call) rather than time-driven, so no purely background, poller-only
-sequence of transitions ever clears a stranded changed flag.  That
+call) rather than time-driven, so no purely event-driven sequence
+of transitions ever clears a stranded changed flag.  That
 structural fact is visible by inspection of the schema set above: no
 operation whose guard depends only on $toolContext = zfalse$ sets
 $session' = sessCaptured$ from $session = sessNone$.  The safety
@@ -4105,7 +4135,8 @@ The second mechanism covers the inviter who never sends a withdrawal---a
 crash, a dropped connection, an abandoned session.  No frame arrives, so
 $WithdrawArrive$ is never enabled for that invite; the only thing that
 changes is the clock.  $AgeTick$ models the passage of time up to the
-invite's deadline wake (Section~\ref{sec:timers}): while any invite is
+invite's deadline wake, the one-shot timer \texttt{DaemonDescriptions.\_arm}
+sets from \texttt{InviteClock} (Section~\ref{sec:timers}): while any invite is
 pending and the clock is below its bound, the clock advances by one.  It touches nothing else---not the pending set, not
 the description, not the activity.
 
@@ -4170,8 +4201,9 @@ the description, not the activity.
 \end{schema}
 
 $ExpirePendingInvite$ then reaps an invite once its clock has reached the
-bound.  Its precondition---$pendingAge = maxInviteAge$ on a poller
-tick---is distinct from $WithdrawArrive$'s, which fires on frame receipt at
+bound.  Its precondition---$pendingAge = maxInviteAge$ when the invite's
+deadline wake runs (\texttt{DaemonDescriptions.\_expired}, armed by
+\texttt{\_arm}; Section~\ref{sec:timers})---is distinct from $WithdrawArrive$'s, which fires on frame receipt at
 any age.  The state effect is the same: the inviter's entry is removed, and
 if no activity survives, the description reverts and the clock returns to
 zero.
@@ -4496,8 +4528,9 @@ aged out and a drained message queue are never announced.
     about the counter; that the counter tracks real time is a unit-test
     obligation.
   \item \emph{The invite clock} is the existing $pendingAge$.  Under DES-087
-    the periodic sweep that advanced it is gone and a one-shot deadline wake,
-    armed only while an invite is pending, takes its place
+    a one-shot deadline wake, armed only while an invite or a wall is
+    displayed, advances it: \texttt{DaemonDescriptions.\_arm} sets it from
+    the ends \texttt{InviteClock} keeps per invite
     (Section~\ref{sec:timers}); $AgeTick$ here stands for
     the passage of time; what the sender needs from it is that an invite
     older than the time-to-live is not live.
@@ -5572,9 +5605,9 @@ allows:
   $TimerDrop$, $TimerGated$ & enabled only while $timerArmed = ztrue$ \\
   $KindWindowElapse$, $RateWindowAge$, $InviteAgeTick$, $WallExpire$ &
     the environment's clock, or the deadline wake (Section~\ref{sec:timers}) \\
-  $WatchDie$, $LocalArriveBlind$ & the environment (the local watch) \\
+  $WatchDie$, $LocalArriveBlind$ & the environment (superseded local watch) \\
   $LocalWatchRebuild$, $LocalWatchRecover$ &
-    the local watch's liveness check, every 60\,s \\
+    superseded: the local watch's liveness check \\
 \end{tabular}
 \end{center}
 $PollPullUnrequested$ is the twin that pulls with $pollOn = zfalse$;
@@ -5774,8 +5807,8 @@ for the life of the process, and the sections above describe the DES-061 code,
 which forgets the stored session whenever a standalone send fails.  Channel
 mode does not: the connection is the only one there will be, so a send that
 timed out, failed, or was dropped by the SDK keeps $session$ and keeps
-$pendingNotify = ztrue$, and the poller retries (\texttt{flush\_owed}) until a
-send succeeds.  This subsection is the model of that difference.
+$pendingNotify = ztrue$, and \texttt{DaemonDescriptions} retries (\texttt{flush\_owed}, from
+\texttt{\_watch\_owed}'s one-shot timer) until a send succeeds.  This subsection is the model of that difference.
 
 The mode is $channelEnabled$, which the Channel Delivery section already
 carries and every operation already frames: channel mode is
@@ -5795,7 +5828,7 @@ critical section in flight (the real method holds the same lock as the other
 three sites).  The first clears the debt and the changed flags and sets
 $lastNotifyResult' = notifySent$; the second leaves the session and the debt
 as they were and sets $lastNotifyResult' = notifyDropped$.  The back-off
-(\texttt{CHANNEL\_BACKOFF}, 30~s) and the poller's cadence are not modelled:
+(\texttt{CHANNEL\_BACKOFF}, 30~s) and the retry timer's cadence are not modelled:
 the model lets the retry fire whenever it is owed, and a back-off only delays a
 transition that is already enabled, which no safety property here depends on.
 $FlushOwedFailUnrecorded$ is the dead twin: a failed retry that clears
@@ -6172,17 +6205,23 @@ keeps the debt.
 \label{sec:timers}
 %%----------------------------------------------------------------------
 
-DES-087 allows the server no recurring work except connection liveness, and
+DES-087 allows the \texttt{biff mcp} process no recurring work, and
 one-shot wakes armed only while something with an expiry is displayed.  The
-poller used to run on a two-second tick that re-rendered the wall countdown,
-aged and expired talk invites and recomputed the unread count as a backstop;
-it no longer does.  Three earlier passages describe that tick and are read
-here as follows.
+recurring work belongs to biffd: \texttt{ArrivalPoll}'s interval pass
+(\texttt{POLL\_SECONDS} in \texttt{daemon/server.py}), the subscription
+checks of \texttt{PushFeed} and \texttt{TalkFeed}, and the session heartbeat
+(\texttt{daemon/heartbeat.py}, \texttt{HEARTBEAT\_SECONDS}).  The MCP process
+re-renders the wall countdown and ages talk invites only by the wake below,
+and it recomputes nothing as a backstop: an arrival is announced by a biffd
+event.  The passages of this specification that name a tick are read here as
+follows.
 
 \paragraph{$AgeTick$, $InviteAgeTick$ and $WallExpire$ are the passage of
-time.}  They were the poller's sweep.  They are now the deadline wake, and the
-model keeps them as environment transitions: time passes, and a wake follows.
-A deadline wake is armed exactly when something with an expiry is displayed:
+time.}  The model keeps them as environment transitions: time passes, and a
+deadline wake follows.  The wake is \texttt{DaemonDescriptions.\_arm}, which
+sets one \texttt{call\_later} to the earlier of the wall's end and the
+soonest invite end that \texttt{InviteClock} keeps; \texttt{\_expired} then
+shows the held snapshot again as of now.  A deadline wake is armed exactly when something with an expiry is displayed:
 \begin{eqnarray*}
   armed(\mathit{invite}) & \defs & \dom talkPending \neq \emptyset \lor
     talkBare \neq \emptyset \\
@@ -6190,23 +6229,33 @@ A deadline wake is armed exactly when something with an expiry is displayed:
 \end{eqnarray*}
 and these are the guards of $AgeTick$ (with $pendingAge < maxInviteAge$),
 $ExpirePendingInvite$ (with $pendingAge = maxInviteAge$) and $WallExpire$.
-Nothing is armed while nothing is displayed, so there is no timer to cancel and
-none that runs on a cadence.  Check~S below states this as enabledness: while
+Nothing is armed while nothing is displayed (\texttt{\_arm} schedules
+nothing when both ends are infinite), so there is no timer that runs on a
+cadence.  Check~S below states this as enabledness: while
 the wake is armed, the transition that clears the item is enabled, and a
 displayed wall or invite is never left with nothing that can clear it.
 
-\paragraph{$PollTick$ is a wake with nothing new.}  Section~\ref{sec:polltick}
-describes it as the two-second tick.  It is now any wake that finds nothing
-changed: the liveness check on a healthy connection or watch, or a wake whose
-cause was already handled.  It is a stutter step, which is why no timer is
+\paragraph{$PollTick$ is a pass with nothing new.}  Section~\ref{sec:polltick}
+describes it.  It is any pass that finds nothing changed: an
+\texttt{ArrivalPoll} interval pass that reads the same mark and wall as the
+last, a subscription check on a healthy connection, or a wake whose cause
+was already handled.  It is a stutter step, which is why no timer is
 modelled for it: nothing that happens on a healthy connection depends on it.
-The unread-count backstop recompute is gone.  An arrival is detected by the
-push that announces it, and the one case in which a push can be lost is the
-local watch below.
+An arrival is detected by the push that announces it, and a push that is
+lost is read at the next interval pass (\texttt{PollWake} of
+\texttt{notification-mail-event.tex}).
 
-\paragraph{The local relay's watch.}  A local relay has no push.  The server
-watches the relay's data directory, and an event wakes the poller.  The watch
-can die: its thread stops, its directory is replaced by a new one, or the
+\paragraph{Superseded: the local relay's watch.}  A local relay has no
+push, and biffd keeps no filesystem watch on the relay's data directory.  The
+interval pass of \texttt{ArrivalPoll} reads the mailbox, so a blind arrival is
+found at the next pass (\texttt{PollWake} of
+\texttt{notification-mail-event.tex}); nothing rebuilds a watch.  The four
+schemas below, $WatchDie$, $LocalArriveBlind$, $LocalWatchRebuild$ and
+$LocalWatchRecover$, with the component $watchState$ and Check~W, model a
+watch that no code has; they are retained as the proven record of that
+mechanism and correspond to no code.  The model describes it as follows.  The
+server watches the relay's data directory, and an event wakes the delivery
+path.  The watch can die: its thread stops, its directory is replaced by a new one, or the
 platform stops reporting events.  $watchState$ models this with the three
 values of $WatchState$.  $WatchDie$ is the environment's transition, and
 $LocalArriveBlind$ is a mailbox write while the watch is not live, which sets
@@ -6322,7 +6371,7 @@ $chanDormant$ for those kinds.
   pollRogue' = pollRogue
 \end{schema}
 
-The NATS-backed server has no such watch, and its checks leave $watchState$
+The NATS-backed relay has no such watch, and its checks leave $watchState$
 at $watchLive$, so $WatchDie$ is enabled in the model for the local relay only.
 The liveness check on a healthy watch changes nothing and is not an operation.
 Every operation of this section leaves the base components and every channel
@@ -6333,16 +6382,20 @@ exactly these transitions that no arrival, user action or environment event
 causes:
 \begin{center}
 \begin{tabular}{ll}
-  connection liveness (NATS subscription check, 5\,s) &
+  connection liveness (the subscription checks of \texttt{PushFeed} and
+    \texttt{TalkFeed}, in biffd) &
     $RelayReconnected$ and the re-subscribe of
     \texttt{nats-relay.tex}, a stutter on a healthy connection \\
-  local watch liveness (60\,s) & $LocalWatchRebuild$, $LocalWatchRecover$ \\
-  session heartbeat (60\,s) & no state of this model (the relay's session
+  local watch liveness (superseded: \texttt{ArrivalPoll}'s interval pass) &
+    $LocalWatchRebuild$, $LocalWatchRecover$ \\
+  session heartbeat (biffd's \texttt{Heartbeat}, 60\,s) & no state of this model (the relay's session
     record) \\
-  one deadline wake, armed only while displayed & $AgeTick$,
+  one deadline wake (\texttt{DaemonDescriptions.\_arm}), armed only while
+    displayed & $AgeTick$,
     $ExpirePendingInvite$, $WallExpire$ \\
   the deferred send of one held arrival & $TimerDrop$, $TimerGated$ \\
-  the retry of an owed \texttt{tools/list\_changed}, armed only while owed &
+  the retry of an owed \texttt{tools/list\_changed}
+    (\texttt{DaemonDescriptions.\_watch\_owed}), armed only while owed &
     $FlushOwedOk$, $FlushOwedFail$ \\
 \end{tabular}
 \end{center}
@@ -6352,8 +6405,8 @@ statement is a classification of operations by their guards, and the guards
 carry it: no guard of the operations in the second block reads anything but
 the state of the thing displayed, and none is enabled in a state with nothing
 displayed.  Whether the implementation arms nothing else is a test
-obligation, and \texttt{tests/test\_server/test\_no\_background\_jobs.py}
-asserts it for a server with no arrivals.
+obligation; \texttt{tests/test\_server/test\_daemon\_descriptions.py} covers
+the expiry wake of a wall and of an invite.
 
 \subsection{Checks}
 \label{sec:timerchecks}
@@ -6428,12 +6481,13 @@ specification.  $WallPost$/$TalkStart$ model the tool handler that
 mutates state and notifies \emph{inline}, in one atomic step, as an
 abstraction of the whole request; $NotifyBelt$/$NotifyBeltBegin$ model
 the underlying \texttt{HandshakeDelivery.notify()} call in isolation,
-as used by $KVWallReceive$ and $NatsTalkCallback$'s downstream poller
-tick.  Splitting $WallPost$/$TalkStart$ the same way $NotifyBelt$ was
+as used by $KVWallReceive$ and $NatsTalkCallback$'s downstream
+delivery attempt.  Splitting $WallPost$/$TalkStart$ the same way $NotifyBelt$ was
 split is a straightforward, mechanical extension of this section's
 technique should a future finding need it; it is out of scope here
 because no review has found a defect that requires it.  $KVWallReceive$
-and $NatsTalkCallback$ still defer the actual send to the poller, which
+and $NatsTalkCallback$ still defer the actual send to a separate
+delivery attempt, which
 is exactly the design that makes $PollTick$'s split
 (Section~\ref{sec:sessionloss}) the right place to model the
 suspenders-side failure.
@@ -6464,7 +6518,7 @@ $session = sessNone$, so the suspenders path is exactly \emph{not}
 available until $CaptureSession$, $RecaptureSession$,
 $CaptureSessionFlushOk$, or a successful $NotifyBelt$ call restores it.
 This is the substance of root cause~\#1: the property below was the
-promise the background poller made to itself, and it is the promise
+promise the daemon-driven delivery path made to itself, and it is the promise
 that broke.
 
 \begin{schema}{SuspendersAvailable}
@@ -6490,11 +6544,11 @@ sets $lastNotifyResult' = notifySent$ unconditionally within this
 specification's chosen scope (the modelling seam noted above the
 $NotifyGuarantee$ erratum).  Wall reception from another user uses
 $KVWallReceive$, and talk reception uses $NatsTalkCallback$; both defer
-the actual send to the poller rather than producing $notifySent$
+the actual send to a later delivery attempt rather than producing $notifySent$
 themselves, and that deferred send can now fail
 (Section~\ref{sec:sessionloss}).  Section~\ref{sec:sessionloss}'s
 erratum to $SuspendersAvailable$ applies to both deferred paths: the
-poller's next tick attempts the send, and $notifyLost = zfalse$ together
+next delivery attempt tries the send, and $notifyLost = zfalse$ together
 with $raceLost = zfalse$, not delivery symmetry, is what guarantees the
 attempt is never silently and unrecoverably lost.
 
@@ -6568,7 +6622,8 @@ The correct startup sequence is:
   \item $CaptureSession$ --- session captured from server lifespan context.
   \item $EnsureConnected$ --- NATS connected ($EnsureConnected$'s own
     precondition, Section~\ref{sec:ensureconnected}, satisfied).
-  \item Poller starts, subscriptions begin --- suspenders path available,
+  \item biffd's \texttt{ArrivalPoll}, \texttt{PushFeed} and \texttt{TalkFeed}
+    start and events reach \texttt{DaemonDescriptions} --- suspenders path available,
     until and unless a send failure strands it
     (Section~\ref{sec:sessionloss}).
 \end{enumerate}

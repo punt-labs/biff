@@ -93,8 +93,8 @@ _CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
 _INITIAL_CONNECT_TIMEOUT = 5
 _FETCH_SETTLE_TIMEOUT = 5.0  # close() waits this long for mail a fetch consumed
 _TEARDOWN_TIMEOUT = 5.0  # bound nc.close()'s wait_closed() so a half-open socket
-# can't hold _connect_lock (taken by _force_reconnect) and freeze the poller
-# and heartbeat; the client is being discarded, so abandoning it is safe
+# can't hold _connect_lock (taken by _force_reconnect) and freeze biffd's
+# ArrivalPoll and heartbeat; the client is being discarded, so abandoning it is safe
 _NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
 # dial+provision (_CONNECT_PROVISION_TIMEOUT=20s) so a best-effort wake poke
 # stays best-effort — deliver() already published durably by the time this
@@ -107,7 +107,7 @@ _NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
 # (~80s) because nats-py trips only when the outstanding-PING count
 # *exceeds* the max.  nats-py defaults are
 # ping_interval=120s / max_outstanding_pings=2 → ~240s, during which every
-# JetStream/KV request times out and the poller + heartbeat crash-loop on
+# JetStream/KV request times out and biffd's ArrivalPoll + heartbeat crash-loop on
 # ``nats: timeout`` with no recovery.  Prompt ping detection fires nats-py's
 # own reconnect, which invalidates cached handles (DES-029) and rebuilds them.
 _PING_INTERVAL = 20  # seconds between client→server PINGs
@@ -178,7 +178,7 @@ class _ConnectionHealth:
     Tracks connection lifetime, recovery latency, and the consecutive
     runtime-timeout count that signals a half-open connection (socket up,
     server unresponsive).  Every connection-cluster log line is emitted
-    here so onset and recovery are logged once, not once per poller tick
+    here so onset and recovery are logged once, not once per ArrivalPoll pass
     (DES logging standard: log at the decision point, not every layer).
 
     Timings use ``time.monotonic()`` — immune to wall-clock adjustments.
@@ -595,7 +595,7 @@ class NatsRelay(InboxFetch):
         success any active wedge is cleared with a single recovery line.
         This is the choke point every hot-loop relay method routes its
         primary request through, so onset/recovery is logged once — never
-        once per poller tick.
+        once per ArrivalPoll pass.
 
         Health accounting is charged to the client that *owned* the request,
         captured before the await.  If keepalive declares that client down and
@@ -1523,7 +1523,7 @@ class NatsRelay(InboxFetch):
         """Publish a talk notification so ``talk_listen`` wakes up.
 
         The payload carries the sender, message body, and sender session
-        key so the status line poller can display incoming talk messages
+        key so biffd's ``TalkFeed`` can show incoming talk messages
         and reject self-echo.  Falls back to ``b"1"`` if no message.
 
         The subject is ``subjectOf`` of the targeted recipient identity
@@ -2182,7 +2182,7 @@ class NatsRelay(InboxFetch):
 
         After the authoritative KV write, publishes a best-effort
         wall-change wake poke to *repo* so its peers reconcile
-        promptly rather than on their own scheduled poll tick.
+        promptly rather than at their next ``ArrivalPoll`` interval pass.
 
         *repo* is validated before it reaches either the KV key or the
         poke subject: a repo carrying a ``.`` would otherwise expand the
