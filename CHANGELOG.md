@@ -13,6 +13,9 @@
   shrink; the PR carries the `layers-policy-change` label, and oo-ratchet 0.9.3
   accepts a baseline row only for an import that exists on `main`, that `main`'s
   policy allowed, and that the grid forbids. No runtime behavior changes.
+- typer is 0.29. It ships its own copy of click, so a hook's usage error,
+  `typer.Exit` or `typer.Abort` is recognized by typer's own exception classes
+  and still passes through without a `hook_cli_failed` log line.
 
 ### Fixed
 
