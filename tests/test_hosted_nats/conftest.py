@@ -11,12 +11,12 @@ using credentials from environment variables:
 At most one auth env var should be set.
 
 Connection budget: hosted accounts often have low connection limits
-(e.g. 5 per app on Synadia Cloud starter).  This module holds two
+(e.g. 5 per app on Synadia Cloud starter).  This module holds three
 connections at most: one session-scoped relay that purges the test
-repository after each test, and the one relay each test's biffd opens.
-kai and eric share that repository, so biffd serves both over one
-connection, as it does any two sessions of one repository; it closes the
-connection when the test's daemon stops.
+repository after each test, and one relay for each of the two biffds a test
+runs.  kai is served by ``rig`` and eric by ``peer_rig``, so every message and
+presence row between them crosses two separate connections to the server, as
+two users' machines do.  A biffd closes its connection when it stops.
 
 All async fixtures use ``loop_scope="session"`` to match the tests'
 ``pytest.mark.asyncio(loop_scope="session")``.  Without this, pytest-
@@ -73,7 +73,7 @@ def _relay_auth_from_env() -> RelayAuth | None:
     return RelayAuth(**values)
 
 
-# -- Session-scoped fixtures (2 NATS connections total) --
+# -- Session-scoped fixtures (1 NATS connection) --
 
 
 @pytest.fixture(scope="session")
@@ -136,30 +136,45 @@ def config(hosted_nats_url: str, hosted_nats_auth: RelayAuth | None) -> BiffConf
     )
 
 
+def _hosted_relay(resolved: ResolvedSession) -> NatsRelay:
+    """Build the hosted relay a biffd's session selects, under the dev prefix."""
+    target = resolved.config
+    return NatsRelay(
+        url=target.relay_url or "",
+        auth=target.relay_auth,
+        name="biff-test-biffd",
+        repo_name=target.repo_name,
+        stream_prefix=_STREAM_PREFIX,
+    )
+
+
 @pytest_asyncio.fixture(loop_scope="session")
 async def rig(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
-    config: BiffConfig,
 ) -> AsyncIterator[DaemonRig]:
-    """A biffd whose one relay is the hosted NATS server, under the dev prefix."""
-
-    def hosted(resolved: ResolvedSession) -> NatsRelay:
-        target = resolved.config
-        return NatsRelay(
-            url=target.relay_url or "",
-            auth=target.relay_auth,
-            name="biff-test-biffd",
-            repo_name=target.repo_name,
-            stream_prefix=_STREAM_PREFIX,
-        )
-
+    """kai's biffd, whose one relay is the hosted NATS server."""
     async with running(
-        tmp_path, monkeypatch, hosted, repo_name=_TEST_REPO, remote=True
+        tmp_path, monkeypatch, _hosted_relay, repo_name=_TEST_REPO, remote=True
     ) as env:
         yield env
     save_if_marked(env.transcript, cast("pytest.Item", request.node))  # pyright: ignore[reportUnknownMemberType]
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def peer_rig(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[DaemonRig]:
+    """A second biffd, with its own hosted connection, for the peer's sessions."""
+    async with running(
+        tmp_path_factory.mktemp("peer"),
+        monkeypatch,
+        _hosted_relay,
+        repo_name=_TEST_REPO,
+        remote=True,
+    ) as env:
+        yield env
 
 
 @pytest.fixture
@@ -175,6 +190,6 @@ async def kai(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
-    """eric's MCP client in kai's repository, attached through biffd."""
-    return await rig.attach(config.model_copy(update={"user": "eric"}))
+async def eric(peer_rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
+    """eric's MCP client in kai's repository, attached through the peer's biffd."""
+    return await peer_rig.attach(config.model_copy(update={"user": "eric"}))

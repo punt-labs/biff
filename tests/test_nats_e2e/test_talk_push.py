@@ -33,9 +33,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.nats_local
 
-# Long enough for biffd's talk feed to subscribe once the session attaches.
-_SUBSCRIBED = 3.0
-
 
 async def _publish_talk_frame(
     nc: Any,
@@ -101,12 +98,17 @@ class TestTalkPushNotification:
         config: BiffConfig,
         tracker: NotificationTracker | None = None,
     ) -> DaemonCaller:
-        """Attach kai, fed by biffd, and eric, and let biffd's talk feed subscribe."""
+        """Attach kai, fed by biffd, and eric, with biffd's subscriptions up.
+
+        biffd answers an attach only once the session's talk subscription is held,
+        and the feed's own subscription is awaited here, so a frame published
+        next is not lost to a subscription still being made.
+        """
         kai = await rig.attach(config, feed=True, tracker=tracker)
         eric = await rig.attach(config.model_copy(update={"user": "eric"}))
         await eric.call("plan", message="available")
         await kai.call("plan", message="working")
-        await asyncio.sleep(_SUBSCRIBED)
+        await rig.feed_summarized()
         return kai
 
     async def test_frame_updates_talk_description(
@@ -257,15 +259,9 @@ class TestTalkPushNotification:
         """
         kai = await self._attach(push_rig, config)
 
-        relay = daemon_relays.nats(config.repo_name)
-        bound_generation = relay.connection_generation
-
         # Force the client replacement: close the live client, then redial.
         # The next dial bumps the generation past the SUB's binding.
-        nc1 = await relay.get_nc()
-        await nc1.close()
-        await relay.get_nc()  # dial the fresh client (nc#2)
-        assert relay.connection_generation > bound_generation
+        await daemon_relays.replace_client(config.repo_name)
 
         nc = await nats_lib.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
         try:

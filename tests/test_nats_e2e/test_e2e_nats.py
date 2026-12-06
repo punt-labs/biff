@@ -239,6 +239,31 @@ class TestTtyNameAutoAssign:
                 f"Hex ID {routing_id!r} should not appear in /who: {result}"
             )
 
+    async def test_tty_name_survives_disconnect_reconnect(
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
+    ) -> None:
+        """tty_name persists when biffd's relay drops its client and redials.
+
+        Closing the live NATS client and dialling a fresh one is the nap cycle
+        biffd's relay goes through (a forced reconnect); the relay is the one
+        every tool call goes through.
+        """
+        relay = daemon_relays.nats(_TEST_REPO)
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", f"Pre-disconnect: {session}"
+
+        await daemon_relays.replace_client(_TEST_REPO)
+
+        result = await kai.call("plan", message="back from nap")
+        assert "back from nap" in result
+
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", (
+            f"Post-reconnect: tty_name lost! Session: {session}"
+        )
+
     async def test_tty_name_survives_heartbeat(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
@@ -254,6 +279,22 @@ class TestTtyNameAutoAssign:
         assert session.tty_name != "", (
             f"Post-heartbeat: tty_name lost! Session: {session}"
         )
+
+    async def test_tty_name_survives_disconnect_then_heartbeat(
+        self, kai: DaemonCaller, daemon_relays: DaemonRelays
+    ) -> None:
+        """tty_name persists after the client is replaced and a heartbeat follows."""
+        relay = daemon_relays.nats(_TEST_REPO)
+        await kai.call("plan", message="testing")
+
+        await daemon_relays.replace_client(_TEST_REPO)
+
+        # POP cycle: the heartbeat is the first write on the fresh client
+        await relay.heartbeat(kai.state.session_key)
+
+        session = await relay.get_session(kai.state.session_key)
+        assert session is not None
+        assert session.tty_name != "", f"Post-POP: tty_name lost! Session: {session}"
 
     async def test_kv_session_has_tty_name(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays

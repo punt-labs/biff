@@ -5,10 +5,12 @@ trials publish directly to JetStream, so nothing wakes biffd's read of the
 receiver's session: its own poll in ``push_rig`` is a minute away, and only an
 explicit read finds the message.
 
-biffd announces a fall of the count (mail read) only on its next pass, never on
-the read itself, so after a read the description keeps the old count until then.
-The trials therefore never wait for a drop: push trial *i* waits for the count to
-rise to *i + 1*, and a poke-less trial checks that the description did not change.
+A read refreshes the descriptions too, but only once the read settles (the mail
+is marked read when the client confirms it, ``settle=5.0`` seconds after the call
+in the rig), so after a read the description keeps the old count until then.  Push
+trial *i* therefore waits for the count to rise to *i + 1* without a read between
+trials, and each poke-less trial waits for its previous read to settle before it
+publishes, so a description that shows unread mail can only mean a find.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ _TRIALS = 3
 # Longer than the retired 2s poll tick: a poke-less message that no timer
 # finds in this window is not going to be found by one.
 _NO_TIMER_WAIT = 3.0
+
+# A read settles ``settle=5.0`` seconds after the call; the margin is for a slow runner.
+_SETTLED_WITHIN = 12.0
 
 # Bounds a single push trial's wait for the description to reflect the new
 # unread count.  Generous so a slow CI runner doesn't turn a real detection
@@ -93,8 +98,19 @@ async def _wait_for_unread_description(
 
 
 async def _drain_inbox(client: Client[Any]) -> None:
-    """Reset ``kai``'s inbox to zero unread between trials."""
+    """Read ``kai``'s inbox, and wait until the read has settled on the description."""
     await client.call_tool("read_messages", {})
+    await _wait_settled(client)
+
+
+async def _wait_settled(client: Client[Any]) -> None:
+    """Wait until the description shows no unread mail: the last read has settled."""
+    deadline = asyncio.get_event_loop().time() + _SETTLED_WITHIN
+    while "unread" in await _read_messages_description(client):
+        if asyncio.get_event_loop().time() > deadline:
+            msg = f"the read did not settle within {_SETTLED_WITHIN}s"
+            raise TimeoutError(msg)
+        await asyncio.sleep(0.2)
 
 
 class _LatencyTrials:
@@ -114,9 +130,9 @@ class _LatencyTrials:
     async def run_push(self, sender: NatsRelay) -> list[float]:
         """Measure push-path (real ``deliver()``) latency, ``_TRIALS`` times.
 
-        The inbox is drained once, after the last trial: trial *i* is detected
-        when the announced count rises to *i + 1*, which only its own poke can
-        cause inside the trial's wait.
+        The inbox is read once, after the last trial: trial *i* is detected when
+        the announced count rises to *i + 1*, which only its own poke can cause
+        inside the trial's wait.
         """
         latencies: list[float] = []
         for i in range(_TRIALS):
@@ -138,13 +154,13 @@ class _LatencyTrials:
     async def run_unpoked(self, sender: NatsRelay) -> list[bool]:
         """For each trial, whether the poke-less message stayed undetected.
 
-        A trial passes (``True``) when the description is unchanged after
+        A trial passes (``True``) when the description shows no unread mail after
         ``_NO_TIMER_WAIT`` and an explicit ``read_messages`` then returns the
-        message.
+        message.  Each trial starts from a description whose last read has
+        settled, so unread mail on it could only have been found.
         """
         outcomes: list[bool] = []
         for i in range(_TRIALS):
-            before = await _read_messages_description(self._client)
             await _publish_broadcast_without_poke(
                 sender,
                 to_user=self._session_user(),
@@ -152,9 +168,10 @@ class _LatencyTrials:
                 body=f"unpoked trial {i}",
             )
             await asyncio.sleep(_NO_TIMER_WAIT)
-            undetected = await _read_messages_description(self._client) == before
+            undetected = "unread" not in await _read_messages_description(self._client)
             result = await self._client.call_tool("read_messages", {})
             outcomes.append(undetected and f"unpoked trial {i}" in str(result))
+            await _wait_settled(self._client)
         return outcomes
 
     def _session_user(self) -> str:
@@ -186,7 +203,7 @@ class TestPushVsPollLatency:
         self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
         kai = await push_rig.attach(config, feed=True)
-        await asyncio.sleep(1.0)  # let biffd's push feed subscribe
+        await push_rig.feed_summarized()
 
         trials = _LatencyTrials(kai.client, config.user)
         push_latencies = await trials.run_push(sender)

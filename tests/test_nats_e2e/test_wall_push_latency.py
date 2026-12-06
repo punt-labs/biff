@@ -30,23 +30,21 @@ pytestmark = pytest.mark.nats_local
 
 _TRIALS = 3
 
-# The receiver's poll is set deliberately HIGH — well above the latency bound
-# asserted below.  biffd's own read of the session runs every 60s in
-# ``push_rig``, and the user's interval is 10s, so the only thing that can
-# reconcile the wall in under two seconds is the wall-notify wake poke, which
-# wakes biffd's read immediately. If the poke path were broken, nothing would
-# wake it and the test would fail — that isolation is the point.
-_POLL_INTERVAL = 10.0
+# The user's own check cadence (``poll_interval``).  It does not drive biffd's
+# reads of the session: those run on biffd's tick, 60s in ``push_rig``, so the
+# only thing that can show the wall in under two seconds is the wall-notify wake
+# poke, which wakes biffd's read at once.  If the poke path were broken, nothing
+# would wake it inside the trial and the test would fail; that isolation is the
+# point.
+_USER_POLL_INTERVAL = 10.0
 
-# Detection must land well inside one poll interval to prove the poke, not the
-# tick, did the work. 2s leaves CI headroom while staying far below the 10s
-# cadence a scheduled tick would take.
+# Detection must land far inside one biffd tick (60s) to prove the poke, not the
+# tick, did the work.  2s leaves CI headroom.
 _PUSH_LATENCY_BOUND = 2.0
 
-# A per-trial wait longer than the poll interval, so a genuine miss (poke
-# broken) is reported as the -1.0 sentinel only after the scheduled tick has
-# also had its chance — distinguishing "poke failed" from "nothing works".
-_TRIAL_TIMEOUT = _POLL_INTERVAL * 1.5
+# A per-trial wait several times the bound, so a slow runner is not read as a
+# miss; a genuine miss (poke broken) is reported as the -1.0 sentinel.
+_TRIAL_TIMEOUT = 6.0
 
 
 def _make_wall(body: str) -> WallPost:
@@ -145,9 +143,10 @@ class TestWallPushLatency:
         # The first stamped call attaches the session in biffd, which then
         # subscribes to the wall-notify poke for it.
         kai = await push_rig.attach(
-            config.model_copy(update={"poll_interval": _POLL_INTERVAL}), feed=True
+            config.model_copy(update={"poll_interval": _USER_POLL_INTERVAL}),
+            feed=True,
         )
-        await asyncio.sleep(1.0)  # let biffd's push feed subscribe
+        await push_rig.feed_summarized()
 
         trials = _WallLatencyTrials(kai.client)
         push_latencies = await trials.run_push(sender)
@@ -157,16 +156,14 @@ class TestWallPushLatency:
         push_missed = sum(1 for t in push_latencies if t < 0)
         assert not push_missed, f"push missed {push_missed}/{_TRIALS} detections"
 
-        # EVERY trial must land inside the bound, not just the average: no
-        # scheduled read comes sooner than _POLL_INTERVAL (10s), so any trial that
-        # fell through to a scheduled tick instead of the poke would measure
-        # near 10s. Asserting each trial < _PUSH_LATENCY_BOUND (2s) means the
-        # wall-notify poke — the only thing that can wake the poller that fast —
-        # resolved every one. A broken poke cannot pass this.
+        # EVERY trial must land inside the bound, not just the average: biffd's
+        # own read of the session comes once a minute in ``push_rig``, so any
+        # trial that waited for it would measure far above the bound.  Asserting
+        # each trial < _PUSH_LATENCY_BOUND (2s) means the wall-notify poke, the
+        # only thing that can wake biffd's read that fast, resolved every one.
         worst = max(push_latencies)
         assert worst < _PUSH_LATENCY_BOUND, (
             f"slowest push trial was {worst * 1000:.1f}ms, expected < "
             f"{_PUSH_LATENCY_BOUND * 1000:.0f}ms — a trial that slow means the "
-            f"wake poke missed and a scheduled {_POLL_INTERVAL:.0f}s tick "
-            f"reconciled it instead"
+            f"wake poke missed and biffd's own tick would have found it instead"
         )

@@ -22,6 +22,7 @@ from ``/test`` on host ``test-host``.
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -218,8 +219,56 @@ class DaemonRig:
     states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
     connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
     handshakes: int = 0
+    # Every request the clients' feeds finished, and each subscription, in order
+    # (``asked`` holds the tool calls; a feed's own requests are not among them).
+    wire: list[str] = field(default_factory=list[str])
     links: list[McpLink] = field(default_factory=list[McpLink])
     transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
+
+    async def feed_summarized(self, *, after: int = 0, timeout: float = 10.0) -> None:
+        """Wait until a feed's subscription is up and its starting summary applied.
+
+        A feed subscribes some time after the first call binds it, and biffd reads a
+        session's mail and wall afresh when the subscription starts, so a post made
+        before then is in the starting summary and proves no push.  The feed's
+        ``subscribe`` is followed by its own ``arrivals`` read and then by one more
+        for the ``unread`` event biffd sends once it has read the session.  The
+        descriptions' own refresh after the attaching call reads the session once
+        more, a moment later, so the wait ends when the clients have gone quiet
+        (:meth:`quiet`).  Anything posted next can only be found by a push.  *after* is
+        ``len(wire)`` taken before the feed that is awaited began, for a rig whose
+        earlier feeds have already subscribed.
+
+        Raises:
+            TimeoutError: The subscription was not up and summarized in *timeout*.
+        """
+        async with asyncio.timeout(timeout):
+            while True:
+                seen = self.wire[after:]
+                if "subscribe" in seen:
+                    later = seen[seen.index("subscribe") + 1 :]
+                    if later.count("arrivals") >= 2:
+                        break
+                await asyncio.sleep(0.02)
+        await self.quiet(timeout=timeout)
+
+    async def quiet(self, *, for_seconds: float = 0.4, timeout: float = 10.0) -> None:
+        """Wait until the clients have asked biffd nothing for *for_seconds*.
+
+        What a session's attach sets going (a feed's reads, the descriptions'
+        refresh after a call) finishes some time after the attach returns; a test
+        that counts what idle costs starts counting once it has.
+
+        Raises:
+            TimeoutError: The clients kept asking for *timeout* seconds.
+        """
+        loop = asyncio.get_running_loop()
+        async with asyncio.timeout(timeout):
+            seen, since = -1, loop.time()
+            while loop.time() - since < for_seconds:
+                await asyncio.sleep(0.02)
+                if (now := len(self.asked) + len(self.wire)) != seen:
+                    seen, since = now, loop.time()
 
     def repo(self, name: str) -> RigRepo:
         """Return the repository *name*, giving it a relay directory of its own."""
@@ -492,7 +541,25 @@ async def running(
                 env.asked.append(method)
             return await original(self, method, **params)
 
+        request = DaemonClient.request
+        subscribe = DaemonClient.subscribe
+
+        async def requested(
+            self: DaemonClient, method: str, **params: JsonValue
+        ) -> JsonValue:
+            result = await request(self, method, **params)
+            if any(self is c for c in env.connected):
+                env.wire.append(method)
+            return result
+
+        async def subscribed(self: DaemonClient) -> None:
+            await subscribe(self)
+            if any(self is c for c in env.connected):
+                env.wire.append("subscribe")
+
         monkeypatch.setattr(DaemonClient, "request_held", counted)
+        monkeypatch.setattr(DaemonClient, "request", requested)
+        monkeypatch.setattr(DaemonClient, "subscribe", subscribed)
         try:
             yield env
         finally:

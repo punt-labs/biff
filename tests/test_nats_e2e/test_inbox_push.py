@@ -28,9 +28,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.nats_local
 
-# Long enough for biffd's push feed to subscribe once the session attaches.
-_SUBSCRIBED = 3.0
-
 
 async def _wait_for_read_messages_description(
     client: Client[Any], pattern: str, *, timeout: float = 6.0
@@ -77,7 +74,7 @@ class TestBroadcastPushNotification:
         """deliver()'s broadcast poke refreshes kai's description and list."""
         tracker = NotificationTracker()
         kai = await push_rig.attach(config, feed=True, tracker=tracker)
-        await asyncio.sleep(_SUBSCRIBED)
+        await push_rig.feed_summarized()
 
         before = tracker.tool_list_changed_count
         await sender.deliver(
@@ -113,15 +110,9 @@ class TestBroadcastPushNotification:
         subscribe again on the fresh one, or a broadcast waits for biffd's poll.
         """
         kai = await push_rig.attach(config, feed=True)
-        await asyncio.sleep(_SUBSCRIBED)
+        await push_rig.feed_summarized()
 
-        relay = daemon_relays.nats(config.repo_name)
-        bound_generation = relay.connection_generation
-
-        nc1 = await relay.get_nc()
-        await nc1.close()
-        await relay.get_nc()  # dial the fresh client
-        assert relay.connection_generation > bound_generation
+        await daemon_relays.replace_client(config.repo_name)
 
         # The feed re-subscribes on its next check after the generation bump;
         # retry the broadcast until the fresh SUB catches the poke.
@@ -196,7 +187,7 @@ class TestUnpushedBroadcast:
         self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
         kai = await push_rig.attach(config, feed=True)
-        await asyncio.sleep(1.0)  # let biffd's first read of the session pass
+        await push_rig.feed_summarized()
 
         await _publish_broadcast_without_poke(
             nats_server,
@@ -227,7 +218,7 @@ class TestTargetedPushNotification:
         self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
         kai = await push_rig.attach(config, feed=True)
-        await asyncio.sleep(_SUBSCRIBED)
+        await push_rig.feed_summarized()
 
         await sender.deliver(
             Message(
@@ -256,7 +247,7 @@ class TestPollerAtDisabledInterval:
     ) -> None:
         off = config.model_copy(update={"poll_interval": 0})
         kai = await push_rig.attach(off, feed=True)
-        await asyncio.sleep(1.0)  # let biffd's push feed subscribe
+        await push_rig.feed_summarized()
 
         await sender.deliver(
             Message(from_user="eric", to_user="kai", body="pushed despite n")
