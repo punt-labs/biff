@@ -13,6 +13,27 @@ import pytest
 from biff.integration import vox
 
 
+async def _entered(entered: asyncio.Event, errors: list[Exception]) -> None:
+    """Wait for the spawn to start; fail naming what it raised if it never does.
+
+    Bounded, so a spawn that never starts fails here, not at the suite's timeout
+    with nothing but the event loop's stack.
+    """
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=30)
+    except TimeoutError:
+        pytest.fail(f"the spawn never started; it raised {errors!r}")
+
+
+async def test_a_spawn_that_raised_is_named_when_the_wait_times_out() -> None:
+    errors: list[Exception] = [OSError("no such binary")]
+    with (
+        patch.object(asyncio, "wait_for", side_effect=TimeoutError),
+        pytest.raises(pytest.fail.Exception, match="no such binary"),
+    ):
+        await _entered(asyncio.Event(), errors)
+
+
 @pytest.mark.vox
 @pytest.mark.parametrize("pending_spawn", [False, True])
 async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
@@ -20,9 +41,10 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
 ) -> None:
     entered = asyncio.Event()
     processes: list[asyncio.subprocess.Process] = []
+    errors: list[Exception] = []
     create = asyncio.create_subprocess_exec
 
-    async def spawn(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
+    async def start() -> asyncio.subprocess.Process:
         if pending_spawn:
             entered.set()
             with suppress(asyncio.CancelledError):
@@ -40,6 +62,14 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
         entered.set()
         return proc
 
+    async def spawn(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
+        # Kept, so the wait below can name what stopped the spawn starting.
+        try:
+            return await start()
+        except Exception as exc:
+            errors.append(exc)
+            raise
+
     with (
         patch.object(vox, "vox_binary", return_value=sys.executable),
         patch.object(vox, "_probe_once_support", return_value=False),
@@ -49,9 +79,7 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
         patch("asyncio.create_subprocess_exec", spawn),
     ):
         vox.speak_fire_and_forget("test")
-        # Bounded, so a spawn that never starts fails here, not at the suite's
-        # timeout with nothing but the event loop's stack.
-        await asyncio.wait_for(entered.wait(), timeout=30)
+        await _entered(entered, errors)
         await asyncio.wait_for(vox.drain_background_tasks(), timeout=30)
     assert processes and all(proc.returncode is not None for proc in processes)
     assert not vox._spawned_procs

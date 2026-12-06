@@ -15,6 +15,7 @@ from biff.caller_identity import CallerIdentity
 from biff.client.connection import DaemonError
 from biff.client.held_reply import HeldReply
 from biff.frame_reply import ErrorCode
+from biff.marker_error import UnreadableMarkerError
 from biff.models import BiffConfig
 from biff.server import app
 from biff.server.daemon_calls import DaemonCalls
@@ -402,3 +403,32 @@ async def _always_refused_look(
 ) -> Reply:
     del self, session_id, method, params
     raise _refusal()
+
+
+async def test_an_unreadable_marker_raised_while_a_refusal_unwinds_logs_the_code(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    marker = UnreadableMarkerError("biff cannot read /m: denied")
+    marker.__context__ = _refusal()
+
+    with (
+        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        RelayLifecycle.startup(),
+    ):
+        _raise(marker)
+
+    assert "session_conflict" in caplog.text
+    assert _OTHER not in _said(caplog)
+
+
+async def test_an_unreadable_marker_at_startup_names_its_path_without_a_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with (
+        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        RelayLifecycle.startup(),
+    ):
+        _raise(UnreadableMarkerError("biff cannot read /m: denied"))
+
+    (record,) = caplog.records
+    assert "biff cannot read /m: denied" in record.getMessage()

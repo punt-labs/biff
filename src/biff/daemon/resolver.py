@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, final
 
 from biff.config import load_cli_config, load_mcp_config
 from biff.config_failure import ConfigFailure
+from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import ResolvedSession
 
 if TYPE_CHECKING:
@@ -79,8 +79,4 @@ class DiskResolver:
     @staticmethod
     def _log(exc: BaseException) -> None:
         """Say which kind of failure happened and where, never what it said."""
-        where = traceback.extract_tb(exc.__traceback__)[-1:]
-        place = f"{where[0].filename}:{where[0].lineno}" if where else "unknown"
-        logger.error(
-            "resolving a configuration failed: %s at %s", type(exc).__name__, place
-        )
+        logger.error("resolving a configuration failed: %s", RefusalError.place_of(exc))

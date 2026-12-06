@@ -32,7 +32,11 @@ class RelayLifecycle:
     def _log_startup_failure(exc: TimeoutError | ToolError) -> None:
         if isinstance(exc, UnreadableMarkerError):
             # A local permission problem: biffd was never asked.
-            logger.warning("%s; the first tool call says so again", exc)
+            # loggable, because a refusal can be what was unwinding when it was
+            # raised, and its words would ride along.
+            logger.warning(
+                "%s; the first tool call says so again", UnloggableError.loggable(exc)
+            )
             return
         # The first tool call asks biffd again and returns the failure to the
         # client.  biffd's words can name another user, so a refusal is said by

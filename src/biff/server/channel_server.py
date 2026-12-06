@@ -146,7 +146,7 @@ class ChannelServer[LifespanT](NotificationServer[LifespanT]):
 async def _log_malformed_input(exc: Exception) -> None:
     """Log a line the client sent that is not valid JSON-RPC."""
     logger.warning(
-        "Ignored malformed client input: %s: %.200s", type(exc).__name__, exc
+        "Ignored malformed client input: %.200s", UnloggableError.loggable(exc)
     )
 
 

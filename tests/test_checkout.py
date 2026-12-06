@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Iterator
 from functools import partial
@@ -87,3 +88,33 @@ def test_the_same_marker_readable_means_on(
     (directory / "enabled").write_text("")
 
     assert Checkout.following(tmp_path, partial(is_enabled, tmp_path)).off is False
+
+
+def test_a_pin_answers_in_the_task_that_took_it() -> None:
+    async def scenario() -> bool:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        with checkout.pinned():
+            enabled[0] = False
+            return checkout.off
+
+    assert asyncio.run(scenario()) is False
+
+
+def test_a_task_spawned_inside_a_pin_reads_the_markers_afresh() -> None:
+    async def scenario() -> bool:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        gate = asyncio.Event()
+
+        async def child() -> bool:
+            await gate.wait()
+            return checkout.off
+
+        with checkout.pinned():
+            task = asyncio.create_task(child())
+        enabled[0] = False
+        gate.set()
+        return await task
+
+    assert asyncio.run(scenario()) is True

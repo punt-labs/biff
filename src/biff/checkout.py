@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -14,12 +15,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
-# The reading one tool call took, with the checkout it answers for.  Every reader
-# inside the call sees it, so a marker toggled mid-call cannot make one reader
-# attach a session and another refuse the call.
+# The reading one tool call took, with the checkout it answers for and the task
+# that took it.  Every reader inside the call sees it, so a marker toggled
+# mid-call cannot make one reader attach a session and another refuse the call.
+# A task spawned inside the call copies the context and so the pin, but it can
+# outlive the call: only the task that took the pin answers with it.
 # Outside a call it names no checkout, so every checkout reads the markers.
-_PINNED: ContextVar[tuple[Checkout | None, bool]] = ContextVar(
-    "biff_checkout_reading", default=(None, False)
+_PINNED: ContextVar[tuple[int, bool, asyncio.Task[object] | None]] = ContextVar(
+    "biff_checkout_reading", default=(0, False, None)
 )
 
 
@@ -71,25 +74,34 @@ class Checkout:
                 on nor off is known, so it never reads as off: a tool call fails naming
                 the path, and the startup and watcher boundaries log it.
         """
-        owner, off = _PINNED.get()
-        return off if owner is self else self._read()
+        owner, off, task = _PINNED.get()
+        return off if (owner, task) == (id(self), self._task()) else self._read()
 
     @contextmanager
     def pinned(self) -> Generator[bool]:
         """Read the markers once and answer with it until the block ends.
 
         Yields whether biff is off.  The pin belongs to the running task, so
-        concurrent calls each keep their own reading.
+        concurrent calls each keep their own reading, and a task started inside
+        the block reads the markers afresh.
 
         Raises:
             UnreadableMarkerError: As :attr:`off`; nothing is pinned.
         """
         off = self._read()
-        token = _PINNED.set((self, off))
+        token = _PINNED.set((id(self), off, self._task()))
         try:
             yield off
         finally:
             _PINNED.reset(token)
+
+    @staticmethod
+    def _task() -> asyncio.Task[object] | None:
+        """Return the running task, or ``None`` outside one."""
+        try:
+            return asyncio.current_task()
+        except RuntimeError:
+            return None
 
     def _read(self) -> bool:
         try:

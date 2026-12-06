@@ -1,4 +1,39 @@
-"""A log call cannot print a biffd refusal, by its traceback or its arguments."""
+"""A log call cannot print a biffd refusal, by its traceback or its arguments.
+
+The rule: no biff process outside biffd logs biffd's refusal text (a
+``DaemonError``, or any ``UnloggableError``), whether in a traceback or in a
+message argument.  ``UnloggableError.loggable`` and ``.traceable`` are how a log
+says a failure without it.
+
+What this scan enforces, for every module under ``src/biff`` outside
+``biff/daemon/`` (biffd's own log may carry a refusal) and each site not named
+in ``_ALLOWED`` by file, enclosing function and expression:
+
+* a traceback request: ``exception(...)`` on any receiver that logs, ``exc_info=``
+  of anything but ``False``, ``None``, ``UnloggableError.traceable(...)`` or the
+  ``.trace`` of an ``BiffdRefusedError.account(...)`` binding, a ``**`` argument,
+  and ``traceback.format_exc()``, ``sys.exc_info()`` and their kin in a message;
+* a message argument (positional, ``msg=``, ``args=`` or ``extra=``) that uses a
+  *held* exception other than through ``UnloggableError.loggable(...)``,
+  ``RefusalError.place_of(...)``, ``DaemonCommand.words_of(...)``, ``type(...)``,
+  or the ``.why`` of an account.
+
+An exception is *held* in a function when it is bound by an ``except`` that names
+a type that can carry a refusal; is a parameter annotated with an exception type,
+or named ``cause``, ``exc``, ``error`` or ``failure`` with no annotation; is bound
+from a ``.exception()`` call (``exc := task.exception()``); or is a name assigned
+from an expression that uses a held exception (``text = str(exc)``, ``e2 = exc``,
+``msg = f"... {exc}"``).  A logging call is a call of a logging method on a
+receiver named like a logger, an alias of one (``w = logger.warning``,
+``getattr(logger, "warning")``), or any receiver given a message.
+
+What it cannot do: a static scan follows no value across functions.  A helper
+that is handed a message built elsewhere, a failure stored on an object and
+logged by another method, a ``functools.partial`` of a log method, and an
+exception reached through a container are all invisible to it.
+``tests/test_unloggable_log_sites.py`` drives real refusals through the real log
+paths and is the second guard for those.
+"""
 
 from __future__ import annotations
 
@@ -20,9 +55,9 @@ _LOG_METHODS = frozenset(
 )
 
 # Receivers whose logging methods are taken for logging calls whatever their
-# arguments are.  Any other receiver is a logging call only when it is called
-# with a message: a string or an ``msg=`` keyword.  That is what keeps
-# ``task.exception()`` and ``future.exception()`` out of the scan.
+# arguments are.  Any other receiver is a logging call when it is called with a
+# message, except ``exception``, which only counts with a literal message:
+# ``task.exception()`` and ``future.exception(timeout)`` are not logging.
 _LOGGER_NAMES = frozenset(
     {"logger", "_logger", "log", "_log", "logging", "LOGGER", "biff_log", "getLogger"}
 )
@@ -31,7 +66,24 @@ _LOGGER_NAMES = frozenset(
 _SAFE = frozenset({"False", "None"})
 
 # Exception types whose handler can be holding a biffd refusal.
-_HANDLED_TYPES = frozenset({"DaemonError", "ToolError", "Exception", "BaseException"})
+_HANDLED_TYPES = frozenset(
+    {
+        "DaemonError",
+        "ToolError",
+        "Exception",
+        "BaseException",
+        "UnloggableError",
+        "UnreadableReplyError",
+        "BiffdRefusedError",
+        "HandshakeRefusedError",
+    }
+)
+
+# A parameter annotated with a type ending so is an exception that can arrive.
+_EXCEPTION_SUFFIXES = ("Error", "Exception", "Failure", "FAILURES")
+
+# A parameter with no annotation that is taken for an exception by its name.
+_FAILURE_PARAMETERS = frozenset({"cause", "exc", "error", "failure"})
 
 # Calls that turn an exception into words a log may carry.
 _WORDS_OF_A_FAILURE = frozenset(
@@ -39,7 +91,24 @@ _WORDS_OF_A_FAILURE = frozenset(
         "UnloggableError.loggable",
         "RefusalError.place_of",
         "DaemonCommand.words_of",
+        "TalkFrame.failure",
+        "isinstance",
         "type",
+    }
+)
+
+# Calls that print the failure being handled, with no name to follow.
+_CURRENT_FAILURE = frozenset(
+    {
+        "traceback.format_exc",
+        "traceback.format_exception",
+        "traceback.format_exception_only",
+        "traceback.format_tb",
+        "traceback.format_stack",
+        "format_exc",
+        "format_exception",
+        "sys.exc_info",
+        "sys.exception",
     }
 )
 
@@ -70,18 +139,11 @@ _ALLOWED: dict[_Key, str] = {
     ("commands/_messaging.py", "deliver_with_retry", "exc_info=True"): (
         "delivery over a relay, not biffd"
     ),
-    (
-        "commands/_talk_accept.py",
-        "Acceptance.publish",
-        "message: TalkFrame.failure(exc)",
-    ): ("TalkFrame.failure gives the kind and place, never the text"),
-    (
-        "commands/_talk_invite.py",
-        "Invitation.send",
-        "message: TalkFrame.failure(exc)",
-    ): ("TalkFrame.failure gives the kind and place, never the text"),
     ("commands/talk_read.py", "TalkReadout.take", "exception()"): (
         "sends over a relay, not biffd"
+    ),
+    ("failure_log.py", "EpisodeLog.failed", "message: self._said(exc)"): (
+        "_said gives the repr of a local failure, or the code of a refusal"
     ),
     ("integration/vox.py", "_probe_once_support", "exc_info=True"): (
         "talks to the vox process, not biffd"
@@ -256,13 +318,15 @@ class _Site:
 
 
 def _terminal_names(node: ast.expr) -> set[str]:
-    """Return the names an ``except`` clause or a receiver ends in."""
+    """Return the names an ``except`` clause, annotation or receiver ends in."""
     if isinstance(node, ast.Name):
         return {node.id}
     if isinstance(node, ast.Attribute):
         return {node.attr}
     if isinstance(node, ast.Tuple):
         return {name for element in node.elts for name in _terminal_names(element)}
+    if isinstance(node, ast.BinOp):
+        return _terminal_names(node.left) | _terminal_names(node.right)
     if isinstance(node, ast.Call):
         return _terminal_names(node.func)
     return set()
@@ -277,30 +341,97 @@ def _is_message(node: ast.expr) -> bool:
     return isinstance(node, ast.BinOp) and _is_message(node.left)
 
 
-def _message_arguments(call: ast.Call) -> list[ast.expr]:
-    """Return what a log call formats: its message, its arguments, ``msg=``."""
+def _target_names(target: ast.expr) -> set[str]:
+    """Return the plain names an assignment target binds."""
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, ast.Tuple | ast.List):
+        return {name for element in target.elts for name in _target_names(element)}
+    return set()
+
+
+def _bindings(node: ast.AST) -> tuple[ast.expr | None, set[str]]:
+    """Return the value an assignment-like *node* binds, and the names it binds to."""
+    if isinstance(node, ast.Assign):
+        return node.value, {n for t in node.targets for n in _target_names(t)}
+    if isinstance(node, ast.AnnAssign | ast.NamedExpr | ast.AugAssign):
+        return node.value, _target_names(node.target)
+    return None, set()
+
+
+def _getattr_method(call: ast.Call) -> str | None:
+    """Return the method ``getattr(<logger>, "method")`` names, ``?`` when unknown."""
     func = call.func
-    skipped = 1 if isinstance(func, ast.Attribute) and func.attr == "log" else 0
-    keywords = [k.value for k in call.keywords if k.arg in ("msg", "args")]
-    return [*call.args[skipped:], *keywords]
+    if not (isinstance(func, ast.Name) and func.id == "getattr" and call.args):
+        return None
+    if len(call.args) < 2 or not (_terminal_names(call.args[0]) & _LOGGER_NAMES):
+        return None
+    name = call.args[1]
+    if isinstance(name, ast.Constant) and isinstance(name.value, str):
+        return name.value if name.value in _LOG_METHODS else None
+    return "?"
 
 
-def _is_log_call(call: ast.Call) -> bool:
-    """Whether *call* is a statement-level logging call, on any receiver.
+def _method_alias(value: ast.expr) -> str | None:
+    """Return the log method *value* is a bound reference to, else ``None``."""
+    if isinstance(value, ast.Attribute):
+        is_logger = bool(_terminal_names(value.value) & _LOGGER_NAMES)
+        return value.attr if value.attr in _LOG_METHODS and is_logger else None
+    return _getattr_method(value) if isinstance(value, ast.Call) else None
 
-    A method of ``logging`` on a receiver named like a logger, or on any receiver
-    when called with a message: a string, an f-string, a ``%`` format or ``msg=``.
-    ``task.exception()`` and ``future.exception()`` have neither, so they are not
-    logging calls.
+
+def _log_aliases(tree: ast.Module) -> dict[str, str]:
+    """Return the names the module binds to a log method, with the method."""
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        value, _ = _bindings(node)
+        method = _method_alias(value) if value is not None else None
+        if method is None:
+            continue
+        targets = (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else [node.target]
+            if isinstance(node, ast.AnnAssign | ast.NamedExpr)
+            else []
+        )
+        for target in targets:
+            aliases.update(dict.fromkeys(_terminal_names(target), method))
+    return aliases
+
+
+def _log_method(call: ast.Call, aliases: dict[str, str]) -> str | None:
+    """Return the log method *call* calls, or ``None`` when it is not logging.
+
+    A method of ``logging`` on a receiver named like a logger; an alias of one;
+    ``getattr(logger, ...)(...)``; or a logging method name on any receiver called
+    with a message.  ``task.exception()`` has no message, so it is not logging.
     """
     func = call.func
-    if not isinstance(func, ast.Attribute) or func.attr not in _LOG_METHODS:
-        return False
+    if isinstance(func, ast.Call):
+        return _getattr_method(func)
+    if isinstance(func, ast.Name):
+        return aliases.get(func.id)
+    if not isinstance(func, ast.Attribute):
+        return None
+    if func.attr not in _LOG_METHODS:
+        return aliases.get(func.attr)
     if _terminal_names(func.value) & _LOGGER_NAMES:
-        return True
-    messages = _message_arguments(call)
-    has_msg_keyword = any(k.arg == "msg" for k in call.keywords)
-    return has_msg_keyword or bool(messages and _is_message(messages[0]))
+        return func.attr
+    has_text = any(k.arg == "msg" for k in call.keywords) or bool(
+        _message_arguments(call, func.attr)[:1]
+        and _is_message(_message_arguments(call, func.attr)[0])
+    )
+    # ``future.exception(timeout)`` has an argument and is not logging.
+    is_call_with_message = bool(call.args) and func.attr != "exception"
+    return func.attr if has_text or is_call_with_message else None
+
+
+def _message_arguments(call: ast.Call, method: str) -> list[ast.expr]:
+    """Return what a log call formats: message, arguments, ``msg=``, ``extra=``."""
+    skipped = 1 if method == "log" else 0
+    keywords = [k.value for k in call.keywords if k.arg in ("msg", "args", "extra")]
+    return [*call.args[skipped:], *keywords]
 
 
 def _names_bound_from_account(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
@@ -312,34 +443,71 @@ def _names_bound_from_account(func: ast.FunctionDef | ast.AsyncFunctionDef) -> s
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             continue
         pending.extend(ast.iter_child_nodes(node))
-        value: ast.expr | None = None
-        targets: list[ast.expr] = []
-        if isinstance(node, ast.Assign):
-            value, targets = node.value, node.targets
-        elif (isinstance(node, ast.AnnAssign) and node.value is not None) or isinstance(
-            node, ast.NamedExpr
-        ):
-            value, targets = node.value, [node.target]
+        value, names = _bindings(node)
         if isinstance(value, ast.Call) and ast.unparse(value.func) == _ACCOUNT:
-            bound.update(t.id for t in targets if isinstance(t, ast.Name))
+            bound |= names
     return bound
 
 
-def _exposes(node: ast.expr, name: str) -> bool:
-    """Whether evaluating *node* hands the caught exception *name*'s words on.
+def _parameters_holding_a_failure(
+    func: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> set[str]:
+    """Return the parameters of *func* that arrive as an exception.
+
+    One annotated with an exception type, or named like one with no annotation.
+    """
+    arguments = func.args
+    every = [
+        *arguments.posonlyargs,
+        *arguments.args,
+        *arguments.kwonlyargs,
+        *([arguments.vararg] if arguments.vararg else []),
+    ]
+    held: set[str] = set()
+    for argument in every:
+        if argument.annotation is None:
+            if argument.arg in _FAILURE_PARAMETERS:
+                held.add(argument.arg)
+            continue
+        names = _terminal_names(argument.annotation)
+        if names & _HANDLED_TYPES or any(
+            n.endswith(_EXCEPTION_SUFFIXES) for n in names
+        ):
+            held.add(argument.arg)
+    return held
+
+
+def _prints_current_failure(node: ast.expr) -> bool:
+    """Whether evaluating *node* calls something that prints the failure in flight."""
+    return any(
+        isinstance(sub, ast.Call) and ast.unparse(sub.func) in _CURRENT_FAILURE
+        for sub in ast.walk(node)
+    )
+
+
+def _exposes(node: ast.expr, name: str, accounts: set[str]) -> bool:
+    """Whether evaluating *node* hands the held exception *name*'s words on.
 
     ``UnloggableError.loggable(exc)``, ``RefusalError.place_of(exc)``,
-    ``type(exc)`` and an account's ``.why`` give words a log may carry.  Any other
-    use of the name is a use of its text: bare, ``str()``, ``repr()``, ``!s``.
+    ``type(exc)``, ``BiffdRefusedError.account(exc)`` and the ``.why`` of a name
+    bound from it give words a log may carry.  Any other use of the name is a use
+    of its text: bare, ``str()``, ``repr()``, ``!s``, ``exc.why``.
     """
-    if isinstance(node, ast.Call) and ast.unparse(node.func) in _WORDS_OF_A_FAILURE:
-        return False
-    if isinstance(node, ast.Attribute) and node.attr == "why":
+    if isinstance(node, ast.Call):
+        spelled = ast.unparse(node.func)
+        if spelled in _WORDS_OF_A_FAILURE or spelled == _ACCOUNT:
+            return False
+    if (
+        isinstance(node, ast.Attribute)
+        and node.attr == "why"
+        and isinstance(node.value, ast.Name)
+        and node.value.id in accounts
+    ):
         return False
     if isinstance(node, ast.Name):
         return node.id == name
     return any(
-        _exposes(child, name)
+        _exposes(child, name, accounts)
         for child in ast.iter_child_nodes(node)
         if isinstance(child, ast.expr)
     )
@@ -349,20 +517,32 @@ def _exposes(node: ast.expr, name: str) -> bool:
 class _Scanner(ast.NodeVisitor):
     """Collect the logging calls of one module that can print a refusal."""
 
-    __slots__ = ("_accounts", "_caught", "_path", "_scope", "_sites")
+    __slots__ = (
+        "_accounts",
+        "_aliases",
+        "_caught",
+        "_held",
+        "_path",
+        "_scope",
+        "_sites",
+    )
 
     _path: str
     _scope: list[str]
+    _aliases: dict[str, str]
     _accounts: set[str]
     _caught: list[str]
+    _held: set[str]
     _sites: list[_Site]
 
     def __new__(cls, path: str, tree: ast.Module) -> _Scanner:
         self = super().__new__(cls)
         self._path = path
         self._scope = []
+        self._aliases = _log_aliases(tree)
         self._accounts = set()
         self._caught = []
+        self._held = set()
         self._sites = []
         self.visit(tree)
         return self
@@ -385,12 +565,14 @@ class _Scanner(ast.NodeVisitor):
     def _enter_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         # What a function catches and binds is its own: a nested function runs
         # later, in its own scope.
-        outer = self._accounts, self._caught
-        self._accounts, self._caught = _names_bound_from_account(node), []
+        outer = self._accounts, self._caught, self._held
+        self._accounts = _names_bound_from_account(node)
+        self._caught = []
+        self._held = _parameters_holding_a_failure(node)
         self._scope.append(node.name)
         self.generic_visit(node)
         self._scope.pop()
-        self._accounts, self._caught = outer
+        self._accounts, self._caught, self._held = outer
 
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
         names = (
@@ -405,25 +587,62 @@ class _Scanner(ast.NodeVisitor):
         if holds and node.name:
             self._caught.pop()
 
+    def visit_Assign(self, node: ast.Assign) -> None:
+        self._bind(node)
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        self._bind(node)
+        self.generic_visit(node)
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        self._bind(node)
+        self.generic_visit(node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self._bind(node)
+        self.generic_visit(node)
+
+    def _bind(self, node: ast.AST) -> None:
+        """Hold the names bound from a ``.exception()`` call or a held exception."""
+        value, names = _bindings(node)
+        if value is None:
+            return
+        is_exception_call = (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Attribute)
+            and value.func.attr == "exception"
+            and not value.args
+        )
+        if is_exception_call or any(
+            _exposes(value, held, self._accounts) for held in self._names()
+        ):
+            self._held |= names
+
+    def _names(self) -> list[str]:
+        return [*self._caught, *sorted(self._held)]
+
     def visit_Call(self, node: ast.Call) -> None:
         for keyword in node.keywords:
             if keyword.arg == "exc_info":
                 expr = ast.unparse(keyword.value)
                 self._add(node, f"exc_info={expr}", safe=self._is_safe(expr, keyword))
-        if _is_log_call(node):
-            self._scan_log_call(node)
+        method = _log_method(node, self._aliases)
+        if method is not None:
+            self._scan_log_call(node, method)
         self.generic_visit(node)
 
-    def _scan_log_call(self, node: ast.Call) -> None:
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "exception":
+    def _scan_log_call(self, node: ast.Call, method: str) -> None:
+        if method == "exception":
             self._add(node, "exception()", safe=False)
         for keyword in node.keywords:
             if keyword.arg is None:
                 self._add(node, f"**{ast.unparse(keyword.value)}", safe=False)
-        for name in self._caught:
-            for arg in _message_arguments(node):
-                if _exposes(arg, name):
-                    self._add(node, f"message: {ast.unparse(arg)}", safe=False)
+        for arg in _message_arguments(node, method):
+            if _prints_current_failure(arg) or any(
+                _exposes(arg, name, self._accounts) for name in self._names()
+            ):
+                self._add(node, f"message: {ast.unparse(arg)}", safe=False)
 
     def _is_safe(self, expr: str, keyword: ast.keyword) -> bool:
         """Whether the traceback asked for is none, withheld or an account's."""
@@ -461,23 +680,8 @@ def _all_sites() -> list[_Site]:
 def test_no_log_call_can_print_a_biffd_refusal() -> None:
     """Fail on a log call that can print a refusal's words, or its traceback.
 
-    Walks every module under ``src/biff``.  A *logging call* is a call of a
-    logging method (``debug`` ... ``critical``, ``exception``, ``log``) on any
-    receiver that is named like a logger or that is called with a message (a
-    string, f-string, ``%`` format or ``msg=``); ``task.exception()`` is neither.
-    Two things fail, each unless it is in ``biff/daemon/`` (biffd's own log) or
-    named in ``_ALLOWED`` by file, enclosing function and expression:
-
-    * a traceback request: ``exception(...)`` on any receiver, ``exc_info=`` of
-      anything but ``False``, ``None``, ``UnloggableError.traceable(...)`` or the
-      ``.trace`` of a name that function binds from
-      ``BiffdRefusedError.account(...)``, and a ``**`` argument, which can carry
-      ``exc_info`` unseen;
-    * inside an ``except`` that names ``DaemonError``, ``ToolError``,
-      ``Exception``, ``BaseException`` or a ``FAILURES`` tuple, a message
-      argument that uses the bound exception other than through
-      ``UnloggableError.loggable(...)``, ``RefusalError.place_of(...)``,
-      ``DaemonCommand.words_of(...)``, ``type(...)`` or an account's ``.why``.
+    Walks every module under ``src/biff``; the module docstring says what that
+    catches and what a static scan cannot.
     """
     unsafe = [
         site for site in _all_sites() if site.is_unsafe and site.key not in _ALLOWED
@@ -595,3 +799,247 @@ def test_an_allowance_is_keyed_by_function_not_by_file() -> None:
         ("m.py", "a", "exception()"),
         ("m.py", "b", "exception()"),
     ]
+
+
+def _exprs(source: str) -> list[str]:
+    return [site.expr for site in _sites_in("m.py", source) if site.is_unsafe]
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        # An exception that arrives as a parameter.
+        (
+            "def f(cause: DaemonError):\n    logger.warning('x %s', cause)",
+            ["message: cause"],
+        ),
+        (
+            "def f(e: OSError | None):\n    logger.warning('x %s', e)",
+            ["message: e"],
+        ),
+        ("def f(exc):\n    logger.warning('x %s', exc)", ["message: exc"]),
+        ("def f(error):\n    logger.warning(f'x {error}')", ["message: f'x {error}'"]),
+        ("def f(count: int):\n    logger.warning('x %s', count)", []),
+        ("def f(other):\n    logger.warning('x %s', other)", []),
+        (
+            (
+                "def f(cause: Exception):\n"
+                "    logger.warning('x %s', UnloggableError.loggable(cause))"
+            ),
+            [],
+        ),
+        # A walrus, or a plain binding, from ``.exception()``.
+        (
+            (
+                "def f(task):\n"
+                "    if (exc := task.exception()) is not None:\n"
+                "        logger.warning('x %s', exc)"
+            ),
+            ["message: exc"],
+        ),
+        (
+            "def f(task):\n    err = task.exception()\n    logger.warning('x %s', err)",
+            ["message: err"],
+        ),
+        # A value stored first.
+        (
+            "def f(exc: Exception):\n    text = str(exc)\n    logger.warning(text)",
+            ["message: text"],
+        ),
+        (
+            "def f(exc: Exception):\n    e2 = exc\n    logger.warning('x %s', e2)",
+            ["message: e2"],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    msg = f'failed: {exc}'\n"
+                "    logger.warning('%s', msg)"
+            ),
+            ["message: msg"],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    first = exc\n"
+                "    second = first\n"
+                "    logger.warning('%s', second)"
+            ),
+            ["message: second"],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    words = UnloggableError.loggable(exc)\n"
+                "    logger.warning('%s', words)"
+            ),
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    kind = type(exc).__name__\n"
+                "    logger.warning('%s', kind)"
+            ),
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    is_known = isinstance(exc, OSError)\n"
+                "    logger.warning('%s', is_known)"
+            ),
+            [],
+        ),
+        # An alias of a log method.
+        (
+            "w = logger.warning\ndef f(exc: Exception):\n    w('x %s', exc)",
+            ["message: exc"],
+        ),
+        (
+            "def f(exc: Exception):\n    w = logger.warning\n    w('x %s', exc)",
+            ["message: exc"],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    w = getattr(logger, 'warning')\n"
+                "    w('x %s', exc)"
+            ),
+            ["message: exc"],
+        ),
+        (
+            "def f(exc: Exception):\n    getattr(logger, 'warning')('x %s', exc)",
+            ["message: exc"],
+        ),
+        (
+            "def f(exc: Exception, level):\n    getattr(logger, level)('x %s', exc)",
+            ["message: exc"],
+        ),
+        (
+            "def f():\n    w = logger.exception\n    w('x')",
+            ["exception()"],
+        ),
+        (
+            (
+                "class C:\n"
+                "    def f(self, exc: Exception):\n"
+                "        self._warn = self._log.warning\n"
+                "        self._warn('x %s', exc)"
+            ),
+            ["message: exc"],
+        ),
+        # The failure in flight, printed without a name.
+        (
+            "def f():\n    logger.warning('x %s', traceback.format_exc())",
+            ["message: traceback.format_exc()"],
+        ),
+        (
+            "def f():\n    logger.warning('x %s', sys.exc_info())",
+            ["message: sys.exc_info()"],
+        ),
+        (
+            "def f():\n    logger.warning('x', exc_info=sys.exc_info())",
+            ["exc_info=sys.exc_info()"],
+        ),
+        # extra= carries an exception.
+        (
+            "def f(exc: Exception):\n    logger.warning('x', extra={'why': exc})",
+            ["message: {'why': exc}"],
+        ),
+        # Any receiver given a message that is not a literal.
+        (
+            "def f(exc: Exception):\n    reporter.warning(str(exc))",
+            ["message: str(exc)"],
+        ),
+        (
+            "def f(exc: Exception):\n    self._reporter.error(text, exc)",
+            ["message: exc"],
+        ),
+        (
+            "def f(exc: Exception):\n    self._reporter.info(exc.args[0])",
+            ["message: exc.args[0]"],
+        ),
+        ("def f(fut):\n    fut.exception(5)", []),
+    ],
+)
+def test_the_scan_catches_the_forms_a_reviewer_probed(
+    source: str, found: list[str]
+) -> None:
+    assert _exprs(source) == found
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        "UnloggableError",
+        "BiffdRefusedError",
+        "HandshakeRefusedError",
+        "UnreadableReplyError",
+        "(OSError, BiffdRefusedError)",
+    ],
+)
+def test_a_handler_naming_a_refusal_type_holds_it(exception: str) -> None:
+    source = _handler(exception, "logger.warning('x %s', exc)")
+
+    assert _exprs(source) == ["message: exc"]
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        (
+            "def f(exc: Exception):\n    logger.warning('%s', exc.why)",
+            ["message: exc.why"],
+        ),
+        (
+            "def f(exc: Exception):\n    a = other()\n    logger.warning('%s', a.why)",
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    account = BiffdRefusedError.account(exc)\n"
+                "    logger.warning('%s', account.why)"
+            ),
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    logger.warning('%s', BiffdRefusedError.account(exc).why)"
+            ),
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    account = BiffdRefusedError.account(exc)\n"
+                "    logger.warning('%s', account.refused)"
+            ),
+            [],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    unaccounted = make(exc)\n"
+                "    logger.warning('%s', unaccounted.why)"
+            ),
+            ["message: unaccounted.why"],
+        ),
+    ],
+)
+def test_why_is_safe_only_as_an_accounts_attribute(
+    source: str, found: list[str]
+) -> None:
+    assert _exprs(source) == found
+
+
+def test_a_parameter_of_a_nested_function_is_its_own() -> None:
+    source = (
+        "def outer(exc: Exception):\n"
+        "    def inner(count: int):\n"
+        "        logger.warning('x %s', exc)\n"
+    )
+
+    assert _exprs(source) == []
