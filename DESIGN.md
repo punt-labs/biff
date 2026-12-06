@@ -10766,6 +10766,7 @@ now that every messaging tool is biffd's.
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
 (`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 175 by oo-ratchet's module-size
 count (max complexity 13 to 6). Against `main`, the design scan adds no
-gate-capable finding and removes 61. Across the change, 12 tool modules and 10 engine
-modules were deleted, suppressions fell from 192 to 151 and layer violations from
-201 to 159.
+gate-capable finding and removes 61; it adds three advisory feature-envy findings, on
+`_LiveSession.attach`, `_detach` and `_must_repoint`. Across the change, 23 source
+modules were deleted (12 tool modules, 10 engine modules and `biff.session_lock`),
+suppressions fell from 192 to 151 and layer violations from 201 to 159.
