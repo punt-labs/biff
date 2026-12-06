@@ -58,11 +58,18 @@
   reconnecting at once.
 - An enablement marker biff cannot read (a `.punt-labs/biff` directory it may
   not search) is no longer taken to mean biff is off. A tool call fails and
-  names the path, `biff doctor` reports it, and the SessionStart hook logs it.
-  Before, every tool answered that biff was disabled, with nothing said why.
+  names the path, `biff doctor` fails on it, the plan gate denies edits until it
+  is readable, and the other hooks log it. Before, every tool answered that biff
+  was disabled, with nothing said why. `biff enable` and `biff disable` report
+  it too instead of writing the wrong marker.
+- A `config.local.yaml` or `config.yaml` biff cannot read, or one that is not
+  valid YAML, stops biff with a message naming the file. Before, the local file
+  was ignored without a word and biff ran with the shared or zero config.
+- One tool call reads the enablement markers once, so turning biff on or off
+  while a call runs can no longer attach a session and then refuse the call.
 - biffd's reason for refusing a session no longer reaches any `biff` log: the
-  SessionStart hook, `biff talk`, `biff link` and the CLI event pump log the
-  refusal's code, as `biff mcp` does.
+  SessionStart and SessionEnd hooks, `biff talk`, `biff link`, the REPL and the
+  CLI event pump log the refusal's code, as `biff mcp` does.
 - Every failure to stop vox's speech processes at exit is logged, not only the
   first, and a talk queue that drops frames on a requeue logs the same warning
   as one that drops them on arrival.

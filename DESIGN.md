@@ -10782,10 +10782,14 @@ now that every messaging tool is biffd's.
 10. **Biff is never off because a marker cannot be read.** The enablement markers
     are read through `biff._entry.Entry`, which raises on a permission error
     instead of answering "absent". `Checkout.off` raises a `ToolError` naming the
-    path, so a tool call fails with it; `Checkout` is built `fixed` or
-    `following` and holds one reader, and each decision reads it once and passes
-    the answer on. `DormantRelay`, unreachable once no state holds a relay, is
-    deleted.
+    path (`UnreadableMarkerError`, `biff/marker_error.py`), so a tool call fails
+    with it; `Checkout` is built `fixed` or `following` and holds one reader.
+    One tool call reads it once: `_LiveSession.call` pins the reading
+    (`Checkout.pinned`, a `ContextVar`) and every reader inside the call answers
+    from the pin. The plan gate denies an edit when it cannot read a marker; the
+    other hooks log it and stay out of the way; the config loaders, enablement
+    and `biff doctor` report an unreadable file by its path. `DormantRelay`,
+    unreachable once no state holds a relay, is deleted.
 
 **Rejected.**
 
@@ -10805,7 +10809,7 @@ now that every messaging tool is biffd's.
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
 (`tests/test_server/test_engine_gone.py`, whose `DELETED` set names all 24
-deleted modules). `server/app.py` went from 807 to 237 by oo-ratchet's module-size
+deleted modules). `server/app.py` went from 807 to 238 by oo-ratchet's module-size
 count, and its max complexity from 13 to 6 (`.punt-labs/oo-ratchet/oo-baseline.json`).
 Against `main`, the design scan adds no gate-capable finding and removes 68; it
 adds three advisory findings: feature envy on `_LiveSession.attach` and
