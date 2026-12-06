@@ -356,7 +356,10 @@ $DaemonState$ is whether the per-user daemon process exists.
 $AttachOutcome$ is what a client learns when it tries to attach:
 $attachOk$; $notRunning$, the daemon-absent error that names the cause
 rather than hanging; and $relayClosed$, the refusal of a daemon whose
-relay has been closed for shutdown.
+relay has been closed for shutdown (the error code \texttt{relay\_closed},
+\texttt{ErrorCode.RELAY\_CLOSED}, raised as a \texttt{RefusalError}
+by \texttt{RelayPool.acquire}, which never reopens once
+\texttt{RelayPool.close} has set its closed flag).
 
 \begin{zed}
   ReqOutcome ::= reqOk | reqTimeout
@@ -1783,8 +1786,12 @@ daemon's, and no client gains a relay handle.
 The attach that fails.  Both refusals change nothing and name the cause:
 a client facing an absent daemon is told $notRunning$ (the client's
 autostart nudge is $DaemonStart$ below); a client facing a daemon whose
-relay is closed is told $relayClosed$.  Neither hangs and neither
-attaches.
+relay is closed is told $relayClosed$, the code \texttt{relay\_closed}.
+Neither hangs and neither attaches.  The refusal is $\Xi NatsRelayState$, so
+it leaves no session row and no attached client: \texttt{SessionTable}
+calls \texttt{RelayPool.acquire} before it records the hello, and
+$ClientAttach$ requires $connState \neq closed$, so the two are disjoint:
+a closed relay is refused and never attached to.
 
 \subsection{Client Detach}
 
