@@ -149,9 +149,8 @@ class Session:
     ) -> Self:
         """Create the session *hello* names and make sure the relay lists it.
 
-        An existing relay row (a daemon restart, or an in-process server that
-        registered first) is kept and its liveness refreshed; a missing one is
-        created.
+        An existing relay row (left by an earlier daemon run) is kept and its
+        liveness refreshed; a missing one is created.
         """
         config = resolved.config
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)

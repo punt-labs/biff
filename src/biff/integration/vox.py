@@ -313,7 +313,7 @@ def speak_fire_and_forget(
 
     utterance = f"{text} {vibe_tags}".strip() if vibe_tags else text
     # --once <seconds> deduplicates fan-out spam at voxd. The only caller
-    # is the wall refresh path in ``_descriptions.py`` (talk/write skip
+    # is ``VoxWallVoice`` in ``integration/wall_voice.py`` (talk/write skip
     # vox), so the gate is structural — no need to branch on call site.
     # The flag is only appended when the installed vox binary supports
     # it: old binaries would reject --once with a non-zero exit and

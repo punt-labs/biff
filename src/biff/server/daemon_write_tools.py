@@ -28,8 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonWriteTools"]
 
-# What each tool says about itself.  The in-process tools say the same, and a test
-# fails when the two servers list a tool differently.
+# What each tool says about itself.
 WRITE_DESCRIPTION = (
     "Send a message to a teammate. "
     "Delivery is confirmed before this returns; a failure after "

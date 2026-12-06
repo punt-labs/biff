@@ -85,7 +85,7 @@ class PresenceRow:
             last_tool_at=registered_at,
         )
         await self._relay.update_session(row)
-        # Saved, so the in-process server that attaches next, or a resume after
+        # Saved, so the session that attaches next, or a resume after
         # the name is released, claims the same address.
         await self._relay.set_session_tty_hint(config.user, tty, row.tty_name)
         await self._login(row)

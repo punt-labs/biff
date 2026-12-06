@@ -1052,7 +1052,7 @@ class NatsRelay(InboxFetch):
         (the always-on talk SUB) compare against this to tell a client
         replacement — which orphans their subscription on the closed
         client and must be re-established — from a transparent reconnect,
-        which replays every SUB (``nats-relay.tex`` ``talkSubGen``).
+        which replays every SUB (``nats-relay.tex`` ``subGen``).
         """
         return self._generation
 
@@ -1355,10 +1355,10 @@ class NatsRelay(InboxFetch):
         propagates a failure, since the KV write in :meth:`set_wall` /
         :meth:`set_wall_for_repo` — the authoritative path — has already
         succeeded by the time this runs.  The poke carries no payload; the
-        subscriber (``subscribe_wall_notify``) only wakes the poller, whose
-        next tick recomputes ``get_wall()`` and reconciles the display
-        queue.  Without it a peer waits for its own scheduled poll tick,
-        which a wedged connection can delay for minutes.
+        subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`wall_notify_subject`) only wakes the push loop, whose next
+        pass recomputes ``get_wall()``.  Without it a peer waits for its own
+        scheduled pass, which a wedged connection can delay for minutes.
         """
         try:
             nc = await self._live_nc_or_reconnect()
@@ -1457,11 +1457,10 @@ class NatsRelay(InboxFetch):
             # via _live_nc_or_reconnect, whose reconnect fall-through is
             # bounded by _NOTIFY_RECONNECT_TIMEOUT (3s), not zero, when the
             # cached client is gone. Moving either poke onto a background
-            # task (see server/tools/_tasks.py's fire_and_forget) would make
-            # the "never blocks" claim literally true, but that helper is
-            # presentation-layer — this is core/relay code, and importing
-            # it here would violate the core-never-imports-presentation
-            # layering invariant. The bound stays inline, deliberately.
+            # task would make the "never blocks" claim literally true, but
+            # background-task scheduling is a presentation-layer concern —
+            # this is core/relay code, which must not import presentation
+            # modules. The bound stays inline, deliberately.
             await self._publish_inbox_notification(repo, message.to_user)
 
         # Notify any active talk_listen subscriber (core NATS, fire-and-forget).
@@ -1576,8 +1575,9 @@ class NatsRelay(InboxFetch):
         propagate a failure, since
         the JetStream delivery in :meth:`deliver` — the critical path —
         has already succeeded by the time this runs.  The poke carries no
-        payload; the subscriber (``subscribe_inbox_notify``) only wakes the
-        poller, which recomputes the unread count on its own next tick.
+        payload; the subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`inbox_notify_subject`) only wakes the push loop, which
+        recomputes the unread count on its own next pass.
         """
         await self._setup.poke(
             self._live_nc_or_reconnect,

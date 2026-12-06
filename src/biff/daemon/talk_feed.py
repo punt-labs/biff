@@ -83,7 +83,7 @@ class TalkFeed:
     orphans the subscription on the dead one; the feed notices the rise in
     ``connection_generation`` and subscribes again, while an in-place nats-py
     reconnect, which replays every subscription, leaves it alone
-    (nats-relay.tex ``talkSubGen``).  Each real frame becomes a notice.
+    (nats-relay.tex ``subGen``).  Each real frame becomes a notice.
     """
 
     __slots__ = (

@@ -27,7 +27,6 @@ dependencies = [
     "psutil>=6.0,<8",
     "punt-observe==0.1.1",
     "wcwidth>=0.8.2,<1",
-    "watchdog>=7,<8",
     # The biffd listener and its client (docs/design/biffd.md).
     "websockets>=16,<17",
     "keyring>=25,<26",

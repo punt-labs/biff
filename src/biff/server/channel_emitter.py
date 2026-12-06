@@ -1,9 +1,10 @@
 """Send Claude Code channel events when mail, walls and talk arrive (DES-087).
 
-The emitter is driven by arrivals: the poller calls :meth:`ChannelEmitter.check`
-on a pass that a relay push, a wake poke, a tool call or a deadline caused.  It
-never runs on a cadence.  The one timer it may arm is a one-shot that sends an
-event the rate limit held back, armed only while one is held.
+The emitter is driven by arrivals: ``DaemonChannelFeed`` calls
+:meth:`ChannelEmitter.check` on a pass that a relay push, a wake poke, a tool
+call or a deadline caused.  It never runs on a cadence.  The one timer it may
+arm is a one-shot that sends an event the rate limit held back, armed only
+while one is held.
 
 ``docs/specs/notification.tex`` (Channel Delivery) models it: ``chanNewer`` is "the
 current state is newer than the last-sent record", ``chanHeld`` is "held by the
@@ -101,7 +102,7 @@ class ChannelEmitter:
         Args:
             source: The relay, talk state and session key to read; ``None`` when
                 *arrivals* and *gate* are given, as for a client of biffd.
-            wake: Ask the poller for a pass; called when a gate opens.
+            wake: Ask the feed for a pass; called when a gate opens.
             limit: The rate limit; the design's constants by default.
             clock: A monotonic clock, replaced in tests.
             check: The doctor's pending channel check; one of its own by default.
@@ -164,7 +165,7 @@ class ChannelEmitter:
         from queued to pending, an overflow or a withdrawal leaves them alone,
         and a peer session that invites again counts again.  A message counts
         only from the connected partner (the DES-046 key check).  Returns what
-        ``TalkState.receive`` returned: whether the poller should wake.
+        ``TalkState.receive`` returned: whether the feed should wake.
         """
         if self._source is None or not isinstance(self._arrivals, Arrivals):
             return False  # biffd holds the talk; its events are counted instead
@@ -177,7 +178,7 @@ class ChannelEmitter:
         """Turn channel mode on for the connection *link* carries.
 
         Registers for the relay's in-place reconnects, so mail that arrived while
-        it was down is announced.  A fresh dial is reported by the poller's
+        it was down is announced.  A fresh dial is reported by the feed's
         subscription rebind, which calls :meth:`reconnected` too.
         """
         self._link = link
@@ -219,7 +220,7 @@ class ChannelEmitter:
             self._wake()
 
     def reconnected(self) -> None:
-        """Wake the poller: the relay is back and may have missed an arrival.
+        """Wake the feed: the relay is back and may have missed an arrival.
 
         In channel mode the next pass also lets a kind that timed out twice try
         again.
@@ -241,7 +242,7 @@ class ChannelEmitter:
     # -- The sender ----------------------------------------------------------
 
     async def check(self) -> None:
-        """Announce whatever is owed; called on a poller pass an arrival caused."""
+        """Announce whatever is owed; called on a feed pass an arrival caused."""
         if self._link is None:
             return  # channel mode is off
         async with self._lock:

@@ -1542,7 +1542,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
-    { name = "watchdog" },
     { name = "wcwidth" },
     { name = "websockets" },
 ]
@@ -1600,7 +1599,6 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15.0,<1" },
     { name = "types-psutil", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
-    { name = "watchdog", specifier = ">=7,<8" },
     { name = "wcwidth", specifier = ">=0.8.2,<1" },
     { name = "websockets", specifier = ">=16,<17" },
 ]

@@ -121,8 +121,8 @@ class TestSpeakFireAndForget:
         with identical text. Without ``--once``, the user hears the same
         message N times. Biff passes ``--once`` with ``WALL_DEDUP_SECONDS``
         when the installed vox supports the flag; the gate is structural
-        (``speak_fire_and_forget`` has a single caller in the wall refresh
-        path; talk/write do not go through vox).
+        (``speak_fire_and_forget`` has a single caller, ``VoxWallVoice``;
+        talk/write do not go through vox).
         """
         mock_proc = AsyncMock()
         mock_proc.pid = 54321

@@ -23,8 +23,7 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonReadTools"]
 
-# What each tool says about itself.  The in-process tools say the same, and a test
-# fails when the two servers list a tool differently.
+# What each tool says about itself.
 WHO_DESCRIPTION = "List all active team members and what they're working on."
 FINGER_DESCRIPTION = "Check what a user is working on and their availability."
 LAST_DESCRIPTION = "Show session login/logout history (like Unix last)."

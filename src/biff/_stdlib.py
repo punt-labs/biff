@@ -1,7 +1,7 @@
 """Stdlib-only helpers for lightweight hook execution.
 
 This module contains functions extracted from heavier modules
-(``config``, ``server.tools.plan``) that only need stdlib imports.
+(such as ``config``) that only need stdlib imports.
 Hook entry points import from here to avoid pulling in pydantic,
 nats, typer, and the full server dependency tree.
 
