@@ -83,8 +83,8 @@ class PendingInvite:
     session (``talk user:tty``, never a bare ``user`` that fails at the
     prompt), the inviter's display tty name (``ttyN``) so the hint reads as
     the same address ``/who`` shows and ``talk user:ttyN`` resolves against
-    — not the opaque session-key hex — and the monotonic arrival time so the
-    poller can age out an invite whose inviter never returns (notification.tex
+    — not the opaque session-key hex — and the monotonic arrival time so a read
+    can age out an invite whose inviter never returns (notification.tex
     ``ExpirePendingInvite``).
     """
 
@@ -187,7 +187,7 @@ class TalkNotification:
 
         A missing or unrecognized ``type`` yields a wake-poke frame
         (:attr:`is_wake_poke`) — the shape a mail/wall notification takes when
-        it rides the talk subject purely to wake the poller.  Such a frame is
+        it rides the talk subject purely to announce the arrival.  Such a frame is
         never enqueued or surfaced as a conversation line, so a ``/write`` mail
         body cannot appear as a phantom talk message.  The ``type`` is preserved
         verbatim (defaulting to the empty string) rather than coerced to
@@ -306,9 +306,9 @@ class TalkNotification:
         """Whether this frame is a bare wake poke, not a modeled talk frame.
 
         A ``/write`` or ``/wall`` mail notification rides the talk subject with
-        no ``type`` purely to wake the poller; a frame whose ``type`` is missing
-        or unrecognized is such a poke.  It wakes the poller so the next tick
-        re-checks, but is never enqueued or surfaced as a conversation line —
+        no ``type`` purely to announce the arrival; a frame whose ``type`` is missing
+        or unrecognized is such a poke.  It makes the receiver re-check its
+        inbox, but is never enqueued or surfaced as a conversation line —
         otherwise a mail body would appear as a phantom talk message.
         """
         return self.ntype not in _KNOWN_TYPES
@@ -323,7 +323,7 @@ class QueuedNotification:
     it into ``talkPending``, so without an enqueue-time stamp a never-drained
     invite (a crashed inviter that never sends ``ntWithdraw``, an idle-but-alive
     agent) would strand the ``[TALK]`` marker forever.  Stamping at enqueue lets
-    the poller reap an aged invite still sitting in the queue — the same
+    a read reap an aged invite still sitting in the queue — the same
     backstop ``notification.tex`` ``ExpirePendingInvite`` gives the invite it
     models as pending-on-arrival.
     """

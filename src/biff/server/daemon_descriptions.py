@@ -250,8 +250,8 @@ class DaemonDescriptions:
                 kind="wall",
                 text=shown.line,
                 source_key=f"wall:{wall.posted_at.isoformat()}",
-                expires_at=queue.expires_from_now(max(0.0, seconds)),
-            )
+            ),
+            lifetime=max(0.0, seconds),
         )
         return shown.description
 

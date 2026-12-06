@@ -215,12 +215,12 @@ class TalkState:
         ``message`` included — cannot apply to all of our sessions (DES-043).
         A wake poke — a mail/wall notification riding the talk subject with a
         missing or unrecognized ``type`` — is not a modeled talk frame: it is
-        diverted *before* the session filter, wakes the poller (returns
+        diverted *before* the session filter, reports as news (returns
         ``True``), but is *never* enqueued, so a ``/write`` mail body cannot
         surface as a phantom talk message.  On overflow, drops the oldest to
         retain the newest ``MAX_TALK_QUEUE`` (drop-oldest).  Returns ``True``
-        when the frame should wake the poller (a real frame was enqueued, or a
-        wake poke was accepted).
+        when the caller should announce the arrival (a real frame was enqueued,
+        or a wake poke was accepted).
         """
         notif = TalkNotification.from_payload(raw)
         if notif.nfrom_key == self._my_key:
@@ -264,8 +264,8 @@ class TalkState:
         cross-session ordering, so a late withdrawal from an earlier session
         must not disturb a live invite from a later one.  This is the
         withdrawal-side mirror of the accept consent guard (DES-043).  Returns
-        ``True`` when something was removed, so the caller wakes the poller and
-        re-derives the description.
+        ``True`` when something was removed, so the caller re-derives the
+        description.
         """
         matched = self._pending.withdraw(inviter, withdraw_key)
         return self._queue.withdraw(inviter, withdraw_key) or matched
@@ -394,8 +394,8 @@ class TalkState:
     def seconds_until_invite_expiry(self) -> float | None:
         """Seconds until the oldest held invite reaches its TTL, or ``None``.
 
-        Negative once past it and not yet reaped.  Does not reap: the poller
-        arms its one-shot wake from this so the ``[TALK]`` marker clears.
+        Negative once past it and not yet reaped.  Does not reap, so a
+        caller can tell that an invite is due and clear the ``[TALK]`` marker.
         """
         return self._queue.seconds_left(
             _EXPIRY, self._pending.snapshot(), time.monotonic()
