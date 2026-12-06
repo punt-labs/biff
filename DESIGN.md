@@ -10748,9 +10748,21 @@ now that every messaging tool is biffd's.
    and `last_tool_at` from one instant when it registers a session, the rule the
    deleted `register_session` held. Tty-name reclaim on resume is tested on that
    path.
-5. **A refusal from biffd is not logged with its reason.** The reason can name
-   another user. The caller gets it as the tool error, and biffd's own log keeps it.
-6. **The design ratchet gates.** `make check-design` fails on a finding the change
+5. **A refusal from biffd is logged by its code, never its words.** biffd's reason
+   can name another user, so the MCP server and its channel feed log a refusal as
+   "biffd answered `<code>`" with no traceback (a traceback would print the reason
+   again); a failure made in the MCP process, which biffd never saw, is logged in
+   full with its cause. `DaemonError.loggable` and `DaemonError.traceable` hold the
+   rule once. The caller still gets the reason as the tool error, and biffd's own
+   log keeps it.
+6. **biffd refuses an attach after its relays are closed.** `RelayPool.acquire`
+   after `close()` opened a fresh relay that nothing would close. A closed pool now
+   raises `RefusalError` with code `relay_closed` and never reopens, and
+   `SessionTable` acquires before it records the hello, so a refused attach leaves
+   no record. `nats-relay.tex` already refused it (`ClientAttachRefused`); its
+   `ClientAttach` now also dials and writes the new session's row, and the last
+   `ClientDetach` releases the subscriptions, as the code does.
+7. **The design ratchet gates.** `make check-design` fails on a finding the change
    adds under a gate-capable rule, and the goal tables allow the measured counts.
 
 **Rejected.**
@@ -10758,14 +10770,14 @@ now that every messaging tool is biffd's.
 - *Keeping the in-process path as a fallback when biffd is down.* Nothing reaches
   it: the product builds every state with biffd holding the session (DES-107).
 - *Deleting dead members whose removal raises their class's LCOM*
-  (`DisplayQueue.seconds_until_expiry`, `TalkState.has_pending_traffic` and
-  `seconds_until_invite_expiry`). They go when those classes are split; deleting
-  them alone fails the coupling ratchet.
+  (`TalkState.has_pending_traffic` and `seconds_until_invite_expiry`). They go
+  when `TalkState` is split; deleting them alone fails the coupling ratchet.
+  `DisplayQueue`'s two clock helpers went once `add` took the item's lifetime.
 
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
-(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 175 by oo-ratchet's module-size
-count (max complexity 13 to 6). Against `main`, the design scan adds no
+(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 204 by oo-ratchet's module-size
+count (max complexity 13 to 7). Against `main`, the design scan adds no
 gate-capable finding and removes 61; it adds three advisory feature-envy findings, on
 `_LiveSession.attach`, `_detach` and `_must_repoint`. Across the change, 23 source
 modules were deleted (12 tool modules, 10 engine modules and `biff.session_lock`),

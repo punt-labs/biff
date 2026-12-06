@@ -10,15 +10,19 @@
   entry. A module may import its own component's and core's modules at its ring
   or inside it. `docs/design/grid-map.csv` places every module. The 201 existing
   imports the grid forbids are recorded in the layer baseline and can only
-  shrink; the PR carries the `layers-policy-change` label, and oo-ratchet 0.9.3
+  shrink; the PR carries the `layers-policy-change` label, and oo-ratchet
   accepts a baseline row only for an import that exists on `main`, that `main`'s
   policy allowed, and that the grid forbids. No runtime behavior changes.
 - typer is 0.29. It ships its own copy of click, so a hook's usage error,
   `typer.Exit` or `typer.Abort` is recognized by typer's own exception classes
   and still passes through without a `hook_cli_failed` log line.
-- A `biff mcp` process no longer logs biffd's reason when biffd refuses its
-  session, because the reason can name another user. The caller still gets the
+- A `biff mcp` process and its channel feed no longer log biffd's reason when
+  biffd refuses a session, because the reason can name another user. They log
+  the refusal's code ("biffd answered session_conflict") with no traceback, and
+  a failure made in the `biff mcp` process in full. The caller still gets the
   reason as the tool error, and biffd's own log keeps it.
+- oo-ratchet is 0.9.6, which refuses a source path typed in another letter case
+  instead of passing it unjudged on macOS.
 - `make check` now fails when a change adds a design finding of a gate-capable
   rule (`make check-design`), and the `[tool.oo-ratchet.goal]` allowances are
   lowered to the measured counts.
@@ -34,8 +38,13 @@
   without cleaning anything up, because biffd holds the session. Loading
   `biff` no longer imports the poller, wake, poller-health, hook-activity or
   channel-check modules. No command or tool changes for users.
+- The `watchdog` dependency. Only the deleted filesystem watch used it.
 
 ### Fixed
+
+- biffd refuses a session that connects while it is shutting down, with the
+  error code `relay_closed`. Before, it opened a new relay connection that
+  nothing would ever close.
 
 - After a release, `scripts/restore-dev-plugin.sh` restores every dev command
   the release removed. It piped `git ls-tree` into `grep -q`; under `pipefail`,
