@@ -178,7 +178,11 @@ class DaemonChannelFeed:
     def _ended(task: asyncio.Task[None]) -> None:
         """Say what ended a feed task nobody cancelled: nothing else is watching."""
         if not task.cancelled() and (exc := task.exception()) is not None:
-            logger.error("the channel feed ended with %r", exc, exc_info=exc)
+            logger.error(
+                "the channel feed ended with %s",
+                DaemonError.loggable(exc),
+                exc_info=DaemonError.traceable(exc),
+            )
 
     async def close(self) -> None:
         """Stop following; the connection closes with the task.
@@ -193,7 +197,11 @@ class DaemonChannelFeed:
             return
         if task.done():
             if not task.cancelled() and (exc := task.exception()) is not None:
-                logger.warning("the channel feed had ended with %s", exc, exc_info=exc)
+                logger.warning(
+                    "the channel feed had ended with %s",
+                    DaemonError.loggable(exc),
+                    exc_info=DaemonError.traceable(exc),
+                )
             return
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -219,10 +227,12 @@ class DaemonChannelFeed:
                     cause = str(exc)
                     if cause not in self._logged:
                         self._logged.add(cause)
-                        logger.exception(
+                        # biffd's words can name another user: log its code.
+                        logger.error(
                             "biffd will not serve this session: %s; channel events "
                             "and biff tools are off until that is fixed (biff doctor)",
-                            cause,
+                            DaemonError.loggable(exc),
+                            exc_info=DaemonError.traceable(exc),
                         )
                     # A notice the client could not take is sent again next cycle.
                     notice = (
@@ -237,9 +247,9 @@ class DaemonChannelFeed:
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
-                    exc,
+                    DaemonError.loggable(exc),
                     self._wait,
-                    exc_info=True,
+                    exc_info=DaemonError.traceable(exc),
                 )
                 await asyncio.sleep(self._wait)
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)

@@ -577,6 +577,16 @@ class TestMalformedSessions:
             if r.levelname == "WARNING"
         )
 
+    def test_corruption_names_the_file_and_the_error(
+        self, relay: LocalRelay, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        (tmp_path / "sessions.json").write_text("not json at all")
+        with caplog.at_level("WARNING"):
+            relay._read_sessions()
+        (record,) = [r for r in caplog.records if "Corrupt sessions" in r.getMessage()]
+        assert str(tmp_path / "sessions.json") in record.getMessage()
+        assert record.exc_info is not None
+
     async def test_delete_session_leaves_a_corrupt_file_unwritten(
         self, relay: LocalRelay, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:

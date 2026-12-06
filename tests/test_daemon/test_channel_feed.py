@@ -392,6 +392,22 @@ async def test_a_live_subscription_that_drops_is_opened_again_and_logged(
     assert "channel events from biffd stopped" in caplog.text
 
 
+@pytest.mark.parametrize("code", [ErrorCode.SESSION_CONFLICT, ErrorCode.BAD_HELLO])
+async def test_a_refusal_is_logged_by_its_code_not_its_words(
+    rig: Rig, code: ErrorCode, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = DaemonError(
+        code, "session s already belongs to private-login on another relay"
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 2)
+
+    assert code.value in caplog.text
+    assert "private-login" not in caplog.text
+
+
 async def test_an_error_nobody_expected_does_not_end_the_feed(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:

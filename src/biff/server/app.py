@@ -14,7 +14,7 @@ import os
 import signal
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from fastmcp.exceptions import ToolError
 
@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+
+UNNAMED_AFTER_CALLS: Final = 5
+"""Calls a session may make before an unnamed tty is worth a log line."""
 
 
 def _terminate(signum: int, _frame: object) -> None:
@@ -80,6 +83,8 @@ class _LiveSession:
         # cause biffd gave for not accepting it (logged once).
         self.named = False
         self.refusal = ""
+        # Calls that left the session without a name from biffd; said once.
+        self._unnamed = 0
         # Calls run inside ``call``; a re-point waits for the running ones to
         # finish and holds new ones back, so a tool never sees its session
         # change underneath it.
@@ -130,6 +135,7 @@ class _LiveSession:
         Runs with no call in flight: from :meth:`call` or at startup.
         """
         if state.bound_session_id != caller.session_id:
+            self._unnamed = 0
             # /clear or resume changed session_id in place: forget the old
             # session before the server is pointed at the new one.
             await self._detach(state)
@@ -156,7 +162,14 @@ class _LiveSession:
                     cause = (type(exc), str(exc))
                     if cause != told:
                         told = cause
-                        logger.exception("Could not reconcile checkout activation")
+                        if isinstance(exc, BiffdRefusedError):
+                            # Its words can name another user: say only why.
+                            logger.warning(
+                                "Could not reconcile checkout activation: %s",
+                                BiffdRefusedError.account(exc).why,
+                            )
+                        else:
+                            logger.exception("Could not reconcile checkout activation")
                 else:
                     told = None
 
@@ -164,8 +177,7 @@ class _LiveSession:
         if state.checkout_off:
             await self._detach(state)
         elif not self.attached and self._last_caller is not None:
-            with RelayLifecycle.startup():
-                await self.attach(state, self._last_caller)
+            await self.attach(state, self._last_caller)
 
     async def _detach(self, state: ServerState) -> None:
         """Forget the attached session here; biffd keeps its row and files.
@@ -173,6 +185,7 @@ class _LiveSession:
         Nothing runs in this process for it (the channel feed follows the session
         and is stopped by the activation hook), so only the bookkeeping resets.
         """
+        self._unnamed = 0
         if not self.attached:
             return
         # First, so a detach that fails halfway still leaves no name behind.
@@ -205,16 +218,37 @@ class _LiveSession:
             try:
                 name = await state.biffd_tty_name()
             except ToolError as exc:
-                if str(exc) != self.refusal:  # once per cause, until one succeeds
-                    # The reason can name another user; the caller gets it as the
-                    # tool error, and biffd's own log keeps it for its operator.
-                    logger.warning("biffd has not accepted this session")
-                    self.refusal = str(exc)
+                failure = BiffdRefusedError.account(exc)
+                if failure.why != self.refusal:  # once per cause, until one succeeds
+                    self.refusal = failure.why
+                    self._say_unanswered(exc, refused=failure.refused, why=failure.why)
                 raise BiffdRefusedError(str(exc)) from exc
             self.refusal = ""
             if name:  # no row yet answers "": never name it, ask again next call
                 PROCESS_SESSION.set_tty_name(name)
                 self.named = True
+                self._unnamed = 0
+            else:
+                self._unnamed += 1
+                if self._unnamed == UNNAMED_AFTER_CALLS:
+                    logger.warning(
+                        "biffd has given this session no tty name after %d calls",
+                        UNNAMED_AFTER_CALLS,
+                    )
+
+    @staticmethod
+    def _say_unanswered(exc: ToolError, *, refused: bool, why: str) -> None:
+        """Log that biffd gave no tty name, and why."""
+        if refused:
+            # biffd's own log keeps the full reason for its operator.
+            logger.warning("biffd has not accepted this session: %s", why)
+        else:
+            # Built here: biffd never saw the call, so this is where the cause is.
+            logger.warning(
+                "could not ask biffd for this session's tty name: %s",
+                why,
+                exc_info=exc,
+            )
 
 
 def create_server(

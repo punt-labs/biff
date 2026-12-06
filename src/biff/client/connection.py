@@ -96,6 +96,26 @@ class DaemonError(Exception):
         """Return the daemon's message."""
         return self.message
 
+    @staticmethod
+    def loggable(exc: BaseException) -> str:
+        """Say why *exc* ended a call, in words a log may carry.
+
+        biffd's message can name another user (the owner of a session), so a
+        refusal is given as its error code; a failure made in this process,
+        which biffd never saw, is given in full.
+        """
+        if isinstance(exc, DaemonError):
+            return f"biffd answered {exc.code.value}"
+        return f"{type(exc).__name__}: {exc}"
+
+    @staticmethod
+    def traceable(exc: BaseException) -> BaseException | None:
+        """Return *exc* for a log's traceback, or ``None`` for biffd's refusal.
+
+        A refusal's traceback prints biffd's message, which the log must not carry.
+        """
+        return None if isinstance(exc, DaemonError) else exc
+
 
 class UnprovenDaemonError(ConnectionError):
     """The listener did not prove it holds the biffd token; no credential was sent."""

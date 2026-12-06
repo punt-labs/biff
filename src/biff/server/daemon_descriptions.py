@@ -65,6 +65,7 @@ class DaemonDescriptions:
         "_rename",
         "_retry",
         "_state",
+        "_status_told",
         "_ticket",
         "_told",
         "_work",
@@ -82,6 +83,7 @@ class DaemonDescriptions:
     _work: BackgroundWork
     _epoch: int
     _told: str
+    _status_told: bool
     _rename: str
     _invites: InviteClock
 
@@ -102,6 +104,7 @@ class DaemonDescriptions:
         self._work = BackgroundWork()
         self._epoch = 0
         self._told = ""
+        self._status_told = False
         self._rename = ""
         self._invites = InviteClock()
         return self
@@ -109,7 +112,18 @@ class DaemonDescriptions:
     async def tty_name(self) -> str:
         """Return the tty name biffd gave the session; ToolError if biffd refuses us."""
         data = (await self._calls.ask("status")).data
-        return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
+        name = data.get("tty_name", "") if isinstance(data, dict) else None
+        if not isinstance(name, str):
+            if not self._status_told:
+                self._status_told = True
+                logger.warning(
+                    "biffd's status reply carries no readable tty name (got %s); "
+                    "the session stays unnamed",
+                    type(data).__name__,
+                )
+            return ""
+        self._status_told = False
+        return name
 
     async def ask(self, method: str, **params: JsonValue) -> Reply:
         """Run *method* for the current session at biffd; see ``DaemonCalls.ask``."""

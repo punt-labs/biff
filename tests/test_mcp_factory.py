@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from unittest.mock import patch
@@ -145,3 +146,39 @@ async def test_session_setup_logs_no_identity(
     ]
     assert any("biffd has not accepted this session" in m for m in messages)
     assert all("private-login" not in m and "Private Person" not in m for m in messages)
+
+
+async def test_session_setup_with_the_feed_on_logs_no_other_users_words(
+    rig: DaemonRig, caplog: pytest.LogCaptureFixture
+) -> None:
+    owner = BiffConfig(
+        user="private-login", display_name="Private Person", repo_name=REPO
+    )
+    held = await rig.client("private-login", config=owner, session_id="s-shared")
+    await held.call("who")
+    intruder = await rig.client(
+        "intruder", session_id="s-shared", bound=False, feed=True
+    )
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="biff"),
+        pytest.raises(ToolError, match="already belongs to"),
+    ):
+        await intruder.call("who")
+    for _ in range(300):  # the feed opens its own connection once bound
+        if any(r.name == "biff.server.daemon_channel" for r in caplog.records):
+            break
+        await asyncio.sleep(0.01)
+
+    feed = [r for r in caplog.records if r.name == "biff.server.daemon_channel"]
+    assert feed, "the feed never logged its refusal"
+    # This process's own log, messages and tracebacks formatted; biffd's log
+    # (``biff.daemon``) is its operator's and keeps the reason.
+    ours = "\n".join(
+        caplog.handler.format(r)
+        for r in caplog.records
+        if r.name.startswith("biff.server")
+    )
+    assert "private-login" not in ours
+    assert "Private Person" not in ours
+    assert any("session_conflict" in r.getMessage() for r in feed)

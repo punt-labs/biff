@@ -725,7 +725,11 @@ class LocalRelay:
         return self._read_inbox_file(self._inbox_path_for_key(session_key))
 
     def _read_sessions(self) -> dict[str, UserSession]:
-        """Read all sessions, logging (and starting fresh) on corruption."""
+        """Read all sessions; a corrupt file reads as empty and is logged.
+
+        Reading writes nothing: the file stays as it is until a caller's own
+        write replaces it.
+        """
         path = self._data_dir / "sessions.json"
         if not path.exists():
             return {}
@@ -733,7 +737,12 @@ class LocalRelay:
             data = json.loads(path.read_text())
             return {k: UserSession.model_validate(v) for k, v in data.items()}
         except (ValidationError, ValueError, json.JSONDecodeError, AttributeError):
-            logger.warning("Corrupt sessions file, starting fresh")
+            logger.warning(
+                "Corrupt sessions file %s; reading it as no sessions "
+                "(a later write replaces it)",
+                path,
+                exc_info=True,
+            )
             return {}
 
     def _write_sessions(self, sessions: dict[str, UserSession]) -> None:
