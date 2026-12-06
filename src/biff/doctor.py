@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, cast
 
 from biff._stdlib import effective_marker, enabled_marker_path, enablement_status
 from biff.config import find_git_root, is_enabled, resolve_relay_config
+from biff.config_failure import ConfigFailure
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
 
@@ -233,7 +234,14 @@ def _check_relay() -> CheckResult:
     # (and its eager `import nats`) for checks that don't need it.
     from biff.nats_connection import Scrub
 
-    relay_url, relay_auth, tls = _resolve_relay_config()
+    try:
+        relay_url, relay_auth, tls = _resolve_relay_config()
+    except SystemExit as exc:
+        # An unreadable config file or an invalid relay override: say so, and
+        # let the checks after this one run.
+        return CheckResult(
+            "Relay", False, ConfigFailure.of_exit(exc).replace("\n", " ")
+        )
     if relay_url is None:
         return LocalRelayCheck.of(find_git_root())
     # A NATS URL may embed user:pass@ -- doctor's success/failure messages

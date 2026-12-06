@@ -12,6 +12,9 @@ from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.dormant_guard import DISABLED_NOTICE
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
     from mcp.types import CallToolRequestParams
 
     from biff.server.state import ServerState
@@ -38,8 +41,11 @@ class CallerIdentityMiddleware(Middleware):
     a default caller at launch. Malformed identity is always refused.
     """
 
-    def __init__(self, policy: CallerPolicy) -> None:
+    def __init__(
+        self, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[bool]]
+    ) -> None:
         self._policy = policy
+        self._pin = pin
 
     async def on_call_tool(
         self,
@@ -63,7 +69,10 @@ class CallerIdentityMiddleware(Middleware):
             # change the relay.  A refusal after the tool began is the tool's own.
             if entered or context.message.name not in _LOCAL_TOOLS:
                 raise
-            return await call_next(context)
+            # The pin the refused bind released is taken again: readers in this
+            # call must still see one reading of the markers, not one each.
+            with self._pin():
+                return await call_next(context)
 
 
 class CheckoutMiddleware(Middleware):

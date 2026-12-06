@@ -349,7 +349,9 @@ def create_server(
     policy = CallerPolicy(
         lambda caller: RelayLifecycle.tool_call(accept_caller(caller)), default_caller
     )
-    mcp.configure_transport(state.tool_events, SessionCaptureMiddleware(), policy)
+    mcp.configure_transport(
+        state.tool_events, SessionCaptureMiddleware(), policy, state.checkout.pinned
+    )
     if state.checkout.follow_enablement:
         mcp.add_middleware(CheckoutMiddleware(state))
     mcp.attach_emitter(state.emitter)

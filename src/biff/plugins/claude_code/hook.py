@@ -903,7 +903,7 @@ def _run_session_start(*, resume: bool) -> None:
 
     data = _read_hook_input()
     note = " ".join(
-        filter(None, (_open_session(data), _lifecycle(data).stale_transport_note()))
+        filter(None, (_open_session(data), _lifecycle(data).checkout_note()))
     )
     context = handle_session_resume() if resume else handle_session_start(data)
     if note:

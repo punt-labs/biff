@@ -26,6 +26,7 @@ from biff.config import (
     merge_config,
     write_yaml_config,
 )
+from biff.config_error import ConfigFileError
 from biff.identity import GitHubIdentity
 from biff.models import RelayAuth
 
@@ -175,15 +176,16 @@ class TestLoadYamlConfig:
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text("{{not yaml")
-        with pytest.raises(SystemExit, match="Failed to parse"):
+        with pytest.raises(ConfigFileError, match="Failed to parse"):
             load_yaml_config(tmp_path)
 
-    def test_non_dict_yaml_returns_empty(self, tmp_path: Path) -> None:
-        """A YAML file containing a scalar returns empty dict."""
+    def test_non_dict_yaml_is_named(self, tmp_path: Path) -> None:
+        """A YAML file containing a scalar is an error naming the file."""
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text("just a string\n")
-        assert load_yaml_config(tmp_path) == {}
+        with pytest.raises(ConfigFileError, match=r"config\.yaml"):
+            load_yaml_config(tmp_path)
 
     def test_empty_file_returns_empty(self, tmp_path: Path) -> None:
         biff_dir = tmp_path / ".punt-labs" / "biff"
@@ -203,12 +205,12 @@ class TestLoadYamlLocal:
     def test_returns_empty_when_missing(self, tmp_path: Path) -> None:
         assert load_yaml_local(tmp_path) == {}
 
-    def test_malformed_yaml_exits_naming_the_file(self, tmp_path: Path) -> None:
+    def test_malformed_yaml_names_the_file(self, tmp_path: Path) -> None:
         """Local config is as strict as shared: silence would hide a typo."""
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.local.yaml").write_text("{{not yaml")
-        with pytest.raises(SystemExit, match=r"config\.local\.yaml"):
+        with pytest.raises(ConfigFileError, match=r"config\.local\.yaml"):
             load_yaml_local(tmp_path)
 
 

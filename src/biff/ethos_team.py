@@ -9,9 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, cast, final
 
-import yaml
-
-from biff.config import get_repo_slug, load_yaml
+from biff.config import get_repo_slug, load_config_file
+from biff.config_error import ConfigFileError
 
 logger = logging.getLogger(__name__)
 
@@ -82,12 +81,13 @@ class EthosTeams:
             paths = []
         for path in paths:
             try:
-                doc = load_yaml(path)
-            except yaml.YAMLError:
-                logger.warning("Skipping malformed team file %s", path)
+                doc = load_config_file(path)
+            except ConfigFileError as exc:
+                # The text names the file and the reason, never its content.
+                logger.warning("Skipping team file: %s", exc)
                 continue
             if not doc:
-                logger.warning("Skipping unreadable or empty team file %s", path)
+                logger.warning("Skipping empty team file %s", path)
                 continue
             if not cls._selects(doc.get("repositories"), repo_slug):
                 continue

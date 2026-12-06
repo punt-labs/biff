@@ -34,7 +34,7 @@ class CheckoutTransport:
         stale setting in that file goes unreported rather than stopping the caller.
 
         Raises:
-            SystemExit: Shared YAML is malformed.
+            ConfigFileError: A readable file holds malformed YAML or no mapping.
         """
         if root is None:
             return StaleTransport.from_settings({}, environ)

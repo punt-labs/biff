@@ -38,6 +38,7 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
+from biff.config_error import ConfigFileError
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelaySeed, SecretStrength
@@ -77,29 +78,11 @@ class ResolvedConfig:
 # ── YAML config pipeline ───────────────────────────────────────────
 
 
-def load_yaml(path: Path) -> dict[str, object]:
-    """Load a YAML file and return a dict, or ``{}`` on error.
-
-    Catches ``OSError`` (permissions, TOCTOU race) and
-    ``UnicodeDecodeError`` (invalid text encoding), returning ``{}``.
-
-    Raises:
-        yaml.YAMLError: The file contains malformed YAML.
-    """
-    try:
-        raw: object = PYYAML.safe_load(path.read_text())
-    except (OSError, UnicodeDecodeError):
-        return {}
-    if isinstance(raw, dict):
-        return cast("dict[str, object]", raw)
-    return {}
-
-
 def load_yaml_config(repo_root: Path) -> dict[str, object]:
     """Read shared YAML config, returning an empty mapping when absent.
 
     Raises:
-        SystemExit: The file cannot be read, or its YAML is malformed.
+        ConfigFileError: The file cannot be read, or is not a YAML mapping.
     """
     return load_config_file(yaml_config_dir(repo_root) / "config.yaml")
 
@@ -108,41 +91,40 @@ def load_yaml_local(repo_root: Path) -> dict[str, object]:
     """Read ``.punt-labs/biff/config.local.yaml``, empty when absent.
 
     Raises:
-        SystemExit: The file cannot be read, or its YAML is malformed.
+        ConfigFileError: The file cannot be read, or is not a YAML mapping.
     """
     return load_config_file(yaml_config_dir(repo_root) / "config.local.yaml")
 
 
 def load_config_file(path: Path) -> dict[str, object]:
-    """Read one config file; only a missing file is zero-config.
-
-    Raises:
-        SystemExit: The file or its directory cannot be read, or its YAML is
-            malformed.
+    """Read one config file; only a missing or empty file is zero-config.
 
     A file or directory biff may not read is not absent: reading it as empty
-    would start biff on defaults, on a relay the user did not choose.
+    would start biff on defaults, on a relay the user did not choose.  The
+    failure is an exception, not an exit, because a running server calls this
+    from a tool and an exit would end it.
+
+    Raises:
+        ConfigFileError: The file or its directory cannot be read, its YAML is
+            malformed, or its YAML is not a mapping.
     """
     try:
         if not Entry(path).exists:
             return {}
         raw: object = PYYAML.safe_load(path.read_text())
     except OSError as exc:
-        raise SystemExit(
-            f"Cannot read {exc.filename or path}: {exc.strerror}\n"
-            "Fix its permissions or remove it before starting biff."
-        ) from exc
+        raise ConfigFileError.unreadable(path, exc) from exc
     except UnicodeDecodeError as exc:
-        raise SystemExit(
-            f"Cannot read {path}: not valid UTF-8\n"
-            "Fix or remove this file before starting biff."
-        ) from exc
+        raise ConfigFileError.not_utf8(path) from exc
     except PYYAML.YAMLError as exc:
-        raise SystemExit(
-            f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
-            "Fix or remove this file before starting biff."
-        ) from exc
-    return cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+        raise ConfigFileError.malformed(path, exc) from exc
+    except ValueError as exc:  # a timestamp such as 2020-13-45
+        raise ConfigFileError.invalid_value(path) from exc
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ConfigFileError.not_a_mapping(path, raw)
+    return cast("dict[str, object]", raw)
 
 
 def _deep_merge(
@@ -577,7 +559,14 @@ def resolve_relay_config(
         SystemExit: Shared YAML is malformed or relay environment overrides
             are incomplete or invalid.
     """
-    cf = _resolve_config_fields(repo_root) if repo_root is not None else _ConfigFields()
+    try:
+        cf = (
+            _resolve_config_fields(repo_root)
+            if repo_root is not None
+            else _ConfigFields()
+        )
+    except ConfigFileError as exc:
+        raise exc.as_exit() from exc
     return _resolve_relay_fields(cf)
 
 
@@ -621,7 +610,10 @@ def _load_base_config(*, start: Path | None) -> _BaseConfig:
     common_str = get_repo_common_root(str(repo_root))
     repo_common_root = Path(common_str) if common_str else repo_root
 
-    cf = _resolve_config_fields(repo_root)
+    try:
+        cf = _resolve_config_fields(repo_root)
+    except ConfigFileError as exc:
+        raise exc.as_exit() from exc
     relay_url, relay_auth, relay_tls_handshake_first = _resolve_relay_fields(cf)
     repo_slug = get_repo_slug(repo_root)
     repo_name = sanitize_repo_name(repo_slug or repo_root.name)

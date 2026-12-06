@@ -12,6 +12,7 @@ from biff import doctor
 from biff._cli_runtime import CliInvocation
 from biff._stdlib import Scope
 from biff.config import load_yaml_config, load_yaml_local
+from biff.config_error import ConfigFileError
 from biff.enablement import RepoEnablement
 from tests.test_enablement import _make_repo
 
@@ -39,7 +40,7 @@ def test_a_config_directory_biff_cannot_search_is_named(
 ) -> None:
     biff_dir.chmod(0)
 
-    with pytest.raises(SystemExit, match=str(biff_dir)):
+    with pytest.raises(ConfigFileError, match=str(biff_dir)):
         loader(biff_dir.parents[1])
 
 
@@ -52,14 +53,14 @@ def test_a_config_file_biff_cannot_read_is_named(
 ) -> None:
     (biff_dir / name).chmod(0)
 
-    with pytest.raises(SystemExit, match=name):
+    with pytest.raises(ConfigFileError, match=name):
         loader(biff_dir.parents[1])
 
 
 def test_a_malformed_local_config_names_the_file(biff_dir: Path) -> None:
     (biff_dir / "config.local.yaml").write_text("key: [unclosed\n")
 
-    with pytest.raises(SystemExit, match=r"config\.local\.yaml"):
+    with pytest.raises(ConfigFileError, match=r"config\.local\.yaml"):
         load_yaml_local(biff_dir.parents[1])
 
 

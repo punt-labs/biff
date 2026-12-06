@@ -70,6 +70,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
 
         Raises:
             OSError: The local configuration or gitignore cannot be written.
+            ToolError: ``config.local.yaml`` cannot be read or is not a mapping;
+                it names the file, and the server keeps serving.
         """
         parsed = _parse_interval(interval)
         if parsed == _INVALID:

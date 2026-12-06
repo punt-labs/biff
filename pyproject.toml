@@ -344,6 +344,7 @@ prefixes = [
     "caller_identity",
     "check_stamp",
     "chunking",
+    "config_error",
     "config_failure",
     "data",
     "failure_log",

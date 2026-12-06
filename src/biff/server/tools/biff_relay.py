@@ -65,7 +65,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
 
         Raises:
             OSError: Configuration or gitignore cannot be written.
-            SystemExit: The existing shared YAML configuration is malformed.
+            ToolError: A config file cannot be read or is not a mapping; it names the
+                file, and the server keeps serving.
         """
         repo_root = state.checkout.repo_root
         if repo_root is None:
