@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import traceback
+from collections import deque
 from dataclasses import dataclass
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from biff.frame_reply import ErrorCode, ReplyError
+
+if TYPE_CHECKING:
+    from types import FrameType
 
 __all__ = ["ClientGoneError", "HandshakeRefusedError", "RefusalError"]
 
@@ -21,6 +26,22 @@ class RefusalError(Exception):
     def of(cls, code: ErrorCode, message: str) -> Self:
         """Return the refusal *code* with an actionable *message*."""
         return cls(ReplyError(code=code, message=message))
+
+    @staticmethod
+    def place_of(failure: BaseException) -> str:
+        """Return *failure*'s kind and the line that raised it, never its text.
+
+        For biffd's log: the text of an unexpected failure may quote a setting
+        such as a relay URL.  A failure that was never raised has no line.
+        """
+        last = deque(traceback.walk_tb(failure.__traceback__), maxlen=1)
+        spot = next(map(RefusalError._spot, last), "an unknown place")
+        return f"{type(failure).__name__} at {spot}"
+
+    @staticmethod
+    def _spot(step: tuple[FrameType, int]) -> str:
+        frame, line = step
+        return f"{frame.f_code.co_filename}:{line}"
 
     def __str__(self) -> str:
         """Return the message the client sees."""

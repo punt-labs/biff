@@ -11,6 +11,7 @@ from biff.client.connection import DaemonError
 from biff.client.failures import FAILURES
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.hook_daemon import HookDaemon
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.session_routing import SessionRouting
@@ -99,7 +100,7 @@ class DaemonSessionCloser:
                 logger.warning(
                     "session %s belongs to a newer run; left as it is: %s",
                     routing.session_id,
-                    exc,
+                    UnloggableError.loggable(exc),
                 )
                 return "ended"
             if sent and exc.code is not ErrorCode.SESSION_ENDED:
@@ -129,11 +130,10 @@ class DaemonSessionCloser:
     def _uncertain(self, routing: SessionRouting, cause: Exception) -> EndOutcome:
         """Keep the files and say so: the end was sent and not confirmed."""
         logger.warning(
-            "session %s may or may not have ended: %s (%s); its files are kept "
+            "session %s may or may not have ended: %s; its files are kept "
             "and biffd's retention sweep finishes it",
             routing.session_id,
-            cause,
-            type(cause).__name__,
+            UnloggableError.loggable(cause),
         )
         self._tell(routing, f"may not have ended ({cause}); its files are kept")
         return "uncertain"
@@ -154,7 +154,7 @@ class DaemonSessionCloser:
                 "biffd refused to end session %s: %s; nothing was ended or removed "
                 "and biffd's retention sweep finishes it",
                 name,
-                cause,
+                UnloggableError.loggable(cause),
             )
             self._tell(
                 routing, f"biffd refused to end it ({cause}); nothing was removed"
@@ -169,10 +169,9 @@ class DaemonSessionCloser:
                 "presence row may linger until biffd's retention sweep runs",
             )
         logger.warning(
-            "could not end session %s through biffd: %s (%s); %s",
+            "could not end session %s through biffd: %s; %s",
             name,
-            cause,
-            type(cause).__name__,
+            UnloggableError.loggable(cause),
             self._what_became_of_the_files(tidy=tidy, keeps=keeps),
         )
         return "fallback"

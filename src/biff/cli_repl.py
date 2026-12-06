@@ -275,7 +275,9 @@ class ReplSession:
             self._unreadable(exc)
             return []
         except DaemonCommand.FAILURES as exc:
-            logger.warning("could not read talk, will retry: %s", exc)
+            logger.warning(
+                "could not read talk, will retry: %s", DaemonCommand.words_of(exc)
+            )
             return []
         self._talk_unread = not reading.ready
         return self._view.banners(reading)

@@ -4,28 +4,35 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from biff.cli_events import EventPump
 from biff.cli_link import DaemonLink
+from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_view import TalkView
-from biff.client.connection import DaemonError
+from biff.client.connection import ClientIdentity, DaemonError
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code import hook
+from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.repl_display import ReplDisplay
 from biff.server.channel_server import _HandshakeOnly  # pyright: ignore[reportPrivateUsage]
+from biff.session_handle import SessionHandleStore
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
+    from pathlib import Path
 
     from mcp.server.runner import ServerRunner
     from mcp.shared.dispatcher import DispatchContext
     from mcp.shared.transport_context import TransportContext
 
     from biff.cli_console import Console
+    from biff.cli_daemon import DaemonCommand
     from biff.client.connection import DaemonClient
 
 _OTHER = "private-login"
@@ -93,6 +100,8 @@ class _EndRefused:
 
 
 class _Console:
+    prompt = "> "
+
     def complain(self, text: str) -> None:
         del text
 
@@ -147,6 +156,96 @@ async def test_a_refusal_that_fails_initialize_is_logged_by_its_code(
         await gate.on_request(
             cast("DispatchContext[TransportContext]", None), "initialize", None
         )
+
+    assert "session_conflict" in caplog.text
+    assert _OTHER not in _said(caplog)
+
+
+class _EndClient:
+    """A connected client whose ``end`` request is refused."""
+
+    def __init__(self, code: ErrorCode) -> None:
+        self._code = code
+
+    async def request(self, method: str) -> None:
+        del method
+        raise DaemonError(self._code, f"session s-1 belongs to {_OTHER}")
+
+    async def close(self) -> None:
+        return None
+
+
+def _closer(
+    tmp_path: Path, connect: Callable[[ClientIdentity], Awaitable[DaemonClient]]
+) -> DaemonSessionCloser:
+    return DaemonSessionCloser(
+        HookDaemon(
+            connect=connect,
+            unread_dir=tmp_path / "unread",
+            handles=SessionHandleStore(tmp_path / "sessions"),
+            deadline=5.0,
+            started=time.time(),
+        )
+    )
+
+
+def _connecting(
+    code: ErrorCode,
+) -> Callable[[ClientIdentity], Awaitable[DaemonClient]]:
+    async def connect(_identity: ClientIdentity) -> DaemonClient:
+        return cast("DaemonClient", _EndClient(code))
+
+    return connect
+
+
+def _refusing_connect(
+    code: ErrorCode,
+) -> Callable[[ClientIdentity], Awaitable[DaemonClient]]:
+    async def connect(_identity: ClientIdentity) -> DaemonClient:
+        raise DaemonError(code, f"session s-1 belongs to {_OTHER}")
+
+    return connect
+
+
+@pytest.mark.parametrize(
+    ("connect", "outcome"),
+    [
+        (_connecting(ErrorCode.SESSION_CONFLICT), "uncertain"),
+        (_connecting(ErrorCode.SESSION_REPLACED), "ended"),
+        (_refusing_connect(ErrorCode.SESSION_CONFLICT), "refused"),
+        (_refusing_connect(ErrorCode.SESSION_ENDED), "fallback"),
+    ],
+)
+async def test_the_session_closer_logs_a_refusal_by_its_code(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    connect: Callable[[ClientIdentity], Awaitable[DaemonClient]],
+    outcome: str,
+) -> None:
+    closer = _closer(tmp_path, connect)
+    with caplog.at_level(logging.DEBUG):
+        got = await closer.end({"session_id": "sess-1", "cwd": str(tmp_path)})
+
+    assert got == outcome
+    assert caplog.records
+    assert _OTHER not in _said(caplog)
+
+
+class _TalkRefused:
+    async def talk_read(self) -> None:
+        raise _refusal()
+
+
+async def test_the_repl_logs_a_refused_talk_read_by_its_code(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = ReplSession(
+        command=cast("DaemonCommand", None),
+        link=cast("DaemonLink", _TalkRefused()),
+        console=cast("Console", _Console()),
+    )
+    with caplog.at_level(logging.DEBUG):
+        await session._pull_talk()  # pyright: ignore[reportPrivateUsage]
 
     assert "session_conflict" in caplog.text
     assert _OTHER not in _said(caplog)

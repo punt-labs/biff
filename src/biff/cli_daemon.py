@@ -147,6 +147,11 @@ class DaemonCommand:
     FAILURES = (ValueError, OSError, TimeoutError, DaemonError)
     """What a command fails with: a bad session, or an absent or refusing biffd."""
 
+    @staticmethod
+    def words_of(failure: Exception) -> str:
+        """Say why a command failed, in words a log may carry."""
+        return DaemonError.loggable(failure)
+
     __slots__ = (
         "_bootstrapped",
         "_cwd",

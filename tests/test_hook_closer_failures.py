@@ -190,7 +190,8 @@ async def test_a_refusal_keeps_the_local_state_and_says_so_where_the_user_looks(
     assert outcome == "refused"
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"  # nothing was removed
     assert "removed its local status files" not in caplog.text
-    assert [str(refusal) in e for e in errors] == [True]
+    assert [str(refusal) in e for e in errors] == [False]  # the log holds the code
+    assert [f"answered {refusal.code.value}" in e for e in errors] == [True]
     assert str(refusal) in capsys.readouterr().err
 
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
@@ -145,13 +144,10 @@ class RelayPool:
         try:
             acquire()
         except RefusalError:
-            where = traceback.extract_tb(failure.__traceback__)[-1]
             logger.error(
-                "session %s: register failed with %s at %s:%s",
+                "session %s: register failed with %s",
                 session_id,
-                type(failure).__name__,
-                where.filename,
-                where.lineno,
+                RefusalError.place_of(failure),
             )
             raise
 
