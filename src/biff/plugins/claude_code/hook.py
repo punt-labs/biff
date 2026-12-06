@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, cast
 import typer
 
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
@@ -35,14 +36,8 @@ hook_app = typer.Typer(
     help="Hook dispatchers (called by hook scripts, not by users).",
     no_args_is_help=True,
 )
-_cc_app = typer.Typer(
-    help="Claude Code lifecycle hooks.",
-    no_args_is_help=True,
-)
-_git_app = typer.Typer(
-    help="Git lifecycle hooks.",
-    no_args_is_help=True,
-)
+_cc_app = typer.Typer(help="Claude Code lifecycle hooks.", no_args_is_help=True)
+_git_app = typer.Typer(help="Git lifecycle hooks.", no_args_is_help=True)
 hook_app.add_typer(_cc_app, name="claude-code")
 hook_app.add_typer(_git_app, name="git")
 
@@ -732,14 +727,17 @@ def _open_session(data: dict[str, object]) -> str:
     presence until something repairs it.  An empty string means it opened.
     """
     try:
-        note = _lifecycle(data).open()
+        return _lifecycle(data).open()
     except Exception as exc:
-        logger.warning("Failed to open session at SessionStart", exc_info=True)
+        logger.warning(
+            "Failed to open session at SessionStart: %s",
+            UnloggableError.loggable(exc),
+            exc_info=UnloggableError.traceable(exc),
+        )
         return (
             f"biff could not open this session ({type(exc).__name__}: {exc}). "
             "Run biff doctor; biff install installs and starts biffd."
         )
-    return note
 
 
 def handle_session_start(data: dict[str, object] | None = None) -> str:

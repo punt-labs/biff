@@ -7,6 +7,7 @@ the shared connection of the pool, and ``DaemonExit`` is ``BiffDaemon.stop``.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
@@ -411,3 +412,27 @@ async def test_a_register_that_fails_after_the_relays_close_is_relay_closed(
         await hello
     assert refused.value.code == "relay_closed"
     assert _kept_ids(harness) == []
+
+
+async def test_a_register_failure_hidden_by_a_closed_pool_is_logged_by_kind_and_place(
+    harness: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The refusal says relay_closed; biffd's log keeps what register failed with."""
+    entered, release = asyncio.Event(), asyncio.Event()
+    failure = ConnectionRefusedError("relay closed under register")
+    harness.factory.relay_type = lambda path: StallingRelay(
+        path, entered=entered, release=release, failure=failure
+    )
+    hello = asyncio.create_task(harness.connect("s-eric", "eric", client="mcp"))
+    async with asyncio.timeout(5.0):
+        await entered.wait()
+    await harness.daemon._core.pool.close()
+    release.set()
+    with (
+        caplog.at_level(logging.ERROR, logger="biff.daemon.relays"),
+        pytest.raises(DaemonError),
+    ):
+        await hello
+
+    assert "ConnectionRefusedError" in caplog.text
+    assert "relay closed under register" not in caplog.text

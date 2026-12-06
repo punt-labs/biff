@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
@@ -127,6 +128,32 @@ class RelayPool:
             relay = self._factory(resolved)
             self._relays[target] = relay
         return relay
+
+    @staticmethod
+    def acquire_after(
+        acquire: Callable[[], Relay], failure: Exception, session_id: str
+    ) -> None:
+        """Run *acquire* after *failure* ended a register for *session_id*.
+
+        A pool that closed meanwhile refuses as ``relay_closed``, which hides
+        *failure* from the client: biffd's log keeps its kind and place, never
+        its text, which may quote a setting.
+
+        Raises:
+            RefusalError: ``relay_closed``, as for :meth:`acquire`.
+        """
+        try:
+            acquire()
+        except RefusalError:
+            where = traceback.extract_tb(failure.__traceback__)[-1]
+            logger.error(
+                "session %s: register failed with %s at %s:%s",
+                session_id,
+                type(failure).__name__,
+                where.filename,
+                where.lineno,
+            )
+            raise
 
     async def close(self) -> None:
         """Close every relay, all at once, so one slow peer does not delay the rest.

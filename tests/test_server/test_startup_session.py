@@ -77,3 +77,30 @@ async def test_a_watcher_that_failed_is_logged_without_biffds_words(
         True,
         False,
     )
+
+
+async def test_a_watcher_failure_is_logged_while_the_server_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    following = create_state(
+        BiffConfig(user="kai", repo_name="_test-startup", poll_interval=0.05),
+        unread_dir=tmp_path / "unread",
+        repo_root=tmp_path,
+        markers=lambda: True,
+    )
+
+    async def failing(self: object, state: ServerState) -> None:
+        del self, state
+        raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
+
+    monkeypatch.setattr(app._LiveSession, "watch_enablement", failing)
+    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+        async with StampedClient(FastMCPTransport(create_server(following))):
+            await asyncio.sleep(0.05)  # lets the watcher fail
+            running = caplog.text
+
+    assert ("session_conflict" in running, "private-login" in caplog.text) == (
+        True,
+        False,
+    )

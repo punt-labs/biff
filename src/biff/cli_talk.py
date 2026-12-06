@@ -18,6 +18,7 @@ from biff.client.connection import (
 from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.repl_display import ReplDisplay
 from biff.safe_lines import SafeLines
+from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -397,7 +398,11 @@ class TalkConversation:
         except (OSError, TimeoutError, DaemonError) as exc:
             # The end may have run without its reply reaching us, or not at all:
             # either way the first lines it names are not shown here.
-            logger.warning("could not tell biffd the talk ended", exc_info=True)
+            logger.warning(
+                "could not tell biffd the talk ended: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
             self._console.complain(
                 f"biffd could not confirm the talk ended: {SafeLines(str(exc))}\n"
                 "Its report of the lines you typed may be lost, or may come at "

@@ -479,10 +479,11 @@ class SessionTable:
                             heartbeat_interval=self._interval,
                             org_refresh_interval=self._org_interval,
                         )
-                    except Exception:
-                        # A pool that closed while register awaited refuses here
-                        # as relay_closed, chained to register's own failure.
-                        relays.acquire(resolved)
+                    except Exception as exc:
+                        # A closed pool refuses here as relay_closed.
+                        relays.acquire_after(
+                            partial(relays.acquire, resolved), exc, hello.session_id
+                        )
                         raise
                     # The relays may have closed while register awaited one: a
                     # closed pool refuses this as relay_closed too.  A presence

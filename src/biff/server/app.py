@@ -156,6 +156,18 @@ class _LiveSession:
             await self._take_name(state)
             self._attached = True
 
+    @staticmethod
+    def watcher_ended(task: asyncio.Task[None]) -> None:
+        """Log what ended the checkout watcher, unless the server cancelled it."""
+        if task.cancelled() or (exc := task.exception()) is None:
+            return
+        account = BiffdRefusedError.account(exc)
+        logger.error(
+            "the checkout watcher ended with %s",
+            account.why,
+            exc_info=account.trace,
+        )
+
     async def watch_enablement(self, state: ServerState) -> None:
         """Attach or detach when the checkout changes activation.
 
@@ -297,19 +309,16 @@ def create_server(
                 if state.checkout.follow_enablement
                 else None
             )
+            if observer is not None:
+                # Said when it ends, not when the server does: nothing else
+                # awaits it, and a server can run for days without a watcher.
+                observer.add_done_callback(live.watcher_ended)
             try:
                 yield state
             finally:
                 if observer is not None:
                     observer.cancel()
-                    (ended,) = await asyncio.gather(observer, return_exceptions=True)
-                    if isinstance(ended, Exception):
-                        account = BiffdRefusedError.account(ended)
-                        logger.error(
-                            "the checkout watcher ended with %s",
-                            account.why,
-                            exc_info=account.trace,
-                        )
+                    await asyncio.gather(observer, return_exceptions=True)
                 await state.display.drain()
 
     mcp = ChannelServer[ServerState](

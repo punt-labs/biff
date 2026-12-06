@@ -255,6 +255,31 @@ class DaemonChannelFeed:
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)
 
     @staticmethod
+    def _leaves(failed: BaseException) -> list[Exception]:
+        """Return the failures inside *failed*, however deeply groups nest them."""
+        if isinstance(failed, BaseExceptionGroup):
+            group = cast("BaseExceptionGroup[BaseException]", failed)
+            return [
+                leaf
+                for member in group.exceptions
+                for leaf in DaemonChannelFeed._leaves(member)
+            ]
+        return [cast("Exception", failed)]
+
+    @staticmethod
+    def _cause_of(failed: ExceptionGroup[Exception]) -> Exception:
+        """Return the failure to report for a task group that failed.
+
+        The first one biffd will not serve us over, else the first failure: the
+        cause that decides whether the feed retries slowly or as a lost connection.
+        """
+        leaves = DaemonChannelFeed._leaves(failed)
+        return next(
+            (leaf for leaf in leaves if DaemonChannelFeed._will_not_serve(leaf)),
+            leaves[0],
+        )
+
+    @staticmethod
     def _will_not_serve(exc: Exception) -> bool:
         """Return whether *exc* is biffd's refusal, or biffd cannot be found."""
         if isinstance(exc, DaemonError):
@@ -294,8 +319,7 @@ class DaemonChannelFeed:
                 # cause itself, so the caller sees a connection error, not a group.
                 # A refusal anywhere in the group is the cause that matters: it
                 # decides whether the feed retries slowly or as a lost connection.
-                refusal = failed.subgroup(DaemonError)
-                raise (refusal or failed).exceptions[0] from failed
+                raise self._cause_of(failed) from failed
         finally:
             await client.close()
 

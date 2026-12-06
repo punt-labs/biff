@@ -868,3 +868,56 @@ async def test_a_refusal_inside_a_failed_task_group_is_the_one_reported(
         True,
         False,
     )
+
+
+async def test_a_refusal_nested_in_a_group_from_a_task_is_the_one_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)
+        msg = "lost"
+        raise ConnectionLostError(msg)
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise ExceptionGroup(
+                "inner", [DaemonError(ErrorCode.BAD_HELLO, "belongs to private-login")]
+            ) from None
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert "bad_hello" in notice
+
+
+async def test_the_refusal_is_reported_when_another_daemon_error_comes_first(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise DaemonError(ErrorCode.BAD_HELLO, "belongs to private-login") from None
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)
+        raise DaemonError(ErrorCode.SESSION_CONFLICT, "a conflict")
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert "bad_hello" in notice

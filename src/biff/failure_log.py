@@ -8,6 +8,8 @@ from typing import NamedTuple, Self
 
 import anyio
 
+from biff.unloggable import UnloggableError
+
 REMINDER_SECONDS = 600.0
 
 # A peer or client that stopped answering; anything else is a code bug.
@@ -59,6 +61,12 @@ class EpisodeLog:
         self._episodes = {}
         return self
 
+    @staticmethod
+    def _said(exc: Exception) -> str:
+        """Return *exc* as a log may say it: its repr, or its code for a refusal."""
+        found = UnloggableError.found_in(exc)
+        return repr(exc) if found is None else found.log_code
+
     def failed(self, what: str, exc: Exception) -> None:
         """Record that *what* failed with *exc*."""
         key = (what, type(exc))
@@ -69,21 +77,28 @@ class EpisodeLog:
         if episode is None:
             self._episodes[key] = _Episode(now, now, 1)
             retry = "; will retry" if is_expected else ""
-            self._logger.log(level, "%s failed: %r%s", what, exc, retry, exc_info=exc)
+            self._logger.log(
+                level,
+                "%s failed: %s%s",
+                what,
+                self._said(exc),
+                retry,
+                exc_info=UnloggableError.traceable(exc),
+            )
             return
         episode = episode._replace(attempts=episode.attempts + 1)
         if now - episode.warned < REMINDER_SECONDS:
             self._episodes[key] = episode
-            self._logger.debug("%s still failing: %r", what, exc)
+            self._logger.debug("%s still failing: %s", what, self._said(exc))
             return
         self._episodes[key] = episode._replace(warned=now)
         self._logger.log(
             level,
-            "%s still failing for %d min, %d attempts; last error %r",
+            "%s still failing for %d min, %d attempts; last error %s",
             what,
             (now - episode.started) // 60,
             episode.attempts,
-            exc,
+            self._said(exc),
         )
 
     def recovered(self, what: str) -> None:
