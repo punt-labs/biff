@@ -10718,3 +10718,54 @@ in-process server). Of the 201, 21 are `client` imports of `daemon` layers and 3
 are the reverse; 62 are `daemon_application` importing `daemon_adapters`. The goal
 tables allow exactly those measured counts: layers 201, design 74, oo 54, coupling
 93, suppressions 192.
+
+## DES-110: The In-Process MCP Engine Is Deleted
+
+**Date:** 2026-12-06
+**Status:** SETTLED
+**Topic:** The code half of DES-107: delete what only the in-process server ran,
+now that every messaging tool is biffd's.
+
+**Decision.**
+
+1. **`create_server` registers only the checkout tools** (`biff`, `status`,
+   `biff_relay`, `set_poll_interval`). `McpAssembly.answer_from` adds every
+   messaging tool from biffd. The in-process tool modules (`who`, `finger`, `last`,
+   `plan`, `mesg`, `tty`, `talk`, `messaging`, `wall`, `channel_ack`, with `_session`
+   and `_tasks`) are deleted.
+2. **The MCP server has one path.** Every branch for `served_by_biffd=False` is
+   deleted with the flag, `owns_relay` and `org_repos`: the heartbeat, KV watcher,
+   org-repo refresh, wtmp login and logout events, sentinel writes and reaping,
+   session release and the poller. So are the modules only that code reached:
+   `poller_supervisor`, `wake`, `poller_health`, `hook_activity`,
+   `channel_check_sub`, `tools/_descriptions`, `local_watch`, `directory_kqueue`,
+   `arrival_handler` and `abandoned_canaries`. A state always gets `DormantRelay`
+   unless a test passes a relay.
+3. **A terminating signal only terminates.** biffd owns the session's row and files,
+   so the handler restores the default disposition and re-delivers the signal. It
+   cleans up nothing.
+4. **The session row's clocks start in biffd.** `PresenceRow` writes `last_active`
+   and `last_tool_at` from one instant when it registers a session, the rule the
+   deleted `register_session` held. Tty-name reclaim on resume is tested on that
+   path.
+5. **A refusal from biffd is not logged with its reason.** The reason can name
+   another user. The caller gets it as the tool error, and biffd's own log keeps it.
+6. **The design ratchet gates.** `make check-design` fails on a finding the change
+   adds under a gate-capable rule, and the goal tables allow the measured counts.
+
+**Rejected.**
+
+- *Keeping the in-process path as a fallback when biffd is down.* Nothing reaches
+  it: the product builds every state with biffd holding the session (DES-107).
+- *Deleting dead members whose removal raises their class's LCOM*
+  (`DisplayQueue.seconds_until_expiry`, `TalkState.has_pending_traffic` and
+  `seconds_until_invite_expiry`). They go when those classes are split; deleting
+  them alone fails the coupling ratchet.
+
+**Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
+`poller_health`, `poller_supervisor` and `wake` before the change and none after
+(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 175 lines by oo-ratchet's module-size
+count (max complexity 13 to 6). Against `main`, the design scan adds no
+gate-capable finding and removes 61. Across the change, 12 tool modules and 10 engine
+modules were deleted, suppressions fell from 192 to 151 and layer violations from
+201 to 159.

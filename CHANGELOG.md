@@ -16,6 +16,24 @@
 - typer is 0.29. It ships its own copy of click, so a hook's usage error,
   `typer.Exit` or `typer.Abort` is recognized by typer's own exception classes
   and still passes through without a `hook_cli_failed` log line.
+- A `biff mcp` process no longer logs biffd's reason when biffd refuses its
+  session, because the reason can name another user. The caller still gets the
+  reason as the tool error, and biffd's own log keeps it.
+- `make check` now fails when a change adds a design finding of a gate-capable
+  rule (`make check-design`), and the `[tool.oo-ratchet.goal]` allowances are
+  lowered to the measured counts.
+
+### Removed
+
+- The in-process MCP engine. `biff mcp` has answered every messaging tool
+  through biffd since DES-107; the code only the in-process server ran is
+  deleted: the in-process `who`, `finger`, `last`, `plan`, `mesg`, `tty`,
+  `talk`, `write`, `read_messages`, `wall` and `channel_ack` tools, the
+  heartbeat, KV watcher, sentinel reaper, poller and wake machinery, and the
+  relay methods only they called. A terminating signal now ends `biff mcp`
+  without cleaning anything up, because biffd holds the session. Loading
+  `biff` no longer imports the poller, wake, poller-health, hook-activity or
+  channel-check modules. No command or tool changes for users.
 
 ### Fixed
 
