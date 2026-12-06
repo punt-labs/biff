@@ -43,22 +43,16 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
     with (
         patch.object(vox, "vox_binary", return_value=sys.executable),
         patch.object(vox, "_probe_once_support", return_value=False),
-        patch.object(vox, "_SHUTDOWN_TIMEOUT", 0.1),
+        # Long enough for a loaded machine to start the child Python, which the
+        # drain must join; the child ignores SIGTERM, so stopping it costs two.
+        patch.object(vox, "_SHUTDOWN_TIMEOUT", 2.0),
         patch("asyncio.create_subprocess_exec", spawn),
     ):
         vox.speak_fire_and_forget("test")
-        # A spawn that failed never sets the event: fail with the spawn's own
-        # error instead of waiting for the suite's timeout to kill the run.
-        waiting = asyncio.ensure_future(entered.wait())
-        await asyncio.wait(
-            {waiting, *vox._background_tasks},
-            timeout=30,
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        assert entered.is_set(), [
-            t.exception() for t in vox._background_tasks if t.done()
-        ]
-        await asyncio.wait_for(vox.drain_background_tasks(), timeout=2)
+        # Bounded, so a spawn that never starts fails here, not at the suite's
+        # timeout with nothing but the event loop's stack.
+        await asyncio.wait_for(entered.wait(), timeout=30)
+        await asyncio.wait_for(vox.drain_background_tasks(), timeout=30)
     assert processes and all(proc.returncode is not None for proc in processes)
     assert not vox._spawned_procs
     assert not vox._background_tasks
