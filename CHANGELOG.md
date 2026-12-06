@@ -51,8 +51,9 @@
 - A session that biffd fails to open no longer leaves its record behind. The
   record was written before the session registered and stayed when registering
   failed, so the next biffd start restored a session that never attached.
-- `biff mcp` waits at exit for a wall it is still speaking through vox, instead
-  of cutting the speech off.
+- `biff mcp` again stops and reaps the vox processes speaking a wall when it
+  exits, so asyncio no longer logs errors about a child process ending after
+  the event loop has closed.
 - Ending a Claude Code session removes the session's `.polling` status file
   along with its other status files; it was left behind.
 - After a release, `scripts/restore-dev-plugin.sh` restores every dev command

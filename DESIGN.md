@@ -10752,14 +10752,18 @@ now that every messaging tool is biffd's.
    can name another user, so the MCP server and its channel feed log a refusal as
    "biffd answered `<code>`" with no traceback (a traceback would print the reason
    again); a failure made in the MCP process, which biffd never saw, is logged in
-   full with its cause. `DaemonError.loggable` and `DaemonError.traceable` hold the
-   rule once. The caller still gets the reason as the tool error, and biffd's own
-   log keeps it.
+   full with its cause. `UnloggableError` (`biff/unloggable.py`), which
+   `DaemonError` subclasses, holds the rule once: `found_in` looks for a refusal
+   through `__cause__`, `__context__` and the members of an exception group, and
+   `loggable` and `traceable` give the line and the traceback a log may carry. The
+   caller still gets the reason as the tool error, and biffd's own log keeps it.
 6. **biffd refuses an attach after its relays are closed.** `RelayPool.acquire`
    after `close()` opened a fresh relay that nothing would close. A closed pool now
    raises `RefusalError` with code `relay_closed` and never reopens, and
    `SessionTable` acquires before it records the hello, so a refused attach leaves
-   no record. `nats-relay.tex` already refused it (`ClientAttachRefused`); its
+   no harness record. A pool that closes while the session registers drops the
+   record too; the presence row the registration wrote stays on the relay until its
+   liveness lapses. `nats-relay.tex` already refused it (`ClientAttachRefused`); its
    `ClientAttach` now also dials and writes the new session's row, and the last
    `ClientDetach` releases the subscriptions, as the code does.
 7. **The design ratchet gates.** `make check-design` fails on a finding the change
