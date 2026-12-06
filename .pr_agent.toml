@@ -27,7 +27,7 @@ Do not grade agent process rules from CLAUDE.md, AGENTS.md, or WORKFLOW.md (miss
 """
 smart_router_extra_instructions = """
 High risk: src/biff/nats_relay.py and src/biff/relay.py (relay connect/reconnect and wire protocol), src/biff/server/ (MCP server state and tools),
-src/biff/session_lock.py, src/biff/session_key.py and src/biff/user_scope.py (session identity and locking), src/biff/git_hooks.py,
+src/biff/daemon/session_lock.py, src/biff/session_key.py and src/biff/user_scope.py (session identity and locking), src/biff/git_hooks.py,
 plugin/hooks/*.sh, install.sh, and scripts/release-plugin.sh.
 Low risk: docs-only diffs (*.md, docs/) and test-only diffs (tests/).
 """

@@ -240,8 +240,9 @@ the pending timer will send.
 
 **Reconnect catch-up.** Mail wakes, wall pokes and talk frames reach the server
 over core NATS, which does not replay anything published while the connection
-was down. `_reconcile_always_on_sub` (`server/tools/_descriptions.py`) only
-re-subscribes when `connection_generation` changed; an in-place nats-py
+was down. The daemon's `PushFeed` and `TalkFeed` (`daemon/push_feed.py`,
+`daemon/talk_feed.py`) hold the subscriptions. Each re-checks on a timer and
+re-subscribes only when `connection_generation` changed; an in-place nats-py
 reconnect keeps the generation and advances `_reconnect_epoch` in
 `NatsRelay._on_reconnect`. Removing the unread backstop would leave mail that
 arrived during that gap unannounced. So the pair `(connection_generation,
@@ -250,11 +251,9 @@ _reconnect_epoch)` is the trigger: `NatsRelay` gains
 summarizer as the callback. The listener runs only after subscriptions are
 live again, so mail landing between the catch-up read and the rebind cannot
 be missed. After an in-place reconnect nats-py has already replayed every SUB
-(`_reconcile_always_on_sub`'s own docstring), so `_on_reconnect` calls the
-listeners. After a fresh dial `poll_inbox` rebinds the SUBs through
-`_reconcile_always_on_sub`, so that function calls the listeners after its
-`resubscribe()` succeeds, next to the `gate.mark()` it already does; the dial
-itself calls nothing. The callback then reads durable state (`inbox_high_water`, the unread count, `get_wall`)
+(`TalkFeed`'s own docstring), so `_on_reconnect` calls the
+listeners. After a fresh dial the feed's `_reconcile` rebinds the SUBs on its
+next tick; the dial itself calls nothing. The callback then reads durable state (`inbox_high_water`, the unread count, `get_wall`)
 and sends whatever is owed. This is a reaction to a connectivity event, not a
 loop. Talk frames are core NATS only and are not durable; one lost during the
 gap is not recovered, as today.
@@ -555,11 +554,11 @@ worktree and ends tested and mergeable.
 |------|------|------|-------------|-------|
 | 0 | Prove: in channel mode `serve_loop` registers biff as a channel; the model answers a check event; whether a SessionStart hook can see Claude Code's launch flags | scratch branch only | Gates wave 1 | PL-1348 |
 | 1 | Channel mode for the Claude Code plugin: `plugin.json` env, capability, `serve_channel_stdio()`, startup record | `server/entrypoints.py`, `__main__.py` `mcp` command, `plugin.json`, `pyproject.toml` pin | After wave 0 | PL-1349 |
-| 1 | No background work except liveness; local relay file watch (inboxes, sessions, wall); reconnect catch-up hook | `server/tools/_descriptions.py` poller, `relay.py` `LocalRelay`, `nats_relay.py` `add_reconnect_listener` | Before PL-1350 | PL-1367 |
+| 1 | No background work except liveness; local relay file watch (inboxes, sessions, wall); reconnect catch-up hook | `daemon/push_feed.py` and `daemon/talk_feed.py` subscription checks, `relay.py` `LocalRelay`, `nats_relay.py` `add_reconnect_listener` | Before PL-1350 | PL-1367 |
 | 1 | Formal model | `docs/specs/notification.tex` | Before PL-1350 | PL-1351 |
 | 1 | Arrival summaries (biff) and channel events (plugin): content rules, last-sent record, rate limit, deferred send, instructions | new `engine/arrivals.py` (summaries and the `DeliverySink` they are handed to), new `plugins/claude_code/channel_emitter.py` (the sender, a `DeliverySink`), the relay push handler, `talk_state.py` arrival counters, `Relay.inbox_high_water`, `instructions` text | After PL-1349, PL-1351, PL-1367 | PL-1350 |
 | 1 | Start-up warning | new `plugins/claude_code/` modules, called directly by `biff-hook`; `plugins/claude_code/hook.py` | After wave 0 | PL-1368 |
-| 1 | On-demand channel check: relayed `channel_check`, token, `channel_ack` | new `server/tools/channel_ack.py` (a thin MCP adapter over a `commands` object, registered only in channel mode), the relay request handler, reply-subject publish, `unread.py` (local relay only) | After PL-1349 | PL-1365 |
+| 1 | On-demand channel check: relayed `channel_check`, token, `channel_ack` | `server/daemon_channel_tools.py` (a thin MCP adapter over a `commands` object, registered only in channel mode), the relay request handler, reply-subject publish, `unread.py` (local relay only) | After PL-1349 | PL-1365 |
 | 1 | `biff doctor`: end-to-end check and gates; docs; `.envrc` guard | `doctor.py`, README, `docs/guides/INSTALLING.md`, `.envrc` (comment out the three DES-063 lines), its test | After PL-1365 | PL-1353 |
 | 1 | Polling as the exception: nudge hook only while polling is on; poll fixes | `plugin/hooks/unread-nudge.sh`, `unread.py` `polling` field, per issue | Any time | PL-1337, PL-1338, PL-1339, PL-1341 |
 | 1 | End-to-end tier | `tests/` tier and harness | Passes after the units above | PL-1352 |

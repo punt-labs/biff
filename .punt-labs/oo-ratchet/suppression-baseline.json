@@ -1,12 +1,12 @@
 {
-  "total": 151,
+  "total": 144,
   "by_category": {
     "noqa": 90,
     "type_ignore": 4,
     "pylint_disable": 0,
     "pyright_ignore": 15,
     "file_level": 1,
-    "per_file_ignores": 41
+    "per_file_ignores": 34
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -100,9 +100,6 @@
     "src/biff/cli_session.py": {
       "per_file_ignores": 1
     },
-    "src/biff/installer.py": {
-      "per_file_ignores": 4
-    },
     "src/biff/supervision/runner.py": {
       "per_file_ignores": 1
     },
@@ -115,15 +112,9 @@
     "src/biff/nostr_directory.py": {
       "per_file_ignores": 1
     },
-    "src/biff/server/tools/wall.py": {
-      "per_file_ignores": 1
-    },
-    "src/biff/mcp_server.py": {
-      "per_file_ignores": 2
-    },
     "spike/list_changed_server.py": {
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-06T05:11:26Z"
+  "updated_at": "2026-12-06T09:47:16Z"
 }

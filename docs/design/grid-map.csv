@@ -252,7 +252,7 @@ biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
 biff.sender_text,core,domain,no,
 biff.server,client,entry,no,
-biff.server.app,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
+biff.server.app,daemon,application,yes,builds the FastMCP application the MCP process serves; binds the caller's session and asks biffd for the tty name; placed as daemon logic though it lives in the client process
 biff.server.arrivals_snapshot,client,application,no,
 biff.server.background_work,client,adapters,no,
 biff.server.caller_middleware,client,adapters,no,
@@ -288,18 +288,18 @@ biff.server.mcp_link,client,application,no,
 biff.server.mcp_looks,client,application,no,
 biff.server.mcp_protocol,client,adapters,no,
 biff.server.process_session,client,application,no,
-biff.server.relay_lifecycle,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
+biff.server.relay_lifecycle,daemon,application,yes,failure boundaries that keep MCP discovery apart from tool calls that ask biffd
 biff.server.server_instructions,client,domain,no,
 biff.server.session_capture,client,adapters,no,
-biff.server.state,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.state_factory,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
+biff.server.state,daemon,application,yes,the MCP process's frozen state container; its relay is always a DormantRelay because biffd serves the messaging tools
+biff.server.state_factory,daemon,application,yes,builds the MCP process's state from configuration; the relay it selects is a DormantRelay
 biff.server.status_display,client,domain,no,
 biff.server.talk_description,client,application,no,
 biff.server.tool_list_send,client,adapters,no,
-biff.server.tools,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.biff_relay,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.biff_toggle,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
-biff.server.tools.poll_config,daemon,application,yes,legacy in-process MCP tool logic that holds the relay; placed as daemon logic although it registers FastMCP tools
+biff.server.tools,daemon,application,yes,registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest
+biff.server.tools.biff_relay,daemon,application,yes,the biff_relay tool: writes the relay choice to the checkout's config file
+biff.server.tools.biff_toggle,daemon,application,yes,the scoped enable and status tools: edit this checkout's enablement files
+biff.server.tools.poll_config,daemon,application,yes,the set_poll_interval tool: persists the polling cadence to config.local.yaml
 biff.server.transport_runtime,client,entry,no,
 biff.server.wall_description,client,domain,no,
 biff.session_edit,daemon,domain,no,

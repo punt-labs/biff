@@ -68,13 +68,13 @@ two equal.
 | `core_domain` | 45 | Session ids and routing, the biffd frames, talk and message types, text formatting, nostr cryptography, logging setup |
 | `core_application` | 1 | The biffd unit description (`supervision.biffd`) |
 | `core_adapters` | 23 | Configuration loading, identity, the run directory, file locks and markers, the service manager's platform backends |
-| `client_domain` | 14 | The MCP process's display queue, channel content and rules, secret text |
+| `client_domain` | 13 | The MCP process's display queue, channel content and rules, secret text |
 | `client_application` | 16 | The channel emitter and gates, the connection to biffd (`client.host`, `client.nudge`) |
 | `client_adapters` | 17 | The connection itself and the MCP tool registrations that call biffd |
 | `client_entry` | 5 | `biff mcp`'s start-up and transport |
 | `daemon_domain` | 22 | Session rows, mailbox lines, talk queues, refusals, params |
-| `daemon_application` | 98 | The commands, talk state, the session registry, biffd's methods, and the in-process MCP tool logic |
-| `daemon_adapters` | 30 | The relays (local and NATS), the file watches, durable session and spill files, the socket server |
+| `daemon_application` | 81 | The commands, talk state, the session registry, and biffd's methods |
+| `daemon_adapters` | 26 | The relays (local and NATS), the file watches, durable session and spill files, the socket server |
 | `daemon_entry` | 4 | `biffd`'s command line and foreground start |
 | `tools_domain` | 7 | The plugin contract, the REPL's pure views |
 | `tools_application` | 8 | Enablement, `biff doctor`, the REPL dispatcher |
@@ -282,23 +282,23 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 
 ## Where biff stands today
 
-370 modules, and 201 imports that break the grid
+349 modules, and 159 imports that break the grid
 (`.punt-labs/oo-ratchet/layers-baseline.json`). The count by what crosses:
 
 | From | To | Count | Why it matters |
 |------|----|------:|----------------|
-| `daemon_application` | `daemon_adapters` | 62 | The commands and the daemon's methods import the concrete relay (`biff.relay`, `biff.nats_relay`) and file stores instead of a port |
-| `daemon_application` | `core_adapters` | 20 | Application code reads configuration and files directly |
-| `daemon_application` | `client_*` | 32 | The in-process MCP tool logic imports the thin client modules that share its display and channel helpers |
-| `client_*` | `daemon_*` | 21 | The `biff mcp` process still builds the in-process server state, which holds a relay; this is the import the client rule exists to remove |
+| `daemon_application` | `daemon_adapters` | 50 | The commands and the daemon's methods import the concrete relay (`biff.relay`, `biff.nats_relay`) and file stores instead of a port |
+| `daemon_application` | `core_adapters` | 11 | Application code reads configuration and files directly |
+| `daemon_application` | `client_*` | 13 | The daemon's push and talk feeds and the commands import client modules that share channel and display helpers |
+| `client_*` | `daemon_*` | 20 | The `biff mcp` process imports the relay protocol (`biff.relay`), talk state and relay errors to hold its dormant relay and format talk output; the client rule exists to remove these |
 | `tools_*` | `daemon_*` | 15 | The command line, `biff doctor` and the Claude Code adapter import the commands and the relay |
 | `tools_application` | `tools_adapters` | 13 | Enablement and `biff doctor` call git hooks, guide deposition and rollback files directly |
 | `tools_*` | `client_*` | 10 | The Claude Code adapter calls biffd through the client's connection |
 | `core_*` | `daemon_adapters` or `core_adapters` | 8 | A shared type or helper imports the relay for a constant or a type |
 | `tools_adapters` | `tools_adapters_claude_code` | 2 | `biff.user_scope` and `biff.cli_display` import the Claude Code adapter; only `tools_entry` may |
-| other | | 18 | Client application code importing client adapters, application code importing `core_adapters`, and cross-component entry points |
+| other | | 17 | Client application code importing client adapters, application code importing `core_adapters`, and cross-component entry points |
 
-`daemon_application` importing `biff.relay` alone accounts for 27 of the 201:
+`daemon_application` importing `biff.relay` alone accounts for 24 of the 159:
 `relay.py` holds the `Relay` protocol and the file-backed `LocalRelay` in one
 module, so every consumer of the protocol imports an adapter. Splitting the
 protocol into the application ring removes those edges.
@@ -309,9 +309,9 @@ Each step is a pull request that lowers the baseline:
 
 1. Split `relay.py` into the `Relay` protocol (`daemon_application`) and
    `LocalRelay` (`daemon_adapters`). It clears the largest group of edges.
-2. Move the in-process MCP tool logic out of the `biff mcp` process, so no
-   `client` module imports a `daemon` module. The last step deletes the
-   in-process server path.
+2. Done: the in-process MCP tool logic left the `biff mcp` process, and the
+   in-process server path is deleted. biffd serves every messaging tool; the
+   MCP process's state holds a `DormantRelay`.
 3. Move each package into its directory, one package per PR, so the layer of a
    module is visible from its path.
 4. Create new modules in their target cell from the start.
