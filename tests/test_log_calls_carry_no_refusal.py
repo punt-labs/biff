@@ -21,16 +21,36 @@ in ``_ALLOWED`` by file, enclosing function and expression:
 An exception is *held* in a function when it is bound by an ``except`` that names
 a type that can carry a refusal; is a parameter annotated with an exception type,
 or named ``cause``, ``exc``, ``error`` or ``failure`` with no annotation; is bound
-from a ``.exception()`` call (``exc := task.exception()``); or is a name assigned
-from an expression that uses a held exception (``text = str(exc)``, ``e2 = exc``,
-``msg = f"... {exc}"``).  A logging call is a call of a logging method on a
-receiver named like a logger, an alias of one (``w = logger.warning``,
-``getattr(logger, "warning")``), or any receiver given a message.
+from a ``.exception()`` call (``exc := task.exception()``); is a ``for`` or
+comprehension target drawn from the results of ``gather(..., return_exceptions=
+True)`` or from another held value (a key beside it in ``zip``, ``.items()`` or
+``enumerate`` is not); is captured by a ``match`` pattern (``case X() as err``)
+over a held value or a refusal type; or is a name assigned from an expression that
+uses a held exception (``text = str(exc)``, ``e2 = exc``, ``msg = f"... {exc}"``).
+A function or lambda inside another holds what the outer one holds, except under a
+name its own parameters take: it runs later but reads the same exception.
+
+The types a handler can hold come from the class hierarchy, not a list: every
+class under ``src/biff`` that reaches ``UnloggableError`` by its bases, and every
+base of those through the builtins (``UnreadableReplyError`` is a
+``ConnectionError``, so a handler for ``ConnectionError`` or ``OSError`` may hold
+one).  A handler for a refusal type or a catch-all (``Exception``) always holds
+one.  A handler for a base class holds one only when its ``try`` body can raise
+one: it calls a function that raises or builds an unloggable failure, or calls one
+that does, followed by name through the modules the file imports from.  A handler
+whose body only reads a local file is not held.
+
+A logging call is a call of a logging method on a receiver named like a logger,
+an alias of one (``w = logger.warning``, ``getattr(logger, "warning")``), or any
+receiver given a message.
 
 What it cannot do: a static scan follows no value across functions.  A helper
 that is handed a message built elsewhere, a failure stored on an object and
-logged by another method, a ``functools.partial`` of a log method, and an
-exception reached through a container are all invisible to it.
+logged by another method, a ``functools.partial`` of a log method, an exception
+reached through a container, a call through a function passed in as a value, and
+a method reached only through an inherited class in a module the file does not
+import are all invisible to it.  A ``gather`` whose awaitables arrive as a bare
+name is taken to hold a failure, since the work cannot be seen.
 ``tests/test_unloggable_log_sites.py`` drives real refusals through the real log
 paths and is the second guard for those.
 """
@@ -38,10 +58,17 @@ paths and is the second guard for those.
 from __future__ import annotations
 
 import ast
+import builtins
+import functools
+from collections.abc import Sequence
 from pathlib import Path
 from typing import final
 
 import pytest
+
+from biff.client.connection import DaemonError
+from biff.unloggable import UnloggableError
+from biff.unreadable_reply import UnreadableReplyError
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "biff"
 
@@ -65,19 +92,57 @@ _LOGGER_NAMES = frozenset(
 # Traceback arguments that cannot carry a refusal: no traceback.
 _SAFE = frozenset({"False", "None"})
 
-# Exception types whose handler can be holding a biffd refusal.
-_HANDLED_TYPES = frozenset(
-    {
-        "DaemonError",
-        "ToolError",
-        "Exception",
-        "BaseException",
-        "UnloggableError",
-        "UnreadableReplyError",
-        "BiffdRefusedError",
-        "HandshakeRefusedError",
-    }
-)
+# Handlers of these always hold a refusal, besides the refusal types themselves:
+# the catch-alls that name nothing narrower.  ``ToolError`` is fastmcp's, which
+# carries a refusal's words to the MCP client.
+_CATCH_ALLS = frozenset({"Exception", "BaseException", "ToolError"})
+
+# Refusal types that are not ``UnloggableError`` subclasses: the MCP tool's
+# ``BiffdRefusedError`` (a ``ToolError``) and biffd's handshake refusal.
+_OTHER_REFUSALS = frozenset({"BiffdRefusedError", "HandshakeRefusedError"})
+
+
+@functools.cache
+def _exception_families() -> tuple[frozenset[str], frozenset[str]]:
+    """Return the unloggable classes of biff, and the base classes they have.
+
+    Both come from the class hierarchy: the classes under ``src/biff`` that reach
+    ``UnloggableError`` by their bases, and every ancestor of each, through biff's
+    own classes and the builtins (``UnreadableReplyError`` is a
+    ``ConnectionError``, so ``ConnectionError`` and ``OSError`` are bases).  A
+    handler for a base class holds a refusal when its ``try`` body can raise one.
+    """
+    bases: dict[str, set[str]] = {}
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ClassDef):
+                names = {n for base in node.bases for n in _terminal_names(base)}
+                bases.setdefault(node.name, set()).update(names)
+    unloggable = {"UnloggableError"}
+    while grown := {c for c, bs in bases.items() if bs & unloggable} - unloggable:
+        unloggable |= grown
+    ancestors: set[str] = set()
+    pending = list(unloggable)
+    while pending:
+        name = pending.pop()
+        builtin = getattr(builtins, name, None)
+        if isinstance(builtin, type):
+            ancestors |= {c.__name__ for c in builtin.__mro__ if c is not object}
+        for base in bases.get(name, set()) - ancestors:
+            ancestors.add(base)
+            pending.append(base)
+    return frozenset(unloggable), frozenset(ancestors - unloggable)
+
+
+def _refusal_types() -> frozenset[str]:
+    """Return the types a handler or annotation names that always hold a refusal."""
+    return _exception_families()[0] | _CATCH_ALLS | _OTHER_REFUSALS
+
+
+def _base_types() -> frozenset[str]:
+    """Return the base classes of a refusal: a handler for one may hold it."""
+    return _exception_families()[1] - _CATCH_ALLS
+
 
 # A parameter annotated with a type ending so is an exception that can arrive.
 _EXCEPTION_SUFFIXES = ("Error", "Exception", "Failure", "FAILURES")
@@ -449,28 +514,29 @@ def _names_bound_from_account(func: ast.FunctionDef | ast.AsyncFunctionDef) -> s
     return bound
 
 
-def _parameters_holding_a_failure(
-    func: ast.FunctionDef | ast.AsyncFunctionDef,
-) -> set[str]:
-    """Return the parameters of *func* that arrive as an exception.
-
-    One annotated with an exception type, or named like one with no annotation.
-    """
-    arguments = func.args
-    every = [
+def _every_parameter(arguments: ast.arguments) -> list[ast.arg]:
+    return [
         *arguments.posonlyargs,
         *arguments.args,
         *arguments.kwonlyargs,
         *([arguments.vararg] if arguments.vararg else []),
+        *([arguments.kwarg] if arguments.kwarg else []),
     ]
+
+
+def _parameters_holding_a_failure(arguments: ast.arguments) -> set[str]:
+    """Return the parameters that arrive as an exception.
+
+    One annotated with an exception type, or named like one with no annotation.
+    """
     held: set[str] = set()
-    for argument in every:
+    for argument in _every_parameter(arguments):
         if argument.annotation is None:
             if argument.arg in _FAILURE_PARAMETERS:
                 held.add(argument.arg)
             continue
         names = _terminal_names(argument.annotation)
-        if names & _HANDLED_TYPES or any(
+        if names & (_refusal_types() | _base_types()) or any(
             n.endswith(_EXCEPTION_SUFFIXES) for n in names
         ):
             held.add(argument.arg)
@@ -485,7 +551,7 @@ def _prints_current_failure(node: ast.expr) -> bool:
     )
 
 
-def _exposes(node: ast.expr, name: str, accounts: set[str]) -> bool:
+def _exposes(node: ast.expr | ast.comprehension, name: str, accounts: set[str]) -> bool:
     """Whether evaluating *node* hands the held exception *name*'s words on.
 
     ``UnloggableError.loggable(exc)``, ``RefusalError.place_of(exc)``,
@@ -509,7 +575,210 @@ def _exposes(node: ast.expr, name: str, accounts: set[str]) -> bool:
     return any(
         _exposes(child, name, accounts)
         for child in ast.iter_child_nodes(node)
-        if isinstance(child, ast.expr)
+        if isinstance(child, ast.expr | ast.comprehension)
+    )
+
+
+type _Node = tuple[str, str]
+
+
+def _module_name(relative: str) -> str:
+    """Return the dotted module name of a path under ``src/biff``."""
+    parts = ["biff", *relative.removesuffix(".py").split("/")]
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def _imports_of(relative: str, tree: ast.Module) -> dict[str, str]:
+    """Return the module each name a file imports from biff comes from.
+
+    ``from biff.client.connection import DaemonClient`` maps ``DaemonClient`` to
+    ``biff.client.connection``; ``from biff.client import connection`` maps
+    ``connection`` to ``biff.client`` (the call ``connection.x()`` is looked up
+    there and in ``biff.client.connection``, see ``_Reach._targets``).
+    """
+    package = _module_name(relative).split(".")
+    if not relative.endswith("__init__.py"):
+        package = package[:-1]
+    sources: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        base = package[: len(package) - (node.level - 1)] if node.level else []
+        source = ".".join([*base, *(node.module.split(".") if node.module else [])])
+        if source.split(".")[0] == "biff":
+            sources.update({a.asname or a.name: source for a in node.names})
+    return sources
+
+
+@final
+class _Reach:
+    """Which functions under ``src/biff`` can raise an unloggable failure.
+
+    A function can when it raises or builds one, or calls a function that can.
+    A call is followed to the functions it can mean: a bare name to the module
+    that imports it (or the file's own), ``a.b()`` to ``b`` in the module ``a``
+    came from, and any other receiver (``client.request()``, ``self._x.y()``)
+    to ``y`` in this file or any biff module this file imports from.  Nothing
+    reaches a function by name alone, so two classes with a ``read`` in
+    unrelated modules do not clash.  What a scan of names cannot know, a call
+    through a value passed in, it does not follow.
+    """
+
+    __slots__ = ("_defs", "_imports", "_raisers")
+
+    _defs: dict[_Node, list[ast.AST]]
+    _imports: dict[str, dict[str, str]]
+    _raisers: set[_Node]
+
+    def __new__(cls) -> _Reach:
+        self = super().__new__(cls)
+        self._defs = {}
+        self._imports = {}
+        for path in sorted(SRC.rglob("*.py")):
+            relative = path.relative_to(SRC).as_posix()
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            module = _module_name(relative)
+            self._imports[module] = _imports_of(relative, tree)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    self._defs.setdefault((module, node.name), []).extend(node.body)
+        self._raisers = set()
+        unloggable = _exception_families()[0]
+        while grown := {
+            node
+            for node, body in self._defs.items()
+            if node not in self._raisers and self._reaches(node[0], body, unloggable)
+        }:
+            self._raisers |= grown
+        return self
+
+    def can_raise(
+        self,
+        relative: str,
+        imports: dict[str, str],
+        nodes: Sequence[ast.AST],
+    ) -> bool:
+        """Whether running *nodes*, in the file *relative*, can raise one."""
+        return self._reaches(
+            _module_name(relative), nodes, _exception_families()[0], imports
+        )
+
+    def _reaches(
+        self,
+        module: str,
+        nodes: Sequence[ast.AST],
+        unloggable: frozenset[str],
+        imports: dict[str, str] | None = None,
+    ) -> bool:
+        imports = self._imports[module] if imports is None else imports
+        for root in nodes:
+            for node in ast.walk(root):
+                if isinstance(node, ast.Raise) and node.exc is not None:
+                    if _terminal_names(node.exc) & unloggable:
+                        return True
+                elif isinstance(node, ast.Call):
+                    if _terminal_names(node.func) & unloggable:
+                        return True
+                    targets = self._targets(module, imports, node)
+                    if any(target in self._raisers for target in targets):
+                        return True
+        return False
+
+    def _targets(
+        self, module: str, imports: dict[str, str], call: ast.Call
+    ) -> list[_Node]:
+        """Return the functions *call* can mean."""
+        func = call.func
+        if isinstance(func, ast.Name):
+            return [(imports.get(func.id, module), func.id)]
+        if not isinstance(func, ast.Attribute):
+            return []
+        root: ast.expr = func
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if isinstance(root, ast.Name) and root.id in imports:
+            source = imports[root.id]
+            return [(source, func.attr), (f"{source}.{root.id}", func.attr)]
+        return [(m, func.attr) for m in {module, *imports.values()}]
+
+
+@functools.cache
+def _reach() -> _Reach:
+    return _Reach()
+
+
+def _is_gather_returning_failures(node: ast.expr) -> ast.Call | None:
+    """Return *node* when it is ``[await] gather(..., return_exceptions=<not False>)``.
+
+    The results of such a gather are the failures of what it gathered, returned
+    rather than raised.
+    """
+    call = node.value if isinstance(node, ast.Await) else node
+    if not (isinstance(call, ast.Call) and ast.unparse(call.func).endswith("gather")):
+        return None
+    returns_them = any(
+        k.arg == "return_exceptions"
+        and not (isinstance(k.value, ast.Constant) and k.value.value is False)
+        for k in call.keywords
+    )
+    return call if returns_them else None
+
+
+def _is_exception_call(value: ast.expr) -> bool:
+    """Whether *value* is ``task.exception()``: the failure of a finished task."""
+    return (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and value.func.attr == "exception"
+        and not value.args
+    )
+
+
+def _unpacked_sources(iterable: ast.expr, count: int) -> list[ast.expr] | None:
+    """Return what each name of a *count*-tuple loop target is drawn from.
+
+    ``zip(a, b)`` gives ``a`` and ``b``; ``x.items()`` and ``enumerate(x)`` give a
+    key or index, which is never a failure, and ``x``.  ``None`` for any other
+    iterable: the names are then taken to be drawn from all of it.
+    """
+    if not isinstance(iterable, ast.Call):
+        return None
+    func = iterable.func
+    name = func.attr if isinstance(func, ast.Attribute) else ast.unparse(func)
+    key = ast.Constant(value=None)
+    if name == "zip" and len(iterable.args) == count:
+        return list(iterable.args)
+    if count == 2 and isinstance(func, ast.Attribute) and name == "items":
+        return [key, func.value]
+    if count == 2 and name == "enumerate" and iterable.args:
+        return [key, iterable.args[0]]
+    return None
+
+
+def _is_a_bare_name(node: ast.expr) -> bool:
+    """Whether *node* is ``name`` or ``*name``: a value this scan cannot look into."""
+    return isinstance(node, ast.Starred | ast.Name) and (
+        isinstance(node, ast.Name) or isinstance(node.value, ast.Name)
+    )
+
+
+def _pattern_names(pattern: ast.pattern) -> set[str]:
+    """Return the names a ``match`` pattern binds: ``as err``, ``*rest``, ``**rest``."""
+    names: set[str] = set()
+    for node in ast.walk(pattern):
+        if isinstance(node, ast.MatchAs | ast.MatchStar) and node.name:
+            names.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)
+    return names
+
+
+def _names_a_refusal(pattern: ast.pattern) -> bool:
+    """Whether a ``match`` pattern is a class pattern for a refusal type."""
+    return any(
+        isinstance(node, ast.MatchClass)
+        and bool(_terminal_names(node.cls) & (_refusal_types() | _base_types()))
+        for node in ast.walk(pattern)
     )
 
 
@@ -520,8 +789,11 @@ class _Scanner(ast.NodeVisitor):
     __slots__ = (
         "_accounts",
         "_aliases",
+        "_body",
         "_caught",
         "_held",
+        "_imports",
+        "_outer",
         "_path",
         "_scope",
         "_sites",
@@ -533,6 +805,9 @@ class _Scanner(ast.NodeVisitor):
     _accounts: set[str]
     _caught: list[str]
     _held: set[str]
+    _body: list[ast.stmt]
+    _imports: dict[str, str]
+    _outer: list[tuple[set[str], list[str], set[str], list[ast.stmt]]]
     _sites: list[_Site]
 
     def __new__(cls, path: str, tree: ast.Module) -> _Scanner:
@@ -543,6 +818,9 @@ class _Scanner(ast.NodeVisitor):
         self._accounts = set()
         self._caught = []
         self._held = set()
+        self._body = []
+        self._imports = _imports_of(path, tree)
+        self._outer = []
         self._sites = []
         self.visit(tree)
         return self
@@ -563,29 +841,112 @@ class _Scanner(ast.NodeVisitor):
         self._enter_function(node)
 
     def _enter_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
-        # What a function catches and binds is its own: a nested function runs
-        # later, in its own scope.
-        outer = self._accounts, self._caught, self._held
-        self._accounts = _names_bound_from_account(node)
-        self._caught = []
-        self._held = _parameters_holding_a_failure(node)
+        self._enter_closure(node.args, _names_bound_from_account(node))
         self._scope.append(node.name)
         self.generic_visit(node)
         self._scope.pop()
-        self._accounts, self._caught, self._held = outer
+        self._leave_closure()
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self._enter_closure(node.args, set())
+        self.generic_visit(node)
+        self._leave_closure()
+
+    def _enter_closure(self, arguments: ast.arguments, accounts: set[str]) -> None:
+        """Enter a function or lambda: it sees what the code around it holds.
+
+        A closure runs later but reads the enclosing function's names, so an
+        exception the enclosing function holds is held in it too, unless one of
+        its own parameters takes the name.
+        """
+        self._outer.append((self._accounts, self._caught, self._held, self._body))
+        own = {argument.arg for argument in _every_parameter(arguments)}
+        self._accounts = (self._accounts - own) | accounts
+        self._caught = [n for n in self._caught if n not in own]
+        self._held = (self._held - own) | _parameters_holding_a_failure(arguments)
+        self._body = []
+
+    def _leave_closure(self) -> None:
+        self._accounts, self._caught, self._held, self._body = self._outer.pop()
+
+    def visit_Try(self, node: ast.Try) -> None:
+        self._visit_try(node)
+
+    def visit_TryStar(self, node: ast.TryStar) -> None:
+        self._visit_try(node)
+
+    def _visit_try(self, node: ast.Try | ast.TryStar) -> None:
+        """Visit a ``try``; its handlers know what its body can raise."""
+        for statement in node.body:
+            self.visit(statement)
+        outer = self._body
+        self._body = node.body
+        for handler in node.handlers:
+            self.visit(handler)
+        self._body = outer
+        for statement in [*node.orelse, *node.finalbody]:
+            self.visit(statement)
 
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
         names = (
             _terminal_names(node.type) if node.type is not None else {"BaseException"}
         )
-        holds = bool(node.name) and any(
-            n in _HANDLED_TYPES or n.endswith("FAILURES") for n in names
+        holds = bool(node.name) and (
+            bool(names & _refusal_types())
+            or any(n.endswith("FAILURES") for n in names)
+            or (bool(names & _base_types()) and self._can_raise(self._body))
         )
         if holds and node.name:
             self._caught.append(node.name)
         self.generic_visit(node)
         if holds and node.name:
             self._caught.pop()
+
+    def visit_For(self, node: ast.For) -> None:
+        self._bind_loop(node.target, node.iter)
+        self.generic_visit(node)
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        self._bind_loop(node.target, node.iter)
+        self.generic_visit(node)
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension(node, node.generators)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension(node, node.generators)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension(node, node.generators)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._visit_comprehension(node, node.generators)
+
+    def _visit_comprehension(
+        self, node: ast.expr, generators: list[ast.comprehension]
+    ) -> None:
+        # ``generic_visit`` reaches the element before the loops that bind it.
+        for generator in generators:
+            self._bind_loop(generator.target, generator.iter)
+        self.generic_visit(node)
+
+    def _bind_loop(self, target: ast.expr, iterable: ast.expr) -> None:
+        """Hold the loop names bound from an iterable that carries failures."""
+        if isinstance(target, ast.Tuple):
+            sources = _unpacked_sources(iterable, len(target.elts))
+            if sources is not None:
+                for element, source in zip(target.elts, sources, strict=True):
+                    self._bind_loop(element, source)
+                return
+        if self._carries_failures(iterable):
+            self._held |= _target_names(target)
+
+    def visit_Match(self, node: ast.Match) -> None:
+        self.visit(node.subject)
+        for case in node.cases:
+            if self._carries_failures(node.subject) or _names_a_refusal(case.pattern):
+                self._held |= _pattern_names(case.pattern)
+            self.visit(case)
 
     def visit_Assign(self, node: ast.Assign) -> None:
         self._bind(node)
@@ -606,18 +967,31 @@ class _Scanner(ast.NodeVisitor):
     def _bind(self, node: ast.AST) -> None:
         """Hold the names bound from a ``.exception()`` call or a held exception."""
         value, names = _bindings(node)
-        if value is None:
-            return
-        is_exception_call = (
-            isinstance(value, ast.Call)
-            and isinstance(value.func, ast.Attribute)
-            and value.func.attr == "exception"
-            and not value.args
-        )
-        if is_exception_call or any(
-            _exposes(value, held, self._accounts) for held in self._names()
-        ):
+        if value is not None and self._carries_failures(value):
             self._held |= names
+
+    def _carries_failures(self, value: ast.expr) -> bool:
+        """Whether *value* is an exception, or a container of them, or uses one."""
+        return (
+            _is_exception_call(value)
+            or self._gathers_failures(value)
+            or any(_exposes(value, held, self._accounts) for held in self._names())
+        )
+
+    def _gathers_failures(self, value: ast.expr) -> bool:
+        """Whether *value* gathers failures of work that can raise a refusal.
+
+        A name given to the gather is work built elsewhere, which cannot be
+        looked into: it counts.
+        """
+        call = _is_gather_returning_failures(value)
+        return call is not None and (
+            any(_is_a_bare_name(arg) for arg in call.args) or self._can_raise(call.args)
+        )
+
+    def _can_raise(self, nodes: Sequence[ast.AST]) -> bool:
+        """Whether running *nodes* in this module can raise an unloggable failure."""
+        return _reach().can_raise(self._path, self._imports, nodes)
 
     def _names(self) -> list[str]:
         return [*self._caught, *sorted(self._held)]
@@ -743,9 +1117,14 @@ def test_the_scan_sees_the_tracebacks_it_claims_to(
     assert sites == found
 
 
-def _handler(exception: str, call: str) -> str:
+# A call into biffd's client: what a ``try`` body does when it can raise a refusal.
+_ASKS_BIFFD = "from biff.client.connection import DaemonClient\n"
+_ASK = "await DaemonClient.connect()"
+
+
+def _handler(exception: str, call: str, body: str = _ASK) -> str:
     return (
-        "def f():\n    try:\n        g()\n"
+        f"{_ASKS_BIFFD}async def f():\n    try:\n        {body}\n"
         f"    except {exception} as exc:\n        {call}\n"
     )
 
@@ -765,7 +1144,10 @@ def _handler(exception: str, call: str) -> str:
         ("Exception", "logger.warning('x %s', type(exc).__name__)", []),
         ("Exception", "logger.warning('x %s', RefusalError.place_of(exc))", []),
         ("Exception", "logger.warning('x %s', BiffdRefusedError.account(exc).why)", []),
-        ("OSError", "logger.warning('x %s', exc)", []),
+        ("OSError", "logger.warning('x %s', exc)", ["message: exc"]),
+        ("ConnectionError", "logger.warning('x %s', exc)", ["message: exc"]),
+        ("(ValueError, OSError)", "logger.warning('x %s', exc)", ["message: exc"]),
+        ("ValueError", "logger.warning('x %s', exc)", []),
         ("Exception", "logger.warning('x')", []),
     ],
 )
@@ -777,7 +1159,8 @@ def test_the_scan_sees_the_messages_it_claims_to(
     assert sites == found
 
 
-def test_a_nested_function_does_not_inherit_what_its_parent_caught() -> None:
+def test_a_nested_function_logs_what_its_parent_caught() -> None:
+    """A closure runs later but reads the exception the handler bound."""
     source = (
         "def f():\n"
         "    try:\n"
@@ -787,7 +1170,7 @@ def test_a_nested_function_does_not_inherit_what_its_parent_caught() -> None:
         "            logger.warning('x %s', exc)\n"
     )
 
-    assert _sites_in("m.py", source) == []
+    assert _exprs(source) == ["message: exc"]
 
 
 def test_an_allowance_is_keyed_by_function_not_by_file() -> None:
@@ -1035,11 +1418,309 @@ def test_why_is_safe_only_as_an_accounts_attribute(
     assert _exprs(source) == found
 
 
-def test_a_parameter_of_a_nested_function_is_its_own() -> None:
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        # The inner function reads ``exc`` from the one around it.
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    def inner(count: int):\n"
+                "        logger.warning('x %s', exc)\n"
+            ),
+            ["message: exc"],
+        ),
+        # Its own parameter of that name is its own value.
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    def inner(exc: int):\n"
+                "        logger.warning('x %s', exc)\n"
+            ),
+            [],
+        ),
+        # Its own parameter of that name, an exception again, is held again.
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    def inner(exc: ValueError):\n"
+                "        logger.warning('x %s', exc)\n"
+            ),
+            ["message: exc"],
+        ),
+        # A lambda is a closure too.
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    return lambda: logger.warning('x %s', exc)\n"
+            ),
+            ["message: exc"],
+        ),
+        (
+            "def outer():\n    return lambda exc: logger.warning('x %s', exc)\n",
+            ["message: exc"],
+        ),
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    return lambda exc: logger.warning('x %s', exc)\n"
+            ),
+            ["message: exc"],
+        ),
+        (
+            (
+                "def outer(exc: Exception):\n"
+                "    return lambda count: logger.warning('x %s', count)\n"
+            ),
+            [],
+        ),
+        # Three deep.
+        (
+            (
+                "def a(exc: Exception):\n"
+                "    def b():\n"
+                "        def c():\n"
+                "            logger.warning('x %s', exc)\n"
+            ),
+            ["message: exc"],
+        ),
+    ],
+)
+def test_a_closure_logs_what_the_function_around_it_holds(
+    source: str, found: list[str]
+) -> None:
+    assert _exprs(source) == found
+
+
+_GATHER = "await asyncio.gather(*tasks, return_exceptions=True)"
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        # A loop target drawn from gathered failures.
+        (
+            (
+                f"async def f(tasks):\n    for r in {_GATHER}:\n"
+                "        logger.warning('%s', r)\n"
+            ),
+            ["message: r"],
+        ),
+        (
+            (
+                f"async def f(tasks):\n    async for r in {_GATHER}:\n"
+                "        logger.warning('%s', r)\n"
+            ),
+            ["message: r"],
+        ),
+        # The same, through a name first.
+        (
+            (
+                f"async def f(tasks):\n    results = {_GATHER}\n"
+                "    for r in results:\n        logger.warning('%s', r)\n"
+            ),
+            ["message: r"],
+        ),
+        (
+            (
+                f"async def f(tasks):\n    results = {_GATHER}\n"
+                "    logger.warning('%s', results)\n"
+            ),
+            ["message: results"],
+        ),
+        # A comprehension target, in the element or the condition.
+        (
+            f"async def f(tasks):\n    [logger.warning('%s', r) for r in {_GATHER}]\n",
+            ["message: r"],
+        ),
+        (
+            f"async def f(tasks):\n    return {{r: str(r) for r in {_GATHER}}}\n",
+            [],
+        ),
+        (
+            "def f(task):\n    [logger.warning('%s', e) for e in [task.exception()]]\n",
+            [],
+        ),
+        # A gather that raises, or whose result is a plain list, holds nothing.
+        (
+            (
+                "async def f(tasks):\n    for r in await asyncio.gather(*tasks):\n"
+                "        logger.warning('%s', r)\n"
+            ),
+            [],
+        ),
+        (
+            (
+                "async def f(tasks):\n"
+                "    for r in await asyncio.gather(*tasks, return_exceptions=False):\n"
+                "        logger.warning('%s', r)\n"
+            ),
+            [],
+        ),
+        # Gathered calls that do not reach biffd hold only what a relay raises.
+        (
+            (
+                "async def f(relay):\n"
+                "    results = await asyncio.gather(relay.x(), return_exceptions=1)\n"
+                "    for r in results:\n        logger.warning('%s', r)\n"
+            ),
+            [],
+        ),
+        # Gathered calls into biffd's client do.
+        (
+            (
+                f"{_ASKS_BIFFD}async def f():\n"
+                "    results = await asyncio.gather(\n"
+                "        DaemonClient.connect(), return_exceptions=True)\n"
+                "    for r in results:\n        logger.warning('%s', r)\n"
+            ),
+            ["message: r"],
+        ),
+        # A key or an index drawn beside a failure is not one.
+        (
+            (
+                f"async def f(tasks, keys):\n    results = {_GATHER}\n"
+                "    for key, r in zip(keys, results):\n"
+                "        logger.warning('%s %s', key, r)\n"
+            ),
+            ["message: r"],
+        ),
+        (
+            (
+                f"async def f(tasks):\n    results = {_GATHER}\n"
+                "    for i, r in enumerate(results):\n"
+                "        logger.warning('%s %s', i, r)\n"
+            ),
+            ["message: r"],
+        ),
+        (
+            (
+                f"async def f(tasks):\n    results = {_GATHER}\n"
+                "    failed = {k: r for k, r in zip(tasks, results)}\n"
+                "    for key, r in failed.items():\n"
+                "        logger.warning('%s %s', key, r)\n"
+            ),
+            ["message: r"],
+        ),
+        # An exception reached through a held exception group.
+        (
+            (
+                "def f(group: Exception):\n"
+                "    for e in group.exceptions:\n        logger.warning('%s', e)\n"
+            ),
+            ["message: e"],
+        ),
+        ("def f(items):\n    for e in items:\n        logger.warning('%s', e)\n", []),
+    ],
+)
+def test_a_name_drawn_from_failures_is_held(source: str, found: list[str]) -> None:
+    assert _exprs(source) == found
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    match exc:\n"
+                "        case ValueError() as err:\n"
+                "            logger.warning('%s', err)\n"
+            ),
+            ["message: err"],
+        ),
+        (
+            (
+                "def f(x):\n"
+                "    match x:\n"
+                "        case DaemonError() as err:\n"
+                "            logger.warning('%s', err)\n"
+            ),
+            ["message: err"],
+        ),
+        (
+            (
+                "def f(exc: Exception):\n"
+                "    match exc:\n"
+                "        case other:\n"
+                "            logger.warning('%s', other)\n"
+            ),
+            ["message: other"],
+        ),
+        (
+            (
+                "def f(x):\n"
+                "    match x:\n"
+                "        case int() as n:\n"
+                "            logger.warning('%s', n)\n"
+            ),
+            [],
+        ),
+    ],
+)
+def test_a_match_capture_is_held_when_it_binds_a_failure(
+    source: str, found: list[str]
+) -> None:
+    assert _exprs(source) == found
+
+
+@pytest.mark.parametrize(
+    ("exception", "body", "found"),
+    [
+        # A body that asks biffd.
+        ("OSError", _ASK, ["message: exc"]),
+        ("ConnectionError", _ASK, ["message: exc"]),
+        ("(OSError, ValueError)", _ASK, ["message: exc"]),
+        ("Exception", _ASK, ["message: exc"]),
+        ("ValueError", _ASK, []),
+        # A body that reads a local file, or calls what it cannot see into.
+        ("OSError", "path.read_text()", []),
+        ("OSError", "g()", []),
+        ("OSError", "self._store.forget(key)", []),
+        # A catch-all is held whatever the body does.
+        ("Exception", "g()", ["message: exc"]),
+        ("BaseException", "g()", ["message: exc"]),
+        ("DaemonError", "g()", ["message: exc"]),
+        ("UnreadableReplyError", "g()", ["message: exc"]),
+    ],
+)
+def test_a_handler_for_a_base_class_holds_what_its_body_can_raise(
+    exception: str, body: str, found: list[str]
+) -> None:
     source = (
-        "def outer(exc: Exception):\n"
-        "    def inner(count: int):\n"
-        "        logger.warning('x %s', exc)\n"
+        f"{_ASKS_BIFFD}"
+        f"async def f():\n    try:\n        {body}\n"
+        f"    except {exception} as exc:\n        logger.warning('x %s', exc)\n"
     )
 
-    assert _exprs(source) == []
+    assert _exprs(source) == found
+
+
+def test_a_function_that_can_raise_is_followed_across_modules() -> None:
+    source = (
+        "from biff.client.host import connect_running\n"
+        "async def f():\n"
+        "    try:\n        await connect_running()\n"
+        "    except OSError as exc:\n        logger.warning('x %s', exc)\n"
+    )
+
+    assert _exprs(source) == ["message: exc"]
+
+
+def test_the_handled_types_are_the_unloggable_classes_and_their_bases() -> None:
+    """The scan's families match the classes Python builds, MRO included."""
+    assert {DaemonError, UnreadableReplyError} <= set(UnloggableError.__subclasses__())
+    live: list[type[BaseException]] = []
+    pending: list[type[BaseException]] = [UnloggableError]
+    while pending:
+        cls = pending.pop()
+        # Other tests subclass it in their own modules.
+        if cls.__module__.startswith("biff."):
+            live.append(cls)
+        pending.extend(cls.__subclasses__())
+    mro = {c.__name__ for cls in live for c in cls.__mro__ if c is not object}
+    unloggable, bases = _exception_families()
+
+    assert {c.__name__ for c in live} <= unloggable
+    assert mro <= unloggable | bases
+    assert {"OSError", "ConnectionError"} <= bases

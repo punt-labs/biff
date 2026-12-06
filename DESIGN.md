@@ -10810,11 +10810,21 @@ now that every messaging tool is biffd's.
     still raise `SystemExit` for a command to exit on; `biff_relay` returns
     their message as text, and `biff doctor` and `biff enable` report it as a
     failed check, so doctor runs every check.
-12. **The refusal scan covers every way a log line can carry biffd's words.**
-    `tests/test_log_calls_carry_no_refusal.py` follows a refusal through parameters,
-    aliases and stored values into every logging call in `src/biff`, and
-    `UnreadableReplyError` (a reply biffd sent that biff could not parse) is an
-    `UnloggableError` too, since its text is biffd's.
+12. **A static scan keeps biffd's words out of every log line it can see.**
+    `tests/test_log_calls_carry_no_refusal.py` walks `src/biff` outside biffd.
+    The exception types it treats as able to carry a refusal come from the
+    class hierarchy: every `UnloggableError` subclass and each of their bases,
+    so `UnreadableReplyError` (a `ConnectionError`) brings in `except
+    ConnectionError` and `except OSError`. A handler for a base class counts
+    only when its `try` body can reach code that raises a refusal, by a call
+    graph over `src/biff`. It follows a failure through parameters, aliases,
+    names assigned from it, loop and comprehension targets (a `gather` with
+    `return_exceptions=True` included), closures and lambdas, and `match`
+    captures. `UnreadableReplyError` is an `UnloggableError`, since its text is
+    biffd's. The scan follows no value across functions, nor a failure stored
+    on an object or in a container, nor a `functools.partial` of a log method;
+    `tests/test_unloggable_log_sites.py` drives each such log site with a real
+    refusal instead.
 
 **Rejected.**
 

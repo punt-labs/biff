@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from biff.nats_relay import NatsRelay
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.models import WallPost
@@ -61,5 +62,9 @@ async def _broadcast_to_each(
         if isinstance(result, BaseException)
     }
     for repo, error in failed.items():
-        _log.warning("Wall broadcast failed for repo %s: %s", repo, error)
+        _log.warning(
+            "Wall broadcast failed for repo %s: %s",
+            repo,
+            UnloggableError.loggable(error),
+        )
     return failed
