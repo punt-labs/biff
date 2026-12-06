@@ -39,13 +39,17 @@ class UnloggableError(Exception):
             seen.add(id(link))
             if isinstance(link, UnloggableError):
                 return link
-            pending.extend(
-                other for other in (link.__cause__, link.__context__) if other
-            )
-            if isinstance(link, BaseExceptionGroup):
-                group = cast("BaseExceptionGroup[BaseException]", link)
-                pending.extend(group.exceptions)
+            pending.extend(UnloggableError._next_links(link))
         return None
+
+    @staticmethod
+    def _next_links(link: BaseException) -> list[BaseException]:
+        """Return what a traceback of *link* prints next: cause, context, members."""
+        links = [other for other in (link.__cause__, link.__context__) if other]
+        if isinstance(link, BaseExceptionGroup):
+            group = cast("BaseExceptionGroup[BaseException]", link)
+            links.extend(group.exceptions)
+        return links
 
     @staticmethod
     def loggable(exc: BaseException) -> str:

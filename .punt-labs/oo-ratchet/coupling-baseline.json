@@ -2320,8 +2320,8 @@
     "efferent_coupling": 1.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.121,
-    "avg_lcom": 0.121
+    "max_lcom": 0.106,
+    "avg_lcom": 0.106
   },
   "src/biff/talk_reading.py": {
     "efferent_coupling": 3.0,
