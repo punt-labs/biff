@@ -49,6 +49,11 @@ class CheckoutArtifacts:
         """Return whether *flag* exists, raising when its directory is unreadable."""
         return Entry(flag).exists
 
+    @staticmethod
+    def holds_file(path: Path) -> bool:
+        """Return whether *path* is a regular file, raising when it cannot be told."""
+        return Entry(path).is_file
+
     def put_flag(self, name: str) -> bool:
         """Create a regular flag without touching a current one."""
         ensure_real_dir(self._root, self.directory)

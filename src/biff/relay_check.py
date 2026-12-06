@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from biff._entry import Entry
+from biff._stdlib import yaml_config_dir
 from biff.config import load_yaml_config
 from biff.plugins.contract import CheckResult
 from biff.relay_config import RelayFile, RelayLocation
@@ -36,6 +38,27 @@ class LocalRelayCheck:
             passed=True,
             message=f"local filesystem relay {location.path} ({location.reason})",
         )
+
+    @staticmethod
+    def config_file(repo_root: Path) -> CheckResult:
+        """Return the doctor check for the shared config file: absent is zero-config.
+
+        A directory biff cannot search is a failure, not zero-config: the server
+        would refuse to start on it.
+        """
+        config_yaml = yaml_config_dir(repo_root) / "config.yaml"
+        try:
+            configured = Entry(config_yaml).exists
+        except OSError as exc:
+            return CheckResult(
+                "Config",
+                passed=False,
+                message=f"cannot read {exc.filename}: {exc.strerror}",
+            )
+        message = (
+            str(config_yaml) if configured else "zero-config (defaults from git remote)"
+        )
+        return CheckResult("Config", passed=True, message=message, required=False)
 
     @staticmethod
     def ci_workflow(repo_root: Path) -> CheckResult:

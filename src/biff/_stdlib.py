@@ -389,7 +389,7 @@ def write_enabled_marker(repo_root: Path) -> Path:
     ensure_real_dir(repo_root, marker.parent)
     if marker.is_symlink():
         marker.unlink()
-    if not marker.is_file():
+    if not Entry(marker).is_file:
         marker.touch()
     return marker
 

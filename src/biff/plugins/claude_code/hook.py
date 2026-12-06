@@ -45,13 +45,22 @@ hook_app.add_typer(_git_app, name="git")
 # ── Shared helpers ───────────────────────────────────────────────────
 
 
-def _is_biff_enabled() -> bool:
-    """Check ``config.local.yaml`` enabled gating (lazy import)."""
+def _biff_enablement() -> bool:
+    """Check the enablement markers (lazy import).
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
+    """
     from biff._stdlib import find_git_root, is_enabled  # noqa: PLC0415
 
+    return (root := find_git_root()) is not None and is_enabled(root)
+
+
+def _is_biff_enabled() -> bool:
+    """Check the enablement markers; a hook cannot fail a call, so say and be off."""
     try:
-        return (root := find_git_root()) is not None and is_enabled(root)
-    except OSError as exc:  # a hook cannot fail a call: name the unreadable path
+        return _biff_enablement()
+    except OSError as exc:
         logger.warning("biff cannot read %s: %s", exc.filename, exc.strerror)
         return False
 
@@ -168,9 +177,7 @@ def _has_active_session() -> bool:
     from biff._stdlib import active_dir  # noqa: PLC0415
 
     adir = active_dir()
-    if not adir.is_dir():
-        return False
-    return any(f.is_file() for f in adir.iterdir())
+    return adir.is_dir() and any(f.is_file() for f in adir.iterdir())
 
 
 def _resolve_identity(data: dict[str, object]) -> str | None:
@@ -213,12 +220,8 @@ def _identity_candidates(data: dict[str, object]) -> tuple[str | None, ...]:
        unscoped CLI ``biff plan`` writes, and it must not authorize a
        session it knows nothing about.
     """
-    candidates: list[str | None] = []
-    for key in ("agent_id", "session_id"):
-        value = data.get(key)
-        if isinstance(value, str) and value and value not in candidates:
-            candidates.append(value)
-    return tuple(candidates) or (None,)
+    ids = (data.get(key) for key in ("agent_id", "session_id"))
+    return tuple(dict.fromkeys(v for v in ids if isinstance(v, str) and v)) or (None,)
 
 
 def _has_any_plan_marker(root: str, identities: tuple[str | None, ...]) -> bool:
@@ -353,9 +356,7 @@ def handle_post_bash(data: dict[str, object]) -> str | None:
 
 def _lux_beads_nudge() -> str | None:
     """Return lux beads board refresh nudge if lux + beads are both active."""
-    if _has_beads() and _is_lux_enabled():
-        return _LUX_BEADS_REFRESH
-    return None
+    return _LUX_BEADS_REFRESH if _has_beads() and _is_lux_enabled() else None
 
 
 def _parse_pr_event(
@@ -389,9 +390,8 @@ def _parse_pr_event(
         if not pr_num:
             return None
         title = ti.get("commit_title", "")
-        if isinstance(title, str) and title:
-            return bare, f"Merged PR #{pr_num}: {title}", pr_num
-        return bare, f"Merged PR #{pr_num}", pr_num
+        named = f": {title}" if isinstance(title, str) and title else ""
+        return bare, f"Merged PR #{pr_num}{named}", pr_num
 
     return None
 
@@ -461,10 +461,7 @@ def _expand_branch_plan(branch: str) -> str:
     from biff.models import truncate_plan  # noqa: PLC0415
 
     m = _BEAD_BRANCH_RE.search(branch)
-    if m:
-        expanded = expand_bead_id(m.group())
-        return truncate_plan(f"→ {expanded}")
-    return truncate_plan(f"→ {branch}")
+    return truncate_plan(f"→ {expand_bead_id(m.group()) if m else branch}")
 
 
 def _repo_common_root(data: dict[str, object] | None = None) -> str:
@@ -683,9 +680,7 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
     collisions: list[str] = []
     try:
-        for f in adir.iterdir():
-            if not f.is_file():
-                continue
+        for f in filter(pathlib.Path.is_file, adir.iterdir()):
             try:
                 lines = f.read_text().strip().splitlines()
                 if len(lines) < 2:
@@ -851,15 +846,26 @@ def cc_pre_tool_use() -> None:
     """PreToolUse Edit|Write — gate on a set plan.
 
     Fails *closed*: if the gate cannot evaluate its condition (an
-    unexpected error reading the plan marker), it denies rather than lets
-    the edit through.  A hard control that silently grants access on
-    error is the same bug as no control at all (DES-051).
+    unexpected error reading the plan marker, or an enablement marker biff
+    may not read), it denies rather than lets the edit through.  A hard
+    control that silently grants access on error is the same bug as no
+    control at all (DES-051).
     """
-    if not _is_biff_enabled():
-        return
-    data = _read_hook_input()
     try:
-        result = handle_pre_tool_use(data)
+        enabled = _biff_enablement()
+    except OSError as exc:
+        logger.warning("Plan gate cannot read %s: %s", exc.filename, exc.strerror)
+        _emit(
+            _pre_tool_use_deny(
+                f"Blocked: biff cannot read {exc.filename}: {exc.strerror}. "
+                "Fix its permissions, then retry the edit."
+            )
+        )
+        return
+    if not enabled:
+        return
+    try:
+        result = handle_pre_tool_use(_read_hook_input())
     except Exception:
         logger.warning("Plan gate evaluation failed; denying", exc_info=True)
         result = _pre_tool_use_deny(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
@@ -9,8 +11,23 @@ from typing import TYPE_CHECKING, Self, final
 from fastmcp.exceptions import ToolError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
     from pathlib import Path
+
+# The reading one tool call took, with the checkout it answers for.  Every reader
+# inside the call sees it, so a marker toggled mid-call cannot make one reader
+# attach a session and another refuse the call.
+_PINNED: ContextVar[tuple[Checkout, bool] | None] = ContextVar(
+    "biff_checkout_reading", default=None
+)
+
+
+class UnreadableMarkerError(ToolError):
+    """An enablement marker exists that biff may not read.
+
+    A ToolError so a tool call fails with it; a subclass so a boundary that logs
+    can tell a local permission problem from a failure asking biffd.
+    """
 
 
 @final
@@ -53,16 +70,39 @@ class Checkout:
     def off(self) -> bool:
         """Whether biff is off here, from the current markers when following them.
 
-        Each read of the markers is a separate answer: a caller making one
-        decision reads this once and passes the value on.
+        Outside :meth:`pinned` each read of the markers is a separate answer.
+        Inside it, every read answers with the one the pin took.
 
         Raises:
-            ToolError: A marker exists that biff may not read.  Neither on nor
-                off is known, so it never reads as off: a tool call fails naming
+            UnreadableMarkerError: A marker exists that biff may not read.  Neither
+                on nor off is known, so it never reads as off: a tool call fails naming
                 the path, and the startup and watcher boundaries log it.
         """
+        pinned = _PINNED.get()
+        if pinned is not None and pinned[0] is self:
+            return pinned[1]
+        return self._read()
+
+    @contextmanager
+    def pinned(self) -> Generator[bool]:
+        """Read the markers once and answer with it until the block ends.
+
+        Yields whether biff is off.  The pin belongs to the running task, so
+        concurrent calls each keep their own reading.
+
+        Raises:
+            UnreadableMarkerError: As :attr:`off`; nothing is pinned.
+        """
+        off = self._read()
+        token = _PINNED.set((self, off))
+        try:
+            yield off
+        finally:
+            _PINNED.reset(token)
+
+    def _read(self) -> bool:
         try:
             return not self.enabled()
         except OSError as exc:
             msg = f"biff cannot read {exc.filename}: {exc.strerror}"
-            raise ToolError(msg) from exc
+            raise UnreadableMarkerError(msg) from exc

@@ -13,7 +13,7 @@ import logging
 import os
 import signal
 from collections.abc import AsyncGenerator
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, ExitStack, asynccontextmanager
 from typing import TYPE_CHECKING, Final, Self
 
 from fastmcp.exceptions import ToolError
@@ -111,29 +111,35 @@ class _LiveSession:
         state: ServerState,
         caller: CallerIdentity,
     ) -> AsyncGenerator[None]:
-        """Run one tool call pointed at *caller*'s session, start to finish."""
-        async with self._gate:
-            await self._gate.wait_for(lambda: not self._repointing)
-            self._last_caller = caller
-            off = state.checkout.off  # one reading decides the whole repoint
-            if self._must_repoint(state, caller, off=off):
-                self._repointing = True
-                try:
-                    await self._gate.wait_for(lambda: self._in_flight == 0)
-                    if off and state.checkout.follow_enablement:
-                        await self._detach(state)
-                    else:
-                        await self.attach(state, caller, off=off)
-                finally:
-                    self._repointing = False
-                    self._gate.notify_all()
-            self._in_flight += 1
-        try:
-            yield
-        finally:
+        """Run one tool call pointed at *caller*'s session, start to finish.
+
+        The markers are read once, after the call has waited its turn; every
+        reader inside the call, the middleware and the tools included, answers
+        with that reading.
+        """
+        with ExitStack() as pin:
             async with self._gate:
-                self._in_flight -= 1
-                self._gate.notify_all()
+                await self._gate.wait_for(lambda: not self._repointing)
+                self._last_caller = caller
+                off = pin.enter_context(state.checkout.pinned())
+                if self._must_repoint(state, caller, off=off):
+                    self._repointing = True
+                    try:
+                        await self._gate.wait_for(lambda: self._in_flight == 0)
+                        if off and state.checkout.follow_enablement:
+                            await self._detach(state)
+                        else:
+                            await self.attach(state, caller, off=off)
+                    finally:
+                        self._repointing = False
+                        self._gate.notify_all()
+                self._in_flight += 1
+            try:
+                yield
+            finally:
+                async with self._gate:
+                    self._in_flight -= 1
+                    self._gate.notify_all()
 
     def _must_repoint(
         self, state: ServerState, caller: CallerIdentity, *, off: bool

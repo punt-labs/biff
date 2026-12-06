@@ -35,11 +35,17 @@ class StateBlueprint:
     unread_dir: Path | None = None
     tty: str | None = None
     dormant: bool = False
-    # Reads the enablement markers now; None holds ``dormant`` fixed.  With markers,
-    # ``dormant`` is not consulted.
+    # Reads the enablement markers now; None holds ``dormant`` fixed.  The two are
+    # alternatives: a dormant flag beside markers would be silently ignored.
     markers: Callable[[], bool] | None = None
     repo_root: Path | None = None
     repo_common_root: Path | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse a checkout that is both held fixed and following the markers."""
+        if self.dormant and self.markers is not None:
+            msg = "dormant and markers are alternatives: pass one, not both"
+            raise ValueError(msg)
 
     def build(self) -> ServerState:
         """Create the ``ServerState`` this blueprint describes."""

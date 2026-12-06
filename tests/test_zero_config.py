@@ -203,12 +203,13 @@ class TestLoadYamlLocal:
     def test_returns_empty_when_missing(self, tmp_path: Path) -> None:
         assert load_yaml_local(tmp_path) == {}
 
-    def test_malformed_yaml_returns_empty(self, tmp_path: Path) -> None:
-        """Local config is lenient -- malformed returns empty, no exit."""
+    def test_malformed_yaml_exits_naming_the_file(self, tmp_path: Path) -> None:
+        """Local config is as strict as shared: silence would hide a typo."""
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.local.yaml").write_text("{{not yaml")
-        assert load_yaml_local(tmp_path) == {}
+        with pytest.raises(SystemExit, match=r"config\.local\.yaml"):
+            load_yaml_local(tmp_path)
 
 
 # ── merge_config / _deep_merge ─────────────────────────────────────

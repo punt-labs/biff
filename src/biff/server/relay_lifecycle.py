@@ -10,6 +10,7 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
+from biff.checkout import UnreadableMarkerError
 from biff.unloggable import UnloggableError
 
 logger = logging.getLogger(__name__)
@@ -25,16 +26,23 @@ class RelayLifecycle:
         try:
             yield
         except (TimeoutError, ToolError) as exc:
-            # The first tool call asks biffd again and returns the failure to
-            # the client.  biffd's words can name another user, so a refusal is
-            # said by its code; every other failure is said in full, with its
-            # traceback, because biffd's log holds nothing of it.
-            logger.warning(
-                "Asking biffd failed during startup (%s); the first tool call asks "
-                "again",
-                UnloggableError.loggable(exc),
-                exc_info=UnloggableError.traceable(exc),
-            )
+            RelayLifecycle._log_startup_failure(exc)
+
+    @staticmethod
+    def _log_startup_failure(exc: TimeoutError | ToolError) -> None:
+        if isinstance(exc, UnreadableMarkerError):
+            # A local permission problem: biffd was never asked.
+            logger.warning("%s; the first tool call says so again", exc)
+            return
+        # The first tool call asks biffd again and returns the failure to the
+        # client.  biffd's words can name another user, so a refusal is said by
+        # its code; every other failure is said in full, with its traceback,
+        # because biffd's log holds nothing of it.
+        logger.warning(
+            "Asking biffd failed during startup (%s); the first tool call asks again",
+            UnloggableError.loggable(exc),
+            exc_info=UnloggableError.traceable(exc),
+        )
 
     @staticmethod
     @asynccontextmanager

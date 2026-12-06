@@ -69,10 +69,7 @@ def _cc_session_end() -> None:
 def _cc_pre_tool_use() -> None:
     from biff.plugins.claude_code import hook  # noqa: PLC0415
 
-    data = hook._read_hook_input()
-    result = hook.handle_pre_tool_use(data)
-    if result is not None:
-        hook._emit(result)
+    hook.cc_pre_tool_use()
 
 
 def _cc_pre_tool_stamp() -> None:
@@ -151,7 +148,8 @@ _CC_HANDLERS: dict[str, Callable[[], None]] = {
 # serves biff's MCP tools, which a user can call from any repo, and an
 # unstamped call is refused by the server.  SessionEnd also runs in a disabled
 # checkout, to end a session biffd still holds (run_session_end decides which).
-UNGATED_CC_EVENTS = frozenset({"pre-tool-stamp", "session-end"})
+# The plan gate reads the markers itself: it must deny, not skip, when it cannot.
+UNGATED_CC_EVENTS = frozenset({"pre-tool-stamp", "session-end", "pre-tool-use"})
 
 
 def _dispatch_cc(event: str) -> None:

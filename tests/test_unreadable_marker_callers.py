@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 from biff import doctor
 from biff.models import BiffConfig
-from biff.plugins.claude_code import hook
+from biff.plugins.claude_code import _hook_entry, hook
+from biff.plugins.contract import CheckResult
 from biff.relay import LocalRelay
 from biff.relay_select import RelaySelector
 
@@ -43,10 +46,22 @@ def test_doctor_names_the_marker_it_cannot_read(unreadable: Path) -> None:
     )
 
 
-def test_the_project_scope_checks_skip_an_unreadable_marker(unreadable: Path) -> None:
-    result = doctor._check_git_hooks()
+def test_doctor_fails_the_required_enabled_check_on_an_unreadable_marker(
+    unreadable: Path,
+) -> None:
+    del unreadable
 
-    assert result.message == "skipped (project scope not active)"
+    assert doctor._check_enabled().required is True
+
+
+@pytest.mark.parametrize("check", [doctor._check_git_hooks, doctor._check_ci_workflow])
+def test_the_project_scope_checks_say_the_enablement_is_unreadable(
+    unreadable: Path, check: Callable[[], CheckResult]
+) -> None:
+    message = check().message
+
+    assert message.startswith("skipped (enablement unreadable: ")
+    assert str(unreadable / ".punt-labs" / "biff") in message
 
 
 def test_a_hook_logs_the_marker_it_cannot_read(
@@ -65,3 +80,35 @@ def test_the_selector_picks_a_local_relay_without_a_relay_url(tmp_path: Path) ->
     relay = RelaySelector(BiffConfig(user="kai", repo_name="r"), tmp_path).select()
 
     assert isinstance(relay, LocalRelay)
+
+
+@pytest.fixture(params=["entry", "typer"])
+def plan_gate(request: pytest.FixtureRequest) -> Callable[[], None]:
+    """Both ways the plan gate is run: the ``biff-hook`` dispatcher and typer."""
+    if request.param == "entry":
+        return partial(_hook_entry._dispatch_cc, "pre-tool-use")
+    return hook.cc_pre_tool_use
+
+
+def test_the_plan_gate_denies_when_it_cannot_read_the_marker(
+    unreadable: Path,
+    plan_gate: Callable[[], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    plan_gate()
+
+    reply = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert (
+        reply["permissionDecision"],
+        str(unreadable / ".punt-labs" / "biff") in reply["permissionDecisionReason"],
+    ) == ("deny", True)
+
+
+def test_another_hook_stays_off_when_it_cannot_read_the_marker(
+    unreadable: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del unreadable
+
+    _hook_entry._dispatch_cc("post-bash")
+
+    assert capsys.readouterr().out == ""

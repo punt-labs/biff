@@ -45,7 +45,7 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
+from biff._stdlib import Scope, enabled_marker_path, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -197,7 +197,7 @@ class RepoEnablement:
             opt_out, clear_opt_out=clear_opt_out, replace_workflow=replace_workflow
         )
         artifacts = CheckoutArtifacts(self._root, self._scope)
-        if local and is_regular_file(enabled_marker_path(self._root)):
+        if local and CheckoutArtifacts.holds_file(enabled_marker_path(self._root)):
             return self._inherit_project(artifacts.disabled)
         if not local and resolve_hooks_dir(self._root) is None:
             return EnablementChange(
@@ -334,7 +334,7 @@ class RepoEnablement:
             msg = "--opt-out requires --scope project"
             raise ValueError(msg)
         artifacts = CheckoutArtifacts(self._root, self._scope)
-        shared = is_regular_file(enabled_marker_path(self._root))
+        shared = CheckoutArtifacts.holds_file(enabled_marker_path(self._root))
         if local:
             self._verify_personal(artifacts, enable=False)
         resolved = local or resolve_hooks_dir(self._root) is not None
@@ -416,7 +416,9 @@ class RepoEnablement:
         local = self._scope == Scope.LOCAL
         guide = artifacts.guide
         guide_paths = (
-            guide.paths if local and (refresh or not guide.paths[0].exists()) else ()
+            guide.paths
+            if local and (refresh or not CheckoutArtifacts.present(guide.paths[0]))
+            else ()
         )
         host = self._root / "CLAUDE.local.md"
         imports = (host.resolve(),) if local else ()

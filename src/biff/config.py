@@ -25,6 +25,7 @@ from types import ModuleType
 from typing import cast
 
 from biff import identity
+from biff._entry import Entry
 from biff._stdlib import (
     enabled_marker_path,
     find_git_root,
@@ -98,29 +99,50 @@ def load_yaml_config(repo_root: Path) -> dict[str, object]:
     """Read shared YAML config, returning an empty mapping when absent.
 
     Raises:
-        SystemExit: Its YAML is malformed.
+        SystemExit: The file cannot be read, or its YAML is malformed.
     """
-    path = yaml_config_dir(repo_root) / "config.yaml"
-    if not path.exists():
-        return {}
+    return load_config_file(yaml_config_dir(repo_root) / "config.yaml")
+
+
+def load_yaml_local(repo_root: Path) -> dict[str, object]:
+    """Read ``.punt-labs/biff/config.local.yaml``, empty when absent.
+
+    Raises:
+        SystemExit: The file cannot be read, or its YAML is malformed.
+    """
+    return load_config_file(yaml_config_dir(repo_root) / "config.local.yaml")
+
+
+def load_config_file(path: Path) -> dict[str, object]:
+    """Read one config file; only a missing file is zero-config.
+
+    Raises:
+        SystemExit: The file or its directory cannot be read, or its YAML is
+            malformed.
+
+    A file or directory biff may not read is not absent: reading it as empty
+    would start biff on defaults, on a relay the user did not choose.
+    """
     try:
-        return load_yaml(path)
+        if not Entry(path).exists:
+            return {}
+        raw: object = PYYAML.safe_load(path.read_text())
+    except OSError as exc:
+        raise SystemExit(
+            f"Cannot read {exc.filename or path}: {exc.strerror}\n"
+            "Fix its permissions or remove it before starting biff."
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise SystemExit(
+            f"Cannot read {path}: not valid UTF-8\n"
+            "Fix or remove this file before starting biff."
+        ) from exc
     except PYYAML.YAMLError as exc:
         raise SystemExit(
             f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
             "Fix or remove this file before starting biff."
         ) from exc
-
-
-def load_yaml_local(repo_root: Path) -> dict[str, object]:
-    """Read ``.punt-labs/biff/config.local.yaml``, return dict or ``{}``."""
-    path = yaml_config_dir(repo_root) / "config.local.yaml"
-    if not path.exists():
-        return {}
-    try:
-        return load_yaml(path)
-    except PYYAML.YAMLError:
-        return {}
+    return cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
 
 
 def _deep_merge(
@@ -173,7 +195,7 @@ def ensure_gitignore_yaml(repo_root: Path) -> None:
     config_dir.mkdir(parents=True, exist_ok=True)
     gitignore = config_dir / ".gitignore"
     entry = "config.local.yaml"
-    if gitignore.exists():
+    if Entry(gitignore).exists:
         content = gitignore.read_text()
         if any(line.strip() == entry for line in content.splitlines()):
             return

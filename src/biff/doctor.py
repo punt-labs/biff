@@ -262,29 +262,33 @@ def _check_biff_file() -> CheckResult:
             "not in a git repo (run 'biff enable' inside a project)",
             required=False,
         )
-    config_yaml = repo_root / ".punt-labs" / "biff" / "config.yaml"
-    if config_yaml.exists():
-        return CheckResult("Config", True, str(config_yaml), required=False)
-    return CheckResult(
-        "Config",
-        True,
-        "zero-config (defaults from git remote)",
-        required=False,
-    )
+    return LocalRelayCheck.config_file(repo_root)
 
 
 def _project_scope_active(repo_root: Path) -> bool:
     """Whether the shared marker is what enables biff here.
 
-    A marker biff cannot read is reported by the ``Enabled`` check; the checks
-    that depend on the project scope count it as not active.
+    Raises:
+        OSError: A marker's directory cannot be searched.
+    """
+    return is_enabled(repo_root) and effective_marker(repo_root)[
+        1
+    ] == enabled_marker_path(repo_root)
+
+
+def _skipped_unless_project_scope(name: str, repo_root: Path) -> CheckResult | None:
+    """Return the skip result for a check that needs the project scope, or ``None``.
+
+    A marker biff cannot read is a failure of the ``Enabled`` check; these say
+    only that they could not tell, and why.
     """
     try:
-        return is_enabled(repo_root) and effective_marker(repo_root)[
-            1
-        ] == enabled_marker_path(repo_root)
-    except OSError:
-        return False
+        if _project_scope_active(repo_root):
+            return None
+        reason = "project scope not active"
+    except OSError as exc:
+        reason = f"enablement unreadable: {exc.filename}"
+    return CheckResult(name, True, f"skipped ({reason})", required=False)
 
 
 def _check_enabled() -> CheckResult:
@@ -300,11 +304,9 @@ def _check_enabled() -> CheckResult:
             required=False,
         )
     except OSError as exc:
+        # Neither on nor off is known, so the doctor fails rather than shrugs.
         return CheckResult(
-            "Enabled",
-            False,
-            f"cannot read {exc.filename}: {exc.strerror}",
-            required=False,
+            "Enabled", False, f"cannot read {exc.filename}: {exc.strerror}"
         )
 
 
@@ -313,13 +315,8 @@ def _check_git_hooks() -> CheckResult:
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Git hooks", False, "not in a git repo", required=False)
-    if not _project_scope_active(repo_root):
-        return CheckResult(
-            "Git hooks",
-            True,
-            "skipped (project scope not active)",
-            required=False,
-        )
+    if skipped := _skipped_unless_project_scope("Git hooks", repo_root):
+        return skipped
     from biff.git_hooks import check_git_hooks
 
     missing = check_git_hooks(repo_root)
@@ -343,13 +340,8 @@ def _check_ci_workflow() -> CheckResult:
             "not in a git repo",
             required=False,
         )
-    if not _project_scope_active(repo_root):
-        return CheckResult(
-            "CI workflow",
-            True,
-            "skipped (project scope not active)",
-            required=False,
-        )
+    if skipped := _skipped_unless_project_scope("CI workflow", repo_root):
+        return skipped
     from biff.ci_workflow import check_ci_workflow
 
     if check_ci_workflow(repo_root):

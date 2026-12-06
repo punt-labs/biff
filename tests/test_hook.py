@@ -1378,7 +1378,7 @@ class TestPreToolUseFailsClosed:
     def test_marker_read_error_emits_deny(self) -> None:
         emitted: list[dict[str, object]] = []
         with (
-            patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=True),
+            patch("biff.plugins.claude_code.hook._biff_enablement", return_value=True),
             patch("biff.plugins.claude_code.hook._read_hook_input", return_value={}),
             patch(
                 "biff.plugins.claude_code.hook._has_active_session", return_value=True
