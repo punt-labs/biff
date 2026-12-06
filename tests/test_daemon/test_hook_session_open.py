@@ -17,7 +17,7 @@ from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.relay import LocalRelay
 from biff.session_handle import SessionHandleStore
-from biff.session_registry import register_session, write_marker
+from biff.session_registry import write_marker
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
@@ -101,7 +101,7 @@ async def test_open_gives_up_at_its_deadline_when_biffd_does_not_answer(
         await opener.open({"session_id": "sess-1", "cwd": str(tmp_path)})
 
 
-async def test_the_tty_address_the_hook_opened_is_the_one_the_server_attaches_with(
+async def test_the_tty_address_the_hook_opened_is_the_one_a_resume_reclaims(
     harness: Harness, tmp_path: Path
 ) -> None:
     repo = tmp_path / "work" / "repo"
@@ -120,20 +120,10 @@ async def test_the_tty_address_the_hook_opened_is_the_one_the_server_attaches_wi
     opened = await relay.get_session(key)
     assert opened is not None
 
-    # The MCP server registers in-process, claiming the alias this session
-    # last held, as a resumed session does.
-    _, attached = await register_session(
-        relay,
-        "kai",
-        key.partition(":")[2],
-        display_name="",
-        kind="agent",
-        hostname="h",
-        pwd=str(repo),
-        repo="test",
-    )
+    # A later registration of this session reclaims the name through the hint.
+    hint = await relay.get_session_tty_hint("kai", key.partition(":")[2])
 
-    assert attached == opened.tty_name
+    assert hint == opened.tty_name
 
 
 async def test_open_records_the_repo_common_root_in_the_active_marker(

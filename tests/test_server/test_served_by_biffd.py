@@ -6,8 +6,8 @@ import asyncio
 
 import pytest
 
+from biff.daemon.presence import PresenceRow
 from biff.server.state import ServerState
-from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
@@ -23,16 +23,7 @@ async def kai(rig: DaemonRig) -> DaemonCaller:
 async def _biffd_registers(state: ServerState, session_id: str) -> str:
     """Write the row biffd writes for *session_id*, and return its key."""
     routing = SessionRouting(session_id)
-    await register_session(
-        state.relay,
-        "kai",
-        routing.routing_id,
-        display_name="",
-        kind="human",
-        hostname="h",
-        pwd="/p",
-        repo="_test-biffd",
-    )
+    await PresenceRow(state.relay, state.config, routing, "/p").ensure()
     return routing.session_key("kai")
 
 

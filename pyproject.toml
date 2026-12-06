@@ -319,7 +319,6 @@ prefixes = [
     "nostr_directory",
     "plan_marker",
     "run_dir",
-    "session_lock",
     "supervision.detached",
     "supervision.evidence",
     "supervision.holder",

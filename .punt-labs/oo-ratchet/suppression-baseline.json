@@ -1,7 +1,7 @@
 {
-  "total": 154,
+  "total": 151,
   "by_category": {
-    "noqa": 93,
+    "noqa": 90,
     "type_ignore": 4,
     "pylint_disable": 0,
     "pyright_ignore": 15,
@@ -62,7 +62,7 @@
       "noqa": 7
     },
     "src/biff/relay.py": {
-      "noqa": 22
+      "noqa": 20
     },
     "src/biff/repl_readline.py": {
       "noqa": 1
@@ -71,9 +71,6 @@
       "noqa": 1
     },
     "src/biff/server/tools/biff_relay.py": {
-      "noqa": 1
-    },
-    "src/biff/session_registry.py": {
       "noqa": 1
     },
     "src/biff/testing/caller.py": {
@@ -128,5 +125,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-06T04:26:46Z"
+  "updated_at": "2026-12-06T05:11:26Z"
 }

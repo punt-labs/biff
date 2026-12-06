@@ -305,7 +305,6 @@ biff.server.wall_description,client,domain,no,
 biff.session_edit,daemon,domain,no,
 biff.session_handle,tools,adapters,yes,a per-session file only the Claude Code hooks read and write
 biff.session_id,core,domain,no,
-biff.session_lock,core,adapters,no,
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,
 biff.stale_transport,core,domain,no,

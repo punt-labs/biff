@@ -305,7 +305,6 @@
   "biff.session_edit": "daemon_domain",
   "biff.session_handle": "tools_adapters",
   "biff.session_id": "core_domain",
-  "biff.session_lock": "core_adapters",
   "biff.session_registry": "daemon_application",
   "biff.session_routing": "core_domain",
   "biff.stale_transport": "core_domain",

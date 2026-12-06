@@ -470,17 +470,6 @@ def active_dir() -> Path:
     return biff_data_dir() / "active"
 
 
-def remove_active_session(session_key: str) -> None:
-    """Remove the active session marker on shutdown."""
-    safe = session_key.replace(":", "-")
-    (active_dir() / safe).unlink(missing_ok=True)
-
-
-def sentinel_dir(repo_name: str) -> Path:
-    """Sentinel directory for a repo: ``~/.punt-labs/biff/sentinels/{repo_name}/``."""
-    return biff_data_dir() / "sentinels" / repo_name
-
-
 # ── Lux helpers ─────────────────────────────────────────────────────
 
 

@@ -291,12 +291,6 @@ class TestUserInbox:
         assert len(unread) == 1
         assert unread[0].body == "offline msg"
 
-    async def test_count(self, relay: NatsRelay) -> None:
-        assert await relay.get_user_unread_count("eric") == 0
-        await relay.deliver(Message(from_user="kai", to_user="eric", body="a"))
-        await relay.deliver(Message(from_user="kai", to_user="eric", body="b"))
-        assert await relay.get_user_unread_count("eric") == 2
-
     async def test_does_not_consume_tty_messages(self, relay: NatsRelay) -> None:
         """User inbox fetch does not consume TTY inbox messages."""
         await relay.deliver(
@@ -813,12 +807,6 @@ class TestLiveNcOrReconnectBounds:
         await relay.close()
         assert relay._closed is True
 
-    async def test_disconnect_does_not_set_closed_flag(self) -> None:
-        """``disconnect()`` is reversible — it must not trip the terminal flag."""
-        relay = NatsRelay()
-        await relay.disconnect()  # no live connection; must be a safe no-op
-        assert relay._closed is False
-
     async def test_poke_after_close_does_not_create_new_connection(self) -> None:
         """A best-effort poke fired after ``close()`` must not resurrect a
         client — the end-to-end path through the public best-effort
@@ -1031,75 +1019,3 @@ class TestOpenConnectionCancellationSafety:
         assert relay._names_kv is None
         # The lock must have been released too — a subsequent connect works.
         assert not relay._connect_lock.locked()
-
-
-class TestDisconnectRaceWithReconnect:
-    """Serialize disconnect and reconnect on the same connection lock.
-
-    The operation holding the lock finishes first, so a reconnect blocked mid-dial
-    cannot install an orphaned client after disconnect reports teardown complete.
-    """
-
-    async def test_disconnect_during_blocked_reconnect_tears_down_installed_client(
-        self,
-    ) -> None:
-        relay = NatsRelay()
-
-        dial_started = asyncio.Event()
-        release_dial = asyncio.Event()
-
-        fake_nc = MagicMock()
-        fake_nc.is_closed = False
-        fake_nc.close = AsyncMock()
-
-        async def _slow_dial() -> NatsClient:
-            dial_started.set()
-            await release_dial.wait()
-            return cast("NatsClient", fake_nc)
-
-        async def _fake_provision(
-            _nc: NatsClient,
-        ) -> tuple[JetStreamContext, KeyValue, KeyValue]:
-            return (
-                cast("JetStreamContext", MagicMock()),
-                cast("KeyValue", MagicMock()),
-                cast("KeyValue", MagicMock()),
-            )
-
-        relay._dial = _slow_dial  # type: ignore[method-assign]
-        relay._provision = _fake_provision  # type: ignore[method-assign,assignment]
-
-        # A reconnect starts and blocks mid-dial, holding _connect_lock.
-        connect_task = asyncio.create_task(relay._ensure_connected())
-        await dial_started.wait()
-
-        # disconnect() races in while the dial is still blocked — it must
-        # wait on the same lock rather than tearing down (or no-oping past)
-        # state concurrently.
-        disconnect_task = asyncio.create_task(relay.disconnect())
-        await asyncio.sleep(0.05)  # let disconnect() start blocking on the lock
-        assert not disconnect_task.done()
-
-        # Let the blocked dial complete: it started first, so it
-        # legitimately finishes and installs the client before disconnect()
-        # gets the lock.
-        release_dial.set()
-        await connect_task  # no exception — this reconnect began before disconnect()
-
-        await disconnect_task
-
-        # disconnect() ran AFTER the reconnect installed its client — it
-        # must tear down exactly what that reconnect just installed, not
-        # leave it standing because an earlier, stale read saw nothing.
-        assert relay._nc is None
-        fake_nc.close.assert_awaited_once()
-
-    async def test_disconnect_before_reconnect_starts_is_still_a_safe_no_op(
-        self,
-    ) -> None:
-        """The lock must not turn a completely ordinary no-op disconnect
-        into a hang or an error — only the racing case above changes."""
-        relay = NatsRelay()
-        await relay.disconnect()
-        assert relay._nc is None
-        assert relay._closed is False

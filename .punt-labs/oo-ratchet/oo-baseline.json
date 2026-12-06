@@ -124,14 +124,11 @@
     "future_annotations": 1.0
   },
   "src/biff/_stdlib.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.93,
     "max_complexity": 10.0,
-    "avg_complexity": 3.17,
-    "module_size": 264.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.032,
+    "avg_complexity": 3.32,
+    "module_size": 259.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -690,14 +687,11 @@
     "future_annotations": 1.0
   },
   "src/biff/commands/_session.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 3.0,
     "avg_complexity": 3.0,
     "module_size": 30.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1444,14 +1438,11 @@
     "future_annotations": 1.0
   },
   "src/biff/daemon/presence.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.4,
-    "module_size": 76.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 79.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2221,14 +2212,11 @@
     "future_annotations": 1.0
   },
   "src/biff/invite_expiry.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.6,
     "max_complexity": 5.0,
     "avg_complexity": 2.8,
     "module_size": 52.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2429,14 +2417,11 @@
     "future_annotations": 1.0
   },
   "src/biff/nats_relay.py": {
-    "method_ratio": 0.99,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.01,
+    "avg_params": 1.02,
     "max_complexity": 9.0,
-    "avg_complexity": 2.56,
-    "module_size": 1106.0,
-    "classes_per_module": 2.0,
-    "class_to_func_ratio": 0.667,
+    "avg_complexity": 2.55,
+    "module_size": 1084.0,
     "init_violations": 2.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3099,14 +3084,11 @@
     "future_annotations": 1.0
   },
   "src/biff/relay.py": {
-    "method_ratio": 0.991,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.36,
-    "max_complexity": 8.0,
-    "avg_complexity": 1.47,
-    "module_size": 443.0,
-    "classes_per_module": 2.0,
-    "class_to_func_ratio": 0.667,
+    "avg_params": 1.46,
+    "max_complexity": 7.0,
+    "avg_complexity": 1.43,
+    "module_size": 379.0,
     "init_violations": 1.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3627,14 +3609,11 @@
     "future_annotations": 1.0
   },
   "src/biff/server/handshake_delivery.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.57,
     "max_complexity": 7.0,
     "avg_complexity": 4.43,
     "module_size": 87.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3712,14 +3691,11 @@
     "future_annotations": 1.0
   },
   "src/biff/server/process_session.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.2,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 26.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3781,14 +3757,11 @@
     "future_annotations": 1.0
   },
   "src/biff/server/status_display.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 2.12,
     "max_complexity": 4.0,
     "avg_complexity": 1.5,
     "module_size": 76.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3930,28 +3903,12 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/biff/session_lock.py": {
-    "method_ratio": 0.0,
-    "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
-    "max_complexity": 4.0,
-    "avg_complexity": 4.0,
-    "module_size": 21.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
   "src/biff/session_registry.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 5.75,
+    "avg_params": 3.67,
     "max_complexity": 8.0,
-    "avg_complexity": 4.25,
-    "module_size": 98.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
+    "avg_complexity": 3.67,
+    "module_size": 51.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4269,14 +4226,11 @@
     "future_annotations": 1.0
   },
   "src/biff/talk_queue.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.83,
     "max_complexity": 5.0,
     "avg_complexity": 2.08,
     "module_size": 75.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4295,14 +4249,11 @@
     "future_annotations": 1.0
   },
   "src/biff/talk_state.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.02,
     "max_complexity": 10.0,
     "avg_complexity": 1.69,
     "module_size": 296.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4386,14 +4337,11 @@
     "future_annotations": 1.0
   },
   "src/biff/tty.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.57,
+    "avg_params": 1.54,
     "max_complexity": 8.0,
-    "avg_complexity": 2.86,
-    "module_size": 132.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
+    "avg_complexity": 2.92,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

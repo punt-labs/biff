@@ -10,17 +10,18 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from biff.daemon.presence import PresenceRow
 from biff.formatting import WHO_SPECS, format_finger, format_who
 from biff.models import BiffConfig, UserSession
-from biff.session_registry import register_session
-from tests._state import create_state
+from biff.relay import LocalRelay
+from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.server.state import ServerState
-
-_TEST_REPO = "_test-activity-timestamp"
+_CONFIG = BiffConfig(user="kai", repo_name="_test-activity-timestamp")
+_ROUTING = SessionRouting("a1b2c3d4-0000-4000-8000-000000000000")
+_KEY = _ROUTING.session_key("kai")
 
 
 def _finger_idle_value(rendered: str) -> str:
@@ -59,19 +60,9 @@ def _who_idle_cell(rendered: str) -> str:
     return row[start:end].strip()
 
 
-async def _registered(state: ServerState) -> UserSession:
-    """Register *state*'s session as a login does; return the new row."""
-    session, _ = await register_session(
-        state.relay,
-        state.config.user,
-        state.tty,
-        display_name=state.config.display_name,
-        kind=state.config.kind,
-        hostname="test-host",
-        pwd="/test",
-        repo=_TEST_REPO,
-    )
-    return session
+async def _registered(relay: LocalRelay) -> UserSession:
+    """Register the session as biffd does; return the new row."""
+    return await PresenceRow(relay, _CONFIG, _ROUTING, "/test").ensure()
 
 
 class TestIdleDisplaySurvivesHeartbeat:
@@ -80,14 +71,13 @@ class TestIdleDisplaySurvivesHeartbeat:
     async def test_finger_idle_reflects_real_inactivity_not_heartbeat(
         self, tmp_path: Path
     ) -> None:
-        config = BiffConfig(user="kai", repo_name=_TEST_REPO)
-        state = create_state(config, tmp_path, tty="a1b2c3d4")
-        await _registered(state)
+        relay = LocalRelay(tmp_path)
+        await _registered(relay)
 
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(_KEY)
         assert session is not None
         backdated = datetime.now(UTC) - timedelta(minutes=10)
-        await state.relay.update_session(
+        await relay.update_session(
             session.model_copy(
                 update={"last_active": backdated, "last_tool_at": backdated}
             )
@@ -96,9 +86,9 @@ class TestIdleDisplaySurvivesHeartbeat:
         # The background heartbeat loop's only job: several ticks, no real
         # tool calls in between.
         for _ in range(3):
-            await state.relay.heartbeat(state.session_key)
+            await relay.heartbeat(_KEY)
 
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(_KEY)
         assert session is not None
         rendered = format_finger(session)
         assert _finger_idle_value(rendered) == "0:10", (
@@ -111,23 +101,22 @@ class TestIdleDisplaySurvivesHeartbeat:
         # kind left blank on purpose: the K column then renders empty,
         # proving _who_idle_cell's column-boundary slicing handles a
         # blank cell correctly (a whitespace .split() would not have).
-        config = BiffConfig(user="kai", repo_name=_TEST_REPO)
-        state = create_state(config, tmp_path, tty="a1b2c3d4")
-        await _registered(state)
+        relay = LocalRelay(tmp_path)
+        await _registered(relay)
 
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(_KEY)
         assert session is not None
         backdated = datetime.now(UTC) - timedelta(minutes=10)
-        await state.relay.update_session(
+        await relay.update_session(
             session.model_copy(
                 update={"last_active": backdated, "last_tool_at": backdated}
             )
         )
 
         for _ in range(3):
-            await state.relay.heartbeat(state.session_key)
+            await relay.heartbeat(_KEY)
 
-        sessions = await state.relay.get_sessions()
+        sessions = await relay.get_sessions()
         rendered = format_who(sessions)
         idle_cell = _who_idle_cell(rendered)
         assert idle_cell == "10m", (
@@ -138,9 +127,6 @@ class TestIdleDisplaySurvivesHeartbeat:
 class TestRegistrationSetsLastToolAt:
     """A freshly registered session idles from its own start time."""
 
-    async def test_register_session_sets_last_tool_at(self, tmp_path: Path) -> None:
-        state = create_state(
-            BiffConfig(user="kai", repo_name=_TEST_REPO), tmp_path, tty="a1b2c3d4"
-        )
-        session = await _registered(state)
+    async def test_registration_sets_last_tool_at(self, tmp_path: Path) -> None:
+        session = await _registered(LocalRelay(tmp_path))
         assert session.last_tool_at == session.last_active

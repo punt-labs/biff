@@ -9,10 +9,10 @@ import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
+from biff.daemon.presence import PresenceRow
 from biff.server import state as state_module
 from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.process_session import PROCESS_SESSION
-from biff.session_registry import register_session
 from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
@@ -61,16 +61,7 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
     object.__setattr__(state, "biffd_tty_name", accepts)
     object.__setattr__(state, "activation_detached", unbound)
     routing = SessionRouting("sess-1")
-    await register_session(
-        state.relay,
-        "kai",
-        routing.routing_id,
-        display_name="",
-        kind="human",
-        hostname="h",
-        pwd="/p",
-        repo="_test-follow",
-    )
+    await PresenceRow(state.relay, state.config, routing, "/p").ensure()
 
     caller = {"_caller": caller_for("sess-1")}
     await kai.client.call_tool("who", caller)

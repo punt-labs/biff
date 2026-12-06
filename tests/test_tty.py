@@ -10,7 +10,6 @@ from biff.tty import (
     claim_tty_name,
     format_address,
     generate_tty,
-    is_notification_for_session,
     next_tty_name,
     parse_address,
     rename_tty,
@@ -174,26 +173,6 @@ class TestValidateReclaimableName:
 
     def test_rejects_empty(self) -> None:
         assert validate_reclaimable_name("") is not None
-
-
-class TestIsNotificationForSession:
-    """to_key filtering for targeted vs broadcast notifications."""
-
-    def test_broadcast_accepted(self) -> None:
-        """No to_key means broadcast — accepted by all sessions."""
-        assert is_notification_for_session({"from": "kai"}, "eric:tty1")
-
-    def test_matching_to_key_accepted(self) -> None:
-        data = {"from": "kai", "to_key": "eric:tty1"}
-        assert is_notification_for_session(data, "eric:tty1")
-
-    def test_non_matching_to_key_rejected(self) -> None:
-        data = {"from": "kai", "to_key": "eric:tty2"}
-        assert not is_notification_for_session(data, "eric:tty1")
-
-    def test_empty_to_key_treated_as_broadcast(self) -> None:
-        data = {"from": "kai", "to_key": ""}
-        assert is_notification_for_session(data, "eric:tty1")
 
 
 class TestValidateTtyName:

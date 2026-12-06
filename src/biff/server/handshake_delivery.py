@@ -92,7 +92,7 @@ class HandshakeDelivery:
     def seconds_until_retry(self) -> float | None:
         """Seconds until an owed notification becomes sendable; ``None`` if none is.
 
-        The poller arms one one-shot wake for that moment (DES-087): the end of
+        The daemon descriptions arm one one-shot retry for that moment: the end of
         the link's back-off or, with no session captured, of the handshake
         window, whichever is later.  A debt that is sendable now has nothing to
         wait for, and nothing is armed when nothing is owed.

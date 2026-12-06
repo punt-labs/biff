@@ -239,33 +239,6 @@ class TestTtyNameAutoAssign:
                 f"Hex ID {routing_id!r} should not appear in /who: {result}"
             )
 
-    async def test_tty_name_survives_disconnect_reconnect(
-        self, kai: DaemonCaller, daemon_relays: DaemonRelays
-    ) -> None:
-        """tty_name persists across disconnect/reconnect (nap cycle).
-
-        The relay is the one biffd holds, the one every tool call goes through.
-        """
-        relay = daemon_relays.nats(_TEST_REPO)
-        # Verify tty_name is set after registration (the fixture attached kai)
-        session = await relay.get_session(kai.state.session_key)
-        assert session is not None
-        assert session.tty_name != "", f"Pre-disconnect: {session}"
-
-        # Simulate nap: biffd's relay drops its NATS connection
-        await relay.disconnect()
-
-        # Simulate wake: a tool call makes biffd's relay reconnect
-        result = await kai.call("plan", message="back from nap")
-        assert "back from nap" in result
-
-        # Verify tty_name survived the cycle
-        session = await relay.get_session(kai.state.session_key)
-        assert session is not None
-        assert session.tty_name != "", (
-            f"Post-reconnect: tty_name lost! Session: {session}"
-        )
-
     async def test_tty_name_survives_heartbeat(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
@@ -281,25 +254,6 @@ class TestTtyNameAutoAssign:
         assert session.tty_name != "", (
             f"Post-heartbeat: tty_name lost! Session: {session}"
         )
-
-    async def test_tty_name_survives_disconnect_then_heartbeat(
-        self, kai: DaemonCaller, daemon_relays: DaemonRelays
-    ) -> None:
-        """tty_name persists after disconnect + heartbeat (POP cycle)."""
-        relay = daemon_relays.nats(_TEST_REPO)
-        await kai.call("plan", message="testing")
-
-        # Simulate full nap → POP cycle
-        await relay.disconnect()
-
-        # POP cycle: reconnect via heartbeat
-        await relay.heartbeat(kai.state.session_key)
-
-        session = await relay.get_session(kai.state.session_key)
-        assert session is not None
-        assert session.tty_name != "", f"Post-POP: tty_name lost! Session: {session}"
-
-        await relay.disconnect()
 
     async def test_kv_session_has_tty_name(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays

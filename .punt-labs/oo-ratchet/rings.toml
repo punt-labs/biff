@@ -311,7 +311,6 @@ adapters = [
     "biff.server.session_capture",
     "biff.server.tool_list_send",
     "biff.session_handle",
-    "biff.session_lock",
     "biff.supervision.detached",
     "biff.supervision.evidence",
     "biff.supervision.holder",

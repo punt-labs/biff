@@ -37,10 +37,6 @@ class TestDormantRelay:
         relay = DormantRelay()
         await relay.mark_read_user_inbox("eric", [uuid.uuid4()])
 
-    async def test_get_user_unread_count_returns_zero(self) -> None:
-        relay = DormantRelay()
-        assert await relay.get_user_unread_count("eric") == 0
-
     async def test_update_session_is_noop(self) -> None:
         relay = DormantRelay()
         session = UserSession(user="kai", tty="tty1")
@@ -49,10 +45,6 @@ class TestDormantRelay:
     async def test_get_session_returns_none(self) -> None:
         relay = DormantRelay()
         assert await relay.get_session("kai:tty1") is None
-
-    async def test_get_sessions_for_user_returns_empty(self) -> None:
-        relay = DormantRelay()
-        assert await relay.get_sessions_for_user("kai") == []
 
     async def test_heartbeat_is_noop(self) -> None:
         relay = DormantRelay()

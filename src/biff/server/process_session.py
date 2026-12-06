@@ -2,8 +2,8 @@
 
 Two facts outlive any single tool call and belong to the process, not to a
 ``ServerState``: the debt of ``tools/list_changed`` notifications still owed to the
-client, and the tty name the ``tty`` tool last claimed.  The in-process poller and
-biffd's answers both read them.
+client, and the tty name the ``tty`` tool last claimed.  The tool descriptions
+biffd's answers rebuild read them.
 """
 
 from __future__ import annotations

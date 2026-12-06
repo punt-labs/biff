@@ -60,7 +60,7 @@ class StatusSubject(Protocol):
 
 @final
 class StatusDisplay:
-    """The status line's file and the spoken wall, for the poller and biffd alike.
+    """The status line's file and the spoken wall, for the CLI and the MCP server.
 
     Both reach the world through a port given at construction, so this module
     imports neither the status-file writer nor the voice.
