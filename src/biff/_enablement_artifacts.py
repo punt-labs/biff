@@ -44,6 +44,11 @@ class CheckoutArtifacts:
         """Return the flag that turns this scope off."""
         return self.directory / "disabled"
 
+    @staticmethod
+    def present(flag: Path) -> bool:
+        """Return whether *flag* exists, raising when its directory is unreadable."""
+        return Entry(flag).exists
+
     def put_flag(self, name: str) -> bool:
         """Create a regular flag without touching a current one."""
         ensure_real_dir(self._root, self.directory)

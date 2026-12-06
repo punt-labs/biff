@@ -45,7 +45,6 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff._entry import Entry
 from biff._stdlib import Scope, enabled_marker_path, is_regular_file, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -302,12 +301,12 @@ class RepoEnablement:
         if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
             msg = "--clear-opt-out and --replace-workflow require --scope project"
             raise ValueError(msg)
-        if Entry(opt_out).exists and not clear_opt_out:
+        if CheckoutArtifacts.present(opt_out) and not clear_opt_out:
             msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
             raise ValueError(msg)
 
     def _inherit_project(self, disabled: Path) -> EnablementChange:
-        if Entry(disabled).exists:
+        if CheckoutArtifacts.present(disabled):
             PersonalTargets(self._root).verify(disabled)
             disabled.unlink()
         return EnablementChange(
@@ -339,10 +338,9 @@ class RepoEnablement:
         if local:
             self._verify_personal(artifacts, enable=False)
         resolved = local or resolve_hooks_dir(self._root) is not None
-        if opt_out:
-            artifacts.put_flag("opt-out")
-        if local and shared:
-            artifacts.put_flag("disabled")
+        self._put_disable_flags(
+            artifacts, opt_out=opt_out, over_shared=local and shared
+        )
         marker_changed = artifacts.remove_marker()
         permissions = self._plugins.revoke()
         hooks_changed = () if local else tuple(remove_git_hooks(self._root))
@@ -369,6 +367,20 @@ class RepoEnablement:
             permissions=permissions,
             closing=self._disabled_message(local=local, shared=shared, opt_out=opt_out),
         )
+
+    @staticmethod
+    def _put_disable_flags(
+        artifacts: CheckoutArtifacts, *, opt_out: bool, over_shared: bool
+    ) -> None:
+        """Write the opt-out flag, and the disabled flag over a shared enable.
+
+        Both are written before the marker goes, so a later failure still
+        leaves the checkout reading as off.
+        """
+        if opt_out:
+            artifacts.put_flag("opt-out")
+        if over_shared:
+            artifacts.put_flag("disabled")
 
     @staticmethod
     def _disabled_message(*, local: bool, shared: bool, opt_out: bool) -> str:
