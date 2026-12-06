@@ -2,28 +2,31 @@
 
 from __future__ import annotations
 
-import pytest
+import os
+from collections.abc import Iterator
+from functools import partial
+from pathlib import Path
 
+import pytest
+from fastmcp.exceptions import ToolError
+
+from biff._stdlib import is_enabled
 from biff.checkout import Checkout
 
 
 @pytest.mark.parametrize("dormant", [True, False])
-def test_without_markers_off_is_dormant(dormant: bool) -> None:
-    assert Checkout(dormant=dormant).off is dormant
+def test_a_fixed_checkout_is_off_when_dormant(dormant: bool) -> None:
+    assert Checkout.fixed(None, dormant=dormant).off is dormant
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_with_markers_off_is_the_opposite_of_enabled(enabled: bool) -> None:
-    assert Checkout(markers=lambda: enabled).off is not enabled
-
-
-def test_markers_override_dormant() -> None:
-    assert Checkout(dormant=True, markers=lambda: True).off is False
+def test_a_following_checkout_is_off_when_not_enabled(enabled: bool) -> None:
+    assert Checkout.following(None, lambda: enabled).off is not enabled
 
 
 def test_the_markers_are_read_each_time() -> None:
     enabled = [True]
-    checkout = Checkout(markers=lambda: enabled[0])
+    checkout = Checkout.following(None, lambda: enabled[0])
 
     first = checkout.off
     enabled[0] = False
@@ -31,9 +34,56 @@ def test_the_markers_are_read_each_time() -> None:
     assert (first, checkout.off) == (False, True)
 
 
-def test_a_server_without_markers_does_not_follow_enablement() -> None:
-    assert Checkout().follow_enablement is False
+def test_a_fixed_checkout_does_not_follow_enablement() -> None:
+    assert Checkout.fixed(None, dormant=True).follow_enablement is False
 
 
-def test_a_server_with_markers_follows_enablement() -> None:
-    assert Checkout(markers=lambda: True).follow_enablement is True
+def test_a_following_checkout_follows_enablement() -> None:
+    assert Checkout.following(None, lambda: True).follow_enablement is True
+
+
+@pytest.fixture
+def unreadable_markers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Return a checkout whose enablement directory biff may not search."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    directory = tmp_path / ".punt-labs" / "biff"
+    directory.mkdir(parents=True)
+    (directory / "enabled").write_text("")
+    directory.chmod(0)
+    yield tmp_path
+    directory.chmod(0o700)
+
+
+def test_an_unreadable_marker_is_not_read_as_off(unreadable_markers: Path) -> None:
+    checkout = Checkout.following(
+        unreadable_markers, partial(is_enabled, unreadable_markers)
+    )
+
+    with pytest.raises(ToolError) as raised:
+        _ = checkout.off
+
+    assert str(unreadable_markers / ".punt-labs" / "biff") in str(raised.value)
+
+
+def test_an_unreadable_marker_is_a_tool_error(unreadable_markers: Path) -> None:
+    checkout = Checkout.following(
+        unreadable_markers, partial(is_enabled, unreadable_markers)
+    )
+
+    with pytest.raises(ToolError):
+        _ = checkout.off
+
+
+def test_the_same_marker_readable_means_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    directory = tmp_path / ".punt-labs" / "biff"
+    directory.mkdir(parents=True)
+    (directory / "enabled").write_text("")
+
+    assert Checkout.following(tmp_path, partial(is_enabled, tmp_path)).off is False

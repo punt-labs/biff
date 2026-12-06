@@ -1,0 +1,150 @@
+"""One decision reads the enablement markers once, and an unreadable marker is said."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastmcp.exceptions import ToolError
+
+from biff.caller_identity import CallerIdentity
+from biff.models import BiffConfig
+from biff.server import app
+from biff.server.state import ServerState
+from biff.session_routing import SessionRouting
+from tests._state import create_state
+
+_CALLER = CallerIdentity("sess-1", "main")
+
+
+class _Toggling:
+    """A markers reader that answers from *answers*, then repeats the last one."""
+
+    def __init__(self, *answers: bool) -> None:
+        self._answers = list(answers)
+        self.reads = 0
+
+    def __call__(self) -> bool:
+        self.reads += 1
+        if len(self._answers) > 1:
+            return self._answers.pop(0)
+        return self._answers[0]
+
+
+def _state(markers: _Toggling, tmp_path: Path) -> tuple[ServerState, list[str]]:
+    state = create_state(
+        BiffConfig(user="kai", repo_name="r"), markers=markers, repo_root=tmp_path
+    )
+    bound: list[str] = []
+
+    async def no_name() -> str:
+        return ""
+
+    object.__setattr__(state, "biffd_tty_name", no_name)
+
+    def session_bound(routing: SessionRouting) -> None:
+        bound.append(routing.session_id)
+
+    object.__setattr__(state, "session_bound", session_bound)
+    return state, bound
+
+
+async def test_a_call_reads_the_markers_once(tmp_path: Path) -> None:
+    markers = _Toggling(True)
+    state, _ = _state(markers, tmp_path)
+    live = app._LiveSession()
+
+    async with live.call(state, _CALLER):
+        pass
+
+    assert markers.reads == 1
+
+
+async def test_a_toggle_between_reads_cannot_split_the_decision(
+    tmp_path: Path,
+) -> None:
+    """Enabled when the call starts, disabled by the next read: still one decision."""
+    markers = _Toggling(True, False)
+    state, bound = _state(markers, tmp_path)
+    live = app._LiveSession()
+
+    async with live.call(state, _CALLER):
+        pass
+
+    assert (bound, live._attached) == (["sess-1"], True)
+
+
+async def test_attach_binds_and_follows_on_the_same_answer(tmp_path: Path) -> None:
+    """A toggle after the call began cannot bind a session the feed never follows."""
+    markers = _Toggling(True, True, False)
+    state, bound = _state(markers, tmp_path)
+    live = app._LiveSession()
+
+    async with live.call(state, _CALLER):
+        pass
+
+    assert (bound, live._attached) == (["sess-1"], True)
+
+
+@pytest.fixture
+def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    directory = tmp_path / ".punt-labs" / "biff"
+    directory.mkdir(parents=True)
+    (directory / "enabled").write_text("")
+    directory.chmod(0)
+    yield tmp_path
+    directory.chmod(0o700)
+
+
+def _unreadable_state(root: Path) -> ServerState:
+    from functools import partial
+
+    from biff._stdlib import is_enabled
+
+    return create_state(
+        BiffConfig(user="kai", repo_name="r"),
+        markers=partial(is_enabled, root),
+        repo_root=root,
+    )
+
+
+async def test_a_call_names_the_marker_biff_cannot_read(unreadable: Path) -> None:
+    live = app._LiveSession()
+
+    with pytest.raises(ToolError, match="cannot read"):
+        async with live.call(_unreadable_state(unreadable), _CALLER):
+            pass
+
+
+async def test_the_watcher_logs_the_unreadable_path_once_and_keeps_watching(
+    unreadable: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    live = app._LiveSession()
+    real_sleep = asyncio.sleep
+
+    async def quick(delay: float) -> None:
+        del delay
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", quick)
+    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+        task = asyncio.create_task(live.watch_enablement(_unreadable_state(unreadable)))
+        for _ in range(10):
+            await real_sleep(0)
+        still_running = not task.done()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    said = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert still_running
+    assert len(said) == 1
+    assert str(unreadable / ".punt-labs" / "biff") in said[0].getMessage()

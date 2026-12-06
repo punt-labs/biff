@@ -35,7 +35,8 @@ class StateBlueprint:
     unread_dir: Path | None = None
     tty: str | None = None
     dormant: bool = False
-    # Reads the enablement markers now; None holds ``dormant`` fixed.
+    # Reads the enablement markers now; None holds ``dormant`` fixed.  With markers,
+    # ``dormant`` is not consulted.
     markers: Callable[[], bool] | None = None
     repo_root: Path | None = None
     repo_common_root: Path | None = None
@@ -49,14 +50,15 @@ class StateBlueprint:
             tty=tty,
             unread_path=self.unread_path,
             unread_dir=self.unread_dir,
-            checkout=Checkout(
-                repo_root=self.repo_root,
-                dormant=self.dormant,
-                markers=self.markers,
-            ),
+            checkout=self._checkout(),
             toggle=self.toggle,
             display=self.display,
         )
+
+    def _checkout(self) -> Checkout:
+        if self.markers is not None:
+            return Checkout.following(self.repo_root, self.markers)
+        return Checkout.fixed(self.repo_root, dormant=self.dormant)
 
     def _common_root(self) -> Path:
         """Return the repo's common root, falling back as the loader does.

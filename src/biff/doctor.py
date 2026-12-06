@@ -273,17 +273,39 @@ def _check_biff_file() -> CheckResult:
     )
 
 
+def _project_scope_active(repo_root: Path) -> bool:
+    """Whether the shared marker is what enables biff here.
+
+    A marker biff cannot read is reported by the ``Enabled`` check; the checks
+    that depend on the project scope count it as not active.
+    """
+    try:
+        return is_enabled(repo_root) and effective_marker(repo_root)[
+            1
+        ] == enabled_marker_path(repo_root)
+    except OSError:
+        return False
+
+
 def _check_enabled() -> CheckResult:
     """Report effective checkout activation and the marker that decided it."""
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Enabled", False, "not in a git repo", required=False)
-    return CheckResult(
-        "Enabled",
-        effective_marker(repo_root)[0],
-        enablement_status(repo_root),
-        required=False,
-    )
+    try:
+        return CheckResult(
+            "Enabled",
+            effective_marker(repo_root)[0],
+            enablement_status(repo_root),
+            required=False,
+        )
+    except OSError as exc:
+        return CheckResult(
+            "Enabled",
+            False,
+            f"cannot read {exc.filename}: {exc.strerror}",
+            required=False,
+        )
 
 
 def _check_git_hooks() -> CheckResult:
@@ -291,9 +313,7 @@ def _check_git_hooks() -> CheckResult:
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Git hooks", False, "not in a git repo", required=False)
-    if not is_enabled(repo_root) or effective_marker(repo_root)[
-        1
-    ] != enabled_marker_path(repo_root):
+    if not _project_scope_active(repo_root):
         return CheckResult(
             "Git hooks",
             True,
@@ -323,9 +343,7 @@ def _check_ci_workflow() -> CheckResult:
             "not in a git repo",
             required=False,
         )
-    if not is_enabled(repo_root) or effective_marker(repo_root)[
-        1
-    ] != enabled_marker_path(repo_root):
+    if not _project_scope_active(repo_root):
         return CheckResult(
             "CI workflow",
             True,

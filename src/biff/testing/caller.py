@@ -68,5 +68,5 @@ def bound_to(state: ServerState, session_id: str = "test-session") -> ServerStat
     Binding names the session without registering it, so a test can read
     the state's tty and session key before the first identified call attaches.
     """
-    state.bind(SessionRouting(session_id))
+    state.bind(SessionRouting(session_id), off=state.checkout.off)
     return state

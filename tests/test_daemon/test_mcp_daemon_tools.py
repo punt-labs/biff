@@ -114,7 +114,7 @@ async def test_binding_a_session_starts_the_channel_feed_on_biffd(
     in_process = state.emitter
     feed = McpAssembly.feed_channel_from(rig.link("kai"), state)
 
-    state.bind(SessionRouting("s-fed"))
+    state.bind(SessionRouting("s-fed"), off=state.checkout.off)
 
     assert state.emitter is not in_process  # the channel loop serves biffd's
     deadline = asyncio.get_running_loop().time() + 3.0
@@ -148,7 +148,7 @@ async def test_activation_detach_closes_daemon_tool_connection(
 
 async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO))
-    state.bind(SessionRouting("s-ack"))
+    state.bind(SessionRouting("s-ack"), off=state.checkout.off)
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
 
     text = await ack.channel_ack("0" * 32)
@@ -161,7 +161,7 @@ async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), dormant=True)
-    state.bind(SessionRouting("s-ack-dormant"))
+    state.bind(SessionRouting("s-ack-dormant"), off=state.checkout.off)
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
 
     text = await ack.channel_ack("0" * 32)

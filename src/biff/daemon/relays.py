@@ -102,7 +102,7 @@ class RelayPool:
         """Return the factory that builds the relay a session's config selects."""
         return lambda resolved: RelaySelector(
             resolved.config, resolved.data_dir
-        ).select(dormant=False)
+        ).select()
 
     @property
     def connection_count(self) -> int:

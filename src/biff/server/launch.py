@@ -31,7 +31,6 @@ class McpLaunch:
             self.toggle,
             self.display,
             unread_dir=UNREAD_DIR,
-            dormant=not is_enabled(resolved.repo_root),
             markers=partial(is_enabled, resolved.repo_root),
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,

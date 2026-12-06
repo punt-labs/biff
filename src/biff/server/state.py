@@ -113,8 +113,11 @@ class ServerState:
     # per-session file name inside it once the session is known.
     unread_dir: Path | None = None
 
-    def bind(self, routing: SessionRouting) -> None:
+    def bind(self, routing: SessionRouting, *, off: bool) -> None:
         """Point this server at the session *routing* names.
+
+        *off* is the caller's one reading of ``checkout.off`` for this decision:
+        a second read here could disagree with the caller's.
 
         The same session again is a no-op.  A different session_id on this
         long-lived process is the owning session changing id in place
@@ -132,5 +135,5 @@ class ServerState:
             )
         self.channel_check.reset()
         # a repo that has not enabled biff opens nothing in biffd
-        if not self.checkout.off:
+        if not off:
             self.session_bound(routing)

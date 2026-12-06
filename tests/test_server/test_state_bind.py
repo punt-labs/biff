@@ -20,7 +20,7 @@ def test_new_state_is_unbound(tmp_path: Path) -> None:
 def test_bind_sets_tty_and_session_key(tmp_path: Path) -> None:
     state = _state(tmp_path)
     routing = SessionRouting("sess-1")
-    state.bind(routing)
+    state.bind(routing, off=state.checkout.off)
     assert state.bound_session_id is not None
     assert state.tty == routing.routing_id
     assert session_key_of(state) == routing.session_key("rmh")
@@ -29,15 +29,15 @@ def test_bind_sets_tty_and_session_key(tmp_path: Path) -> None:
 def test_binding_the_same_session_again_is_a_no_op(tmp_path: Path) -> None:
     state = _state(tmp_path)
     routing = SessionRouting("sess-1")
-    state.bind(routing)
-    state.bind(SessionRouting("sess-1"))
+    state.bind(routing, off=state.checkout.off)
+    state.bind(SessionRouting("sess-1"), off=state.checkout.off)
     assert session_key_of(state) == routing.session_key("rmh")
 
 
 def test_binding_a_different_session_repoints(tmp_path: Path) -> None:
     state = _state(tmp_path)
-    state.bind(SessionRouting("sess-1"))
-    state.bind(SessionRouting("sess-2"))
+    state.bind(SessionRouting("sess-1"), off=state.checkout.off)
+    state.bind(SessionRouting("sess-2"), off=state.checkout.off)
     assert session_key_of(state) == SessionRouting("sess-2").session_key("rmh")
 
 
@@ -51,13 +51,13 @@ def test_bind_derives_the_unread_path_from_the_configured_directory(
     )
     assert state.unread_path is None
     routing = SessionRouting("sess-1")
-    state.bind(routing)
+    state.bind(routing, off=state.checkout.off)
     assert state.unread_path == routing.unread_path(tmp_path / "unread")
 
 
 def test_bind_leaves_no_unread_path_when_none_was_configured(tmp_path: Path) -> None:
     state = _state(tmp_path)
-    state.bind(SessionRouting("sess-1"))
+    state.bind(SessionRouting("sess-1"), off=state.checkout.off)
     assert state.unread_path is None
 
 
@@ -66,12 +66,12 @@ def test_rebinding_gives_the_new_session_a_fresh_channel_check(
 ) -> None:
     """A /clear is a new session: it inherits neither a cooldown nor a token."""
     state = _state(tmp_path)
-    state.bind(SessionRouting("sess-1"))
+    state.bind(SessionRouting("sess-1"), off=state.checkout.off)
     check = state.channel_check
     token = check.request("_INBOX.one")
     assert token is not None
 
-    state.bind(SessionRouting("sess-2"))
+    state.bind(SessionRouting("sess-2"), off=state.checkout.off)
 
     assert state.channel_check.acknowledge(token) is None
     assert state.channel_check.request("_INBOX.two") is not None

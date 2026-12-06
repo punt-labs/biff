@@ -59,7 +59,7 @@ def test_a_wall_with_relay_settings_in_the_environment_goes_straight_to_the_rela
     monkeypatch.setattr(cli_daemon, "DaemonNudge", _NoDaemon)
     shared = LocalRelay(tmp_path / "relay")  # stands in for the NATS relay
 
-    def select(self: RelaySelector, *, dormant: bool) -> LocalRelay:
+    def select(self: RelaySelector) -> LocalRelay:
         return shared
 
     monkeypatch.setattr(RelaySelector, "select", select)
@@ -115,7 +115,7 @@ def _use_relay(monkeypatch: pytest.MonkeyPatch, relay: Relay, tmp_path: Path) ->
     def load(user_override: str | None = None) -> ResolvedConfig:
         return resolved
 
-    def select(self: RelaySelector, *, dormant: bool) -> Relay:
+    def select(self: RelaySelector) -> Relay:
         return relay
 
     monkeypatch.setattr(cli_direct_wall, "load_cli_config", load)

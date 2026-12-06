@@ -19,11 +19,11 @@ class TestCreateState:
 
     def test_dormant_is_recorded(self) -> None:
         config = BiffConfig(user="kai", repo_name=_TEST_REPO)
-        assert create_state(config, dormant=True).checkout.dormant is True
+        assert create_state(config, dormant=True).checkout.off is True
 
     def test_not_dormant_by_default(self) -> None:
         config = BiffConfig(user="kai", repo_name=_TEST_REPO)
-        assert create_state(config).checkout.dormant is False
+        assert create_state(config).checkout.off is False
 
     def test_repo_root_stored(self, tmp_path: Path) -> None:
         config = BiffConfig(user="kai", repo_name=_TEST_REPO)

@@ -21,6 +21,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
+from biff._entry import Entry
+
 logger = logging.getLogger(__name__)
 
 # ── Git helpers ──────────────────────────────────────────────────────
@@ -282,6 +284,9 @@ def is_enabled(repo_root: Path | None) -> bool:
 
     The effective marker must enable this checkout and ``biff`` must be on
     ``PATH``. Only regular marker files count.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
     """
     if repo_root is None:
         return False
@@ -289,7 +294,12 @@ def is_enabled(repo_root: Path | None) -> bool:
 
 
 def effective_marker(repo_root: Path) -> tuple[bool, Path]:
-    """Return the activation decision and its deciding marker."""
+    """Return the activation decision and its deciding marker.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.  That is not absence:
+            reading it as "no marker" would turn biff off with nothing said.
+    """
     shared = scope_dir(repo_root, Scope.PROJECT)
     local = scope_dir(repo_root, Scope.LOCAL)
     for active, marker in (
@@ -298,19 +308,23 @@ def effective_marker(repo_root: Path) -> tuple[bool, Path]:
         (True, shared / "enabled"),
         (True, local / "enabled"),
     ):
-        if is_regular_file(marker):
+        if Entry(marker).is_file:
             return active, marker
     return False, shared / "enabled"
 
 
 def enablement_status(repo_root: Path) -> str:
-    """Describe the effective marker and the separate shared guide."""
+    """Describe the effective marker and the separate shared guide.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
+    """
     active, marker = effective_marker(repo_root)
     state = "enabled" if active else "off"
     suffix = ""
-    if marker.name == "disabled" and is_regular_file(enabled_marker_path(repo_root)):
+    if marker.name == "disabled" and Entry(enabled_marker_path(repo_root)).is_file:
         suffix = " (the shared guide still loads)"
-    elif not is_regular_file(marker):
+    elif not Entry(marker).is_file:
         suffix = " (marker absent)"
     return f"Biff checkout: {state} — {marker.relative_to(repo_root)}{suffix}"
 

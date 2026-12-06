@@ -22,6 +22,6 @@ def test_only_an_enabled_server_has_its_channel_feed_follow_the_session(
     bound: list[SessionRouting] = []
     object.__setattr__(state, "session_bound", bound.append)
 
-    state.bind(SessionRouting("sess-1"))
+    state.bind(SessionRouting("sess-1"), off=state.checkout.off)
 
     assert len(bound) == followed

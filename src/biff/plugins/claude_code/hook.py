@@ -50,7 +50,11 @@ def _is_biff_enabled() -> bool:
     from biff._stdlib import find_git_root, is_enabled  # noqa: PLC0415
 
     repo_root = find_git_root()
-    return repo_root is not None and is_enabled(repo_root)
+    try:
+        return repo_root is not None and is_enabled(repo_root)
+    except OSError as exc:  # a hook cannot fail a call: name the unreadable path
+        logger.warning("biff cannot read %s: %s", exc.filename, exc.strerror)
+        return False
 
 
 def _has_beads() -> bool:

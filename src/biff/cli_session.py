@@ -101,7 +101,7 @@ async def cli_session_host(
     resolved = load_cli_config(user_override=user_override, start=start)
     config = resolved.config
 
-    relay = RelaySelector(config, resolved.data_dir).select(dormant=False)
+    relay = RelaySelector(config, resolved.data_dir).select()
     try:
         host = SessionHost(
             relay=relay,

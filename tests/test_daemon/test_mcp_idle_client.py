@@ -139,7 +139,7 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
     )
     link = rig.link("kai")
     shown = McpAssembly.answer_from(link, create_server(state), state)
-    state.bind(SessionRouting("kai-session"))
+    state.bind(SessionRouting("kai-session"), off=state.checkout.off)
 
     async def nothing() -> None:
         """Run after the mail is confirmed: nothing here."""

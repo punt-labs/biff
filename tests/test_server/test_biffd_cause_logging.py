@@ -176,7 +176,7 @@ def _bound_descriptions(
     tmp_path: Path, link: McpLink
 ) -> tuple[DaemonDescriptions, object]:
     state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
-    state.bind(SessionRouting("s-1"))
+    state.bind(SessionRouting("s-1"), off=state.checkout.off)
     server = app.create_server(state)
     return McpAssembly.answer_from(link, server, state), state
 

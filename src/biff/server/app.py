@@ -115,14 +115,15 @@ class _LiveSession:
         async with self._gate:
             await self._gate.wait_for(lambda: not self._repointing)
             self._last_caller = caller
-            if self._must_repoint(state, caller):
+            off = state.checkout.off  # one reading decides the whole repoint
+            if self._must_repoint(state, caller, off=off):
                 self._repointing = True
                 try:
                     await self._gate.wait_for(lambda: self._in_flight == 0)
-                    if state.checkout.off and state.checkout.follow_enablement:
+                    if off and state.checkout.follow_enablement:
                         await self._detach(state)
                     else:
-                        await self.attach(state, caller)
+                        await self.attach(state, caller, off=off)
                 finally:
                     self._repointing = False
                     self._gate.notify_all()
@@ -134,15 +135,20 @@ class _LiveSession:
                 self._in_flight -= 1
                 self._gate.notify_all()
 
-    def _must_repoint(self, state: ServerState, caller: CallerIdentity) -> bool:
-        off = state.checkout.off
+    def _must_repoint(
+        self, state: ServerState, caller: CallerIdentity, *, off: bool
+    ) -> bool:
         other = state.bound_session_id != caller.session_id
         if off:
             return self._attached or (not state.checkout.follow_enablement and other)
         return other or not self._attached or not self._named
 
-    async def attach(self, state: ServerState, caller: CallerIdentity) -> None:
+    async def attach(
+        self, state: ServerState, caller: CallerIdentity, *, off: bool
+    ) -> None:
         """Bind *state* to *caller*'s session and take biffd's name for it.
+
+        *off* is the caller's one reading of the checkout for this decision.
 
         Runs with no call in flight: from :meth:`call` or at startup.
         """
@@ -151,8 +157,8 @@ class _LiveSession:
             # /clear or resume changed session_id in place: forget the old
             # session before the server is pointed at the new one.
             await self._detach(state)
-        state.bind(caller.routing)
-        if not state.checkout.off:
+        state.bind(caller.routing, off=off)
+        if not off:
             await self._take_name(state)
             self._attached = True
 
@@ -196,10 +202,11 @@ class _LiveSession:
                     told = ""
 
     async def _sync_activation(self, state: ServerState) -> None:
-        if state.checkout.off:
+        off = state.checkout.off
+        if off:
             await self._detach(state)
         elif not self._attached and self._last_caller is not None:
-            await self.attach(state, self._last_caller)
+            await self.attach(state, self._last_caller, off=off)
 
     async def _detach(self, state: ServerState) -> None:
         """Forget the attached session here; biffd keeps its row and files.
