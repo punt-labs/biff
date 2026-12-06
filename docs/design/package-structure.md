@@ -242,10 +242,22 @@ policy itself:
 `make design-rings` runs `oo-ratchet design` with `rings.toml`: the same four
 rings without the component axis. It is advisory and not part of `make check`.
 
+`make check-design` runs `oo-ratchet design src/biff --base-ref <base>
+--enforce`, and `make check` runs it. It compares the branch with its merge base
+and fails when the branch adds a gate-capable finding: a layer import, a size
+cap, a thick entry point, an unlayered module or a stateless single-method
+class. Findings the branch removes, and the advisory findings (feature envy,
+data clumps and the like), are reported but never fail it. The base is
+`DESIGN_BASE`, `origin/main` by default, so fetch `main` before running it
+locally. In CI the pull-request job sets `DESIGN_BASE` to the pull request's
+base branch through the step's environment, writes the verdict to the step
+summary, and fails the job on make's status.
+
 The `[tool.oo-ratchet.goal]` tables in `pyproject.toml` set the target for
 `oo-ratchet goal show`: for the layers, design, oo, coupling and suppressions
-checks, how many gaps are allowed. They run in advise mode, each `allow` is the
-count measured when the grid landed, and an `allow` is only lowered.
+checks, how many gaps are allowed. They run in advise mode. Each `allow` is the
+count measured the last time the code shrank, and an `allow` is only lowered:
+when a change removes gaps, it lowers the `allow` to the new count.
 
 Widening a layer's `imports`, or removing a violation by relabeling, is a policy
 change. Widening fails `--check` unless the change lands alone with
