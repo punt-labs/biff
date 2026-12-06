@@ -204,8 +204,9 @@ that talk to the daemon are a new layer on top of it
 (\S\ref{sec:daemon}, \S\ref{sec:daemonops}).  The layer adds the three
 situations a client can be in --- attached, detached, and facing an absent
 daemon --- and the four operations that move between them.  It proves that
-a client never holds a relay handle, that attaching and detaching leave
-the relay exactly as it was, that a daemon that does not exist holds
+a client never holds a relay handle, that attaching a new session dials through the daemon alone, that
+detaching the last client releases the always-on subscriptions and leaves the
+connection as it was, that a daemon that does not exist holds
 nothing, and that every state with an attached client can reach a state in
 which that client's arrivals are delivered (\S\ref{sec:modelcheck}).  The
 transport machinery of the earlier refinements is unchanged and unweakened;
@@ -649,9 +650,12 @@ to the daemon.  $holdsHandle$ is the set of clients that hold a relay
 handle of their own.  It is empty in every state and no operation adds
 to it: that is invariant~1 of DES-095, ``no client state holds a relay
 handle'', stated as the predicate $holdsHandle = \emptyset$.  The
-operations that touch $attached$ ($ClientAttach$, $ClientDetach$) are
-$\Xi$ on $Connection$ --- attaching or detaching a client neither dials,
-nor tears down, nor rebinds a subscription --- so the relay handle that
+operations that touch $attached$ ($ClientAttach$, $ClientDetach$) change
+$Connection$ only in the daemon's own right --- an attach of a new session
+dials through the daemon's relay, and the last detach releases the
+always-on subscriptions, but neither gives a client a handle, tears the
+connection down or advances the generation except by the daemon's own dial
+--- so the relay handle that
 exists when $connState \in \{ connected, reconnecting, halfOpen \}$ has
 one owner, the daemon, and the number of handles per target is the
 cardinality of $Connection$, which is one.  A dropped daemon takes every
@@ -1408,8 +1412,10 @@ dropped-client window.)
 
 \begin{schema}{Subscribe}
   \Delta Connection \\
+  \Xi DaemonLayer \\
   kind? : SubKind
   \where
+  attached \neq \emptyset \\
   connState = connected \\
   subGen(kind?) < generation \\
   subGen' = subGen \oplus \{ kind? \mapsto generation \} \\
@@ -1453,12 +1459,25 @@ $subGen$'s other kinds included.  The model rebinds one kind per step;
 \texttt{PushFeed} rebinds its three kinds together, which is a refinement
 of that (\S\ref{sec:freetypes}).
 
+The guard $attached \neq \emptyset$ records that the feeds run only while
+the session has a client: \texttt{Session.attach\_as} starts the talk feed
+and the push feed, and \texttt{Session.detach} stops them on the last
+detach ($ClientDetach$ below), releasing every subscription.  A daemon with
+no attached client therefore never opens a subscription, and the initial
+subscribe after a last detach is the one a later $ClientAttach$ enables.
+The model keeps one aggregate $subGen$ and one $attached$ set for the
+target, where the code keeps a pair of feeds per session; the aggregate is
+exact for one session and, for several, treats the release as happening
+when the last client of the target leaves.
+
 \subsection{Subscribe Retry (Transient Subscribe Failure)}
 
 \begin{schema}{SubscribeRetry}
   \Xi Connection \\
+  \Xi DaemonLayer \\
   kind? : SubKind
   \where
+  attached \neq \emptyset \\
   connState = connected \\
   subGen(kind?) < generation
 \end{schema}
@@ -1659,16 +1678,20 @@ A client is in one of three situations with respect to the daemon:
 \emph{attached} ($c \in attached$), \emph{detached} (the daemon is up and
 $c \notin attached$), or facing an \emph{absent} daemon
 ($daemon = daemonAbsent$, so $attached = \emptyset$).  Four operations
-move between them, and none of the four dials, closes or rebinds anything
-on the relay except $DaemonExit$, which discards the whole process.
+move between them.  $ClientAttach$ may dial the relay (for a session without
+a row) and $ClientDetach$ releases the subscriptions on the last detach;
+neither closes the relay or advances anything else, and $DaemonExit$ discards
+the whole process.
 
 \subsection{Client Attach}
 
 \begin{schema}{ClientAttach}
   \Delta DaemonLayer \\
-  \Xi Connection \\
-  \Xi SessionStore \\
+  \Delta Connection \\
+  \Delta SessionStore \\
   c? : CLIENT \\
+  key? : SESSIONKEY \\
+  value? : KVVALUE \\
   outcome! : AttachOutcome
   \where
   daemon = daemonUp \\
@@ -1677,16 +1700,75 @@ on the relay except $DaemonExit$, which discards the whole process.
   daemon' = daemon \\
   attached' = attached \cup \{ c? \} \\
   holdsHandle' = holdsHandle \\
+  wallValue' = wallValue \\
+  ( key? \in \dom sessions \land sessions' = sessions ) \lor
+  ( key? \notin \dom sessions \land
+    sessions' = sessions \oplus \{ key? \mapsto value? \} \land
+    \# sessions' \leq maxSessions ) \\
+  ( ( connState' = connState \land
+      kvProvisioned' = kvProvisioned \land
+      streamsProvisioned' = streamsProvisioned \land
+      namesProvisioned' = namesProvisioned \land
+      wtmpAvailable' = wtmpAvailable \land
+      generation' = generation \land
+      subGen' = subGen \land
+      reconnectEpoch' = reconnectEpoch \land
+      spuriousTeardown' = spuriousTeardown \land
+      epochPending' = epochPending \land
+      ( connState = connected \lor key? \in \dom sessions ) ) \lor \\
+    ( connState = disconnected \land
+      connState' = connected \land
+      kvProvisioned' = ztrue \land
+      streamsProvisioned' = ztrue \land
+      namesProvisioned' = ztrue \land
+      wtmpAvailable' = wtmpAvailable \land
+      ( ( generation < maxGeneration \land generation' = generation + 1 )
+        \lor ( generation = maxGeneration \land generation' = generation ) )
+      \land
+      subGen' = subGen \land
+      reconnectEpoch' = 0 \land
+      spuriousTeardown' = spuriousTeardown \land
+      epochPending' = zfalse ) ) \\
   outcome! = attachOk
 \end{schema}
 
 A client's authenticated \texttt{hello}.  The daemon is up and its relay
-not closed; the client joins $attached$.  The relay is untouched
-($\Xi Connection$): a client that attaches to a daemon whose relay is
-$disconnected$ does not cause a dial --- the daemon's lazy
-$EnsureConnected$ does, on the first request.  This is where the model
-differs from the process-per-session relay it replaces, in which every
-attach was a dial.
+not closed; the client joins $attached$ and $key?$ names the session the
+hello opens.  The session is registered through the relay:
+\texttt{Session.register} calls \texttt{PresenceRow.ensure}, which reads the
+session's row (\texttt{get\_session}) and, finding none, writes it
+(\texttt{update\_session}); finding one, it keeps the row and refreshes its
+liveness.  Every such call goes through the relay's lazy connect, so a hello
+that registers a session dials when the relay is $disconnected$.  The schema
+has the following cases.
+
+\begin{itemize}
+  \item \emph{New session} ($key? \notin \dom sessions$).  The row is
+    written ($sessions' = sessions \oplus \{ key? \mapsto value? \}$) and
+    the connection must be $connected$ afterwards: either it already was
+    (the connection is unchanged), or it was $disconnected$ and the attach
+    dials, with the effect of the fresh-dial branch of $EnsureConnected$
+    ($generation$ advanced and saturated at $maxGeneration$, the handles
+    provisioned, $reconnectEpoch$ and $epochPending$ reset, $subGen$ and
+    $spuriousTeardown$ preserved).  From $reconnecting$ and $halfOpen$ the
+    attach is not enabled, exactly as $EnsureConnected$ is not: the hello
+    waits on a connect that nats-py or the wedge detector must finish.
+    A dial that fails is $EnsureConnectFailed$ and attaches no client.
+  \item \emph{Session with a row} ($key? \in \dom sessions$).  The row is
+    kept and only its liveness is refreshed, which the model does not
+    track.  The relay may be left as it is, in any state but $closed$
+    (the daemon already holds the session, so the hello makes no relay
+    call), or, from $disconnected$, dialled (the daemon was restarted and
+    the row outlived it).  The model does not record which sessions the
+    daemon holds, so the two are both allowed.
+\end{itemize}
+
+The earlier model made attaching $\Xi Connection$ and deferred the dial to
+the first request.  That was wrong for a session without a row: the dial
+happens at hello time, before the client is attached.  The attach no longer
+leaves the relay untouched, and $ClientAttach$ and $ClientDetach$ are no
+longer $\Xi$ on $Connection$.  $holdsHandle$ is unchanged: the dial is the
+daemon's, and no client gains a relay handle.
 
 \begin{schema}{ClientAttachRefused}
   \Xi NatsRelayState \\
@@ -1708,20 +1790,39 @@ attaches.
 
 \begin{schema}{ClientDetach}
   \Delta DaemonLayer \\
-  \Xi Connection \\
+  \Delta Connection \\
   \Xi SessionStore \\
   c? : CLIENT
   \where
   c? \in attached \\
   daemon' = daemon \\
   attached' = attached \setminus \{ c? \} \\
-  holdsHandle' = holdsHandle
+  holdsHandle' = holdsHandle \\
+  connState' = connState \\
+  kvProvisioned' = kvProvisioned \\
+  streamsProvisioned' = streamsProvisioned \\
+  namesProvisioned' = namesProvisioned \\
+  wtmpAvailable' = wtmpAvailable \\
+  generation' = generation \\
+  reconnectEpoch' = reconnectEpoch \\
+  spuriousTeardown' = spuriousTeardown \\
+  epochPending' = epochPending \\
+  ( ( attached \neq \{ c? \} \land subGen' = subGen ) \lor
+    ( attached = \{ c? \} \land
+      subGen' = \{ talk \mapsto 0, inboxNotify \mapsto 0, wallNotify \mapsto 0,
+        channelCheck \mapsto 0 \} ) )
 \end{schema}
 
-A dropped connection.  The relay and its subscriptions are
-exactly as they were: with the last client gone the daemon keeps the relay
-connection, and the next client finds it warm.  A detach never ends a
-session; that is a property of the session model
+A dropped connection.  The relay connection, its generation and its
+handles are exactly as they were: with the last client gone the daemon
+keeps the relay connection, and the next client finds it warm.  The
+always-on subscriptions are not.  \texttt{Session.detach} stops the talk feed
+and the push feed when no connection remains, and each feed releases every
+subscription it holds (\texttt{TalkFeed.stop}, \texttt{PushFeed.stop}); the
+model's $subGen$ returns to $0$ for every kind on the last detach, and is
+untouched while another client remains.  A later $ClientAttach$ followed by
+$Subscribe$ for each kind opens them again, on the live generation.  A
+detach never ends a session; that is a property of the session model
 (\texttt{session-model.tex}), not of the transport.
 
 \subsection{Daemon Exit and Start}
@@ -1772,8 +1873,7 @@ pending arrivals is not tracked by this model.  Mail that
 the daemon has fetched but not yet acknowledged is held in process memory and
 is outside the relay's unread count that the model keeps.  The first hello of a
 session reads the presence row through the relay before the client is
-attached, so the code dials at hello time where $ClientAttach$ defers the dial
-to the first request; the model is the authority and the code is to conform.
+attached, and $ClientAttach$ dials at that point.
 
 \begin{schema}{DaemonStart}
   \Delta DaemonLayer \\
