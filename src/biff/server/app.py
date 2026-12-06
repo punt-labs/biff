@@ -125,11 +125,11 @@ class _LiveSession:
                 if self._must_repoint(state, caller, off=off):
                     self._repointing = True
                     try:
-                        await self._gate.wait_for(lambda: self._in_flight == 0)
-                        # The markers may have changed while waiting: take the
-                        # one reading this call answers with from here on.
-                        pin.close()
-                        off = pin.enter_context(state.checkout.pinned())
+                        if self._in_flight:
+                            await self._gate.wait_for(lambda: self._in_flight == 0)
+                            # The markers may have changed while it waited: the
+                            # call acts on, and answers with, them as they are now.
+                            off = state.checkout.renewed()
                         if off and state.checkout.follow_enablement:
                             await self._detach(state)
                         else:

@@ -96,6 +96,18 @@ class Checkout:
             reading.close()
             _PINNED.reset(token)
 
+    def renewed(self) -> bool:
+        """Read the markers again; inside a call, its reading becomes this one.
+
+        A call that waited for another call to finish acts on the markers as
+        they are when its wait ends, not as they were when it began.
+
+        Raises:
+            UnreadableMarkerError: As :attr:`off`.
+        """
+        reading = _PINNED.get()
+        return reading.renew(self._read) if reading.admits(id(self)) else self._read()
+
     @contextmanager
     def pinned(self) -> Generator[bool]:
         """Read the markers once and answer with it until the block ends.

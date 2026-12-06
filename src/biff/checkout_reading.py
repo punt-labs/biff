@@ -56,6 +56,13 @@ class CheckoutReading:
             self._off = read()
         return self._off
 
+    def renew(self, read: Callable[[], bool]) -> bool:
+        """Take the reading again with *read*; while the call lasts, it is kept."""
+        off = read()
+        if self._open:
+            self._off = off
+        return off
+
     def close(self) -> None:
         """End the reading with its call; code still running then reads afresh."""
         self._open = False

@@ -39,3 +39,16 @@ def test_a_task_the_reserving_task_spawns_is_not_inside() -> None:
         return await asyncio.create_task(child())
 
     assert asyncio.run(scenario()) is False
+
+
+def test_a_renewed_reading_is_what_later_readers_answer_with() -> None:
+    reading = CheckoutReading(7)
+    reading.answer(lambda: True)
+
+    assert (
+        reading.renew(lambda: False),
+        reading.answer(lambda: True),
+    ) == (
+        False,
+        False,
+    )

@@ -6,7 +6,9 @@ import asyncio
 import logging
 import os
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -90,13 +92,27 @@ async def test_attach_binds_and_follows_on_the_same_answer(tmp_path: Path) -> No
     assert (bound, live._attached) == (["sess-1"], True)
 
 
+class _Switch:
+    """A markers reader whose answer the test flips at a moment it chooses."""
+
+    def __init__(self) -> None:
+        self.enabled = True
+
+    def __call__(self) -> bool:
+        return self.enabled
+
+
+@pytest.mark.parametrize("reserved", [False, True])
 async def test_a_checkout_disabled_while_a_repoint_waits_is_seen_by_the_new_call(
-    tmp_path: Path,
+    tmp_path: Path, reserved: bool
 ) -> None:
-    """Disabled during the wait for the old session's call: the new call sees it."""
-    # Reads: the first call, the second call's entry, then its read after the wait.
-    markers = _Toggling(True, True, False)
-    state, bound = _state(markers, tmp_path)
+    """Disabled during the wait for the old session's call: the new call sees it.
+
+    *reserved* is how the caller middleware runs a call: its reading reserved
+    before the call starts, and taken by the call's first reader.
+    """
+    switch = _Switch()
+    state, bound = _state(cast("_Toggling", switch), tmp_path)
     live = app._LiveSession()
     release = asyncio.Event()
     seen: list[bool] = []
@@ -106,15 +122,17 @@ async def test_a_checkout_disabled_while_a_repoint_waits_is_seen_by_the_new_call
             await release.wait()
 
     async def second() -> None:
-        async with live.call(state, CallerIdentity("sess-2", "main")):
-            seen.append(state.checkout.off)
+        with state.checkout.reserved() if reserved else nullcontext():
+            async with live.call(state, CallerIdentity("sess-2", "main")):
+                seen.append(state.checkout.off)
 
     holder = asyncio.create_task(first())
     while not live._in_flight:  # pyright: ignore[reportPrivateUsage]
         await asyncio.sleep(0)
     repointing = asyncio.create_task(second())
-    for _ in range(5):  # let the second call reach its wait
+    while not live._repointing:  # pyright: ignore[reportPrivateUsage]
         await asyncio.sleep(0)
+    switch.enabled = False  # disabled while the second call waits its turn
     release.set()
     await asyncio.gather(holder, repointing)
 
