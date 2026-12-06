@@ -2,12 +2,10 @@
 
 Models ``docs/specs/talk.tex``: the two-phase handshake, the bounded
 notification queue, session-scoped delivery, and the mutual-invite
-tie-break.  The biffd daemon (for the CLI and the REPL) and the in-process MCP
-server each compose a single mutable :class:`TalkState` into their (frozen)
-session context and feed every NATS talk notification into
-:meth:`TalkState.receive`.  Both read it with :meth:`TalkState.drain_for_agent`:
-biffd returns the read to a client, the MCP server returns it through a tool and
-fires a tool-list-changed push.
+tie-break.  The biffd daemon (for the CLI, the REPL and ``biff mcp``) composes a
+single mutable :class:`TalkState` into each (frozen) session context and feeds
+every NATS talk notification into :meth:`TalkState.receive`.  A read is
+:meth:`TalkState.drain_for_agent`, and biffd returns it to the client.
 
 This module holds the state machine.  It composes the received frames'
 queue, with its drop-oldest overflow (:class:`~biff.talk_queue.TalkQueue`),

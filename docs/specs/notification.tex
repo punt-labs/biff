@@ -170,7 +170,7 @@ ephemeral talk messages.
   NotifyResult ::= notifySent | notifyDropped
 \end{zed}
 
-The outcome of a \texttt{notify\_tool\_list\_changed} attempt.
+The outcome of a \texttt{HandshakeDelivery.notify()} attempt.
 \emph{Erratum}: earlier drafts claimed $notifyDropped$ was only the
 initial default value and that every notification-triggering operation
 produces $notifySent$.  That is false once a send can genuinely fail
@@ -434,7 +434,7 @@ invariant, $natsConn = natsConnected \implies session = sessCaptured$,
 glossed as ``a connected NATS client implies a captured session,'' with
 the accompanying claim in Section~\ref{sec:sessioncapture} that ``once
 captured, the session reference is never invalidated.''  That claim is
-false of the running system.  $notify\_tool\_list\_changed()$'s
+false of the running system.  \texttt{HandshakeDelivery.notify()}'s
 suspenders branch clears the stored session reference to \texttt{None}
 when a send raises---a live NATS connection survives the send failure
 untouched, but the cached session reference does not---so
@@ -1756,7 +1756,7 @@ tick.
 $MessagePushCallback$ is the identity transition on every modelled
 variable---$unreadCount$, $readDesc$, $pendingNotify$, and $notifyLost$
 included---because it never calls \texttt{refresh\_read\_messages} or
-\texttt{notify\_tool\_list\_changed} directly (DES-020/DES-021); the code
+\texttt{HandshakeDelivery.notify()} directly (DES-020/DES-021); the code
 side of this callback does exactly one visible-to-the-model-adjacent
 thing, waking the poller out of napping, and that wake lives entirely
 outside $NotificationState$'s vocabulary---the poller's active/napping
@@ -1919,7 +1919,7 @@ Root cause~\#1, ``dropped \texttt{tools/list\_changed} mid-session, no
 recovery.''  A suspenders send can fail---the stored
 \texttt{ServerSession} may be attached to a stream the client has
 already torn down---independently of whether the NATS connection
-itself is healthy.  $notify\_tool\_list\_changed()$'s suspenders branch
+itself is healthy.  \texttt{HandshakeDelivery.notify()}'s suspenders branch
 catches exactly this and clears the stored session reference so the
 poller stops hammering a dead stream:
 
@@ -2859,46 +2859,32 @@ above is a single lock shared by all three sites---not three separate
 locks, because the race is precisely between \emph{different} sites,
 and three independent locks would each protect their own site from
 itself while leaving every cross-site interleaving open.  A single
-\texttt{asyncio.Lock()} at module scope in \texttt{\_descriptions.py},
+\texttt{asyncio.Lock()}, the \texttt{\_lock} field of
+\texttt{HandshakeDelivery} in \texttt{handshake\_delivery.py},
 held across exactly the following region at each site, is what the
 proof requires:
 
 \begin{itemize}
-  \item \textbf{Suspenders} (\texttt{notify\_tool\_list\_changed()},
-    suspenders branch): acquire before the
-    \texttt{if \_session is not None:} read; hold across
-    \texttt{await \_session.send\_tool\_list\_changed()}; release only
-    after \emph{both} \texttt{\_session} and \texttt{\_pending\_notify}
-    have been written in the \texttt{except} branch (or, on success,
-    after the function returns).  The pre-session branch
-    (\texttt{\_pending\_notify = True}) is a plain synchronous write
-    with no \texttt{await} in it and does not need the lock on its own
-    account, but taking it anyway is harmless and keeps one acquisition
-    point per call.
-  \item \textbf{Belt} (\texttt{notify\_tool\_list\_changed()}, belt
-    branch): acquire before \texttt{ctx = get\_context()}; hold across
-    \texttt{await ctx.send\_notification(...)}; release only after
-    \texttt{\_session = ctx.session} on success, or after the (new,
-    round~2) \texttt{\_pending\_notify = True} re-arm on a caught
-    non-\texttt{RuntimeError} failure.  Do \emph{not} release between
-    the send and the session/pending-notify write---that gap is exactly
-    what $beltPnSnapshot$ models, and releasing early reopens the race
-    the proof just closed.
-  \item \textbf{Capture/reconnect flush} (\texttt{capture\_session()}):
-    acquire before the \texttt{if not \_pending\_notify: return} read
-    (a session that has nothing to flush still needs the lock to
-    observe a consistent $pendingNotify$, matching $CaptureSessionFlushBegin$'s
-    read of it); hold across \texttt{await
-    session.send\_tool\_list\_changed()}; release only after
-    \texttt{\_pending\_notify} and \texttt{\_session} are both settled
-    in the \texttt{except} branch (round~2: set
-    \texttt{\_pending\_notify = True} there, matching
-    $CaptureSessionFlushFail$), or after the function returns on
-    success.  \texttt{\_session = session}, the unconditional first line
-    of \texttt{capture\_session()}, happens before the
-    $pendingNotify$ check and is not itself part of this critical
-    section---it has no failure mode and nothing else reads or writes
-    $pendingNotify$ around it.
+  \item \textbf{Suspenders} (\texttt{HandshakeDelivery.notify()} with no
+    request context, which sends through \texttt{\_notify\_standalone()}):
+    the lock is taken before \texttt{\_notify\_standalone()} reads
+    \texttt{\_session} and held across the send, until both
+    \texttt{\_pending\_notify} and \texttt{\_session} are written from
+    its outcome.  \texttt{notify()} records the debt
+    (\texttt{\_pending\_notify}) before its first \texttt{await}, outside
+    the lock: a plain synchronous write that only raises the debt.
+  \item \textbf{Belt} (\texttt{HandshakeDelivery.notify()} with a request
+    context on a client that needs the list-changed notification): the
+    lock is held across \texttt{ctx.send\_notification(...)} and released
+    only after \texttt{\_session = ctx.session} and the delivery count
+    are written.  Releasing between the send and those writes is exactly
+    the gap $beltPnSnapshot$ models.
+  \item \textbf{Capture/reconnect flush} (\texttt{capture\_session()} and
+    \texttt{flush\_owed()}): each takes the lock before it reads
+    \texttt{\_pending\_notify} and holds it across the send in
+    \texttt{\_notify\_standalone()}, until \texttt{\_pending\_notify} and
+    \texttt{\_session} are settled.  \texttt{capture\_session()} also
+    writes \texttt{\_session = session} inside the same held region.
 \end{itemize}
 
 The scope is the same shape at all three sites: \emph{acquire before
@@ -6441,7 +6427,7 @@ path they use is somehow exempt from $NotifyBeltSendFail$
 specification.  $WallPost$/$TalkStart$ model the tool handler that
 mutates state and notifies \emph{inline}, in one atomic step, as an
 abstraction of the whole request; $NotifyBelt$/$NotifyBeltBegin$ model
-the underlying \texttt{notify\_tool\_list\_changed()} call in isolation,
+the underlying \texttt{HandshakeDelivery.notify()} call in isolation,
 as used by $KVWallReceive$ and $NatsTalkCallback$'s downstream poller
 tick.  Splitting $WallPost$/$TalkStart$ the same way $NotifyBelt$ was
 split is a straightforward, mechanical extension of this section's

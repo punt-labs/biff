@@ -119,7 +119,7 @@ Each needs an owner ruling or a code change; none is closed by this PR.
 | A retired run reconnects | `HelloNewRun` reinstates any run id other than the current one, so `r1` can reclaim a session from `r2` | `Session.attach` refuses it, and `test_a_replaced_run_that_reconnects_is_refused_for_good` requires the refusal. Closing this needs a retired-runs component in `DaemonSide` |
 | First hello dials | `ClientAttach` is `Xi Connection`: attaching causes no dial | `PresenceRow.ensure` reads the relay during the first hello |
 | Fetched mail in memory | `durable` is the relay's unread count and survives `DaemonExit` | With NATS, `Methods._read` holds fetched, unacknowledged mail in process memory, outside that count, so the restart result does not cover it |
-| Recovery claims | `DaemonExit` is enabled in every transport state, so the generic deadlock check cannot report a wedge and the subscription-liveness formula holds trivially through an exit | The in-process recovery claims are evidenced by the frozen daemon-free variants, not by the extended model (see `nats-relay.tex`, Daemon Exit and Start) |
+| Recovery claims | `DaemonExit` is enabled in every transport state, so the generic deadlock check cannot report a wedge and the subscription-liveness formula holds trivially through an exit | The transport model's recovery claims are evidenced by the frozen daemon-free variants, not by the extended model (see `nats-relay.tex`, Daemon Exit and Start) |
 
 ## Spec scope note
 

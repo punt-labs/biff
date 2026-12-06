@@ -17,6 +17,7 @@ import pytest
 
 from biff.models import Message
 from biff.testing import NotificationTracker
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -223,7 +224,7 @@ class TestTargetedPushNotification:
         await sender.deliver(
             Message(
                 from_user="eric",
-                to_user=kai.state.session_key,  # targeted — user:tty
+                to_user=session_key_of(kai.state),  # targeted — user:tty
                 body="direct ping",
             ),
             sender_key="eric:eeee0002",

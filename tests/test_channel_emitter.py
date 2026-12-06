@@ -310,8 +310,8 @@ class TestInitialisationGate:
         await rig.emitter.check()
         assert len(rig.sink.frames) == 1
 
-    async def test_initialized_asks_the_poller_for_a_pass(self, rig: _Rig) -> None:
-        """O1: the gate opening is an arrival; the poller runs the sender."""
+    async def test_initialized_asks_the_feed_for_a_pass(self, rig: _Rig) -> None:
+        """O1: the gate opening is an arrival; the feed runs the sender."""
         rig.open()
         assert rig.wakes == [1]
 
@@ -339,7 +339,7 @@ class TestMesg:
         await rig.emitter.check()
         assert len(rig.sink.frames) == 2
 
-    async def test_a_tool_call_asks_the_poller_for_a_pass(self, rig: _Rig) -> None:
+    async def test_a_tool_call_asks_the_feed_for_a_pass(self, rig: _Rig) -> None:
         """O2: ``/mesg y`` is a tool call; the pass after it sends what was held."""
         rig.wakes.clear()
         rig.emitter.tool_called()
@@ -872,7 +872,7 @@ class TestRetry:
         await rig.emitter.deferred_send()
         assert rig.sink.frames == []
 
-    async def test_a_poller_pass_with_no_arrival_leaves_it_dormant(
+    async def test_a_feed_pass_with_no_arrival_leaves_it_dormant(
         self, rig: _Rig
     ) -> None:
         """O9: a liveness wake must not retry a stalled client every 5 s."""
@@ -956,7 +956,7 @@ class TestChannelModeOff:
         assert rig.arrivals.reads == 0
         assert not off.is_timer_armed()
 
-    async def test_gates_do_not_wake_the_poller_with_channel_mode_off(
+    async def test_gates_do_not_wake_the_feed_with_channel_mode_off(
         self, rig: _Rig
     ) -> None:
         """O11."""
@@ -1200,8 +1200,8 @@ class TestClose:
 
 
 class TestOutsideChannelMode:
-    async def test_a_reconnect_still_wakes_the_poller(self, rig: _Rig) -> None:
-        """A subscription rebind must wake the default-mode poller too."""
+    async def test_a_reconnect_still_wakes_the_feed(self, rig: _Rig) -> None:
+        """A subscription rebind must wake the default-mode feed too."""
         woken: list[int] = []
         off = rig.build_emitter(lambda: woken.append(1))
         off.reconnected()

@@ -79,6 +79,7 @@ __all__ = [
     "kai_state",
     "local_relay",
     "recorder",
+    "relay",
     "rig",
     "running",
     "shared_data_dir",
@@ -187,6 +188,7 @@ class DaemonCaller:
     state: ServerState
     session_id: str
     server: ChannelServer[ServerState]
+    relay: Relay
 
     @property
     def transcript(self) -> Transcript:
@@ -199,7 +201,7 @@ class DaemonCaller:
         ``call``, ``recording`` and ``client`` all name the user's session, so the
         three act as the same session.  ``_caller=...`` acts as another caller.
         ``_caller=None`` is not "no caller": the stamped client fills in the user's
-        session, as it fills in its default for every in-process fixture.  A
+        session, as it fills in its default for every fixture.  A
         client made with ``stamped=False`` sends no ``_caller`` at all.
         """
         return await self.recording.call(tool, **args)
@@ -324,7 +326,7 @@ class DaemonRig:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
 
         The server's state is bound to the client's session, so
-        ``state.session_key`` reads before the first call.  *session_id* names
+        ``session_key_of(state)`` reads before the first call.  *session_id* names
         that session (``<user>-session`` by default, with the rig's suffix when
         rigs share a relay).  *config* is the user's configuration (``kind``,
         ``launched_by``, ``poll_interval`` ...): the state has it and biffd
@@ -340,7 +342,7 @@ class DaemonRig:
         has the server's tool descriptions and status file follow biffd's arrivals
         subscription, as ``biff mcp`` does; the feed binds on the first call, so it
         needs *bound* false.  *fields*
-        are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
+        are the optional fields of the state (``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
         each user's sessions ``tty1``, ``tty2`` in the order they first call.
@@ -353,14 +355,13 @@ class DaemonRig:
             raise ValueError(msg)
         where = self._repo_of(repo, config)
         session = session_id or f"{user}-session{self.session_suffix}"
-        # The state has no relay of its own; a test seeds and reads the one biffd
-        # holds, through the files it shares.
-        fields.setdefault("relay", LocalRelay(where.data_dir))
+        # The state has no relay; a test seeds and reads the one biffd holds,
+        # through the files it shares, on the caller's ``relay``.
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
         self.resolver.configure(where, given)
-        state = create_state(given, where.data_dir, **fields)
+        state = create_state(given, **fields)
         if bound:
             bound_to(state, session)
         key = user if where is self.resolver.main else f"{user}@{where.name}"
@@ -390,7 +391,9 @@ class DaemonRig:
             session=session,
             stamped=stamped,
         )
-        return DaemonCaller(user, client, recording, state, session, server)
+        return DaemonCaller(
+            user, client, recording, state, session, server, LocalRelay(where.data_dir)
+        )
 
     async def unbound_client(
         self, user: str, repo_name: str, **fields: Unpack[StateFields]
@@ -574,7 +577,7 @@ async def rig(
     """A daemon over local relays, with no client on it yet.
 
     Its transcript is saved under ``tests/transcripts`` when the test is marked
-    ``transcript``, as the in-process fixtures saved theirs.
+    ``transcript``, as every fixture saves its own.
     """
     async with running(
         tmp_path, monkeypatch, local_relay, repo_name=config.repo_name
@@ -607,6 +610,12 @@ async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
 def state(kai: DaemonCaller) -> ServerState:
     """The server state behind kai's client, bound to kai's session."""
     return kai.state
+
+
+@pytest.fixture(name="relay")
+def relay(kai: DaemonCaller) -> Relay:
+    """The relay a test stages and reads what biffd holds through, as kai's."""
+    return kai.relay
 
 
 @pytest.fixture(name="kai_state")

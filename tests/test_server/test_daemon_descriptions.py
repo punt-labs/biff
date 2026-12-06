@@ -46,7 +46,6 @@ class _Rig:
         self.unread = tmp_path / "unread.json"
         self.state: ServerState = create_state(
             BiffConfig(user="kai", repo_name="_test-shown"),
-            tmp_path / "data",
             unread_path=self.unread,
         )
         self.server: FastMCP[ServerState] = create_server(self.state)

@@ -285,7 +285,6 @@
   ],
   "biff.server.state": [
     "biff._stdlib",
-    "biff.relay",
     "biff.server.arrivals_snapshot",
     "biff.server.channel_check",
     "biff.server.channel_emitter",
@@ -293,7 +292,6 @@
     "biff.server.status_display"
   ],
   "biff.server.state_factory": [
-    "biff.relay",
     "biff.server.status_display"
   ],
   "biff.server.talk_description": [

@@ -78,7 +78,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
                 "Use {N}s, {N}m or {N}h format (e.g. 2s, 5m, 1h), or n to disable."
             )
 
-        repo_root = state.repo_root
+        repo_root = state.checkout.repo_root
         if repo_root is not None:
             existing = load_yaml_local(repo_root)
             existing["poll_interval"] = parsed or 0  # never 0.0: that is rejected above

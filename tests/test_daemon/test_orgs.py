@@ -1,4 +1,4 @@
-"""Org repos are rediscovered while a session lives, as the in-process server does."""
+"""Org repos are rediscovered while a session lives."""
 
 from __future__ import annotations
 

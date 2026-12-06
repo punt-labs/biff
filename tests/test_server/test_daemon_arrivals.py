@@ -1,4 +1,4 @@
-"""DaemonArrivals detects what the in-process reader does, from biffd's reports."""
+"""DaemonArrivals detects each kind of arrival from biffd's reports."""
 
 from __future__ import annotations
 

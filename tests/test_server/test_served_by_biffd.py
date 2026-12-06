@@ -7,7 +7,6 @@ import asyncio
 import pytest
 
 from biff.daemon.presence import PresenceRow
-from biff.server.state import ServerState
 from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
@@ -20,10 +19,10 @@ async def kai(rig: DaemonRig) -> DaemonCaller:
     return await rig.unbound_client("kai", "_test-biffd")
 
 
-async def _biffd_registers(state: ServerState, session_id: str) -> str:
+async def _biffd_registers(kai: DaemonCaller, session_id: str) -> str:
     """Write the row biffd writes for *session_id*, and return its key."""
     routing = SessionRouting(session_id)
-    await PresenceRow(state.relay, state.config, routing, "/p").ensure()
+    await PresenceRow(kai.relay, kai.state.config, routing, "/p").ensure()
     return routing.session_key("kai")
 
 
@@ -36,15 +35,15 @@ async def test_calls_and_a_repoint_leave_the_rows_biffd_wrote(
         return "tty1"
 
     object.__setattr__(state, "biffd_tty_name", accepts)
-    first = await _biffd_registers(state, "sess-1")
-    second = await _biffd_registers(state, "sess-2")
+    first = await _biffd_registers(kai, "sess-1")
+    second = await _biffd_registers(kai, "sess-2")
 
     await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
     await kai.client.call_tool("who", {"_caller": caller_for("sess-2")})
     await rig.stack.aclose()  # the MCP server shuts down; biffd's rows must survive it
 
-    keys = {f"{s.user}:{s.tty}" for s in await state.relay.get_sessions()}
-    logouts = [e for e in await state.relay.get_wtmp() if e.event == "logout"]
+    keys = {f"{s.user}:{s.tty}" for s in await kai.relay.get_sessions()}
+    logouts = [e for e in await kai.relay.get_wtmp() if e.event == "logout"]
     assert (state.bound_session_id, keys, logouts) == (
         "sess-2",
         {first, second},

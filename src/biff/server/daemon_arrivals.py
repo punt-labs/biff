@@ -29,7 +29,7 @@ _INVITE_LOG = 256  # accepted invites remembered, to name a live one
 class DaemonArrivals:
     """Detects each kind of arrival from biffd's snapshot and its talk events.
 
-    The same detection as the in-process reader: mail is ordered by the inbox's
+    Mail is ordered by the inbox's
     high-water mark, a wall by its key, an invite and a talk message by counters
     that rise as biffd's events arrive and never fall.  The last-sent records
     advance only through a reading's ``commit``.

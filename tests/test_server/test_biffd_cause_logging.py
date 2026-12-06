@@ -137,7 +137,7 @@ async def _no_connection(_identity: ClientIdentity) -> DaemonClient:
 async def test_a_status_reply_that_is_not_an_object_is_logged_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    state = create_state(BiffConfig(user="kai", repo_name="_test-cause"), tmp_path)
+    state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
     server = app.create_server(state)
     link = McpLink(user="kai", cwd="/w", connect=_no_connection)
     shown: DaemonDescriptions = McpAssembly.answer_from(link, server, state)
@@ -175,7 +175,7 @@ class _Nothing:
 def _bound_descriptions(
     tmp_path: Path, link: McpLink
 ) -> tuple[DaemonDescriptions, object]:
-    state = create_state(BiffConfig(user="kai", repo_name="_test-cause"), tmp_path)
+    state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
     state.bind(SessionRouting("s-1"))
     server = app.create_server(state)
     return McpAssembly.answer_from(link, server, state), state

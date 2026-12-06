@@ -19,6 +19,7 @@
   "biff.check_stamp_file": "core_adapters",
   "biff.checkout_transport": "tools_adapters",
   "biff.chunking": "core_domain",
+  "biff.checkout": "daemon_application",
   "biff.ci_workflow": "tools_adapters",
   "biff.cli_app": "tools_entry",
   "biff.cli_console": "tools_adapters",

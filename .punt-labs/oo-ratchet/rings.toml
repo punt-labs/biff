@@ -93,6 +93,7 @@ domain = [
 ]
 application = [
     "biff._enablement_plugins",
+    "biff.checkout",
     "biff.cli_context",
     "biff.client.held_reply",
     "biff.client.host",

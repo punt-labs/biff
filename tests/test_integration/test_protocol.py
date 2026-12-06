@@ -15,10 +15,11 @@ from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
 from biff.models import BiffConfig, UserSession
-from biff.relay import LocalRelay
+from biff.relay import LocalRelay, Relay
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
+from tests._state import session_key_of
 
 from .conftest import CallToolResult
 
@@ -107,7 +108,7 @@ class TestSessionCapture(_TrackedKai):
 
         _, tracker = tracked_client
         before = tracker.tool_list_changed_count
-        # Simulate what the poller does: send notification outside tool context
+        # Simulate what biffd's arrival feed does: notify outside a tool context
         await PROCESS_SESSION.handshake_delivery.notify()
         await asyncio.sleep(0.05)
         assert tracker.tool_list_changed_count > before
@@ -188,36 +189,42 @@ class TestAlwaysLoadMeta:
 
 
 class TestPlanToolProtocol:
-    async def test_set_plan(self, biff_client: Client[Any], state: ServerState) -> None:
+    async def test_set_plan(
+        self, biff_client: Client[Any], state: ServerState, relay: Relay
+    ) -> None:
         result = await biff_client.call_tool("plan", {"message": "refactoring auth"})
         assert "refactoring auth" in _text(result)
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "refactoring auth"
 
     async def test_update_plan(
-        self, biff_client: Client[Any], state: ServerState
+        self, biff_client: Client[Any], state: ServerState, relay: Relay
     ) -> None:
         await biff_client.call_tool("plan", {"message": "first plan"})
         await biff_client.call_tool("plan", {"message": "second plan"})
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "second plan"
 
 
 class TestBiffToggleProtocol:
-    async def test_disable(self, biff_client: Client[Any], state: ServerState) -> None:
+    async def test_disable(
+        self, biff_client: Client[Any], state: ServerState, relay: Relay
+    ) -> None:
         result = await biff_client.call_tool("mesg", {"enabled": False})
         assert "is n" in _text(result)
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.biff_enabled is False
 
-    async def test_enable(self, biff_client: Client[Any], state: ServerState) -> None:
+    async def test_enable(
+        self, biff_client: Client[Any], state: ServerState, relay: Relay
+    ) -> None:
         await biff_client.call_tool("mesg", {"enabled": False})
         result = await biff_client.call_tool("mesg", {"enabled": True})
         assert "is y" in _text(result)
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.biff_enabled is True
 
@@ -227,10 +234,8 @@ class TestFingerProtocol:
         result = await biff_client.call_tool("finger", {"user": "nobody"})
         assert "Never logged in" in _text(result)
 
-    async def test_shows_plan(
-        self, biff_client: Client[Any], state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_shows_plan(self, biff_client: Client[Any], relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="reviewing PRs")
         )
         result = await biff_client.call_tool("finger", {"user": "eric"})
@@ -238,10 +243,8 @@ class TestFingerProtocol:
         assert "reviewing PRs" in text
         assert "Login: eric" in text
 
-    async def test_at_prefix(
-        self, biff_client: Client[Any], state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_at_prefix(self, biff_client: Client[Any], relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="coding")
         )
         result = await biff_client.call_tool("finger", {"user": "@eric"})
@@ -253,13 +256,9 @@ class TestWhoProtocol:
         result = await biff_client.call_tool("who", {})
         assert "kai" in _text(result)
 
-    async def test_lists_active(
-        self, biff_client: Client[Any], state: ServerState
-    ) -> None:
-        await state.relay.update_session(
-            UserSession(user="kai", tty="tty1", plan="coding")
-        )
-        await state.relay.update_session(
+    async def test_lists_active(self, biff_client: Client[Any], relay: Relay) -> None:
+        await relay.update_session(UserSession(user="kai", tty="tty1", plan="coding"))
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="reviewing")
         )
         result = await biff_client.call_tool("who", {})
@@ -269,26 +268,26 @@ class TestWhoProtocol:
 
 
 class TestSendMessageProtocol:
-    async def test_send(self, biff_client: Client[Any], state: ServerState) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+    async def test_send(self, biff_client: Client[Any], relay: Relay) -> None:
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         result = await biff_client.call_tool(
             "write",
             {"to": f"eric:{_ERIC_TTY}", "message": "PR is ready"},
         )
         assert "eric" in _text(result)
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
         assert unread[0].body == "PR is ready"
 
     async def test_send_with_at_prefix(
-        self, biff_client: Client[Any], state: ServerState
+        self, biff_client: Client[Any], relay: Relay
     ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         await biff_client.call_tool(
             "write",
             {"to": f"@eric:{_ERIC_TTY}", "message": "hello"},
         )
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
         assert unread[0].to_user == f"eric:{_ERIC_TTY}"
 
@@ -299,14 +298,14 @@ class TestCheckMessagesProtocol:
         assert "No new messages" in _text(result)
 
     async def test_receives_and_marks_read(
-        self, biff_client: Client[Any], state: ServerState
+        self, biff_client: Client[Any], state: ServerState, relay: Relay
     ) -> None:
         from biff.models import Message
 
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="check this out",
             )
         )

@@ -53,12 +53,9 @@ This specification models three interacting state machines:
 The key invariants proven by this model concern the connection and the
 subscriptions bound to it: no state is stuck in the half-open wedge, and
 a live connection never keeps a subscription stranded on a superseded
-client.  The in-process sessions-KV watcher that an earlier version of
-this specification also modelled (the fix for biff-udp) is gone with the
-in-process engine (DES-110): sessions are read through the daemon, and no
-watcher of the sessions bucket exists, so its state machine, its
-$SubKind$ constructor $kvWatch$ and its frozen counterexample variant were
-removed rather than left to describe code that does not exist.
+client.  No sessions-KV watcher is modelled: sessions are read through the
+daemon, and no watcher of the sessions bucket exists, so the state machine
+has no $SubKind$ constructor for one.
 
 A second invariant, added to close a recurring class of wedge
 bugs, concerns the connection itself.  A NATS connection can
@@ -189,11 +186,10 @@ restructuring: setting $SubKind$ to a singleton $\{ talk \}$ recovers
 exactly the third invariant's state space, and the family was
 deliberately built to outlive its original two members --- its later
 extensions to $wallNotify$ and $channelCheck$ are that prediction already
-exercised, not a hypothetical.  (Two constructors have since been removed
-with the code they described: one for the dual-session companion's inbox SUB
-(PL-231), and $kvWatch$, for the sessions-KV watcher's consumer, with the
-in-process engine (DES-110).  The family changes one constructor at a
-time and never by a new state variable.)
+exercised, not a hypothetical.  (The family has no constructor for the dual-session companion's inbox SUB
+or for a sessions-KV watcher's consumer, because no code opens either.  The
+family changes one constructor at a time and never by a new state
+variable.)
 
 A seventh refinement, added here, models the per-user daemon of DES-095
 (\texttt{docs/design/biffd.md}).  Until now every client process opened
@@ -1119,12 +1115,8 @@ keeps feeding \texttt{\_tracked} while the connection is otherwise idle:
 the three consecutive timeouts the gate counts must actually occur inside
 one keepalive window, which requires \emph{some} periodic
 \texttt{\_tracked}-wrapped request to fire at a cadence no coarser than
-the keepalive floor.  The in-process poller's tick loop was once that
-source: it issued a \texttt{get\_wall()} round-trip every
-\texttt{poll\_interval} (active) or \texttt{nap\_interval} (napping)
-regardless of whether wall's content changed.  PL-1367 (DES-087) removed that
-tick loop, and DES-110 removed the poller with the in-process engine.  The
-\texttt{\_tracked} request that now runs on a cadence with nothing else
+the keepalive floor.  No tick loop polls the wall on a timer.  The
+\texttt{\_tracked} request that runs on a cadence with nothing else
 happening is each attached session's heartbeat (\texttt{Heartbeat} in
 \texttt{src/biff/daemon/heartbeat.py}, a KV read-modify-write every
 \texttt{HEARTBEAT\_SECONDS} $= 60$\,s in \texttt{daemon/server.py}).  This is a
@@ -1868,8 +1860,8 @@ A consequence for the checks of \S\ref{sec:modelcheck}.  Because $DaemonExit$
 is enabled in every transport state, the generic deadlock check can no longer
 report a wedge whose recovery transitions have been removed, and the
 subscription-liveness formula holds trivially on any path through an exit
-(both $subGen(k)$ and $generation$ become $0$).  The in-process recovery
-claims are therefore evidenced by the frozen variants, which carry no daemon
+(both $subGen(k)$ and $generation$ become $0$).  The recovery claims of
+the transport model are therefore evidenced by the frozen variants, which carry no daemon
 layer (\texttt{nats-relay-passA-nowedge.tex},
 \texttt{nats-relay-xko-isconnected.tex}), not by the extended model.
 Restart recovery of unread mail is invariant~4 of DES-095 (stated in
@@ -2121,8 +2113,7 @@ verified by model checking with probcli (\texttt{z-spec test}):
 %% default); override it to point elsewhere.  probcli is not assumed to be
 %% on PATH.  Each run prints "CTL Formula TRUE." for the shipped spec.
 %%
-%% Four-kind model (kvWatch and the Watcher removed with the in-process
-%% engine, DES-110): at DEFAULT_SETSIZE 1 the state space is 43,789 states /
+%% Four-kind model: at DEFAULT_SETSIZE 1 the state space is 43,789 states /
 %% 455,054 transitions, every operation covered, no invariant violation, no
 %% deadlock, and the formula below is TRUE for k = talk, inboxNotify,
 %% wallNotify and channelCheck (about one minute each when run alone;

@@ -160,7 +160,6 @@ class _Rig:
         unread = self.base / f"unread-{session_id}"
         state = create_state(
             BiffConfig(user=user, repo_name=self.repo, relay_url=self.nats.url),
-            self.base / f"data-{session_id}",
             unread_dir=unread,
         )
         link = self.link(user)

@@ -309,9 +309,8 @@ Each step is a pull request that lowers the baseline:
 
 1. Split `relay.py` into the `Relay` protocol (`daemon_application`) and
    `LocalRelay` (`daemon_adapters`). It clears the largest group of edges.
-2. Done: the in-process MCP tool logic left the `biff mcp` process, and the
-   in-process server path is deleted. biffd serves every messaging tool; the
-   MCP process's state holds a `DormantRelay`.
+2. Done: biffd serves every messaging tool, and the `biff mcp` process's
+   state holds no relay.
 3. Move each package into its directory, one package per PR, so the layer of a
    module is visible from its path.
 4. Create new modules in their target cell from the start.

@@ -10,7 +10,6 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from biff.daemon.presence import PresenceRow
-from biff.server import state as state_module
 from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.process_session import PROCESS_SESSION
 from biff.session_routing import SessionRouting
@@ -26,22 +25,22 @@ class _Switch:
     def __init__(self) -> None:
         self.on = True
 
-    def __call__(self, repo_root: Path | None) -> bool:
-        del repo_root
+    def __call__(self) -> bool:
         return self.on
 
 
 @pytest.fixture
-def switch(monkeypatch: pytest.MonkeyPatch) -> _Switch:
-    flip = _Switch()
-    monkeypatch.setattr(state_module, "is_enabled", flip)
-    return flip
+def switch() -> _Switch:
+    return _Switch()
 
 
 @pytest.fixture
-async def kai(rig: DaemonRig, tmp_path: Path) -> DaemonCaller:
+async def kai(rig: DaemonRig, tmp_path: Path, switch: _Switch) -> DaemonCaller:
     return await rig.unbound_client(
-        "kai", "_test-follow", repo_root=tmp_path, follow_enablement=True
+        "kai",
+        "_test-follow",
+        repo_root=tmp_path,
+        markers=switch,
     )
 
 
@@ -61,7 +60,7 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
     object.__setattr__(state, "biffd_tty_name", accepts)
     object.__setattr__(state, "activation_detached", unbound)
     routing = SessionRouting("sess-1")
-    await PresenceRow(state.relay, state.config, routing, "/p").ensure()
+    await PresenceRow(kai.relay, state.config, routing, "/p").ensure()
 
     caller = {"_caller": caller_for("sess-1")}
     await kai.client.call_tool("who", caller)
@@ -70,8 +69,8 @@ async def test_disabling_the_checkout_detaches_the_server_but_not_biffds_row(
     switch.on = True
     await kai.client.call_tool("who", caller)
 
-    keys = {f"{s.user}:{s.tty}" for s in await state.relay.get_sessions()}
-    logouts = [e for e in await state.relay.get_wtmp() if e.event == "logout"]
+    keys = {f"{s.user}:{s.tty}" for s in await kai.relay.get_sessions()}
+    logouts = [e for e in await kai.relay.get_wtmp() if e.event == "logout"]
     assert (DISABLED_NOTICE in str(off), len(detached) >= 1, logouts) == (
         True,
         True,

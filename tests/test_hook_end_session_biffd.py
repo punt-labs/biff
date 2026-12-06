@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 def _sentinels(repo_name: str) -> Path:
-    """Where the removed shutdown reaper read sentinels; nothing may write here."""
+    """The directory no process may write sentinels into; biffd owns shutdown."""
     return biff_data_dir() / "sentinels" / repo_name
 
 

@@ -9,10 +9,10 @@ relay.
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
@@ -23,11 +23,9 @@ from biff.client.connection import (
     ClientIdentity,
     ConnectionLostError,
     DaemonClient,
-    DaemonError,
     DaemonUnreachableError,
 )
 from biff.daemon.relays import ResolvedSession
-from biff.frame_reply import ErrorCode
 from biff.markers import (
     clear_plan_marker,
     read_plan_marker,
@@ -112,7 +110,7 @@ async def test_a_server_biffd_answers_lists_every_tool_and_no_other(
 async def test_binding_a_session_starts_the_channel_feed_on_biffd(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
-    state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "feed")
+    state = create_state(BiffConfig(user="kai", repo_name=REPO))
     in_process = state.emitter
     feed = McpAssembly.feed_channel_from(rig.link("kai"), state)
 
@@ -129,7 +127,7 @@ async def test_binding_a_session_starts_the_channel_feed_on_biffd(
 async def test_activation_detach_closes_daemon_tool_connection(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
-    state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "feed")
+    state = create_state(BiffConfig(user="kai", repo_name=REPO))
     link = rig.link("kai")
     McpAssembly.feed_channel_from(link, state)
     await link.ask("s-tools", "who")
@@ -149,7 +147,7 @@ async def test_activation_detach_closes_daemon_tool_connection(
 
 
 async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
-    state = create_state(BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack")
+    state = create_state(BiffConfig(user="kai", repo_name=REPO))
     state.bind(SessionRouting("s-ack"))
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
 
@@ -162,9 +160,7 @@ async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
 async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
-    state = create_state(
-        BiffConfig(user="kai", repo_name=REPO), tmp_path / "ack", dormant=True
-    )
+    state = create_state(BiffConfig(user="kai", repo_name=REPO), dormant=True)
     state.bind(SessionRouting("s-ack-dormant"))
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
 
@@ -180,7 +176,6 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
     unread = tmp_path / "unread"
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
-        tmp_path / "named",
         unread_dir=unread,
     )
     server = create_server(state)
@@ -206,58 +201,6 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
     )
 
 
-class _Tripwire:
-    """A relay stand-in that records every attribute anything reaches for."""
-
-    def __init__(self) -> None:
-        self.touched: list[str] = []
-
-    def __getattr__(self, name: str) -> object:
-        self.touched.append(name)
-        raise AttributeError(name)
-
-
-async def _refuses(identity: ClientIdentity) -> DaemonClient:
-    del identity
-    raise DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's")
-
-
-async def _down(identity: ClientIdentity) -> DaemonClient:
-    del identity
-    msg = "biffd is not running"
-    raise DaemonUnreachableError(msg)
-
-
-@pytest.mark.parametrize("how", ["refused", "down", "accepted"])
-async def test_a_daemon_held_server_never_reaches_the_relay(
-    rig: DaemonRig, tmp_path: Path, how: str
-) -> None:
-    """Credentials go only to the relay biffd was seeded with: this opens none."""
-    wire = _Tripwire()
-    state = create_state(
-        BiffConfig(user="kai", repo_name=REPO),
-        tmp_path / "gated",
-        relay=cast("Relay", wire),
-        unread_dir=tmp_path / "unread-gated",
-    )
-    server = create_server(state)
-    link = {
-        "refused": McpLink(user="kai", cwd="/w", connect=_refuses, settle_seconds=0.1),
-        "down": McpLink(user="kai", cwd="/w", connect=_down, settle_seconds=0.1),
-        "accepted": rig.link("kai"),
-    }[how]
-    McpAssembly.answer_from(link, server, state)
-
-    async with StampedClient(
-        FastMCPTransport(server), caller=caller_for("s-gated")
-    ) as client:
-        with suppress(ToolError):  # a refused or absent biffd fails the tool itself
-            await client.call_tool("who", {})
-        await asyncio.sleep(0)
-
-    assert wire.touched == []
-
-
 async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
@@ -266,7 +209,6 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
     unread = tmp_path / "unread-wall"
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
-        rig.base,
         unread_dir=unread,
     )
     server = create_server(state)
@@ -369,7 +311,7 @@ async def test_last_prints_the_table_the_in_process_server_prints(
     key = SessionRouting("kai-session").session_key("kai")
     history = HistoryRelay(tmp_path / "relay", own_key=key, clock=now)
     async with running(tmp_path, monkeypatch, lambda _resolved: history) as rig:
-        kai = await rig.client("kai", relay=history)
+        kai = await rig.client("kai")
         await kai.call("who")
         await history.seed_other_sessions()
 

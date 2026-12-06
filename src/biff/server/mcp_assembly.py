@@ -54,8 +54,8 @@ class McpAssembly:
     def feed_channel_from(link: McpLink, state: ServerState) -> DaemonChannelFeed:
         """Have *state*'s channel events come from biffd's subscription.
 
-        The emitter is replaced before the server is created, so the channel
-        loop serves the one that reads biffd; the feed follows the session the
+        The emitter is set before the server is created, so the channel loop
+        serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
         feed = DaemonChannelFeed(

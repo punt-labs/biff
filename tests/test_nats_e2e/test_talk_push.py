@@ -23,6 +23,7 @@ import pytest
 from mcp.types import TextContent
 
 from biff.testing import NotificationTracker
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -124,7 +125,7 @@ class TestTalkPushNotification:
                 from_user="eric",
                 body="PR looks good",
                 from_key="eric:eeee0002",
-                to_key=kai.state.session_key,
+                to_key=session_key_of(kai.state),
             )
             desc = await _wait_for_talk_description(kai.client, "[TALK]")
             assert "new message" in desc
@@ -149,7 +150,7 @@ class TestTalkPushNotification:
                 from_user="eric",
                 body="notification test",
                 from_key="eric:eeee0002",
-                to_key=kai.state.session_key,
+                to_key=session_key_of(kai.state),
             )
             await _wait_for_talk_description(kai.client, "[TALK]")
             # The notification is delivered asynchronously — poll for it.
@@ -178,7 +179,7 @@ class TestTalkPushNotification:
                     from_user="eric",
                     body=f"rapid message {i}",
                     from_key="eric:eeee0002",
-                    to_key=kai.state.session_key,
+                    to_key=session_key_of(kai.state),
                 )
             await _wait_for_talk_description(kai.client, "[TALK]")
             read = await _talk_read(kai.client)
@@ -200,8 +201,8 @@ class TestTalkPushNotification:
                 nc,
                 from_user="eric",
                 body="should be ignored",
-                from_key=kai.state.session_key,
-                to_key=kai.state.session_key,
+                from_key=session_key_of(kai.state),
+                to_key=session_key_of(kai.state),
             )
             await asyncio.sleep(1.0)
             desc_after = await _get_talk_description(kai.client)
@@ -229,7 +230,7 @@ class TestTalkPushNotification:
                 from_user="eric",
                 body="hello from eric",
                 from_key="eric:tty2",
-                to_key=kai.state.session_key,
+                to_key=session_key_of(kai.state),
             )
             await _wait_for_talk_description(kai.client, "[TALK]")
             read = await _talk_read(kai.client)
@@ -278,7 +279,7 @@ class TestTalkPushNotification:
                     from_user="eric",
                     body="after reconnect",
                     from_key="eric:eeee0002",
-                    to_key=kai.state.session_key,
+                    to_key=session_key_of(kai.state),
                 )
                 await asyncio.sleep(1.0)
                 desc = await _get_talk_description(kai.client)

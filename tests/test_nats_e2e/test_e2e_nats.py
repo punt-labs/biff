@@ -15,6 +15,7 @@ from nats.js.errors import NotFoundError
 
 from biff.models import Message
 from biff.nats_relay import NatsRelay
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from tests._daemon_relays import DaemonRelays
@@ -249,7 +250,7 @@ class TestTtyNameAutoAssign:
         every tool call goes through.
         """
         relay = daemon_relays.nats(_TEST_REPO)
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", f"Pre-disconnect: {session}"
 
@@ -258,7 +259,7 @@ class TestTtyNameAutoAssign:
         result = await kai.call("plan", message="back from nap")
         assert "back from nap" in result
 
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", (
             f"Post-reconnect: tty_name lost! Session: {session}"
@@ -272,9 +273,9 @@ class TestTtyNameAutoAssign:
         await kai.call("plan", message="testing")
 
         # Simulate heartbeat
-        await relay.heartbeat(kai.state.session_key)
+        await relay.heartbeat(session_key_of(kai.state))
 
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", (
             f"Post-heartbeat: tty_name lost! Session: {session}"
@@ -290,9 +291,9 @@ class TestTtyNameAutoAssign:
         await daemon_relays.replace_client(_TEST_REPO)
 
         # POP cycle: the heartbeat is the first write on the fresh client
-        await relay.heartbeat(kai.state.session_key)
+        await relay.heartbeat(session_key_of(kai.state))
 
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", f"Post-POP: tty_name lost! Session: {session}"
 
@@ -306,7 +307,7 @@ class TestTtyNameAutoAssign:
         await kai.call("plan", message="testing")
 
         # Read session directly from KV via biffd's relay
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None, "Session not found in KV"
         assert session.tty_name != "", f"tty_name is empty in KV! Session: {session}"
         assert session.tty_name.startswith("tty"), (

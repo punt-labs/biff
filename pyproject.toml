@@ -428,6 +428,7 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_application]
 prefixes = [
+    "checkout",
     "cli_context",
     "commands",
     "commands._messaging",

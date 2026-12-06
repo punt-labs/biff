@@ -167,7 +167,7 @@ class DaemonReadTools:
             else:
                 shown = f"{interval:g}s"
             status = f"Polling: active, interval={shown} ({interval:g}s)"
-        if self._state.checkout_off:
+        if self._state.checkout.off:
             # biffd would announce a session that cannot receive in this repository.
             return status
         try:

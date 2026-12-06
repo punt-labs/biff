@@ -785,7 +785,7 @@ class TestTeardownWindow:
 
 
 class TestOwedDebtIsRetried:
-    """A timed-out send is retried by the poller, not only by the next change."""
+    """A timed-out send is retried after its back-off, not only on the next change."""
 
     @pytest.fixture(autouse=True)
     def _no_backoff(self, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,8 +9,10 @@ from __future__ import annotations
 import pytest
 
 from biff.models import UserSession
+from biff.relay import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
+from tests._state import session_key_of
 
 
 @pytest.mark.transcript
@@ -40,19 +42,17 @@ class TestSoloWorkflow:
 class TestTeamPresenceWorkflow:
     """Multiple engineers checking on each other."""
 
-    async def test_team_presence(
-        self, recorder: RecordingClient, state: ServerState
-    ) -> None:
+    async def test_team_presence(self, recorder: RecordingClient, relay: Relay) -> None:
         recorder.transcript.title = "Team presence: who's online?"
         recorder.transcript.description = (
             "Check your team's status without interrupting anyone."
         )
 
         # Set up other team members
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="eric", tty="tty2", plan="reviewing PR #42")
         )
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="priya", tty="tty3", plan="debugging flaky test")
         )
 
@@ -104,7 +104,7 @@ class TestMessagingWorkflow:
     """Sending and checking messages in a solo session."""
 
     async def test_send_and_check(
-        self, recorder: RecordingClient, state: ServerState
+        self, recorder: RecordingClient, state: ServerState, relay: Relay
     ) -> None:
         recorder.transcript.title = "Messaging: send and check"
         recorder.transcript.description = (
@@ -118,10 +118,10 @@ class TestMessagingWorkflow:
         await recorder.call("who")
 
         # Simulate incoming message from eric (targeted to kai's session)
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="auth module looks good",
             )
         )
@@ -132,7 +132,7 @@ class TestMessagingWorkflow:
         assert "auth module looks good" in result
 
         # Register eric's session so the write can resolve the recipient
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="eric", tty="tty2", plan="reviewing PR #42")
         )
 

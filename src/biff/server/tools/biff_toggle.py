@@ -44,7 +44,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             OSError: An enablement artifact cannot be read, written, or removed.
             ValueError: The bundled workflow template cannot be rendered safely.
         """
-        repo_root = state.repo_root
+        repo_root = state.checkout.repo_root
         if repo_root is None:
             return "Error: not in a git repository."
 
@@ -65,7 +65,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
     @mcp.tool(name="status")
     async def status() -> str:
         """Report Biff's effective activation in this checkout."""
-        root = state.repo_root
+        root = state.checkout.repo_root
         return (
             enablement_status(root)
             if root

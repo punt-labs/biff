@@ -12,13 +12,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from biff.models import UserSession
-from biff.server.state import ServerState
+from biff.relay import Relay
 from biff.testing import RecordingClient
 
 
 class TestWhoOrdersByLastToolAt:
     async def test_row_order_follows_last_tool_at_not_last_active(
-        self, recorder: RecordingClient, state: ServerState
+        self, recorder: RecordingClient, relay: Relay
     ) -> None:
         # Two OTHER users, not "kai" -- the recorder's own call registers
         # (or refreshes) a "kai" session as a side effect, which would
@@ -27,7 +27,7 @@ class TestWhoOrdersByLastToolAt:
         now = datetime.now(UTC)
         # alice heartbeated most recently (highest last_active) but has
         # been idle the longest (oldest last_tool_at); bob is the reverse.
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="alice",
                 tty="aaa11111",
@@ -36,7 +36,7 @@ class TestWhoOrdersByLastToolAt:
                 last_tool_at=now - timedelta(minutes=10),
             )
         )
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="bob",
                 tty="bbb22222",

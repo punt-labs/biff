@@ -20,7 +20,8 @@ from biff.chunking import chunk_message
 from biff.formatting import _NO_PRINTABLE_TEXT
 from biff.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
-from tests._daemon_rig import DaemonCaller, DaemonRig, kai, rig, running, state
+from tests._daemon_rig import DaemonCaller, DaemonRig, kai, relay, rig, running, state
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from biff.relay import Relay
     from biff.server.state import ServerState
 
-__all__ = ["kai", "rig", "state"]
+__all__ = ["kai", "relay", "rig", "state"]
 
 _KAI = BiffConfig(user="kai", repo_name="_test-server")
 
@@ -93,10 +94,10 @@ async def _seed_row(
     row back proves the tool starts from what the test seeded.
     """
     await kai.call("who")
-    row = await state.relay.get_session(state.session_key)
+    row = await kai.relay.get_session(session_key_of(state))
     assert row is not None
-    await state.relay.update_session(row.model_copy(update=update))
-    seeded = await state.relay.get_session(state.session_key)
+    await kai.relay.update_session(row.model_copy(update=update))
+    seeded = await kai.relay.get_session(session_key_of(state))
     assert seeded is not None
     for name, value in update.items():
         assert getattr(seeded, name) == value, f"seed of {name} did not hold"
@@ -105,33 +106,35 @@ async def _seed_row(
 
 class TestBiffToggleTool:
     async def test_disable_messages(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         fn = _get_tool_fn(kai, "mesg")
         result = await fn(enabled=False)
         assert "is n" in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.biff_enabled is False
 
-    async def test_enable_messages(self, kai: DaemonCaller, state: ServerState) -> None:
+    async def test_enable_messages(
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
+    ) -> None:
         await _seed_row(kai, state, biff_enabled=False)
         fn = _get_tool_fn(kai, "mesg")
         result = await fn(enabled=True)
         assert "is y" in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.biff_enabled is True
 
     async def test_updates_last_active(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         # last_tool_at is what a call moves; no heartbeat does.
         old_time = datetime.now(UTC) - timedelta(seconds=300)
         await _seed_row(kai, state, last_tool_at=old_time)
         fn = _get_tool_fn(kai, "mesg")
         await fn(enabled=False)
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.last_tool_at > old_time
 
@@ -321,8 +324,8 @@ class TestFingerTool:
         result = await fn(user="nobody")
         assert "Never logged in" in result
 
-    async def test_shows_plan(self, kai: DaemonCaller, state: ServerState) -> None:
-        await state.relay.update_session(
+    async def test_shows_plan(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="refactoring auth")
         )
         fn = _get_tool_fn(kai, "finger")
@@ -330,20 +333,16 @@ class TestFingerTool:
         assert "refactoring auth" in result
         assert "Login: eric" in result
 
-    async def test_shows_availability(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_shows_availability(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, biff_enabled=False)
         )
         fn = _get_tool_fn(kai, "finger")
         result = await fn(user="eric")
         assert "Messages: off" in result
 
-    async def test_strips_at_prefix(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_strips_at_prefix(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="coding")
         )
         fn = _get_tool_fn(kai, "finger")
@@ -351,10 +350,8 @@ class TestFingerTool:
         assert "coding" in result
         assert "Login: eric" in result
 
-    async def test_shows_display_name(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_shows_display_name(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(
                 user="eric",
                 tty=_ERIC_TTY,
@@ -368,10 +365,8 @@ class TestFingerTool:
         assert "Login: eric" in result
         assert "Messages: on" in result
 
-    async def test_omits_name_when_empty(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_omits_name_when_empty(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="coding")
         )
         fn = _get_tool_fn(kai, "finger")
@@ -379,9 +374,9 @@ class TestFingerTool:
         assert "Name:" not in result
         assert "Messages: on" in result
 
-    async def test_targeted_finger(self, kai: DaemonCaller, state: ServerState) -> None:
+    async def test_targeted_finger(self, kai: DaemonCaller, relay: Relay) -> None:
         """user:tty shows a specific session."""
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="coding")
         )
         fn = _get_tool_fn(kai, "finger")
@@ -397,10 +392,8 @@ class TestFingerTool:
         result = await fn(user="eric:unknown")
         assert "No session on tty unknown" in result
 
-    async def test_shows_host_and_dir(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_shows_host_and_dir(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(
                 user="eric",
                 tty=_ERIC_TTY,
@@ -415,10 +408,10 @@ class TestFingerTool:
         assert "Dir: /home/eric/project" in result
 
     async def test_multi_tty_shows_header_once(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
         """Multiple TTYs show Login/Name once, not per-TTY."""
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="eric",
                 tty="tty1",
@@ -426,7 +419,7 @@ class TestFingerTool:
                 plan="coding",
             )
         )
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="eric",
                 tty="tty2",
@@ -450,11 +443,9 @@ class TestWhoTool:
         result = await fn()
         assert "kai" in result
 
-    async def test_lists_users(self, kai: DaemonCaller, state: ServerState) -> None:
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, plan="coding")
-        )
-        await state.relay.update_session(
+    async def test_lists_users(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(UserSession(user="kai", tty=_KAI_TTY, plan="coding"))
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="reviewing")
         )
         fn = _get_tool_fn(kai, "who")
@@ -462,11 +453,11 @@ class TestWhoTool:
         assert "kai" in result
         assert "eric" in result
 
-    async def test_shows_idle_time(self, kai: DaemonCaller, state: ServerState) -> None:
+    async def test_shows_idle_time(self, kai: DaemonCaller, relay: Relay) -> None:
         # Within the liveness window (60s of headroom to the 120s cutoff) so
         # the session is shown and idle renders as "1m".
         old_time = datetime.now(UTC) - timedelta(seconds=60)
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="eric", tty=_ERIC_TTY, plan="reviewing", last_active=old_time
             )
@@ -477,17 +468,17 @@ class TestWhoTool:
         assert "1m" in result
 
     async def test_hides_dead_sessions(
-        self, kai: DaemonCaller, state: ServerState, caplog: pytest.LogCaptureFixture
+        self, kai: DaemonCaller, caplog: pytest.LogCaptureFixture, relay: Relay
     ) -> None:
         """Sessions past the liveness window are dropped from the main table
         but still surfaced, unnamed, in the dead-session footnote
         (DES-057) once they exceed the wider DEAD_REPORT_SECONDS threshold."""
         old_time = datetime.now(UTC) - timedelta(days=2)
         recent_time = datetime.now(UTC) - timedelta(seconds=30)
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="old", tty="tty0", last_active=old_time, plan="vacation")
         )
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="recent", tty="tty0", last_active=recent_time, plan="coding"
             )
@@ -500,12 +491,10 @@ class TestWhoTool:
         assert "stopped responding" not in result  # logged, never shown
         assert "stopped responding (last seen 2d)" in caplog.text
 
-    async def test_sorted_by_idle_time(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    async def test_sorted_by_idle_time(self, kai: DaemonCaller, relay: Relay) -> None:
         now = datetime.now(UTC)
         # Both within the liveness window so both are shown.
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="zara",
                 tty="tty0",
@@ -513,7 +502,7 @@ class TestWhoTool:
                 last_active=now - timedelta(seconds=60),
             )
         )
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="alice",
                 tty="tty0",
@@ -526,20 +515,14 @@ class TestWhoTool:
         # Most recently active first
         assert result.index("alice") < result.index("zara")
 
-    async def test_name_includes_tty(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
-            UserSession(user="kai", tty=_KAI_TTY, plan="coding")
-        )
+    async def test_name_includes_tty(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(UserSession(user="kai", tty=_KAI_TTY, plan="coding"))
         fn = _get_tool_fn(kai, "who")
         result = await fn()
         assert f"kai:{_KAI_TTY}" in result
 
-    async def test_shows_host_column(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(
+    async def test_shows_host_column(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(
             UserSession(
                 user="kai",
                 tty=_KAI_TTY,
@@ -556,122 +539,124 @@ class TestWhoTool:
 
 class TestPlanTool:
     async def test_over_cap_plan_rejected(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         fn = _get_tool_fn(kai, "plan")
         await fn(message="keep me")
         result = await fn(message="x" * (PLAN_MAX_LENGTH + 1))
         assert "too long" in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "keep me"
 
     async def test_at_cap_plan_accepted(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         fn = _get_tool_fn(kai, "plan")
         result = await fn(message="x" * PLAN_MAX_LENGTH)
         assert "too long" not in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "x" * PLAN_MAX_LENGTH
 
-    async def test_sets_plan(self, kai: DaemonCaller, state: ServerState) -> None:
+    async def test_sets_plan(
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
+    ) -> None:
         fn = _get_tool_fn(kai, "plan")
         result = await fn(message="refactoring auth")
         assert "refactoring auth" in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "refactoring auth"
 
     async def test_sets_plan_source_manual(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         fn = _get_tool_fn(kai, "plan")
         await fn(message="refactoring auth")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan_source == "manual"
 
     async def test_source_auto_sets_plan_source(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         """Hooks pass source='auto' to mark plans as overwritable."""
         fn = _get_tool_fn(kai, "plan")
         await fn(message="→ feature-branch", source="auto")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "→ feature-branch"
         assert session.plan_source == "auto"
 
     async def test_overwrites_auto_plan_source(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         """Manual /plan overwrites an auto plan_source from a git hook."""
         await _seed_row(kai, state, plan="→ feature-branch", plan_source="auto")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="deep refactoring")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "deep refactoring"
         assert session.plan_source == "manual"
 
     async def test_auto_cannot_overwrite_manual(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         """Auto plan from git hook must not overwrite a manual /plan."""
         fn = _get_tool_fn(kai, "plan")
         await fn(message="deep refactoring")
         result = await fn(message="→ feature-branch", source="auto")
         assert "unchanged" in result
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "deep refactoring"
         assert session.plan_source == "manual"
 
     async def test_auto_overwrites_auto(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         """Auto plan can overwrite another auto plan (branch switch)."""
         await _seed_row(kai, state, plan="→ old-branch", plan_source="auto")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="→ new-branch", source="auto")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "→ new-branch"
         assert session.plan_source == "auto"
 
     async def test_auto_clears_empty_manual(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         """Auto plan can replace an empty manual plan (session start)."""
         await _seed_row(kai, state, plan="", plan_source="manual")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="→ feature-branch", source="auto")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "→ feature-branch"
         assert session.plan_source == "auto"
 
     async def test_updates_existing_plan(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await _seed_row(kai, state, plan="old plan")
         fn = _get_tool_fn(kai, "plan")
         await fn(message="new plan")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.plan == "new plan"
 
     async def test_updates_last_active(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         # last_tool_at is what a call moves; no heartbeat does.
         old_time = datetime.now(UTC) - timedelta(seconds=300)
         await _seed_row(kai, state, last_tool_at=old_time)
         fn = _get_tool_fn(kai, "plan")
         await fn(message="new work")
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.last_tool_at > old_time
 
@@ -716,58 +701,54 @@ class TestPlanTool:
 
 class TestSendMessageTool:
     async def test_sends_targeted_message(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         result = await fn(to=f"eric:{_ERIC_TTY}", message="hey, PR is ready")
         assert "eric" in result
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
         assert unread[0].from_user == "kai"
         assert unread[0].body == "hey, PR is ready"
 
     async def test_broadcast_delivers_to_user_mailbox(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
         """Broadcast delivery goes to user mailbox, not per-TTY."""
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="eric", message="hello")
         assert "eric" in result
-        unread = await state.relay.fetch_user_inbox("eric")
+        unread = await relay.fetch_user_inbox("eric")
         assert len(unread) == 1
 
-    async def test_strips_at_prefix(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+    async def test_strips_at_prefix(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         await fn(to=f"@eric:{_ERIC_TTY}", message="hello")
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
         assert unread[0].to_user == f"eric:{_ERIC_TTY}"
 
     async def test_delivers_when_biff_off(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, biff_enabled=False)
         )
         fn = _get_tool_fn(kai, "write")
         result = await fn(to=f"eric:{_ERIC_TTY}", message="urgent fix needed")
         assert "eric" in result
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
 
-    async def test_multiple_messages(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+    async def test_multiple_messages(self, kai: DaemonCaller, relay: Relay) -> None:
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         await fn(to=f"eric:{_ERIC_TTY}", message="first")
         await fn(to=f"eric:{_ERIC_TTY}", message="second")
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 2
 
     async def test_targeted_nonexistent_returns_error(
@@ -778,59 +759,59 @@ class TestSendMessageTool:
         assert "not found" in result
 
     async def test_stale_tty_forwards_to_mailbox(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="eric:fakeTty", message="hello")
         assert "fakeTty has no active session" in result
         assert "delivered to eric's mailbox" in result
-        msgs = await state.relay.fetch_user_inbox("eric")
+        msgs = await relay.fetch_user_inbox("eric")
         assert [m.body for m in msgs] == ["hello"]
 
     async def test_write_bare_nonexistent_user_delivers(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
         # Bare user without @ now delivers like @user (no validation gate)
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="nobody", message="hello")
         assert "nobody" in result
-        unread = await state.relay.fetch_user_inbox("nobody")
+        unread = await relay.fetch_user_inbox("nobody")
         assert len(unread) == 1
 
     async def test_write_bare_existing_user_succeeds(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="eric", message="hello")
         assert "eric" in result
-        unread = await state.relay.fetch_user_inbox("eric")
+        unread = await relay.fetch_user_inbox("eric")
         assert len(unread) == 1
 
     async def test_broadcast_to_offline_user_succeeds(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
         # @user with @ prefix allows offline delivery — no session needed
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="@offlineuser", message="offline msg")
         assert "offlineuser" in result
         assert "not found" not in result
-        unread = await state.relay.fetch_user_inbox("offlineuser")
+        unread = await relay.fetch_user_inbox("offlineuser")
         assert len(unread) == 1
 
     async def test_delivery_awaited_not_fire_and_forget(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, relay: Relay
     ) -> None:
         """The message is in the recipient's inbox before write() returns.
 
         Awaiting delivery makes immediate inbox inspection deterministic;
         a queued background task would not establish this guarantee.
         """
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         fn = _get_tool_fn(kai, "write")
         await fn(to=f"eric:{_ERIC_TTY}", message="no race")
-        unread = await state.relay.fetch(f"eric:{_ERIC_TTY}")
+        unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 1
 
     async def test_recovers_on_retry_after_one_failure(
@@ -1009,14 +990,14 @@ class TestDynamicDescriptions:
         assert desc == "Check your inbox for new messages. Marks all as read."
 
     async def test_description_shows_unread_after_send(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
         # eric sends kai a message (targeted delivery to kai's session)
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="auth ready",
             )
         )
@@ -1025,15 +1006,17 @@ class TestDynamicDescriptions:
         desc = await _tool_description(kai, "read_messages")
         assert "1 unread" in desc
 
-    async def test_description_reverts_after_check(self, rig: DaemonRig) -> None:
+    async def test_description_reverts_after_check(
+        self, rig: DaemonRig, relay: Relay
+    ) -> None:
         # A short settle: biffd counts a read's mail delivered once it settles,
         # so the description reverts on its own, with no further call.
         kai = await rig.client("kai", rig.link("kai", settle=0.05), config=_KAI)
         await kai.call("who")  # biffd keeps mail only for a session it has seen
-        await kai.state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=kai.state.session_key,
+                to_user=session_key_of(kai.state),
                 body="hello",
             )
         )
@@ -1050,20 +1033,20 @@ class TestDynamicDescriptions:
         assert desc == "Check your inbox for new messages. Marks all as read."
 
     async def test_description_shows_multiple_senders(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="PR approved",
             )
         )
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="priya",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="tests pass",
             )
         )
@@ -1073,16 +1056,16 @@ class TestDynamicDescriptions:
         assert "2 unread" in desc
 
     async def test_send_message_triggers_refresh(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
         # Register eric so kai can resolve the targeted address.
-        await state.relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
+        await relay.update_session(UserSession(user="eric", tty=_ERIC_TTY))
         # Another user sends to kai first (targeted)
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="hello",
             )
         )
@@ -1092,16 +1075,16 @@ class TestDynamicDescriptions:
         assert "1 unread" in desc
 
     async def test_finger_triggers_refresh(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
-        await state.relay.update_session(
+        await relay.update_session(
             UserSession(user="eric", tty=_ERIC_TTY, plan="coding")
         )
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="look at this",
             )
         )
@@ -1110,13 +1093,13 @@ class TestDynamicDescriptions:
         assert "1 unread" in desc
 
     async def test_biff_toggle_triggers_refresh(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller, state: ServerState, relay: Relay
     ) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
-        await state.relay.deliver(
+        await relay.deliver(
             Message(
                 from_user="eric",
-                to_user=state.session_key,
+                to_user=session_key_of(state),
                 body="urgent",
             )
         )

@@ -59,7 +59,7 @@ async def test_biffd_failure_allows_discovery_and_reports_tool_error(
     if declared:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session")
     connect, cause = _LINKS[how]
-    state = create_state(BiffConfig(user="kai", repo_name="test"), tmp_path)
+    state = create_state(BiffConfig(user="kai", repo_name="test"))
     default_caller = CallerIdentity("fixed-startup", "kai") if explicit_user else None
     server = create_server(state, default_caller=default_caller)
     McpAssembly.answer_from(

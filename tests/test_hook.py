@@ -1463,7 +1463,7 @@ class TestZSpecSessionEndCleanup:
     """Z spec §10 invariants 22-25: spInactive => biff state cleared.
 
     Session end cleanup happens in two layers:
-    1. handle_session_end() (hook) — active marker → sentinel
+    1. handle_session_end() (hook) — asks biffd to end the session
     2. MCP server lifespan — relay session, unread file, active marker
 
     These tests verify the hook layer. The lifespan layer is tested

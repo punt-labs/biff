@@ -15,7 +15,7 @@ class TestTrackActivity:
 
     async def test_runs_the_body(self, tmp_path: Path) -> None:
         config = BiffConfig(user="kai", repo_name="test")
-        state = create_state(config, tmp_path, repo_root=tmp_path)
+        state = create_state(config, repo_root=tmp_path)
 
         @track_activity(state)
         async def tool() -> str:
@@ -25,7 +25,7 @@ class TestTrackActivity:
 
     async def test_passes_arguments_through(self, tmp_path: Path) -> None:
         config = BiffConfig(user="kai", repo_name="test")
-        state = create_state(config, tmp_path, repo_root=tmp_path)
+        state = create_state(config, repo_root=tmp_path)
 
         @track_activity(state)
         async def tool(message: str) -> str:
@@ -36,7 +36,7 @@ class TestTrackActivity:
     async def test_dormant_returns_notice_without_running(self, tmp_path: Path) -> None:
         """A disabled repo returns the actionable notice, not the body."""
         config = BiffConfig(user="kai", repo_name="test")
-        state = create_state(config, tmp_path, dormant=True, repo_root=tmp_path)
+        state = create_state(config, dormant=True, repo_root=tmp_path)
         ran = False
 
         @track_activity(state)
@@ -52,7 +52,7 @@ class TestTrackActivity:
     async def test_dormant_writes_no_marker(self, tmp_path: Path) -> None:
         """The notice never enables biff -- no marker is written."""
         config = BiffConfig(user="kai", repo_name="test")
-        state = create_state(config, tmp_path, dormant=True, repo_root=tmp_path)
+        state = create_state(config, dormant=True, repo_root=tmp_path)
 
         @track_activity(state)
         async def tool() -> str:

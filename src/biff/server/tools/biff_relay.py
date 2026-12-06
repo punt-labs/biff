@@ -67,7 +67,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
             OSError: Configuration or gitignore cannot be written.
             SystemExit: The existing shared YAML configuration is malformed.
         """
-        repo_root = state.repo_root
+        repo_root = state.checkout.repo_root
         if repo_root is None:
             return "Error: not in a git repository."
 

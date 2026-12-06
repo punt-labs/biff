@@ -1,4 +1,4 @@
-"""Round-3 hardening: canary scope, reaper input, restart policy, mailboxes."""
+"""Mailboxes keep the lines they cannot parse."""
 
 from __future__ import annotations
 

@@ -119,7 +119,7 @@ class _LiveSession:
                 self._repointing = True
                 try:
                     await self._gate.wait_for(lambda: self._in_flight == 0)
-                    if state.checkout_off and state.follow_enablement:
+                    if state.checkout.off and state.checkout.follow_enablement:
                         await self._detach(state)
                     else:
                         await self.attach(state, caller)
@@ -135,10 +135,10 @@ class _LiveSession:
                 self._gate.notify_all()
 
     def _must_repoint(self, state: ServerState, caller: CallerIdentity) -> bool:
-        off = state.checkout_off
+        off = state.checkout.off
         other = state.bound_session_id != caller.session_id
         if off:
-            return self._attached or (not state.follow_enablement and other)
+            return self._attached or (not state.checkout.follow_enablement and other)
         return other or not self._attached or not self._named
 
     async def attach(self, state: ServerState, caller: CallerIdentity) -> None:
@@ -152,7 +152,7 @@ class _LiveSession:
             # session before the server is pointed at the new one.
             await self._detach(state)
         state.bind(caller.routing)
-        if not state.checkout_off:
+        if not state.checkout.off:
             await self._take_name(state)
             self._attached = True
 
@@ -184,7 +184,7 @@ class _LiveSession:
                     told = ""
 
     async def _sync_activation(self, state: ServerState) -> None:
-        if state.checkout_off:
+        if state.checkout.off:
             await self._detach(state)
         elif not self._attached and self._last_caller is not None:
             await self.attach(state, self._last_caller)
@@ -202,7 +202,7 @@ class _LiveSession:
         PROCESS_SESSION.set_tty_name("")  # the old name is not the next one's
         self._named = False  # the next attach asks biffd for the name again
         self._attached = False
-        if state.follow_enablement:
+        if state.checkout.follow_enablement:
             try:
                 if state.activation_detached is not None:
                     await state.activation_detached()
@@ -294,7 +294,7 @@ def create_server(
                     pass
             observer = (
                 asyncio.create_task(live.watch_enablement(state))
-                if state.follow_enablement
+                if state.checkout.follow_enablement
                 else None
             )
             try:
@@ -328,7 +328,7 @@ def create_server(
         lambda caller: RelayLifecycle.tool_call(accept_caller(caller)), default_caller
     )
     mcp.configure_transport(state.tool_events, SessionCaptureMiddleware(), policy)
-    if state.follow_enablement:
+    if state.checkout.follow_enablement:
         mcp.add_middleware(CheckoutMiddleware(state))
     mcp.attach_emitter(state.emitter)
     register_all_tools(mcp, state)

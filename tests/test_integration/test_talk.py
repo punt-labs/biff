@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from biff.relay import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
+from tests._state import session_key_of
 
 
 class TestTalkRequiresNats:
@@ -40,13 +42,13 @@ class TestTalkEndRefreshesActivity:
     """
 
     async def test_talk_end_advances_last_tool_at(
-        self, recorder: RecordingClient, state: ServerState
+        self, recorder: RecordingClient, state: ServerState, relay: Relay
     ) -> None:
         await recorder.call("plan", message="baseline")  # real activity baseline
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         backdated = datetime.now(UTC) - timedelta(minutes=10)
-        await state.relay.update_session(
+        await relay.update_session(
             session.model_copy(
                 update={"last_active": backdated, "last_tool_at": backdated}
             )
@@ -59,6 +61,6 @@ class TestTalkEndRefreshesActivity:
         before = datetime.now(UTC)
         await recorder.call("talk_end")
 
-        session = await state.relay.get_session(state.session_key)
+        session = await relay.get_session(session_key_of(state))
         assert session is not None
         assert session.last_tool_at >= before

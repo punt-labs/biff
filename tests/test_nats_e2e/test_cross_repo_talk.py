@@ -27,6 +27,7 @@ import nats as nats_lib
 import pytest
 
 from biff.models import BiffConfig
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from tests._daemon_relays import DaemonRelays
@@ -100,8 +101,8 @@ async def _drive_full_talk(
     the accept's opening line (reply direction), the inviter's reply, and the
     hangup all cross whatever repo/org boundary separates the two sessions.
     """
-    invitee_addr = f"@{invitee.state.session_key}"
-    inviter_addr = f"@{inviter.state.session_key}"
+    invitee_addr = f"@{session_key_of(invitee.state)}"
+    inviter_addr = f"@{session_key_of(inviter.state)}"
     await inviter.call("plan", message="ready")
     await invitee.call("plan", message="ready")
 
@@ -157,7 +158,7 @@ class TestSameOrgDifferentRepoTalk:
         await eric_vox.call("plan", message="on vox")
 
         result = await eric_vox.call(
-            "talk", to=f"@{kai_biff.state.session_key}", message="ping?"
+            "talk", to=f"@{session_key_of(kai_biff.state)}", message="ping?"
         )
         assert "Invite sent" in result
 
@@ -168,7 +169,7 @@ class TestSameOrgDifferentRepoTalk:
 
         result = await eric_vox.call("talk_end")
         # The line waits for the accept, so a withdrawn invite never sends it.
-        kai = kai_biff.state.session_key
+        kai = session_key_of(kai_biff.state)
         assert result == (
             f"Invite to {kai} withdrawn. ⚠ Your line to {kai} was not sent: ping?"
         )
@@ -226,7 +227,7 @@ class TestVisibilityGate:
         async def _capture(msg: object) -> None:
             received.append(msg.data)  # type: ignore[attr-defined]
 
-        eric_key = eric_state.session_key
+        eric_key = session_key_of(eric_state)
         subject = daemon_relays.nats(_ERIC_REPO).talk_notify_subject(eric_key)
         sub = await nc.subscribe(subject, cb=_capture)  # pyright: ignore[reportUnknownMemberType]
 

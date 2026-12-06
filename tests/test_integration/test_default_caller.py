@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp.exceptions import ToolError
 
+from biff.config import is_enabled
 from biff.models import BiffConfig
 from biff.server.caller_policy import CallerPolicy
 from biff.testing import RecordingClient, Transcript
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,23 +48,23 @@ async def test_unstamped_tools_use_startup_presence_only_when_opted_in(
         bound=False,
         repo_root=tmp_path,
         repo_common_root=tmp_path,
-        follow_enablement=True,
+        markers=partial(is_enabled, tmp_path),
     )
     state = devin.state
     recorder = RecordingClient(devin.client, Transcript(title="Unstamped Devin"))
-    startup = await state.relay.get_sessions()
+    startup = await devin.relay.get_sessions()
     assert len(startup) == 1
     assert startup[0].user == "devin"
     assert state.bound_session_id == "devin-startup"
-    startup_key = state.session_key
+    startup_key = session_key_of(state)
     if enabled:
         assert "devin" in await recorder.call("who", _caller=None)
         assert "No new messages." in await recorder.call("read_messages", _caller=None)
         await recorder.call("write", to="devin", message="round trip", _caller=None)
         assert "round trip" in await recorder.call("read_messages", _caller=None)
         assert "round trip" not in await recorder.call("read_messages", _caller=None)
-        assert state.session_key == startup_key
-        sessions = await state.relay.get_sessions()
+        assert session_key_of(state) == startup_key
+        sessions = await devin.relay.get_sessions()
         assert len(sessions) == 1
         assert sessions[0].user == "devin"
     else:

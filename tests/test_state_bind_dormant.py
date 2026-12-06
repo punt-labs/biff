@@ -18,9 +18,7 @@ if TYPE_CHECKING:
 def test_only_an_enabled_server_has_its_channel_feed_follow_the_session(
     tmp_path: Path, dormant: bool, followed: int
 ) -> None:
-    state = create_state(
-        BiffConfig(user="kai", repo_name="r"), tmp_path, dormant=dormant
-    )
+    state = create_state(BiffConfig(user="kai", repo_name="r"), dormant=dormant)
     bound: list[SessionRouting] = []
     object.__setattr__(state, "session_bound", bound.append)
 

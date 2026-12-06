@@ -13,16 +13,14 @@ from typing import TYPE_CHECKING, Protocol
 from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
-from biff._stdlib import Scope, is_enabled
+from biff._stdlib import Scope
+from biff.checkout import Checkout
 from biff.models import BiffConfig
-from biff.relay import Relay
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.display_queue import DisplayQueue
 from biff.session_routing import SessionRouting
-from biff.talk_state import TalkState
-from biff.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -67,7 +65,6 @@ class ServerState:
         raise ToolError(msg)
 
     config: BiffConfig
-    relay: Relay
     # Parent of ``git rev-parse --git-common-dir``: the same absolute path from
     # the main checkout and every linked worktree.  Used for cross-worktree
     # coordination (wall marker path, ``write_active_session`` third line so
@@ -80,6 +77,8 @@ class ServerState:
     # What the ``biff`` enable/disable tool runs.  Required: ``cli`` builds it
     # with every tool's installer, so a state cannot skip their permissions.
     toggle: RepoToggle
+    # Whether biff is off in this checkout, and where the checkout is.
+    checkout: Checkout
     # Writes the status file and speaks walls.  Required: ``cli`` builds it with
     # the concrete writer and voice, so the server imports neither.
     display: StatusDisplay
@@ -87,10 +86,6 @@ class ServerState:
     tool_events: NotificationBus = field(default_factory=NotificationBus, compare=False)
     tty: str = ""
     unread_path: Path | None = None
-    dormant: bool = False
-    follow_enablement: bool = False
-    repo_root: Path | None = None
-    talk: TalkState = field(init=False)
     # The doctor's pending channel check: one token, one request a minute.
     channel_check: ChannelCheck = field(default_factory=ChannelCheck)
     # Sends channel events (DES-087).  ``McpAssembly.feed_channel_from`` sets it,
@@ -118,45 +113,14 @@ class ServerState:
     # per-session file name inside it once the session is known.
     unread_dir: Path | None = None
 
-    @property
-    def checkout_off(self) -> bool:
-        """Use the current markers for real MCP processes."""
-        return (
-            not is_enabled(self.repo_root) if self.follow_enablement else self.dormant
-        )
-
-    def __post_init__(self) -> None:
-        """Compose the shared ephemeral talk state from this server's identity.
-
-        ``TalkState`` is mutable and held by reference inside the frozen
-        state, as ``DisplayQueue`` is.  The talk subscription feeds it every
-        frame and the talk tools drain it.  The display ``tty_name`` is set
-        once biffd names the session, via ``TalkState.set_tty_name``.
-        """
-        object.__setattr__(
-            self,
-            "talk",
-            TalkState(
-                relay=self.relay,
-                user=self.config.user,
-                tty=self.tty,
-                session_key=self.session_key,
-            ),
-        )
-
-    @property
-    def session_key(self) -> str:
-        """Composite key ``{user}:{tty}`` for this server instance."""
-        return build_session_key(self.config.user, self.tty)
-
     def bind(self, routing: SessionRouting) -> None:
         """Point this server at the session *routing* names.
 
         The same session again is a no-op.  A different session_id on this
         long-lived process is the owning session changing id in place
-        (``/clear``, resume), so the server re-points.  Releasing what the
-        previous session registered is the caller's job: see
-        ``_LiveSession.attach``, which tears it down before binding.
+        (``/clear``, resume), so the server re-points.  This only re-points:
+        biffd holds the previous session and what it registered, and this
+        process releases nothing.
         """
         if self.bound_session_id == routing.session_id:
             return
@@ -167,10 +131,6 @@ class ServerState:
                 self, "unread_path", routing.unread_path(self.unread_dir)
             )
         self.channel_check.reset()
-        self.talk.rebind(
-            tty=routing.routing_id, session_key=routing.session_key(self.config.user)
-        )
-        if (
-            not self.checkout_off
-        ):  # a repo that has not enabled biff opens nothing in biffd
+        # a repo that has not enabled biff opens nothing in biffd
+        if not self.checkout.off:
             self.session_bound(routing)

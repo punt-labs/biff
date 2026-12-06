@@ -347,9 +347,9 @@ class DaemonChannelFeed:
     async def _passes(self, client: DaemonClient) -> None:
         """Run the emitter once per poke; pokes that arrive together are one pass.
 
-        Each pass starts from a fresh snapshot, as the in-process emitter reads
-        the relay each time: a ``mesg`` turned back on, or a read, changes what is
-        owed without any event.
+        Each pass starts from a fresh snapshot, read from biffd each time: a
+        ``mesg`` turned back on, or a read, changes what is owed without any
+        event.
         """
         while True:
             await self._pass.wait()

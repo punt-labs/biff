@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from biff.config import ResolvedConfig, is_enabled
@@ -31,7 +32,7 @@ class McpLaunch:
             self.display,
             unread_dir=UNREAD_DIR,
             dormant=not is_enabled(resolved.repo_root),
-            follow_enablement=True,
+            markers=partial(is_enabled, resolved.repo_root),
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,
         ).build()

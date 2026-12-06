@@ -551,7 +551,7 @@ worktree and ends tested and mergeable.
 |------|------|------|-------------|-------|
 | 0 | Prove: in channel mode `serve_loop` registers biff as a channel; the model answers a check event; whether a SessionStart hook can see Claude Code's launch flags | scratch branch only | Gates wave 1 | PL-1348 |
 | 1 | Channel mode for the Claude Code plugin: `plugin.json` env, capability, `serve_channel_stdio()`, startup record | `server/entrypoints.py`, `__main__.py` `mcp` command, `plugin.json`, `pyproject.toml` pin | After wave 0 | PL-1349 |
-| 1 | No background work except liveness; local relay file watch (inboxes, sessions, wall); reconnect catch-up hook | `daemon/push_feed.py` and `daemon/talk_feed.py` subscription checks, `relay.py` `LocalRelay`, `nats_relay.py` `add_reconnect_listener` | Before PL-1350 | PL-1367 |
+| 1 | No background work except liveness; local relay file watch (inboxes, sessions, wall); reconnect catch-up hook | `daemon/push_feed.py` and `daemon/talk_feed.py` subscription checks, `relay.py` `LocalRelay` | Before PL-1350 | PL-1367 |
 | 1 | Formal model | `docs/specs/notification.tex` | Before PL-1350 | PL-1351 |
 | 1 | Arrival summaries (biff) and channel events (plugin): content rules, last-sent record, rate limit, deferred send, instructions | new `engine/arrivals.py` (summaries and the `DeliverySink` they are handed to), new `plugins/claude_code/channel_emitter.py` (the sender, a `DeliverySink`), the relay push handler, `talk_state.py` arrival counters, `Relay.inbox_high_water`, `instructions` text | After PL-1349, PL-1351, PL-1367 | PL-1350 |
 | 1 | Start-up warning | new `plugins/claude_code/` modules, called directly by `biff-hook`; `plugins/claude_code/hook.py` | After wave 0 | PL-1368 |

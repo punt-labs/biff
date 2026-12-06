@@ -17,6 +17,7 @@ import pytest
 
 from biff.models import SessionEvent
 from biff.nats_relay import NatsRelay
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from tests._daemon_rig import DaemonCaller
@@ -57,7 +58,7 @@ class TestWtmpLoginEvent:
             login = next((e for e in events if e.event == "login"), None)
             assert login is not None
             assert login.user == "kai"
-            assert login.session_key == kai.state.session_key
+            assert login.session_key == session_key_of(kai.state)
         finally:
             await relay.close()
 

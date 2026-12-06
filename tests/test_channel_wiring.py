@@ -67,7 +67,6 @@ def _wire(state: ServerState) -> _Wired:
 def wired(tmp_path: Path) -> _Wired:
     state = create_state(
         BiffConfig(user="kai", repo_name="_test-wiring"),
-        tmp_path / "relay",
         tty="tty1",
     )
     return _wire(state)

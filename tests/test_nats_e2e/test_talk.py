@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 import nats as nats_lib
 import pytest
 
+from tests._state import session_key_of
+
 if TYPE_CHECKING:
     from biff.models import BiffConfig
     from tests._daemon_rig import DaemonCaller, DaemonRig
@@ -32,7 +34,7 @@ class TestTalkInitiation:
         """kai inviting eric returns an invite confirmation."""
         await eric.call("plan", message="available")
         result = await kai.call(
-            "talk", to=f"@{eric.state.session_key}", message="hey, review my PR?"
+            "talk", to=f"@{session_key_of(eric.state)}", message="hey, review my PR?"
         )
         assert "Invite sent" in result
         assert "eric" in result
@@ -55,7 +57,7 @@ class TestTalkInitiation:
     async def test_self_talk_rejected(self, kai: DaemonCaller) -> None:
         """Talking to your own session is refused."""
         await kai.call("plan", message="available")
-        result = await kai.call("talk", to=f"@{kai.state.session_key}")
+        result = await kai.call("talk", to=f"@{session_key_of(kai.state)}")
         assert "your own session" in result
 
 
@@ -68,7 +70,7 @@ class TestTalkReceive:
         """After kai invites eric, eric's talk_read shows who wants to talk."""
         await eric.call("plan", message="available")
         await kai.call(
-            "talk", to=f"@{eric.state.session_key}", message="are you there?"
+            "talk", to=f"@{session_key_of(eric.state)}", message="are you there?"
         )
         await asyncio.sleep(0.3)  # let eric's subscription receive the frame
 
@@ -94,7 +96,7 @@ class TestTalkReceive:
         listen_task = asyncio.create_task(eric.call("talk_listen", timeout=10))
         await asyncio.sleep(0.3)
         await kai.call(
-            "talk", to=f"@{eric.state.session_key}", message="urgent: deploy broken"
+            "talk", to=f"@{session_key_of(eric.state)}", message="urgent: deploy broken"
         )
 
         result = await asyncio.wait_for(listen_task, timeout=5.0)
@@ -116,9 +118,9 @@ class TestTalkEnd:
     ) -> None:
         """talk_end withdraws an outstanding invite (inviting phase)."""
         await eric.call("plan", message="available")
-        await kai.call("talk", to=f"@{eric.state.session_key}")
+        await kai.call("talk", to=f"@{session_key_of(eric.state)}")
         result = await kai.call("talk_end")
-        assert result == f"Invite to {eric.state.session_key} withdrawn."
+        assert result == f"Invite to {session_key_of(eric.state)} withdrawn."
 
     async def test_end_no_session(self, kai: DaemonCaller) -> None:
         """talk_end with no active session returns error."""
@@ -142,7 +144,7 @@ class TestTalkConversation:
 
         # kai invites eric.
         result = await kai.call(
-            "talk", to=f"@{eric.state.session_key}", message="review PR #42?"
+            "talk", to=f"@{session_key_of(eric.state)}", message="review PR #42?"
         )
         assert "Invite sent" in result
 
@@ -151,7 +153,7 @@ class TestTalkConversation:
         read = await eric.call("talk_read")
         assert "kai" in read
         result = await eric.call(
-            "talk", to=f"@{kai.state.session_key}", message="sure, looking now"
+            "talk", to=f"@{session_key_of(kai.state)}", message="sure, looking now"
         )
         assert "accepted their invite" in result
 
@@ -160,9 +162,9 @@ class TestTalkConversation:
         read = await kai.call("talk_read")
         assert "sure, looking now" in read
         result = await kai.call(
-            "talk", to=f"@{eric.state.session_key}", message="thanks!"
+            "talk", to=f"@{session_key_of(eric.state)}", message="thanks!"
         )
-        assert f"Sent to {eric.state.session_key}" in result
+        assert f"Sent to {session_key_of(eric.state)}" in result
 
         # eric sees the reply.
         await asyncio.sleep(0.3)
@@ -220,12 +222,14 @@ class TestTalkInviteFrame:
         async def _capture(msg: object) -> None:
             received.append(msg.data)  # type: ignore[attr-defined]
 
-        subject = f"biff.talk.notify.{eric.state.session_key}"
+        subject = f"biff.talk.notify.{session_key_of(eric.state)}"
         sub = await nc.subscribe(subject, cb=_capture)  # pyright: ignore[reportUnknownMemberType]
 
         try:
             await eric_r.call("plan", message="available")
-            await kai_r.call("talk", to=f"@{eric.state.session_key}", message="hello")
+            await kai_r.call(
+                "talk", to=f"@{session_key_of(eric.state)}", message="hello"
+            )
             await asyncio.sleep(0.3)
 
             assert len(received) >= 1
@@ -237,8 +241,8 @@ class TestTalkInviteFrame:
             # partner accepts (docs/design/biffd.md).
             assert invite["body"] == ""
             assert all("hello" not in r.decode() for r in received)
-            assert invite["from_key"] == kai.state.session_key
-            assert invite["to_key"] == eric.state.session_key
+            assert invite["from_key"] == session_key_of(kai.state)
+            assert invite["to_key"] == session_key_of(eric.state)
         finally:
             await sub.unsubscribe()  # pyright: ignore[reportUnknownMemberType]
             await nc.close()

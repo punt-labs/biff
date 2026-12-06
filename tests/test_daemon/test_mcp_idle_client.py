@@ -62,7 +62,6 @@ async def _idle(
     """Start a held server for kai, bind its session with one call, and let it idle."""
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
-        tmp_path / "held",
         unread_dir=tmp_path / "unread-held",
     )
     link = rig.link("kai")
@@ -137,7 +136,6 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
     await sender.call("write", to="kai:kaitty", message="hello")
     state = create_state(
         BiffConfig(user="kai", repo_name=REPO),
-        tmp_path / "pending",
     )
     link = rig.link("kai")
     shown = McpAssembly.answer_from(link, create_server(state), state)

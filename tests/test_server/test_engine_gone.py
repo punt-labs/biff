@@ -24,6 +24,7 @@ DELETED = frozenset(
         "biff.directory_kqueue",
         "biff.local_watch",
         "biff.session_lock",
+        "biff.server.channel_arrivals",
         "biff.server.channel_check_sub",
         "biff.server.hook_activity",
         "biff.server.poller_health",

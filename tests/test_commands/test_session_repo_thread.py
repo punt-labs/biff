@@ -41,7 +41,7 @@ class TestFallbackThreadsRepoAndTtyName:
         self, relay: LocalRelay
     ) -> None:
         """The rebuild carries launched_by from ctx.config, so a long-lived
-        REPL whose row is rebuilt mid-run (reaper/TTL/manual delete) keeps
+        REPL whose row is rebuilt mid-run (TTL expiry or manual delete) keeps
         its /who launching user instead of silently dropping it."""
         ctx = CliContext(
             relay=relay,
@@ -107,12 +107,10 @@ class TestRepoAndPwdNeverDisagree:
     async def test_fallback_sources_repo_and_pwd_from_the_same_process(
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
-        """A fallback-created record's repo (matching the owning server's
-        config) and pwd (this process's cwd) are written together, in one
-        place -- so a later reader that backfills only a missing repo
-        (server/tools/_session.py's get_or_create_session) never finds an
-        empty repo to fill in from a DIFFERENT process than the one that
-        set pwd."""
+        """A fallback-created record's repo (matching this session's config) and
+        pwd (this process's cwd) are written together, in one place -- so a
+        later reader that backfills only a missing repo never finds an empty
+        repo to fill in from a DIFFERENT process than the one that set pwd."""
         session = await update_current_session(ctx)
         assert session.repo == ctx.config.repo_name
         assert session.pwd == get_pwd()

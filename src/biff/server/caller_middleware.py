@@ -78,7 +78,7 @@ class CheckoutMiddleware(Middleware):
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
         """Let users configure or activate Biff without enabling messaging."""
-        if self._state.checkout_off and context.message.name not in _DORMANT_TOOLS:
+        if self._state.checkout.off and context.message.name not in _DORMANT_TOOLS:
             return ToolResult(
                 content=DISABLED_NOTICE, structured_content={"result": DISABLED_NOTICE}
             )

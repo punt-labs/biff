@@ -24,7 +24,6 @@ from tests._state import create_state
 def state(tmp_path: Path) -> ServerState:
     return create_state(
         BiffConfig(user="kai", repo_name="_test-startup", poll_interval=0.05),
-        tmp_path / "data",
         unread_dir=tmp_path / "unread",
     )
 
@@ -39,7 +38,6 @@ async def test_absent_or_malformed_env_session_stays_unbound(
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", value)
     async with StampedClient(FastMCPTransport(create_server(state))):
         assert state.bound_session_id is None
-        assert await state.relay.get_sessions() == []
 
 
 async def test_lifespan_exit_drains_pending_speech_tasks(
@@ -61,10 +59,9 @@ async def test_a_watcher_that_failed_is_logged_without_biffds_words(
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     following = create_state(
         BiffConfig(user="kai", repo_name="_test-startup", poll_interval=0.05),
-        tmp_path / "data",
         unread_dir=tmp_path / "unread",
         repo_root=tmp_path,
-        follow_enablement=True,
+        markers=lambda: True,
     )
 
     async def failing(self: object, state: ServerState) -> None:
