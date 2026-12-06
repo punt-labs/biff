@@ -29,6 +29,13 @@
 
 ### Removed
 
+- `biff.cli_session`, the CLI's old path that opened a relay without biffd.
+  Every `biff` command runs as a client of biffd, and nothing imported the
+  module. Its `cli_session()` and `cli_session_host()` context managers and
+  `HostHandle` are gone from the library API and the API reference. The
+  `cli_multi_user` test tier built on it is gone with it (`make
+  test-cli-multi-user`); the `tests/test_nats_e2e/` suite covers the same
+  two-user scenarios through biffd over a local NATS server.
 - The in-process MCP engine. `biff mcp` has answered every messaging tool
   through biffd since DES-107; the code only the in-process server ran is
   deleted: the in-process `who`, `finger`, `last`, `plan`, `mesg`, `tty`,

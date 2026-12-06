@@ -4,7 +4,7 @@ The MCP surface has ``update_current_session`` writing ``last_tool_at``
 on every real tool invocation. The CLI ``plan``,
 ``tty``, and ``mesg`` commands each wrote their session update inline via
 ``model_copy`` and never touched ``last_tool_at`` -- for a long-lived
-interactive REPL session (``cli_session(interactive=True)``) that meant
+interactive REPL session that meant
 ``last_tool_at`` stayed pinned at registration forever, so an actively-used
 REPL showed a monotonically growing idle time instead of resetting on
 every command. ``biff.commands._session.update_current_session`` is the

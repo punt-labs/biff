@@ -35,24 +35,5 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-## Using the Real Relay
-
-`biff.config.load_cli_config()` resolves configuration the same way the CLI
-does: `.punt-labs/biff/config.yaml` if present, otherwise the zero-config
-defaults. `biff.cli_session.cli_session()` is an async context manager that
-connects to the configured NATS relay, registers a session, yields a
-`CliContext`, and logs the session out on exit:
-
-```python
-from biff import commands
-from biff.cli_session import cli_session
-
-
-async def who() -> str:
-    async with cli_session() as ctx:
-        result = await commands.who(ctx)
-        return result.text
-```
-
 See [DES-022](../../DESIGN.md#des-022-library-api--command-extraction-via-humble-object-pattern)
 in the design log for the architecture.

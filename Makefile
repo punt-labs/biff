@@ -52,19 +52,16 @@ test-integration: ## Run in-process MCP integration tests
 test-subprocess: ## Run real biff subprocesses over stdio
 	uv run pytest -m 'subprocess and not quarantine'
 
-test-cli-multi-user: ## Run CLI multi-user tests over a local nats-server
-	uv run pytest -m 'cli_multi_user and not quarantine'
-
 test-nats-local: ## Run MCP and relay tests over a local nats-server
 	uv run pytest -m 'nats_local and not quarantine'
 
 test-docker: ## Build the relay image and run tests against it
 	uv run pytest -m 'nats_docker and not quarantine'
 
-test-e2e: test-wheel test-cli-multi-user test-nats-local ## Run installed-wheel and local NATS end-to-end tests
+test-e2e: test-wheel test-nats-local ## Run installed-wheel and local NATS end-to-end tests
 
 test-nightly: ## Run broader credential-free suites, reporting every suite
-	@status=0; for suite in test-subprocess test-cli-multi-user test-nats-local; do \
+	@status=0; for suite in test-subprocess test-nats-local; do \
 		$(MAKE) --no-print-directory $$suite || status=1; \
 	done; exit $$status
 
@@ -89,7 +86,7 @@ test-agent: ## Drive real Claude sessions through biff (requires ANTHROPIC_API_K
 	@test -n "$${ANTHROPIC_API_KEY:-}" || { echo "Set a scoped ANTHROPIC_API_KEY" >&2; exit 1; }
 	uv run pytest -m 'sdk and not quarantine'
 
-.PHONY: hooks test-changed test-push test-unit test-integration test-subprocess test-cli-multi-user test-nats-local test-docker test-e2e test-nightly test-quarantine test-live test-stress test-systemd test-channels test-agent
+.PHONY: hooks test-changed test-push test-unit test-integration test-subprocess test-nats-local test-docker test-e2e test-nightly test-quarantine test-live test-stress test-systemd test-channels test-agent
 
 smoke-release: ## Build a wheel and smoke-test it installed in a clean environment
 	rm -rf .tmp/smoke-dist

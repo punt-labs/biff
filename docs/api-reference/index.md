@@ -18,8 +18,6 @@ for usage examples.
 
 ::: biff.commands._result.CommandResult
 
-::: biff.cli_session.cli_session
-
 ::: biff.commands.who.who
 
 ::: biff.commands.finger.finger

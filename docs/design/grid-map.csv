@@ -34,7 +34,6 @@ biff.cli_key,tools,entry,yes,"a `biff` subcommand implementation that wires the 
 biff.cli_link,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_plan,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_repl,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_session,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk_outcome,tools,domain,no,
 biff.cli_talk_view,tools,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering

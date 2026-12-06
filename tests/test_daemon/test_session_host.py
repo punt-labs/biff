@@ -32,7 +32,11 @@ HOST = "host1"
 
 
 def _host(
-    tmp_path: Path, *, user: str = "kai", repo_root: Path | None = None
+    tmp_path: Path,
+    *,
+    user: str = "kai",
+    repo_root: Path | None = None,
+    launched_by: str = "",
 ) -> SessionHost:
     root = repo_root or tmp_path / "repo"
     root.mkdir(exist_ok=True)
@@ -46,7 +50,7 @@ def _host(
     )
     return SessionHost(
         relay=LocalRelay(tmp_path / "relay"),
-        config=BiffConfig(user=user, repo_name="biff"),
+        config=BiffConfig(user=user, repo_name="biff", launched_by=launched_by),
         selector=selector,
         hostname=HOST,
         pwd=str(root),
@@ -177,6 +181,14 @@ class TestCreate:
         assert row.tty_name == "main"
         assert await host.relay.get_tty_reservation_owner("kai", "main") == key
         assert host.selector.pointer.read(host.selector.repo_root) is None
+
+    async def test_the_row_carries_the_launching_user(self, tmp_path: Path) -> None:
+        host = _host(tmp_path, launched_by="jim")
+        record = await host.create("main")
+        key = SessionRouting(record.session_id, role=CLI_ROLE).session_key("kai")
+        row = await host.relay.get_session(key)
+        assert row is not None
+        assert row.launched_by == "jim"
 
     async def test_taken_exact_name_errors_and_creates_nothing(
         self, tmp_path: Path
@@ -694,7 +706,7 @@ class TestStaleHandlesAreJudgedOnCurrentState:
 
     These pin the re-read-under-lock behavior.  They do not exercise the lock
     itself; ``TestLifecycleLockUnderRealContention`` does, with real threads,
-    and ``test_cli_session_store.py::test_concurrent_creates_one_wins`` covers
+    and ``test_session_store.py::test_concurrent_creates_one_wins`` covers
     the store flock across threads.
     """
 

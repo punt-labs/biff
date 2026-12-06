@@ -346,7 +346,6 @@ entry = [
     "biff.cli_link",
     "biff.cli_plan",
     "biff.cli_repl",
-    "biff.cli_session",
     "biff.cli_talk",
     "biff.cli_watch",
     "biff.daemon.app",

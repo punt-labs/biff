@@ -36,7 +36,6 @@
   "biff.cli_link": "tools_entry",
   "biff.cli_plan": "tools_entry",
   "biff.cli_repl": "tools_entry",
-  "biff.cli_session": "tools_entry",
   "biff.cli_talk": "tools_entry",
   "biff.cli_talk_outcome": "tools_domain",
   "biff.cli_talk_view": "tools_domain",

@@ -47,14 +47,13 @@ fits its budget; the shared-file fallback can exceed the pre-commit target.
 | Unit | `make test-unit` | Tier 1: everything outside `tests/test_integration` |
 | Integration | `make test-integration` | Tier 2: in-process FastMCP client and `LocalRelay` |
 | Subprocess | `make test-subprocess` | Tier 3a: real `biff mcp` children over stdio |
-| CLI multi-user | `make test-cli-multi-user` | Tier 2b: `nats-server` on `PATH` |
 | Relay image | `make test-docker` | Tier 3b: Docker; builds the image unless `BIFF_RELAY_IMAGE` is set |
 | Local NATS | `make test-nats-local` | Tier 3c: `nats-server` on `PATH` |
-| E2E | `make test-e2e` | Installed wheel plus tiers 2b and 3c |
+| E2E | `make test-e2e` | Installed wheel plus tier 3c |
 | Live | `make test-live`; `make test-stress` | Tier 3d: `BIFF_TEST_NATS_URL` plus `BIFF_TEST_NATS_CREDS`, `_TOKEN` or `_NKEYS_SEED`; never a PR test |
 | Agent | `make test-agent` | Tier 4: scoped `ANTHROPIC_API_KEY` and the Claude Agent SDK |
 | Channels | `make test-channels` | Tier 5: `tmux`, `nats-server` and a logged-in `claude` on `PATH` |
-| Nightly | `make test-nightly` | Tiers 3a, 2b and 3c; `nats-server` on `PATH` |
+| Nightly | `make test-nightly` | Tiers 3a and 3c; `nats-server` on `PATH` |
 | Quarantine | `make test-quarantine`; `uv run pytest -m quarantine` | List marks, or run them with their own prerequisites |
 
 The suites that need `nats-server` or Docker skip themselves when it is
@@ -110,9 +109,6 @@ maintainers. Review by 2026-12-07.
         ┌──┤  │  │  │  Tier 3a  │  Subprocess — stdio pipes
         │  │  │  │  │           │
         │  │  │  │  ├───────────┤
-        │  │  │  │  │  Tier 2b  │  CLI multi-user — cli_session + NATS
-        │  │  │  │  │           │
-        │  │  │  │  ├───────────┤
         │  │  │  │  │  Tier 2   │  Integration — FastMCPTransport
         │  │  │  │  │           │
         │  │  │  │  ├───────────┤
@@ -132,7 +128,6 @@ another. The Docker-image tier (biff-kmv) shipped alongside this doc update.
 | Tier | Marker | What it requires |
 |------|--------|-------------------|
 | 1, 2 | *(none — default collection)* | Nothing |
-| 2b | `cli_multi_user` | Local `nats-server` binary on `PATH` |
 | 3a | `subprocess` | Nothing (each test starts its own `biffd` on the `LocalRelay`) |
 | 3b | `nats_docker` | Docker running locally |
 | 3c | `nats_local` | Local `nats-server` binary on `PATH` |
@@ -142,12 +137,6 @@ another. The Docker-image tier (biff-kmv) shipped alongside this doc update.
 | 5 | `claude_channels` | `tmux`, `nats-server` and a logged-in interactive `claude` |
 | Manual | `systemd_user` | Linux with a running systemd user manager (`systemctl --user show-environment` exits 0). The test registers a uniquely named throwaway unit for biffd in `~/.config/systemd/user`, runs the real daemon under it, and removes both. Run with `make test-systemd`; no default run selects it |
 | Manual | `keychain` | macOS and a person at the screen: the tests use the real keychain and raise a dialog. Run by hand with `pytest -m keychain`; no default run selects them |
-
-`cli_multi_user` and `nats_local` both need a bare `nats-server` binary,
-but they're deliberately distinct tiers with distinct markers — 2b
-tests the CLI/`cli_session()` code path, 3c tests the full MCP server
-over `FastMCPTransport`. Selecting one never accidentally pulls in the
-other.
 
 ## Tiers
 
@@ -165,7 +154,6 @@ Direct function calls. No transport, no server, no relay.
 | `tests/test_repl_loop.py` | REPL loop — prompt gate, dispatch, mode transitions, sync |
 | `tests/test_repl_notify.py` | NotifyState — unread count, wall change, sync, boundaries |
 | `tests/test_repl_readline.py` | Readline — completer, history |
-| `tests/test_cli_session.py` | Session lifecycle — heartbeat, registration, wtmp, cleanup |
 | `tests/test_config.py` | Config loading, git root detection, identity resolution |
 | `tests/test_statusline.py` | Status bar rendering, formatting |
 | `tests/test_relay.py` | `LocalRelay` operations |
@@ -174,9 +162,9 @@ Direct function calls. No transport, no server, no relay.
 
 **Mock strategy varies by what's under test:**
 
-- `test_main.py` mocks `cli_session` (no NATS) and `commands.*` functions
-  (no relay) to test CLI wiring in isolation. Verifies Typer parsed
-  args correctly and forwarded them to the right command function.
+- `test_main.py` mocks `commands.*` functions (no relay) to test CLI
+  wiring in isolation. Verifies Typer parsed args correctly and
+  forwarded them to the right command function.
 - `test_commands/` uses `LocalRelay` backed by `tmp_path` — no mocking,
   no NATS. Tests command logic (formatting, multi-user state, edge
   cases) against real filesystem state.
@@ -188,8 +176,6 @@ Direct function calls. No transport, no server, no relay.
 - `test_repl_talk.py` uses pre-loaded asyncio queues to test drain
   functions, handshake detection, and accept checking. Tests derived
   from Z specification partition analysis (docs/specs/talk.tex).
-- `test_cli_session.py` mocks `NatsRelay` to test session lifecycle
-  (registration, wtmp events, heartbeat, cleanup on failure).
 
 Mocks in this repo are scoped to external dependencies (`gh`, `vox`,
 `shutil.which`) or to isolate one unit from another within tier 1 —
@@ -219,36 +205,6 @@ tests/test_integration/
 **Transport**: `FastMCPTransport` — in-process, no serialization overhead.
 Same MCP protocol as production but without stdio or HTTP.
 **Relay backend**: `LocalRelay`.
-
-### Tier 2b: CLI multi-user tests
-
-`tests/test_cli_multi_user/`, marker `cli_multi_user`. Two
-`cli_session()` instances sharing a local NATS server. Tests
-multi-user scenarios using `biff.commands` pure async functions —
-the same code path as the interactive REPL, but without stdin threads
-or display concerns.
-
-```python
-async with cli_session(user="kai") as kai:
-    async with cli_session(user="eric") as eric:
-        await commands.write(kai, "eric", "review the PR")
-        result = await commands.read(eric)
-        assert "review the PR" in result.text
-```
-
-This tier fills the gap between tier 2 (`LocalRelay`, no NATS) and
-tier 3c (full MCP server over NATS). It exercises real NATS paths
-(JetStream messaging, KV presence, talk notifications) at a fraction
-of the complexity of MCP E2E tests.
-
-**Scenarios**: presence, messaging, wall broadcasts, plan visibility,
-talk handshake, session cleanup, wtmp history, mesg off.
-**Transport**: `cli_session()` → `NatsRelay` → local `nats-server`.
-No MCP protocol, no subprocess overhead.
-
-```bash
-uv run pytest -m cli_multi_user
-```
 
 ### Tier 3a: Subprocess tests
 
@@ -435,7 +391,6 @@ sharing state through whatever transport that tier exercises.
 |------|-------------|------------|
 | Commands | `CliContext` + `LocalRelay` | `await commands.who(ctx)` |
 | Integration | `RecordingClient` | `await kai.call("who")` |
-| CLI multi-user | `CliContext` + `NatsRelay` | `await commands.who(kai)` |
 | Subprocess | `RecordingClient` | `await kai.call("who")` |
 | Local NATS E2E | `RecordingClient` | `await kai.call("who")` |
 | Hosted NATS | `RecordingClient` | `await kai.call("who")` |
@@ -463,7 +418,7 @@ and `make prob` to verify.
 
 Remaining uncovered partitions are integration-level — they require a
 full REPL loop and NATS subscription running together, which is what
-tier 2b exists to cover; run the audit to see what's actually left.
+tier 3c covers; run the audit to see what's actually left.
 
 ## Coverage
 

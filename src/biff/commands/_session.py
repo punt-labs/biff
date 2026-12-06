@@ -26,8 +26,8 @@ async def update_current_session(ctx: CliContext, **updates: object) -> UserSess
     """
     session = await ctx.relay.get_session(ctx.session_key)
     if session is None:
-        # cli_session() always registers the row before yielding a
-        # CliContext to a command, so reaching this fallback means the
+        # biffd registers the row before it hands a CliContext to a
+        # command, so reaching this fallback means the
         # row was deleted out from under a still-running process (TTL
         # expiry, manual delete) -- for a long-lived REPL,
         # an operator's ``mesg off`` would silently flip back on, and set

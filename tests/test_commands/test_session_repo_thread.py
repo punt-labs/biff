@@ -24,7 +24,7 @@ class TestFallbackThreadsRepoAndTtyName:
         assert session.repo == ctx.config.repo_name
 
     async def test_missing_session_carries_owning_kind(self, relay: LocalRelay) -> None:
-        """The fallback builds the SAME shaped record cli_session()'s own
+        """The fallback builds the SAME shaped record biffd's own
         registration does (repo=config.repo_name, kind=config.kind) --
         not a subset of it."""
         ctx = CliContext(
