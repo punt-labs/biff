@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
+from biff.integration import vox
 from biff.models import BiffConfig
 from biff.server.app import create_server
 from biff.server.state import ServerState
@@ -36,3 +38,16 @@ async def test_absent_or_malformed_env_session_stays_unbound(
     async with StampedClient(FastMCPTransport(create_server(state))):
         assert state.bound_session_id is None
         assert await state.relay.get_sessions() == []
+
+
+async def test_lifespan_exit_drains_pending_speech_tasks(
+    state: ServerState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A wall spoken just before exit must not outlive the event loop."""
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    task: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
+    vox._background_tasks.add(task)
+    task.add_done_callback(vox._background_tasks.discard)
+    async with StampedClient(FastMCPTransport(create_server(state))):
+        assert not task.done()
+    assert task.done()

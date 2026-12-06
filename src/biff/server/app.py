@@ -285,6 +285,7 @@ def create_server(
                 if observer is not None:
                     observer.cancel()
                     await asyncio.gather(observer, return_exceptions=True)
+                await state.display.drain()
 
     mcp = ChannelServer[ServerState](
         "biff",

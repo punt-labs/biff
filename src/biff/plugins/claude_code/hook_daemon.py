@@ -14,6 +14,7 @@ from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionIdError, SessionRouting
+from biff.unread import SessionUnread
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -134,9 +135,9 @@ class HookDaemon:
         """
         for marker in active_dir().glob(f"*-{routing.routing_id}"):
             marker.unlink(missing_ok=True)
-        unread = routing.unread_path(self._unread_dir)
-        for path in (unread, *map(unread.with_suffix, (".nudged", ".active"))):
-            path.unlink(missing_ok=True)
+        stem = self._unread_dir / routing.session_id
+        for suffix in SessionUnread.FILE_SUFFIXES:
+            stem.with_name(stem.name + suffix).unlink(missing_ok=True)
         self._handles.remove(routing)
 
     def newer_run_holds(self, routing: SessionRouting, run: str) -> bool:

@@ -58,6 +58,9 @@ class _Spoken:
     def speak(self, wall: WallPost) -> None:
         self.walls.append(wall)
 
+    async def drain(self) -> None:
+        return
+
 
 @dataclass(frozen=True)
 class _Subject:

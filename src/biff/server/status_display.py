@@ -38,6 +38,10 @@ class WallVoice(Protocol):
         """Voice *wall*; a no-op where there is nothing to speak with."""
         ...
 
+    async def drain(self) -> None:
+        """Wait for speech still in flight, so none outlives the event loop."""
+        ...
+
 
 class StatusSubject(Protocol):
     """What :class:`StatusDisplay` reads of a server's state to write its file."""
@@ -118,3 +122,7 @@ class StatusDisplay:
         if key != self._spoken:
             self._spoken = key
             self._voice.speak(wall)
+
+    async def drain(self) -> None:
+        """Wait for walls still being spoken; called once, at shutdown."""
+        await self._voice.drain()

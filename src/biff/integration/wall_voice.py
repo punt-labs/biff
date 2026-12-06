@@ -28,3 +28,10 @@ class VoxWallVoice:
             f"Wall from {sanitized_sender(wall.from_user)}: {spoken}",
             vibe_tags=vox.vibes_from_text(spoken),
         )
+
+    async def drain(self) -> None:
+        """Join the vox children, so asyncio's child watcher lets go of every PID.
+
+        Otherwise SIGCHLD runs ``_do_waitpid`` on a closed loop and logs errors.
+        """
+        await vox.drain_background_tasks()
