@@ -10764,6 +10764,11 @@ now that every messaging tool is biffd's.
    `ClientDetach` releases the subscriptions, as the code does.
 7. **The design ratchet gates.** `make check-design` fails on a finding the change
    adds under a gate-capable rule, and the goal tables allow the measured counts.
+8. **The channel sender reads only biffd.** `ChannelEmitter` takes biffd's arrivals
+   and gate; its relay-reading branch, `receive_frame`, `server/channel_arrivals.py`
+   and `NatsRelay.add_reconnect_listener` are deleted. Catch-up after an outage is
+   biffd's `recovered` event and each new subscription, both answered by
+   `ChannelEmitter.reconnected()` (`docs/design/design-channels.md`).
 
 **Rejected.**
 
@@ -10776,9 +10781,10 @@ now that every messaging tool is biffd's.
 
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
-(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 204 by oo-ratchet's module-size
+(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 205 by oo-ratchet's module-size
 count (max complexity 13 to 7). Against `main`, the design scan adds no
 gate-capable finding and removes 61; it adds three advisory feature-envy findings, on
-`_LiveSession.attach`, `_detach` and `_must_repoint`. Across the change, 23 source
-modules were deleted (12 tool modules, 10 engine modules and `biff.session_lock`),
-suppressions fell from 192 to 151 and layer violations from 201 to 159.
+`_LiveSession.attach`, `_detach` and `_must_repoint`. Across the change, 24 source
+modules were deleted (12 tool modules, 10 engine modules, `biff.session_lock` and
+`server/channel_arrivals.py`), suppressions fell from 192 to 144 and layer
+violations from 201 to 156.

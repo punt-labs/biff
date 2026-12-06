@@ -39,13 +39,22 @@
   `biff` no longer imports the poller, wake, poller-health, hook-activity or
   channel-check modules. No command or tool changes for users.
 - The `watchdog` dependency. Only the deleted filesystem watch used it.
+- The channel sender's in-process relay path. It reads arrivals only from
+  biffd; the relay path and the NATS relay's reconnect-listener hook that only
+  it registered are deleted.
 
 ### Fixed
 
 - biffd refuses a session that connects while it is shutting down, with the
   error code `relay_closed`. Before, it opened a new relay connection that
   nothing would ever close.
-
+- A session that biffd fails to open no longer leaves its record behind. The
+  record was written before the session registered and stayed when registering
+  failed, so the next biffd start restored a session that never attached.
+- `biff mcp` waits at exit for a wall it is still speaking through vox, instead
+  of cutting the speech off.
+- Ending a Claude Code session removes the session's `.polling` status file
+  along with its other status files; it was left behind.
 - After a release, `scripts/restore-dev-plugin.sh` restores every dev command
   the release removed. It piped `git ls-tree` into `grep -q`; under `pipefail`,
   grep stopping at the first line could kill `ls-tree` with SIGPIPE, and the
