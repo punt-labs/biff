@@ -48,6 +48,15 @@
 - biffd refuses a session that connects while it is shutting down, with the
   error code `relay_closed`. Before, it opened a new relay connection that
   nothing would ever close.
+- A session whose registration is still running when biffd starts shutting down
+  is refused with `relay_closed` too, instead of an internal error.
+- biffd's reason for refusing a session no longer reaches the `biff mcp` log when
+  the refusal arrives together with a lost connection. The channel feed now
+  treats that case as a refusal, so it shows the `biff doctor` notice instead of
+  reconnecting at once.
+- Every failure to stop vox's speech processes at exit is logged, not only the
+  first, and a talk queue that drops frames on a requeue logs the same warning
+  as one that drops them on arrival.
 - A session that biffd fails to open no longer leaves its record behind. The
   record was written before the session registered and stayed when registering
   failed, so the next biffd start restored a session that never attached.
