@@ -836,3 +836,35 @@ async def test_the_notice_to_the_model_names_the_code_and_not_biffds_words(
 
     (notice,) = _notices(rig)
     assert ("bad_hello" in notice, "private-login" in notice) == (True, False)
+
+
+async def test_a_refusal_inside_a_failed_task_group_is_the_one_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)  # lets the events task start, then it fails first
+        msg = "lost"
+        raise ConnectionLostError(msg)
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise DaemonError(
+                ErrorCode.BAD_HELLO, "session s belongs to private-login"
+            ) from None
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert ("bad_hello" in notice, "private-login" in caplog.text) == (
+        True,
+        False,
+    )

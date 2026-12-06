@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import traceback
 from typing import TYPE_CHECKING, final
 
 import pytest
 
+from biff.client.connection import ConnectionLostError, DaemonError
+from biff.frame_reply import ErrorCode
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
@@ -96,3 +99,39 @@ def test_a_failure_of_this_process_is_logged_in_full() -> None:
 
     assert UnloggableError.loggable(failure) == "ValueError: took 5s"
     assert UnloggableError.traceable(failure) is failure
+
+
+def _regrouped() -> ConnectionLostError:
+    """Return the first member of a group, raised from the group as a feed does."""
+    group = ExceptionGroup(
+        "x",
+        [
+            ConnectionLostError("lost"),
+            DaemonError(
+                ErrorCode.SESSION_CONFLICT, "session s belongs to private-login"
+            ),
+        ],
+    )
+    try:
+        raise group.exceptions[0] from group
+    except ConnectionLostError as exc:
+        return exc
+
+
+def test_a_failure_in_a_group_the_chain_names_is_found() -> None:
+    found = UnloggableError.found_in(_regrouped())
+
+    assert isinstance(found, DaemonError)
+
+
+def test_a_group_member_is_not_logged_in_full_or_traced() -> None:
+    failure = _regrouped()
+
+    assert UnloggableError.loggable(failure) == "biffd answered session_conflict"
+    assert UnloggableError.traceable(failure) is None
+
+
+def test_the_group_member_is_the_words_a_traceback_would_print() -> None:
+    printed = "".join(traceback.format_exception(_regrouped()))
+
+    assert "private-login" in printed  # why found_in must look in groups

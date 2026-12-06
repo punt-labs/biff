@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import traceback
 from contextlib import suppress
 
 import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
+from biff.client.connection import DaemonError
+from biff.frame_reply import ErrorCode
 from biff.server.app import UNNAMED_AFTER_CALLS
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
@@ -132,3 +135,26 @@ async def test_a_session_named_before_the_limit_is_not_said_to_be_unnamed(
         await _call(kai, *["sess-1"] * (UNNAMED_AFTER_CALLS + 3))
 
     assert not [r for r in caplog.records if "no tty name" in r.getMessage()]
+
+
+async def test_a_local_failure_raised_while_a_refusal_unwound_logs_no_words_of_biffd(
+    kai: DaemonCaller, caplog: pytest.LogCaptureFixture
+) -> None:
+    try:
+        try:
+            raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
+        except DaemonError:
+            msg = "while refused"
+            raise ToolError(msg) from OSError("disk")
+    except ToolError as failure:
+        _wire(kai.state, failure)
+
+    with caplog.at_level(logging.DEBUG, logger="biff.server.app"):
+        await _call(kai, "sess-1")
+
+    printed = "".join(
+        "".join(traceback.format_exception(record.exc_info[1]))
+        for record in caplog.records
+        if record.exc_info is not None and record.exc_info[1] is not None
+    )
+    assert "private-login" not in printed + caplog.text

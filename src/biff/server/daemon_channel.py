@@ -292,7 +292,10 @@ class DaemonChannelFeed:
             except ExceptionGroup as failed:
                 # One task failed and the group cancelled the other: report the
                 # cause itself, so the caller sees a connection error, not a group.
-                raise failed.exceptions[0] from failed
+                # A refusal anywhere in the group is the cause that matters: it
+                # decides whether the feed retries slowly or as a lost connection.
+                refusal = failed.subgroup(DaemonError)
+                raise (refusal or failed).exceptions[0] from failed
         finally:
             await client.close()
 

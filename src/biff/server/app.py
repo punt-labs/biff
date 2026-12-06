@@ -232,7 +232,9 @@ class _LiveSession:
                 failure = BiffdRefusedError.account(exc)
                 if failure.why != self._refusal:  # once per cause, until one succeeds
                     self._refusal = failure.why
-                    self._say_unanswered(exc, refused=failure.refused, why=failure.why)
+                    self._say_unanswered(
+                        refused=failure.refused, why=failure.why, trace=failure.trace
+                    )
                 raise BiffdRefusedError(str(exc)) from exc
             self._refusal = ""
             if name:  # no row yet answers "": never name it, ask again next call
@@ -248,7 +250,9 @@ class _LiveSession:
                     )
 
     @staticmethod
-    def _say_unanswered(exc: ToolError, *, refused: bool, why: str) -> None:
+    def _say_unanswered(
+        *, refused: bool, why: str, trace: BaseException | None
+    ) -> None:
         """Log that biffd gave no tty name, and why."""
         if refused:
             # biffd's own log keeps the full reason for its operator.
@@ -261,7 +265,7 @@ class _LiveSession:
             logger.warning(
                 "could not ask biffd for this session's tty name: %s",
                 why,
-                exc_info=exc,
+                exc_info=trace,
             )
 
 
@@ -298,7 +302,14 @@ def create_server(
             finally:
                 if observer is not None:
                     observer.cancel()
-                    await asyncio.gather(observer, return_exceptions=True)
+                    (ended,) = await asyncio.gather(observer, return_exceptions=True)
+                    if isinstance(ended, Exception):
+                        account = BiffdRefusedError.account(ended)
+                        logger.error(
+                            "the checkout watcher ended with %s",
+                            account.why,
+                            exc_info=account.trace,
+                        )
                 await state.display.drain()
 
     mcp = ChannelServer[ServerState](

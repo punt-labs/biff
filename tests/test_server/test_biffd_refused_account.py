@@ -50,3 +50,26 @@ def test_an_account_traces_a_local_failure_and_never_a_refusal() -> None:
 
     assert BiffdRefusedError.account(local).trace is local
     assert BiffdRefusedError.account(refused).trace is None
+
+
+def _refusal_then_local() -> ToolError:
+    """Return a tool error from a local failure raised while a refusal unwound."""
+    try:
+        try:
+            raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
+        except DaemonError:
+            msg = "while refused"
+            raise ToolError(msg) from OSError("disk")
+    except ToolError as exc:
+        return exc
+    raise AssertionError
+
+
+def test_a_refusal_in_the_context_of_a_tool_error_is_still_a_refusal() -> None:
+    failure = BiffdRefusedError.account(_refusal_then_local())
+
+    assert (failure.refused, failure.why, failure.trace) == (
+        True,
+        "biffd answered session_conflict",
+        None,
+    )

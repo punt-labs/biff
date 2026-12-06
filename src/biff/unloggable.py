@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 __all__ = ["UnloggableError"]
 
 
@@ -25,7 +27,8 @@ class UnloggableError(Exception):
     def found_in(exc: BaseException) -> UnloggableError | None:
         """Return the unloggable failure *exc* is, or was raised while unwinding.
 
-        Walks ``__cause__`` and ``__context__``, each link once.
+        Walks ``__cause__`` and ``__context__``, and the members of an exception
+        group, each link once: a traceback prints all of them.
         """
         seen: set[int] = set()
         pending: list[BaseException] = [exc]
@@ -39,6 +42,9 @@ class UnloggableError(Exception):
             pending.extend(
                 other for other in (link.__cause__, link.__context__) if other
             )
+            if isinstance(link, BaseExceptionGroup):
+                group = cast("BaseExceptionGroup[BaseException]", link)
+                pending.extend(group.exceptions)
         return None
 
     @staticmethod

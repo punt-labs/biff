@@ -48,12 +48,11 @@ class _Unanswered:
     @classmethod
     def of(cls, exc: BaseException) -> Self:
         """Return the account of *exc*, looking through the tool errors around it."""
+        found = UnloggableError.found_in(exc)
+        if found is not None:
+            return cls(refused=True, why=found.log_code, trace=None)
         root = cls._root(exc)
-        return cls(
-            refused=UnloggableError.found_in(root) is not None,
-            why=UnloggableError.loggable(root),
-            trace=UnloggableError.traceable(exc),
-        )
+        return cls(refused=False, why=f"{type(root).__name__}: {root}", trace=exc)
 
     @staticmethod
     def _root(exc: BaseException) -> BaseException:

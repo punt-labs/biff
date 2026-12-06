@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
+from biff.client.connection import DaemonError
+from biff.frame_reply import ErrorCode
 from biff.integration import vox
 from biff.models import BiffConfig
+from biff.server import app
 from biff.server.app import create_server
 from biff.server.state import ServerState
 from biff.testing.caller import StampedClient
@@ -49,3 +53,30 @@ async def test_lifespan_exit_drains_pending_speech_tasks(
     async with StampedClient(FastMCPTransport(create_server(state))):
         assert not task.done()
     assert task.done()
+
+
+async def test_a_watcher_that_failed_is_logged_without_biffds_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    following = create_state(
+        BiffConfig(user="kai", repo_name="_test-startup", poll_interval=0.05),
+        tmp_path / "data",
+        unread_dir=tmp_path / "unread",
+        repo_root=tmp_path,
+        follow_enablement=True,
+    )
+
+    async def failing(self: object, state: ServerState) -> None:
+        del self, state
+        raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
+
+    monkeypatch.setattr(app._LiveSession, "watch_enablement", failing)
+    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+        async with StampedClient(FastMCPTransport(create_server(following))):
+            await asyncio.sleep(0.05)  # lets the watcher fail
+
+    assert ("session_conflict" in caplog.text, "private-login" in caplog.text) == (
+        True,
+        False,
+    )
