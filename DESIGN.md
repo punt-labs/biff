@@ -10774,10 +10774,16 @@ now that every messaging tool is biffd's.
 
 - *Keeping the in-process path as a fallback when biffd is down.* Nothing reaches
   it: the product builds every state with biffd holding the session (DES-107).
-- *Deleting dead members whose removal raises their class's LCOM*
-  (`TalkState.has_pending_traffic` and `seconds_until_invite_expiry`). They go
-  when `TalkState` is split; deleting them alone fails the coupling ratchet.
-  `DisplayQueue`'s two clock helpers went once `add` took the item's lifetime.
+- *Keeping dead members because their removal raises their class's LCOM*
+  (`TalkState.has_pending_traffic`, `seconds_until_invite_expiry`, and the
+  `seconds_left` of `TalkQueue` and `InviteExpiry`). They are deleted, and the
+  classes regain the cohesion they lose: each `TalkState.send_*` now publishes
+  the frame `_frame` builds on `self._relay` (LCOM 0.774 to 0.768), and
+  `TalkQueue` drops overflowed frames in one `_trim` that `push` and `requeue`
+  share (LCOM stays 0.121). A `TalkSender` class split out of `TalkState` was
+  tried and rejected: it added a public name and an LCOM of 0.527 to
+  `talk_frame.py`. `DisplayQueue`'s two clock helpers went once `add` took the
+  item's lifetime.
 
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
