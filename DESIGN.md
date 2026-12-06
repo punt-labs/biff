@@ -10764,7 +10764,7 @@ now that every messaging tool is biffd's.
 
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
-(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 179 by oo-ratchet's module-size
+(`tests/test_server/test_engine_gone.py`). `server/app.py` went from 807 to 175 by oo-ratchet's module-size
 count (max complexity 13 to 6). Against `main`, the design scan adds no
 gate-capable finding and removes 61. Across the change, 12 tool modules and 10 engine
 modules were deleted, suppressions fell from 192 to 151 and layer violations from
