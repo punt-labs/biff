@@ -3,21 +3,21 @@
   "testDirectory": "tests/",
   "timestamp": "2026-12-06T00:00:00Z",
   "summary": {
-    "covered": 15,
+    "covered": 28,
     "total": 30,
-    "percentage": 50
+    "percentage": 93
   },
   "byCategory": {
     "invariant": {
-      "covered": 2,
+      "covered": 5,
       "total": 5
     },
     "effect": {
-      "covered": 8,
+      "covered": 12,
       "total": 14
     },
     "precondition": {
-      "covered": 5,
+      "covered": 11,
       "total": 11
     }
   },
@@ -126,113 +126,115 @@
       "source": "SubscribeRetry",
       "coveredBy": "tests/test_daemon/test_talk.py:314",
       "confidence": "medium"
-    }
-  ],
-  "uncovered": [
+    },
     {
       "text": "daemon = daemonAbsent => attached = {}",
       "category": "invariant",
       "source": "DaemonLayerInv",
-      "suggestion": "Kill the daemon with a client attached; assert the client's connection is gone and the attached set is empty",
-      "testPattern": "assert daemon.attached == set()"
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:115",
+      "confidence": "high"
     },
     {
       "text": "attached /= {} => connState /= closed",
       "category": "invariant",
       "source": "NatsRelayState",
-      "suggestion": "Attempt relay close while a client is attached; assert it is refused or the clients are dropped first",
-      "testPattern": "assert relay.state != CLOSED while daemon.attached"
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:128",
+      "confidence": "medium"
     },
     {
       "text": "daemon = daemonAbsent => connState = disconnected, generation = 0, every subGen(k) = 0",
       "category": "invariant",
       "source": "NatsRelayState",
-      "suggestion": "Start a daemon after a kill and assert a pristine relay: no connection, generation 0, no subscription",
-      "testPattern": "assert (state, generation, sub_gens) == (DISCONNECTED, 0, {k: 0})"
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:144",
+      "confidence": "medium"
     },
     {
-      "text": "ClientAttach leaves the relay untouched: attaching to a disconnected relay causes no dial",
+      "text": "DaemonExit enabled in every transport state, halfOpen and closed included",
+      "category": "precondition",
+      "source": "DaemonExit",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:175",
+      "confidence": "medium"
+    },
+    {
+      "text": "DaemonExit resets connection, generation, epoch and subscriptions; the KV sessions survive",
       "category": "effect",
-      "source": "ClientAttach",
-      "suggestion": "Attach to a daemon whose relay is disconnected; assert connState and dial count unchanged until the first request",
-      "testPattern": "assert dials_after_attach == dials_before_attach"
+      "source": "DaemonExit",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:199",
+      "confidence": "high"
+    },
+    {
+      "text": "DaemonStart dials nothing; the first request dials",
+      "category": "effect",
+      "source": "DaemonStart",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:224",
+      "confidence": "high"
+    },
+    {
+      "text": "EnsureConnected and EnsureConnectFailed require daemon = daemonUp",
+      "category": "precondition",
+      "source": "EnsureConnected",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:236",
+      "confidence": "medium"
+    },
+    {
+      "text": "Close requires daemon = daemonUp and attached = {}",
+      "category": "precondition",
+      "source": "Close",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:128",
+      "confidence": "high"
+    },
+    {
+      "text": "Subscribe guard subGen(k) < generation re-binds a stranded SUB (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
+      "category": "precondition",
+      "source": "Subscribe",
+      "coveredBy": "tests/test_daemon/test_push.py:205",
+      "confidence": "high"
+    },
+    {
+      "text": "Subscribe is a no-op when subGen(k) = generation (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
+      "category": "precondition",
+      "source": "Subscribe",
+      "coveredBy": "tests/test_daemon/test_push.py:224",
+      "confidence": "high"
+    },
+    {
+      "text": "SubscribeRetry: a failed subscribe is retried at the next check tick (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
+      "category": "effect",
+      "source": "SubscribeRetry",
+      "coveredBy": "tests/test_daemon/test_push.py:237",
+      "confidence": "medium"
     },
     {
       "text": "ClientAttach precondition connState /= closed (daemon in shutdown)",
       "category": "precondition",
       "source": "ClientAttach",
-      "suggestion": "Attach during daemon shutdown",
-      "testPattern": "assert refusal.outcome == 'relayClosed'"
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:250",
+      "confidence": "high"
     },
     {
       "text": "ClientAttachRefused: closed relay is named relayClosed",
       "category": "effect",
       "source": "ClientAttachRefused",
-      "suggestion": "Attach while the relay is closed; the daemon answers relayClosed",
-      "testPattern": "assert error.code == 'relayClosed'"
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py:250",
+      "confidence": "high"
+    }
+  ],
+  "uncovered": [
+    {
+      "text": "ClientAttach leaves the relay untouched: attaching to a disconnected relay causes no dial",
+      "category": "effect",
+      "source": "ClientAttach",
+      "suggestion": "Attach to a daemon whose relay is disconnected; assert connState and dial count unchanged until the first request",
+      "testPattern": "assert dials_after_attach == dials_before_attach",
+      "divergence": "Model/code divergence: a hello for a new session registers its presence row through the relay (Session.register -> PresenceRow.ensure), so the first attach dials. The model text already records this. Settled: the model is wrong; the spec is amended, not the code."
     },
     {
       "text": "ClientDetach leaves connection, generation and always-on subscriptions unchanged (last client gone)",
       "category": "effect",
       "source": "ClientDetach",
       "suggestion": "Detach the last client; assert generation, subGen and connState are the same",
-      "testPattern": "assert snapshot_before == snapshot_after"
-    },
-    {
-      "text": "DaemonExit enabled in every transport state, halfOpen and closed included",
-      "category": "precondition",
-      "source": "DaemonExit",
-      "suggestion": "Wedge the relay (halfOpen), kill and restart the daemon; assert recovery",
-      "testPattern": "assert reconnected after daemon restart"
-    },
-    {
-      "text": "DaemonExit resets connection, generation, epoch and subscriptions; the KV sessions survive",
-      "category": "effect",
-      "source": "DaemonExit",
-      "suggestion": "Kill the daemon, restart, assert presence rows remain and all relay counters are initial",
-      "testPattern": "assert sessions_after == sessions_before"
-    },
-    {
-      "text": "DaemonStart dials nothing; the first request dials",
-      "category": "effect",
-      "source": "DaemonStart",
-      "suggestion": "Start the daemon; assert zero relay connections until the first request",
-      "testPattern": "assert connect_calls == 0"
-    },
-    {
-      "text": "EnsureConnected and EnsureConnectFailed require daemon = daemonUp",
-      "category": "precondition",
-      "source": "EnsureConnected",
-      "suggestion": "No relay socket is ever opened outside a running daemon (client processes import no engine)",
-      "testPattern": "assert not any(client_process_opens_relay_socket)"
-    },
-    {
-      "text": "Close requires daemon = daemonUp and attached = {}",
-      "category": "precondition",
-      "source": "Close",
-      "suggestion": "Daemon shutdown closes the relay only after the last client has detached",
-      "testPattern": "assert close_order == ['detach_all', 'relay_close']"
-    },
-    {
-      "text": "Subscribe guard subGen(k) < generation re-binds a stranded SUB (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
-      "category": "precondition",
-      "source": "Subscribe",
-      "suggestion": "Attach a session, advance the relay's connection_generation, and assert PushFeed releases its four SUBs and opens one each on the inbox-notify, wall-notify, channel-check and talk-notify subjects of the new client; tests/test_daemon/test_push.py has no case that raises the generation",
-      "testPattern": "relay.generation += 1; assert bus.subscribes_to(subject) > before for each subject"
-    },
-    {
-      "text": "Subscribe is a no-op when subGen(k) = generation (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
-      "category": "precondition",
-      "source": "Subscribe",
-      "suggestion": "Let PushFeed tick many times with an unchanged generation; assert no SUB is opened again",
-      "testPattern": "assert bus.subscribes_to(subject) == before"
-    },
-    {
-      "text": "SubscribeRetry: a failed subscribe is retried at the next check tick (k = inboxNotify, wallNotify, channelCheck: PushFeed)",
-      "category": "effect",
-      "source": "SubscribeRetry",
-      "suggestion": "Raise the generation while the relay refuses a dial; assert PushFeed keeps its old binding, releases partial SUBs, and binds all of them when the relay returns",
-      "testPattern": "relay.down = True; relay.generation += 1; ...; relay.down = False; assert all subjects subscribed once"
+      "testPattern": "assert snapshot_before == snapshot_after",
+      "divergence": "Model/code divergence: the connection and generation are unchanged (tested), but Session.detach stops the talk and push feeds on the last detach, releasing every subscription. Settled: the model is wrong; the spec is amended, not the code."
     }
   ]
 }

@@ -467,12 +467,13 @@ class SessionTable:
             session = self._sessions.get(key)
             reopened = session is not None
             if session is None:
+                relay = relays.acquire(resolved)  # refuses before anything is kept
                 if key.role != CLI_ROLE and not restoring:
                     self._records.keep(hello)  # before the relay can list a session
                 session = await Session.register(
                     hello,
                     resolved,
-                    relays.acquire(resolved),
+                    relay,
                     heartbeat_interval=self._interval,
                     org_refresh_interval=self._org_interval,
                 )

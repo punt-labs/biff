@@ -9,7 +9,7 @@ seconds, so an event that arrives within a second arrived by push.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -20,7 +20,7 @@ from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
     from pathlib import Path
 
     from biff.frames import Event
@@ -171,3 +171,84 @@ async def test_mail_for_a_client_that_left_ends_its_subscription_quietly(
         await eric.request("write", to="kai", message="nobody listens")
         await asyncio.sleep(_QUIET)
     assert "failed in biffd" not in caplog.text
+
+
+async def _eventually(check: Callable[[], bool]) -> None:
+    async with asyncio.timeout(_SOON * 2):
+        while not check():
+            await asyncio.sleep(0.01)
+
+
+class _Subjects:
+    """The three subjects only the push feed subscribes to, for one session."""
+
+    def __init__(self, session_key: str) -> None:
+        self.session_key = session_key
+        self.names = (
+            "notify.test.kai",
+            "wallnotify.test",
+            f"channel.check.{session_key}",
+        )
+
+    @classmethod
+    async def of(cls, client: DaemonClient) -> _Subjects:
+        data = cast("dict[str, dict[str, str]]", await client.request("status"))
+        return cls(data["data"]["session_key"])
+
+    def all_bound(self, bus: TalkBus) -> bool:
+        return all(bus.subscriber_count(name) == 1 for name in self.names)
+
+    def counts(self, bus: TalkBus) -> tuple[int, ...]:
+        return tuple(bus.subscribes_to(name) for name in self.names)
+
+
+async def test_a_new_relay_client_rebinds_the_push_subscriptions(rig: Rig) -> None:
+    """nats-relay.tex Subscribe: ``subGen(k) < generation`` rebinds the SUB.
+
+    ``k`` ranges over inboxNotify, wallNotify and channelCheck, which one push
+    feed holds together.
+    """
+    kai = await rig.client("s-kai", "kai")
+    subjects = await _Subjects.of(kai)
+    await _eventually(lambda: subjects.all_bound(rig.bus))
+    before = subjects.counts(rig.bus)
+    rig.bus.relays[0].generation += 1  # the relay dialled a fresh client
+    await _eventually(
+        lambda: all(
+            now > was for now, was in zip(subjects.counts(rig.bus), before, strict=True)
+        )
+    )
+    await _eventually(lambda: subjects.all_bound(rig.bus))  # one each: old released
+
+
+async def test_an_unchanged_generation_leaves_the_push_subscriptions_alone(
+    rig: Rig,
+) -> None:
+    """nats-relay.tex Subscribe: ``subGen(k) = generation`` is a no-op."""
+    kai = await rig.client("s-kai", "kai")
+    subjects = await _Subjects.of(kai)
+    await _eventually(lambda: subjects.all_bound(rig.bus))
+    before = subjects.counts(rig.bus)
+    await asyncio.sleep(_QUIET)  # many feed ticks pass: the feed checks every 50 ms
+    assert subjects.counts(rig.bus) == before
+    assert subjects.all_bound(rig.bus)
+
+
+async def test_a_failed_push_subscribe_is_retried_at_the_next_tick(rig: Rig) -> None:
+    """nats-relay.tex SubscribeRetry: a failed subscribe is retried, then binds."""
+    kai = await rig.client("s-kai", "kai")
+    subjects = await _Subjects.of(kai)
+    await _eventually(lambda: subjects.all_bound(rig.bus))
+    before = subjects.counts(rig.bus)
+    relay = rig.bus.relays[0]
+    relay.down = True
+    relay.generation += 1  # the client was replaced and the next dial fails
+    await _eventually(lambda: relay.failed_dials[subjects.session_key] >= 4)
+    assert subjects.counts(rig.bus) == before  # nothing bound while it fails
+    assert all(rig.bus.subscriber_count(name) == 0 for name in subjects.names)
+    relay.down = False
+    await _eventually(lambda: subjects.all_bound(rig.bus))
+    assert all(
+        now == was + 1
+        for now, was in zip(subjects.counts(rig.bus), before, strict=True)
+    )
