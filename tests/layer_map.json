@@ -5,6 +5,7 @@
   "biff._enablement_plugins": "tools_application",
   "biff._enablement_rollback": "tools_adapters",
   "biff._enablement_rollback.undo": "tools_adapters",
+  "biff._entry": "core_adapters",
   "biff._formatting": "core_domain",
   "biff._nats_connection": "daemon_adapters",
   "biff._stdlib": "core_adapters",

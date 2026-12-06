@@ -26,6 +26,11 @@
   now stops the script. A commit argument that does not resolve to a commit
   with a parent is refused before `plugin.json` is edited, so a typo no longer
   leaves a half-applied change that blocks the rerun.
+- `biff enable` no longer reads a directory it cannot search as an absent file. On
+  Python 3.14, `Path.exists(follow_symlinks=False)` answered `False` for a permission
+  error, so an unreadable `.punt-labs/biff` hid an `opt-out`, an unreadable
+  `.github/workflows` hid an existing workflow, and an unreadable guide directory hid
+  the vendored guide, and the run went on. The permission error now surfaces.
 
 ## [1.27.0] - 2026-12-03
 

@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from biff._entry import Entry
 from biff._stdlib import git_query
 from biff.plugins.claude_code.claude_permissions import ProjectPermissions
 
@@ -47,9 +48,8 @@ class LegacyCleanup:
         return replace(change, left_in_shared=left)
 
     def _project(self, change: PermissionChange) -> PermissionChange:
-        local = ProjectPermissions(self.root, local=True)
         try:
-            if not self._has_local_file():
+            if not Entry(self.root / _LOCAL).exists:
                 return change
             tracked = git_query(
                 self.root, "ls-files", "-z", "--", f":(icase,literal){_LOCAL}"
@@ -68,24 +68,11 @@ class LegacyCleanup:
             why = f"cannot tell whether a differently spelled index entry is it ({exc})"
             return self._skipped(change, _LOCAL, why)
         if is_tracked:
-            return self._left_tracked(change, local)
-        cleaned = local.strip_legacy()
+            return self._left_tracked(change)
+        cleaned = ProjectPermissions(self.root, local=True).strip_legacy()
         if cleaned.error:
             return self._skipped(change, _LOCAL, cleaned.error)
         return replace(change, stripped=(*change.stripped, *cleaned.stripped))
-
-    def _has_local_file(self) -> bool:
-        """Return whether ``settings.local.json`` exists.
-
-        ``Path.exists()`` answers false for every ``OSError`` on Python 3.14,
-        which would hide an unreadable ``.claude`` directory; ``lstat`` lets
-        any error but absence propagate.
-        """
-        try:
-            os.lstat(self.root / _LOCAL)
-        except (FileNotFoundError, NotADirectoryError):
-            return False
-        return True
 
     def _names_local_file(self, listing: bytes) -> bool:
         """Return whether an index entry in *listing* is ``settings.local.json``.
@@ -105,11 +92,9 @@ class LegacyCleanup:
                 return True
         return False
 
-    def _left_tracked(
-        self, change: PermissionChange, local: ProjectPermissions
-    ) -> PermissionChange:
+    def _left_tracked(self, change: PermissionChange) -> PermissionChange:
         try:
-            rules = local.legacy_rules()
+            rules = ProjectPermissions(self.root, local=True).legacy_rules()
         except (OSError, ValueError) as exc:
             return self._skipped(
                 change, _LOCAL, f"git tracks it and it cannot be read ({exc})"

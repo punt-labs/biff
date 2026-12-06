@@ -309,6 +309,7 @@ imports = [
 
 [tool.oo-ratchet.layers.core_adapters]
 prefixes = [
+    "_entry",
     "_stdlib",
     "changed_file",
     "check_stamp_file",

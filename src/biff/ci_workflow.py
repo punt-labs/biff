@@ -15,6 +15,7 @@ from typing import Self, cast, final
 
 import yaml
 
+from biff._entry import Entry
 from biff._stdlib import ensure_real_dir, is_regular_file
 from biff.config import find_git_root
 
@@ -248,9 +249,7 @@ class NotifyWorkflow:
 def check_workflow_destination(root: Path, *, replace: bool) -> None:
     """Refuse an occupied workflow that differs from biff's current render."""
     target = root / ".github" / "workflows" / _WORKFLOW_NAME
-    if not target.exists(follow_symlinks=False) or replace:
-        return
-    if check_ci_workflow(root):
+    if replace or not Entry(target).exists or check_ci_workflow(root):
         return
     msg = f"Preserving existing {target}. Use --replace-workflow to replace it."
     raise ValueError(msg)

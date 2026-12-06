@@ -9,12 +9,12 @@ import stat
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from biff._entry import Entry
 from biff._stdlib import (
     Scope,
     enabled_marker_path,
     ensure_real_dir,
     git_query,
-    remove_enabled_marker,
     scope_dir,
     write_enabled_marker,
 )
@@ -39,11 +39,21 @@ class CheckoutArtifacts:
         """Return the scope's tool-owned directory."""
         return scope_dir(self._root, self.scope)
 
+    @property
+    def disabled(self) -> Path:
+        """Return the flag that turns this scope off."""
+        return self.directory / "disabled"
+
+    @staticmethod
+    def present(flag: Path) -> bool:
+        """Return whether *flag* exists, raising when its directory is unreadable."""
+        return Entry(flag).exists
+
     def put_flag(self, name: str) -> bool:
         """Create a regular flag without touching a current one."""
         ensure_real_dir(self._root, self.directory)
         flag = self.directory / name
-        if flag.is_file(follow_symlinks=False):
+        if Entry(flag).is_file:
             return False
         flag.unlink(missing_ok=True)
         flag.touch(exist_ok=False)
@@ -53,19 +63,15 @@ class CheckoutArtifacts:
         """Write the policy marker, reporting replacement of non-regular entries."""
         if self.scope == Scope.LOCAL:
             return self.put_flag("enabled")
-        changed = not enabled_marker_path(self._root).is_file(follow_symlinks=False)
+        changed = not Entry(enabled_marker_path(self._root)).is_file
         write_enabled_marker(self._root)
         return changed
 
     def remove_marker(self) -> bool:
         """Remove the policy marker, reporting whether it was present."""
-        if self.scope == Scope.LOCAL:
-            marker = self.directory / "enabled"
-            changed = marker.exists(follow_symlinks=False)
-            marker.unlink(missing_ok=True)
-            return changed
-        changed = enabled_marker_path(self._root).exists(follow_symlinks=False)
-        remove_enabled_marker(self._root)
+        marker = self.directory / "enabled"
+        changed = Entry(marker).exists
+        marker.unlink(missing_ok=True)
         return changed
 
     def ignore_stray_locks(self) -> str:

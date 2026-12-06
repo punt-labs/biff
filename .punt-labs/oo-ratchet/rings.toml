@@ -220,6 +220,7 @@ adapters = [
     "biff._enablement_artifacts",
     "biff._enablement_rollback",
     "biff._enablement_rollback.undo",
+    "biff._entry",
     "biff._nats_connection",
     "biff._stdlib",
     "biff._vendored_guide",
