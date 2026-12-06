@@ -4,6 +4,12 @@
 
 ### Changed
 
+- `biff doctor`'s end-to-end channel check lists your running sessions through
+  biffd (its `who` method) instead of opening a NATS connection of its own. On
+  the local relay it now names each running session and says the check was not
+  sent because it needs the NATS relay, where it used to print one line saying
+  the check needs the NATS relay. When biffd cannot be asked, one line gives the
+  reason.
 - The layer check (`make check-layers`) now holds `src/biff` to a component by
   ring grid instead of 13 named layers. The components are core, client, daemon
   and tools; the rings, inward to outward, are domain, application, adapters and

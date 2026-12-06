@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Self, final
 from biff.checkout_transport import CheckoutTransport
 from biff.config import find_git_root
 from biff.config_error import ConfigFileError
+from biff.plugins.claude_code.channel_check_handles import CheckHandles
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
-from biff.plugins.claude_code.channel_check_target import CheckTarget
 from biff.plugins.claude_code.channel_gates import EnvGate
 from biff.plugins.claude_code.statusline import read_settings
 from biff.plugins.contract import CheckResult
@@ -32,11 +32,11 @@ __all__ = ["DoctorChecks"]
 class DoctorChecks:
     """Claude Code's doctor checks for one user settings file and environment."""
 
-    __slots__ = ("_gates", "_settings", "_target", "_user_override")
+    __slots__ = ("_gates", "_handles", "_settings", "_user_override")
 
     _gates: tuple[EnvGate, ...]
     _settings: Path
-    _target: Callable[[str | None], CheckTarget]
+    _handles: Callable[[str | None], tuple[str, ...]]
     _user_override: str | None
 
     def __new__(
@@ -44,17 +44,19 @@ class DoctorChecks:
         settings: Path,
         env: Mapping[str, str],
         user_override: str | None = None,
-        target: Callable[[str | None], CheckTarget] = CheckTarget.from_environment,
+        handles: Callable[
+            [str | None], tuple[str, ...]
+        ] = CheckHandles.from_environment,
     ) -> Self:
         """Check *settings* (``settings.json``) and *env*, Claude Code's shell.
 
-        *user_override* is ``--user``.  *target* names whose sessions the
-        end-to-end channel check asks, and where; tests pass a fake relay here.
+        *user_override* is ``--user``.  *handles* names whose sessions the
+        end-to-end channel check asks; biffd lists them.
         """
         self = super().__new__(cls)
         self._settings = settings
         self._user_override = user_override
-        self._target = target
+        self._handles = handles
         self._gates = (*EnvGate.opt_outs(env), EnvGate.provider(env))
         return self
 
@@ -71,8 +73,8 @@ class DoctorChecks:
 
     def channel_check(self) -> tuple[CheckResult, ...]:
         """Ask each running session whether its channel events reach the model."""
-        target = self._target(self._user_override)
-        return asyncio.run(ChannelCheckReport(target).results())
+        users = self._handles(self._user_override)
+        return asyncio.run(ChannelCheckReport(users).results())
 
     def statusline(self) -> CheckResult:
         """Report whether biff's status line is configured."""

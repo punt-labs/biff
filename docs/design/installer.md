@@ -86,7 +86,7 @@ before any check prints. Checks run in this order:
 | CI workflow | No | `biff-notify.yml` is present and current; skipped when biff is not enabled |
 | Status line | No | `settings.json` `statusLine` runs `biff statusline` |
 | Channels | No | No environment variable in the current shell blocks channel events |
-| Channel | No | An end-to-end check that each running session receives channel events; needs the NATS relay |
+| Channel | No | An end-to-end check that each running session receives channel events; biffd lists the sessions and sends the check, which needs the NATS relay |
 
 **Runtime.** `biff statusline` reads the stash file and the per-session
 unread files in `~/.punt-labs/biff/unread/`, runs the stashed original
