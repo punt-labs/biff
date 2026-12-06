@@ -1778,8 +1778,8 @@ biffd's \texttt{ArrivalPoll} pass performs (the pass the poke starts).
 
 $MessagePushCallback$ is the identity transition on every modelled
 variable---$unreadCount$, $readDesc$, $pendingNotify$, and $notifyLost$
-included---because it never calls \texttt{refresh\_read\_messages} or
-\texttt{HandshakeDelivery.notify()} directly (DES-020/DES-021); the code
+included---because it never edits a tool description (\texttt{DaemonDescriptions})
+or calls \texttt{HandshakeDelivery.notify()} directly (DES-020/DES-021); the code
 side of this callback does exactly one visible-to-the-model-adjacent
 thing, starting an \texttt{ArrivalPoll} pass (\texttt{PushFeed} turns the
 poke into a pass), and that wake lives entirely outside
@@ -4629,8 +4629,8 @@ announced.  For a wall, $wallLive$ means that the current wall is a
 teammate's: $WallPost$ clears it, because a session's own wall is never
 summarised, and a teammate's wall it replaced is no longer there to announce.
 For an invite, $invAge$ is the age of the \emph{newest} invite
-(\texttt{has\_live\_invite} is true while any invite is younger than the
-time-to-live, so the newest decides); every invite arrival resets it, and
+(\texttt{InviteClock.live} keeps every invite younger than the
+time-to-live, so the newest decides whether any is live); every invite arrival resets it, and
 $InviteAgeTick$ advances it.  It is separate from the base clock
 $pendingAge$, which ages the whole pending set and is not reset by an
 invite that replaces an existing entry.  $OwedKind$ adds the

@@ -10774,9 +10774,10 @@ now that every messaging tool is biffd's.
    `ChannelEmitter.reconnected()` (`docs/design/design-channels.md`).
 9. **`ServerState` holds what the MCP process uses, and nothing else.** Its
    `talk` state and `relay` had no reader once biffd served every messaging
-   tool, and are deleted. The checkout decision moves to `biff.checkout.Checkout`
-   (the repo root, the fixed `dormant` answer, or a `markers` reader the entry
-   point passes in, so the class imports no adapter); `ServerState.session_key`,
+   tool, and are deleted. The checkout decision moves to `biff.checkout.Checkout`:
+   the repo root and one `enabled` reader, a fixed answer (`Checkout.fixed`) or
+   the markers on disk (`Checkout.following`, given the reader the entry point
+   builds, so `biff.checkout` imports no biff adapter). `ServerState.session_key`,
    which only tests read, is deleted. `bind` is `ServerState`'s one method.
 10. **Biff is never off because a marker cannot be read.** The enablement markers
     are read through `biff._entry.Entry`, which raises on a permission error
@@ -10809,6 +10810,6 @@ count, and its max complexity from 13 to 6 (`.punt-labs/oo-ratchet/oo-baseline.j
 Against `main`, the design scan adds no gate-capable finding and removes 68; it
 adds three advisory findings: feature envy on `_LiveSession.attach` and
 `_detach`, and split cohesion on `StatusDisplay`. Across the change, 24 source
-modules were deleted (12 tool modules, 10 engine modules, `biff.session_lock` and
-`server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
+modules were deleted (13 under `server/tools/`, 9 engine modules elsewhere, and
+`biff.session_lock` and `server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
 violations from 201 to 154.
