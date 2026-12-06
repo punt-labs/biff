@@ -1608,7 +1608,7 @@ provides-extras = ["dev"]
 dev = [
     { name = "docstring-parser-fork", specifier = "==0.0.16" },
     { name = "markdown", specifier = "==3.11.3" },
-    { name = "punt-oo-ratchet", specifier = "==0.9.3" },
+    { name = "punt-oo-ratchet", specifier = "==0.9.5" },
     { name = "pydoclint", specifier = "==0.12.0" },
     { name = "types-markdown", specifier = ">=3.10,<4" },
 ]
@@ -1633,7 +1633,7 @@ wheels = [
 
 [[package]]
 name = "punt-oo-ratchet"
-version = "0.9.3"
+version = "0.9.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -1641,9 +1641,9 @@ dependencies = [
     { name = "openai" },
     { name = "punt-observe" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/84/ea972cefb9e2d45cfb8abd2c3fb1a4b3c584bf70f318dfa4ffb83be36777/punt_oo_ratchet-0.9.3.tar.gz", hash = "sha256:06685892402dc5216235d7a8a0626c930fc22323ef4ff6174c848fe4a10e307b", size = 276543, upload-time = "2026-12-05T12:00:24.035Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/77/cd/07cbebddb00da470a29ef85d5c775df1d1b0771e0373ec4588f776eba835/punt_oo_ratchet-0.9.5.tar.gz", hash = "sha256:b6a199424883c3c0bcaf1cb546c5656bf5980c58e798dc425443c378c7c9c956", size = 277603, upload-time = "2026-12-06T01:14:41.081Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/b9/0fd3d86507da4c9b38f3cad6998cfc2c5bdbae76776ebd584bb217923c8b/punt_oo_ratchet-0.9.3-py3-none-any.whl", hash = "sha256:029fcfc0ed8131c31045b982dac7330c4f835ddcdcc49c42241b563cdd88f6e3", size = 390244, upload-time = "2026-12-05T12:00:22.325Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/c4/040bafd0e56f264d984cff8dc49ffeb02ad7d4a15795a5979fd7938a884e/punt_oo_ratchet-0.9.5-py3-none-any.whl", hash = "sha256:cddc1ec7cc2f1146cb6c26fc1a0bdc05ee066d4339c07f0bcb60a70f201f4a32", size = 391305, upload-time = "2026-12-06T01:14:39.523Z" },
 ]
 
 [[package]]
