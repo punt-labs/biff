@@ -112,13 +112,22 @@ class BiffdGuard:
 
     @staticmethod
     def _cmdline(process: psutil.Process) -> list[str] | None:
-        """Return the command line; ``[]`` once gone, ``None`` when unreadable."""
+        """Return the command line; ``[]`` once gone, ``None`` when unreadable.
+
+        psutil on macOS can report a refused ``KERN_PROCARGS2`` as a
+        ``SystemError`` over a ``PermissionError`` rather than ``AccessDenied``;
+        that process is unreadable too.  Any other ``SystemError`` is a bug.
+        """
         try:
             return process.cmdline()
         except psutil.NoSuchProcess:
             return []
         except psutil.Error:
             return None
+        except SystemError as exc:
+            if isinstance(exc.__cause__, PermissionError):
+                return None
+            raise
 
     def _carries_the_run(self, process: psutil.Process) -> bool:
         try:
