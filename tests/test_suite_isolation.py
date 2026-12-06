@@ -212,9 +212,12 @@ def test_a_daemon_whose_environment_macos_refuses_is_not_the_runs(
     def refuse(self: psutil.Process) -> dict[str, str]:
         raise _macos_refusal()
 
+    def childless(self: psutil.Process, *, recursive: bool) -> list[psutil.Process]:
+        return []
+
     monkeypatch.setattr(psutil.Process, "cmdline", as_biffd)
     monkeypatch.setattr(psutil.Process, "environ", refuse)
-    monkeypatch.setattr(psutil.Process, "children", lambda self, recursive: [])
+    monkeypatch.setattr(psutil.Process, "children", childless)
     assert proc.pid not in {daemon.pid for daemon in biffd_guard.scan().biffd}
 
 
