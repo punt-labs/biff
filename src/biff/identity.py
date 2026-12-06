@@ -120,7 +120,7 @@ def _read_text_or_fail_closed(path: Path) -> str | _Unreadable | None:
 def _read_identity_yaml(path: Path) -> dict[str, object] | None:
     """Load identity YAML, swallowing parse errors with a warning.
 
-    Unlike ``load_yaml_config`` (which raises ``SystemExit`` on parse
+    Unlike ``load_yaml_config`` (which raises ``ConfigFileError`` on parse
     errors), agent identity resolution must never prevent biff from
     starting -- the fallback chain handles missing or malformed
     identity files (spec invariant 8).

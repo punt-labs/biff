@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 # that took it.  Every reader inside the call sees it, so a marker toggled
 # mid-call cannot make one reader attach a session and another refuse the call.
 # A task spawned inside the call copies the context and so the pin, but it can
-# outlive the call: only the task that took the pin answers with it.
+# outlive the call: only the task that took the pin answers with it.  A worker
+# thread has no task; one inside the call (a sync tool, ``asyncio.to_thread``)
+# ends before the call does, so it answers with the pin.
 # Outside a call it names no checkout, so every checkout reads the markers.
 _PINNED: ContextVar[tuple[int, bool, asyncio.Task[object] | None]] = ContextVar(
     "biff_checkout_reading", default=(0, False, None)
@@ -75,7 +77,7 @@ class Checkout:
                 the path, and the startup and watcher boundaries log it.
         """
         owner, off, task = _PINNED.get()
-        return off if (owner, task) == (id(self), self._task()) else self._read()
+        return off if self._holds(owner, task) else self._read()
 
     @contextmanager
     def pinned(self) -> Generator[bool]:
@@ -83,17 +85,30 @@ class Checkout:
 
         Yields whether biff is off.  The pin belongs to the running task, so
         concurrent calls each keep their own reading, and a task started inside
-        the block reads the markers afresh.
+        the block reads the markers afresh.  A worker thread the block runs code
+        in answers with the pin.  Pinning again in the task that holds the pin
+        keeps its reading.
 
         Raises:
             UnreadableMarkerError: As :attr:`off`; nothing is pinned.
         """
+        owner, held, task = _PINNED.get()
+        if self._holds(owner, task):
+            yield held  # this call already holds a reading: keep it
+            return
         off = self._read()
         token = _PINNED.set((id(self), off, self._task()))
         try:
             yield off
         finally:
             _PINNED.reset(token)
+
+    def _holds(self, owner: int, task: asyncio.Task[object] | None) -> bool:
+        """Whether the pin is this checkout's and this code runs inside its call.
+
+        The task that took it is inside; so is a worker thread, which has no task.
+        """
+        return (owner, self._task()) in {(id(self), task), (id(self), None)}
 
     @staticmethod
     def _task() -> asyncio.Task[object] | None:

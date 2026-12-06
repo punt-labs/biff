@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
 
@@ -184,6 +185,21 @@ def test_the_ci_warning_does_not_abort_on_an_unreadable_config(
     assert "config.yaml" in warning
 
 
+@pytest.mark.parametrize("relay", ["5", "nats", "[a]"])
+def test_the_ci_warning_does_not_abort_on_a_relay_of_the_wrong_shape(
+    biff_dir: Path, relay: str
+) -> None:
+    (biff_dir / "config.yaml").write_text(f"relay: {relay}\n")
+    workflows = biff_dir.parents[1] / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "biff-notify.yml").write_text("on: push\n")
+
+    warning = LocalRelayCheck.notify_warning(biff_dir.parents[1])
+
+    assert warning is not None
+    assert "'relay' must be a mapping" in warning
+
+
 # -- session lifecycle --------------------------------------------------------
 
 
@@ -202,16 +218,20 @@ def test_the_transport_note_logs_the_file_it_could_not_read(
 # -- the caller middleware ----------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
 class _Refusing:
-    """A binder whose biffd refuses every caller on entry."""
+    """A binder that reads the markers, as the real one does, then is refused."""
+
+    checkout: Checkout
 
     def __call__(self, caller: CallerIdentity) -> _Refusing:
         del caller
         return self
 
     async def __aenter__(self) -> None:
-        msg = "biffd refused"
-        raise BiffdRefusedError(msg)
+        with self.checkout.pinned():
+            msg = "biffd refused"
+            raise BiffdRefusedError(msg)
 
     async def __aexit__(self, *exc: object) -> None:
         del exc
@@ -236,7 +256,7 @@ async def test_a_refused_settings_call_still_reads_the_markers_once(
         return "ok"
 
     mcp.add_middleware(
-        CallerIdentityMiddleware(CallerPolicy(_Refusing()), checkout.pinned)
+        CallerIdentityMiddleware(CallerPolicy(_Refusing(checkout)), checkout.pinned)
     )
     async with Client(mcp) as client:
         await client.call_tool(
@@ -249,17 +269,19 @@ async def test_a_refused_settings_call_still_reads_the_markers_once(
 # -- the SessionStart hook ----------------------------------------------------
 
 
+@pytest.mark.parametrize("command", ["cc_session_start", "cc_session_resume"])
 def test_session_start_tells_the_session_which_marker_it_cannot_read(
     biff_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    command: str,
 ) -> None:
     repo = biff_dir.parents[1]
     monkeypatch.chdir(repo)
     monkeypatch.setattr(hook, "_read_hook_input", dict)
     biff_dir.chmod(0)
 
-    hook._run_session_start(resume=False)
+    getattr(hook, command)()
 
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]

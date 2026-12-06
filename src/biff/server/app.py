@@ -113,9 +113,10 @@ class _LiveSession:
     ) -> AsyncGenerator[None]:
         """Run one tool call pointed at *caller*'s session, start to finish.
 
-        The markers are read once, after the call has waited its turn; every
-        reader inside the call, the middleware and the tools included, answers
-        with that reading.
+        The markers are read once per call: the reading the caller middleware
+        took when the call arrived, else one taken here after the call has
+        waited its turn.  Every reader inside the call, the middleware and the
+        tools included, answers with that reading.
         """
         with ExitStack() as pin:
             async with self._gate:

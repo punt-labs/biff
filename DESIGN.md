@@ -10784,12 +10784,37 @@ now that every messaging tool is biffd's.
     instead of answering "absent". `Checkout.off` raises a `ToolError` naming the
     path (`UnreadableMarkerError`, `biff/marker_error.py`), so a tool call fails
     with it; `Checkout` is built `fixed` or `following` and holds one reader.
-    One tool call reads it once: `_LiveSession.call` pins the reading
-    (`Checkout.pinned`, a `ContextVar`) and every reader inside the call answers
-    from the pin. The plan gate denies an edit when it cannot read a marker; the
-    other hooks log it and stay out of the way; the config loaders, enablement
-    and `biff doctor` report an unreadable file by its path. `DormantRelay`,
+    One tool call reads it once: the caller-identity middleware pins the reading
+    when the call arrives (`Checkout.pinned`, a `ContextVar`), `_LiveSession.call`
+    keeps it, and a settings tool that runs after biffd refused the bind answers
+    with the same reading. The pin records the task that took it, so a task the
+    call spawns, which can outlive it, reads the markers afresh; a worker thread
+    the call runs code in (a sync tool, `asyncio.to_thread`) has no task and ends
+    with the call, so it answers from the pin. The plan gate denies an edit when
+    it cannot read a marker; the other hooks log it and stay out of the way.
+    SessionStart tells the session the path (`UnreadableMarkerNote`), because a
+    hook's stderr reaches no one: the shell gate (`plugin/hooks/repo-enabled.sh`)
+    hands a marker directory it cannot search to `biff-hook`, and
+    `hook._session_gate` emits only the note when the read fails. Enablement and
+    `biff doctor` report an unreadable file by its path. `DormantRelay`,
     unreachable once no state holds a relay, is deleted.
+11. **A bad config file fails the call, not the server.** A `config.yaml` or
+    `config.local.yaml` that cannot be read, is not UTF-8, is not valid YAML,
+    is not a mapping, or holds a value YAML cannot build raises
+    `ConfigFileError` (`biff/config_error.py`), a `ToolError` naming the file.
+    Inside `biff mcp` the `biff_relay` or `set_poll_interval` call fails with it
+    and the server keeps serving; a command turns it into an exit with
+    `as_exit()`. Before, the loaders raised `SystemExit`, which inside a tool
+    call ended the MCP server. A config that is not a mapping is an error, never
+    zero-config. The relay section's own checks (`RelayFile`, `RelayLayers`)
+    still raise `SystemExit` for a command to exit on; `biff_relay` returns
+    their message as text, and `biff doctor` and `biff enable` report it as a
+    failed check, so doctor runs every check.
+12. **The refusal scan covers every way a log line can carry biffd's words.**
+    `tests/test_log_calls_carry_no_refusal.py` follows a refusal through parameters,
+    aliases and stored values into every logging call in `src/biff`, and
+    `UnreadableReplyError` (a reply biffd sent that biff could not parse) is an
+    `UnloggableError` too, since its text is biffd's.
 
 **Rejected.**
 
@@ -10809,11 +10834,11 @@ now that every messaging tool is biffd's.
 **Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
 `poller_health`, `poller_supervisor` and `wake` before the change and none after
 (`tests/test_server/test_engine_gone.py`, whose `DELETED` set names all 24
-deleted modules). `server/app.py` went from 807 to 238 by oo-ratchet's module-size
+deleted modules). `server/app.py` went from 807 to 240 by oo-ratchet's module-size
 count, and its max complexity from 13 to 6 (`.punt-labs/oo-ratchet/oo-baseline.json`).
-Against `main`, the design scan adds no gate-capable finding and removes 68; it
-adds three advisory findings: feature envy on `_LiveSession.attach` and
-`_detach`, and split cohesion on `StatusDisplay`. Across the change, 24 source
+Against `main`, the design scan adds no gate-capable finding and removes 70;
+it adds two advisory findings: feature envy on `_LiveSession._detach`, and
+split cohesion on `StatusDisplay`. Across the change, 24 source
 modules were deleted (13 under `server/tools/`, 9 engine modules elsewhere, and
 `biff.session_lock` and `server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
 violations from 201 to 154.

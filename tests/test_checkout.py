@@ -101,6 +101,17 @@ def test_a_pin_answers_in_the_task_that_took_it() -> None:
     assert asyncio.run(scenario()) is False
 
 
+def test_a_worker_thread_inside_a_pin_answers_with_the_pin() -> None:
+    async def scenario() -> bool:
+        enabled = [True]
+        checkout = Checkout.following(None, lambda: enabled[0])
+        with checkout.pinned():
+            enabled[0] = False
+            return await asyncio.to_thread(lambda: checkout.off)
+
+    assert asyncio.run(scenario()) is False
+
+
 def test_a_task_spawned_inside_a_pin_reads_the_markers_afresh() -> None:
     async def scenario() -> bool:
         enabled = [True]

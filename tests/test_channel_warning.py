@@ -528,7 +528,7 @@ def run(
     for name in (*FLAGS, *PROVIDERS, "DO_NOT_TRACK"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_PID", "4242")
-    monkeypatch.setattr(hook, "_is_biff_enabled", lambda: True)
+    monkeypatch.setattr(hook, "_biff_enablement", lambda: True)
     monkeypatch.setattr(hook, "_open_session", _ignore)
     monkeypatch.setattr("biff.caller_stamp._live_ancestors", lambda: frozenset({4242}))
 

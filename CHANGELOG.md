@@ -63,10 +63,24 @@
   was disabled, with nothing said why. `biff enable` and `biff disable` report
   it too instead of writing the wrong marker.
 - A `config.local.yaml` or `config.yaml` biff cannot read, or one that is not
-  valid YAML, stops biff with a message naming the file. Before, the local file
-  was ignored without a word and biff ran with the shared or zero config.
+  valid YAML, not UTF-8 or not a mapping, is an error naming the file. A
+  command exits with it; in `biff mcp` the tool call fails with it and the
+  server keeps serving. Before, the local file was ignored without a word and
+  biff ran with the shared or zero config, and a config that was not a mapping
+  read as zero config.
+- `biff doctor` runs every check when the config cannot be read or its `relay`
+  section has the wrong shape, and reports the file as a failure, instead of
+  stopping at the first. `biff enable` warns about such a file instead of
+  exiting after it has written the markers.
+- A Claude Code session started in a checkout whose enablement marker biff
+  cannot read is told so in its context, with the path, since every hook then
+  stays quiet. The plugin's shell gate no longer reads a marker directory it
+  cannot search as "biff is off"; it hands the checkout to `biff-hook`.
 - One tool call reads the enablement markers once, so turning biff on or off
   while a call runs can no longer attach a session and then refuse the call.
+  This holds when biffd refuses the call and a settings tool runs anyway, and
+  in a worker thread the call runs code in; a background task the call starts
+  reads the markers afresh rather than inheriting the reading.
 - biffd's reason for refusing a session no longer reaches any `biff` log: the
   SessionStart and SessionEnd hooks, `biff talk`, `biff link`, the REPL and the
   CLI event pump log the refusal's code, as `biff mcp` does.

@@ -85,9 +85,10 @@ class LocalRelayCheck:
         workflow = repo_root / ".github" / "workflows" / "biff-notify.yml"
         try:
             committed = RelayFile.parse("config.yaml", load_yaml_config(repo_root))
-        except ConfigFileError as exc:
+        # The relay section's own checks still exit; doctor and enable must go on.
+        except (ConfigFileError, SystemExit) as exc:
             return (
-                f"the committed config cannot be read, so CI cannot be checked: {exc}"
+                f"the committed config cannot be used, so CI cannot be checked: {exc}"
             )
         if committed.chooses() and committed.kind() != "local":
             return None  # CI reads the committed relay, nothing of yours

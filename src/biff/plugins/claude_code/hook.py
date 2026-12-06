@@ -911,18 +911,32 @@ def _run_session_start(*, resume: bool) -> None:
     _emit(SessionOutput.warned(_hook_context("SessionStart", context), data))
 
 
+def _session_gate(*, resume: bool) -> None:
+    """Start the session where biff is on; where a marker is unreadable, say so.
+
+    The other hooks stay quiet then, so this context is the one place a session
+    learns why biff is off.
+    """
+    try:
+        enabled = _biff_enablement()
+    except OSError:
+        note = _lifecycle(_read_hook_input()).checkout_note()
+        _emit(_hook_context("SessionStart", note))
+        return
+    if enabled:
+        _run_session_start(resume=resume)
+
+
 @_cc_app.command("session-start")
 def cc_session_start() -> None:
     """SessionStart(startup) — auto-tty, plan from branch, check unread."""
-    if _is_biff_enabled():
-        _run_session_start(resume=False)
+    _session_gate(resume=False)
 
 
 @_cc_app.command("session-resume")
 def cc_session_resume() -> None:
     """SessionStart(resume/compact) — re-orient after context loss."""
-    if _is_biff_enabled():
-        _run_session_start(resume=True)
+    _session_gate(resume=True)
 
 
 def run_session_end() -> bool:
@@ -954,10 +968,8 @@ def cc_session_end() -> None:
 @_cc_app.command("pre-compact")
 def cc_pre_compact() -> None:
     """PreCompact — inject plan into additionalContext before compaction."""
-    if not _is_biff_enabled():
-        return
-    result = handle_pre_compact(_read_hook_input())
-    _emit(_hook_context("PreCompact", result))
+    if _is_biff_enabled():
+        _emit(_hook_context("PreCompact", handle_pre_compact(_read_hook_input())))
 
 
 # ── Git commands ─────────────────────────────────────────────────────
@@ -970,17 +982,15 @@ def git_post_checkout(
     branch_flag: str = typer.Argument("", help="1=branch checkout, 0=file"),
 ) -> None:
     """post-checkout — write plan hint from branch name."""
-    if not _is_biff_enabled():
-        return
-    handle_post_checkout(branch_flag)
+    if _is_biff_enabled():
+        handle_post_checkout(branch_flag)
 
 
 @_git_app.command("post-commit")
 def git_post_commit() -> None:
     """post-commit — write plan hint with commit subject."""
-    if not _is_biff_enabled():
-        return
-    handle_post_commit()
+    if _is_biff_enabled():
+        handle_post_commit()
 
 
 @_git_app.command("pre-push")
@@ -988,7 +998,5 @@ def git_pre_push(
     remote: str = typer.Argument("", help="Remote name"),  # noqa: ARG001
 ) -> None:
     """pre-push — suggest /wall for default branch pushes."""
-    if not _is_biff_enabled():
-        return
-    ref_lines = _read_pre_push_refs()
-    handle_pre_push(ref_lines)
+    if _is_biff_enabled():
+        handle_pre_push(_read_pre_push_refs())

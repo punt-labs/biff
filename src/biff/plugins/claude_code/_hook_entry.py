@@ -50,13 +50,13 @@ def main() -> None:
 def _cc_session_start() -> None:
     from biff.plugins.claude_code import hook  # noqa: PLC0415
 
-    hook._run_session_start(resume=False)
+    hook._session_gate(resume=False)
 
 
 def _cc_session_resume() -> None:
     from biff.plugins.claude_code import hook  # noqa: PLC0415
 
-    hook._run_session_start(resume=True)
+    hook._session_gate(resume=True)
 
 
 def _cc_session_end() -> None:
@@ -149,7 +149,10 @@ _CC_HANDLERS: dict[str, Callable[[], None]] = {
 # unstamped call is refused by the server.  SessionEnd also runs in a disabled
 # checkout, to end a session biffd still holds (run_session_end decides which).
 # The plan gate reads the markers itself: it must deny, not skip, when it cannot.
-UNGATED_CC_EVENTS = frozenset({"pre-tool-stamp", "session-end", "pre-tool-use"})
+# SessionStart reads them itself too, to tell the session which one it cannot.
+UNGATED_CC_EVENTS = frozenset(
+    {"pre-tool-stamp", "session-end", "pre-tool-use", "session-start", "session-resume"}
+)
 
 
 def _dispatch_cc(event: str) -> None:

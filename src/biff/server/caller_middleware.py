@@ -59,20 +59,21 @@ class CallerIdentityMiddleware(Middleware):
         """
         caller = self._policy.resolve(context.message.arguments)
         entered = False
-        try:
-            async with self._policy.bind(caller):
-                entered = True
-                return await call_next(context)
-        except BiffdRefusedError:
-            # The settings tools need the caller's identity only: a person whose
-            # biffd refuses this process must still be able to disable biff or
-            # change the relay.  A refusal after the tool began is the tool's own.
-            if entered or context.message.name not in _LOCAL_TOOLS:
-                raise
-            # The pin the refused bind released is taken again: readers in this
-            # call must still see one reading of the markers, not one each.
-            with self._pin():
-                return await call_next(context)
+        # One reading of the markers for the whole call: the bind keeps it, and
+        # a settings tool run after a refused bind answers with the same one.
+        with self._pin():
+            try:
+                async with self._policy.bind(caller):
+                    entered = True
+                    return await call_next(context)
+            except BiffdRefusedError:
+                # The settings tools need the caller's identity only: a person
+                # whose biffd refuses this process must still be able to disable
+                # biff or change the relay.  A refusal after the tool began is
+                # the tool's own.
+                if entered or context.message.name not in _LOCAL_TOOLS:
+                    raise
+            return await call_next(context)
 
 
 class CheckoutMiddleware(Middleware):
