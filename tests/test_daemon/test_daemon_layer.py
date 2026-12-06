@@ -18,6 +18,7 @@ from biff.client.connection import (
     DaemonError,
     DaemonUnreachableError,
 )
+from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.daemon.server import BiffDaemon
@@ -177,6 +178,42 @@ async def test_a_client_that_detaches_leaves_the_relay_connection_alone(
     assert watched.relays == [relay]
 
 
+async def test_the_hello_of_a_new_session_dials_the_relay(
+    harness: Harness, watched: TalkBus
+) -> None:
+    """ClientAttach, new session: the hello opens the relay connection.
+
+    The hello writes the session's row through the relay, so the connection is
+    held before the client sends any request.
+    """
+    assert harness.daemon.status().relay_connections == 0
+    await harness.connect("s-kai", "kai")
+    assert harness.daemon.status().relay_connections == 1
+    assert len(watched.relays) == 1
+
+
+async def test_only_the_last_detach_releases_the_subscriptions(
+    harness: Harness, watched: TalkBus
+) -> None:
+    """ClientDetach: ``subGen`` is kept while a client remains, reset on the last.
+
+    The connection outlives both detaches; only the feeds' subscriptions go.
+    """
+    first = await harness.connect("s-kai", "kai")
+    second = await harness.connect("s-kai", "kai")
+    await first.request("status")
+    await _eventually(lambda: watched.total_subscribers() > 0)
+    held = watched.total_subscribers()
+    await first.close()
+    await _eventually(lambda: _attached(harness) == 1)
+    await asyncio.sleep(0.1)
+    assert watched.total_subscribers() == held
+    await second.close()
+    await _eventually(lambda: _attached(harness) == 0)
+    await _eventually(lambda: watched.total_subscribers() == 0)
+    assert harness.daemon.status().relay_connections == 1
+
+
 async def test_a_daemon_wedged_on_its_relay_can_still_exit_and_restart(
     harness: Harness, watched: TalkBus, tmp_path: Path
 ) -> None:
@@ -260,10 +297,13 @@ async def test_a_hello_after_the_relays_closed_is_refused_as_relay_closed(
     built = len(harness.factory.built)
     await harness.daemon._core.pool.close()
     with pytest.raises(DaemonError) as refused:
-        await harness.connect("s-eric", "eric", cwd="/work/other")
+        await harness.connect("s-eric", "eric", cwd="/work/other", client="mcp")
     assert refused.value.code == "relay_closed"
     assert len(harness.factory.built) == built
     assert harness.daemon.status().relay_connections == 0
+    # ClientAttachRefused is Xi: the refused hello leaves no record to restore.
+    records = HarnessRecords(harness.sessions.root.parent / "harness-sessions")
+    assert [kept for kept in records.load() if kept.hello.session_id == "s-eric"] == []
 
 
 async def test_a_closed_pool_hands_out_no_relay(tmp_path: Path) -> None:

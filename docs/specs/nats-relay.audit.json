@@ -1,26 +1,7 @@
 {
   "specification": "docs/specs/nats-relay.tex",
   "testDirectory": "tests/",
-  "timestamp": "2026-12-06T00:00:00Z",
-  "summary": {
-    "covered": 28,
-    "total": 30,
-    "percentage": 93
-  },
-  "byCategory": {
-    "invariant": {
-      "covered": 5,
-      "total": 5
-    },
-    "effect": {
-      "covered": 12,
-      "total": 14
-    },
-    "precondition": {
-      "covered": 11,
-      "total": 11
-    }
-  },
+  "timestamp": "2026-12-06T10:00:00Z",
   "constraints": [
     {
       "text": "holdsHandle = {} (no client holds a relay handle)",
@@ -131,56 +112,56 @@
       "text": "daemon = daemonAbsent => attached = {}",
       "category": "invariant",
       "source": "DaemonLayerInv",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:115",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_daemon_that_exits_holds_no_attached_client",
       "confidence": "high"
     },
     {
       "text": "attached /= {} => connState /= closed",
       "category": "invariant",
       "source": "NatsRelayState",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:128",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_relay_is_closed_only_after_the_last_client_has_gone",
       "confidence": "medium"
     },
     {
       "text": "daemon = daemonAbsent => connState = disconnected, generation = 0, every subGen(k) = 0",
       "category": "invariant",
       "source": "NatsRelayState",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:144",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_daemon_that_exits_leaves_a_pristine_relay",
       "confidence": "medium"
     },
     {
       "text": "DaemonExit enabled in every transport state, halfOpen and closed included",
       "category": "precondition",
       "source": "DaemonExit",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:175",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_daemon_wedged_on_its_relay_can_still_exit_and_restart",
       "confidence": "medium"
     },
     {
       "text": "DaemonExit resets connection, generation, epoch and subscriptions; the KV sessions survive",
       "category": "effect",
       "source": "DaemonExit",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:199",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_restarted_daemon_has_a_fresh_relay_and_keeps_the_sessions",
       "confidence": "high"
     },
     {
       "text": "DaemonStart dials nothing; the first request dials",
       "category": "effect",
       "source": "DaemonStart",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:224",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_daemon_that_starts_dials_nothing_until_the_first_request",
       "confidence": "high"
     },
     {
       "text": "EnsureConnected and EnsureConnectFailed require daemon = daemonUp",
       "category": "precondition",
       "source": "EnsureConnected",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:236",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_daemon_that_is_not_running_opens_no_relay",
       "confidence": "medium"
     },
     {
       "text": "Close requires daemon = daemonUp and attached = {}",
       "category": "precondition",
       "source": "Close",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:128",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_relay_is_closed_only_after_the_last_client_has_gone",
       "confidence": "high"
     },
     {
@@ -208,33 +189,44 @@
       "text": "ClientAttach precondition connState /= closed (daemon in shutdown)",
       "category": "precondition",
       "source": "ClientAttach",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:250",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_hello_after_the_relays_closed_is_refused_as_relay_closed",
       "confidence": "high"
     },
     {
       "text": "ClientAttachRefused: closed relay is named relayClosed",
       "category": "effect",
       "source": "ClientAttachRefused",
-      "coveredBy": "tests/test_daemon/test_daemon_layer.py:250",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_hello_after_the_relays_closed_is_refused_as_relay_closed",
+      "confidence": "high"
+    },
+    {
+      "text": "ClientAttach, new session: the hello writes the row and leaves the relay connected (dials when disconnected)",
+      "category": "effect",
+      "source": "ClientAttach",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_the_hello_of_a_new_session_dials_the_relay",
+      "confidence": "high"
+    },
+    {
+      "text": "ClientDetach: subGen unchanged while another client remains attached",
+      "category": "effect",
+      "source": "ClientDetach",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_only_the_last_detach_releases_the_subscriptions",
+      "confidence": "high"
+    },
+    {
+      "text": "ClientDetach: the last detach resets subGen to 0 for every kind; connection and generation unchanged",
+      "category": "effect",
+      "source": "ClientDetach",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_only_the_last_detach_releases_the_subscriptions",
+      "confidence": "high"
+    },
+    {
+      "text": "ClientAttachRefused is Xi: a refused attach (relayClosed) keeps no session record and opens no relay",
+      "category": "effect",
+      "source": "ClientAttachRefused",
+      "coveredBy": "tests/test_daemon/test_daemon_layer.py::test_a_hello_after_the_relays_closed_is_refused_as_relay_closed",
       "confidence": "high"
     }
   ],
-  "uncovered": [
-    {
-      "text": "ClientAttach leaves the relay untouched: attaching to a disconnected relay causes no dial",
-      "category": "effect",
-      "source": "ClientAttach",
-      "suggestion": "Attach to a daemon whose relay is disconnected; assert connState and dial count unchanged until the first request",
-      "testPattern": "assert dials_after_attach == dials_before_attach",
-      "divergence": "Model/code divergence: a hello for a new session registers its presence row through the relay (Session.register -> PresenceRow.ensure), so the first attach dials. The model text already records this. Settled: the model is wrong; the spec is amended, not the code."
-    },
-    {
-      "text": "ClientDetach leaves connection, generation and always-on subscriptions unchanged (last client gone)",
-      "category": "effect",
-      "source": "ClientDetach",
-      "suggestion": "Detach the last client; assert generation, subGen and connState are the same",
-      "testPattern": "assert snapshot_before == snapshot_after",
-      "divergence": "Model/code divergence: the connection and generation are unchanged (tested), but Session.detach stops the talk and push feeds on the last detach, releasing every subscription. Settled: the model is wrong; the spec is amended, not the code."
-    }
-  ]
+  "uncovered": []
 }
