@@ -25,8 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from click.testing import Result
     from pydantic import JsonValue
+    from typer.testing import Result
 
     from biff.daemon.sessions import Session
     from biff.supervision.starter import StartOutcome

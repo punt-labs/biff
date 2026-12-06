@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
-import click
 import typer
 from typer.core import TyperGroup
 
 from biff.plugins.claude_code._hook_foreground import ForegroundHook
 from biff.plugins.claude_code.hook import hook_app
+
+if TYPE_CHECKING:
+    # TyperGroup.invoke takes typer's vendored click Context, which typer
+    # exports under no public name; an override must accept that exact type.
+    from typer._click.core import Context
 
 logger = logging.getLogger(__name__)
 
@@ -26,11 +31,13 @@ class HookAwareCli(TyperGroup):
         app.add_typer(hook_app, name="hook")
         return app
 
-    def invoke(self, ctx: click.Context) -> object:
+    def invoke(self, ctx: Context) -> object:
         """Invoke a command, recording unexpected hook faults before re-raising."""
         try:
             return super().invoke(ctx)
-        except (click.ClickException, click.exceptions.Exit, click.Abort):
+        except (typer.TyperException, typer.Exit, typer.Abort):
+            # Usage errors (TyperException is the base of BadParameter and the
+            # other click-derived errors) and intentional exits are not faults.
             raise
         except Exception as exc:
             if ctx.invoked_subcommand == "hook":

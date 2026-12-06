@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from unittest.mock import patch
 
-import click
 import pytest
+import typer
 
 from biff.plugins.claude_code._hook_cli import HookAwareCli
 
@@ -14,7 +14,7 @@ from biff.plugins.claude_code._hook_cli import HookAwareCli
 def test_unexpected_hook_fault(caplog: pytest.LogCaptureFixture) -> None:
     """Hook faults retain one safe ERROR and propagate the original exception."""
     group = HookAwareCli()
-    ctx = click.Context(group)
+    ctx = typer.Context(group)
     ctx.invoked_subcommand = "hook"
     error = RuntimeError("secret-payload")
     with (
@@ -37,14 +37,14 @@ def test_unexpected_hook_fault(caplog: pytest.LogCaptureFixture) -> None:
 
 
 @pytest.mark.parametrize(
-    "error", [click.BadParameter("private"), click.exceptions.Exit(2), click.Abort()]
+    "error", [typer.BadParameter("private"), typer.Exit(2), typer.Abort()]
 )
 def test_expected_cli_failures_silent(
     error: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Usage errors and intentional exits do not become hook fault records."""
     group = HookAwareCli()
-    ctx = click.Context(group)
+    ctx = typer.Context(group)
     ctx.invoked_subcommand = "hook"
     with (
         patch("typer.core.TyperGroup.invoke", side_effect=error),
@@ -57,7 +57,7 @@ def test_expected_cli_failures_silent(
 def test_non_hook_fault_silent(caplog: pytest.LogCaptureFixture) -> None:
     """This boundary does not change diagnostics for unrelated commands."""
     group = HookAwareCli()
-    ctx = click.Context(group)
+    ctx = typer.Context(group)
     ctx.invoked_subcommand = "who"
     with (
         patch("typer.core.TyperGroup.invoke", side_effect=RuntimeError("private")),
@@ -70,7 +70,7 @@ def test_non_hook_fault_silent(caplog: pytest.LogCaptureFixture) -> None:
 def test_success_silent(caplog: pytest.LogCaptureFixture) -> None:
     """Successful invocations retain their return value without diagnostics."""
     group = HookAwareCli()
-    ctx = click.Context(group)
+    ctx = typer.Context(group)
     ctx.invoked_subcommand = "hook"
     with patch("typer.core.TyperGroup.invoke", return_value="result"):
         assert group.invoke(ctx) == "result"
