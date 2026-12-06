@@ -382,6 +382,7 @@ prefixes = [
     "talk_types",
     "talk_wire",
     "tty",
+    "unloggable",
     "unread",
     "unreadable_reply",
     "who_columns",

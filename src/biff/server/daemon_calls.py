@@ -10,6 +10,7 @@ from fastmcp.exceptions import ToolError
 from biff.client.connection import DaemonError
 from biff.client.failures import FAILURES
 from biff.frame_reply import ErrorCode
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -41,13 +42,17 @@ class _Unanswered:
 
     refused: bool
     why: str
+    # None when *exc*'s chain holds biffd's words, which a traceback would print.
+    trace: BaseException | None
 
     @classmethod
     def of(cls, exc: BaseException) -> Self:
         """Return the account of *exc*, looking through the tool errors around it."""
         root = cls._root(exc)
         return cls(
-            refused=isinstance(root, DaemonError), why=DaemonError.loggable(root)
+            refused=UnloggableError.found_in(root) is not None,
+            why=UnloggableError.loggable(root),
+            trace=UnloggableError.traceable(exc),
         )
 
     @staticmethod
@@ -59,7 +64,7 @@ class _Unanswered:
 
 
 class BiffdRefusedError(ToolError):
-    """biffd did not accept this process, so a tool that needs it cannot run."""
+    """biffd gave this process no answer (refused, absent or silent): the tool fails."""
 
     @staticmethod
     def account(exc: BaseException) -> _Unanswered:

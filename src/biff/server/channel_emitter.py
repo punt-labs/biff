@@ -149,8 +149,13 @@ class ChannelEmitter:
             return False
         try:
             await link.send(text, {"kind": "notice"})
-        except (TimeoutError, ChannelUnavailableError):
-            logger.warning("channel notice not sent: %s", text, exc_info=True)
+        except (TimeoutError, ChannelUnavailableError) as exc:
+            # A notice is sent from inside the handler of biffd's refusal, so a
+            # traceback would print biffd's words through the failure's context:
+            # the failure is said by its type and text instead.
+            logger.warning(
+                "channel notice not sent (%s: %s): %s", type(exc).__name__, exc, text
+            )
             return False
         return True
 

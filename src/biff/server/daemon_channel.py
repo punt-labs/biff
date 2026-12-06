@@ -13,6 +13,7 @@ from biff.frame_reply import ErrorCode
 from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -179,8 +180,8 @@ class DaemonChannelFeed:
         if not task.cancelled() and (exc := task.exception()) is not None:
             logger.error(
                 "the channel feed ended with %s",
-                DaemonError.loggable(exc),
-                exc_info=DaemonError.traceable(exc),
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
             )
 
     async def close(self) -> None:
@@ -198,8 +199,8 @@ class DaemonChannelFeed:
             if not task.cancelled() and (exc := task.exception()) is not None:
                 logger.warning(
                     "the channel feed had ended with %s",
-                    DaemonError.loggable(exc),
-                    exc_info=DaemonError.traceable(exc),
+                    UnloggableError.loggable(exc),
+                    exc_info=UnloggableError.traceable(exc),
                 )
             return
         task.cancel()
@@ -223,15 +224,15 @@ class DaemonChannelFeed:
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
-                    cause = str(exc)
+                    cause = UnloggableError.loggable(exc)
                     if cause not in self._logged:
                         self._logged.add(cause)
                         # biffd's words can name another user: log its code.
                         logger.error(
                             "biffd will not serve this session: %s; channel events "
                             "and biff tools are off until that is fixed (biff doctor)",
-                            DaemonError.loggable(exc),
-                            exc_info=DaemonError.traceable(exc),
+                            UnloggableError.loggable(exc),
+                            exc_info=UnloggableError.traceable(exc),
                         )
                     # A notice the client could not take is sent again next cycle.
                     notice = (
@@ -246,9 +247,9 @@ class DaemonChannelFeed:
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
-                    DaemonError.loggable(exc),
+                    UnloggableError.loggable(exc),
                     self._wait,
-                    exc_info=DaemonError.traceable(exc),
+                    exc_info=UnloggableError.traceable(exc),
                 )
                 await asyncio.sleep(self._wait)
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)

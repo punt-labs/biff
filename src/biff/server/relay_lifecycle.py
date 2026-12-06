@@ -10,6 +10,8 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
+from biff.unloggable import UnloggableError
+
 logger = logging.getLogger(__name__)
 
 
@@ -22,15 +24,16 @@ class RelayLifecycle:
         """Allow MCP discovery even when biffd cannot be asked at startup."""
         try:
             yield
-        except (TimeoutError, MCPError, ToolError) as exc:
+        except (TimeoutError, ToolError) as exc:
             # The first tool call asks biffd again and returns the failure to
-            # the client.  A ToolError's words can name another user, so only
-            # its type is said here; biffd's refusal is logged once, by cause,
-            # where it is raised.
+            # the client.  biffd's words can name another user, so a refusal is
+            # said by its code; every other failure is said in full, with its
+            # traceback, because biffd's log holds nothing of it.
             logger.warning(
                 "Asking biffd failed during startup (%s); the first tool call asks "
                 "again",
-                type(exc).__name__,
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
             )
 
     @staticmethod
@@ -43,5 +46,11 @@ class RelayLifecycle:
             async with binding:
                 yield
         except TimeoutError as exc:
-            msg = "Asking biffd timed out"
+            # biffd's own timeouts arrive as ToolError, so this is the call itself.
+            logger.warning(
+                "the tool call timed out: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
+            msg = "The tool call timed out"
             raise MCPError(INTERNAL_ERROR, msg) from exc

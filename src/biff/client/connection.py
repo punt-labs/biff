@@ -22,6 +22,7 @@ from biff.frame_proof import Challenge, Handshake, Proof
 from biff.frame_reply import ErrorCode, Reply
 from biff.frames import AnyFrame, Event, FrameError, Frames
 from biff.log_hint import LOG_HINT
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -82,39 +83,20 @@ class ClientIdentity:
 
 # Not frozen: raising sets ``__traceback__``, which a frozen dataclass rejects.
 @dataclass(eq=False)
-class DaemonError(Exception):
+class DaemonError(UnloggableError):
     """The daemon refused a frame; ``code`` says why."""
 
     code: ErrorCode
     message: str
 
     def __post_init__(self) -> None:
-        """Mask this process's relay secrets in the daemon's message."""
+        """Mask relay secrets in the daemon's message; set the log code."""
         self.message = ClientEnvironment.without_secrets(self.message, os.environ)
+        self._log_code = f"biffd answered {self.code.value}"
 
     def __str__(self) -> str:
         """Return the daemon's message."""
         return self.message
-
-    @staticmethod
-    def loggable(exc: BaseException) -> str:
-        """Say why *exc* ended a call, in words a log may carry.
-
-        biffd's message can name another user (the owner of a session), so a
-        refusal is given as its error code; a failure made in this process,
-        which biffd never saw, is given in full.
-        """
-        if isinstance(exc, DaemonError):
-            return f"biffd answered {exc.code.value}"
-        return f"{type(exc).__name__}: {exc}"
-
-    @staticmethod
-    def traceable(exc: BaseException) -> BaseException | None:
-        """Return *exc* for a log's traceback, or ``None`` for biffd's refusal.
-
-        A refusal's traceback prints biffd's message, which the log must not carry.
-        """
-        return None if isinstance(exc, DaemonError) else exc
 
 
 class UnprovenDaemonError(ConnectionError):

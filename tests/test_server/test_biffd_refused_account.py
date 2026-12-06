@@ -7,6 +7,7 @@ from fastmcp.exceptions import ToolError
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.server.daemon_calls import BiffdRefusedError
+from biff.unloggable import UnloggableError
 
 
 def _wrapped(cause: Exception) -> ToolError:
@@ -39,5 +40,13 @@ def test_a_refusal_gives_no_traceback_and_a_local_failure_does() -> None:
     refusal = DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
     local = ConnectionError("no port file")
 
-    assert DaemonError.traceable(refusal) is None
-    assert DaemonError.traceable(local) is local
+    assert UnloggableError.traceable(refusal) is None
+    assert UnloggableError.traceable(local) is local
+
+
+def test_an_account_traces_a_local_failure_and_never_a_refusal() -> None:
+    local = _wrapped(ConnectionError("no port file"))
+    refused = _wrapped(DaemonError(ErrorCode.SESSION_CONFLICT, "private-login"))
+
+    assert BiffdRefusedError.account(local).trace is local
+    assert BiffdRefusedError.account(refused).trace is None

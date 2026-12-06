@@ -116,7 +116,10 @@ class RelayPool:
                 is shutting down; a closed pool never reopens.
         """
         if self._closed:
-            msg = "the relays are closed: biffd is shutting down"
+            msg = (
+                "the relays are closed because biffd is shutting down; "
+                "run the command again"
+            )
             raise RefusalError.of(ErrorCode.RELAY_CLOSED, msg)
         target = resolved.target
         relay = self._relays.get(target)

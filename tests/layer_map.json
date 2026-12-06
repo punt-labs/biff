@@ -340,6 +340,7 @@
   "biff.testing.transcript": "testing",
   "biff.tty": "core_domain",
   "biff.typed_yaml": "core_adapters",
+  "biff.unloggable": "core_domain",
   "biff.unread": "core_domain",
   "biff.unreadable_reply": "core_domain",
   "biff.usage": "core_adapters",

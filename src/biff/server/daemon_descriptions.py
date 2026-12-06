@@ -14,7 +14,7 @@ from fastmcp.exceptions import ToolError
 from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.background_work import BackgroundWork
-from biff.server.daemon_calls import DaemonCalls
+from biff.server.daemon_calls import BiffdRefusedError, DaemonCalls
 from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
@@ -116,10 +116,12 @@ class DaemonDescriptions:
         if not isinstance(name, str):
             if not self._status_told:
                 self._status_told = True
+                # Name what is wrong: the reply when it is no object, else the name.
+                wrong = type(data if name is None else name).__name__
                 logger.warning(
                     "biffd's status reply carries no readable tty name (got %s); "
                     "the session stays unnamed",
-                    type(data).__name__,
+                    wrong,
                 )
             return ""
         self._status_told = False
@@ -164,9 +166,11 @@ class DaemonDescriptions:
 
     def _say(self, exc: Exception) -> None:
         """Warn of a failure to refresh, once per cause until a refresh succeeds."""
-        if str(exc) != self._told:
-            self._told = str(exc)
-            logger.warning("could not refresh the descriptions: %s", exc)
+        # Said as the account gives it: a refusal's message can name another user.
+        why = BiffdRefusedError.account(exc).why
+        if why != self._told:
+            self._told = why
+            logger.warning("could not refresh the descriptions: %s", why)
 
     def renamed(self, name: str) -> None:
         """Remember a name the user gave the session, until biffd's row shows it."""

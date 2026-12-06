@@ -14,7 +14,7 @@ import os
 import signal
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
 from fastmcp.exceptions import ToolError
 
@@ -77,21 +77,33 @@ class _LiveSession:
     forgets it when the session changes or the checkout is switched off.
     """
 
-    def __init__(self) -> None:
-        self.attached = False
-        # Whether the session's tty name has come from biffd, and the last
-        # cause biffd gave for not accepting it (logged once).
-        self.named = False
-        self.refusal = ""
-        # Calls that left the session without a name from biffd; said once.
+    _attached: bool
+    # Whether the session's tty name has come from biffd, and the last
+    # cause biffd gave for not accepting it (logged once).
+    _named: bool
+    _refusal: str
+    # Calls that left the session without a name from biffd; said once.
+    _unnamed: int
+    # Calls run inside ``call``; a re-point waits for the running ones to
+    # finish and holds new ones back, so a tool never sees its session
+    # change underneath it.
+    _gate: asyncio.Condition
+    _in_flight: int
+    _repointing: bool
+    _last_caller: CallerIdentity | None
+
+    def __new__(cls) -> Self:
+        """Return a binding that is attached to no session."""
+        self = super().__new__(cls)
+        self._attached = False
+        self._named = False
+        self._refusal = ""
         self._unnamed = 0
-        # Calls run inside ``call``; a re-point waits for the running ones to
-        # finish and holds new ones back, so a tool never sees its session
-        # change underneath it.
         self._gate = asyncio.Condition()
         self._in_flight = 0
         self._repointing = False
-        self._last_caller: CallerIdentity | None = None
+        self._last_caller = None
+        return self
 
     @asynccontextmanager
     async def call(
@@ -126,8 +138,8 @@ class _LiveSession:
         off = state.checkout_off
         other = state.bound_session_id != caller.session_id
         if off:
-            return self.attached or (not state.follow_enablement and other)
-        return other or not self.attached or not self.named
+            return self._attached or (not state.follow_enablement and other)
+        return other or not self._attached or not self._named
 
     async def attach(self, state: ServerState, caller: CallerIdentity) -> None:
         """Bind *state* to *caller*'s session and take biffd's name for it.
@@ -142,7 +154,7 @@ class _LiveSession:
         state.bind(caller.routing)
         if not state.checkout_off:
             await self._take_name(state)
-            self.attached = True
+            self._attached = True
 
     async def watch_enablement(self, state: ServerState) -> None:
         """Attach or detach when the checkout changes activation.
@@ -150,7 +162,7 @@ class _LiveSession:
         A failure that repeats every pass is logged once per distinct cause, and
         again after a pass that succeeds.
         """
-        told: tuple[type[Exception], str] | None = None
+        told = ""
         while True:
             await asyncio.sleep(2)
             async with self._gate:
@@ -159,24 +171,22 @@ class _LiveSession:
                 try:
                     await self._sync_activation(state)
                 except Exception as exc:
-                    cause = (type(exc), str(exc))
-                    if cause != told:
-                        told = cause
-                        if isinstance(exc, BiffdRefusedError):
-                            # Its words can name another user: say only why.
-                            logger.warning(
-                                "Could not reconcile checkout activation: %s",
-                                BiffdRefusedError.account(exc).why,
-                            )
-                        else:
-                            logger.exception("Could not reconcile checkout activation")
+                    account = BiffdRefusedError.account(exc)
+                    if account.why != told:
+                        told = account.why
+                        # biffd's words can name another user: say only why.
+                        logger.error(
+                            "Could not reconcile checkout activation: %s",
+                            account.why,
+                            exc_info=account.trace,
+                        )
                 else:
-                    told = None
+                    told = ""
 
     async def _sync_activation(self, state: ServerState) -> None:
         if state.checkout_off:
             await self._detach(state)
-        elif not self.attached and self._last_caller is not None:
+        elif not self._attached and self._last_caller is not None:
             await self.attach(state, self._last_caller)
 
     async def _detach(self, state: ServerState) -> None:
@@ -186,12 +196,12 @@ class _LiveSession:
         and is stopped by the activation hook), so only the bookkeeping resets.
         """
         self._unnamed = 0
-        if not self.attached:
+        if not self._attached:
             return
         # First, so a detach that fails halfway still leaves no name behind.
         PROCESS_SESSION.set_tty_name("")  # the old name is not the next one's
-        self.named = False  # the next attach asks biffd for the name again
-        self.attached = False
+        self._named = False  # the next attach asks biffd for the name again
+        self._attached = False
         if state.follow_enablement:
             try:
                 if state.activation_detached is not None:
@@ -211,22 +221,23 @@ class _LiveSession:
         and is asked again for every new session.
 
         Raises:
-            BiffdRefusedError: biffd did not accept this process, so the call fails
-                once with biffd's own words; the next call asks again.
+            BiffdRefusedError: biffd gave this process no answer (it refused,
+                is not installed, or is not running), so the call fails once with
+                the reason; the next call asks again.
         """
-        if not self.named:
+        if not self._named:
             try:
                 name = await state.biffd_tty_name()
             except ToolError as exc:
                 failure = BiffdRefusedError.account(exc)
-                if failure.why != self.refusal:  # once per cause, until one succeeds
-                    self.refusal = failure.why
+                if failure.why != self._refusal:  # once per cause, until one succeeds
+                    self._refusal = failure.why
                     self._say_unanswered(exc, refused=failure.refused, why=failure.why)
                 raise BiffdRefusedError(str(exc)) from exc
-            self.refusal = ""
+            self._refusal = ""
             if name:  # no row yet answers "": never name it, ask again next call
                 PROCESS_SESSION.set_tty_name(name)
-                self.named = True
+                self._named = True
                 self._unnamed = 0
             else:
                 self._unnamed += 1
@@ -241,7 +252,10 @@ class _LiveSession:
         """Log that biffd gave no tty name, and why."""
         if refused:
             # biffd's own log keeps the full reason for its operator.
-            logger.warning("biffd has not accepted this session: %s", why)
+            logger.warning(
+                "biffd has not accepted this session (%s); biffd's log has the reason",
+                why,
+            )
         else:
             # Built here: biffd never saw the call, so this is where the cause is.
             logger.warning(

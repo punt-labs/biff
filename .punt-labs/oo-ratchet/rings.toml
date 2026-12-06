@@ -86,6 +86,7 @@ domain = [
     "biff.talk_types",
     "biff.talk_wire",
     "biff.tty",
+    "biff.unloggable",
     "biff.unread",
     "biff.unreadable_reply",
     "biff.who_columns",

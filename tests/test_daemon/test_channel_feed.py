@@ -670,7 +670,7 @@ async def test_a_refusal_is_logged_once_and_told_to_the_model_while_it_retries_s
     # go through the same refused connection, so a poll would be refused as well.
     assert (
         len(rig.sink.sent),
-        "must equal biffd's" in content,
+        "bad_hello" in content,
         "biff doctor" in content,
         "do not poll" in content,
         "/biff:read" in content,
@@ -800,3 +800,39 @@ async def test_a_reply_that_cannot_be_read_does_not_end_a_healthy_subscription(
 
     said = [r for r in caplog.records if "cannot be read" in r.getMessage()]
     assert (rig.opens, len(said)) == (1, 1)  # one subscription, one cause said once
+
+
+async def test_a_notice_that_could_not_be_sent_logs_no_word_of_biffds(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = DaemonError(
+        ErrorCode.BAD_HELLO, "session s already belongs to private-login"
+    )
+
+    async def too_slow(content: str, meta: Mapping[str, str]) -> None:
+        del content, meta
+        msg = "the client did not take the event"
+        raise TimeoutError(msg)
+
+    monkeypatch.setattr(rig.sink, "send", too_slow)
+
+    with caplog.at_level(logging.DEBUG):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 3)
+
+    assert "channel notice not sent" in caplog.text
+    assert "private-login" not in caplog.text
+
+
+async def test_the_notice_to_the_model_names_the_code_and_not_biffds_words(
+    rig: Rig,
+) -> None:
+    rig.refuse_with = DaemonError(
+        ErrorCode.BAD_HELLO, "session s already belongs to private-login"
+    )
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert ("bad_hello" in notice, "private-login" in notice) == (True, False)
