@@ -172,6 +172,7 @@
   "biff.integration.vox": "tools_adapters",
   "biff.integration.wall_voice": "tools_application",
   "biff.invite_expiry": "core_domain",
+  "biff.marker_error": "core_domain",
   "biff.key_store": "tools_adapters",
   "biff.key_vault": "tools_adapters",
   "biff.key_wiring": "tools_adapters",

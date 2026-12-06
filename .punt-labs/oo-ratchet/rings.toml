@@ -40,6 +40,7 @@ domain = [
     "biff.frame_reply",
     "biff.frames",
     "biff.invite_expiry",
+    "biff.marker_error",
     "biff.line_notes",
     "biff.line_report",
     "biff.log_hint",

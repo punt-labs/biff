@@ -355,6 +355,7 @@ prefixes = [
     "frame_reply",
     "frames",
     "invite_expiry",
+    "marker_error",
     "line_notes",
     "line_report",
     "log_hint",

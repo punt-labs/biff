@@ -10,7 +10,7 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
-from biff.checkout import UnreadableMarkerError
+from biff.marker_error import UnreadableMarkerError
 from biff.unloggable import UnloggableError
 
 logger = logging.getLogger(__name__)

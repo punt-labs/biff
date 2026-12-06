@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from fastmcp.exceptions import ToolError
+from biff.marker_error import UnreadableMarkerError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -17,17 +17,10 @@ if TYPE_CHECKING:
 # The reading one tool call took, with the checkout it answers for.  Every reader
 # inside the call sees it, so a marker toggled mid-call cannot make one reader
 # attach a session and another refuse the call.
-_PINNED: ContextVar[tuple[Checkout, bool] | None] = ContextVar(
-    "biff_checkout_reading", default=None
+# Outside a call it names no checkout, so every checkout reads the markers.
+_PINNED: ContextVar[tuple[Checkout | None, bool]] = ContextVar(
+    "biff_checkout_reading", default=(None, False)
 )
-
-
-class UnreadableMarkerError(ToolError):
-    """An enablement marker exists that biff may not read.
-
-    A ToolError so a tool call fails with it; a subclass so a boundary that logs
-    can tell a local permission problem from a failure asking biffd.
-    """
 
 
 @final
@@ -78,10 +71,8 @@ class Checkout:
                 on nor off is known, so it never reads as off: a tool call fails naming
                 the path, and the startup and watcher boundaries log it.
         """
-        pinned = _PINNED.get()
-        if pinned is not None and pinned[0] is self:
-            return pinned[1]
-        return self._read()
+        owner, off = _PINNED.get()
+        return off if owner is self else self._read()
 
     @contextmanager
     def pinned(self) -> Generator[bool]:
