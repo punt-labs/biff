@@ -1,9 +1,10 @@
 """Measure wall-notify wake-poke latency against a real NATS server.
 
 A bare sender relay writes the authoritative wall and publishes its poke.
-A separate MCP server must wake its poller and update the wall tool
-description before its next scheduled tick, without unrelated activity.
-Repeat trials distinguish push delivery from periodic reconciliation.
+kai's MCP server, fed by biffd's arrivals subscription as ``biff mcp`` is, must
+show the wall in its tool description before biffd's next scheduled read, without
+unrelated activity.  Repeat trials distinguish push delivery from periodic
+reconciliation.
 """
 
 from __future__ import annotations
@@ -14,45 +15,36 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig, WallPost
-from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.testing.caller import StampedClient
-from tests._session_reset import reset_session
-from tests._state import create_state
+from biff.models import WallPost
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-    from pathlib import Path
-
     from fastmcp import Client
+
+    from biff.models import BiffConfig
+    from biff.nats_relay import NatsRelay
+    from tests._daemon_rig import DaemonRig
 
 
 pytestmark = pytest.mark.nats_local
 
-_TEST_REPO = "_test-wall-push-latency"
-_KAI_TTY = "aaaa00f2"
 _TRIALS = 3
 
-# The receiver's configured poll interval is set deliberately HIGH — well above
-# the latency bound asserted below. The server runs no timer for it (DES-087),
-# so the only thing that can reconcile the wall in under a second is the
-# wall-notify wake poke, which wakes the poller immediately. If the poke path
-# were broken, nothing would wake the poller and the test would fail — that
-# isolation is the point (latency isolation).
-_POLL_INTERVAL = 10.0
+# The user's own check cadence (``poll_interval``).  It does not drive biffd's
+# reads of the session: those run on biffd's tick, 60s in ``push_rig``, so the
+# only thing that can show the wall in under two seconds is the wall-notify wake
+# poke, which wakes biffd's read at once.  If the poke path were broken, nothing
+# would wake it inside the trial and the test would fail; that isolation is the
+# point.
+_USER_POLL_INTERVAL = 10.0
 
-# Detection must land well inside one poll interval to prove the poke, not the
-# tick, did the work. 2s leaves CI headroom while staying far below the 10s
-# cadence a scheduled tick would take.
+# Detection must land far inside one biffd tick (60s) to prove the poke, not the
+# tick, did the work.  2s leaves CI headroom.
 _PUSH_LATENCY_BOUND = 2.0
 
-# A per-trial wait longer than the poll interval, so a genuine miss (poke
-# broken) is reported as the -1.0 sentinel only after the scheduled tick has
-# also had its chance — distinguishing "poke failed" from "nothing works".
-_TRIAL_TIMEOUT = _POLL_INTERVAL * 1.5
+# A per-trial wait several times the bound, so a slow runner is not read as a
+# miss; a genuine miss (poke broken) is reported as the -1.0 sentinel.
+_TRIAL_TIMEOUT = 6.0
 
 
 def _make_wall(body: str) -> WallPost:
@@ -138,37 +130,6 @@ def _print_latencies(push: list[float]) -> None:
         )
 
 
-@pytest.fixture
-async def kai_wall_latency(
-    nats_server: str, tmp_path: Path
-) -> AsyncIterator[Client[Any]]:
-    """A ``kai`` MCP server with a fast poll_interval, so detection is waitable."""
-    reset_session()
-    config = BiffConfig(
-        user="kai",
-        repo_name=_TEST_REPO,
-        relay_url=nats_server,
-        poll_interval=_POLL_INTERVAL,
-    )
-    state = create_state(
-        config, tmp_path / "kai", tty=_KAI_TTY, hostname="test-host", pwd="/test"
-    )
-    mcp = create_server(state)
-    async with StampedClient(FastMCPTransport(mcp)) as client:
-        yield client
-    reset_session()
-
-
-@pytest.fixture
-async def wall_sender_relay(nats_server: str) -> AsyncIterator[NatsRelay]:
-    """A bare ``NatsRelay`` for the sender side — no MCP server needed."""
-    relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
-    try:
-        yield relay
-    finally:
-        await relay.close()
-
-
 class TestWallPushLatency:
     """Check that a pushed wall reaches a separate MCP server promptly.
 
@@ -177,36 +138,32 @@ class TestWallPushLatency:
     """
 
     async def test_pushed_wall_reaches_peer_promptly(
-        self,
-        kai_wall_latency: Client[Any],
-        wall_sender_relay: NatsRelay,
+        self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
-        kai_client = kai_wall_latency
-        # A stamped tool call attaches the session and starts the poller
-        # (``_LiveSession.attach`` fires on the first identified call, not on
-        # ``list_tools``). Without this the poller never ticks and every
-        # detection misses. Reading the wall is a harmless no-op call.
-        await kai_client.call_tool("wall", {})
-        await asyncio.sleep(1.0)  # let the poller establish subscribe_wall_notify
+        # The first stamped call attaches the session in biffd, which then
+        # subscribes to the wall-notify poke for it.
+        kai = await push_rig.attach(
+            config.model_copy(update={"poll_interval": _USER_POLL_INTERVAL}),
+            feed=True,
+        )
+        await push_rig.feed_summarized()
 
-        trials = _WallLatencyTrials(kai_client)
-        push_latencies = await trials.run_push(wall_sender_relay)
+        trials = _WallLatencyTrials(kai.client)
+        push_latencies = await trials.run_push(sender)
 
         _print_latencies(push_latencies)
 
         push_missed = sum(1 for t in push_latencies if t < 0)
         assert not push_missed, f"push missed {push_missed}/{_TRIALS} detections"
 
-        # EVERY trial must land inside the bound, not just the average: the
-        # receiver's poll interval is _POLL_INTERVAL (10s), so any trial that
-        # fell through to a scheduled tick instead of the poke would measure
-        # near 10s. Asserting each trial < _PUSH_LATENCY_BOUND (2s) means the
-        # wall-notify poke — the only thing that can wake the poller that fast —
-        # resolved every one. A broken poke cannot pass this.
+        # EVERY trial must land inside the bound, not just the average: biffd's
+        # own read of the session comes once a minute in ``push_rig``, so any
+        # trial that waited for it would measure far above the bound.  Asserting
+        # each trial < _PUSH_LATENCY_BOUND (2s) means the wall-notify poke, the
+        # only thing that can wake biffd's read that fast, resolved every one.
         worst = max(push_latencies)
         assert worst < _PUSH_LATENCY_BOUND, (
             f"slowest push trial was {worst * 1000:.1f}ms, expected < "
             f"{_PUSH_LATENCY_BOUND * 1000:.0f}ms — a trial that slow means the "
-            f"wake poke missed and a scheduled {_POLL_INTERVAL:.0f}s tick "
-            f"reconciled it instead"
+            f"wake poke missed and biffd's own tick would have found it instead"
         )

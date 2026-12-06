@@ -40,3 +40,20 @@ class DaemonRelays:
         if not isinstance(relay, NatsRelay):
             pytest.fail(f"biffd's relay for {repo!r} is {relay!r}, not a NatsRelay")
         return relay
+
+    async def replace_client(self, repo: str) -> NatsRelay:
+        """Close biffd's NATS client for *repo* and dial a fresh one; return its relay.
+
+        This is what the relay does after a forced reconnect: the client object
+        is replaced and ``connection_generation`` rises, while the session rows
+        and inbox consumers on the server stay.
+
+        Raises:
+            AssertionError: The relay did not dial a new client.
+        """
+        relay = self.nats(repo)
+        bound = relay.connection_generation
+        await (await relay.get_nc()).close()
+        await relay.get_nc()  # dial the fresh client
+        assert relay.connection_generation > bound
+        return relay

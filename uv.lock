@@ -1542,7 +1542,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
-    { name = "watchdog" },
     { name = "wcwidth" },
     { name = "websockets" },
 ]
@@ -1600,7 +1599,6 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15.0,<1" },
     { name = "types-psutil", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
-    { name = "watchdog", specifier = ">=7,<8" },
     { name = "wcwidth", specifier = ">=0.8.2,<1" },
     { name = "websockets", specifier = ">=16,<17" },
 ]
@@ -1610,7 +1608,7 @@ provides-extras = ["dev"]
 dev = [
     { name = "docstring-parser-fork", specifier = "==0.0.16" },
     { name = "markdown", specifier = "==3.11.3" },
-    { name = "punt-oo-ratchet", specifier = "==0.9.3" },
+    { name = "punt-oo-ratchet", specifier = "==0.9.6" },
     { name = "pydoclint", specifier = "==0.12.0" },
     { name = "types-markdown", specifier = ">=3.10,<4" },
 ]
@@ -1635,7 +1633,7 @@ wheels = [
 
 [[package]]
 name = "punt-oo-ratchet"
-version = "0.9.3"
+version = "0.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -1643,9 +1641,9 @@ dependencies = [
     { name = "openai" },
     { name = "punt-observe" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/84/ea972cefb9e2d45cfb8abd2c3fb1a4b3c584bf70f318dfa4ffb83be36777/punt_oo_ratchet-0.9.3.tar.gz", hash = "sha256:06685892402dc5216235d7a8a0626c930fc22323ef4ff6174c848fe4a10e307b", size = 276543, upload-time = "2026-12-05T12:00:24.035Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/03/6d/bdb9334c6c931f8f919cffcbaeb57651e86948cd7c59ff3012f2a7c8ad9f/punt_oo_ratchet-0.9.6.tar.gz", hash = "sha256:e03896c937e1b20dc6af50f3517f5509966b2c8c494bd8d86e2623d1bcfa13cb", size = 278244, upload-time = "2026-12-06T08:48:53.437Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/b9/0fd3d86507da4c9b38f3cad6998cfc2c5bdbae76776ebd584bb217923c8b/punt_oo_ratchet-0.9.3-py3-none-any.whl", hash = "sha256:029fcfc0ed8131c31045b982dac7330c4f835ddcdcc49c42241b563cdd88f6e3", size = 390244, upload-time = "2026-12-05T12:00:22.325Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/fb/4b6eacffb59b8a453209b77926fd40bb0eec8040df90b446ecc68fcfc30a/punt_oo_ratchet-0.9.6-py3-none-any.whl", hash = "sha256:ece39f0180376f0717be82ae8dae99f7733bf30783155e259710df40152fda12", size = 391990, upload-time = "2026-12-06T08:48:51.833Z" },
 ]
 
 [[package]]

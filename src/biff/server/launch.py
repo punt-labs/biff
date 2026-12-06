@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from biff.config import ResolvedConfig, is_enabled
@@ -22,22 +23,15 @@ class McpLaunch:
     toggle: RepoToggle
     display: StatusDisplay
 
-    def state(self, *, served_by_biffd: bool = False) -> ServerState:
-        """Create initially unbound resources; the lifespan establishes presence.
-
-        With *served_by_biffd* biffd holds the session's presence, so the state
-        is made for a process that registers nothing itself.
-        """
+    def state(self) -> ServerState:
+        """Create initially unbound resources; biffd holds the session's presence."""
         resolved = self._resolved
         return StateBlueprint(
             resolved.config,
-            resolved.data_dir,
             self.toggle,
             self.display,
             unread_dir=UNREAD_DIR,
-            dormant=not is_enabled(resolved.repo_root),
-            served_by_biffd=served_by_biffd,
-            follow_enablement=True,
+            markers=partial(is_enabled, resolved.repo_root),
             repo_root=resolved.repo_root,
             repo_common_root=resolved.repo_common_root,
         ).build()

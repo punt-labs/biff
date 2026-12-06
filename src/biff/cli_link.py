@@ -10,6 +10,7 @@ from biff.cli_events import EventPump
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.connection import DaemonError
 from biff.talk_reading import TalkReading
+from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -126,8 +127,12 @@ class DaemonLink:
         """
         try:
             await self._ask("plan", message=text)
-        except (OSError, TimeoutError, ValueError, DaemonError):
-            logger.debug("could not set the talk plan", exc_info=True)
+        except (OSError, TimeoutError, ValueError, DaemonError) as exc:
+            logger.debug(
+                "could not set the talk plan: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
 
     async def _ask(self, method: str, **params: JsonValue) -> WireResult:
         return WireResult.parse(await self._client.request(method, **params))

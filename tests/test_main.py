@@ -49,9 +49,7 @@ def _git_init_repo(repo: Path) -> Path:
     return repo
 
 
-_STATE = create_state(
-    BiffConfig(user="kai", repo_name="myrepo"), Path("/tmp"), dormant=True
-)
+_STATE = create_state(BiffConfig(user="kai", repo_name="myrepo"), dormant=True)
 
 
 _RESOLVED = ResolvedConfig(

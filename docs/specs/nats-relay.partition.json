@@ -1,6 +1,6 @@
 {
   "specification": "docs/specs/nats-relay.tex",
-  "timestamp": "2026-11-26T16:00:00Z",
+  "timestamp": "2026-12-06T00:00:00Z",
   "operations": [
     {
       "name": "ClientAttach",
@@ -338,8 +338,6 @@
         "generation",
         "subGen",
         "reconnectEpoch",
-        "phase",
-        "restartCount",
         "sessions"
       ],
       "branches": [
@@ -414,16 +412,12 @@
           "preState": {
             "daemon": "daemonUp",
             "connState": "connected",
-            "generation": 3,
-            "phase": "streaming",
-            "restartCount": 2
+            "generation": 3
           },
-          "notes": "maxGeneration and maxRestarts at the bound are reset; sessions (KV bucket) unchanged",
+          "notes": "maxGeneration at the bound is reset; sessions (KV bucket) unchanged",
           "branch": 1,
           "postState": {
             "daemon": "daemonAbsent",
-            "phase": "idle",
-            "restartCount": 0,
             "generation": 0
           }
         },

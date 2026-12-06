@@ -10,6 +10,7 @@ from typing import Self, final
 
 from biff._stdlib import find_git_root
 from biff.checkout_transport import CheckoutTransport
+from biff.config_error import ConfigFileError
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
@@ -93,22 +94,28 @@ class SessionLifecycle:
             raise SessionNotEndedError(msg)
         return 1
 
-    def stale_transport_note(self) -> str:
-        """Return one sentence when this checkout or shell still sets a transport.
+    def checkout_note(self) -> str:
+        """Return what the session must be told about this checkout's settings.
 
-        Names the setting, never its value.  A malformed config says nothing
-        here: the checks that need it say so themselves.
+        A hook's stderr reaches no one, so a transport setting the checkout or
+        shell still carries is said in the session's context.
         """
         cwd = self._data.get("cwd")
         root = find_git_root(Path(cwd) if isinstance(cwd, str) and cwd else None)
+        return self._transport_note(root)
+
+    @staticmethod
+    def _transport_note(root: Path | None) -> str:
+        """Return one sentence when this checkout or shell still sets a transport.
+
+        Names the setting, never its value.  A config biff cannot read adds no
+        note; the log names the file, and the checks that need it say so too.
+        """
         try:
             stale = CheckoutTransport.stale(root, os.environ)
-        except (SystemExit, ValueError):
-            # YAML the loader rejects, or a date it cannot build.  Its text is not
-            # repeated: it quotes the file.
-            logger.warning(
-                "could not read the checkout's config for the transport note"
-            )
+        except ConfigFileError as exc:
+            # The text is biff's own: the file and the reason, never its content.
+            logger.warning("no transport note: %s", exc)
             return ""
         return f"{stale.describe()}." if stale.found else ""
 

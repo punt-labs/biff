@@ -20,8 +20,6 @@ async def _who(rig: DaemonRig, tmp_path: Path, launched_by: str) -> str:
             launched_by=launched_by,
             poll_interval=0.05,
         ),
-        hostname="h",
-        pwd="/p",
         unread_dir=tmp_path / "unread",
     )
     return await client.call("who")

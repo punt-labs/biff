@@ -42,11 +42,7 @@ class McpAssembly:
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        # Always True: biffd holds the session.  The state's in-process branches
-        # (served_by_biffd=False) are reached only by tests.
-        state = McpLaunch(self.resolved, self.toggle, self.display).state(
-            served_by_biffd=True
-        )
+        state = McpLaunch(self.resolved, self.toggle, self.display).state()
         link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
@@ -58,8 +54,8 @@ class McpAssembly:
     def feed_channel_from(link: McpLink, state: ServerState) -> DaemonChannelFeed:
         """Have *state*'s channel events come from biffd's subscription.
 
-        The emitter is replaced before the server is created, so the channel
-        loop serves the one that reads biffd; the feed follows the session the
+        The emitter is set before the server is created, so the channel loop
+        serves the one that reads biffd; the feed follows the session the
         server binds to.
         """
         feed = DaemonChannelFeed(
@@ -82,8 +78,6 @@ class McpAssembly:
         state.snapshots.show_in(descriptions)
         object.__setattr__(state, "biffd_tty_name", descriptions.tty_name)
         for family in _FAMILIES:
-            for name in family.NAMES:
-                server.local_provider.remove_tool(name)
             family(server, state, descriptions).register()
         # ``channel_ack`` exists only while channel mode serves: biffd's answers it.
         server.attach_channel_tools(DaemonChannelAck(server, state, link).register)

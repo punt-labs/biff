@@ -392,6 +392,22 @@ async def test_a_live_subscription_that_drops_is_opened_again_and_logged(
     assert "channel events from biffd stopped" in caplog.text
 
 
+@pytest.mark.parametrize("code", [ErrorCode.SESSION_CONFLICT, ErrorCode.BAD_HELLO])
+async def test_a_refusal_is_logged_by_its_code_not_its_words(
+    rig: Rig, code: ErrorCode, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = DaemonError(
+        code, "session s already belongs to private-login on another relay"
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 2)
+
+    assert code.value in caplog.text
+    assert "private-login" not in caplog.text
+
+
 async def test_an_error_nobody_expected_does_not_end_the_feed(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -654,7 +670,7 @@ async def test_a_refusal_is_logged_once_and_told_to_the_model_while_it_retries_s
     # go through the same refused connection, so a poll would be refused as well.
     assert (
         len(rig.sink.sent),
-        "must equal biffd's" in content,
+        "bad_hello" in content,
         "biff doctor" in content,
         "do not poll" in content,
         "/biff:read" in content,
@@ -784,3 +800,124 @@ async def test_a_reply_that_cannot_be_read_does_not_end_a_healthy_subscription(
 
     said = [r for r in caplog.records if "cannot be read" in r.getMessage()]
     assert (rig.opens, len(said)) == (1, 1)  # one subscription, one cause said once
+
+
+async def test_a_notice_that_could_not_be_sent_logs_no_word_of_biffds(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.refuse_with = DaemonError(
+        ErrorCode.BAD_HELLO, "session s already belongs to private-login"
+    )
+
+    async def too_slow(content: str, meta: Mapping[str, str]) -> None:
+        del content, meta
+        msg = "the client did not take the event"
+        raise TimeoutError(msg)
+
+    monkeypatch.setattr(rig.sink, "send", too_slow)
+
+    with caplog.at_level(logging.DEBUG):
+        await rig.start()
+        await rig.wait_for(lambda: rig.opens >= 3)
+
+    assert "channel notice not sent" in caplog.text
+    assert "private-login" not in caplog.text
+
+
+async def test_the_notice_to_the_model_names_the_code_and_not_biffds_words(
+    rig: Rig,
+) -> None:
+    rig.refuse_with = DaemonError(
+        ErrorCode.BAD_HELLO, "session s already belongs to private-login"
+    )
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert ("bad_hello" in notice, "private-login" in notice) == (True, False)
+
+
+async def test_a_refusal_inside_a_failed_task_group_is_the_one_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)  # lets the events task start, then it fails first
+        msg = "lost"
+        raise ConnectionLostError(msg)
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise DaemonError(
+                ErrorCode.BAD_HELLO, "session s belongs to private-login"
+            ) from None
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    with caplog.at_level(logging.WARNING):
+        await rig.start()
+        await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert ("bad_hello" in notice, "private-login" in caplog.text) == (
+        True,
+        False,
+    )
+
+
+async def test_a_refusal_nested_in_a_group_from_a_task_is_the_one_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)
+        msg = "lost"
+        raise ConnectionLostError(msg)
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise ExceptionGroup(
+                "inner", [DaemonError(ErrorCode.BAD_HELLO, "belongs to private-login")]
+            ) from None
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert "bad_hello" in notice
+
+
+async def test_the_refusal_is_reported_when_another_daemon_error_comes_first(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def passes(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise DaemonError(ErrorCode.BAD_HELLO, "belongs to private-login") from None
+
+    async def events(self: DaemonChannelFeed, client: DaemonClient) -> None:
+        del self, client
+        await asyncio.sleep(0)
+        raise DaemonError(ErrorCode.SESSION_CONFLICT, "a conflict")
+
+    monkeypatch.setattr(DaemonChannelFeed, "_passes", passes)
+    monkeypatch.setattr(DaemonChannelFeed, "_events", events)
+
+    await rig.start()
+    await rig.wait_for(lambda: bool(_notices(rig)))
+
+    (notice,) = _notices(rig)
+    assert "bad_hello" in notice

@@ -2,12 +2,10 @@
 
 Models ``docs/specs/talk.tex``: the two-phase handshake, the bounded
 notification queue, session-scoped delivery, and the mutual-invite
-tie-break.  The biffd daemon (for the CLI and the REPL) and the in-process MCP
-server each compose a single mutable :class:`TalkState` into their (frozen)
-session context and feed every NATS talk notification into
-:meth:`TalkState.receive`.  Both read it with :meth:`TalkState.drain_for_agent`:
-biffd returns the read to a client, the MCP server returns it through a tool and
-fires a tool-list-changed push.
+tie-break.  The biffd daemon (for the CLI, the REPL and ``biff mcp``) composes a
+single mutable :class:`TalkState` into each (frozen) session context and feeds
+every NATS talk notification into :meth:`TalkState.receive`.  A read is
+:meth:`TalkState.drain_for_agent`, and biffd returns it to the client.
 
 This module holds the state machine.  It composes the received frames'
 queue, with its drop-oldest overflow (:class:`~biff.talk_queue.TalkQueue`),
@@ -177,19 +175,6 @@ class TalkState:
         return len(self._queue)
 
     @property
-    def has_pending_traffic(self) -> bool:
-        """Whether new inbound traffic is waiting to be drained right now.
-
-        True when frames are queued or an invite already sits in
-        ``pendingInvites`` (drained but unanswered).  ``talk_listen`` blocks on
-        this so an invite that drained into ``pendingInvites`` with an empty
-        queue returns at once, while a bare open connection with an empty queue
-        keeps waiting for the partner's next frame — a live connection is not,
-        by itself, new traffic to surface.
-        """
-        return bool(self.queued or self._pending)
-
-    @property
     def queued_invite_users(self) -> tuple[str, ...]:
         """Distinct senders of undrained invite frames still in the queue.
 
@@ -215,12 +200,12 @@ class TalkState:
         ``message`` included — cannot apply to all of our sessions (DES-043).
         A wake poke — a mail/wall notification riding the talk subject with a
         missing or unrecognized ``type`` — is not a modeled talk frame: it is
-        diverted *before* the session filter, wakes the poller (returns
+        diverted *before* the session filter, reports as news (returns
         ``True``), but is *never* enqueued, so a ``/write`` mail body cannot
         surface as a phantom talk message.  On overflow, drops the oldest to
         retain the newest ``MAX_TALK_QUEUE`` (drop-oldest).  Returns ``True``
-        when the frame should wake the poller (a real frame was enqueued, or a
-        wake poke was accepted).
+        when the caller should announce the arrival (a real frame was enqueued,
+        or a wake poke was accepted).
         """
         notif = TalkNotification.from_payload(raw)
         if notif.nfrom_key == self._my_key:
@@ -264,8 +249,8 @@ class TalkState:
         cross-session ordering, so a late withdrawal from an earlier session
         must not disturb a live invite from a later one.  This is the
         withdrawal-side mirror of the accept consent guard (DES-043).  Returns
-        ``True`` when something was removed, so the caller wakes the poller and
-        re-derives the description.
+        ``True`` when something was removed, so the caller re-derives the
+        description.
         """
         matched = self._pending.withdraw(inviter, withdraw_key)
         return self._queue.withdraw(inviter, withdraw_key) or matched
@@ -390,16 +375,6 @@ class TalkState:
         held = len(self._pending)
         self._pending.age_out(_EXPIRY, clock)
         return held - len(self._pending) + self._queue.expire(_EXPIRY, clock)
-
-    def seconds_until_invite_expiry(self) -> float | None:
-        """Seconds until the oldest held invite reaches its TTL, or ``None``.
-
-        Negative once past it and not yet reaped.  Does not reap: the poller
-        arms its one-shot wake from this so the ``[TALK]`` marker clears.
-        """
-        return self._queue.seconds_left(
-            _EXPIRY, self._pending.snapshot(), time.monotonic()
-        )
 
     # -- Local transitions (talk.tex Send*/Respond/End operations) --
 
@@ -613,25 +588,28 @@ class TalkState:
 
         *handoff* is marked once the frame reaches the connection.
         """
-        await self._publish("invite", to_key, body, handoff)
+        await self._frame("invite", to_key, body).publish(self._relay, handoff)
 
     async def send_accept(self, *, to_key: str, handoff: Handoff) -> None:
         """Publish a session-scoped accept frame to the peer identity *to_key*.
 
         *handoff* is marked once the frame reaches the connection.
         """
-        await self._publish("accept", to_key, "", handoff)
+        await self._frame("accept", to_key).publish(self._relay, handoff)
 
     async def send_message(self, *, to_key: str, body: str, handoff: Handoff) -> None:
         """Publish a session-scoped message frame (body truncated to the limit).
 
         *handoff* is marked once the frame reaches the connection.
         """
-        await self._publish("message", to_key, body, handoff)
+        await self._frame("message", to_key, body).publish(self._relay, handoff)
 
     async def send_end(self, *, to_key: str) -> None:
-        """Publish a session-scoped end (hangup) frame to the peer *to_key*."""
-        await self._publish("end", to_key, "", Handoff())
+        """Publish a session-scoped end (hangup) frame to the peer *to_key*.
+
+        No caller asks whether it left, so it gets a fresh handoff.
+        """
+        await self._frame("end", to_key).publish(self._relay, Handoff())
 
     async def send_withdraw(self, *, to_key: str) -> None:
         """Publish a session-scoped withdraw frame (ntWithdraw — cancel an invite).
@@ -639,18 +617,14 @@ class TalkState:
         Sent when the inviter abandons an outstanding invite (talk_end while
         inviting).  The recipient drops the inviter's pending entry on receipt
         (notification.tex WithdrawArrive), so the marker reverts cleanly rather
-        than waiting for the time-to-live sweep.
+        than waiting for the time-to-live sweep.  No caller asks whether it
+        left, so it gets a fresh handoff.
         """
-        await self._publish("withdraw", to_key, "", Handoff())
+        await self._frame("withdraw", to_key).publish(self._relay, Handoff())
 
-    async def _publish(
-        self, ntype: str, to_key: str, body: str, handoff: Handoff
-    ) -> None:
-        """Publish one talk frame from this session to the peer *to_key*.
-
-        A frame whose caller never asks whether it left gets a fresh *handoff*.
-        """
-        frame = TalkFrame(
+    def _frame(self, ntype: str, to_key: str, body: str = "") -> TalkFrame:
+        """Build a frame of *ntype* from this session to the peer *to_key*."""
+        return TalkFrame(
             ntype=ntype,
             from_user=self._my_user,
             from_tty=self._my_tty_name,
@@ -658,4 +632,3 @@ class TalkState:
             to_key=to_key,
             body=body,
         )
-        await frame.publish(self._relay, handoff)

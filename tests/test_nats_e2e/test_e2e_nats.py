@@ -15,6 +15,7 @@ from nats.js.errors import NotFoundError
 
 from biff.models import Message
 from biff.nats_relay import NatsRelay
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from tests._daemon_relays import DaemonRelays
@@ -242,25 +243,23 @@ class TestTtyNameAutoAssign:
     async def test_tty_name_survives_disconnect_reconnect(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
-        """tty_name persists across disconnect/reconnect (nap cycle).
+        """tty_name persists when biffd's relay drops its client and redials.
 
-        The relay is the one biffd holds, the one every tool call goes through.
+        Closing the live NATS client and dialling a fresh one is the nap cycle
+        biffd's relay goes through (a forced reconnect); the relay is the one
+        every tool call goes through.
         """
         relay = daemon_relays.nats(_TEST_REPO)
-        # Verify tty_name is set after registration (the fixture attached kai)
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", f"Pre-disconnect: {session}"
 
-        # Simulate nap: biffd's relay drops its NATS connection
-        await relay.disconnect()
+        await daemon_relays.replace_client(_TEST_REPO)
 
-        # Simulate wake: a tool call makes biffd's relay reconnect
         result = await kai.call("plan", message="back from nap")
         assert "back from nap" in result
 
-        # Verify tty_name survived the cycle
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", (
             f"Post-reconnect: tty_name lost! Session: {session}"
@@ -274,9 +273,9 @@ class TestTtyNameAutoAssign:
         await kai.call("plan", message="testing")
 
         # Simulate heartbeat
-        await relay.heartbeat(kai.state.session_key)
+        await relay.heartbeat(session_key_of(kai.state))
 
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", (
             f"Post-heartbeat: tty_name lost! Session: {session}"
@@ -285,21 +284,18 @@ class TestTtyNameAutoAssign:
     async def test_tty_name_survives_disconnect_then_heartbeat(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays
     ) -> None:
-        """tty_name persists after disconnect + heartbeat (POP cycle)."""
+        """tty_name persists after the client is replaced and a heartbeat follows."""
         relay = daemon_relays.nats(_TEST_REPO)
         await kai.call("plan", message="testing")
 
-        # Simulate full nap → POP cycle
-        await relay.disconnect()
+        await daemon_relays.replace_client(_TEST_REPO)
 
-        # POP cycle: reconnect via heartbeat
-        await relay.heartbeat(kai.state.session_key)
+        # POP cycle: the heartbeat is the first write on the fresh client
+        await relay.heartbeat(session_key_of(kai.state))
 
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None
         assert session.tty_name != "", f"Post-POP: tty_name lost! Session: {session}"
-
-        await relay.disconnect()
 
     async def test_kv_session_has_tty_name(
         self, kai: DaemonCaller, daemon_relays: DaemonRelays
@@ -311,7 +307,7 @@ class TestTtyNameAutoAssign:
         await kai.call("plan", message="testing")
 
         # Read session directly from KV via biffd's relay
-        session = await relay.get_session(kai.state.session_key)
+        session = await relay.get_session(session_key_of(kai.state))
         assert session is not None, "Session not found in KV"
         assert session.tty_name != "", f"tty_name is empty in KV! Session: {session}"
         assert session.tty_name.startswith("tty"), (

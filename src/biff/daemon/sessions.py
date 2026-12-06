@@ -149,9 +149,8 @@ class Session:
     ) -> Self:
         """Create the session *hello* names and make sure the relay lists it.
 
-        An existing relay row (a daemon restart, or an in-process server that
-        registered first) is kept and its liveness refreshed; a missing one is
-        created.
+        An existing relay row (left by an earlier daemon run) is kept and its
+        liveness refreshed; a missing one is created.
         """
         config = resolved.config
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
@@ -468,15 +467,28 @@ class SessionTable:
             session = self._sessions.get(key)
             reopened = session is not None
             if session is None:
-                if key.role != CLI_ROLE and not restoring:
-                    self._records.keep(hello)  # before the relay can list a session
-                session = await Session.register(
-                    hello,
-                    resolved,
-                    relays.acquire(resolved),
-                    heartbeat_interval=self._interval,
-                    org_refresh_interval=self._org_interval,
-                )
+                relay = relays.acquire(resolved)  # refuses before anything is kept
+                with self._records.kept_while_opening(
+                    hello, keep=key.role != CLI_ROLE and not restoring
+                ):
+                    try:
+                        session = await Session.register(
+                            hello,
+                            resolved,
+                            relay,
+                            heartbeat_interval=self._interval,
+                            org_refresh_interval=self._org_interval,
+                        )
+                    except Exception as exc:
+                        # A closed pool refuses here as relay_closed.
+                        relays.acquire_after(
+                            partial(relays.acquire, resolved), exc, hello.session_id
+                        )
+                        raise
+                    # The relays may have closed while register awaited one: a
+                    # closed pool refuses this as relay_closed too.  A presence
+                    # row it wrote stays on the relay until its liveness lapses.
+                    relays.acquire(resolved)
                 self._sessions[key] = session
                 if self._sink is not None:
                     session.outbox.seal(partial(self._sink, session))

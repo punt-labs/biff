@@ -22,6 +22,7 @@ from biff.frame_proof import Challenge, Handshake, Proof
 from biff.frame_reply import ErrorCode, Reply
 from biff.frames import AnyFrame, Event, FrameError, Frames
 from biff.log_hint import LOG_HINT
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -82,15 +83,16 @@ class ClientIdentity:
 
 # Not frozen: raising sets ``__traceback__``, which a frozen dataclass rejects.
 @dataclass(eq=False)
-class DaemonError(Exception):
+class DaemonError(UnloggableError):
     """The daemon refused a frame; ``code`` says why."""
 
     code: ErrorCode
     message: str
 
     def __post_init__(self) -> None:
-        """Mask this process's relay secrets in the daemon's message."""
+        """Mask relay secrets in the daemon's message; set the log code."""
         self.message = ClientEnvironment.without_secrets(self.message, os.environ)
+        self._log_code = f"biffd answered {self.code.value}"
 
     def __str__(self) -> str:
         """Return the daemon's message."""

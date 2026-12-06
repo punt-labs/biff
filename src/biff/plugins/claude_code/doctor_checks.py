@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.checkout_transport import CheckoutTransport
 from biff.config import find_git_root
+from biff.config_error import ConfigFileError
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
 from biff.plugins.claude_code.channel_check_target import CheckTarget
 from biff.plugins.claude_code.channel_gates import EnvGate
@@ -91,7 +92,10 @@ class DoctorChecks:
     @staticmethod
     def transport() -> CheckResult:
         """Say when this checkout or shell still names an MCP transport (ignored)."""
-        stale = CheckoutTransport.stale(find_git_root(), os.environ)
+        try:
+            stale = CheckoutTransport.stale(find_git_root(), os.environ)
+        except ConfigFileError as exc:
+            return DoctorChecks._result("MCP transport", str(exc))
         if not stale.found:
             return DoctorChecks._result("MCP transport", "biffd (always)", passed=True)
         return DoctorChecks._result("MCP transport", stale.describe())

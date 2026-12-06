@@ -7,7 +7,7 @@ file, the tool descriptions) it does around the call.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
+from typing import TYPE_CHECKING, Literal, Self, final
 
 from fastmcp.exceptions import ToolError
 
@@ -28,8 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonWriteTools"]
 
-# What each tool says about itself.  The in-process tools say the same, and a test
-# fails when the two servers list a tool differently.
+# What each tool says about itself.
 WRITE_DESCRIPTION = (
     "Send a message to a teammate. "
     "Delivery is confirmed before this returns; a failure after "
@@ -52,9 +51,6 @@ TTY_DESCRIPTION = "Name the current session. Visible in /who and /finger TTY col
 @final
 class DaemonWriteTools:
     """Registers the write-side tools on a server, backed by one link to biffd."""
-
-    NAMES: ClassVar[tuple[str, ...]] = ("write", "plan", "mesg", "tty", "wall")
-    """The tools it registers: the in-process tools it replaces."""
 
     __slots__ = ("_descriptions", "_mcp", "_state")
 

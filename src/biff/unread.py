@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 from biff.check_stamp import CheckStamp
 
@@ -36,6 +36,14 @@ class DisplayItemView:
 @dataclass(frozen=True)
 class SessionUnread:
     """Unread state for a single session, parsed from a PPID-keyed file."""
+
+    FILE_SUFFIXES: ClassVar[tuple[str, ...]] = (
+        ".json",
+        ".nudged",
+        ".active",
+        ".polling",
+    )
+    """A session's status files: this JSON, the nudge count, activity, polling."""
 
     user: str
     count: int

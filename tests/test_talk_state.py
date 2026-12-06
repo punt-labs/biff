@@ -1173,48 +1173,6 @@ class TestWithdraw:
 
 
 # ---------------------------------------------------------------------------
-# has_pending_traffic — the talk_listen wait predicate
-# ---------------------------------------------------------------------------
-
-
-class TestHasPendingTraffic:
-    """``talk_listen`` blocks on ``has_pending_traffic`` (queued-or-pending)."""
-
-    def test_idle_empty_has_no_traffic(self) -> None:
-        assert _make_state().has_pending_traffic is False
-
-    def test_queued_frame_is_traffic(self) -> None:
-        st = _make_state()
-        st.receive(_message("eric", OTHER_KEY, "hi"))
-        assert st.has_pending_traffic is True
-
-    def test_pending_invite_is_traffic_with_empty_queue(self) -> None:
-        """A drained invite (queue empty) is traffic — not silence to sleep on."""
-        st = _make_state()
-        st.receive(_invite("eric", OTHER_KEY))
-        st.drain_for_agent()  # invite moves to pending; queue drains to empty
-        assert st.queued == 0
-        assert st.has_pending_traffic is True
-
-    def test_bare_connected_is_not_traffic(self) -> None:
-        """A live connection with an empty queue is not, by itself, new traffic.
-
-        ``talk_listen`` must keep waiting for the partner's next frame while
-        connected, not return the idle sentinel at once.
-        """
-        st = _make_state()
-        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
-        assert st.has_pending_traffic is False
-
-    def test_connected_with_queued_message_is_traffic(self) -> None:
-        """Once the partner's frame arrives, the connected session has traffic."""
-        st = _make_state()
-        st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
-        st.receive(_message("eric", OTHER_KEY, "still here"))
-        assert st.has_pending_traffic is True
-
-
-# ---------------------------------------------------------------------------
 # ExpirePendingInvite / AgeTick — TTL sweep (notification.tex §ExpirePendingInvite)
 # ---------------------------------------------------------------------------
 
@@ -1553,12 +1511,6 @@ class TestStaleInviteReapedOnRead:
     ) -> None:
         st = self._aged(monkeypatch, drained=False)
         assert (st.queued, st.queued_invite_users) == (0, ())
-
-    def test_has_pending_traffic_ignores_a_stale_invite(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        st = self._aged(monkeypatch, drained=False)
-        assert st.has_pending_traffic is False
 
     def test_draining_does_not_record_a_stale_invite(
         self, monkeypatch: pytest.MonkeyPatch

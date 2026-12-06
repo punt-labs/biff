@@ -1,7 +1,7 @@
 """Stdlib-only helpers for lightweight hook execution.
 
 This module contains functions extracted from heavier modules
-(``config``, ``server.tools.plan``) that only need stdlib imports.
+(such as ``config``) that only need stdlib imports.
 Hook entry points import from here to avoid pulling in pydantic,
 nats, typer, and the full server dependency tree.
 
@@ -20,6 +20,8 @@ import subprocess
 from enum import StrEnum
 from pathlib import Path
 from typing import cast
+
+from biff._entry import Entry
 
 logger = logging.getLogger(__name__)
 
@@ -282,6 +284,9 @@ def is_enabled(repo_root: Path | None) -> bool:
 
     The effective marker must enable this checkout and ``biff`` must be on
     ``PATH``. Only regular marker files count.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
     """
     if repo_root is None:
         return False
@@ -289,7 +294,12 @@ def is_enabled(repo_root: Path | None) -> bool:
 
 
 def effective_marker(repo_root: Path) -> tuple[bool, Path]:
-    """Return the activation decision and its deciding marker."""
+    """Return the activation decision and its deciding marker.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.  That is not absence:
+            reading it as "no marker" would turn biff off with nothing said.
+    """
     shared = scope_dir(repo_root, Scope.PROJECT)
     local = scope_dir(repo_root, Scope.LOCAL)
     for active, marker in (
@@ -298,19 +308,23 @@ def effective_marker(repo_root: Path) -> tuple[bool, Path]:
         (True, shared / "enabled"),
         (True, local / "enabled"),
     ):
-        if is_regular_file(marker):
+        if Entry(marker).is_file:
             return active, marker
     return False, shared / "enabled"
 
 
 def enablement_status(repo_root: Path) -> str:
-    """Describe the effective marker and the separate shared guide."""
+    """Describe the effective marker and the separate shared guide.
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
+    """
     active, marker = effective_marker(repo_root)
     state = "enabled" if active else "off"
     suffix = ""
-    if marker.name == "disabled" and is_regular_file(enabled_marker_path(repo_root)):
+    if marker.name == "disabled" and Entry(enabled_marker_path(repo_root)).is_file:
         suffix = " (the shared guide still loads)"
-    elif not is_regular_file(marker):
+    elif not Entry(marker).is_file:
         suffix = " (marker absent)"
     return f"Biff checkout: {state} — {marker.relative_to(repo_root)}{suffix}"
 
@@ -375,7 +389,7 @@ def write_enabled_marker(repo_root: Path) -> Path:
     ensure_real_dir(repo_root, marker.parent)
     if marker.is_symlink():
         marker.unlink()
-    if not marker.is_file():
+    if not Entry(marker).is_file:
         marker.touch()
     return marker
 
@@ -468,17 +482,6 @@ def provision_home() -> Path:
 def active_dir() -> Path:
     """Active session directory: ``~/.punt-labs/biff/active/``."""
     return biff_data_dir() / "active"
-
-
-def remove_active_session(session_key: str) -> None:
-    """Remove the active session marker on shutdown."""
-    safe = session_key.replace(":", "-")
-    (active_dir() / safe).unlink(missing_ok=True)
-
-
-def sentinel_dir(repo_name: str) -> Path:
-    """Sentinel directory for a repo: ``~/.punt-labs/biff/sentinels/{repo_name}/``."""
-    return biff_data_dir() / "sentinels" / repo_name
 
 
 # ── Lux helpers ─────────────────────────────────────────────────────

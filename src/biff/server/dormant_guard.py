@@ -54,7 +54,7 @@ def track_activity(state: ServerState) -> Callable[[_Tool[_P]], _Tool[_P]]:
     def decorator(fn: _Tool[_P]) -> _Tool[_P]:
         @wraps(fn)
         async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> str:
-            if state.checkout_off:
+            if state.checkout.off:
                 return DISABLED_NOTICE
             result = await fn(*args, **kwargs)
             state.emitter.tool_called()  # mesg may have changed; a dormant kind retries

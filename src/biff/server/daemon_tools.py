@@ -7,7 +7,7 @@ panel line and the model's context, so nothing here reformats it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from fastmcp.exceptions import ToolError
 
@@ -23,8 +23,7 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonReadTools"]
 
-# What each tool says about itself.  The in-process tools say the same, and a test
-# fails when the two servers list a tool differently.
+# What each tool says about itself.
 WHO_DESCRIPTION = "List all active team members and what they're working on."
 FINGER_DESCRIPTION = "Check what a user is working on and their availability."
 LAST_DESCRIPTION = "Show session login/logout history (like Unix last)."
@@ -34,15 +33,6 @@ READ_MESSAGES_META = {"anthropic/alwaysLoad": True}
 @final
 class DaemonReadTools:
     """Registers the read-only tools on a server, backed by one link to biffd."""
-
-    NAMES: ClassVar[tuple[str, ...]] = (
-        "who",
-        "finger",
-        "last",
-        "read_messages",
-        "get_poll_status",
-    )
-    """The tools it registers: the in-process tools it replaces."""
 
     __slots__ = ("_descriptions", "_mcp", "_state")
 
@@ -177,7 +167,7 @@ class DaemonReadTools:
             else:
                 shown = f"{interval:g}s"
             status = f"Polling: active, interval={shown} ({interval:g}s)"
-        if self._state.checkout_off:
+        if self._state.checkout.off:
             # biffd would announce a session that cannot receive in this repository.
             return status
         try:

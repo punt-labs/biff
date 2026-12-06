@@ -242,7 +242,7 @@ class TestAuthKwargsClearedOnConnectFailure:
 
     @pytest.mark.anyio()
     async def test_auth_kwargs_cleared_after_failure(self) -> None:
-        """Asserts on the actual dict _auth_kwargs() returns, not a mock's copy.
+        """Asserts on the actual dict as_nats_kwargs() returns, not a mock's copy.
 
         ``connect.await_args.kwargs`` is a *separate* dict built by the
         mock's own ``**`` expansion at call time -- clearing our
@@ -257,11 +257,12 @@ class TestAuthKwargsClearedOnConnectFailure:
             repo_name="test",
         )
         held_auth_kwargs = {"token": "s3cret-token"}
-        relay._auth_kwargs = MagicMock(  # type: ignore[method-assign]
-            return_value=held_auth_kwargs
+        auth_kwargs = patch.object(
+            RelayAuth, "as_nats_kwargs", return_value=held_auth_kwargs
         )
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with (
+            auth_kwargs,
             patch("nats.aio.client.Client.connect", connect),
             pytest.raises(RelayConnectError),
         ):
@@ -287,14 +288,30 @@ class TestAuthKwargsClearedOnConnectFailure:
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         held_auth_kwargs = {"token": "s3cret-token"}
-        relay._auth_kwargs = MagicMock(  # type: ignore[method-assign]
-            return_value=held_auth_kwargs
+        auth_kwargs = patch.object(
+            RelayAuth, "as_nats_kwargs", return_value=held_auth_kwargs
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.nats_relay.NatsClient", return_value=nc):
+        with auth_kwargs, patch("biff.nats_relay.NatsClient", return_value=nc):
             await relay._ensure_connected()
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["token"] == "s3cret-token"
         assert held_auth_kwargs == {}
+
+
+@pytest.mark.anyio()
+async def test_a_relay_without_auth_dials_with_no_credentials() -> None:
+    """With no ``RelayAuth`` nothing credential-shaped reaches ``nats.connect()``."""
+    relay = NatsRelay(url="nats://relay.example.com:4222", repo_name="test")
+    connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
+    with (
+        patch("nats.aio.client.Client.connect", connect),
+        pytest.raises(RelayConnectError),
+    ):
+        await relay._ensure_connected()
+    assert connect.await_args is not None
+    sent = connect.await_args.kwargs
+    credentials = ("token", "nkeys_seed", "user_credentials")
+    assert [sent[name] for name in credentials] == [None, None, None]

@@ -205,8 +205,8 @@ Two residuals remain, both at-least-once delivery rather than loss:
 
 ### Subscription
 
-`subscribe` replaces the in-process `DeliverySink` for out-of-process
-consumers. On subscribe the daemon first sends the session's current unread
+`subscribe` serves the clients that follow a session from outside the
+daemon. On subscribe the daemon first sends the session's current unread
 summary, then, when the repository has an active wall, one `wall` event for it,
 then one `event` per later arrival. There is no replay log: a client
 that reconnects after a daemon restart gets the current summary again. Mail is
@@ -363,8 +363,7 @@ subscription. This is an acceptance test (see Migration).
 
 ### Methods the `biff mcp` client needs
 
-These additions let `biff mcp` carry the in-process tools' behaviour through the
-daemon. The in-process MCP text is the oracle for every text a method returns.
+These methods let `biff mcp` serve every messaging tool through the daemon.
 
 | Method | Param or field | Meaning |
 |--------|----------------|---------|
@@ -434,8 +433,8 @@ acknowledgement, because the token is spent.
 **Channel events.** `biff mcp`
 opens a connection of its own to the session (beside the one its tools use),
 subscribes, and follows each event with one `arrivals` request and a pass of the
-channel emitter. The emitter is the in-process one, so its rate limit, held kinds,
-retry and the channel link are unchanged; only what it reads differs. Mail is
+channel emitter. The emitter lives in the `biff mcp` process, so its rate limit, held kinds,
+retry and the channel link belong to that process; it reads biffd's snapshot. Mail is
 ordered by the snapshot's `mark`, a wall by its key, an invite by a counter of
 `talk_invite` events checked against the snapshot's live `invites`, and a talk line
 by a counter of `talk_line` events while `talk_pending` is above zero. The snapshot
@@ -525,18 +524,15 @@ assumes a plugin reconnects with `hello` after its host restarts it.
 
 ## Migration
 
-The current single-process `biff mcp` keeps working until the daemon path
-reaches parity (R-D.8). Steps, each its own pull request:
+Every client runs through the daemon, and no second path remains. The
+sequence of pull requests that brought the clients over:
 
 1. Add `client`, `daemon` and the protocol, with the Z models, serving every
    command. `biff daemon serve` runs; nothing uses it yet.
 2. Route `biff watch` and the `biff` command through the daemon.
-3. Run the tier 1 to 4 tests twice: against today's in-process path and
-   against the daemon path.
-4. Route `biff mcp` and the hooks through the daemon behind an opt-in setting.
-5. When every tier 1 to 4 test passes on the daemon path, make it the default
-   and delete the in-process path in the same pull request. No second path
-   remains and no compatibility alias is kept.
+3. Run the tier 1 to 4 tests against the daemon path.
+4. Route `biff mcp` and the hooks through the daemon.
+5. Make the daemon path the only path. No compatibility alias is kept.
 
 Acceptance for parity: the Claude Code plugin and the CLI run entirely through
 biffd; every tier 1 to 4 test passes against it; a second concurrent client

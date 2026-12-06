@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from biff.nats_relay import NatsRelay
-from biff.relay import DormantRelay, LocalRelay, Relay
+from biff.relay import LocalRelay, Relay
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,16 +31,13 @@ class RelaySelector:
         self._data_dir = data_dir
         return self
 
-    def select(self, *, dormant: bool) -> Relay:
+    def select(self) -> Relay:
         """Return the relay the configuration selects.
 
-        A *dormant* repo gets :class:`~biff.relay.DormantRelay`; otherwise
         ``relay_url`` selects :class:`~biff.nats_relay.NatsRelay`, and without
         one a :class:`~biff.relay.LocalRelay` under the data directory.
         """
         config = self._config
-        if dormant:
-            return DormantRelay()
         if config.relay_url:
             return NatsRelay(
                 url=config.relay_url,

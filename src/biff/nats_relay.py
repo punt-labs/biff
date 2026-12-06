@@ -93,8 +93,8 @@ _CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
 _INITIAL_CONNECT_TIMEOUT = 5
 _FETCH_SETTLE_TIMEOUT = 5.0  # close() waits this long for mail a fetch consumed
 _TEARDOWN_TIMEOUT = 5.0  # bound nc.close()'s wait_closed() so a half-open socket
-# can't hold _connect_lock (taken by _force_reconnect) and freeze the poller
-# and heartbeat; the client is being discarded, so abandoning it is safe
+# can't hold _connect_lock (taken by _force_reconnect) and freeze biffd's
+# ArrivalPoll and heartbeat; the client is being discarded, so abandoning it is safe
 _NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
 # dial+provision (_CONNECT_PROVISION_TIMEOUT=20s) so a best-effort wake poke
 # stays best-effort — deliver() already published durably by the time this
@@ -107,7 +107,7 @@ _NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
 # (~80s) because nats-py trips only when the outstanding-PING count
 # *exceeds* the max.  nats-py defaults are
 # ping_interval=120s / max_outstanding_pings=2 → ~240s, during which every
-# JetStream/KV request times out and the poller + heartbeat crash-loop on
+# JetStream/KV request times out and biffd's ArrivalPoll + heartbeat crash-loop on
 # ``nats: timeout`` with no recovery.  Prompt ping detection fires nats-py's
 # own reconnect, which invalidates cached handles (DES-029) and rebuilds them.
 _PING_INTERVAL = 20  # seconds between client→server PINGs
@@ -116,7 +116,7 @@ _MAX_OUTSTANDING_PINGS = 3  # unanswered PINGs before the conn is declared dead
 # lets a prolonged outage strand the MCP server permanently.  Infinite
 # reconnect keeps the persistent connection (DES-019) alive across any outage;
 # ``_on_reconnect`` + handle invalidation restore service when the server
-# returns.  ``_on_closed`` still fires on explicit close (disconnect/close).
+# returns.  ``_on_closed`` still fires on explicit close.
 _MAX_RECONNECT_ATTEMPTS = -1  # infinite
 _RECONNECT_TIME_WAIT = 2  # seconds between reconnect attempts (nats-py default)
 
@@ -178,7 +178,7 @@ class _ConnectionHealth:
     Tracks connection lifetime, recovery latency, and the consecutive
     runtime-timeout count that signals a half-open connection (socket up,
     server unresponsive).  Every connection-cluster log line is emitted
-    here so onset and recovery are logged once, not once per poller tick
+    here so onset and recovery are logged once, not once per ArrivalPoll pass
     (DES logging standard: log at the decision point, not every layer).
 
     Timings use ``time.monotonic()`` — immune to wall-clock adjustments.
@@ -472,10 +472,11 @@ class NatsRelay(InboxFetch):
         self._js: JetStreamContext | None = None
         self._kv: KeyValue | None = None
         self._names_kv: KeyValue | None = None
-        # Set only by close() — the permanent "the session is ending" state,
-        # never by disconnect() (reversible: the next call redials). Checked
-        # by _live_nc_or_reconnect so a poke fire_and_forget arriving after
-        # close() cannot resurrect a client nothing owns or will ever close.
+        # Set only by close() — the permanent "the session is ending" state;
+        # a wedge teardown leaves it unset, so the next call redials. Checked
+        # by _live_nc_or_reconnect so a wake poke (_publish_inbox_notification,
+        # _publish_wall_notification) arriving after close() cannot resurrect a
+        # client nothing owns or will ever close.
         self._closed = False
         self._connect_lock = asyncio.Lock()
         self._wtmp_available: bool = False
@@ -499,16 +500,11 @@ class NatsRelay(InboxFetch):
         # reconnected one — it is true in both — so the epoch carries the datum
         # ``is_connected`` does not.
         self._reconnect_epoch = 0
-        self._reconnect_listeners: list[Callable[[], None]] = []
         self._missing = MissingStore(logger)
         # Session keys for which heartbeat() has already logged a missing-
         # session warning -- caps the warning at once per key rather than
         # once per heartbeat tick, which runs on a fixed interval forever.
         self._heartbeat_missing_warned: set[str] = set()
-
-    def _auth_kwargs(self) -> dict[str, str]:
-        """Build authentication keyword arguments for ``nats.connect()``."""
-        return self._auth.as_nats_kwargs() if self._auth is not None else {}
 
     def _tls_kwargs(self) -> dict[str, bool]:
         """Build TLS keyword arguments for ``nats.connect()``.
@@ -599,7 +595,7 @@ class NatsRelay(InboxFetch):
         success any active wedge is cleared with a single recovery line.
         This is the choke point every hot-loop relay method routes its
         primary request through, so onset/recovery is logged once — never
-        once per poller tick.
+        once per ArrivalPoll pass.
 
         Health accounting is charged to the client that *owned* the request,
         captured before the await.  If keepalive declares that client down and
@@ -669,13 +665,13 @@ class NatsRelay(InboxFetch):
         the next :meth:`_ensure_connected` dials a fresh client.
 
         Serialised on ``_connect_lock`` against concurrent rebuilds
-        (``_ensure_connected`` / ``_open_connection`` / ``close`` /
-        ``disconnect`` all hold it — a race with any of them is now
+        (``_ensure_connected`` / ``_open_connection`` / ``close``
+        all hold it — a race with any of them is now
         prevented by the lock itself, not merely handled after the fact
         by idempotence).  ``_tracked`` requests never run under that
         lock, so acquiring it here cannot deadlock.  The wedged client is
         still captured before the lock and re-checked under it, since a
-        rebuild, close, or disconnect can still have replaced or cleared
+        rebuild or close can still have replaced or cleared
         ``self._nc`` while this call waited its turn for the lock — a
         mismatch there is a no-op — it never tears down a freshly built
         connection.  The re-check also skips a client that
@@ -754,8 +750,6 @@ class NatsRelay(InboxFetch):
             # client object and _generation are unchanged — nats-py reconnects
             # in place — so the epoch is the only signal that this happened.
             self._reconnect_epoch += 1
-            for listener in self._reconnect_listeners:
-                listener()  # subscriptions are live again
 
         async def _on_closed() -> None:
             if self._generation != generation:
@@ -783,7 +777,7 @@ class NatsRelay(InboxFetch):
         """Call ``nats.connect()``, raising a redacted error on failure.
 
         ``auth_kwargs`` is a plain dict holding the raw token/seed/creds
-        value once :meth:`_auth_kwargs` expands ``RelayAuth`` into it --
+        value once ``RelayAuth.as_nats_kwargs`` expands it into it --
         unlike ``RelayAuth`` itself, this dict has no ``repr=False``
         protection. ``raise ... from None`` inside an ``except`` clause
         does NOT prevent the raw exception (and the traceback frame
@@ -798,7 +792,7 @@ class NatsRelay(InboxFetch):
         ``RelayConnectError().__context__ is None``, not merely
         display-suppressed.
         """
-        auth_kwargs = self._auth_kwargs()
+        auth_kwargs = self._auth.as_nats_kwargs() if self._auth is not None else {}
         error_kind: str | None = None
         nc = NatsClient()
         connected = False
@@ -1052,7 +1046,7 @@ class NatsRelay(InboxFetch):
         (the always-on talk SUB) compare against this to tell a client
         replacement — which orphans their subscription on the closed
         client and must be re-established — from a transparent reconnect,
-        which replays every SUB (``nats-relay.tex`` ``talkSubGen``).
+        which replays every SUB (``nats-relay.tex`` ``subGen``).
         """
         return self._generation
 
@@ -1109,37 +1103,12 @@ class NatsRelay(InboxFetch):
         if self._nc is not None and not self._nc.is_closed:
             await self._nc.flush(timeout=timeout)
 
-    async def disconnect(self) -> None:
-        """Release TCP connection temporarily.  Next relay call reconnects.
-
-        Semantically distinct from :meth:`close` — disconnect is
-        reversible (the session continues), close is permanent
-        (the session is ending).
-
-        Serialised on ``_connect_lock`` like every other lifecycle
-        transition (``_ensure_connected``, ``_force_reconnect``, ``close``).
-        Without the lock, ``disconnect()`` could observe ``self._nc`` as
-        ``None`` (or already closed), decide there is nothing to tear down,
-        and return — while a concurrent ``_ensure_connected()`` that was
-        already blocked waiting on the lock (e.g. behind a slow dial) then
-        completes moments later and installs a fresh client, silently
-        resurrecting the connection this call just reported as torn down.
-        Sharing the lock makes the two operations linearise: whichever
-        acquires it first runs to completion before the other proceeds, so
-        a ``disconnect()`` that loses the race tears down what the
-        in-flight reconnect just installed instead of racing past it.
-        """
-        async with self._connect_lock:
-            if self._nc is not None and not self._nc.is_closed:
-                await safe_close(self._nc)
-            self._nc = self._js = self._kv = self._names_kv = None
-
     async def close(self) -> None:
         """Close the NATS connection and release resources — permanently.
 
         Sets the terminal ``_closed`` flag :meth:`_live_nc_or_reconnect`
         and :meth:`_ensure_connected` check: nothing redials after this
-        call, unlike :meth:`disconnect`.
+        call, unlike a wedge teardown.
 
         Holds ``_connect_lock`` for the same reason :meth:`_ensure_connected`
         does: a reconnect racing this call must not install a client after
@@ -1380,10 +1349,10 @@ class NatsRelay(InboxFetch):
         propagates a failure, since the KV write in :meth:`set_wall` /
         :meth:`set_wall_for_repo` — the authoritative path — has already
         succeeded by the time this runs.  The poke carries no payload; the
-        subscriber (``subscribe_wall_notify``) only wakes the poller, whose
-        next tick recomputes ``get_wall()`` and reconciles the display
-        queue.  Without it a peer waits for its own scheduled poll tick,
-        which a wedged connection can delay for minutes.
+        subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`wall_notify_subject`) only wakes the push loop, whose next
+        pass recomputes ``get_wall()``.  Without it a peer waits for its own
+        scheduled pass, which a wedged connection can delay for minutes.
         """
         try:
             nc = await self._live_nc_or_reconnect()
@@ -1482,11 +1451,10 @@ class NatsRelay(InboxFetch):
             # via _live_nc_or_reconnect, whose reconnect fall-through is
             # bounded by _NOTIFY_RECONNECT_TIMEOUT (3s), not zero, when the
             # cached client is gone. Moving either poke onto a background
-            # task (see server/tools/_tasks.py's fire_and_forget) would make
-            # the "never blocks" claim literally true, but that helper is
-            # presentation-layer — this is core/relay code, and importing
-            # it here would violate the core-never-imports-presentation
-            # layering invariant. The bound stays inline, deliberately.
+            # task would make the "never blocks" claim literally true, but
+            # background-task scheduling is a presentation-layer concern —
+            # this is core/relay code, which must not import presentation
+            # modules. The bound stays inline, deliberately.
             await self._publish_inbox_notification(repo, message.to_user)
 
         # Notify any active talk_listen subscriber (core NATS, fire-and-forget).
@@ -1510,7 +1478,7 @@ class NatsRelay(InboxFetch):
         *sufficient* staleness predicate here, not an approximation: every
         path that discards the live client — ``_force_reconnect`` (wedge
         teardown), ``_on_closed`` (nats-py gives up reconnecting), and
-        ``close()``/``disconnect()`` — sets ``self._nc`` to ``None`` (or
+        ``close()`` — sets ``self._nc`` to ``None`` (or
         leaves it in a state where ``is_closed`` is ``True``) as part of
         that same transition, unconditionally.  There is no reachable state
         in which the live connection has been superseded or torn down but
@@ -1526,8 +1494,8 @@ class NatsRelay(InboxFetch):
         publish, which never touches JetStream or KV at all.
 
         Two additional guards close gaps a bare staleness check leaves
-        open. First, ``self._closed`` — set only by :meth:`close`, never
-        by :meth:`disconnect` — short-circuits before touching the network
+        open. First, ``self._closed`` — set only by :meth:`close` —
+        short-circuits before touching the network
         at all: a wake poke that fires after the session has explicitly
         closed must not resurrect a connection nothing will ever close
         again. Second, the fall-through to :meth:`get_nc` is wrapped in
@@ -1555,7 +1523,7 @@ class NatsRelay(InboxFetch):
         """Publish a talk notification so ``talk_listen`` wakes up.
 
         The payload carries the sender, message body, and sender session
-        key so the status line poller can display incoming talk messages
+        key so biffd's ``TalkFeed`` can show incoming talk messages
         and reject self-echo.  Falls back to ``b"1"`` if no message.
 
         The subject is ``subjectOf`` of the targeted recipient identity
@@ -1601,8 +1569,9 @@ class NatsRelay(InboxFetch):
         propagate a failure, since
         the JetStream delivery in :meth:`deliver` — the critical path —
         has already succeeded by the time this runs.  The poke carries no
-        payload; the subscriber (``subscribe_inbox_notify``) only wakes the
-        poller, which recomputes the unread count on its own next tick.
+        payload; the subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`inbox_notify_subject`) only wakes the push loop, which
+        recomputes the unread count on its own next pass.
         """
         await self._setup.poke(
             self._live_nc_or_reconnect,
@@ -1655,22 +1624,6 @@ class NatsRelay(InboxFetch):
         del ids  # the interface's; consuming is all the NATS relay needs
         await self._publish_inbox_notification(self._repo_name, user)
 
-    async def get_user_unread_count(self, user: str) -> int:
-        """Count unread messages in the user's broadcast inbox."""
-        self._validate_user(user)
-        js, _ = await self._ensure_connected()
-        subject = self._user_subject(user)
-        try:
-            info = await self._tracked(
-                "stream_info",
-                js.stream_info(self._stream_name, subjects_filter=subject),
-            )
-        except NotFoundError:
-            return 0
-        if info.state.subjects:
-            return info.state.subjects.get(subject, 0)
-        return 0
-
     async def get_unread_summary(self, session_key: str) -> UnreadSummary:
         """Count unread messages across TTY and user inboxes.
 
@@ -1721,16 +1674,6 @@ class NatsRelay(InboxFetch):
         if self._missing.gone(exc, self._stream_name):
             msg = f"stream {self._stream_name} is missing"
             raise StoreMissingError(msg) from exc
-
-    def add_reconnect_listener(self, callback: Callable[[], None]) -> None:
-        """Call *callback* after each in-place reconnect, once subscriptions are live.
-
-        Core NATS replays nothing published while the connection was down, so a
-        listener reads durable state and announces what it missed.  The callback
-        runs on the event loop and must not block.
-        """
-        self._reconnect_listeners.append(callback)
-        logger.debug("reconnect listener added for %s", self._repo_name)
 
     async def inbox_high_water(self, session_key: str) -> int:
         """Return the larger stream sequence of the last message in either inbox.
@@ -1783,10 +1726,9 @@ class NatsRelay(InboxFetch):
     async def list_sessions_for_user(self, user: str) -> list[UserSession]:
         """Return *user*'s sessions in this repo; a failed lookup raises.
 
-        :meth:`get_sessions_for_user` answers an empty list when the lookup
-        fails, which is right for a display that retries on its next tick and
-        wrong for a diagnostic that must tell "none running" from "could not
-        look".  A repo with no sessions yet is an empty answer, not a failure.
+        A diagnostic must tell "none running" from "could not look", so a
+        failed lookup is not an empty answer.  A repo with no sessions yet is
+        an empty answer, not a failure.
         """
         self._validate_user(user)
         try:
@@ -1794,11 +1736,6 @@ class NatsRelay(InboxFetch):
         except NotFoundError:
             return []
         return [s for s in sessions if s.user == user]
-
-    async def get_sessions_for_user(self, user: str) -> list[UserSession]:
-        """Return all sessions for a given user."""
-        self._validate_user(user)
-        return [s for s in await self.get_sessions() if s.user == user]
 
     def _warn_heartbeat_missing_once(self, session_key: str) -> None:
         """Warn once per session key that heartbeat found no session.
@@ -2245,7 +2182,7 @@ class NatsRelay(InboxFetch):
 
         After the authoritative KV write, publishes a best-effort
         wall-change wake poke to *repo* so its peers reconcile
-        promptly rather than on their own scheduled poll tick.
+        promptly rather than at their next ``ArrivalPoll`` interval pass.
 
         *repo* is validated before it reaches either the KV key or the
         poke subject: a repo carrying a ``.`` would otherwise expand the

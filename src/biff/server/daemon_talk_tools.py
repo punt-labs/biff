@@ -9,7 +9,7 @@ rather than leave a ``[TALK]`` marker for mail biffd already handed over.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, ClassVar, Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from fastmcp.exceptions import ToolError
 
@@ -45,9 +45,6 @@ _LISTEN_EVERY: Final = 0.25
 @final
 class DaemonTalkTools:
     """Registers the talk tools on a server, backed by one link to biffd."""
-
-    NAMES: ClassVar[tuple[str, ...]] = ("talk", "talk_read", "talk_listen", "talk_end")
-    """The tools it registers: the in-process tools it replaces."""
 
     __slots__ = ("_descriptions", "_mcp", "_state")
 

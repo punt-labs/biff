@@ -222,10 +222,10 @@ def _reset_description_globals() -> Iterator[None]:  # pyright: ignore[reportUnu
 
     ``SessionCaptureMiddleware`` stores the MCP session in ``PROCESS_SESSION``
     on every client ``initialize``, the ``tty`` tool sets its tty name there,
-    and the in-process poller keeps the biff-enabled and last-spoken-wall
-    globals in ``_descriptions``.  Nothing clears them when a test ends, so a
-    stale (closed, wrong-event-loop) session leaks into the
-    next test's background poller and NATS callbacks — a later test then
+    and its ``handshake_delivery`` keeps the owed tool-list notification.
+    Nothing clears them when a test ends, so a stale (closed, wrong-event-loop)
+    session leaks into the next test's background tasks and NATS callbacks — a
+    later test then
     fails only under certain orderings.  Resetting before and after each
     test makes ordering irrelevant.
     """

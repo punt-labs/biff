@@ -2,7 +2,7 @@
 
 Two real ``biff mcp`` servers share a repository and a real biffd.  A server that
 exits must not delete the presence row of its session, and must not leave a
-sentinel that the sibling's reaper turns into a delete.
+sentinel behind for another process to turn into a delete.
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def _the_new_server(others: set[psutil.Process]) -> _Exiting:
 
 
 def _sentinels(home: Path, repo: Path, key: str) -> list[Path]:
-    """The shutdown sentinels naming *key*: a sibling's reaper deletes by them."""
+    """The shutdown sentinels naming *key*: none may exist, biffd owns shutdown."""
     where = home / ".punt-labs" / "biff" / "sentinels" / _repo_name(repo)
     if not where.is_dir():
         return []
@@ -125,7 +125,7 @@ async def _until(done: Callable[[], bool], what: str) -> None:
 
 
 def _shows(home: Path, session_id: str, text: str) -> bool:
-    """Whether the session's status file shows *text*: its poller ran a pass."""
+    """Whether the session's status file shows *text*, so a feed pass ran for it."""
     path = SessionRouting(session_id).unread_path(
         home / ".punt-labs" / "biff" / "unread"
     )
@@ -151,9 +151,9 @@ async def test_a_servers_exit_leaves_its_row_while_a_sibling_runs_its_passes(
             # What Claude Code does to its servers when the window closes.
             closing_server.terminate()
             closing_server.wait(timeout=_PATIENCE)
-        # The server has exited.  A wall wakes the sibling's poller; once the
-        # sibling shows it, its poller has made a pass after the close, and a
-        # reaper that was going to act on what the close left has acted.
+        # The server has exited.  A wall reaches the sibling through biffd's feed;
+        # once the sibling shows it, a pass has run after the close, so anything
+        # the close left behind that was going to act has acted.
         now = datetime.now(UTC)
         await watcher.set_wall(
             WallPost(
@@ -165,7 +165,7 @@ async def test_a_servers_exit_leaves_its_row_while_a_sibling_runs_its_passes(
         )
         await _until(
             lambda: _shows(shared_data_dir, "b-session", "settle"),
-            "the sibling's poller made no pass after the close",
+            "the sibling made no pass after the close",
         )
         after = key_a in await _keys(watcher)
         logouts = await _logouts(watcher, key_a)

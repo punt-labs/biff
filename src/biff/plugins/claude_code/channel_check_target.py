@@ -59,7 +59,7 @@ class CheckTarget:
             resolved = load_cli_config(user_override=user_override)
         except SystemExit:
             return cls(None, ())
-        relay = RelaySelector(resolved.config, resolved.data_dir).select(dormant=False)
+        relay = RelaySelector(resolved.config, resolved.data_dir).select()
         root = resolved.repo_root or find_git_root() or resolved.data_dir
         users = CheckHandles.resolve(resolved.config.user, root, user_override)
         return cls(relay if isinstance(relay, NatsRelay) else None, users)

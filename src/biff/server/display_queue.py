@@ -6,8 +6,7 @@ back into view until they expire or are cleared.  Talk items are ephemeral
 — shown once for the display period, then discarded.
 
 The queue is a pure synchronous data structure with no I/O, no asyncio,
-and no MCP dependency.  It lives on :class:`~biff.server.state.ServerState`
-alongside :class:`~biff.server.wake.WakeSignal`.
+and no MCP dependency.  It lives on :class:`~biff.server.state.ServerState`.
 
 See DES-020 for the notification model that makes this low-latency.
 """
@@ -16,7 +15,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 
@@ -58,9 +57,8 @@ class DisplayQueue:
 
     All methods are synchronous — asyncio is single-threaded so no
     locking is needed.  Nothing ticks it: :meth:`advance_if_due` runs
-    whenever the status file is written, and the poller arms one one-shot wake
-    for the earliest :meth:`seconds_until_expiry` so an expired wall is
-    purged and re-rendered on time.
+    whenever the status file is written, and every read purges expired
+    items first.
 
     *clock* defaults to :func:`time.monotonic` but can be injected
     for deterministic testing (no ``time.sleep`` needed).
@@ -80,16 +78,21 @@ class DisplayQueue:
         self._slot_start: float = clock()
         self._turn_duration: float = turn_duration
 
-    def add(self, item: DisplayItem) -> bool:
+    def add(self, item: DisplayItem, *, lifetime: float | None = None) -> bool:
         """Add an item if its ``source_key`` is not already present.
+
+        With *lifetime*, the item expires that many seconds from now on the
+        queue's own clock (so an injected test clock works), replacing any
+        ``expires_at`` it carries.
 
         Returns ``True`` if the item was added (new), ``False`` if
         a duplicate was found.  When this is the first item, resets
         the slot timer so the new item gets its full display period.
         """
-        for existing in self._items:
-            if existing.source_key == item.source_key:
-                return False
+        if lifetime is not None:
+            item = replace(item, expires_at=self._clock() + lifetime)
+        if self._holds(item.source_key):
+            return False
         if len(self._items) >= MAX_QUEUE_SIZE:
             self._remove_at(0)
         was_empty = len(self._items) == 0
@@ -111,13 +114,6 @@ class DisplayQueue:
                 self._remove_at(i)
         if self._items:
             self._slot_start = self._clock()
-
-    def expires_from_now(self, seconds: float) -> float:
-        """Return a clock timestamp *seconds* in the future.
-
-        Uses the queue's clock so injected test clocks work correctly.
-        """
-        return self._clock() + seconds
 
     def current(self) -> DisplayItem | None:
         """Return the item currently in the display slot.
@@ -165,19 +161,14 @@ class DisplayQueue:
         self._slot_start = self._clock()
         return True
 
-    def seconds_until_expiry(self) -> float | None:
-        """Seconds until the earliest item expires, or ``None`` if none will.
-
-        Negative once an item is past its expiry and not yet purged; does not
-        purge, so a caller can tell that an item is due.
-        """
-        left = [i.expires_at - self._clock() for i in self._items if i.expires_at]
-        return min(left, default=None)
-
     def snapshot(self) -> list[DisplayItem]:
         """Return a shallow copy of the queue with expired items removed."""
         self._purge_expired()
         return list(self._items)
+
+    def _holds(self, source_key: str) -> bool:
+        """Whether an item with *source_key* is already queued."""
+        return any(i.source_key == source_key for i in self._items)
 
     def _purge_expired(self) -> None:
         """Remove items whose ``expires_at`` is in the past."""

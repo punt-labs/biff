@@ -1,4 +1,4 @@
-"""DaemonArrivals detects what the in-process reader does, from biffd's reports."""
+"""DaemonArrivals detects each kind of arrival from biffd's reports."""
 
 from __future__ import annotations
 
@@ -179,10 +179,10 @@ async def test_the_gate_needs_an_initialised_client_a_snapshot_and_mesg_on(
     assert await gate.state() is expected
 
 
-async def test_an_emitter_with_no_relay_sends_mail_from_the_daemon_reader() -> None:
+async def test_an_emitter_sends_mail_from_the_daemon_reader() -> None:
     arrivals = DaemonArrivals()
     gate = DaemonGate(arrivals)
-    emitter = ChannelEmitter(None, lambda: None, arrivals=arrivals, gate=gate)
+    emitter = ChannelEmitter(lambda: None, arrivals=arrivals, gate=gate)
     sink = _Sink()
     emitter.serve(sink)  # type: ignore[arg-type]
     gate.initialized()
@@ -192,11 +192,6 @@ async def test_an_emitter_with_no_relay_sends_mail_from_the_daemon_reader() -> N
 
     assert len(sink.sent) == 1
     assert sink.sent[0][1]["kind"] == "mail"
-
-
-def test_an_emitter_with_no_source_needs_its_own_reader() -> None:
-    with pytest.raises(ValueError, match="own arrivals"):
-        ChannelEmitter(None, lambda: None)
 
 
 def test_a_malformed_wall_is_logged_and_skipped_not_fatal(

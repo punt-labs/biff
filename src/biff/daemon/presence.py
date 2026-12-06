@@ -65,6 +65,9 @@ class PresenceRow:
             return row
         config = self._config
         tty = self._routing.routing_id
+        # One instant for both clocks: a session that has run no tool idles
+        # from its own start, not from a moment a microsecond apart.
+        registered_at = datetime.now(UTC)
         row = UserSession(
             user=config.user,
             tty=tty,
@@ -78,9 +81,11 @@ class PresenceRow:
             launched_by=config.launched_by,
             owner_git=config.owner_git,
             repo=config.repo_name,
+            last_active=registered_at,
+            last_tool_at=registered_at,
         )
         await self._relay.update_session(row)
-        # Saved, so the in-process server that attaches next, or a resume after
+        # Saved, so the session that attaches next, or a resume after
         # the name is released, claims the same address.
         await self._relay.set_session_tty_hint(config.user, tty, row.tty_name)
         await self._login(row)

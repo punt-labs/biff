@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff._stdlib import active_dir, sentinel_dir
+from biff._stdlib import active_dir, biff_data_dir
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
 from biff.session_registry import write_active_session
@@ -15,6 +15,11 @@ from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def _sentinels(repo_name: str) -> Path:
+    """The directory no process may write sentinels into; biffd owns shutdown."""
+    return biff_data_dir() / "sentinels" / repo_name
 
 
 class _Recording:
@@ -45,7 +50,7 @@ def test_the_session_in_the_payload_is_ended_through_biffd(
     handle_session_end({"session_id": "sess-1"})
 
     assert closer.ended == [{"session_id": "sess-1"}]
-    assert not sentinel_dir("any").exists()
+    assert not _sentinels("any").exists()
 
 
 def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -67,7 +72,7 @@ def test_when_biffd_answers_fallback_no_sentinel_is_written(
     handled = handle_session_end({"session_id": "sess-1", "cwd": str(repo)})
 
     assert handled == 0
-    assert not sentinel_dir("repo").exists()
+    assert not _sentinels("repo").exists()
 
 
 @pytest.mark.parametrize(
@@ -88,7 +93,7 @@ def test_a_payload_naming_no_session_reaps_no_marker_even_with_biffd_down(
     handled = handle_session_end({**payload, "cwd": str(repo)})
 
     kept = sorted(p.name for p in active_dir().iterdir())
-    assert (handled, kept, sentinel_dir("repo").exists()) == (
+    assert (handled, kept, _sentinels("repo").exists()) == (
         0,
         sorted(k.replace(":", "-") for k in keys),
         False,

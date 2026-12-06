@@ -10,15 +10,91 @@
   entry. A module may import its own component's and core's modules at its ring
   or inside it. `docs/design/grid-map.csv` places every module. The 201 existing
   imports the grid forbids are recorded in the layer baseline and can only
-  shrink; the PR carries the `layers-policy-change` label, and oo-ratchet 0.9.3
+  shrink; the PR carries the `layers-policy-change` label, and oo-ratchet
   accepts a baseline row only for an import that exists on `main`, that `main`'s
   policy allowed, and that the grid forbids. No runtime behavior changes.
 - typer is 0.29. It ships its own copy of click, so a hook's usage error,
   `typer.Exit` or `typer.Abort` is recognized by typer's own exception classes
   and still passes through without a `hook_cli_failed` log line.
+- A `biff mcp` process and its channel feed no longer log biffd's reason when
+  biffd refuses a session, because the reason can name another user. They log
+  the refusal's code ("biffd answered session_conflict") with no traceback, and
+  a failure made in the `biff mcp` process in full. The caller still gets the
+  reason as the tool error, and biffd's own log keeps it.
+- oo-ratchet is 0.9.6, which refuses a source path typed in another letter case
+  instead of passing it unjudged on macOS.
+- `make check` now fails when a change adds a design finding of a gate-capable
+  rule (`make check-design`), and the `[tool.oo-ratchet.goal]` allowances are
+  lowered to the measured counts.
+
+### Removed
+
+- The in-process MCP engine. `biff mcp` has answered every messaging tool
+  through biffd since DES-107; the code only the in-process server ran is
+  deleted: the in-process `who`, `finger`, `last`, `plan`, `mesg`, `tty`,
+  `talk`, `write`, `read_messages`, `wall` and `channel_ack` tools, the
+  heartbeat, KV watcher, sentinel reaper, poller and wake machinery, and the
+  relay methods only they called. A terminating signal now ends `biff mcp`
+  without cleaning anything up, because biffd holds the session. Loading
+  `biff` no longer imports the poller, wake, poller-health, hook-activity or
+  channel-check modules. No command or tool changes for users.
+- The `watchdog` dependency. Only the deleted filesystem watch used it.
+- `biff.DormantRelay`, the relay that answered nothing for a checkout with biff
+  off. Nothing uses it once the MCP process holds no relay.
+- The channel sender's in-process relay path. It reads arrivals only from
+  biffd; the relay path and the NATS relay's reconnect-listener hook that only
+  it registered are deleted.
 
 ### Fixed
 
+- biffd refuses a session that connects while it is shutting down, with the
+  error code `relay_closed`. Before, it opened a new relay connection that
+  nothing would ever close.
+- A session whose registration is still running when biffd starts shutting down
+  is refused with `relay_closed` too, instead of an internal error.
+- biffd's reason for refusing a session no longer reaches the `biff mcp` log when
+  the refusal arrives together with a lost connection. The channel feed now
+  treats that case as a refusal, so it shows the `biff doctor` notice instead of
+  reconnecting at once.
+- An enablement marker biff cannot read (a `.punt-labs/biff` directory it may
+  not search) is no longer taken to mean biff is off. A tool call fails and
+  names the path, `biff doctor` fails on it, the plan gate denies edits until it
+  is readable, and the other hooks log it. Before, every tool answered that biff
+  was disabled, with nothing said why. `biff enable` and `biff disable` report
+  it too instead of writing the wrong marker.
+- A `config.local.yaml` or `config.yaml` biff cannot read, or one that is not
+  valid YAML, not UTF-8 or not a mapping, is an error naming the file. A
+  command exits with it; in `biff mcp` the tool call fails with it and the
+  server keeps serving. Before, the local file was ignored without a word and
+  biff ran with the shared or zero config, and a config that was not a mapping
+  read as zero config.
+- `biff doctor` runs every check when the config cannot be read or its `relay`
+  section has the wrong shape, and reports the file as a failure, instead of
+  stopping at the first. `biff enable` warns about such a file instead of
+  exiting after it has written the markers.
+- A Claude Code session started in a checkout whose enablement marker biff
+  cannot read is told so in its context, with the path, since every hook then
+  stays quiet. At SessionStart the plugin's shell gate no longer reads a marker
+  directory it cannot search as "biff is off"; it hands the checkout to
+  `biff-hook`. Every other hook still treats such a checkout as off.
+- One tool call reads the enablement markers once, so turning biff on or off
+  while a call runs can no longer attach a session and then refuse the call.
+  The markers are read once the call has waited its turn, so a disable that
+  lands while it waits is seen. This holds when biffd refuses the call and a
+  settings tool runs anyway, and in a worker thread the call runs code in; a
+  background task the call starts, and anything still running after the call
+  ends, reads the markers afresh rather than inheriting the reading.
+- biffd's reason for refusing a session no longer reaches any `biff` log: the
+  SessionStart and SessionEnd hooks, `biff talk`, `biff link`, the REPL and the
+  CLI event pump log the refusal's code, as `biff mcp` does.
+- Every failure to stop vox's speech processes at exit is logged, not only the
+  first, and a talk queue that drops frames on a requeue logs the same warning
+  as one that drops them on arrival.
+- A session that biffd fails to open no longer leaves its record behind. The
+  record was written before the session registered and stayed when registering
+  failed, so the next biffd start restored a session that never attached.
+- Ending a Claude Code session removes the session's `.polling` status file
+  along with its other status files; it was left behind.
 - After a release, `scripts/restore-dev-plugin.sh` restores every dev command
   the release removed. It piped `git ls-tree` into `grep -q`; under `pipefail`,
   grep stopping at the first line could kill `ls-tree` with SIGPIPE, and the

@@ -1,54 +1,81 @@
-"""Relay outages must not prevent MCP discovery."""
+"""A biffd that refuses or is absent must not prevent MCP discovery."""
 
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp.client.transports import FastMCPTransport
-from mcp.shared.exceptions import MCPError
+from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CallerIdentity
-from biff.models import BiffConfig, RelayConnectError
+from biff.client.connection import (
+    ClientIdentity,
+    DaemonClient,
+    DaemonError,
+    DaemonUnreachableError,
+)
+from biff.frame_reply import ErrorCode
+from biff.models import BiffConfig
 from biff.server.app import create_server
+from biff.server.mcp_assembly import McpAssembly
+from biff.server.mcp_link import McpLink
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from tests._state import create_state
 
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from pathlib import Path
 
+
+async def _refuses(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    raise DaemonError(ErrorCode.BAD_HELLO, "relay settings must equal biffd's")
+
+
+async def _down(identity: ClientIdentity) -> DaemonClient:
+    del identity
+    msg = "biffd is not running"
+    raise DaemonUnreachableError(msg)
+
+
+_LINKS: dict[str, tuple[Callable[[ClientIdentity], Awaitable[DaemonClient]], str]] = {
+    "refused": (_refuses, "relay settings must equal"),
+    "down": (_down, "biffd is not running"),
+}
+
+
+@pytest.mark.parametrize("how", sorted(_LINKS))
 @pytest.mark.parametrize("declared", [False, True])
 @pytest.mark.parametrize("explicit_user", [False, True])
-async def test_relay_failure_allows_discovery_and_reports_tool_error(
+async def test_biffd_failure_allows_discovery_and_reports_tool_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    how: str,
     declared: bool,
     explicit_user: bool,
 ) -> None:
     if declared:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session")
-    state = create_state(
-        BiffConfig(
-            user="kai",
-            repo_name="test",
-            relay_url="nats://localhost:4222",
-            orgs=("test-org",),
-        ),
-        tmp_path,
-    )
-    failure = AsyncMock(side_effect=RelayConnectError("failed to connect to relay"))
+    connect, cause = _LINKS[how]
+    state = create_state(BiffConfig(user="kai", repo_name="test"))
     default_caller = CallerIdentity("fixed-startup", "kai") if explicit_user else None
     server = create_server(state, default_caller=default_caller)
-    with patch("biff.nats_relay.NatsRelay._dial", failure):
-        async with asyncio.timeout(2):
-            async with StampedClient(
-                FastMCPTransport(server),
-                caller=None if explicit_user else DEFAULT_CALLER,
-                mode="legacy",
-            ) as client:
-                assert client.initialize_result is not None
-                assert await client.list_tools()
-                with pytest.raises(MCPError, match="Relay connection failed"):
-                    await client.call_tool("who", {})
-                if explicit_user:
-                    assert state.bound_session_id == "fixed-startup"
+    McpAssembly.answer_from(
+        McpLink(user="kai", cwd="/w", connect=connect, settle_seconds=0.1),
+        server,
+        state,
+    )
+    async with asyncio.timeout(5):
+        async with StampedClient(
+            FastMCPTransport(server),
+            caller=None if explicit_user else DEFAULT_CALLER,
+            mode="legacy",
+        ) as client:
+            assert client.initialize_result is not None
+            assert await client.list_tools()
+            with pytest.raises(ToolError, match=cause):
+                await client.call_tool("who", {})
+            if explicit_user:
+                assert state.bound_session_id == "fixed-startup"

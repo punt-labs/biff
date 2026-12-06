@@ -2,42 +2,59 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict, Unpack
 
 from biff._cli_runtime import CliInvocation
 from biff.cli_display import CliDisplay
 from biff.models import BiffConfig
-from biff.relay import Relay
+from biff.server.channel_emitter import ChannelEmitter
+from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.state import ServerState
 from biff.server.state_factory import StateBlueprint
+from biff.tty import build_session_key
 
 
 class StateFields(TypedDict, total=False):
     """The optional fields of a ``StateBlueprint``."""
 
-    relay: Relay | None
     unread_path: Path | None
     unread_dir: Path | None
     tty: str | None
-    hostname: str | None
-    pwd: str | None
     dormant: bool
-    served_by_biffd: bool
-    follow_enablement: bool
+    markers: Callable[[], bool] | None
     repo_root: Path | None
     repo_common_root: Path | None
-    org_repos: frozenset[str] | None
 
 
-def create_state(
-    config: BiffConfig, data_dir: Path, **fields: Unpack[StateFields]
-) -> ServerState:
-    """Build a ``ServerState`` with the CLI's real repo toggle."""
-    return StateBlueprint(
+def session_key_of(state: ServerState) -> str:
+    """Return the ``{user}:{tty}`` key of the session *state* is bound to."""
+    return build_session_key(state.config.user, state.tty)
+
+
+def create_state(config: BiffConfig, **fields: Unpack[StateFields]) -> ServerState:
+    """Build a ``ServerState`` with the CLI's real repo toggle.
+
+    The state holds no relay: biffd holds the session and its relay.
+    """
+    state = StateBlueprint(
         config,
-        data_dir,
         CliInvocation.repo_toggle(),
         CliDisplay.status_display(),
         **fields,
     ).build()
+    # ``McpAssembly.feed_channel_from`` gives the product's state its emitter; a
+    # test that has no biffd link gets one over arrivals that never change.
+    arrivals = DaemonArrivals()
+    object.__setattr__(
+        state,
+        "emitter",
+        ChannelEmitter(
+            lambda: None,
+            arrivals=arrivals,
+            gate=DaemonGate(arrivals),
+            check=state.channel_check,
+        ),
+    )
+    return state

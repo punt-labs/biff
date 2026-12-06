@@ -444,12 +444,10 @@ def test_an_import_from_the_package_root_is_an_error() -> None:
 def test_client_modules_reach_only_the_client_and_core() -> None:
     """The per-session ``biff mcp`` process should import client and core only.
 
-    Today some client modules still import daemon-side code (the in-process
-    MCP tool logic), so ``tests/client_reach.json`` records the exact current
-    set of ``module -> layer`` imports that leave client and core.  The
-    assertion is equality: an import can be added only by editing the record
-    in review, and removing one fails until its entry is deleted, so the set
-    only shrinks.
+    ``tests/client_reach.json`` records the exact set of ``module -> layer``
+    imports that leave client and core.  The assertion is equality: an import
+    outside the record fails, and so does a recorded import that no longer
+    exists, so every change to the set is an edit of that file in review.
     """
     recorded = set(json.loads(CLIENT_REACH.read_text()))
     assert _client_reach() == recorded

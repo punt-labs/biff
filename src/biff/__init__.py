@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     )
     from biff.nats_relay import NatsRelay as NatsRelay
     from biff.relay import (
-        DormantRelay as DormantRelay,
         LocalRelay as LocalRelay,
         Relay as Relay,
     )
@@ -45,7 +44,6 @@ __all__ = [
     "BiffConfig",
     "CliContext",
     "CommandResult",
-    "DormantRelay",
     "LocalRelay",
     "Message",
     "NatsRelay",
@@ -85,7 +83,6 @@ def __getattr__(name: str) -> object:
         "UserSession": ("biff.models", "UserSession"),
         "WallPost": ("biff.models", "WallPost"),
         "NatsRelay": ("biff.nats_relay", "NatsRelay"),
-        "DormantRelay": ("biff.relay", "DormantRelay"),
         "LocalRelay": ("biff.relay", "LocalRelay"),
         "Relay": ("biff.relay", "Relay"),
     }

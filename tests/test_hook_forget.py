@@ -220,3 +220,22 @@ async def test_biffd_not_reached_says_on_stderr_that_the_row_may_linger(
     await _closer(tmp_path, started).end(_PAYLOAD)
 
     assert "may linger" in capsys.readouterr().err
+
+
+async def test_a_plain_end_removes_every_status_file_of_the_session(
+    tmp_path: Path,
+) -> None:
+    """``.polling`` is written by the poll-config tool beside the other sidecars."""
+    started = time.time()
+    _open(tmp_path, _KEY, written=started - 5)
+    unread = _ROUTING.unread_path(tmp_path / ".punt-labs" / "biff" / "unread")
+    leftovers = [
+        unread.with_name(f"{unread.stem}{suffix}")
+        for suffix in (".nudged", ".active", ".polling")
+    ]
+    for path in leftovers:
+        path.write_text("x")
+
+    await _closer(tmp_path, started).end(_PAYLOAD)
+
+    assert [p.exists() for p in (unread, *leftovers)] == [False] * 4

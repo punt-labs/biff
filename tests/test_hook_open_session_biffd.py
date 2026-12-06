@@ -120,7 +120,7 @@ def _repo_with(tmp_path: Path, config: str) -> Path:
 
 
 def _note(repo: Path) -> str:
-    return SessionLifecycle({"cwd": str(repo)}).stale_transport_note()
+    return SessionLifecycle({"cwd": str(repo)}).checkout_note()
 
 
 def test_a_start_with_no_transport_setting_adds_no_note(tmp_path: Path) -> None:

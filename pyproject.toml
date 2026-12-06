@@ -27,7 +27,6 @@ dependencies = [
     "psutil>=6.0,<8",
     "punt-observe==0.1.1",
     "wcwidth>=0.8.2,<1",
-    "watchdog>=7,<8",
     # The biffd listener and its client (docs/design/biffd.md).
     "websockets>=16,<17",
     "keyring>=25,<26",
@@ -51,7 +50,7 @@ dev = [
 
 [dependency-groups]
 dev = [
-    "punt-oo-ratchet==0.9.3",
+    "punt-oo-ratchet==0.9.6",
     "pydoclint==0.12.0",
     "docstring-parser-fork==0.0.16",
     "markdown==3.11.3",
@@ -133,15 +132,12 @@ ignore = [
 "tests/*" = ["S101", "S105", "S106", "S108", "T20", "SLF001", "ARG", "FBT", "PLC0415", "A002"]
 "src/biff/__main__.py" = ["T20", "FBT", "PLC0415"]
 "src/biff/cli_session.py" = ["T20"]
-"src/biff/installer.py" = ["T20", "FBT", "S603", "PLC0415"]
 "src/biff/doctor.py" = ["T20", "FBT", "S603", "PLC0415"]
 "src/biff/supervision/runner.py" = ["S603"]
 "tests/test_supervision/test_container_path.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602", "T20"]
-"src/biff/server/tools/wall.py" = ["FBT"]
-"src/biff/mcp_server.py" = ["T20", "FBT"]
 "spike/list_changed_server.py" = ["S101", "T20", "PLW0603", "F811"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -250,7 +246,6 @@ prefixes = [
     "client.host",
     "client.nudge",
     "server.arrivals_snapshot",
-    "server.channel_arrivals",
     "server.channel_check",
     "server.channel_emitter",
     "server.channel_gate",
@@ -281,7 +276,6 @@ prefixes = [
     "server.client_summary",
     "server.display_queue",
     "server.invite_clock",
-    "server.poller_health",
     "server.server_instructions",
     "server.status_display",
     "server.wall_description",
@@ -320,7 +314,6 @@ prefixes = [
     "nostr_directory",
     "plan_marker",
     "run_dir",
-    "session_lock",
     "supervision.detached",
     "supervision.evidence",
     "supervision.holder",
@@ -351,6 +344,7 @@ prefixes = [
     "caller_identity",
     "check_stamp",
     "chunking",
+    "config_error",
     "config_failure",
     "data",
     "failure_log",
@@ -362,6 +356,8 @@ prefixes = [
     "frame_reply",
     "frames",
     "invite_expiry",
+    "marker_error",
+    "relay_config_error",
     "line_notes",
     "line_report",
     "log_hint",
@@ -389,6 +385,7 @@ prefixes = [
     "talk_types",
     "talk_wire",
     "tty",
+    "unloggable",
     "unread",
     "unreadable_reply",
     "who_columns",
@@ -398,8 +395,6 @@ imports = []
 [tool.oo-ratchet.layers.daemon_adapters]
 prefixes = [
     "_nats_connection",
-    "abandoned_canaries",
-    "arrival_handler",
     "channel_check_pending",
     "channel_check_wire",
     "daemon.activity_stamp",
@@ -414,9 +409,7 @@ prefixes = [
     "daemon.session_store",
     "daemon.spill_file",
     "daemon.unread_files",
-    "directory_kqueue",
     "local_tty_names",
-    "local_watch",
     "nats_connection",
     "nats_inbox_fetch",
     "nats_missing",
@@ -438,6 +431,8 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_application]
 prefixes = [
+    "checkout",
+    "checkout_reading",
     "cli_context",
     "commands",
     "commands._messaging",
@@ -508,14 +503,10 @@ prefixes = [
     "daemon.talk_methods",
     "daemon.uncancellable",
     "server.app",
-    "server.channel_check_sub",
-    "server.hook_activity",
-    "server.poller_supervisor",
     "server.relay_lifecycle",
     "server.state",
     "server.state_factory",
     "server.tools",
-    "server.wake",
     "session_registry",
     "talk_lines",
     "talk_outbox",
@@ -713,19 +704,19 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 201
+allow = 159
 
 [tool.oo-ratchet.goal.design]
-allow = 74
+allow = 65
 
 [tool.oo-ratchet.goal.oo]
-allow = 54
+allow = 45
 
 [tool.oo-ratchet.goal.coupling]
-allow = 93
+allow = 79
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 192
+allow = 151
 
 [tool.pytest.ini_options]
 minversion = "8.0"

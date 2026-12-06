@@ -12,6 +12,9 @@ from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.dormant_guard import DISABLED_NOTICE
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
     from mcp.types import CallToolRequestParams
 
     from biff.server.state import ServerState
@@ -38,8 +41,11 @@ class CallerIdentityMiddleware(Middleware):
     a default caller at launch. Malformed identity is always refused.
     """
 
-    def __init__(self, policy: CallerPolicy) -> None:
+    def __init__(
+        self, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[None]]
+    ) -> None:
         self._policy = policy
+        self._pin = pin
 
     async def on_call_tool(
         self,
@@ -53,16 +59,21 @@ class CallerIdentityMiddleware(Middleware):
         """
         caller = self._policy.resolve(context.message.arguments)
         entered = False
-        try:
-            async with self._policy.bind(caller):
-                entered = True
-                return await call_next(context)
-        except BiffdRefusedError:
-            # The settings tools need the caller's identity only: a person whose
-            # biffd refuses this process must still be able to disable biff or
-            # change the relay.  A refusal after the tool began is the tool's own.
-            if entered or context.message.name not in _LOCAL_TOOLS:
-                raise
+        # One reading of the markers for the whole call, taken by its first
+        # reader once the bind has waited its turn; a settings tool run after a
+        # refused bind answers with the same one.
+        with self._pin():
+            try:
+                async with self._policy.bind(caller):
+                    entered = True
+                    return await call_next(context)
+            except BiffdRefusedError:
+                # The settings tools need the caller's identity only: a person
+                # whose biffd refuses this process must still be able to disable
+                # biff or change the relay.  A refusal after the tool began is
+                # the tool's own.
+                if entered or context.message.name not in _LOCAL_TOOLS:
+                    raise
             return await call_next(context)
 
 
@@ -78,7 +89,7 @@ class CheckoutMiddleware(Middleware):
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
         """Let users configure or activate Biff without enabling messaging."""
-        if self._state.checkout_off and context.message.name not in _DORMANT_TOOLS:
+        if self._state.checkout.off and context.message.name not in _DORMANT_TOOLS:
             return ToolResult(
                 content=DISABLED_NOTICE, structured_content={"result": DISABLED_NOTICE}
             )

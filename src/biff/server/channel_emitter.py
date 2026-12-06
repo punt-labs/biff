@@ -1,9 +1,10 @@
 """Send Claude Code channel events when mail, walls and talk arrive (DES-087).
 
-The emitter is driven by arrivals: the poller calls :meth:`ChannelEmitter.check`
-on a pass that a relay push, a wake poke, a tool call or a deadline caused.  It
-never runs on a cadence.  The one timer it may arm is a one-shot that sends an
-event the rate limit held back, armed only while one is held.
+The emitter is driven by arrivals: ``DaemonChannelFeed`` calls
+:meth:`ChannelEmitter.check` on a pass that a relay push, a wake poke, a tool
+call or a deadline caused.  It never runs on a cadence.  The one timer it may
+arm is a one-shot that sends an event the rate limit held back, armed only
+while one is held.
 
 ``docs/specs/notification.tex`` (Channel Delivery) models it: ``chanNewer`` is "the
 current state is newer than the last-sent record", ``chanHeld`` is "held by the
@@ -17,29 +18,16 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Hashable
-from datetime import datetime
-from typing import TYPE_CHECKING, Self, cast
+from typing import Self
 
 from biff.relay_errors import RelayLog
 from biff.server.channel import ChannelUnavailableError
-from biff.server.channel_arrivals import Arrivals
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
-from biff.server.channel_gate import Gate, ReadinessGate, SendGate
+from biff.server.channel_gate import Gate, ReadinessGate
 from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit, RateWindow
-from biff.server.channel_reading import (
-    ArrivalReader,
-    ArrivalSource,
-    EventSink,
-    Reading,
-    ReconnectNotifier,
-)
-from biff.talk_types import TalkNotification
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
+from biff.server.channel_reading import ArrivalReader, EventSink, Reading
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +36,6 @@ RETRY_SECONDS = 1.0
 
 MAX_READ_RETRIES = 3
 """Failed reads of one kind in a row before the deferred retry gives up."""
-
-
-type WallKey = tuple[datetime, str, str]
 
 
 class RetriesExhaustedError(TimeoutError):
@@ -66,7 +51,6 @@ class ChannelEmitter:
     its record unchanged and goes out later with current values.
     """
 
-    _source: ArrivalSource | None  # None: biffd keeps the relay, the arrivals say
     _arrivals: ArrivalReader
     _wake: Callable[[], None]
     _link: EventSink | None
@@ -75,7 +59,6 @@ class ChannelEmitter:
     _check: ChannelCheck
     _log: RelayLog
     _misses: dict[EventKind, int]
-    _is_listening: bool
     _lock: asyncio.Lock
     _gate: ReadinessGate
     _due: dict[EventKind, float]
@@ -87,36 +70,26 @@ class ChannelEmitter:
 
     def __new__(
         cls,
-        source: ArrivalSource | None,
         wake: Callable[[], None],
         *,
+        arrivals: ArrivalReader,
+        gate: ReadinessGate,
         limit: RateLimit | None = None,
         clock: Callable[[], float] = time.monotonic,
         check: ChannelCheck | None = None,
-        arrivals: ArrivalReader | None = None,
-        gate: ReadinessGate | None = None,
     ) -> Self:
         """Create a dormant emitter; :meth:`serve` gives it a link.
 
         Args:
-            source: The relay, talk state and session key to read; ``None`` when
-                *arrivals* and *gate* are given, as for a client of biffd.
-            wake: Ask the poller for a pass; called when a gate opens.
+            wake: Ask the feed for a pass; called when a gate opens.
+            arrivals: What has arrived, as biffd reports it.
+            gate: When an event may go out.
             limit: The rate limit; the design's constants by default.
             clock: A monotonic clock, replaced in tests.
             check: The doctor's pending channel check; one of its own by default.
-            arrivals: What has arrived; read from *source* by default.
-            gate: When an event may go out; ``SendGate`` on *source* by default.
-
-        Raises:
-            ValueError: There is no *source* and no *arrivals* or no *gate*.
         """
-        if source is None and (arrivals is None or gate is None):
-            msg = "an emitter with no source needs its own arrivals and gate"
-            raise ValueError(msg)
         self = super().__new__(cls)
-        self._source = source
-        self._arrivals = arrivals or Arrivals(cast("ArrivalSource", source))
+        self._arrivals = arrivals
         self._wake = wake
         self._link = None
         self._clock = clock
@@ -124,9 +97,8 @@ class ChannelEmitter:
         self._check = check or ChannelCheck(clock)
         self._log = RelayLog(logger)
         self._misses = {}
-        self._is_listening = False
         self._lock = asyncio.Lock()
-        self._gate = gate or SendGate(cast("ArrivalSource", source))
+        self._gate = gate
         self._due = {}
         self._retried = set()
         self._dormant = {}
@@ -156,35 +128,13 @@ class ChannelEmitter:
         """The paragraph the server instructions gain in channel mode."""
         return INSTRUCTIONS
 
-    def receive_frame(self, raw: Mapping[str, object]) -> bool:
-        """Give a talk frame to the talk state, counting an invite or a message.
-
-        This is the one place a frame is accepted, so the two arrival counters
-        rise here and nowhere else.  They never fall: a drain, an invite moving
-        from queued to pending, an overflow or a withdrawal leaves them alone,
-        and a peer session that invites again counts again.  A message counts
-        only from the connected partner (the DES-046 key check).  Returns what
-        ``TalkState.receive`` returned: whether the poller should wake.
-        """
-        if self._source is None or not isinstance(self._arrivals, Arrivals):
-            return False  # biffd holds the talk; its events are counted instead
-        woke = self._source.talk.receive(raw)
-        if woke:
-            self._arrivals.count(TalkNotification.from_payload(raw))
-        return woke
-
     def serve(self, link: EventSink) -> None:
         """Turn channel mode on for the connection *link* carries.
 
-        Registers for the relay's in-place reconnects, so mail that arrived while
-        it was down is announced.  A fresh dial is reported by the poller's
-        subscription rebind, which calls :meth:`reconnected` too.
+        Mail that arrived while biffd was unreachable is announced when the
+        feed's subscription rebinds, which calls :meth:`reconnected`.
         """
         self._link = link
-        relay: object = None if self._source is None else self._source.relay
-        if isinstance(relay, ReconnectNotifier) and not self._is_listening:
-            self._is_listening = True
-            relay.add_reconnect_listener(self.reconnected)
 
     async def notice(self, text: str) -> bool:
         """Send *text* as one event of kind ``notice``; say whether the client took it.
@@ -199,8 +149,13 @@ class ChannelEmitter:
             return False
         try:
             await link.send(text, {"kind": "notice"})
-        except (TimeoutError, ChannelUnavailableError):
-            logger.warning("channel notice not sent: %s", text, exc_info=True)
+        except (TimeoutError, ChannelUnavailableError) as exc:
+            # A notice is sent from inside the handler of biffd's refusal, so a
+            # traceback would print biffd's words through the failure's context:
+            # the failure is said by its type and text instead.
+            logger.warning(
+                "channel notice not sent (%s: %s): %s", type(exc).__name__, exc, text
+            )
             return False
         return True
 
@@ -219,7 +174,7 @@ class ChannelEmitter:
             self._wake()
 
     def reconnected(self) -> None:
-        """Wake the poller: the relay is back and may have missed an arrival.
+        """Wake the feed: the relay is back and may have missed an arrival.
 
         In channel mode the next pass also lets a kind that timed out twice try
         again.
@@ -241,7 +196,7 @@ class ChannelEmitter:
     # -- The sender ----------------------------------------------------------
 
     async def check(self) -> None:
-        """Announce whatever is owed; called on a poller pass an arrival caused."""
+        """Announce whatever is owed; called on a feed pass an arrival caused."""
         if self._link is None:
             return  # channel mode is off
         async with self._lock:

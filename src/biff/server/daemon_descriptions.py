@@ -14,7 +14,7 @@ from fastmcp.exceptions import ToolError
 from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.background_work import BackgroundWork
-from biff.server.daemon_calls import DaemonCalls
+from biff.server.daemon_calls import BiffdRefusedError, DaemonCalls
 from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
@@ -65,6 +65,7 @@ class DaemonDescriptions:
         "_rename",
         "_retry",
         "_state",
+        "_status_told",
         "_ticket",
         "_told",
         "_work",
@@ -82,6 +83,7 @@ class DaemonDescriptions:
     _work: BackgroundWork
     _epoch: int
     _told: str
+    _status_told: bool
     _rename: str
     _invites: InviteClock
 
@@ -102,6 +104,7 @@ class DaemonDescriptions:
         self._work = BackgroundWork()
         self._epoch = 0
         self._told = ""
+        self._status_told = False
         self._rename = ""
         self._invites = InviteClock()
         return self
@@ -109,7 +112,20 @@ class DaemonDescriptions:
     async def tty_name(self) -> str:
         """Return the tty name biffd gave the session; ToolError if biffd refuses us."""
         data = (await self._calls.ask("status")).data
-        return str(data.get("tty_name", "")) if isinstance(data, dict) else ""
+        name = data.get("tty_name", "") if isinstance(data, dict) else None
+        if not isinstance(name, str):
+            if not self._status_told:
+                self._status_told = True
+                # Name what is wrong: the reply when it is no object, else the name.
+                wrong = type(data if name is None else name).__name__
+                logger.warning(
+                    "biffd's status reply carries no readable tty name (got %s); "
+                    "the session stays unnamed",
+                    wrong,
+                )
+            return ""
+        self._status_told = False
+        return name
 
     async def ask(self, method: str, **params: JsonValue) -> Reply:
         """Run *method* for the current session at biffd; see ``DaemonCalls.ask``."""
@@ -150,9 +166,11 @@ class DaemonDescriptions:
 
     def _say(self, exc: Exception) -> None:
         """Warn of a failure to refresh, once per cause until a refresh succeeds."""
-        if str(exc) != self._told:
-            self._told = str(exc)
-            logger.warning("could not refresh the descriptions: %s", exc)
+        # Said as the account gives it: a refusal's message can name another user.
+        why = BiffdRefusedError.account(exc).why
+        if why != self._told:
+            self._told = why
+            logger.warning("could not refresh the descriptions: %s", why)
 
     def renamed(self, name: str) -> None:
         """Remember a name the user gave the session, until biffd's row shows it."""
@@ -250,8 +268,8 @@ class DaemonDescriptions:
                 kind="wall",
                 text=shown.line,
                 source_key=f"wall:{wall.posted_at.isoformat()}",
-                expires_at=queue.expires_from_now(max(0.0, seconds)),
-            )
+            ),
+            lifetime=max(0.0, seconds),
         )
         return shown.description
 

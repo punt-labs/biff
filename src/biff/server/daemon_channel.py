@@ -13,6 +13,7 @@ from biff.frame_reply import ErrorCode
 from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -108,7 +109,6 @@ class DaemonChannelFeed:
         self._arrivals = DaemonArrivals()
         self._hub = hub or SnapshotHub()
         self._emitter = ChannelEmitter(
-            None,
             self.poke,
             check=check,
             limit=limit,
@@ -178,7 +178,11 @@ class DaemonChannelFeed:
     def _ended(task: asyncio.Task[None]) -> None:
         """Say what ended a feed task nobody cancelled: nothing else is watching."""
         if not task.cancelled() and (exc := task.exception()) is not None:
-            logger.error("the channel feed ended with %r", exc, exc_info=exc)
+            logger.error(
+                "the channel feed ended with %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
 
     async def close(self) -> None:
         """Stop following; the connection closes with the task.
@@ -193,7 +197,11 @@ class DaemonChannelFeed:
             return
         if task.done():
             if not task.cancelled() and (exc := task.exception()) is not None:
-                logger.warning("the channel feed had ended with %s", exc, exc_info=exc)
+                logger.warning(
+                    "the channel feed had ended with %s",
+                    UnloggableError.loggable(exc),
+                    exc_info=UnloggableError.traceable(exc),
+                )
             return
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -216,13 +224,15 @@ class DaemonChannelFeed:
                     # Said once per cause, to the log and to the model; the feed
                     # keeps trying slowly, so a repair (biff daemon restart, biff
                     # install) brings the events back without a new session.
-                    cause = str(exc)
+                    cause = UnloggableError.loggable(exc)
                     if cause not in self._logged:
                         self._logged.add(cause)
-                        logger.exception(
+                        # biffd's words can name another user: log its code.
+                        logger.error(
                             "biffd will not serve this session: %s; channel events "
                             "and biff tools are off until that is fixed (biff doctor)",
-                            cause,
+                            UnloggableError.loggable(exc),
+                            exc_info=UnloggableError.traceable(exc),
                         )
                     # A notice the client could not take is sent again next cycle.
                     notice = (
@@ -237,12 +247,37 @@ class DaemonChannelFeed:
                 self._backoff_after_loss()
                 logger.warning(
                     "channel events from biffd stopped: %s; opening again in %.1fs",
-                    exc,
+                    UnloggableError.loggable(exc),
                     self._wait,
-                    exc_info=True,
+                    exc_info=UnloggableError.traceable(exc),
                 )
                 await asyncio.sleep(self._wait)
                 self._wait = min(self._wait * 2, MAX_RETRY_SECONDS)
+
+    @staticmethod
+    def _leaves(failed: BaseException) -> list[Exception]:
+        """Return the failures inside *failed*, however deeply groups nest them."""
+        if isinstance(failed, BaseExceptionGroup):
+            group = cast("BaseExceptionGroup[BaseException]", failed)
+            return [
+                leaf
+                for member in group.exceptions
+                for leaf in DaemonChannelFeed._leaves(member)
+            ]
+        return [cast("Exception", failed)]
+
+    @staticmethod
+    def _cause_of(failed: ExceptionGroup[Exception]) -> Exception:
+        """Return the failure to report for a task group that failed.
+
+        The first one biffd will not serve us over, else the first failure: the
+        cause that decides whether the feed retries slowly or as a lost connection.
+        """
+        leaves = DaemonChannelFeed._leaves(failed)
+        return next(
+            (leaf for leaf in leaves if DaemonChannelFeed._will_not_serve(leaf)),
+            leaves[0],
+        )
 
     @staticmethod
     def _will_not_serve(exc: Exception) -> bool:
@@ -282,7 +317,9 @@ class DaemonChannelFeed:
             except ExceptionGroup as failed:
                 # One task failed and the group cancelled the other: report the
                 # cause itself, so the caller sees a connection error, not a group.
-                raise failed.exceptions[0] from failed
+                # A refusal anywhere in the group is the cause that matters: it
+                # decides whether the feed retries slowly or as a lost connection.
+                raise self._cause_of(failed) from failed
         finally:
             await client.close()
 
@@ -334,9 +371,9 @@ class DaemonChannelFeed:
     async def _passes(self, client: DaemonClient) -> None:
         """Run the emitter once per poke; pokes that arrive together are one pass.
 
-        Each pass starts from a fresh snapshot, as the in-process emitter reads
-        the relay each time: a ``mesg`` turned back on, or a read, changes what is
-        owed without any event.
+        Each pass starts from a fresh snapshot, read from biffd each time: a
+        ``mesg`` turned back on, or a read, changes what is owed without any
+        event.
         """
         while True:
             await self._pass.wait()

@@ -12,12 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from biff.relay import Relay
 from biff.testing import RecordingClient
 
 if TYPE_CHECKING:
     from fastmcp import Client
-
-    from biff.server.state import ServerState
 
 
 async def _check_description(client: Client[Any]) -> str:
@@ -120,7 +119,7 @@ class TestMultiUserPresence:
         assert "writing tests" in eric_checks
 
     async def test_dead_session_hidden_from_presence(
-        self, kai: RecordingClient, eric: RecordingClient, kai_state: ServerState
+        self, kai: RecordingClient, eric: RecordingClient, relay: Relay
     ) -> None:
         """A session past the liveness window is hidden from /who and /finger.
 
@@ -133,7 +132,7 @@ class TestMultiUserPresence:
 
         await eric.call("plan", message="working")  # eric heartbeats → live
         # Inject a dead session straight into the shared store.
-        await kai_state.relay.update_session(
+        await relay.update_session(
             UserSession(
                 user="ghost",
                 tty="deadbeef",

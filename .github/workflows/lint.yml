@@ -75,17 +75,20 @@ jobs:
             COUPLING_BASE="${BASE_ARGS}" SUPPRESSION_BASE="${BASE_ARGS}" \
             LAYERS_BASE="${LAYERS_ARGS}"
 
-      # Advisory only: retain the verdict or input error even after a gate
-      # fails, without letting a reporting failure gate this job.
-      - name: Design ratchet (shadow, report only)
+      # Fails the PR on a design finding it adds against its base. The
+      # verdict reaches the step summary either way: the group writes the
+      # closing fence, then exits with make's status, which pipefail carries
+      # through tee.
+      - name: Design ratchet (PR, enforced)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        continue-on-error: true
         env:
           DESIGN_BASE: origin/${{ github.base_ref }}
         run: |
+          set -o pipefail
           {
-            echo '### Design ratchet (shadow, report only)'
+            echo '### Design ratchet (PR, enforced)'
             echo '```text'
-            make design-shadow 2>&1 || true
+            make check-design 2>&1 && status=0 || status=$?
             echo '```'
+            exit "${status}"
           } | tee -a "${GITHUB_STEP_SUMMARY}"

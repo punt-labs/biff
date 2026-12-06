@@ -92,12 +92,6 @@ gh auth login     # Re-authenticate if needed
 
 Your biff username matches your GitHub username. There is no separate biff identity to configure.
 
-### High idle time / nap mode
-
-**Cause:** After about 2 minutes with no tool calls, biff enters nap mode — it reduces polling frequency from 2s to 30s but keeps the NATS connection alive. Wall changes and talk messages are still delivered in real-time via KV watches and NATS subscriptions.
-
-**Not a bug.** Any tool call (`/who`, `/write`, `/read`) wakes biff immediately. The poller transitions back to active mode (2-second polling) on the next tool call.
-
 ## Getting Help
 
 - **GitHub Issues:** [github.com/punt-labs/biff/issues](https://github.com/punt-labs/biff/issues)

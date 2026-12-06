@@ -19,6 +19,7 @@ from biff.server.channel import CHANNEL_CAPABILITY, ChannelLink
 from biff.server.channel_handshake import ChannelHandshake, ClientGate
 from biff.server.client_summary import ClientSummary
 from biff.server.mcp_protocol import NotificationServer
+from biff.unloggable import UnloggableError
 from biff.usage import McpUsageMiddleware
 
 if TYPE_CHECKING:
@@ -131,8 +132,12 @@ class ChannelServer[LifespanT](NotificationServer[LifespanT]):
                     finally:
                         # The client must see EOF; this loop does not close it.
                         await write_stream.aclose()
-        except Exception:
-            logger.exception("channel stdio transport failed")
+        except Exception as exc:
+            logger.error(
+                "channel stdio transport failed: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
             raise
         finally:
             reset_transport(token)
@@ -141,7 +146,7 @@ class ChannelServer[LifespanT](NotificationServer[LifespanT]):
 async def _log_malformed_input(exc: Exception) -> None:
     """Log a line the client sent that is not valid JSON-RPC."""
     logger.warning(
-        "Ignored malformed client input: %s: %.200s", type(exc).__name__, exc
+        "Ignored malformed client input: %.200s", UnloggableError.loggable(exc)
     )
 
 
@@ -175,9 +180,13 @@ class _HandshakeOnly[LifespanT]:
             raise MCPError(code=INVALID_REQUEST, message=msg)
         try:
             result = await self._runner.on_request(dctx, method, params)
-        except Exception:
+        except Exception as exc:
             if method == "initialize":
-                logger.exception("MCP initialize failed")
+                logger.error(
+                    "MCP initialize failed: %s",
+                    UnloggableError.loggable(exc),
+                    exc_info=UnloggableError.traceable(exc),
+                )
             raise
         if method == "initialize":
             client = ClientSummary.from_initialize(params)

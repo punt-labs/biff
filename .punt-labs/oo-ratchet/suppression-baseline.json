@@ -1,12 +1,12 @@
 {
-  "total": 192,
+  "total": 131,
   "by_category": {
-    "noqa": 113,
-    "type_ignore": 9,
+    "noqa": 77,
+    "type_ignore": 4,
     "pylint_disable": 0,
-    "pyright_ignore": 28,
+    "pyright_ignore": 15,
     "file_level": 1,
-    "per_file_ignores": 41
+    "per_file_ignores": 34
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -62,40 +62,15 @@
       "noqa": 7
     },
     "src/biff/relay.py": {
-      "noqa": 22
+      "noqa": 7
     },
     "src/biff/repl_readline.py": {
       "noqa": 1
     },
-    "src/biff/server/app.py": {
-      "noqa": 6,
-      "type_ignore": 5,
-      "pyright_ignore": 8
-    },
     "src/biff/server/handshake_delivery.py": {
       "noqa": 1
     },
-    "src/biff/server/poller_supervisor.py": {
-      "noqa": 1
-    },
-    "src/biff/server/tools/_descriptions.py": {
-      "noqa": 9,
-      "pyright_ignore": 5
-    },
     "src/biff/server/tools/biff_relay.py": {
-      "noqa": 1
-    },
-    "src/biff/server/tools/mesg.py": {
-      "noqa": 1
-    },
-    "src/biff/server/tools/messaging.py": {
-      "noqa": 2
-    },
-    "src/biff/server/tools/wall.py": {
-      "noqa": 1,
-      "per_file_ignores": 1
-    },
-    "src/biff/session_registry.py": {
       "noqa": 1
     },
     "src/biff/testing/caller.py": {
@@ -125,9 +100,6 @@
     "src/biff/cli_session.py": {
       "per_file_ignores": 1
     },
-    "src/biff/installer.py": {
-      "per_file_ignores": 4
-    },
     "src/biff/supervision/runner.py": {
       "per_file_ignores": 1
     },
@@ -140,12 +112,9 @@
     "src/biff/nostr_directory.py": {
       "per_file_ignores": 1
     },
-    "src/biff/mcp_server.py": {
-      "per_file_ignores": 2
-    },
     "spike/list_changed_server.py": {
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-11-29T23:34:32Z"
+  "updated_at": "2026-12-06T20:21:17Z"
 }

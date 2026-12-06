@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Self, final
 from fastmcp.server.dependencies import get_context
 
 from biff.server.process_session import PROCESS_SESSION
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -110,7 +111,10 @@ class BackgroundWork:
         if task.cancelled() or (error := task.exception()) is None:
             return
         logger.warning(
-            "background description work %s failed", task.get_name(), exc_info=error
+            "background description work %s failed: %s",
+            task.get_name(),
+            UnloggableError.loggable(error),
+            exc_info=UnloggableError.traceable(error),
         )
 
     @classmethod

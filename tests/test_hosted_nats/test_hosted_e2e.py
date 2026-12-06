@@ -12,9 +12,12 @@ Run:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
-from biff.testing import RecordingClient
+if TYPE_CHECKING:
+    from tests._daemon_rig import DaemonCaller
 
 pytestmark = [pytest.mark.nats_hosted, pytest.mark.asyncio(loop_scope="session")]
 
@@ -24,12 +27,12 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_plan_visible_via_who(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai sets a plan; eric sees it via /who."""
         kai.transcript.title = "Hosted NATS: plan visible via /who"
         kai.transcript.description = (
-            "Two MCP servers share presence through a hosted NATS server."
+            "Two MCP servers share presence through biffd over a hosted NATS server."
         )
 
         await kai.call("plan", message="refactoring the auth layer")
@@ -45,7 +48,7 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_plan_visible_via_finger(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai sets a plan; eric checks via /finger."""
         kai.transcript.title = "Hosted NATS: plan visible via /finger"
@@ -60,7 +63,7 @@ class TestCrossUserVisibility:
 
     @pytest.mark.transcript
     async def test_biff_off_visible_to_other(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """kai goes heads-down; eric sees 'messages off'."""
         kai.transcript.title = "Hosted NATS: focus mode visible"
@@ -81,7 +84,7 @@ class TestMultiUserPresence:
 
     @pytest.mark.transcript
     async def test_both_visible_in_who(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users set plans; /who shows both."""
         kai.transcript.title = "Hosted NATS: both visible in /who"
@@ -111,7 +114,7 @@ class TestMultiUserPresence:
 
     @pytest.mark.transcript
     async def test_finger_each_other(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Each user can /finger the other across hosted NATS."""
         kai.transcript.title = "Hosted NATS: finger each other"
@@ -134,7 +137,7 @@ class TestPresenceLifecycle:
 
     @pytest.mark.transcript
     async def test_full_presence_lifecycle(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """A full day of two teammates coordinating via hosted NATS."""
         kai.transcript.title = "Hosted NATS: presence lifecycle"
@@ -170,9 +173,7 @@ class TestCrossRelayMessaging:
     """Message delivery across two MCP servers via hosted NATS JetStream."""
 
     @pytest.mark.transcript
-    async def test_send_and_check(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    async def test_send_and_check(self, kai: DaemonCaller, eric: DaemonCaller) -> None:
         """kai sends a message; eric receives it across hosted NATS."""
         kai.transcript.title = "Hosted NATS: send and check messages"
         kai.transcript.description = (
@@ -188,7 +189,7 @@ class TestCrossRelayMessaging:
 
     @pytest.mark.transcript
     async def test_bidirectional_messaging(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Both users exchange messages across hosted NATS."""
         kai.transcript.title = "Hosted NATS: bidirectional messaging"
@@ -207,7 +208,7 @@ class TestCrossRelayMessaging:
 
     @pytest.mark.transcript
     async def test_messages_consumed_on_read(
-        self, kai: RecordingClient, eric: RecordingClient
+        self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:
         """Messages are consumed (POP semantics) — second read is empty."""
         kai.transcript.title = "Hosted NATS: POP message semantics"

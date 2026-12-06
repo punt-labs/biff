@@ -291,12 +291,6 @@ class TestUserInbox:
         assert len(unread) == 1
         assert unread[0].body == "two"
 
-    async def test_get_count(self, relay: LocalRelay) -> None:
-        assert await relay.get_user_unread_count("eric") == 0
-        await relay.deliver(Message(from_user="kai", to_user="eric", body="a"))
-        await relay.deliver(Message(from_user="kai", to_user="eric", body="b"))
-        assert await relay.get_user_unread_count("eric") == 2
-
 
 # -- Sessions --
 
@@ -353,26 +347,6 @@ class TestGetSession:
         assert result.biff_enabled is False
 
 
-class TestGetSessionsForUser:
-    async def test_empty(self, relay: LocalRelay) -> None:
-        assert await relay.get_sessions_for_user("nobody") == []
-
-    async def test_returns_all_sessions_for_user(self, relay: LocalRelay) -> None:
-        await relay.update_session(UserSession(user="kai", tty="tty1", plan="coding"))
-        await relay.update_session(UserSession(user="kai", tty="tty9", plan="testing"))
-        await relay.update_session(UserSession(user="eric", tty="tty2", plan="other"))
-        sessions = await relay.get_sessions_for_user("kai")
-        assert len(sessions) == 2
-        ttys = {s.tty for s in sessions}
-        assert ttys == {"tty1", "tty9"}
-
-    async def test_does_not_include_other_users(self, relay: LocalRelay) -> None:
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="eric", tty="tty2"))
-        sessions = await relay.get_sessions_for_user("kai")
-        assert all(s.user == "kai" for s in sessions)
-
-
 class TestGetSessions:
     async def test_empty(self, relay: LocalRelay) -> None:
         assert await relay.get_sessions() == []
@@ -406,103 +380,6 @@ class TestDeleteSession:
     async def test_noop_for_missing_session(self, relay: LocalRelay) -> None:
         """Deleting a nonexistent session is a no-op."""
         await relay.delete_session("nobody:tty0")
-
-
-class TestRemoveSentinel:
-    """Sentinel file mechanism for robust session removal."""
-
-    def test_write_creates_sentinel_file(
-        self, relay: LocalRelay, tmp_path: Path
-    ) -> None:
-        relay.write_remove_sentinel("kai:tty1")
-        sentinel = tmp_path / "remove-kai-tty1"
-        assert sentinel.exists()
-        assert sentinel.read_text() == "kai:tty1"
-
-    async def test_reap_deletes_session(self, relay: LocalRelay) -> None:
-        await relay.update_session(UserSession(user="kai", tty="tty1", plan="coding"))
-        relay.write_remove_sentinel("kai:tty1")
-        relay.reap_sentinels()
-        assert await relay.get_session("kai:tty1") is None
-
-    async def test_reap_removes_sentinel_file(
-        self, relay: LocalRelay, tmp_path: Path
-    ) -> None:
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        relay.write_remove_sentinel("kai:tty1")
-        relay.reap_sentinels()
-        assert not (tmp_path / "remove-kai-tty1").exists()
-
-    async def test_reap_preserves_other_sessions(self, relay: LocalRelay) -> None:
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="eric", tty="tty2"))
-        relay.write_remove_sentinel("kai:tty1")
-        relay.reap_sentinels()
-        assert await relay.get_session("kai:tty1") is None
-        assert await relay.get_session("eric:tty2") is not None
-
-    async def test_get_sessions_reaps_automatically(self, relay: LocalRelay) -> None:
-        """get_sessions() processes sentinels before returning."""
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="eric", tty="tty2"))
-        relay.write_remove_sentinel("kai:tty1")
-        sessions = await relay.get_sessions()
-        assert all(s.user != "kai" for s in sessions)
-
-    async def test_get_sessions_for_user_reaps(self, relay: LocalRelay) -> None:
-        """get_sessions_for_user() processes sentinels before returning."""
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="kai", tty="tty9"))
-        relay.write_remove_sentinel("kai:tty1")
-        sessions = await relay.get_sessions_for_user("kai")
-        assert len(sessions) == 1
-        assert sessions[0].tty == "tty9"
-
-    async def test_reap_survives_concurrent_write(self, relay: LocalRelay) -> None:
-        """Sentinel survives even if another server overwrites sessions.json."""
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="eric", tty="tty2"))
-        # Signal handler writes sentinel
-        relay.write_remove_sentinel("kai:tty1")
-        # Simulate another server doing a heartbeat (read-modify-write)
-        # that restores kai's session
-        await relay.heartbeat("eric:tty2")
-        # get_sessions still reaps kai because sentinel file persists
-        sessions = await relay.get_sessions()
-        assert all(s.user != "kai" for s in sessions)
-
-    def test_reap_noop_when_no_sentinels(self, relay: LocalRelay) -> None:
-        relay.reap_sentinels()  # no-op, no crash
-
-    def test_reap_noop_when_no_data_dir(self, tmp_path: Path) -> None:
-        relay = LocalRelay(data_dir=tmp_path / "nonexistent")
-        relay.reap_sentinels()  # no-op, no crash
-
-    @pytest.mark.parametrize(
-        "contents",
-        [
-            b"",
-            b" \n",
-            b"missing-separator",
-            b":tty1",
-            b"kai:",
-            b"kai:../escape",
-            b"kai:tty:extra",
-            b"\xff",
-        ],
-    )
-    async def test_invalid_artifact_does_not_block_valid_neighbor(
-        self, relay: LocalRelay, tmp_path: Path, contents: bytes
-    ) -> None:
-        invalid = tmp_path / "remove-invalid"
-        invalid.write_bytes(contents)
-        await relay.update_session(UserSession(user="kai", tty="tty1"))
-        await relay.update_session(UserSession(user="eric", tty="tty2"))
-        relay.write_remove_sentinel("kai:tty1")
-        assert [s.user for s in await relay.get_sessions()] == ["eric"]
-        assert not invalid.exists()
-        assert not (tmp_path / "remove-kai-tty1").exists()
-        assert [s.tty for s in await relay.get_sessions_for_user("eric")] == ["tty2"]
 
 
 class TestHeartbeat:
@@ -700,17 +577,25 @@ class TestMalformedSessions:
             if r.levelname == "WARNING"
         )
 
-    def test_delete_session_sync_swallows_corruption_without_logging(
+    def test_corruption_names_the_file_and_the_error(
         self, relay: LocalRelay, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """delete_session_sync also runs from inside a signal handler's
-        cleanup step (server.app._run_signal_cleanup_steps), where a
-        logging call can deadlock on the module lock -- unlike
-        _read_sessions, it must never log, only swallow and return."""
         (tmp_path / "sessions.json").write_text("not json at all")
         with caplog.at_level("WARNING"):
-            relay.delete_session_sync("kai:tty1")  # must not raise
-        assert not caplog.records
+            relay._read_sessions()
+        (record,) = [r for r in caplog.records if "Corrupt sessions" in r.getMessage()]
+        assert str(tmp_path / "sessions.json") in record.getMessage()
+        assert record.exc_info is not None
+
+    async def test_delete_session_leaves_a_corrupt_file_unwritten(
+        self, relay: LocalRelay, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A corrupt file holds no session to remove; it is reported, not erased."""
+        (tmp_path / "sessions.json").write_text("not json at all")
+        with caplog.at_level("WARNING"):
+            await relay.delete_session("kai:tty1")
+        assert (tmp_path / "sessions.json").read_text() == "not json at all"
+        assert any("Corrupt sessions file" in r.message for r in caplog.records)
 
 
 class TestSessionTtyHint:

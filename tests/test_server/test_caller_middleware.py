@@ -11,6 +11,7 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CallerIdentity
+from biff.checkout import Checkout
 from biff.models import BiffConfig
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
@@ -43,7 +44,12 @@ def _server(
         seen.append({"message": message})
         return message
 
-    mcp.add_middleware(CallerIdentityMiddleware(CallerPolicy(binder, default_caller)))
+    mcp.add_middleware(
+        CallerIdentityMiddleware(
+            CallerPolicy(binder, default_caller),
+            Checkout.fixed(None, dormant=False).reserved,
+        )
+    )
     return mcp, seen
 
 

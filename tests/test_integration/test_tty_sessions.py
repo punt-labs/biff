@@ -12,18 +12,10 @@ protocol path:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
-
-from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.server.state import ServerState
-from biff.testing.caller import StampedClient, bound_to, caller_for
-from tests._state import create_state
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -41,55 +33,18 @@ def _text(result: Any) -> str:
 
 
 @pytest.fixture
-def shared_dir(tmp_path: Path) -> Path:
-    return tmp_path
-
-
-@pytest.fixture
-def kai_tty1_state(shared_dir: Path) -> ServerState:
-    return bound_to(
-        create_state(
-            BiffConfig(user="kai", repo_name=_TEST_REPO),
-            shared_dir,
-            hostname="host-a",
-            pwd="/project/a",
-        ),
-        "kai-1",
-    )
-
-
-@pytest.fixture
-def eric_state(shared_dir: Path) -> ServerState:
-    return bound_to(
-        create_state(
-            BiffConfig(user="eric", repo_name=_TEST_REPO),
-            shared_dir,
-            hostname="host-b",
-            pwd="/project/c",
-        ),
-        "eric-1",
-    )
-
-
-@pytest.fixture
 async def kai_session_1(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
-    )
+    return await rig.client("kai", session_id="kai-1")
 
 
 @pytest.fixture
 async def kai_session_2(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "kai", session_id="kai-2", hostname="host-a", pwd="/project/b"
-    )
+    return await rig.client("kai", session_id="kai-2")
 
 
 @pytest.fixture
 async def eric_session(rig: DaemonRig) -> DaemonCaller:
-    return await rig.client(
-        "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
-    )
+    return await rig.client("eric", session_id="eric-1")
 
 
 @pytest.fixture
@@ -123,70 +78,6 @@ class TestTTYSessionCoexistence:
         text = _text(result)
         assert "tty1" in text
         assert "tty2" in text
-
-
-class TestSessionLogout:
-    """Server shutdown removes the session from shared storage."""
-
-    async def test_session_removed_on_server_exit(
-        self,
-        kai_tty1_state: ServerState,
-        eric_state: ServerState,
-    ) -> None:
-        # Eric's server stays up the whole time
-        eric_mcp = create_server(eric_state)
-        async with StampedClient(
-            FastMCPTransport(eric_mcp), caller=caller_for("eric-1")
-        ) as eric:
-            # Kai's server starts, registers, then exits
-            kai_mcp = create_server(kai_tty1_state)
-            async with StampedClient(
-                FastMCPTransport(kai_mcp), caller=caller_for("kai-1")
-            ) as kai:
-                await kai.call_tool("plan", {"message": "working"})
-                # Eric sees Kai
-                result = _text(await eric.call_tool("who", {}))
-                assert "kai" in result
-
-            # Kai's server has exited — lifespan finally block ran
-            result = _text(await eric.call_tool("who", {}))
-            assert "kai" not in result
-
-
-class TestSentinelLogout:
-    """Sentinel file removes a session even after concurrent writes."""
-
-    async def test_sentinel_survives_heartbeat_race(
-        self,
-        kai_tty1_state: ServerState,
-        eric_state: ServerState,
-        shared_dir: Path,
-    ) -> None:
-        # Both servers up
-        eric_mcp = create_server(eric_state)
-        kai_mcp = create_server(kai_tty1_state)
-        async with (
-            StampedClient(
-                FastMCPTransport(eric_mcp), caller=caller_for("eric-1")
-            ) as eric,
-            StampedClient(FastMCPTransport(kai_mcp), caller=caller_for("kai-1")) as kai,
-        ):
-            await kai.call_tool("plan", {"message": "working"})
-            assert "kai" in _text(await eric.call_tool("who", {}))
-
-            # Simulate signal handler: write sentinel for kai's session
-            from biff.relay import LocalRelay
-
-            assert isinstance(kai_tty1_state.relay, LocalRelay)
-            kai_tty1_state.relay.write_remove_sentinel(kai_tty1_state.session_key)
-
-            # Eric heartbeats (simulates concurrent write race)
-            await eric.call_tool("plan", {"message": "still here"})
-
-            # Eric's /who should NOT show kai — sentinel was reaped
-            result = _text(await eric.call_tool("who", {}))
-            assert "kai" not in result
-            assert "eric" in result
 
 
 class TestMulticastDelivery:
@@ -266,15 +157,11 @@ class TestOfflineDelivery:
 
     async def test_broadcast_persists_offline(self, rig: DaemonRig) -> None:
         # Eric sends to @kai — kai has NO active session (offline delivery)
-        eric = await rig.client(
-            "eric", session_id="eric-1", hostname="host-b", pwd="/project/c"
-        )
+        eric = await rig.client("eric", session_id="eric-1")
         await eric.call("write", to="@kai", message="offline msg")
 
         # Kai comes online later and reads the message
-        kai = await rig.client(
-            "kai", session_id="kai-1", hostname="host-a", pwd="/project/a"
-        )
+        kai = await rig.client("kai", session_id="kai-1")
         assert "offline msg" in await kai.call("read_messages")
 
 

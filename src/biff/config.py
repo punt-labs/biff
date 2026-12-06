@@ -25,6 +25,7 @@ from types import ModuleType
 from typing import cast
 
 from biff import identity
+from biff._entry import Entry
 from biff._stdlib import (
     enabled_marker_path,
     find_git_root,
@@ -37,8 +38,10 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
+from biff.config_error import ConfigFileError
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
+from biff.relay_config_error import RelayConfigError
 from biff.relay_seed import RelaySeed, SecretStrength
 from biff.stale_transport import StaleTransport
 from biff.typed_yaml import PYYAML
@@ -76,51 +79,53 @@ class ResolvedConfig:
 # ── YAML config pipeline ───────────────────────────────────────────
 
 
-def load_yaml(path: Path) -> dict[str, object]:
-    """Load a YAML file and return a dict, or ``{}`` on error.
-
-    Catches ``OSError`` (permissions, TOCTOU race) and
-    ``UnicodeDecodeError`` (invalid text encoding), returning ``{}``.
-
-    Raises:
-        yaml.YAMLError: The file contains malformed YAML.
-    """
-    try:
-        raw: object = PYYAML.safe_load(path.read_text())
-    except (OSError, UnicodeDecodeError):
-        return {}
-    if isinstance(raw, dict):
-        return cast("dict[str, object]", raw)
-    return {}
-
-
 def load_yaml_config(repo_root: Path) -> dict[str, object]:
     """Read shared YAML config, returning an empty mapping when absent.
 
     Raises:
-        SystemExit: Its YAML is malformed.
+        ConfigFileError: The file cannot be read, or is not a YAML mapping.
     """
-    path = yaml_config_dir(repo_root) / "config.yaml"
-    if not path.exists():
-        return {}
-    try:
-        return load_yaml(path)
-    except PYYAML.YAMLError as exc:
-        raise SystemExit(
-            f"Failed to parse {path}: {ConfigFailure.of_yaml(exc)}\n"
-            "Fix or remove this file before starting biff."
-        ) from exc
+    return load_config_file(yaml_config_dir(repo_root) / "config.yaml")
 
 
 def load_yaml_local(repo_root: Path) -> dict[str, object]:
-    """Read ``.punt-labs/biff/config.local.yaml``, return dict or ``{}``."""
-    path = yaml_config_dir(repo_root) / "config.local.yaml"
-    if not path.exists():
-        return {}
+    """Read ``.punt-labs/biff/config.local.yaml``, empty when absent.
+
+    Raises:
+        ConfigFileError: The file cannot be read, or is not a YAML mapping.
+    """
+    return load_config_file(yaml_config_dir(repo_root) / "config.local.yaml")
+
+
+def load_config_file(path: Path) -> dict[str, object]:
+    """Read one config file; only a missing or empty file is zero-config.
+
+    A file or directory biff may not read is not absent: reading it as empty
+    would start biff on defaults, on a relay the user did not choose.  The
+    failure is an exception, not an exit, because a running server calls this
+    from a tool and an exit would end it.
+
+    Raises:
+        ConfigFileError: The file or its directory cannot be read, its YAML is
+            malformed, or its YAML is not a mapping.
+    """
     try:
-        return load_yaml(path)
-    except PYYAML.YAMLError:
+        if not Entry(path).exists:
+            return {}
+        raw: object = PYYAML.safe_load(path.read_text())
+    except OSError as exc:
+        raise ConfigFileError.unreadable(path, exc) from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigFileError.not_utf8(path) from exc
+    except PYYAML.YAMLError as exc:
+        raise ConfigFileError.malformed(path, exc) from exc
+    except ValueError as exc:  # a timestamp such as 2020-13-45
+        raise ConfigFileError.invalid_value(path) from exc
+    if raw is None:
         return {}
+    if not isinstance(raw, dict):
+        raise ConfigFileError.not_a_mapping(path, raw)
+    return cast("dict[str, object]", raw)
 
 
 def _deep_merge(
@@ -173,7 +178,7 @@ def ensure_gitignore_yaml(repo_root: Path) -> None:
     config_dir.mkdir(parents=True, exist_ok=True)
     gitignore = config_dir / ".gitignore"
     entry = "config.local.yaml"
-    if gitignore.exists():
+    if Entry(gitignore).exists:
         content = gitignore.read_text()
         if any(line.strip() == entry for line in content.splitlines()):
             return
@@ -324,7 +329,7 @@ def relay_layers_error(
     layers = [("config.yaml", shared), ("config.local.yaml", local)]
     try:
         _relay_config().RelayLayers.of(layers).resolve()
-    except SystemExit as exc:
+    except RelayConfigError as exc:
         return str(exc)
     return None
 
@@ -555,7 +560,14 @@ def resolve_relay_config(
         SystemExit: Shared YAML is malformed or relay environment overrides
             are incomplete or invalid.
     """
-    cf = _resolve_config_fields(repo_root) if repo_root is not None else _ConfigFields()
+    try:
+        cf = (
+            _resolve_config_fields(repo_root)
+            if repo_root is not None
+            else _ConfigFields()
+        )
+    except ConfigFileError as exc:
+        raise exc.as_exit() from exc
     return _resolve_relay_fields(cf)
 
 
@@ -599,7 +611,10 @@ def _load_base_config(*, start: Path | None) -> _BaseConfig:
     common_str = get_repo_common_root(str(repo_root))
     repo_common_root = Path(common_str) if common_str else repo_root
 
-    cf = _resolve_config_fields(repo_root)
+    try:
+        cf = _resolve_config_fields(repo_root)
+    except ConfigFileError as exc:
+        raise exc.as_exit() from exc
     relay_url, relay_auth, relay_tls_handshake_first = _resolve_relay_fields(cf)
     repo_slug = get_repo_slug(repo_root)
     repo_name = sanitize_repo_name(repo_slug or repo_root.name)

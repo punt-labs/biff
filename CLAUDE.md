@@ -78,14 +78,6 @@ Tests marked `@pytest.mark.transcript` auto-save human-readable transcripts to `
 
 See [TESTING.md](TESTING.md) for the full testing guide including environment setup, fixture details, and transcript usage.
 
-### Fire-and-Forget Side Effects
-
-MCP tools with relay side effects (`write`, `wall`, `talk`) use `fire_and_forget()` from `src/biff/server/tools/_tasks.py` to return immediately.  Key rules:
-
-- `await refresh_*()` BEFORE `fire_and_forget()` to avoid racing `relay._ensure_connected()`
-- Unit tests must `await asyncio.sleep(0)` after calling these tool handlers to yield for the background task
-- See DES-024 in DESIGN.md for the full rationale
-
 ## Biff-Specific Workflow
 
 ### GitHub Operations
@@ -461,3 +453,4 @@ make check
 @.punt-labs/ethos/CLAUDE.md
 @.punt-labs/punt/CLAUDE.md
 @.punt-labs/vox/CLAUDE.md
+@.punt-labs/z-spec/CLAUDE.md

@@ -291,10 +291,18 @@ class TestExpiry:
         assert item is not None
         assert item.source_key == "w1"
 
-    def test_expires_from_now(self) -> None:
+    def test_lifetime_expires_the_item_on_the_queue_clock(self) -> None:
         clock = _FakeClock(start=100.0)
         q = DisplayQueue(clock=clock)
-        assert q.expires_from_now(60.0) == 160.0
+        q.add(_wall(key="w1"), lifetime=60.0)
+        assert q.snapshot()[0].expires_at == 160.0
+
+    def test_lifetime_item_is_purged_once_it_lapses(self) -> None:
+        clock = _FakeClock(start=100.0)
+        q = DisplayQueue(clock=clock)
+        q.add(_wall(key="w1"), lifetime=60.0)
+        clock.advance(60.0)
+        assert q.snapshot() == []
 
     def test_multiple_walls_accumulate_and_rotate(self) -> None:
         """Multiple wall items with unique keys coexist and rotate."""

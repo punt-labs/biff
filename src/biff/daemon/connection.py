@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import traceback
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Self, final
@@ -228,13 +227,10 @@ class ConnectionHandler:
             if isinstance(exc, MemoryError):
                 raise  # not a failure of this hello to describe
             # The kind and the place, never the text: it may quote a setting.
-            where = traceback.extract_tb(exc.__traceback__)[-1]
             logger.error(
-                "hello for session %s failed: %s at %s:%d",
+                "hello for session %s failed: %s",
                 hello.session_id,
-                type(exc).__name__,
-                where.filename,
-                where.lineno or 0,
+                RefusalError.place_of(exc),
             )
             msg = f"hello failed in biffd ({type(exc).__name__}); {LOG_HINT}"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from None
@@ -329,6 +325,7 @@ class ConnectionHandler:
             replaced = self._failure(
                 request.id, ErrorCode.SESSION_REPLACED, _REPLACED_REASON
             )
+            self._log_refusal(attachment, method, replaced)
             return replaced, None
         try:
             async with asyncio.timeout(core.request_timeout):
@@ -336,9 +333,12 @@ class ConnectionHandler:
                     attachment.session, method, request.params
                 )
         except RefusalError as exc:
-            return Reply(id=request.id, error=exc.reply_error), None
+            refused = Reply(id=request.id, error=exc.reply_error)
+            self._log_refusal(attachment, method, refused)
+            return refused, None
         except TimeoutError:
             msg = f"{method} timed out after {core.request_timeout:g}s"
+            logger.warning("session %s: %s", attachment.session.session_id, msg)
             return self._failure(request.id, ErrorCode.INTERNAL, msg), None
         except RELAY_ERRORS as exc:
             logger.warning("%s failed", method, exc_info=True)
@@ -356,6 +356,23 @@ class ConnectionHandler:
         return reply, outcome.acknowledge
 
     @staticmethod
+    def _log_refusal(attachment: Attachment, method: str, reply: Reply) -> None:
+        """Log a refusal biffd replied with, whole: the client's log gives its code.
+
+        biffd's log belongs to the user who runs it, so it may carry what the
+        client's must not, such as the user a session already belongs to.
+        """
+        error = reply.error
+        if error is not None:
+            logger.warning(
+                "refused %s for session %s: %s: %s",
+                method,
+                attachment.session.session_id,
+                error.code.value,
+                error.message,
+            )
+
+    @staticmethod
     def _failure(request_id: int, code: ErrorCode, message: str) -> Reply:
         return Reply(id=request_id, error=ReplyError(code=code, message=message))
 
@@ -364,9 +381,11 @@ class ConnectionHandler:
     ) -> Reply:
         """Start the arrival subscription, or say why not."""
         if not attachment.is_current:
-            return self._failure(
+            replaced = self._failure(
                 request.id, ErrorCode.SESSION_REPLACED, _REPLACED_REASON
             )
+            self._log_refusal(attachment, "subscribe", replaced)
+            return replaced
         core = self._core
 
         async def send(event: Event) -> None:
@@ -384,7 +403,9 @@ class ConnectionHandler:
         if not attachment.hold_subscription(task):
             task.cancel()
             msg = "this connection is already subscribed"
-            return self._failure(request.id, ErrorCode.ALREADY_SUBSCRIBED, msg)
+            already = self._failure(request.id, ErrorCode.ALREADY_SUBSCRIBED, msg)
+            self._log_refusal(attachment, "subscribe", already)
+            return already
         return Reply(id=request.id, result={"subscribed": True})
 
     def _end_replaced(self, ws: ServerConnection) -> None:

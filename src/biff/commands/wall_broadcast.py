@@ -7,8 +7,11 @@ import logging
 from typing import TYPE_CHECKING
 
 from biff.nats_relay import NatsRelay
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from biff.models import WallPost
     from biff.relay import Relay
 
@@ -55,11 +58,28 @@ async def _broadcast_to_each(
     """Write *wall* to every repo in *repos*; return the writes that failed."""
     tasks = [relay.set_wall_for_repo(r, wall) for r in repos]
     results = await asyncio.gather(*tasks, return_exceptions=True)
+    _raise_cancellation(results)
     failed = {
         repo: result
         for repo, result in zip(repos, results, strict=True)
         if isinstance(result, BaseException)
     }
     for repo, error in failed.items():
-        _log.warning("Wall broadcast failed for repo %s: %s", repo, error)
+        _log.warning(
+            "Wall broadcast failed for repo %s: %s",
+            repo,
+            UnloggableError.loggable(error),
+            exc_info=UnloggableError.traceable(error),
+        )
     return failed
+
+
+def _raise_cancellation(results: Sequence[object]) -> None:
+    """Re-raise a ``CancelledError`` in *results*: the broadcast itself is ending.
+
+    A cancelled write is not a repo that failed, so it is never logged or
+    returned as one.
+    """
+    for result in results:
+        if isinstance(result, asyncio.CancelledError):
+            raise result

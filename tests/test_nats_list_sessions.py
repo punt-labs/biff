@@ -28,7 +28,6 @@ def _relay(outcome: list[UserSession] | Exception) -> _Relay:
 
 async def test_a_failed_lookup_is_raised_not_hidden() -> None:
     relay = _relay(TimeoutError())
-    assert await relay.get_sessions_for_user("kai") == []  # the swallowed failure
     with pytest.raises(TimeoutError):
         await relay.list_sessions_for_user("kai")
 

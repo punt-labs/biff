@@ -10,12 +10,14 @@ from typing import TYPE_CHECKING, Self, final
 from biff.talk_types import QueuedNotification
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from biff.invite_expiry import InviteExpiry
-    from biff.talk_types import PendingInvite, TalkNotification
+    from biff.talk_types import TalkNotification
 
 logger = logging.getLogger(__name__)
+
+_OVERFLOW_WARNING = "talk queue full: dropping the oldest frames"
 
 MAX_TALK_QUEUE = 100
 """Bound on the notification queue (talk.tex ``maxQueueLen``, DES-044).
@@ -35,8 +37,10 @@ class TalkQueue:
     poll drains, growing memory without limit.  At the limit the oldest frame
     is dropped, so the newest *limit* frames are always kept, and the drops
     are counted until :meth:`take_dropped` reads them (talk.tex
-    ``ReceiveOverflow``).  Each frame keeps its arrival time, the anchor of an
-    undrained invite's time-to-live.
+    ``ReceiveOverflow``).  The log warns once per count: at the first drop
+    after :meth:`take_dropped` last reported, so a flood logs one line and the
+    reader is told how many frames it lost.  Each frame keeps its arrival time,
+    the anchor of an undrained invite's time-to-live.
     """
 
     __slots__ = ("_dropped", "_items", "_limit")
@@ -69,12 +73,11 @@ class TalkQueue:
 
     def push(self, notif: TalkNotification) -> None:
         """Append *notif*, dropping the oldest frame when the queue is full."""
-        if len(self._items) >= self._limit:
-            self._items.popleft()
-            if not self._dropped:  # once per overflow, however long the flood
-                logger.warning("talk queue full: dropping the oldest frames")
-            self._dropped += 1
+        if len(self._items) >= self._limit and not self._dropped:
+            # once until take_dropped reports the drops, however long the flood
+            logger.warning(_OVERFLOW_WARNING)
         self._items.append(QueuedNotification(notif, time.monotonic()))
+        self._trim()
 
     def requeue(self, notifs: Sequence[TalkNotification]) -> None:
         """Put frames a cut-off read took back at the head of the queue.
@@ -84,6 +87,12 @@ class TalkQueue:
         """
         now = time.monotonic()
         self._items.extendleft(QueuedNotification(n, now) for n in reversed(notifs))
+        if len(self._items) > self._limit and not self._dropped:
+            logger.warning(_OVERFLOW_WARNING)
+        self._trim()
+
+    def _trim(self) -> None:
+        """Drop the oldest frames past the limit, counting each one dropped."""
         while len(self._items) > self._limit:
             self._items.popleft()
             self._dropped += 1
@@ -100,12 +109,6 @@ class TalkQueue:
         before = len(self._items)
         self._items = expiry.queued(self._items, clock)
         return before - len(self._items)
-
-    def seconds_left(
-        self, expiry: InviteExpiry, held: Mapping[str, PendingInvite], clock: float
-    ) -> float | None:
-        """Seconds until the oldest invite, here or in *held*, goes stale."""
-        return expiry.seconds_left(held, self._items, clock)
 
     def take_all(self) -> list[QueuedNotification]:
         """Remove and return every frame, oldest first, with its arrival time."""

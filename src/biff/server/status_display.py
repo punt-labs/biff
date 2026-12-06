@@ -38,6 +38,10 @@ class WallVoice(Protocol):
         """Voice *wall*; a no-op where there is nothing to speak with."""
         ...
 
+    async def drain(self) -> None:
+        """Stop speech in flight and reap its processes before the loop closes."""
+        ...
+
 
 class StatusSubject(Protocol):
     """What :class:`StatusDisplay` reads of a server's state to write its file."""
@@ -60,7 +64,7 @@ class StatusSubject(Protocol):
 
 @final
 class StatusDisplay:
-    """The status line's file and the spoken wall, for the poller and biffd alike.
+    """The status line's file and the spoken wall, for the CLI and the MCP server.
 
     Both reach the world through a port given at construction, so this module
     imports neither the status-file writer nor the voice.
@@ -118,3 +122,11 @@ class StatusDisplay:
         if key != self._spoken:
             self._spoken = key
             self._voice.speak(wall)
+
+    async def drain(self) -> None:
+        """Stop vox's speech processes and reap them; called once, at shutdown.
+
+        Speech is cut off, not awaited: reaping lets asyncio's child watcher
+        release every PID before the event loop closes.
+        """
+        await self._voice.drain()

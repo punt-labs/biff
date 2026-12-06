@@ -14,15 +14,15 @@ Import the fixtures into a ``conftest.py`` to use them::
 
     __all__ = [...]  # the same names
 
-A client's state is ``served_by_biffd=True`` unless a test says otherwise, as
-``biff mcp`` builds it: biffd holds the session's presence and the in-process
-poller, heartbeat and registration do not run beside it.  The state's ``relay`` is
-then a ``LocalRelay`` over the data directory biffd's relay uses, so a test can seed
-and read it; the daemon registers sessions from ``/test`` on host ``test-host``.
+A client's state is built as ``biff mcp`` builds it: biffd holds the session's
+presence.  The state's ``relay`` is a ``LocalRelay`` over the data directory
+biffd's relay uses, so a test can seed and read it; the daemon registers sessions
+from ``/test`` on host ``test-host``.
 """
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,7 +35,7 @@ from fastmcp.client.transports import FastMCPTransport
 from biff.caller_identity import CALLER_KEY
 from biff.client.connection import ClientIdentity, DaemonClient
 from biff.daemon.relays import ResolvedSession
-from biff.daemon.server import BiffDaemon
+from biff.daemon.server import ATTACH_SECONDS, REQUEST_SECONDS, BiffDaemon
 from biff.daemon.session_store import CliSessionStore
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
@@ -79,6 +79,7 @@ __all__ = [
     "kai_state",
     "local_relay",
     "recorder",
+    "relay",
     "rig",
     "running",
     "shared_data_dir",
@@ -187,6 +188,7 @@ class DaemonCaller:
     state: ServerState
     session_id: str
     server: ChannelServer[ServerState]
+    relay: Relay
 
     @property
     def transcript(self) -> Transcript:
@@ -199,7 +201,7 @@ class DaemonCaller:
         ``call``, ``recording`` and ``client`` all name the user's session, so the
         three act as the same session.  ``_caller=...`` acts as another caller.
         ``_caller=None`` is not "no caller": the stamped client fills in the user's
-        session, as it fills in its default for every in-process fixture.  A
+        session, as it fills in its default for every fixture.  A
         client made with ``stamped=False`` sends no ``_caller`` at all.
         """
         return await self.recording.call(tool, **args)
@@ -219,8 +221,56 @@ class DaemonRig:
     states: dict[str, ServerState] = field(default_factory=dict[str, ServerState])
     connected: list[DaemonClient] = field(default_factory=list[DaemonClient])
     handshakes: int = 0
+    # Every request the clients' feeds finished, and each subscription, in order
+    # (``asked`` holds the tool calls; a feed's own requests are not among them).
+    wire: list[str] = field(default_factory=list[str])
     links: list[McpLink] = field(default_factory=list[McpLink])
     transcript: Transcript = field(default_factory=lambda: Transcript(title=""))
+
+    async def feed_summarized(self, *, after: int = 0, timeout: float = 10.0) -> None:
+        """Wait until a feed's subscription is up and its starting summary applied.
+
+        A feed subscribes some time after the first call binds it, and biffd reads a
+        session's mail and wall afresh when the subscription starts, so a post made
+        before then is in the starting summary and proves no push.  The feed's
+        ``subscribe`` is followed by its own ``arrivals`` read and then by one more
+        for the ``unread`` event biffd sends once it has read the session.  The
+        descriptions' own refresh after the attaching call reads the session once
+        more, a moment later, so the wait ends when the clients have gone quiet
+        (:meth:`quiet`).  Anything posted next can only be found by a push.  *after* is
+        ``len(wire)`` taken before the feed that is awaited began, for a rig whose
+        earlier feeds have already subscribed.
+
+        Raises:
+            TimeoutError: The subscription was not up and summarized in *timeout*.
+        """
+        async with asyncio.timeout(timeout):
+            while True:
+                seen = self.wire[after:]
+                if "subscribe" in seen:
+                    later = seen[seen.index("subscribe") + 1 :]
+                    if later.count("arrivals") >= 2:
+                        break
+                await asyncio.sleep(0.02)
+        await self.quiet(timeout=timeout)
+
+    async def quiet(self, *, for_seconds: float = 0.4, timeout: float = 10.0) -> None:
+        """Wait until the clients have asked biffd nothing for *for_seconds*.
+
+        What a session's attach sets going (a feed's reads, the descriptions'
+        refresh after a call) finishes some time after the attach returns; a test
+        that counts what idle costs starts counting once it has.
+
+        Raises:
+            TimeoutError: The clients kept asking for *timeout* seconds.
+        """
+        loop = asyncio.get_running_loop()
+        async with asyncio.timeout(timeout):
+            seen, since = -1, loop.time()
+            while loop.time() - since < for_seconds:
+                await asyncio.sleep(0.02)
+                if (now := len(self.asked) + len(self.wire)) != seen:
+                    seen, since = now, loop.time()
 
     def repo(self, name: str) -> RigRepo:
         """Return the repository *name*, giving it a relay directory of its own."""
@@ -270,12 +320,13 @@ class DaemonRig:
         tracker: NotificationTracker | None = None,
         default_caller: CallerIdentity | None = None,
         stamped: bool = True,
+        feed: bool = False,
         **fields: Unpack[StateFields],
     ) -> DaemonCaller:
         """Return *user*'s MCP client, over a server that asks biffd for reads.
 
         The server's state is bound to the client's session, so
-        ``state.session_key`` reads before the first call.  *session_id* names
+        ``session_key_of(state)`` reads before the first call.  *session_id* names
         that session (``<user>-session`` by default, with the rig's suffix when
         rigs share a relay).  *config* is the user's configuration (``kind``,
         ``launched_by``, ``poll_interval`` ...): the state has it and biffd
@@ -287,8 +338,11 @@ class DaemonRig:
         ``biff mcp --user`` (``CallerPolicy.for_launch``), which the server acts as
         for a call that names none; with *stamped* false the client sends no
         ``_caller`` at all, so such a call can be made.  A *tracker* makes the client
-        one of the legacy handshake, whose notifications the tracker counts.  *fields*
-        are the optional fields of the state (``relay``, ``dormant``, ``repo_root``,
+        one of the legacy handshake, whose notifications the tracker counts.  *feed*
+        has the server's tool descriptions and status file follow biffd's arrivals
+        subscription, as ``biff mcp`` does; the feed binds on the first call, so it
+        needs *bound* false.  *fields*
+        are the optional fields of the state (``dormant``, ``repo_root``,
         ``unread_path`` ...), as
         ``create_state`` takes; ``tty`` is not one the daemon honours: biffd names
         each user's sessions ``tty1``, ``tty2`` in the order they first call.
@@ -296,28 +350,30 @@ class DaemonRig:
         if config is not None and config.user != user:
             msg = f"config is for user {config.user!r}, but the client is {user!r}"
             raise ValueError(msg)
+        if feed and bound:
+            msg = "a fed client binds on its first call: pass bound=False"
+            raise ValueError(msg)
         where = self._repo_of(repo, config)
         session = session_id or f"{user}-session{self.session_suffix}"
-        fields.setdefault("hostname", "test-host")
-        fields.setdefault("pwd", "/test")
-        if fields.setdefault("served_by_biffd", True):
-            # A state biffd serves has no relay of its own; a test seeds and reads
-            # the one biffd holds, through the files it shares.
-            fields.setdefault("relay", LocalRelay(where.data_dir))
+        # The state has no relay; a test seeds and reads the one biffd holds,
+        # through the files it shares, on the caller's ``relay``.
         given = (config or BiffConfig(user=user, repo_name=where.name)).model_copy(
             update={"repo_name": where.name}
         )
         self.resolver.configure(where, given)
-        state = create_state(given, where.data_dir, **fields)
+        state = create_state(given, **fields)
         if bound:
             bound_to(state, session)
         key = user if where is self.resolver.main else f"{user}@{where.name}"
         self.states[key] = state
-        server = create_server(state, default_caller=default_caller)
         if link is None:
             link = self.link(user, repo=where)
         elif link not in self.links:
             self.links.append(link)
+        if feed:  # the emitter is replaced before the server is created
+            channel = McpAssembly.feed_channel_from(link, state)
+            self.stack.push_async_callback(channel.close)
+        server = create_server(state, default_caller=default_caller)
         McpAssembly.answer_from(link, server, state)
         legacy: dict[str, object] = (
             {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
@@ -335,7 +391,9 @@ class DaemonRig:
             session=session,
             stamped=stamped,
         )
-        return DaemonCaller(user, client, recording, state, session, server)
+        return DaemonCaller(
+            user, client, recording, state, session, server, LocalRelay(where.data_dir)
+        )
 
     async def unbound_client(
         self, user: str, repo_name: str, **fields: Unpack[StateFields]
@@ -347,7 +405,6 @@ class DaemonRig:
         in the repository *repo_name*, served by biffd, and its unread files are
         under the rig's directory unless *fields* name another.
         """
-        fields.setdefault("served_by_biffd", True)
         fields.setdefault("unread_dir", self.base.parent / "unread")
         return await self.client(
             user,
@@ -355,6 +412,31 @@ class DaemonRig:
             bound=False,
             **fields,
         )
+
+    async def attach(
+        self,
+        config: BiffConfig,
+        *,
+        feed: bool = False,
+        tracker: NotificationTracker | None = None,
+        **fields: Unpack[StateFields],
+    ) -> DaemonCaller:
+        """Return *config*'s user's client once biffd has registered its session.
+
+        The state is unbound until the first call, so the MCP server writes no
+        presence of its own: the session's row and its login event are biffd's.
+        *feed* and *tracker* are as :meth:`client` takes them.
+        """
+        caller = await self.client(
+            config.user,
+            config=config,
+            bound=False,
+            feed=feed,
+            tracker=tracker,
+            **fields,
+        )
+        await caller.call("who")
+        return caller
 
     def _repo_of(self, repo: RigRepo | None, config: BiffConfig | None) -> RigRepo:
         named = config.repo_name if config is not None else ""
@@ -409,6 +491,8 @@ async def running(
     *,
     relay_dir: Path | None = None,
     repo_name: str = REPO,
+    poll_interval: float = 0.02,
+    remote: bool = False,
 ) -> AsyncGenerator[DaemonRig]:
     """A daemon over the relays *relay_factory* builds, counting what clients ask.
 
@@ -417,7 +501,11 @@ async def running(
     relay data; two rigs given one share a repository and see each other's
     sessions.  Each needs a *tmp_path* of its own, and its clients' default
     session ids carry that directory's name so the same user in two rigs is two
-    sessions.
+    sessions.  *poll_interval* is how often biffd reads each session's arrivals on
+    its own clock; a test that proves a push did the work sets it far above the
+    latency it asserts, so only the push can explain the arrival.  *remote* gives
+    biffd production's attach and request timeouts, for a relay across the
+    internet, whose first dial and stream setup outlast the local ones.
     """
     with _private_machine(monkeypatch, tmp_path / "machine"):
         run_dir = RunDir(tmp_path / "run")
@@ -430,9 +518,9 @@ async def running(
             resolver=resolver,
             relay_factory=relay_factory,
             heartbeat_interval=0.05,
-            poll_interval=0.02,
-            attach_timeout=2.0,
-            request_timeout=5.0,
+            poll_interval=poll_interval,
+            attach_timeout=ATTACH_SECONDS if remote else 2.0,
+            request_timeout=REQUEST_SECONDS if remote else 5.0,
             read_budget=4000,
             org_refresh_interval=0.05,
         )
@@ -442,7 +530,7 @@ async def running(
             daemon=daemon,
             run_dir=run_dir,
             resolver=resolver,
-            session_suffix=f"-{tmp_path.name}" if relay_dir else "",
+            session_suffix=f"-{tmp_path.name}" if relay_dir or remote else "",
         )
         original = DaemonClient.request_held
 
@@ -454,7 +542,25 @@ async def running(
                 env.asked.append(method)
             return await original(self, method, **params)
 
+        request = DaemonClient.request
+        subscribe = DaemonClient.subscribe
+
+        async def requested(
+            self: DaemonClient, method: str, **params: JsonValue
+        ) -> JsonValue:
+            result = await request(self, method, **params)
+            if any(self is c for c in env.connected):
+                env.wire.append(method)
+            return result
+
+        async def subscribed(self: DaemonClient) -> None:
+            await subscribe(self)
+            if any(self is c for c in env.connected):
+                env.wire.append("subscribe")
+
         monkeypatch.setattr(DaemonClient, "request_held", counted)
+        monkeypatch.setattr(DaemonClient, "request", requested)
+        monkeypatch.setattr(DaemonClient, "subscribe", subscribed)
         try:
             yield env
         finally:
@@ -471,7 +577,7 @@ async def rig(
     """A daemon over local relays, with no client on it yet.
 
     Its transcript is saved under ``tests/transcripts`` when the test is marked
-    ``transcript``, as the in-process fixtures saved theirs.
+    ``transcript``, as every fixture saves its own.
     """
     async with running(
         tmp_path, monkeypatch, local_relay, repo_name=config.repo_name
@@ -504,6 +610,12 @@ async def eric(rig: DaemonRig, config: BiffConfig) -> DaemonCaller:
 def state(kai: DaemonCaller) -> ServerState:
     """The server state behind kai's client, bound to kai's session."""
     return kai.state
+
+
+@pytest.fixture(name="relay")
+def relay(kai: DaemonCaller) -> Relay:
+    """The relay a test stages and reads what biffd holds through, as kai's."""
+    return kai.relay
 
 
 @pytest.fixture(name="kai_state")

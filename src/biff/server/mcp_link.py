@@ -18,6 +18,7 @@ from biff.client.connection import (
 from biff.client.failures import FAILURES
 from biff.client.host import HostConnector
 from biff.server.mcp_looks import McpLooks
+from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -303,4 +304,9 @@ class McpLink:
             await pending.held.confirm()
             await pending.then()
         except (*FAILURES, DaemonError) as exc:
-            logger.warning("mail read is not confirmed to biffd yet: %s", exc)
+            # biffd's message can name another user: say only why.
+            logger.warning(
+                "mail read is not confirmed to biffd yet: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )

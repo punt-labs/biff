@@ -124,8 +124,8 @@ fi
 _count=$(jq -r '.count // 0' "$_unread_file" 2>/dev/null)
 [[ "$_count" =~ ^[0-9]+$ ]] || exit 0
 
-# The writing server process's own pid (os.getpid(), src/biff/server/tools/
-# _descriptions.py _write_unread_file) — the second half of the sidecar's
+# The writing server process's own pid (os.getpid(), src/biff/plugins/claude_code/
+# unread_file.py write_unread_file) — the second half of the sidecar's
 # staleness signal below, alongside the .json-existence check above. A
 # same-PID-reused-by-an-unrelated-session .json is freshly written by a
 # different server process, so its server_pid differs from whatever the

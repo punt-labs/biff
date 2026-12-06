@@ -33,7 +33,7 @@ class OrgRepos:
 
     A teammate can start a session in a repo the org gained after this one began,
     and mail to it would go unseen if discovery ran once.  :meth:`refresh`
-    rediscovers at most once per interval, as the in-process server does.  The
+    rediscovers at most once per interval.  The
     attempt time is recorded before asking, so a failing relay is not retried
     hot, and an empty or failed answer keeps what is already known.
     """

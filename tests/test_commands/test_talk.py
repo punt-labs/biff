@@ -12,15 +12,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast
-from unittest.mock import MagicMock
+from typing import TYPE_CHECKING
 
 import anyio
 import pytest
 
 import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
-import biff.server.tools.talk as mcp_talk
 from biff.cli_context import CliContext
 from biff.commands._result import CommandResult
 from biff.commands.talk_read import TalkReadout
@@ -39,13 +37,10 @@ from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable
     from pathlib import Path
 
-    from fastmcp import FastMCP
-
     from biff.relay import Relay
-    from biff.server.state import ServerState
     from biff.talk_types import PendingInvite
 
 _KAI_KEY = "kai:kaihex01"
@@ -2450,19 +2445,6 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         text = (await TalkReadout.take(kai)).text()
         assert _not_sent("hello") in text
 
-    async def test_an_mcp_end_whose_refresh_is_cut_off_still_names_the_line(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tools = _mcp_tools(kai, monkeypatch)
-        monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
-        monkeypatch.setattr(TalkState, "send_end", _quiet)
-        kai.talk.begin_invite(
-            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY, opening="hello"
-        )
-        text = await tools["talk_end"]()
-        assert kai.talk.phase is TalkPhase.IDLE
-        assert _not_sent("hello") in text
-
     @pytest.mark.parametrize("connected", [False, True])
     async def test_a_hangup_for_a_client_that_left_leaves_the_line_for_the_next(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, connected: bool
@@ -2481,78 +2463,6 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
         assert kai.talk.phase is TalkPhase.IDLE
         text = (await TalkReadout.take(kai)).text()
         assert "hello" in text
-
-    @pytest.mark.parametrize("tool", ["talk_read", "talk_listen"])
-    async def test_an_mcp_read_whose_refresh_is_cut_off_still_replies(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, tool: str
-    ) -> None:
-        """What a read drained reaches its reply, whatever the refresh does."""
-        tools = _mcp_tools(kai, monkeypatch)
-        kai.talk.begin_connected(
-            partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
-        )
-        kai.talk.receive(
-            {
-                "type": "message",
-                "from": "eric",
-                "from_tty": "tty2",
-                "from_key": _ERIC_KEY,
-                "body": "you there?",
-                "to_key": _KAI_KEY,
-            }
-        )
-        kai.talk.lines.reports.record(
-            Outgoing("typed line", "eric:tty2", _ERIC_KEY), "maybe_sent"
-        )
-        kai.talk.lines.reports.record(
-            Outgoing("first line", "bob:tty3", "bob:bobhex01"), "not_sent"
-        )
-        text = await (tools[tool](0) if tool == "talk_listen" else tools[tool]())
-        assert "you there?" in text
-        assert "typed line" in text
-        assert "first line" in text
-
-    async def test_an_mcp_talk_whose_refresh_is_cut_off_still_names_its_notes(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The command took its notes into the reply; the refresh cannot lose them."""
-        tools = _mcp_tools(kai, monkeypatch)
-
-        async def invited(_ctx: object, _to: str, _message: str) -> CommandResult:
-            return CommandResult(text="Invite sent to eric:tty2. old line")
-
-        monkeypatch.setattr(talk_commands, "talk", invited)
-        text = await tools["talk"]("@eric:tty2", "hi")
-        assert text == "Invite sent to eric:tty2. old line"
-
-
-def _mcp_tools(
-    kai: CliContext, monkeypatch: pytest.MonkeyPatch
-) -> dict[str, Callable[..., Awaitable[str]]]:
-    """Register the MCP talk tools over *kai*'s talk; every refresh is cut off."""
-    tools: dict[str, Callable[..., Awaitable[str]]] = {}
-
-    class _Tools:
-        @staticmethod
-        def tool(
-            **named: object,
-        ) -> Callable[[Callable[..., Awaitable[str]]], Callable[..., Awaitable[str]]]:
-            def keep(
-                fn: Callable[..., Awaitable[str]],
-            ) -> Callable[..., Awaitable[str]]:
-                tools[str(named["name"])] = fn
-                return fn
-
-            return keep
-
-    state = MagicMock()
-    state.checkout_off = False
-    state.talk = kai.talk
-    monkeypatch.setattr(mcp_talk, "NatsRelay", MagicMock)
-    monkeypatch.setattr(mcp_talk, "update_current_session", _quiet)
-    monkeypatch.setattr(mcp_talk, "refresh_talk", _cancelled)
-    mcp_talk.register(cast("FastMCP[ServerState]", _Tools()), state)
-    return tools
 
 
 class TestJoinedIsTheSessionsStandingAfterTheCall:

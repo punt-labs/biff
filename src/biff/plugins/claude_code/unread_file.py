@@ -47,10 +47,11 @@ def write_unread_file(
     ``plugin/hooks/unread-nudge.sh`` detect when the file at *path* was
     written by a different server process than whichever process last
     updated its ``.nudged`` sidecar — the signal the SIGKILL-only gap
-    needs (a caught signal already removes both files via
-    ``_remove_unread_files``; nothing catches SIGKILL, so PID reuse after
-    an unclean kill can otherwise leave a sidecar a later, unrelated
-    session inherits). A same-session
+    needs (the server's signal handler only re-delivers the signal and
+    removes nothing; the SessionEnd hook's ``HookDaemon.forget`` removes the
+    files, or biffd does when it ends the session, so an unclean kill that
+    runs no hook can otherwise leave a sidecar a later, unrelated session
+    inherits through PID reuse). A same-session
     subprocess restart also changes this value and so also resets the
     sidecar — a redundant re-nudge for an unchanged count, not a silently
     suppressed one, which is the safe direction to err.

@@ -101,6 +101,9 @@ class BiffdGuard:
             command = " ".join(process.cmdline())[:200]
         except psutil.Error:
             return f"pid {process.pid} (gone before it could be described)"
+        except SystemError as exc:
+            BiffdGuard._unless_refused(exc)
+            return f"pid {process.pid} (its command line could not be read)"
         return f"pid {process.pid}, {age}, started as: {command}"
 
     @staticmethod
@@ -119,11 +122,29 @@ class BiffdGuard:
             return []
         except psutil.Error:
             return None
+        except SystemError as exc:
+            BiffdGuard._unless_refused(exc)
+            return None
+
+    @staticmethod
+    def _unless_refused(exc: SystemError) -> None:
+        """Re-raise *exc* unless it is macOS refusing to show a process.
+
+        psutil on macOS can report a refused ``KERN_PROCARGS2`` (behind both
+        ``cmdline()`` and ``environ()``) as a ``SystemError`` over a
+        ``PermissionError`` rather than ``AccessDenied``; that process is
+        unreadable.  Any other ``SystemError`` is a bug.
+        """
+        if not isinstance(exc.__cause__, PermissionError):
+            raise exc
 
     def _carries_the_run(self, process: psutil.Process) -> bool:
         try:
             environ = process.environ()
         except psutil.Error:
+            return False
+        except SystemError as exc:
+            self._unless_refused(exc)
             return False
         home = environ.get("HOME", "")
         return environ.get(TOKEN_VARIABLE) == self._token or (

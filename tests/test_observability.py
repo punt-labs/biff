@@ -12,11 +12,8 @@ from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.models import BiffConfig
-from biff.server.app import create_server
-from biff.testing.caller import StampedClient
 from biff.usage import McpUsageMiddleware, UsageCapture
-from tests._state import create_state
+from tests._daemon_rig import local_relay, running
 
 
 @pytest.fixture
@@ -75,19 +72,19 @@ def test_unusable_telemetry_database_does_not_fail_cli(usage_home: Path) -> None
     assert result.exit_code == 0, result.output
 
 
-async def test_mcp_records_outcomes_without_protocol_content(usage_home: Path) -> None:
-    state = create_state(
-        BiffConfig(user="rmh", repo_name="test"), usage_home, dormant=True
-    )
+async def test_mcp_records_outcomes_without_protocol_content(
+    usage_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Opened before the rig moves HOME, so the store is the one under usage_home.
     capture = UsageCapture.open(enabled=True)
     usage = capture.telemetry
-    server = create_server(state)
-    server.add_middleware(McpUsageMiddleware(capture))
     try:
-        async with StampedClient(server) as client:
-            assert not (await client.call_tool("who")).is_error
+        async with running(tmp_path / "rig", monkeypatch, local_relay) as rig:
+            rmh = await rig.client("rmh")
+            rmh.server.add_middleware(McpUsageMiddleware(capture))
+            assert not (await rmh.client.call_tool("who")).is_error
             with pytest.raises(ToolError):
-                await client.call_tool("finger", {"private-argument": "rejected-input"})
+                await rmh.client.call_tool("finger", {"user": "rejected-input:"})
         usage.event("biff.cli.invoke", 1, command="private-content")
         usage.event("biff.cli.invoke", 1, command="who", message="private-content")
         usage.event("biff.cli.invoke", 1, command=123)
@@ -104,7 +101,7 @@ async def test_mcp_records_outcomes_without_protocol_content(usage_home: Path) -
     for _, _, attributes in rows:
         assert all(
             value not in attributes
-            for value in ("private-argument", "rejected-input", "stamping hook")
+            for value in ("rejected-input", "rmh-session", "stamping hook")
         )
 
 

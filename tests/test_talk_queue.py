@@ -127,16 +127,26 @@ class TestExpiry:
         queue.push(_frame("invite", "priya"))
         assert queue.expire(InviteExpiry(1e9), 0.0) == 0
 
-    def test_seconds_left_counts_to_the_oldest_waiting_invite(self) -> None:
-        queue = TalkQueue(10)
-        queue.push(_frame("invite", "priya"))
-        arrived = queue.take_all()[0].arrived
-        queue.push(_frame("invite", "priya"))
-        left = queue.seconds_left(InviteExpiry(100.0), {}, arrived)
-        assert left is not None
-        assert 100.0 <= left < 101.0
 
-    def test_seconds_left_is_none_with_no_invite_held(self) -> None:
-        queue = TalkQueue(10)
-        queue.push(_frame("message", "eric"))
-        assert queue.seconds_left(InviteExpiry(100.0), {}, 0.0) is None
+class TestRequeueOverflowWarning:
+    def test_a_requeue_overflow_logs_one_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        queue = TalkQueue(2)
+        queue.push(_frame("message", "eric", "new"))
+        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+            queue.requeue(
+                [_frame("message", "eric", "a"), _frame("message", "eric", "b")]
+            )
+        assert len(caplog.records) == 1
+
+    def test_a_push_flood_after_a_requeue_overflow_does_not_warn_again(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        queue = TalkQueue(2)
+        queue.push(_frame("message", "eric", "new"))
+        queue.requeue([_frame("message", "eric", "a"), _frame("message", "eric", "b")])
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+            queue.push(_frame("message", "eric", "c"))
+        assert caplog.records == []

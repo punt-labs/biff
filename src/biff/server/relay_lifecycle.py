@@ -1,88 +1,68 @@
-"""Relay registration and failure boundaries for the MCP lifecycle."""
+"""Failure boundaries that keep MCP discovery and tool calls apart."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable, Generator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
-from typing import TYPE_CHECKING
 
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
-from biff.models import RelayConnectError
-from biff.session_registry import register_session, write_marker
-
-if TYPE_CHECKING:
-    from biff.server.state import ServerState
+from biff.marker_error import UnreadableMarkerError
+from biff.unloggable import UnloggableError
 
 logger = logging.getLogger(__name__)
 
 
 class RelayLifecycle:
-    """Keep relay failures separate from MCP transport availability."""
+    """Keep failures to ask biffd separate from MCP transport availability."""
 
     @staticmethod
     @contextmanager
     def startup() -> Generator[None]:
-        """Allow MCP discovery even when initial session registration fails."""
+        """Allow MCP discovery even when biffd cannot be asked at startup."""
         try:
             yield
-        except (RelayConnectError, TimeoutError, MCPError, ToolError):
-            # An MCPError here is attach's report of a registration failure
-            # (it names the path of an unusable file); the first tool call
-            # attaches again and returns it to the client.
-            logger.warning("Relay connection failed during startup")
+        except (TimeoutError, ToolError) as exc:
+            RelayLifecycle._log_startup_failure(exc)
+
+    @staticmethod
+    def _log_startup_failure(exc: TimeoutError | ToolError) -> None:
+        if isinstance(exc, UnreadableMarkerError):
+            # A local permission problem: biffd was never asked.
+            # loggable, because a refusal can be what was unwinding when it was
+            # raised, and its words would ride along.
+            logger.warning(
+                "%s; the first tool call says so again", UnloggableError.loggable(exc)
+            )
+            return
+        # The first tool call asks biffd again and returns the failure to the
+        # client.  biffd's words can name another user, so a refusal is said by
+        # its code; every other failure is said in full, with its traceback,
+        # because biffd's log holds nothing of it.
+        logger.warning(
+            "Asking biffd failed during startup (%s); the first tool call asks again",
+            UnloggableError.loggable(exc),
+            exc_info=UnloggableError.traceable(exc),
+        )
 
     @staticmethod
     @asynccontextmanager
     async def tool_call(
         binding: AbstractAsyncContextManager[None],
     ) -> AsyncGenerator[None]:
-        """Translate relay attachment failures into safe protocol errors."""
+        """Translate a timeout asking biffd into a safe protocol error."""
         try:
             async with binding:
                 yield
-        except (RelayConnectError, TimeoutError):
-            raise MCPError(INTERNAL_ERROR, "Relay connection failed") from None
-
-    @staticmethod
-    async def close(state: ServerState, timeout: float) -> None:
-        """Close the relay within the teardown budget.
-
-        Args:
-            state: Server whose relay is closing.
-            timeout: Maximum seconds to wait for shutdown.
-        """
-        try:
-            await asyncio.wait_for(state.relay.close(), timeout=timeout)
-        except Exception:
-            logger.warning("Failed to close relay", exc_info=True)
-
-    @staticmethod
-    async def register(state: ServerState, on_claim: Callable[[str], None]) -> str:
-        """Register presence before publishing the local session marker.
-
-        Args:
-            state: Session to register.
-            on_claim: Record an alias reservation for startup cleanup.
-        """
-        _, name = await register_session(
-            state.relay,
-            state.config.user,
-            state.tty,
-            display_name=state.config.display_name,
-            kind=state.config.kind,
-            hostname=state.hostname,
-            pwd=state.pwd,
-            repo=state.config.repo_name,
-            launched_by=state.config.launched_by,
-            owner_git=state.config.owner_git,
-            on_claim=on_claim,
-        )
-        write_marker(
-            state.config.repo_name, state.session_key, str(state.repo_common_root)
-        )
-        return name
+        except TimeoutError as exc:
+            # biffd's own timeouts arrive as ToolError, so this is the call itself.
+            logger.warning(
+                "the tool call timed out: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
+            msg = "The tool call timed out"
+            raise MCPError(INTERNAL_ERROR, msg) from exc

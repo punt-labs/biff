@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 import typer
+from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
@@ -17,11 +18,11 @@ from biff.caller_identity import CallerIdentity
 from biff.cli_display import CliDisplay
 from biff.models import BiffConfig
 from biff.plugins.claude_code.statusline import UNREAD_DIR
-from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
 from biff.server.entrypoints import McpServerOptions
-from biff.testing.caller import StampedClient
-from tests._state import create_state
+from tests._daemon_rig import REPO, DaemonRig, config, rig
+
+__all__ = ["config", "rig"]
 
 
 def test_factory_creates_an_unbound_state_with_the_unread_directory(
@@ -32,7 +33,7 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory(
             CliInvocation.repo_toggle(), CliDisplay.status_display()
         )
     state = server.call_args.args[0]
-    assert state.is_bound is False
+    assert state.bound_session_id is None
     assert state.unread_dir == UNREAD_DIR
     assert state.unread_path is None
 
@@ -121,36 +122,63 @@ def test_default_caller_rejects_invalid_explicit_users(user: str) -> None:
         CallerPolicy.for_launch(user)
 
 
-def test_session_setup_logs_no_identity(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+async def test_session_setup_logs_no_identity(
+    rig: DaemonRig, caplog: pytest.LogCaptureFixture
 ) -> None:
-    state = create_state(
-        BiffConfig(
-            user="private-login", display_name="Private Person", repo_name="test"
-        ),
-        tmp_path,
+    owner = BiffConfig(
+        user="private-login", display_name="Private Person", repo_name=REPO
     )
-    server = create_server(state)
-
-    async def exercise_session() -> None:
-        async with StampedClient(server) as client:
-            await client.call_tool("who")
-
-    def run_session(**_kwargs: object) -> None:
-        asyncio.run(exercise_session())
+    held = await rig.client("private-login", config=owner, session_id="s-shared")
+    await held.call("who")
+    # A second user names the same session: biffd's refusal names its owner.
+    intruder = await rig.client("intruder", session_id="s-shared", bound=False)
 
     with (
         caplog.at_level(logging.INFO, logger="biff"),
-        patch.object(McpServerOptions, "_observed_server", return_value=server),
-        patch.object(server, "run", side_effect=run_session) as run,
+        pytest.raises(ToolError, match="already belongs to"),
     ):
-        ctx = typer.Context(typer.main.get_command(app))
-        McpServerOptions.mcp(ctx)
-        run.assert_called_once_with(transport="stdio")
+        await intruder.call("who")
 
-    messages = [r.getMessage() for r in caplog.records if r.name.startswith("biff")]
-    assert any(m.startswith(f"Session ready: {state.tty} (") for m in messages)
+    # biffd's own log keeps the reason for its operator; this process's log is
+    # what a person attaches to a report, and the tool error already says why.
+    messages = [
+        r.getMessage() for r in caplog.records if r.name.startswith("biff.server")
+    ]
+    assert any("biffd has not accepted this session" in m for m in messages)
     assert all("private-login" not in m and "Private Person" not in m for m in messages)
-    visible = [m for m in messages if m.startswith("Visible repos:")]
-    assert visible == ["Visible repos: count=1"]
-    assert all("test" not in m and str(tmp_path) not in m for m in visible)
+
+
+async def test_session_setup_with_the_feed_on_logs_no_other_users_words(
+    rig: DaemonRig, caplog: pytest.LogCaptureFixture
+) -> None:
+    owner = BiffConfig(
+        user="private-login", display_name="Private Person", repo_name=REPO
+    )
+    held = await rig.client("private-login", config=owner, session_id="s-shared")
+    await held.call("who")
+    intruder = await rig.client(
+        "intruder", session_id="s-shared", bound=False, feed=True
+    )
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="biff"),
+        pytest.raises(ToolError, match="already belongs to"),
+    ):
+        await intruder.call("who")
+    for _ in range(300):  # the feed opens its own connection once bound
+        if any(r.name == "biff.server.daemon_channel" for r in caplog.records):
+            break
+        await asyncio.sleep(0.01)
+
+    feed = [r for r in caplog.records if r.name == "biff.server.daemon_channel"]
+    assert feed, "the feed never logged its refusal"
+    # This process's own log, messages and tracebacks formatted; biffd's log
+    # (``biff.daemon``) is its operator's and keeps the reason.
+    ours = "\n".join(
+        caplog.handler.format(r)
+        for r in caplog.records
+        if r.name.startswith("biff.server")
+    )
+    assert "private-login" not in ours
+    assert "Private Person" not in ours
+    assert any("session_conflict" in r.getMessage() for r in feed)

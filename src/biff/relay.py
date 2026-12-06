@@ -46,7 +46,6 @@ from biff.models import (
     WallPost,
 )
 from biff.relay_config import RelayLocation
-from biff.session_lock import routing_lock
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
@@ -141,10 +140,6 @@ class Relay(Protocol):
         """Acknowledge the selected broadcast messages."""
         ...
 
-    async def get_user_unread_count(self, user: str) -> int:
-        """Return the number of unread broadcast messages."""
-        ...
-
     # -- Presence --
 
     async def update_session(self, session: UserSession) -> None:
@@ -157,10 +152,6 @@ class Relay(Protocol):
 
     async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
         """Atomically store ``edit.change(row)``; the row, or None if absent."""
-        ...
-
-    async def get_sessions_for_user(self, user: str) -> list[UserSession]:
-        """Return the user's registered sessions."""
         ...
 
     async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
@@ -245,151 +236,9 @@ class Relay(Protocol):
 
     # -- Lifecycle --
 
-    async def disconnect(self) -> None:
-        """Release the connection temporarily.  Next relay call reconnects."""
-        ...
-
     async def close(self) -> None:
         """Do nothing while disabled."""
         ...
-
-
-class DormantRelay:
-    """Null relay for disabled biff instances.
-
-    Implements the full :class:`Relay` protocol with safe empty returns.
-    Tools bound to a dormant relay get no messages, no sessions, and no
-    errors — the server runs but does nothing on the network.
-    """
-
-    consumes_on_fetch = False  # there is no mail to fetch
-
-    async def deliver(
-        self,
-        message: Message,
-        *,
-        sender_key: str = "",
-        target_repo: str | None = None,
-    ) -> None:
-        """Do nothing while disabled."""
-
-    async def fetch(self, session_key: str) -> list[Message]:  # noqa: ARG002 — Protocol impl
-        """Return no targeted messages while disabled."""
-        return []
-
-    async def mark_read(self, session_key: str, ids: Sequence[uuid.UUID]) -> None:
-        """Do nothing while disabled."""
-
-    async def get_unread_summary(self, session_key: str) -> UnreadSummary:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return UnreadSummary()
-
-    async def inbox_high_water(self, session_key: str) -> int:
-        """Return 0: no mail arrives while disabled."""
-        del session_key
-        return 0
-
-    async def fetch_user_inbox(self, user: str) -> list[Message]:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return []
-
-    async def mark_read_user_inbox(self, user: str, ids: Sequence[uuid.UUID]) -> None:
-        """Do nothing while disabled."""
-
-    async def get_user_unread_count(self, user: str) -> int:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return 0
-
-    async def update_session(self, session: UserSession) -> None:
-        """Do nothing while disabled."""
-
-    async def get_session(self, session_key: str) -> UserSession | None:  # noqa: ARG002
-        """Return no session while disabled."""
-        return None
-
-    async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
-        """Return no session while disabled."""
-        del edit
-        return None
-
-    async def get_sessions_for_user(self, user: str) -> list[UserSession]:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return []
-
-    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
-        """Do nothing while disabled."""
-
-    async def get_sessions(self) -> list[UserSession]:
-        """Return an empty result while disabled."""
-        return []
-
-    async def get_sessions_for_repos(self, repos: frozenset[str]) -> list[UserSession]:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return []
-
-    async def delete_session(self, session_key: str) -> None:
-        """Do nothing while disabled."""
-
-    async def append_wtmp(self, event: SessionEvent) -> None:
-        """Do nothing while disabled."""
-
-    async def get_wtmp(
-        self,
-        *,
-        user: str | None = None,  # noqa: ARG002
-        count: int = 25,  # noqa: ARG002
-    ) -> list[SessionEvent]:
-        """Return an empty result while disabled."""
-        return []
-
-    async def last_session_repo(self, address: str) -> str | None:  # noqa: ARG002
-        """Return no repo while disabled."""
-        return None
-
-    async def set_wall(self, wall: WallPost | None) -> None:
-        """Do nothing while disabled."""
-
-    async def get_wall(self, *, repo: str | None = None) -> WallPost | None:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return None
-
-    async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:  # noqa: ARG002
-        """Accept the reservation without storing it while disabled."""
-        return True
-
-    async def release_tty_name(self, user: str, name: str) -> None:
-        """Do nothing while disabled."""
-
-    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
-        """Hold no name while disabled."""
-        del user, name, owner
-        return False
-
-    async def refresh_tty_reservation(
-        self, user: str, name: str, session_key: str
-    ) -> None:
-        """Do nothing while disabled."""
-
-    async def get_tty_reservation_owner(self, user: str, name: str) -> str | None:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return None
-
-    async def list_reserved_names(self, user: str) -> list[str]:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return []
-
-    async def get_session_tty_hint(self, user: str, session_id: str) -> str | None:  # noqa: ARG002
-        """Return an empty result while disabled."""
-        return None
-
-    async def set_session_tty_hint(self, user: str, session_id: str, name: str) -> None:
-        """Do nothing while disabled."""
-
-    async def disconnect(self) -> None:
-        """Do nothing while disabled."""
-
-    async def close(self) -> None:
-        """Do nothing while disabled."""
 
 
 class LocalRelay:
@@ -557,10 +406,6 @@ class LocalRelay:
                 atomic_write(path, "\n".join(marked) + "\n")
                 path.chmod(0o600)
 
-    async def get_user_unread_count(self, user: str) -> int:
-        """Count unread messages in the user's broadcast mailbox."""
-        return len(await self.fetch_user_inbox(user))
-
     # -- Presence --
 
     async def update_session(self, session: UserSession) -> None:
@@ -584,17 +429,6 @@ class LocalRelay:
         if session is not None and self._is_expired(session):
             return None
         return session
-
-    async def get_sessions_for_user(self, user: str) -> list[UserSession]:
-        """Get all sessions for a given user, reaping removals first."""
-        self._validate_user(user)
-        self.reap_sentinels()
-        prefix = f"{user}:"
-        return [
-            s
-            for k, s in self._read_sessions().items()
-            if k.startswith(prefix) and not self._is_expired(s)
-        ]
 
     async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
         """Update ``last_active`` for an existing session; skip if missing.
@@ -641,8 +475,7 @@ class LocalRelay:
             return updated
 
     async def get_sessions(self) -> list[UserSession]:
-        """Get all sessions, reaping removals and filtering expired."""
-        self.reap_sentinels()
+        """Get all sessions, filtering expired."""
         return [s for s in self._read_sessions().values() if not self._is_expired(s)]
 
     async def get_sessions_for_repos(
@@ -657,83 +490,15 @@ class LocalRelay:
 
         The read-modify-write of ``sessions.json`` must not interleave with
         another process's :meth:`update_session`, or the later rename loses its
-        update.  :meth:`delete_session_sync` stays lock-free for the signal
-        handler, which must not block.
+        update.  A corrupt file holds no session to remove, so it is reported
+        and left as it is.
         """
+        self._validate_session_key(session_key)
         with self._lock():
-            self.delete_session_sync(session_key)
-
-    def delete_session_sync(self, session_key: str) -> None:
-        """Remove a session from storage (sync, safe from signal handlers)."""
-        self._validate_session_key(session_key)
-        try:
-            sessions = self._parse_sessions_file()
-        except (ValidationError, ValueError, json.JSONDecodeError, AttributeError):
-            # No logger here: unlike _read_sessions, this method also runs
-            # from inside a signal handler's cleanup step
-            # (server.app._run_signal_cleanup_steps), where a logging call
-            # can deadlock on the module's lock.  A corrupt file has no
-            # valid session to remove anyway, so swallowing silently here
-            # is honest -- the caller only wanted this one key gone.
-            return
-        if session_key in sessions:
-            del sessions[session_key]
-            self._write_sessions(sessions)
-
-    def write_remove_sentinel(self, session_key: str) -> None:
-        """Create a sentinel file marking a session for removal.
-
-        The sentinel is a plain file whose content is the session key.
-        Any server that calls :meth:`reap_sentinels` (via
-        :meth:`get_sessions` or :meth:`get_sessions_for_user`) will
-        delete the corresponding session and clean up the file.
-
-        Safe to call from signal handlers — sync I/O only, no
-        read-modify-write on the shared sessions file.
-        """
-        self._validate_session_key(session_key)
-        RelayLocation.ensure(self._data_dir)
-        safe = session_key.replace(":", "-")
-        sentinel = self._data_dir / f"remove-{safe}"
-        sentinel.write_text(session_key)
-        sentinel.chmod(0o600)
-
-    def reap_sentinels(self) -> None:
-        """Process sentinel files, removing flagged sessions.
-
-        Reads each ``remove-*`` file, deletes the named session from
-        ``sessions.json``, and removes the sentinel.  Called
-        automatically by :meth:`get_sessions` and
-        :meth:`get_sessions_for_user` so callers always see clean data.
-        """
-        if not self._data_dir.exists():
-            return
-        sentinels = list(self._data_dir.glob("remove-*"))
-        if not sentinels:
-            return
-        for sentinel in sentinels:
-            try:
-                session_key = sentinel.read_text().strip()
-            except OSError:
-                continue
-            except UnicodeError:
-                # A truncated/corrupt signal-handler artifact names no key.
-                sentinel.unlink(missing_ok=True)
-                continue
-            try:
-                self._validate_session_key(session_key)
-            except ValueError:
-                # Validate before taking a lock or attempting deletion. A
-                # crash between open and write can leave an empty sentinel;
-                # discard only this artifact, never block neighboring keys.
-                sentinel.unlink(missing_ok=True)
-                continue
-            with routing_lock(session_key.partition(":")[2]) as acquired:
-                if not acquired:
-                    continue
-                with self._lock():
-                    self.delete_session_sync(session_key)
-                sentinel.unlink(missing_ok=True)
+            sessions = self._read_sessions()
+            if session_key in sessions:
+                del sessions[session_key]
+                self._write_sessions(sessions)
 
     # -- Session history (wtmp) --
 
@@ -817,9 +582,6 @@ class LocalRelay:
         """Record the tty_name this session_id claimed (overwrites)."""
         self._names.set_hint(user, session_id, name)
 
-    async def disconnect(self) -> None:
-        """No-op — filesystem relay has no connection to release."""
-
     async def close(self) -> None:
         """No-op — filesystem relay has no connection to close."""
 
@@ -835,26 +597,25 @@ class LocalRelay:
         """Read all messages from a session's TTY inbox."""
         return self._read_inbox_file(self._inbox_path_for_key(session_key))
 
-    def _parse_sessions_file(self) -> dict[str, UserSession]:
-        """Parse sessions.json, raising on corruption.
+    def _read_sessions(self) -> dict[str, UserSession]:
+        """Read all sessions; a corrupt file reads as empty and is logged.
 
-        No logging and no fallback here -- callers decide how to handle
-        corruption.  Split out of ``_read_sessions`` so
-        ``delete_session_sync`` (also reachable from a signal handler's
-        cleanup step) can swallow corruption without calling ``logger``.
+        Reading writes nothing: the file stays as it is until a caller's own
+        write replaces it.
         """
         path = self._data_dir / "sessions.json"
         if not path.exists():
             return {}
-        data = json.loads(path.read_text())
-        return {k: UserSession.model_validate(v) for k, v in data.items()}
-
-    def _read_sessions(self) -> dict[str, UserSession]:
-        """Read all sessions, logging (and starting fresh) on corruption."""
         try:
-            return self._parse_sessions_file()
+            data = json.loads(path.read_text())
+            return {k: UserSession.model_validate(v) for k, v in data.items()}
         except (ValidationError, ValueError, json.JSONDecodeError, AttributeError):
-            logger.warning("Corrupt sessions file, starting fresh")
+            logger.warning(
+                "Corrupt sessions file %s; reading it as no sessions "
+                "(a later write replaces it)",
+                path,
+                exc_info=True,
+            )
             return {}
 
     def _write_sessions(self, sessions: dict[str, UserSession]) -> None:

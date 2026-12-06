@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from biff.daemon.refusal import RefusalError
+from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_select import RelaySelector
@@ -80,16 +82,18 @@ class RelayPool:
     target cannot both open a connection.
     """
 
-    __slots__ = ("_factory", "_relays")
+    __slots__ = ("_closed", "_factory", "_relays")
 
     _factory: RelayFactory
     _relays: dict[RelayTarget, Relay]
+    _closed: bool
 
     def __new__(cls, factory: RelayFactory) -> Self:
         """Create an empty pool that builds relays with *factory*."""
         self = super().__new__(cls)
         self._factory = factory
         self._relays = {}
+        self._closed = False
         return self
 
     @staticmethod
@@ -97,7 +101,7 @@ class RelayPool:
         """Return the factory that builds the relay a session's config selects."""
         return lambda resolved: RelaySelector(
             resolved.config, resolved.data_dir
-        ).select(dormant=False)
+        ).select()
 
     @property
     def connection_count(self) -> int:
@@ -105,13 +109,47 @@ class RelayPool:
         return len(self._relays)
 
     def acquire(self, resolved: ResolvedSession) -> Relay:
-        """Return the shared relay for *resolved*'s target, opening it once."""
+        """Return the shared relay for *resolved*'s target, opening it once.
+
+        Raises:
+            RefusalError: ``relay_closed``: the pool was closed, as the daemon
+                is shutting down; a closed pool never reopens.
+        """
+        if self._closed:
+            msg = (
+                "the relays are closed because biffd is shutting down; "
+                "run the command again"
+            )
+            raise RefusalError.of(ErrorCode.RELAY_CLOSED, msg)
         target = resolved.target
         relay = self._relays.get(target)
         if relay is None:
             relay = self._factory(resolved)
             self._relays[target] = relay
         return relay
+
+    @staticmethod
+    def acquire_after(
+        acquire: Callable[[], Relay], failure: Exception, session_id: str
+    ) -> None:
+        """Run *acquire* after *failure* ended a register for *session_id*.
+
+        A pool that closed meanwhile refuses as ``relay_closed``, which hides
+        *failure* from the client: biffd's log keeps its kind and place, never
+        its text, which may quote a setting.
+
+        Raises:
+            RefusalError: ``relay_closed``, as for :meth:`acquire`.
+        """
+        try:
+            acquire()
+        except RefusalError:
+            logger.error(
+                "session %s: register failed with %s",
+                session_id,
+                RefusalError.place_of(failure),
+            )
+            raise
 
     async def close(self) -> None:
         """Close every relay, all at once, so one slow peer does not delay the rest.
@@ -124,6 +162,7 @@ class RelayPool:
             ExceptionGroup: One or more relays failed to close for a reason that
                 is not a relay outage.
         """
+        self._closed = True
         relays, self._relays = list(self._relays.values()), {}
         outcomes = await asyncio.gather(*(self._close_one(r) for r in relays))
         if bugs := [exc for exc in outcomes if exc is not None]:

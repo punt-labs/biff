@@ -24,11 +24,12 @@ class _Publisher(Protocol):
 class NatsSupport(NatsConnectionSetup):
     """Diagnose connection attempts and publish wake pokes, logging their failures.
 
-    A poke only wakes another session's poller, so a failure never reaches the
-    caller; but with no timer recomputing the unread count, the inbox poke is
-    the one thing that tells a sibling session its count fell.  A relay outage
-    logs a WARNING at onset, again every ten minutes, and once on recovery; a
-    code bug logs at ERROR.
+    A poke only starts a pass of another session's ``ArrivalPoll`` in biffd (via
+    its ``PushFeed``), so a failure never reaches the caller; but the MCP process
+    recomputes no unread count of its own, so the inbox poke is what prompts a
+    sibling session's pass to see its count fall before the next interval pass.
+    A relay outage logs a WARNING at onset, again every ten minutes, and once on
+    recovery; a code bug logs at ERROR.
     """
 
     _pokes: RelayLog

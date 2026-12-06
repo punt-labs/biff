@@ -84,7 +84,7 @@ class DirectWall:
         """Post, read or clear the wall on the configured relay."""
         resolved = load_cli_config(user_override=self._user)
         config = resolved.config
-        relay = RelaySelector(config, resolved.data_dir).select(dormant=False)
+        relay = RelaySelector(config, resolved.data_dir).select()
         try:
             ctx = CliContext(
                 relay=relay,

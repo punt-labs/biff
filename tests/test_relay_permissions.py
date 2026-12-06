@@ -92,9 +92,7 @@ async def test_session_and_wall_files_are_0600(relay_dir: Path) -> None:
     assert _mode(relay_dir / "wall.json") == 0o600
 
 
-async def test_tty_reservation_and_sentinel_files_are_0600(relay_dir: Path) -> None:
+async def test_tty_reservation_file_is_0600(relay_dir: Path) -> None:
     relay = LocalRelay(relay_dir)
     assert await relay.reserve_tty_name("kai", "tty1", "kai:abc12345")
-    relay.write_remove_sentinel("kai:abc12345")
     assert _mode(relay_dir / "ttyname-kai-tty1.lock") == 0o600
-    assert _mode(relay_dir / "remove-kai-abc12345") == 0o600

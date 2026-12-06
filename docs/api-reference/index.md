@@ -62,6 +62,4 @@ for usage examples.
 
 ::: biff.relay.LocalRelay
 
-::: biff.relay.DormantRelay
-
 ::: biff.nats_relay.NatsRelay

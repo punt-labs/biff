@@ -12,3 +12,19 @@ biff_checkout_enabled() {
   fi
   command -v biff-hook >/dev/null 2>&1
 }
+
+# Succeeds when a marker directory exists that this shell cannot search, so
+# biff's state here is unknown.  Only SessionStart asks: biff-hook then tells
+# the session which path it cannot read.  Every other hook treats it as off.
+biff_checkout_unreadable() {
+  local root dir
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  for dir in "$root/.punt-labs" "$root/.punt-labs/biff" \
+    "$root/.punt-labs/local" "$root/.punt-labs/local/biff"; do
+    if [[ -d "$dir" && ! -x "$dir" ]]; then
+      command -v biff-hook >/dev/null 2>&1
+      return
+    fi
+  done
+  return 1
+}

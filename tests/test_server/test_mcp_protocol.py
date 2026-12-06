@@ -10,6 +10,7 @@ from mcp import Client
 from mcp.server.subscriptions import InMemorySubscriptionBus
 from mcp.shared.subscriptions import ToolsListChanged
 
+from biff.checkout import Checkout
 from biff.server.caller_policy import CallerPolicy
 from biff.server.mcp_protocol import NotificationServer
 
@@ -18,7 +19,10 @@ async def test_subscription_uses_configured_bus() -> None:
     server = NotificationServer[None]("notification-test")
     bus = InMemorySubscriptionBus()
     server.configure_transport(
-        bus, Middleware(), CallerPolicy(lambda _caller: nullcontext())
+        bus,
+        Middleware(),
+        CallerPolicy(lambda _caller: nullcontext()),
+        Checkout.fixed(None, dormant=False).reserved,
     )
 
     async with (

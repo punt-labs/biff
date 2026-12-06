@@ -157,10 +157,13 @@ async def test_a_failing_suite_late_in_the_window_is_not_called_a_timeout(
 ) -> None:
     """Failed tests near the deadline are failures; only the deadline says timeout."""
     coverage = Step.with_id("coverage")
+    # 1070s used leaves the suite a 10s budget: late in the 20-minute window,
+    # but long enough that a loaded machine still starts the fake make in time.
+    # (1100s left -20s, which the step raises to its 1s floor.)
     failed = await run_step(
         coverage,
         tmp_path,
-        {"JOB_START": job_started(1100)},
+        {"JOB_START": job_started(1070)},
         fake_make="echo 'FAILED tests/test_x.py::test_y'; exit 1",
     )
     assert failed.code == 1

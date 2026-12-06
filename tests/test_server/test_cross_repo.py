@@ -8,17 +8,13 @@ KV key format, session backfill, and NatsRelay validation.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from biff._stdlib import display_repo_name
 from biff.formatting import LAST_SPECS, WHO_SPECS, format_last, format_who
 from biff.models import BiffConfig, SessionEvent, UserSession
 from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
-from biff.server.tools._session import get_or_create_session
 from tests._config_fields import extract_biff_fields
-from tests._state import create_state
 
 
 class TestDisplayRepoName:
@@ -263,41 +259,6 @@ class TestValidateRepo:
             NatsRelay._validate_repo("repo:name")
 
 
-class TestSessionRepoBackfill:
-    """get_or_create_session backfills repo on pre-DES-030 sessions."""
-
-    async def test_new_session_gets_repo(self, tmp_path: Path) -> None:
-        config = BiffConfig(user="kai", repo_name="_test-backfill")
-        state = create_state(
-            config, tmp_path, tty="tty1", hostname="test-host", pwd="/test"
-        )
-        session = await get_or_create_session(state)
-        assert session.repo == "_test-backfill"
-
-    async def test_existing_session_gets_repo_backfill(self, tmp_path: Path) -> None:
-        config = BiffConfig(user="kai", repo_name="_test-backfill")
-        state = create_state(
-            config, tmp_path, tty="tty1", hostname="test-host", pwd="/test"
-        )
-        old_session = UserSession(user="kai", tty="tty1")
-        await state.relay.update_session(old_session)
-        assert old_session.repo == ""
-
-        session = await get_or_create_session(state)
-        assert session.repo == "_test-backfill"
-
-    async def test_session_with_repo_not_overwritten(self, tmp_path: Path) -> None:
-        config = BiffConfig(user="kai", repo_name="_test-backfill")
-        state = create_state(
-            config, tmp_path, tty="tty1", hostname="test-host", pwd="/test"
-        )
-        existing = UserSession(user="kai", tty="tty1", repo="already-set")
-        await state.relay.update_session(existing)
-
-        session = await get_or_create_session(state)
-        assert session.repo == "already-set"
-
-
 class TestTalkNotifySubjectIdentityKeyed:
     """talk_notify_subject keys on the identity alone — no org, no repo.
 
@@ -406,34 +367,3 @@ class TestBiffConfigOrgs:
             orgs=("punt-labs",),
         )
         assert config.visible_repos == frozenset({"biff", "vox"})
-
-
-class TestStateVisibleRepos:
-    """ServerState.visible_repos merges config + org_repos."""
-
-    def test_no_org_repos(self, tmp_path: Path) -> None:
-        config = BiffConfig(user="kai", repo_name="biff", peers=("vox",))
-        state = create_state(config, tmp_path, tty="tty1")
-        assert state.visible_repos == frozenset({"biff", "vox"})
-
-    def test_with_org_repos(self, tmp_path: Path) -> None:
-        config = BiffConfig(user="kai", repo_name="biff", peers=("vox",))
-        state = create_state(
-            config,
-            tmp_path,
-            tty="tty1",
-            org_repos=frozenset({"quarry", "lux"}),
-        )
-        assert state.visible_repos == frozenset({"biff", "vox", "quarry", "lux"})
-
-    def test_org_repos_deduplicate_with_explicit(self, tmp_path: Path) -> None:
-        """Org discovery may find repos already in explicit peers."""
-        config = BiffConfig(user="kai", repo_name="biff", peers=("vox",))
-        state = create_state(
-            config,
-            tmp_path,
-            tty="tty1",
-            org_repos=frozenset({"vox", "quarry"}),
-        )
-        # vox appears in both — frozenset union deduplicates
-        assert state.visible_repos == frozenset({"biff", "vox", "quarry"})

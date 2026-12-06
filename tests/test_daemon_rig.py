@@ -37,6 +37,7 @@ from tests._daemon_rig import (
     state,
     transcript,
 )
+from tests._state import session_key_of
 from tests._transcripts import saved_transcripts
 
 if TYPE_CHECKING:
@@ -100,7 +101,7 @@ async def test_a_call_names_the_session_the_caller_names(
 async def test_a_call_with_no_caller_gets_the_stamped_clients_session(
     rig: DaemonRig, kai: DaemonCaller
 ) -> None:
-    """``_caller=None`` is filled in by the stamped client, as in-process."""
+    """``_caller=None`` is filled in by the stamped client."""
     await kai.call("who", _caller=None)
 
     held = {s.session_id for s in rig.daemon.status().sessions}
@@ -142,7 +143,7 @@ async def test_the_state_is_bound_to_the_session_before_any_call(
 ) -> None:
     want = SessionRouting("kai-session").session_key("kai")
 
-    assert (state is kai.state, state.session_key) == (True, want)
+    assert (state is kai.state, session_key_of(state)) == (True, want)
 
 
 async def test_a_client_may_be_given_another_session_id(rig: DaemonRig) -> None:
@@ -151,7 +152,7 @@ async def test_a_client_may_be_given_another_session_id(rig: DaemonRig) -> None:
 
     held = {s.session_id for s in rig.daemon.status().sessions}
 
-    assert (client.state.session_key, held) == (
+    assert (session_key_of(client.state), held) == (
         SessionRouting("test-session").session_key("kai"),
         {"test-session"},
     )
@@ -256,7 +257,10 @@ async def test_the_same_user_in_two_rigs_on_one_relay_is_two_sessions(
 
         text = await here.call("who")
 
-    assert (here.state.session_key != there.state.session_key, text.count("kai:")) == (
+    assert (
+        session_key_of(here.state) != session_key_of(there.state),
+        text.count("kai:"),
+    ) == (
         True,
         2,
     )
@@ -354,9 +358,9 @@ async def test_a_repository_asked_for_twice_is_the_same_repository(
 
 
 async def test_state_fields_reach_the_server_behind_the_client(rig: DaemonRig) -> None:
-    client = await rig.client("kai", hostname="another-host", dormant=True)
+    client = await rig.client("kai", dormant=True)
 
-    assert (client.state.hostname, client.state.dormant) == ("another-host", True)
+    assert client.state.checkout.off is True
 
 
 async def test_a_config_given_to_a_client_is_the_one_its_state_has(
@@ -440,11 +444,11 @@ async def test_a_rig_that_fails_to_stop_still_stops_everything_else(
 
 async def test_an_unbound_client_binds_on_its_first_call(rig: DaemonRig) -> None:
     client = await rig.client("kai", bound=False)
-    before = client.state.is_bound
+    before = client.state.bound_session_id is not None
 
     await client.call("who")
 
-    assert (before, client.state.is_bound) == (False, True)
+    assert (before, (client.state.bound_session_id is not None)) == (False, True)
 
 
 async def test_a_client_whose_user_differs_from_its_configs_is_refused(
@@ -516,7 +520,7 @@ async def test_a_tracked_client_is_a_legacy_client_whose_notifications_are_count
     rig: DaemonRig,
 ) -> None:
     tracker = NotificationTracker()
-    kai = await rig.client("kai", tracker=tracker, served_by_biffd=True)
+    kai = await rig.client("kai", tracker=tracker)
     eric = await rig.client("eric")
     await kai.call("who")
     before = tracker.tool_list_changed_count

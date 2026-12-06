@@ -14,12 +14,14 @@ COUPLING_UPDATE = --update
 SUPPRESSION_BASE =
 LAYERS_BASE =
 DESIGN_BASE ?= origin/main
-override export DESIGN_BASE := $(value DESIGN_BASE)
+override DESIGN_BASE := $(value DESIGN_BASE)
+# A separate line: make 3.81 (macOS) ignores "export" in "override export".
+export DESIGN_BASE
 
-.PHONY: design-shadow design-rings
+.PHONY: check-design design-rings
 
-design-shadow: ## Report advisory design changes; never part of check
-	uv run oo-ratchet design "$(SRC)" --base-ref "$${DESIGN_BASE}"
+check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
+	uv run oo-ratchet design "$(SRC)" --base-ref "$${DESIGN_BASE}" --enforce
 
 design-rings: ## Report the four-ring layering advisories; never part of check
 	uv run oo-ratchet design "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
@@ -142,7 +144,7 @@ MARKDOWNLINT_CLI := markdownlint-cli2@0.24.1
 mdlint: ## Lint markdown files (matches .github/workflows/docs.yml)
 	npx --yes $(MARKDOWNLINT_CLI) "**/*.md" "#node_modules"
 
-check: lint type mdlint test check-oo check-coupling check-suppressions check-layers ## Run all quality gates
+check: lint type mdlint test check-oo check-coupling check-suppressions check-layers check-design ## Run all quality gates
 
 .PHONY: handoff-runtime handoff-runtime-npm-cache
 handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks

@@ -1,8 +1,9 @@
-"""Exercise broadcast-message push notifications against real NATS.
+"""Mail a peer delivers reaches an MCP server through biffd's push, against real NATS.
 
-Verify the always-on subscription chain wakes a separate MCP server and
-refreshes its unread description.  The server runs no periodic poll
-(DES-087), so a push is the only thing that wakes it.
+A bare relay delivers the way any peer does, with its wake poke.  kai's MCP server
+is fed by biffd's arrivals subscription, as ``biff mcp`` is, and biffd's own poll in
+``push_rig`` is far slower than any bound here, so a description that changes in time
+was changed by the push: biffd's push feed woke its read of kai's session.
 """
 
 from __future__ import annotations
@@ -13,25 +14,20 @@ from typing import TYPE_CHECKING, Any
 
 import nats as nats_lib
 import pytest
-from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig, Message
-from biff.nats_relay import NatsRelay
-from biff.server.app import create_server
-from biff.server.state import ServerState
+from biff.models import Message
 from biff.testing import NotificationTracker
-from biff.testing.caller import StampedClient
-from tests._state import create_state
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from fastmcp import Client
 
-pytestmark = pytest.mark.nats_local
+    from biff.models import BiffConfig
+    from biff.nats_relay import NatsRelay
+    from tests._daemon_relays import DaemonRelays
+    from tests._daemon_rig import DaemonRig
 
-_TEST_REPO = "_test-nats-e2e-inbox-push"
-_KAI_TTY = "aaaa0011"
+pytestmark = pytest.mark.nats_local
 
 
 async def _wait_for_read_messages_description(
@@ -71,90 +67,65 @@ async def _publish_broadcast_without_poke(
 
 
 class TestBroadcastPushNotification:
-    """A broadcast deliver() pokes the recipient's poller into an immediate refresh."""
+    """A broadcast deliver() pokes biffd into an immediate read of the session."""
 
     async def test_broadcast_deliver_wakes_and_refreshes_description(
-        self,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
-        """deliver()'s broadcast branch pokes kai's poller into refreshing."""
-        kai_client, kai_tracker, kai_state = kai_tracked
-        _ec, eric_tracker, eric_state = eric_tracked
-        await asyncio.sleep(3.0)  # let the poller establish subscribe_inbox_notify
+        """deliver()'s broadcast poke refreshes kai's description and list."""
+        tracker = NotificationTracker()
+        kai = await push_rig.attach(config, feed=True, tracker=tracker)
+        await push_rig.feed_summarized()
 
-        # The suspenders send uses the module-level captured ``_session`` —
-        # shared by both in-process servers in this test (existing design,
-        # see test_talk_push.py) — so count across both trackers to prove a
-        # push fired, the same way test_talk_push.py does.
-        def _count() -> int:
-            return (
-                kai_tracker.tool_list_changed_count
-                + eric_tracker.tool_list_changed_count
-            )
-
-        before = _count()
-        await eric_state.relay.deliver(
-            Message(
-                from_user="eric", to_user=kai_state.config.user, body="standup notes"
-            )
+        before = tracker.tool_list_changed_count
+        await sender.deliver(
+            Message(from_user="eric", to_user="kai", body="standup notes")
         )
 
-        # The poke wakes the poller at once; no timer exists to detect it.
         desc = await _wait_for_read_messages_description(
-            kai_client, "1 unread", timeout=6.0
+            kai.client, "1 unread", timeout=6.0
         )
         assert "1 unread" in desc
 
         deadline = asyncio.get_event_loop().time() + 3.0
-        while _count() <= before and asyncio.get_event_loop().time() < deadline:
-            await kai_client.list_tools()
+        while (
+            tracker.tool_list_changed_count <= before
+            and asyncio.get_event_loop().time() < deadline
+        ):
+            await kai.client.list_tools()
             await asyncio.sleep(0.2)
-        assert _count() > before
+        assert tracker.tool_list_changed_count > before
 
     async def test_resubscribes_after_client_replacement(
         self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        push_rig: DaemonRig,
+        config: BiffConfig,
+        sender: NatsRelay,
+        daemon_relays: DaemonRelays,
     ) -> None:
-        """A forced client replacement re-establishes the orphaned inbox-notify SUB.
+        """A forced client replacement re-establishes biffd's orphaned inbox SUB.
 
-        Mirrors ``test_talk_push.py``'s
-        ``test_resubscribes_after_client_replacement`` for the second
-        always-on SUB the ``SubKind``-indexed family (``nats-relay.tex``
-        ``subGen``) adds: closing the poller's NATS client and redialing is
-        the proactive force-reconnect signature, orphaning the inbox-notify
-        SUB on the closed client exactly as it would the talk SUB.
+        Closing biffd's NATS client and redialing is the proactive
+        force-reconnect signature: the inbox-notify SUB is orphaned on the closed
+        client (``nats-relay.tex`` ``subGen``), and biffd's push feed must
+        subscribe again on the fresh one, or a broadcast waits for biffd's poll.
         """
-        kai_client, _kt, kai_state = kai_tracked
-        _ec, _et, eric_state = eric_tracked
-        await asyncio.sleep(3.0)  # let the poller establish subscribe_inbox_notify
+        kai = await push_rig.attach(config, feed=True)
+        await push_rig.feed_summarized()
 
-        relay = kai_state.relay
-        assert isinstance(relay, NatsRelay)
-        bound_generation = relay.connection_generation
+        await daemon_relays.replace_client(config.repo_name)
 
-        nc1 = await relay.get_nc()
-        await nc1.close()
-        await relay.get_nc()  # dial the fresh client
-        assert relay.connection_generation > bound_generation
-
-        # The poller re-subscribes on its next liveness check after the
-        # generation bump; retry the broadcast until the fresh SUB catches the poke.
+        # The feed re-subscribes on its next check after the generation bump;
+        # retry the broadcast until the fresh SUB catches the poke.
         loop = asyncio.get_running_loop()
         deadline = loop.time() + 12.0
         desc = ""
         while loop.time() < deadline:
-            await eric_state.relay.deliver(
-                Message(
-                    from_user="eric",
-                    to_user=kai_state.config.user,
-                    body="after reconnect",
-                )
+            await sender.deliver(
+                Message(from_user="eric", to_user="kai", body="after reconnect")
             )
             await asyncio.sleep(1.0)
-            tools = await kai_client.list_tools()
+            tools = await kai.client.list_tools()
             for tool in tools:
                 if tool.name == "read_messages":
                     desc = tool.description or ""
@@ -180,18 +151,14 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
     """
 
     async def test_poke_publish_does_not_land_in_the_inbox_stream(
-        self,
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, sender: NatsRelay
     ) -> None:
-        _ec, _et, eric_state = eric_tracked
-        relay = eric_state.relay
-        assert isinstance(relay, NatsRelay)
-        js, _ = await relay._ensure_connected()
+        js, _ = await sender._ensure_connected()
 
-        before = await js.stream_info(relay._stream_name)
+        before = await js.stream_info(sender._stream_name)
         before_count = before.state.messages
 
-        await relay._publish_inbox_notification(relay._repo_name, "kai")
+        await sender._publish_inbox_notification(sender._repo_name, "kai")
         # A captured message needs a moment to land in the stream's state —
         # stream_info() checked immediately after publish() returns can still
         # report the pre-publish count even when the subject collides (the
@@ -201,7 +168,7 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
         deadline = asyncio.get_event_loop().time() + 3.0
         after_count = before_count
         while asyncio.get_event_loop().time() < deadline:
-            after = await js.stream_info(relay._stream_name)
+            after = await js.stream_info(sender._stream_name)
             after_count = after.state.messages
             if after_count != before_count:
                 break
@@ -211,120 +178,83 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
 
 
 class TestUnpushedBroadcast:
-    """A JetStream-only broadcast (no poke) is found by an explicit read.
+    """A JetStream-only broadcast (no poke) waits for an explicit read.
 
-    There is no timer backstop (DES-087): nothing but a push wakes the
-    poller, so the description stays unchanged until the user reads.
+    biffd's own poll in ``push_rig`` is a minute away, so within the wait here
+    nothing but a push could change the description, and there is none.
     """
 
     async def test_unpushed_broadcast_waits_for_an_explicit_read(
-        self,
-        nats_server: str,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, nats_server: str
     ) -> None:
-        kai_client, _kt, kai_state = kai_tracked
-        await asyncio.sleep(1.0)  # let the poller establish its initial pass
+        kai = await push_rig.attach(config, feed=True)
+        await push_rig.feed_summarized()
 
         await _publish_broadcast_without_poke(
             nats_server,
-            repo=kai_state.config.repo_name,
-            to_user=kai_state.config.user,
+            repo=config.repo_name,
+            to_user="kai",
             from_user="eric",
             body="no poke here",
         )
 
-        await asyncio.sleep(3.0)  # past the retired 2s tick
-        tools = await kai_client.list_tools()
+        await asyncio.sleep(3.0)
+        tools = await kai.client.list_tools()
         desc = next(t.description or "" for t in tools if t.name == "read_messages")
         assert "unread" not in desc
 
-        result = await kai_client.call_tool("read_messages", {})
-        assert "no poke here" in str(result)
+        result = await kai.call("read_messages")
+        assert "no poke here" in result
 
 
 class TestTargetedPushNotification:
-    """A targeted (``user:tty``) message's wake poke marks the inbox gate too.
+    """A targeted (``user:tty``) message's wake poke wakes biffd's read too.
 
     The message rides the talk-notify subject (``_publish_talk_notification``),
-    not a second inbox-notify publish — proving the talk-SUB callback's
-    wake-poke classification (``TalkNotification.is_wake_poke``) actually
-    marks the same gate a broadcast's inbox-notify poke marks, so the
-    gated tick does not wait for another arrival.
+    not an inbox-notify publish — proving biffd's push feed classifies a frame
+    without a talk type as a wake poke for mail addressed to the session.
     """
 
     async def test_targeted_write_wakes_and_refreshes_description(
-        self,
-        kai_tracked: tuple[Client[Any], NotificationTracker, ServerState],
-        eric_tracked: tuple[Client[Any], NotificationTracker, ServerState],
+        self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
-        kai_client, _kt, kai_state = kai_tracked
-        _ec, _et, eric_state = eric_tracked
-        await asyncio.sleep(3.0)  # let the poller establish subscribe_talk
+        kai = await push_rig.attach(config, feed=True)
+        await push_rig.feed_summarized()
 
-        await eric_state.relay.deliver(
+        await sender.deliver(
             Message(
                 from_user="eric",
-                to_user=kai_state.session_key,  # targeted — user:tty
+                to_user=session_key_of(kai.state),  # targeted — user:tty
                 body="direct ping",
             ),
-            sender_key=eric_state.session_key,
+            sender_key="eric:eeee0002",
         )
 
-        # This proves the talk-SUB wake-poke path detected it; no timer
-        # exists to do so.
         desc = await _wait_for_read_messages_description(
-            kai_client, "1 unread", timeout=6.0
+            kai.client, "1 unread", timeout=6.0
         )
         assert "1 unread" in desc
 
 
 class TestPollerAtDisabledInterval:
-    """Keep push detection running when the user's polling is off.
+    """Push detection runs when the user's polling is off.
 
-    The always-on subscriptions are hosted whatever ``poll_interval`` is.
+    The user's ``poll_interval`` is their own cadence of explicit checks; biffd's
+    push feed serves the session whatever it is.
     """
 
     async def test_disabled_interval_still_detects_a_broadcast_poke(
-        self, nats_server: str, tmp_path: Path
+        self, push_rig: DaemonRig, config: BiffConfig, sender: NatsRelay
     ) -> None:
-        kai_state = create_state(
-            BiffConfig(
-                user="kai",
-                repo_name=_TEST_REPO,
-                relay_url=nats_server,
-                poll_interval=0,
-            ),
-            tmp_path / "kai-disabled",
-            tty=_KAI_TTY,
-            hostname="test-host",
-            pwd="/test",
+        off = config.model_copy(update={"poll_interval": 0})
+        kai = await push_rig.attach(off, feed=True)
+        await push_rig.feed_summarized()
+
+        await sender.deliver(
+            Message(from_user="eric", to_user="kai", body="pushed despite n")
         )
-        eric_state = create_state(
-            BiffConfig(user="eric", repo_name=_TEST_REPO, relay_url=nats_server),
-            tmp_path / "eric-disabled",
-            tty="eeee0099",
-            hostname="test-host",
-            pwd="/test",
+
+        desc = await _wait_for_read_messages_description(
+            kai.client, "1 unread", timeout=6.0
         )
-        kai_mcp = create_server(kai_state)
-        eric_mcp = create_server(eric_state)
-
-        async with (
-            StampedClient(FastMCPTransport(kai_mcp)) as kai_client,
-            StampedClient(FastMCPTransport(eric_mcp)) as eric_client,
-        ):
-            await kai_client.call_tool("who", {})
-            await eric_client.call_tool("who", {})
-            await asyncio.sleep(1.0)  # let the poller establish its SUBs
-
-            await eric_state.relay.deliver(
-                Message(from_user="eric", to_user="kai", body="pushed despite n")
-            )
-
-            # No periodic tick exists to eventually catch this on its own —
-            # if the wake/gate path is not doing the work, this would hang
-            # until the timeout with no other path to succeed.
-            desc = await _wait_for_read_messages_description(
-                kai_client, "1 unread", timeout=6.0
-            )
-            assert "1 unread" in desc
+        assert "1 unread" in desc

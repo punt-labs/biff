@@ -10718,3 +10718,146 @@ in-process server). Of the 201, 21 are `client` imports of `daemon` layers and 3
 are the reverse; 62 are `daemon_application` importing `daemon_adapters`. The goal
 tables allow exactly those measured counts: layers 201, design 74, oo 54, coupling
 93, suppressions 192.
+
+## DES-110: The In-Process MCP Engine Is Deleted
+
+**Date:** 2026-12-06
+**Status:** SETTLED
+**Topic:** The code half of DES-107: delete what only the in-process server ran,
+now that every messaging tool is biffd's.
+
+**Decision.**
+
+1. **`create_server` registers only the checkout tools** (`biff`, `status`,
+   `biff_relay`, `set_poll_interval`). `McpAssembly.answer_from` adds every
+   messaging tool from biffd. The in-process tool modules (`who`, `finger`, `last`,
+   `plan`, `mesg`, `tty`, `talk`, `messaging`, `wall`, `channel_ack`, with `_session`
+   and `_tasks`) are deleted.
+2. **The MCP server has one path.** Every branch for `served_by_biffd=False` is
+   deleted with the flag, `owns_relay` and `org_repos`: the heartbeat, KV watcher,
+   org-repo refresh, wtmp login and logout events, sentinel writes and reaping,
+   session release and the poller. So are the modules only that code reached:
+   `poller_supervisor`, `wake`, `poller_health`, `hook_activity`,
+   `channel_check_sub`, `tools/_descriptions`, `local_watch`, `directory_kqueue`,
+   `arrival_handler` and `abandoned_canaries`. The state holds no relay.
+3. **A terminating signal only terminates.** biffd owns the session's row and files,
+   so the handler restores the default disposition and re-delivers the signal. It
+   cleans up nothing.
+4. **The session row's clocks start in biffd.** `PresenceRow` writes `last_active`
+   and `last_tool_at` from one instant when it registers a session, the rule the
+   deleted `register_session` held. Tty-name reclaim on resume is tested on that
+   path.
+5. **A refusal from biffd is logged by its code, never its words.** biffd's reason
+   can name another user, so the MCP server and its channel feed log a refusal as
+   "biffd answered `<code>`" with no traceback (a traceback would print the reason
+   again); a failure made in the MCP process, which biffd never saw, is logged in
+   full with its cause. `UnloggableError` (`biff/unloggable.py`), which
+   `DaemonError` subclasses, holds the rule once: `found_in` looks for a refusal
+   through `__cause__`, `__context__` and the members of an exception group, and
+   `loggable` and `traceable` give the line and the traceback a log may carry. The
+   caller still gets the reason as the tool error, and biffd's own log keeps it.
+6. **biffd refuses an attach after its relays are closed.** `RelayPool.acquire`
+   after `close()` opened a fresh relay that nothing would close. A closed pool now
+   raises `RefusalError` with code `relay_closed` and never reopens, and
+   `SessionTable` acquires before it records the hello, so a refused attach leaves
+   no harness record. A pool that closes while the session registers drops the
+   record too; the presence row the registration wrote stays on the relay until its
+   liveness lapses. `nats-relay.tex` already refused it (`ClientAttachRefused`); its
+   `ClientAttach` now also dials and writes the new session's row, and the last
+   `ClientDetach` releases the subscriptions, as the code does.
+7. **The design ratchet gates.** `make check-design` fails on a finding the change
+   adds under a gate-capable rule, and the goal tables allow the measured counts.
+8. **The channel sender reads only biffd.** `ChannelEmitter` takes biffd's arrivals
+   and gate; its relay-reading branch, `receive_frame`, `server/channel_arrivals.py`
+   and `NatsRelay.add_reconnect_listener` are deleted. Catch-up after an outage is
+   biffd's `recovered` event and each new subscription, both answered by
+   `ChannelEmitter.reconnected()` (`docs/design/design-channels.md`).
+9. **`ServerState` holds what the MCP process uses, and nothing else.** Its
+   `talk` state and `relay` had no reader once biffd served every messaging
+   tool, and are deleted. The checkout decision moves to `biff.checkout.Checkout`:
+   the repo root and one `enabled` reader, a fixed answer (`Checkout.fixed`) or
+   the markers on disk (`Checkout.following`, given the reader the entry point
+   builds, so `biff.checkout` imports no biff adapter). `ServerState.session_key`,
+   which only tests read, is deleted. `bind` is `ServerState`'s one method.
+10. **Biff is never off because a marker cannot be read.** The enablement markers
+    are read through `biff._entry.Entry`, which raises on a permission error
+    instead of answering "absent". `Checkout.off` raises a `ToolError` naming the
+    path (`UnreadableMarkerError`, `biff/marker_error.py`), so a tool call fails
+    with it; `Checkout` is built `fixed` or `following` and holds one reader.
+    One tool call reads it once. The caller-identity middleware reserves a
+    reading when the call arrives (`Checkout.reserved`, a `ContextVar` holding
+    a `_Reading`), and the call's first reader takes it: `_LiveSession.call`,
+    after the call has waited its turn, so a disable that lands while it waits
+    is seen; or a settings tool run after biffd refused the bind. Every later
+    reader in the call answers with that reading. The reading records the task
+    and thread that reserved it and is closed when the call's block ends. A
+    task the call spawns, which can outlive it, and a loop callback, which runs
+    on the loop's thread, read the markers afresh; a worker thread the call
+    runs code in (a sync tool, `asyncio.to_thread`) answers with the reading
+    until the call ends, and afresh after. The plan gate denies an edit when it
+    cannot read a marker; the other hooks log it and stay out of the way.
+    SessionStart tells the session the path (`UnreadableMarkerNote`), because a
+    hook's stderr reaches no one: the two SessionStart scripts hand a checkout
+    with a marker directory the shell cannot search to `biff-hook`
+    (`biff_checkout_unreadable`, `plugin/hooks/repo-enabled.sh`), and
+    `hook._session_gate` builds the note from the failed read itself. Every
+    other hook script treats such a checkout as off and starts nothing.
+    Enablement and `biff doctor` report an unreadable file by its path.
+    `DormantRelay`, unreachable once no state holds a relay, is deleted.
+11. **A bad config file fails the call, not the server.** A `config.yaml` or
+    `config.local.yaml` that cannot be read, is not UTF-8, is not valid YAML,
+    is not a mapping, or holds a value YAML cannot build raises
+    `ConfigFileError` (`biff/config_error.py`), a `ToolError` naming the file.
+    Inside `biff mcp` the `biff_relay` or `set_poll_interval` call fails with it
+    and the server keeps serving; a command turns it into an exit with
+    `as_exit()`. Before, the loaders raised `SystemExit`, which inside a tool
+    call ended the MCP server. A config that is not a mapping is an error, never
+    zero-config. The relay section's own checks (`RelayFile`, `RelayLayers`)
+    raise `RelayConfigError` (`biff/relay_config_error.py`), a `SystemExit`
+    so a command exits with the message; `biff_relay` returns it as text, and
+    `biff doctor` and `biff enable` report it as a failed check, so doctor runs
+    every check. Those callers catch `RelayConfigError` alone, so an unrelated
+    exit still ends the command.
+12. **A static scan keeps biffd's words out of every log line it can see.**
+    `tests/test_log_calls_carry_no_refusal.py` walks `src/biff` outside biffd.
+    The exception types it treats as able to carry a refusal come from the
+    class hierarchy: every `UnloggableError` subclass and each of their bases,
+    so `UnreadableReplyError` (a `ConnectionError`) brings in `except
+    ConnectionError` and `except OSError`. A handler for a base class counts
+    only when its `try` body can reach code that raises a refusal, by a call
+    graph over `src/biff`. It follows a failure through parameters, aliases,
+    names assigned from it, loop and comprehension targets (a `gather` with
+    `return_exceptions=True` included), closures and lambdas, and `match`
+    captures. `UnreadableReplyError` is an `UnloggableError`, since its text is
+    biffd's. The scan follows no value across functions, nor a failure stored
+    on an object or in a container, nor a `functools.partial` of a log method;
+    `tests/test_unloggable_log_sites.py` drives each such log site with a real
+    refusal instead.
+
+**Rejected.**
+
+- *Keeping the in-process path as a fallback when biffd is down.* Nothing reaches
+  it: the product builds every state with biffd holding the session (DES-107).
+- *Keeping dead members because their removal raises their class's LCOM*
+  (`TalkState.has_pending_traffic`, `seconds_until_invite_expiry`, and the
+  `seconds_left` of `TalkQueue` and `InviteExpiry`). They are deleted, and the
+  classes regain the cohesion they lose: each `TalkState.send_*` now publishes
+  the frame `_frame` builds on `self._relay` (LCOM 0.774 to 0.768), and
+  `TalkQueue` drops overflowed frames in one `_trim` that `push` and `requeue`
+  share (LCOM 0.121 to 0.106, with the requeue warning). A `TalkSender` class split out of `TalkState` was
+  tried and rejected: it added a public name and an LCOM of 0.527 to
+  `talk_frame.py`. `DisplayQueue`'s two clock helpers went once `add` took the
+  item's lifetime.
+
+**Evidence.** `import biff.__main__` loaded `channel_check_sub`, `hook_activity`,
+`poller_health`, `poller_supervisor` and `wake` before the change and none after
+(`tests/test_server/test_engine_gone.py`, whose `DELETED` set names all 24
+deleted modules). `server/app.py` went from 807 to 240 by oo-ratchet's module-size
+count, and its max complexity from 13 to 6 (`.punt-labs/oo-ratchet/oo-baseline.json`).
+Against `main`, the design scan adds no gate-capable finding and removes 70;
+it adds three advisory findings: feature envy on `_LiveSession._detach`, and
+split cohesion on `StatusDisplay` and on `Checkout`, whose `reserved` keys the
+call's reading by the checkout's identity and reads none of its fields. Across the change, 24 source
+modules were deleted (13 under `server/tools/`, 9 engine modules elsewhere, and
+`biff.session_lock` and `server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
+violations from 201 to 154.

@@ -22,7 +22,9 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
+from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
@@ -35,14 +37,8 @@ hook_app = typer.Typer(
     help="Hook dispatchers (called by hook scripts, not by users).",
     no_args_is_help=True,
 )
-_cc_app = typer.Typer(
-    help="Claude Code lifecycle hooks.",
-    no_args_is_help=True,
-)
-_git_app = typer.Typer(
-    help="Git lifecycle hooks.",
-    no_args_is_help=True,
-)
+_cc_app = typer.Typer(help="Claude Code lifecycle hooks.", no_args_is_help=True)
+_git_app = typer.Typer(help="Git lifecycle hooks.", no_args_is_help=True)
 hook_app.add_typer(_cc_app, name="claude-code")
 hook_app.add_typer(_git_app, name="git")
 
@@ -50,20 +46,31 @@ hook_app.add_typer(_git_app, name="git")
 # ── Shared helpers ───────────────────────────────────────────────────
 
 
-def _is_biff_enabled() -> bool:
-    """Check ``config.local.yaml`` enabled gating (lazy import)."""
+def _biff_enablement() -> bool:
+    """Check the enablement markers (lazy import).
+
+    Raises:
+        OSError: A marker's directory cannot be searched.
+    """
     from biff._stdlib import find_git_root, is_enabled  # noqa: PLC0415
 
-    repo_root = find_git_root()
-    return repo_root is not None and is_enabled(repo_root)
+    return (root := find_git_root()) is not None and is_enabled(root)
+
+
+def _is_biff_enabled() -> bool:
+    """Check the enablement markers; a hook cannot fail a call, so say and be off."""
+    try:
+        return _biff_enablement()
+    except OSError as exc:
+        logger.warning("biff cannot read %s: %s", exc.filename, exc.strerror)
+        return False
 
 
 def _has_beads() -> bool:
     """Check whether beads is available (``.beads/`` exists in git root)."""
     from biff._stdlib import find_git_root  # noqa: PLC0415
 
-    repo_root = find_git_root()
-    return repo_root is not None and (repo_root / ".beads").is_dir()
+    return (root := find_git_root()) is not None and (root / ".beads").is_dir()
 
 
 def _is_lux_enabled() -> bool:
@@ -171,9 +178,7 @@ def _has_active_session() -> bool:
     from biff._stdlib import active_dir  # noqa: PLC0415
 
     adir = active_dir()
-    if not adir.is_dir():
-        return False
-    return any(f.is_file() for f in adir.iterdir())
+    return adir.is_dir() and any(f.is_file() for f in adir.iterdir())
 
 
 def _resolve_identity(data: dict[str, object]) -> str | None:
@@ -216,12 +221,8 @@ def _identity_candidates(data: dict[str, object]) -> tuple[str | None, ...]:
        unscoped CLI ``biff plan`` writes, and it must not authorize a
        session it knows nothing about.
     """
-    candidates: list[str | None] = []
-    for key in ("agent_id", "session_id"):
-        value = data.get(key)
-        if isinstance(value, str) and value and value not in candidates:
-            candidates.append(value)
-    return tuple(candidates) or (None,)
+    ids = (data.get(key) for key in ("agent_id", "session_id"))
+    return tuple(dict.fromkeys(v for v in ids if isinstance(v, str) and v)) or (None,)
 
 
 def _has_any_plan_marker(root: str, identities: tuple[str | None, ...]) -> bool:
@@ -356,9 +357,7 @@ def handle_post_bash(data: dict[str, object]) -> str | None:
 
 def _lux_beads_nudge() -> str | None:
     """Return lux beads board refresh nudge if lux + beads are both active."""
-    if _has_beads() and _is_lux_enabled():
-        return _LUX_BEADS_REFRESH
-    return None
+    return _LUX_BEADS_REFRESH if _has_beads() and _is_lux_enabled() else None
 
 
 def _parse_pr_event(
@@ -392,9 +391,8 @@ def _parse_pr_event(
         if not pr_num:
             return None
         title = ti.get("commit_title", "")
-        if isinstance(title, str) and title:
-            return bare, f"Merged PR #{pr_num}: {title}", pr_num
-        return bare, f"Merged PR #{pr_num}", pr_num
+        named = f": {title}" if isinstance(title, str) and title else ""
+        return bare, f"Merged PR #{pr_num}{named}", pr_num
 
     return None
 
@@ -464,10 +462,7 @@ def _expand_branch_plan(branch: str) -> str:
     from biff.models import truncate_plan  # noqa: PLC0415
 
     m = _BEAD_BRANCH_RE.search(branch)
-    if m:
-        expanded = expand_bead_id(m.group())
-        return truncate_plan(f"→ {expanded}")
-    return truncate_plan(f"→ {branch}")
+    return truncate_plan(f"→ {expand_bead_id(m.group()) if m else branch}")
 
 
 def _repo_common_root(data: dict[str, object] | None = None) -> str:
@@ -686,9 +681,7 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
     collisions: list[str] = []
     try:
-        for f in adir.iterdir():
-            if not f.is_file():
-                continue
+        for f in filter(pathlib.Path.is_file, adir.iterdir()):
             try:
                 lines = f.read_text().strip().splitlines()
                 if len(lines) < 2:
@@ -732,14 +725,17 @@ def _open_session(data: dict[str, object]) -> str:
     presence until something repairs it.  An empty string means it opened.
     """
     try:
-        note = _lifecycle(data).open()
+        return _lifecycle(data).open()
     except Exception as exc:
-        logger.warning("Failed to open session at SessionStart", exc_info=True)
+        logger.warning(
+            "Failed to open session at SessionStart: %s",
+            UnloggableError.loggable(exc),
+            exc_info=UnloggableError.traceable(exc),
+        )
         return (
             f"biff could not open this session ({type(exc).__name__}: {exc}). "
             "Run biff doctor; biff install installs and starts biffd."
         )
-    return note
 
 
 def handle_session_start(data: dict[str, object] | None = None) -> str:
@@ -851,15 +847,26 @@ def cc_pre_tool_use() -> None:
     """PreToolUse Edit|Write — gate on a set plan.
 
     Fails *closed*: if the gate cannot evaluate its condition (an
-    unexpected error reading the plan marker), it denies rather than lets
-    the edit through.  A hard control that silently grants access on
-    error is the same bug as no control at all (DES-051).
+    unexpected error reading the plan marker, or an enablement marker biff
+    may not read), it denies rather than lets the edit through.  A hard
+    control that silently grants access on error is the same bug as no
+    control at all (DES-051).
     """
-    if not _is_biff_enabled():
-        return
-    data = _read_hook_input()
     try:
-        result = handle_pre_tool_use(data)
+        enabled = _biff_enablement()
+    except OSError as exc:
+        logger.warning("Plan gate cannot read %s: %s", exc.filename, exc.strerror)
+        _emit(
+            _pre_tool_use_deny(
+                f"Blocked: biff cannot read {exc.filename}: {exc.strerror}. "
+                "Fix its permissions, then retry the edit."
+            )
+        )
+        return
+    if not enabled:
+        return
+    try:
+        result = handle_pre_tool_use(_read_hook_input())
     except Exception:
         logger.warning("Plan gate evaluation failed; denying", exc_info=True)
         result = _pre_tool_use_deny(
@@ -897,7 +904,7 @@ def _run_session_start(*, resume: bool) -> None:
 
     data = _read_hook_input()
     note = " ".join(
-        filter(None, (_open_session(data), _lifecycle(data).stale_transport_note()))
+        filter(None, (_open_session(data), _lifecycle(data).checkout_note()))
     )
     context = handle_session_resume() if resume else handle_session_start(data)
     if note:
@@ -905,18 +912,32 @@ def _run_session_start(*, resume: bool) -> None:
     _emit(SessionOutput.warned(_hook_context("SessionStart", context), data))
 
 
+def _session_gate(*, resume: bool) -> None:
+    """Start the session where biff is on; where a marker is unreadable, say so.
+
+    The other hooks stay quiet then, so this context is the one place a session
+    learns why biff is off.
+    """
+    try:
+        enabled = _biff_enablement()
+    except OSError as exc:
+        if note := UnreadableMarkerNote(exc).report():
+            _emit(_hook_context("SessionStart", note))
+        return
+    if enabled:
+        _run_session_start(resume=resume)
+
+
 @_cc_app.command("session-start")
 def cc_session_start() -> None:
     """SessionStart(startup) — auto-tty, plan from branch, check unread."""
-    if _is_biff_enabled():
-        _run_session_start(resume=False)
+    _session_gate(resume=False)
 
 
 @_cc_app.command("session-resume")
 def cc_session_resume() -> None:
     """SessionStart(resume/compact) — re-orient after context loss."""
-    if _is_biff_enabled():
-        _run_session_start(resume=True)
+    _session_gate(resume=True)
 
 
 def run_session_end() -> bool:
@@ -948,10 +969,8 @@ def cc_session_end() -> None:
 @_cc_app.command("pre-compact")
 def cc_pre_compact() -> None:
     """PreCompact — inject plan into additionalContext before compaction."""
-    if not _is_biff_enabled():
-        return
-    result = handle_pre_compact(_read_hook_input())
-    _emit(_hook_context("PreCompact", result))
+    if _is_biff_enabled():
+        _emit(_hook_context("PreCompact", handle_pre_compact(_read_hook_input())))
 
 
 # ── Git commands ─────────────────────────────────────────────────────
@@ -964,17 +983,15 @@ def git_post_checkout(
     branch_flag: str = typer.Argument("", help="1=branch checkout, 0=file"),
 ) -> None:
     """post-checkout — write plan hint from branch name."""
-    if not _is_biff_enabled():
-        return
-    handle_post_checkout(branch_flag)
+    if _is_biff_enabled():
+        handle_post_checkout(branch_flag)
 
 
 @_git_app.command("post-commit")
 def git_post_commit() -> None:
     """post-commit — write plan hint with commit subject."""
-    if not _is_biff_enabled():
-        return
-    handle_post_commit()
+    if _is_biff_enabled():
+        handle_post_commit()
 
 
 @_git_app.command("pre-push")
@@ -982,7 +999,5 @@ def git_pre_push(
     remote: str = typer.Argument("", help="Remote name"),  # noqa: ARG001
 ) -> None:
     """pre-push — suggest /wall for default branch pushes."""
-    if not _is_biff_enabled():
-        return
-    ref_lines = _read_pre_push_refs()
-    handle_pre_push(ref_lines)
+    if _is_biff_enabled():
+        handle_pre_push(_read_pre_push_refs())

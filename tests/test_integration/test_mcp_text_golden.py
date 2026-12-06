@@ -146,7 +146,7 @@ async def test_last_prints_the_same_table_whatever_the_date(
     key = SessionRouting("kai-session").session_key("kai")
     relay = HistoryRelay(tmp_path / "relay", own_key=key, clock=now)
     async with running(tmp_path, monkeypatch, lambda _resolved: relay) as rig:
-        kai = await rig.client("kai", relay=relay)
+        kai = await rig.client("kai")
         await kai.call("who")  # attaches the session
         await relay.seed_other_sessions()
 

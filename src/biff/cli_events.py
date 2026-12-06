@@ -8,6 +8,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Self, final
 
 from biff.client.connection import ConnectionLostError
+from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -94,6 +95,10 @@ class EventPump:
             # The loop that owns the terminal waits on the wake, so a reader that
             # dies for any reason must wake it and say so; otherwise the shell
             # would wait for ever on a connection nobody reads.
-            logger.exception("the event pump failed")
+            logger.error(
+                "the event pump failed: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
             self._lost = f"{type(exc).__name__}: {exc}"
             self._wake.set()

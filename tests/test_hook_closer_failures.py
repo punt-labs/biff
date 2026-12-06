@@ -123,7 +123,7 @@ async def test_a_refusal_for_a_newer_run_is_a_warning_and_leaves_the_files(
     assert "newer run" in caplog.text
 
 
-async def test_a_connection_lost_mid_end_is_uncertain_so_no_reaper_and_no_wipe(
+async def test_a_connection_lost_mid_end_is_uncertain_so_no_cleanup_and_no_wipe(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     handles = _leave_handle(tmp_path)
@@ -134,7 +134,7 @@ async def test_a_connection_lost_mid_end_is_uncertain_so_no_reaper_and_no_wipe(
         settled = await closer.end(_PAYLOAD)
 
     # biffd may have finished the end, or a newer run may own the session: the
-    # sentinel reaper could reap that run's row, so it does not run.
+    # local cleanup could remove that run's files, so it does not run.
     assert settled == "uncertain"
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"
     assert "may or may not have ended" in caplog.text
@@ -190,7 +190,8 @@ async def test_a_refusal_keeps_the_local_state_and_says_so_where_the_user_looks(
     assert outcome == "refused"
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"  # nothing was removed
     assert "removed its local status files" not in caplog.text
-    assert [str(refusal) in e for e in errors] == [True]
+    assert [str(refusal) in e for e in errors] == [False]  # the log holds the code
+    assert [f"answered {refusal.code.value}" in e for e in errors] == [True]
     assert str(refusal) in capsys.readouterr().err
 
 

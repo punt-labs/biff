@@ -1378,7 +1378,7 @@ class TestPreToolUseFailsClosed:
     def test_marker_read_error_emits_deny(self) -> None:
         emitted: list[dict[str, object]] = []
         with (
-            patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=True),
+            patch("biff.plugins.claude_code.hook._biff_enablement", return_value=True),
             patch("biff.plugins.claude_code.hook._read_hook_input", return_value={}),
             patch(
                 "biff.plugins.claude_code.hook._has_active_session", return_value=True
@@ -1463,7 +1463,7 @@ class TestZSpecSessionEndCleanup:
     """Z spec §10 invariants 22-25: spInactive => biff state cleared.
 
     Session end cleanup happens in two layers:
-    1. handle_session_end() (hook) — active marker → sentinel
+    1. handle_session_end() (hook) — asks biffd to end the session
     2. MCP server lifespan — relay session, unread file, active marker
 
     These tests verify the hook layer. The lifespan layer is tested

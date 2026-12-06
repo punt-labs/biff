@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff._stdlib import biff_data_dir
+from biff.unread import SessionUnread
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -13,9 +14,6 @@ if TYPE_CHECKING:
 __all__ = ["UnreadFiles"]
 
 logger = logging.getLogger(__name__)
-
-_SUFFIXES: Final = (".json", ".nudged", ".active", ".polling")
-"""The status JSON, the nudge hook's count, the activity stamp, the polling flag."""
 
 
 @final
@@ -46,7 +44,7 @@ class UnreadFiles:
         place) is logged and left: the session is ended whether or not its litter
         goes, and a failure here must never keep it from being forgotten.
         """
-        for suffix in _SUFFIXES:
+        for suffix in SessionUnread.FILE_SUFFIXES:
             path = self._stem.with_name(self._stem.name + suffix)
             try:
                 path.unlink(missing_ok=True)

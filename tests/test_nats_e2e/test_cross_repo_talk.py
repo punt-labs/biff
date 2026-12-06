@@ -27,6 +27,7 @@ import nats as nats_lib
 import pytest
 
 from biff.models import BiffConfig
+from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from tests._daemon_relays import DaemonRelays
@@ -55,7 +56,7 @@ async def _serve(
 ) -> DaemonCaller:
     """Return the client of *user* in *repo* peered with *peers*."""
     config = BiffConfig(user=user, repo_name=repo, relay_url=nats_server, peers=peers)
-    return await rig.client(user, config=config, hostname="h", pwd="/w")
+    return await rig.client(user, config=config)
 
 
 @pytest.fixture
@@ -100,8 +101,8 @@ async def _drive_full_talk(
     the accept's opening line (reply direction), the inviter's reply, and the
     hangup all cross whatever repo/org boundary separates the two sessions.
     """
-    invitee_addr = f"@{invitee.state.session_key}"
-    inviter_addr = f"@{inviter.state.session_key}"
+    invitee_addr = f"@{session_key_of(invitee.state)}"
+    inviter_addr = f"@{session_key_of(inviter.state)}"
     await inviter.call("plan", message="ready")
     await invitee.call("plan", message="ready")
 
@@ -157,7 +158,7 @@ class TestSameOrgDifferentRepoTalk:
         await eric_vox.call("plan", message="on vox")
 
         result = await eric_vox.call(
-            "talk", to=f"@{kai_biff.state.session_key}", message="ping?"
+            "talk", to=f"@{session_key_of(kai_biff.state)}", message="ping?"
         )
         assert "Invite sent" in result
 
@@ -168,7 +169,7 @@ class TestSameOrgDifferentRepoTalk:
 
         result = await eric_vox.call("talk_end")
         # The line waits for the accept, so a withdrawn invite never sends it.
-        kai = kai_biff.state.session_key
+        kai = session_key_of(kai_biff.state)
         assert result == (
             f"Invite to {kai} withdrawn. ⚠ Your line to {kai} was not sent: ping?"
         )
@@ -214,9 +215,9 @@ class TestVisibilityGate:
         identity subject sees nothing.
         """
         kai_cfg = BiffConfig(user="kai", repo_name=_KAI_REPO, relay_url=nats_server)
-        kai_r = await rig.client("kai", config=kai_cfg, hostname="h", pwd="/w")
+        kai_r = await rig.client("kai", config=kai_cfg)
         eric_cfg = BiffConfig(user="eric", repo_name=_ERIC_REPO, relay_url=nats_server)
-        eric_r = await rig.client("eric", config=eric_cfg, hostname="h", pwd="/w")
+        eric_r = await rig.client("eric", config=eric_cfg)
         eric_state = eric_r.state
         await eric_r.call("plan", message="on vox")
 
@@ -226,7 +227,7 @@ class TestVisibilityGate:
         async def _capture(msg: object) -> None:
             received.append(msg.data)  # type: ignore[attr-defined]
 
-        eric_key = eric_state.session_key
+        eric_key = session_key_of(eric_state)
         subject = daemon_relays.nats(_ERIC_REPO).talk_notify_subject(eric_key)
         sub = await nc.subscribe(subject, cb=_capture)  # pyright: ignore[reportUnknownMemberType]
 

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import yaml
 
 from biff.models import BiffConfig
-from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig, running
 
@@ -30,13 +29,10 @@ async def _caller(
     tmp_path: Path,
     *,
     poll_interval: float = 2.0,
-    nats: bool = False,
     unread: bool = False,
 ) -> DaemonCaller:
     config = BiffConfig(user="kai", repo_name=_TEST_REPO, poll_interval=poll_interval)
     fields: StateFields = {"repo_root": tmp_path}
-    if nats:
-        fields["relay"] = _nats_relay()
     if unread:
         fields["unread_path"] = tmp_path / "unread.json"
     return await rig.client("kai", config=config, **fields)
@@ -45,11 +41,6 @@ async def _caller(
 async def _description(caller: DaemonCaller, tool_name: str) -> str:
     tools = await caller.client.list_tools()
     return next(t.description or "" for t in tools if t.name == tool_name)
-
-
-def _nats_relay() -> NatsRelay:
-    """A NATS-backed relay that never dials: the tools' text depends on its type."""
-    return NatsRelay(url="nats://localhost:4222", stream_prefix="biff-dev")
 
 
 class _IdleRelay(LocalRelay):
@@ -133,13 +124,13 @@ class TestSetPollIntervalDescription:
     async def test_names_both_arrival_paths(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        nats = await _caller(rig, tmp_path, nats=True)
+        mine = await _caller(rig, tmp_path)
         local = await rig.client(
             "eric",
             config=BiffConfig(user="eric", repo_name=_TEST_REPO),
             repo_root=tmp_path,
         )
-        for caller in (nats, local):
+        for caller in (mine, local):
             desc = await _description(caller, "set_poll_interval")
             assert "push" in desc.lower()
             assert "file watch" in desc.lower()
@@ -147,8 +138,8 @@ class TestSetPollIntervalDescription:
     async def test_does_not_claim_retired_periodic_work(
         self, rig: DaemonRig, tmp_path: Path
     ) -> None:
-        nats = await _caller(rig, tmp_path, nats=True)
-        desc = (await _description(nats, "set_poll_interval")).lower()
+        kai = await _caller(rig, tmp_path)
+        desc = (await _description(kai, "set_poll_interval")).lower()
         for retired in ("backstop", "countdown", "invite expiry", "15x"):
             assert retired not in desc
 

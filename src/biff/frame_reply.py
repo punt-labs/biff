@@ -23,6 +23,7 @@ class ErrorCode(StrEnum):
     UNKNOWN_METHOD = "unknown_method"
     INVALID_PARAMS = "invalid_params"
     ALREADY_SUBSCRIBED = "already_subscribed"
+    RELAY_CLOSED = "relay_closed"
     INTERNAL = "internal"
 
 
