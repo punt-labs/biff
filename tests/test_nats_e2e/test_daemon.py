@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.cli_daemon import DaemonCommand
 from biff.client.connection import ClientIdentity, DaemonClient
 from biff.daemon.connection import ConnectionHandler
 from biff.daemon.relays import ResolvedSession
@@ -19,6 +20,7 @@ from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
 from biff.models import BiffConfig
 from biff.run_dir import RunDir
+from tests._biffd_process import enabled_repo
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -66,12 +68,16 @@ class _Daemon:
 
 
 @pytest.fixture
-async def nats_daemon(nats_server: str, tmp_path: Path) -> AsyncIterator[_Daemon]:
+async def nats_daemon(
+    nats_server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[_Daemon]:
+    # The store the daemon keeps is the one a ``biff`` command finds under its home.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     run_dir = RunDir(tmp_path / "run")
     daemon = BiffDaemon(
         run_dir=run_dir,
         port=0,
-        sessions=CliSessionStore(tmp_path / "sessions"),
+        sessions=CliSessionStore.default(),
         resolver=_Resolver(nats_server, tmp_path / "data"),
         read_budget=4000,
         attach_timeout=_WAIT,
@@ -154,3 +160,33 @@ async def test_a_batch_limit_loses_nothing_on_nats(nats_daemon: _Daemon) -> None
         if not _more(result):
             break
     assert received == sent
+
+
+def _users(result: object) -> list[str]:
+    data = cast("list[dict[str, str]]", cast("dict[str, object]", result)["data"])
+    return [row["user"] for row in data]
+
+
+async def test_a_shell_session_stays_in_who_after_its_command_exits_until_ended(
+    nats_daemon: _Daemon, tmp_path: Path
+) -> None:
+    shell = enabled_repo(tmp_path)  # its name, demo, is the repo the daemon keys on
+    kai = await nats_daemon.connect("s-kai", "kai", shell.name)
+
+    def eric() -> DaemonCommand:
+        return DaemonCommand(
+            user_override="eric",
+            session_ref=None,
+            run_dir=nats_daemon.run_dir,
+            nudge=lambda: nats_daemon.daemon.port,
+            repo=shell,
+        )
+
+    ran = await eric().call("who")  # a command: it runs, then its process exits
+    await ran.deliver(lambda result: None)
+    (record,) = CliSessionStore.default().list()
+    assert "eric" in _users(await kai.request("who"))
+
+    ended = await eric().session_end(record.tty)
+    await ended.deliver(lambda result: None)
+    assert "eric" not in _users(await kai.request("who"))

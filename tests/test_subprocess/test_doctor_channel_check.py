@@ -52,6 +52,9 @@ class _RelayAsk:
         finally:
             await relay.close()
 
+    async def close(self) -> None:
+        pass
+
     async def confirmed(self, session_key: str, seconds: float) -> bool:
         relay = NatsRelay(url=self._url, repo_name=self._repo)
         try:

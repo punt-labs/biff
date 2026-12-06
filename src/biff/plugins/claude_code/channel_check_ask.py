@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import math
 import uuid
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
+
+from pydantic import ValidationError
 
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
 from biff.client.nudge import DaemonNudge
@@ -17,7 +18,7 @@ from biff.models import UserSession
 from biff.run_dir import RunDir
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import Callable
 
     from pydantic import JsonValue
 
@@ -27,9 +28,6 @@ __all__ = [
     "DaemonAsk",
     "SessionsNotListedError",
 ]
-
-_REQUEST_TIMEOUT_SECONDS = 10.0
-"""What an ordinary request to biffd waits for a reply."""
 
 _DAEMON_MARGIN_SECONDS = 15.0
 """How much longer than the wait the client waits: biffd answers after its wait."""
@@ -64,11 +62,15 @@ class ChannelAsk(Protocol):
         """
         ...
 
+    async def close(self) -> None:
+        """Release whatever the asks held; no ask follows."""
+        ...
+
 
 @final
 @dataclass(frozen=True, slots=True)
-class _DaemonLine:
-    """How the doctor reaches biffd: one fresh client session per request."""
+class _Where:
+    """Which biffd the doctor asks, and as whom."""
 
     run_dir: RunDir
     nudge: Callable[[], int]  # starts biffd if it is down; returns its port
@@ -76,11 +78,10 @@ class _DaemonLine:
     cwd: str
     user: str
 
-    @asynccontextmanager
-    async def client(self) -> AsyncGenerator[DaemonClient]:
-        """Connect as a fresh session from the doctor's directory; close on exit."""
+    async def connect(self) -> DaemonClient:
+        """Start biffd if it is down and connect as a fresh session."""
         port = await asyncio.to_thread(self.nudge)
-        client = await DaemonClient.connect(
+        return await DaemonClient.connect(
             run_dir=self.run_dir,
             port=port,
             request_timeout=self.request_timeout,
@@ -91,9 +92,43 @@ class _DaemonLine:
                 user=self.user,
             ),
         )
-        try:
-            yield client
-        finally:
+
+
+@final
+class _DaemonLine:
+    """The doctor's one connection to biffd for a run, as one session.
+
+    Every request of a run shares the connection, so a run registers one session
+    with biffd, not one per check, and biffd never closes one check's connection
+    for another's: checks sent together must not each connect.
+    """
+
+    __slots__ = ("_client", "_opening", "_where")
+
+    _client: DaemonClient | None  # None until the first request opens it
+    _opening: asyncio.Lock
+    _where: _Where
+
+    def __new__(cls, where: _Where) -> Self:
+        """Connect to the biffd *where* names, on the first request."""
+        self = super().__new__(cls)
+        self._client = None
+        self._opening = asyncio.Lock()
+        self._where = where
+        return self
+
+    async def client(self) -> DaemonClient:
+        """Return the connection, opening it (and starting biffd) the first time."""
+        async with self._opening:
+            if self._client is None:
+                self._client = await self._where.connect()
+            return self._client
+
+    async def close(self) -> None:
+        """Close the connection if one was opened; the session stays stored."""
+        async with self._opening:
+            client, self._client = self._client, None
+        if client is not None:
             await client.close()
 
 
@@ -118,7 +153,7 @@ class DaemonAsk:
         run_dir: RunDir,
         nudge: Callable[[], int],
         cwd: str,
-        request_timeout: float = _REQUEST_TIMEOUT_SECONDS,
+        request_timeout: float = DaemonClient.REQUEST_TIMEOUT_SECONDS,
     ) -> Self:
         """Ask as *user* from *cwd*; *nudge* returns the port biffd answers on.
 
@@ -126,7 +161,7 @@ class DaemonAsk:
         outlasts: the check's own deadline is longer.
         """
         self = super().__new__(cls)
-        self._line = _DaemonLine(run_dir, nudge, request_timeout, cwd, user)
+        self._line = _DaemonLine(_Where(run_dir, nudge, request_timeout, cwd, user))
         return self
 
     @classmethod
@@ -163,17 +198,17 @@ class DaemonAsk:
     async def live_sessions(self) -> tuple[UserSession, ...]:
         """Return the sessions biffd lists as live, as ``biff who`` shows them.
 
-        biffd registers this request's own session as live while it answers, so
-        that session is left out: the doctor must not check itself.
+        biffd lists the doctor's own session as live while it answers, so that
+        session is left out: the doctor must not check itself.
 
         Raises:
             SessionsNotListedError: biffd is absent, cannot start, refused the
                 request, or answered with something this biff cannot read.
         """
         try:
-            async with self._line.client() as client:
-                own = self._own_key(await client.request("status"))
-                listed = self._sessions(await client.request("who"))
+            client = await self._line.client()
+            own = self._own_key(await client.request("status"))
+            listed = self._sessions(await client.request("who"))
         except (OSError, TimeoutError, ValueError, DaemonError) as exc:
             # Session names are relay-derived; the doctor prints this on a line.
             msg = terminal_safe(str(exc)) or type(exc).__name__
@@ -181,17 +216,21 @@ class DaemonAsk:
         return tuple(s for s in listed if f"{s.user}:{s.tty}" != own)
 
     async def _ask(self, session_key: str, seconds: float) -> JsonValue:
-        async with self._line.client() as client:
-            return await client.request_within(
-                seconds + _DAEMON_MARGIN_SECONDS,
-                "channel_check",
-                to=session_key,
-                seconds=math.ceil(seconds),  # the method takes whole seconds
-            )
+        client = await self._line.client()
+        return await client.request_within(
+            seconds + _DAEMON_MARGIN_SECONDS,
+            "channel_check",
+            to=session_key,
+            seconds=math.ceil(seconds),  # the method takes whole seconds
+        )
+
+    async def close(self) -> None:
+        """Close the connection the run shared."""
+        await self._line.close()
 
     @staticmethod
     def _own_key(reply: JsonValue) -> str:
-        data = reply.get("data") if isinstance(reply, dict) else None
+        data = DaemonAsk._data(reply, SessionsNotListedError, "status refused")
         key = data.get("session_key") if isinstance(data, dict) else None
         if not isinstance(key, str):
             raise SessionsNotListedError(_UNREADABLE)
@@ -202,7 +241,11 @@ class DaemonAsk:
         data = DaemonAsk._data(reply, SessionsNotListedError, "list refused")
         if not isinstance(data, list):
             raise SessionsNotListedError(_UNREADABLE)
-        return tuple(UserSession.model_validate(item) for item in data)
+        try:
+            return tuple(UserSession.model_validate(item) for item in data)
+        except ValidationError as exc:
+            # pydantic's dump runs its lines together and quotes the row.
+            raise SessionsNotListedError(_UNREADABLE) from exc
 
     @staticmethod
     def _confirmed(reply: JsonValue) -> bool:

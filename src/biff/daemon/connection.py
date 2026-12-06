@@ -221,8 +221,7 @@ class ConnectionHandler:
             msg = f"relay did not answer within {core.attach_timeout:g}s"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
         except RELAY_ERRORS as exc:
-            msg = f"cannot reach the relay: {exc}"
-            raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
+            raise RefusalError.of(ErrorCode.INTERNAL, self._unreachable(exc)) from exc
         except Exception as exc:
             if isinstance(exc, MemoryError):
                 raise  # not a failure of this hello to describe
@@ -234,6 +233,15 @@ class ConnectionHandler:
             )
             msg = f"hello failed in biffd ({type(exc).__name__}); {LOG_HINT}"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from None
+
+    @staticmethod
+    def _unreachable(exc: BaseException) -> str:
+        """Say why the relay cannot be reached, with the way out when it is a path."""
+        msg = f"cannot reach the relay: {exc}"
+        if isinstance(exc, OSError) and exc.filename is not None:
+            # A path the relay could not use, not a dropped connection.
+            msg += "; check its permissions, or choose another relay in config"
+        return msg
 
     async def _serve(self, ws: ServerConnection, attachment: Attachment) -> None:
         """Answer frames until the connection ends; requests run concurrently.

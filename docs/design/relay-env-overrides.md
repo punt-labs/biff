@@ -360,12 +360,12 @@ independent of where the URL came from.
 ## 4. How does `wall` (and every other CLI command) pick this up?
 
 **No new flags on `wall`, and no per-command work at all.** Every CLI
-command already funnels through `cli_session()` →
-`load_cli_config(user_override=...)` (`cli_session.py:186`) with
-`relay_url_override` left at its default, `RELAY_URL_UNSET`
-(`config.py:1339`) — which means `_load_base_config` always runs its normal
-file+env resolution chain for every subcommand today; `wall` never opts out
-of it. Because `_apply_env_relay_overrides` lives inside `_load_base_config`
+command runs as a client of biffd, and biffd resolves each repository's relay
+through `load_cli_config` with `relay_url_override` left at its default,
+`RELAY_URL_UNSET` — which means `_load_base_config` always runs its normal
+file+env resolution chain for every subcommand; `wall` never opts out of it.
+The one command that resolves a relay outside biffd, `biff wall` in a CI
+runner, reads the same chain. Because `_apply_env_relay_overrides` lives inside `_load_base_config`
 itself (§1), it is automatically live for `wall`, `write`, `read`, `plan`,
 `tty`, and every future command, with zero changes to `__main__.py`'s
 per-command signatures.

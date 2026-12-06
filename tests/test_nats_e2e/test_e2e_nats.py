@@ -205,6 +205,22 @@ class TestCrossRelayMessaging:
         assert "review my PR?" in eric_inbox
 
     @pytest.mark.transcript
+    async def test_write_reaches_a_recipient_whose_messages_are_off(
+        self, kai: DaemonCaller, eric: DaemonCaller
+    ) -> None:
+        """mesg off silences notifications; the mail still lands in the inbox."""
+        kai.transcript.title = "NATS E2E: write reaches a recipient with mesg off"
+        kai.transcript.description = (
+            "A recipient with messages off still finds the write in the inbox."
+        )
+
+        await eric.call("mesg", enabled=False)
+        await kai.call("write", to="@eric", message="urgent message")
+
+        result = await eric.call("read_messages")
+        assert "urgent message" in result
+
+    @pytest.mark.transcript
     async def test_messages_consumed_on_read(
         self, kai: DaemonCaller, eric: DaemonCaller
     ) -> None:

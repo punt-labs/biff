@@ -66,17 +66,25 @@ class ChannelCheckReport:
         return self
 
     async def results(self) -> tuple[CheckResult, ...]:
-        """Return one line per live session, or the line saying why there is none."""
-        if not self._users:
-            return (self._note("cannot check: no biff handle resolves here"),)
+        """Return one line per live session, or the line saying why there is none.
+
+        The ask is closed once the lines are in: a report is run once.
+        """
         try:
-            live = await self._asker.live_sessions()
-        except SessionsNotListedError as exc:
-            return (self._note(f"could not list the running biff sessions ({exc})"),)
-        sessions = self._mine(live)
-        if not sessions:
-            return (self._note("nothing to check: no running biff session", ok=True),)
-        return tuple(await asyncio.gather(*(self._ask(s) for s in sessions)))
+            if not self._users:
+                return (self._note("cannot check: no biff handle resolves here"),)
+            try:
+                live = await self._asker.live_sessions()
+            except SessionsNotListedError as exc:
+                listing = f"could not list the running biff sessions ({exc})"
+                return (self._note(listing),)
+            sessions = self._mine(live)
+            if not sessions:
+                nothing = "nothing to check: no running biff session"
+                return (self._note(nothing, ok=True),)
+            return tuple(await asyncio.gather(*(self._ask(s) for s in sessions)))
+        finally:
+            await self._asker.close()
 
     def _mine(self, live: tuple[UserSession, ...]) -> list[UserSession]:
         """Return the live sessions of the resolved handles, in handle order."""

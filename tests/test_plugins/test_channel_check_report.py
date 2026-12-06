@@ -42,6 +42,9 @@ class _Ask:
             raise self._list_fails
         return self._sessions
 
+    async def close(self) -> None:
+        pass
+
     async def confirmed(self, session_key: str, seconds: float) -> bool:
         self.requested.append((session_key, seconds))
         if self._fails is not None:

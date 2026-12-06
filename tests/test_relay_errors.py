@@ -40,3 +40,7 @@ async def test_biffd_reports_the_unusable_relay_path_in_one_line(
         await kai.call("who")
     assert "\n" not in str(caught.value)
     assert "Permission denied" in str(caught.value)
+    assert "cannot reach the relay" in str(caught.value)
+    assert "check its permissions, or choose another relay in config" in str(
+        caught.value
+    )
