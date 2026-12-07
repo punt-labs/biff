@@ -149,15 +149,8 @@ fi
 
 # ── wall ─────────────────────────────────────────────────────────────
 if [[ "$TOOL_NAME" == "wall" ]]; then
-  # A lookup (no message, no clear) shows the whole broadcast in the panel;
-  # a post or clear keeps the one-line summary.
-  IS_LOOKUP=$(printf '%s' "$INPUT" | jq -r '((.tool_input.message // "") == "") and ((.tool_input.clear // false) != true)' 2>/dev/null)
-  if [[ "$IS_LOOKUP" == "true" ]]; then
-    emit_simple "$RESULT"
-  else
-    FIRST=$(printf '%s' "$RESULT" | head -1 | cut -c1-60)
-    emit "${FIRST}" "$RESULT"
-  fi
+  FIRST=$(printf '%s' "$RESULT" | head -1 | cut -c1-60)
+  emit "${FIRST}" "$RESULT"
   exit 0
 fi
 
@@ -200,9 +193,7 @@ fi
 
 # ── talk_end ─────────────────────────────────────────────────────────
 if [[ "$TOOL_NAME" == "talk_end" ]]; then
-  # Show the actual reply: it carries the peer-notification warning when the
-  # local hangup succeeded but the partner was not told.
-  emit_simple "$RESULT"
+  emit_simple "talk ended"
   exit 0
 fi
 

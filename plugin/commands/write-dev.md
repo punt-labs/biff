@@ -19,15 +19,10 @@ Call `mcp__plugin_biff-dev_tty__write` with `to` and `message` set to the parsed
 
 ## Auto-poll for response
 
-After sending the message, ensure a polling fallback exists only when channels
-may not deliver replies. Run this section only if a biff startup note says
-channels are not live or may not be live in this session. Otherwise skip it:
-live channel events already cover replies, and a cron would poll needlessly.
+After sending the message, ensure a polling loop exists to catch replies:
 
-If this section applies:
-
-1. Call `CronList` and check if any listed job has a `prompt` field that exactly matches `/biff-dev:read-dev` and is recurring. A one-time job does not count as a polling loop.
-2. If no recurring `/biff-dev:read-dev` cron exists, call `CronCreate` with:
+1. Call `CronList` and check if any listed job has a `prompt` field that exactly matches `/biff-dev:read-dev`.
+2. If no existing `/biff-dev:read-dev` cron, call `CronCreate` with:
    - `cron`: `*/5 * * * *`
    - `prompt`: `/biff-dev:read-dev`
    - `recurring`: true
