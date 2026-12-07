@@ -14,12 +14,12 @@ import pytest
 from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.run_dir import RunDir
+from tests._biffd_guard import BiffdGuard
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from tests._biffd_guard import BiffdGuard
 
 _IDLE = "import time; time.sleep(60)"
 
