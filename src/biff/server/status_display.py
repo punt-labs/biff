@@ -5,11 +5,37 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
+from biff.models import UnreadSummary
+
 if TYPE_CHECKING:
-    from biff.models import BiffConfig, UnreadSummary, WallPost
+    from biff.models import BiffConfig, WallPost
     from biff.server.display_queue import DisplayItem, DisplayQueue
 
 __all__ = ["StatusDisplay", "StatusFileWriter", "StatusSubject", "WallVoice"]
+
+
+class _Arrivals(Protocol):
+    """What biffd's ``arrivals`` reply says that the status file shows."""
+
+    @property
+    def unread(self) -> int:
+        """Unread mail."""
+        ...
+
+    @property
+    def user(self) -> str:
+        """The user biffd named the session as."""
+        ...
+
+    @property
+    def mesg_on(self) -> bool:
+        """Whether the session takes messages."""
+        ...
+
+    @property
+    def plan(self) -> str:
+        """The session's plan."""
+        ...
 
 
 class StatusFileWriter(Protocol):
@@ -87,26 +113,29 @@ class StatusDisplay:
     def write(
         self,
         subject: StatusSubject,
-        summary: UnreadSummary,
-        *,
-        biff_enabled: bool,
-        plan: str,
+        arrivals: _Arrivals,
         tty_name: str,
     ) -> None:
-        """Write *subject*'s status file from its display queue, rotating it if due."""
+        """Write *subject*'s status file from biffd's *arrivals* and its queue.
+
+        The user is the one biffd named the session as, which can differ from
+        the one this process resolved: the status line shows the name others
+        address.  *tty_name* is the name to show, a rename biffd has not yet
+        confirmed included.
+        """
         if subject.unread_path is None:
             return
         # Rotation is computed here, when the queue is read, not by a timer.
         subject.display_queue.advance_if_due()
         self._write_file(
             subject.unread_path,
-            summary,
+            UnreadSummary(count=arrivals.unread),
             repo_name=subject.config.repo_name,
-            user=subject.config.user,
+            user=arrivals.user,
             tty_name=tty_name,
-            biff_enabled=biff_enabled,
+            biff_enabled=arrivals.mesg_on,
             display_items=subject.display_queue.snapshot(),
-            plan=plan,
+            plan=arrivals.plan,
         )
 
     def announce(self, wall: WallPost | None) -> None:

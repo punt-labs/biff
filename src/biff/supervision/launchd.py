@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -44,6 +45,13 @@ class LaunchdBackend:
     # must wait longer than that, and a restart must wait longer than launchd.
     EXIT_TIMEOUT_SECONDS: ClassVar[int] = 40
     UNLOAD_WAIT_SECONDS: ClassVar[float] = 50.0
+    # Homebrew on Apple silicon, then Homebrew on Intel, then the system.
+    SYSTEM_PATH: ClassVar[tuple[str, ...]] = (
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+    )
 
     _spec: ServiceSpec
     _plist_path: Path
@@ -91,6 +99,25 @@ class LaunchdBackend:
         """Return the plist path."""
         return self._plist_path
 
+    @classmethod
+    def service_path(cls) -> str:
+        """Return the ``PATH`` the LaunchAgent runs biffd with.
+
+        launchd gives an agent only ``/usr/bin:/bin:/usr/sbin:/sbin``, and biffd
+        names a session's user by running ``gh``, which Homebrew installs in
+        ``/opt/homebrew/bin`` on Apple silicon.  Without it biffd falls back to
+        the login name and every session gets a different user than its owner
+        expects.  The directory ``gh`` is in at install time comes first, so a
+        ``gh`` installed elsewhere is found too.
+        """
+        gh = shutil.which("gh")
+        dirs = [
+            str(Path.home() / ".local" / "bin"),
+            *([str(Path(gh).parent)] if gh else []),
+            *cls.SYSTEM_PATH,
+        ]
+        return ":".join(dict.fromkeys(dirs))
+
     def plist_bytes(self) -> bytes:
         """Return the plist for the service.
 
@@ -101,7 +128,6 @@ class LaunchdBackend:
         keep_alive: bool | dict[str, bool] = (
             {"SuccessfulExit": False} if self._spec.restart_on_crash_only else True
         )
-        local_bin = str(Path.home() / ".local" / "bin")
         log = str(Path(self._spec.log_path).expanduser())
         return plistlib.dumps(
             {
@@ -113,9 +139,7 @@ class LaunchdBackend:
                 "ExitTimeOut": self.EXIT_TIMEOUT_SECONDS,
                 "StandardOutPath": log,
                 "StandardErrorPath": log,
-                "EnvironmentVariables": {
-                    "PATH": f"{local_bin}:/usr/local/bin:/usr/bin:/bin",
-                },
+                "EnvironmentVariables": {"PATH": self.service_path()},
             }
         )
 

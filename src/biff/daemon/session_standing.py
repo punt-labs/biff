@@ -33,7 +33,7 @@ class SessionStanding:
         return self
 
     async def facts(self) -> dict[str, JsonValue]:
-        """Return the ``mesg``, ``plan``, ``tty_name`` and the talk's standing.
+        """Return the user, ``mesg``, ``plan``, ``tty_name`` and the talk's standing.
 
         An absent row is not off, so events are not held for it; that is said once
         per session, since nothing else would show it.
@@ -48,6 +48,7 @@ class SessionStanding:
                 ctx.session_key,
             )
         return {
+            "user": ctx.user,
             "mesg": True if row is None else row.biff_enabled,
             "plan": "" if row is None else row.plan,
             "tty_name": "" if row is None else row.tty_name,

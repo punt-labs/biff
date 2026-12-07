@@ -8,11 +8,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from biff.models import BiffConfig, UnreadSummary, WallPost
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.display_queue import DisplayQueue
 from biff.server.status_display import StatusDisplay
+from tests._arrivals import QUIET_ARRIVALS
 
 if TYPE_CHECKING:
     from biff.server.display_queue import DisplayItem
+
+
+def _arrivals(*, unread: int, user: str, plan: str, mesg: bool) -> ArrivalsSnapshot:
+    return ArrivalsSnapshot.of(
+        {**QUIET_ARRIVALS, "unread": unread, "user": user, "plan": plan, "mesg": mesg}
+    )
 
 
 @dataclass
@@ -81,17 +89,17 @@ def test_write_hands_the_file_port_the_subject_identity_and_queue() -> None:
 
     display.write(
         _subject(Path("unread.json")),
-        UnreadSummary(count=3),
-        biff_enabled=False,
-        plan="ship it",
-        tty_name="tty7",
+        _arrivals(unread=3, user="gh-login", plan="ship it", mesg=False),
+        "tty7",
     )
 
     [(path, summary, fields)] = writes.calls
     assert (path, summary.count) == (Path("unread.json"), 3)
+    # The user is the one biffd named the session as, not this process's own
+    # resolution ("kai"): the status line shows the name teammates address.
     assert fields == {
         "repo_name": "r",
-        "user": "kai",
+        "user": "gh-login",
         "tty_name": "tty7",
         "biff_enabled": False,
         "display_items": [],
@@ -104,10 +112,8 @@ def test_write_does_nothing_for_a_session_without_a_status_file() -> None:
 
     StatusDisplay(writes, _Spoken([])).write(
         _subject(None),
-        UnreadSummary(count=1),
-        biff_enabled=True,
-        plan="",
-        tty_name="tty1",
+        _arrivals(unread=1, user="kai", plan="", mesg=True),
+        "tty1",
     )
 
     assert writes.calls == []

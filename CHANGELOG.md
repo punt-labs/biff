@@ -62,6 +62,28 @@
 
 ### Fixed
 
+- A Claude Code session no longer has every biff tool call refused with
+  "already belongs to … on another relay" when biffd and `biff mcp` resolve
+  different users. The SessionStart hook let biffd name the session's user,
+  while `biff mcp` sent the user it resolved itself. biffd runs under the
+  launch agent, which on macOS had no `gh` on its `PATH`, so biffd fell back
+  to the login name while `biff mcp` used the GitHub login. `biff mcp` now
+  sends a user only when `--user` gives one (`biff --user X mcp` or
+  `biff mcp --user X`) or `BIFF_USER` is set, so biffd names the user for the
+  hook and the MCP server alike.
+- The status line shows the user biffd named the session as, which is the name
+  teammates address it by. The MCP server used to overwrite it with the user it
+  resolved in its own process. biffd's `arrivals` reply carries the `user`.
+- The launch agent `biff install` writes on macOS runs biffd with `gh` on its
+  `PATH`: Homebrew's `/opt/homebrew/bin`, and the directory `gh` was found in
+  at install time. biffd then names sessions by their GitHub login. Run
+  `biff install` again to rewrite an existing launch agent.
+- When `gh api user` gives no GitHub login and biff names sessions by the
+  login name instead, biff's log says so once, with the name it used and how to
+  choose another. It used to log this only at debug level.
+- A refusal for a session id that is already in use says which part differs.
+  A different user reads "already belongs to kai, not eric"; "on another
+  relay" now means only that the relay differs.
 - biffd refuses a session that connects while it is shutting down, with the
   error code `relay_closed`. Before, it opened a new relay connection that
   nothing would ever close.

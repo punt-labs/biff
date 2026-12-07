@@ -150,6 +150,7 @@ class _Biffd:
                 partner="",
                 partner_tty="",
                 tty_name="",
+                user="kai",
             )
         )
 

@@ -36,14 +36,20 @@ class McpAssembly:
     """The resolved process configuration, and the server it asks for."""
 
     resolved: ResolvedConfig
+    # `biff mcp --user`, None without it: the launch's own caller policy.
     user: str | None
+    # The user either --user spelling names, None for none: what biffd is told.
+    named_user: str | None
     toggle: RepoToggle
     display: StatusDisplay
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
         state = McpLaunch(self.resolved, self.toggle, self.display).state()
-        link = McpLink.for_host(user=self.resolved.config.user, cwd=str(Path.cwd()))
+        # Only a --user name goes to biffd. Without one biffd resolves the user,
+        # as it does for the session's hooks, so the two cannot name different
+        # users for one session and have every call refused.
+        link = McpLink.for_host(user=self.named_user or "", cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)

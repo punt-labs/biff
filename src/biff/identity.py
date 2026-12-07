@@ -8,6 +8,7 @@ reads biff's YAML config, so this module never imports ``biff.config``.
 
 from __future__ import annotations
 
+import functools
 import getpass
 import logging
 import os
@@ -619,7 +620,24 @@ def resolve_mcp_identity(
     os_user = get_os_user()
     if os_user is None:
         raise SystemExit(_NO_USER_MSG)
+    _say_login_name_fallback(os_user)
     return os_user, "", ""
+
+
+@functools.cache
+def _say_login_name_fallback(os_user: str) -> None:
+    """Warn, once per login, that a session is named by the login name.
+
+    biffd names every Claude Code session through this chain, on every hook's
+    hello. A ``gh`` it cannot run or that is not logged in renames the session
+    without an error anywhere, so the first fallback is a warning in the log.
+    """
+    logger.warning(
+        "naming sessions %s, the login name: gh api user gave no GitHub login "
+        "(gh missing from PATH, not logged in, or failing); pass --user or set "
+        "BIFF_USER to choose the name",
+        os_user,
+    )
 
 
 def owner_name(repo_root: Path | None) -> str:

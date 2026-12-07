@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from fastmcp.exceptions import ToolError
 
-from biff.models import UnreadSummary
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.background_work import BackgroundWork
 from biff.server.daemon_calls import BiffdRefusedError, DaemonCalls
@@ -278,13 +277,7 @@ class DaemonDescriptions:
         state = self._state
         if state.unread_path is None:
             return
-        state.display.write(
-            state,
-            UnreadSummary(count=snapshot.unread),
-            biff_enabled=snapshot.mesg_on,
-            plan=snapshot.plan,
-            tty_name=self._name(snapshot),
-        )
+        state.display.write(state, snapshot, self._name(snapshot))
 
     def _name(self, snapshot: ArrivalsSnapshot) -> str:
         """Return the session's name: the user's rename until biffd's row shows it."""

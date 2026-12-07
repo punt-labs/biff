@@ -270,14 +270,12 @@ class Session:
             RefusalError: The hello names the same session id for another
                 user or relay target.
         """
-        if (
-            resolved.config.user != self._context.user
-            or resolved.target != self._target
-        ):
-            msg = (
-                f"session {self._session_id} already belongs to "
-                f"{self._context.user} on another relay; use a different session id"
-            )
+        owner = f"session {self._session_id} already belongs to {self._context.user}"
+        if resolved.config.user != self._context.user:
+            msg = f"{owner}, not {resolved.config.user}; use a different session id"
+            raise RefusalError.of(ErrorCode.SESSION_CONFLICT, msg)
+        if resolved.target != self._target:
+            msg = f"{owner} on another relay; use a different session id"
             raise RefusalError.of(ErrorCode.SESSION_CONFLICT, msg)
 
     def check_ends_for(self, hello: Hello) -> None:
