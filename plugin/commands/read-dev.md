@@ -88,8 +88,10 @@ user's display; this command never reads it.
      session-scoped, so a bare `<user>` can fail to resolve).
    - If it returns talk messages, surface them.
    - If it says there is nothing new, emit nothing for talk.
-2. **Mail** — call `mcp__plugin_biff-dev_tty__read_messages`. The tool retries a transport
-   error once internally, per inbox, and never raises for one.
+2. **Mail** — call `mcp__plugin_biff-dev_tty__read_messages`.
+   - If the call itself errors (a tool error with no result text), report that
+     the mail check failed and include the error message. Never report it as an
+     empty inbox.
    - If the result starts with "Could not check ", surface it plainly — this
      is the automated path, so a silently-swallowed failure here persists the
      longest. It can appear standalone or as a leading line before rendered
@@ -100,6 +102,11 @@ user's display; this command never reads it.
    - Otherwise emit the result exactly as returned — character for character,
      including the leading ▶ unicode character. Do not reformat, add
      commentary, wrap in code fences, convert to markdown tables, or add boxes.
+   - If the last line says "more unread; call read_messages again", the batch
+     left mail behind. Emit the batch without that last line, then call
+     `read_messages` again and handle its result the same way. Stop after 5
+     batches in one check; if mail still remains, say how many messages are
+     unread and that the next check will continue.
 3. If both report nothing new, emit nothing.
 
 ### D. `/biff-dev:read-dev status` — show polling config
@@ -112,18 +119,24 @@ user's display; this command never reads it.
 To delete existing auto-poll cron jobs:
 
 1. Call `CronList`.
-2. For every line whose prompt suffix is exactly `: /biff-dev:read-dev` OR
-   exactly `: /biff-dev:poll-dev` — that is, the text after the final
-   colon-space separator is the literal string `/biff-dev:read-dev` or the
-   legacy string `/biff-dev:poll-dev`, with no trailing space and no argument —
-   extract the job ID (the first whitespace-separated token on the line).
+2. For every job whose complete `prompt` value is exactly `/biff-dev:read-dev`
+   or exactly `/biff-dev:poll-dev` — compare the whole prompt field, not a
+   suffix of the line — delete it by its job ID.
    `/biff-dev:poll-dev` predates #414, which folded polling into
    `/biff-dev:read-dev`; a durable cron job created before that merge still
    fires the now-deleted `/biff-dev:poll-dev` command, so it must be swept
    alongside `/biff-dev:read-dev` jobs or it strands as a dead loop.
 3. Call `CronDelete` for each matching ID.
 
-Lines whose prompt is `/biff-dev:read-dev <something>` or
-`/biff-dev:poll-dev <something>` (an argument-bearing invocation, not a bare
-auto-poll job) must not be deleted. Match on the exact `: /biff-dev:read-dev`
-or `: /biff-dev:poll-dev` suffix only.
+Jobs whose prompt contains anything more than the bare command must not be
+deleted: `/biff-dev:read-dev <something>`, `/biff-dev:poll-dev <something>`, and
+a user's reminder such as `Check the inbox later: /biff-dev:read-dev`.
+414, which folded polling into
+   `/biff-dev:read-dev`; a durable cron job created before that merge still
+   fires the now-deleted `/biff-dev:poll-dev` command, so it must be swept
+   alongside `/biff-dev:read-dev` jobs or it strands as a dead loop.
+3. Call `CronDelete` for each matching ID.
+
+Jobs whose prompt contains anything more than the bare command must not be
+deleted: `/biff-dev:read-dev <something>`, `/biff-dev:poll-dev <something>`, and
+a user's reminder such as `Check the inbox later: /biff-dev:read-dev`.
