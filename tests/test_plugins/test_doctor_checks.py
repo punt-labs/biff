@@ -8,6 +8,7 @@ import pytest
 
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
+from biff.plugins.contract import CheckResult
 
 _NOWHERE = Path("/nonexistent/settings.json")
 _OPT_OUTS = (
@@ -50,7 +51,14 @@ def test_a_clean_environment_passes(value: str) -> None:
 
 def test_doctor_reports_the_shell_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISABLE_TELEMETRY", "1")
-    messages = [c.message for c in ClaudeCodeInstaller().check(None)]
+
+    def no_live_check(_self: DoctorChecks) -> tuple[CheckResult, ...]:
+        # The live check asks biffd, which would start a real daemon.
+        raise AssertionError
+
+    monkeypatch.setattr(DoctorChecks, "channel_check", no_live_check)
+    checks = iter(ClaudeCodeInstaller().check(None))
+    messages = [next(checks).message for _ in range(3)]  # through the Channels line
     assert any("DISABLE_TELEMETRY is set" in m for m in messages)
 
 
