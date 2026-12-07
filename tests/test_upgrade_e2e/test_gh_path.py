@@ -25,15 +25,19 @@ async def _open_and_call(rig: UpgradeRig, user: str) -> tuple[list[ToolAnswer], 
     """
     session_id = str(uuid.uuid4())
     scripts = await rig.start_session(session_id, rig.repo)
-    hook = await rig.start_session_directly(session_id, rig.repo)
+    # Check the shipped scripts' registration before any direct hook call, which
+    # could register the session even when the scripts silently failed.
     held = await rig.who()
+    assert rig.users_in(held) == {user}, (
+        f"hook scripts: {scripts}\nwho before the direct hook: {held!r}\n{rig.logs()}"
+    )
+    hook = await rig.start_session_directly(session_id, rig.repo)
     answers = await rig.call_tools(session_id, rig.repo, _CALLS)
     report = (
         f"hook scripts: {scripts}\ndirect hook: {hook}\n"
         f"who before the tools: {held!r}\nanswers: {answers}\n{rig.logs()}"
     )
     assert hook.returncode == 0, report
-    assert rig.users_in(held) == {user}, report
     return answers, report
 
 
