@@ -153,6 +153,23 @@ async def test_a_session_id_cannot_be_claimed_by_another_user(
     with pytest.raises(DaemonError) as caught:
         await harness.connect("s-kai", "eric")
     assert caught.value.code is ErrorCode.SESSION_CONFLICT
+    # A user mismatch says so; calling it another relay sent the operator
+    # looking at relay config when the two clients disagreed on the user.
+    assert "kai, not eric" in str(caught.value)
+    assert "relay" not in str(caught.value)
+
+
+async def test_a_hello_naming_no_user_joins_the_session_as_its_user(
+    harness: Harness,
+) -> None:
+    # The session's first hello named eric; a later hello names no user and
+    # biffd now resolves kai (gh failed this time, say). It is the same
+    # session, so it attaches as eric instead of being refused.
+    await harness.connect("s-1", "eric")
+    later = await harness.connect("s-1", "")
+    who = cast("dict[str, object]", await later.request("who"))
+    assert who["error"] is False
+    assert "eric" in str(who["data"])
 
 
 async def test_a_session_id_cannot_move_to_another_relay_target(
@@ -162,6 +179,7 @@ async def test_a_session_id_cannot_move_to_another_relay_target(
     with pytest.raises(DaemonError) as caught:
         await harness.connect("s-kai", "kai", cwd="/work/repo-b")
     assert caught.value.code is ErrorCode.SESSION_CONFLICT
+    assert "another relay" in str(caught.value)
 
 
 async def test_the_daemon_heartbeats_each_attached_session_once(

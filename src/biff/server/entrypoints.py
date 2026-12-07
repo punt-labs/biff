@@ -36,9 +36,12 @@ class McpServerOptions:
         default_user: str | None = None,
     ) -> ChannelServer[ServerState]:
         """Resolve configuration and build an unbound MCP server."""
-        resolved = load_mcp_config(user_override=self.user or default_user)
+        # `biff --user X mcp` and `biff mcp --user X` both name the user biffd is
+        # told; only the second, the launch's own, also lets unstamped calls in.
+        named = self.user or default_user
+        resolved = load_mcp_config(user_override=named)
 
-        return McpServerBuilder(resolved, self, toggle, display).create_server()
+        return McpServerBuilder(resolved, self, named, toggle, display).create_server()
 
     def _observed_server(self, ctx: typer.Context) -> ChannelServer[ServerState]:
         invocation = ctx.find_object(McpInvocation)

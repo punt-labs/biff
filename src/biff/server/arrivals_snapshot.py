@@ -58,6 +58,9 @@ class ArrivalsSnapshot:
     partner: str
     partner_tty: str
     tty_name: str
+    # The user biffd named the session as: the name teammates address it by,
+    # which the status line shows rather than the one this process resolved.
+    user: str
 
     @classmethod
     def of(cls, data: dict[str, object]) -> Self:
@@ -85,6 +88,7 @@ class ArrivalsSnapshot:
                 partner=cls._text("partner", data["partner"]),
                 partner_tty=cls._text("partner_tty", data["partner_tty"]),
                 tty_name=cls._text("tty_name", data["tty_name"]),
+                user=cls._text("user", data["user"]),
             )
         except KeyError as exc:
             msg = f"an arrivals reply this client cannot read: {exc.args[0]} is missing"

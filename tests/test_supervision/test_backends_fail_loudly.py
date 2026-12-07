@@ -288,6 +288,32 @@ class TestLaunchdPlist:
     def test_a_crash_loop_is_throttled(self, home: Path) -> None:
         assert self._plist(home)["ThrottleInterval"] == 30
 
+    def _path(self, home: Path) -> list[str]:
+        env = self._plist(home)["EnvironmentVariables"]
+        assert isinstance(env, dict)
+        path = cast("dict[str, str]", env)["PATH"]
+        return path.split(":")
+
+    def test_biffd_finds_homebrews_gh_on_apple_silicon(self, home: Path) -> None:
+        # biffd names a session's user with gh; without it every session it
+        # opens gets the login name, not the GitHub login biff mcp expects.
+        assert "/opt/homebrew/bin" in self._path(home)
+
+    def test_biffd_finds_gh_where_the_installer_found_it(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gh_dir = home / "elsewhere" / "bin"
+        gh_dir.mkdir(parents=True)
+        gh = gh_dir / "gh"
+        gh.write_text("#!/bin/sh\n")
+        gh.chmod(0o755)
+        monkeypatch.setenv("PATH", str(gh_dir))
+        assert str(gh_dir) in self._path(home)
+
+    def test_the_path_names_each_directory_once(self, home: Path) -> None:
+        path = self._path(home)
+        assert len(path) == len(set(path))
+
     def test_launchd_waits_for_the_daemons_whole_stop_before_it_kills_it(
         self, home: Path
     ) -> None:

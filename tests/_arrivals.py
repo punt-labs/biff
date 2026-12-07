@@ -17,4 +17,5 @@ QUIET_ARRIVALS: Final[dict[str, object]] = {
     "phase": "idle",
     "partner": "",
     "partner_tty": "",
+    "user": "kai",
 }

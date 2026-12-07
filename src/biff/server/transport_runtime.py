@@ -26,13 +26,19 @@ class McpServerBuilder:
 
     _resolved: ResolvedConfig
     _options: McpServerOptions
+    # The user a --user option names; None means biffd names the session.
+    _named_user: str | None
     _toggle: RepoToggle
     _display: StatusDisplay
 
     def create_server(self) -> ChannelServer[ServerState]:
         """Create unbound resources with the launch's default caller policy."""
         return McpAssembly(
-            self._resolved, self._options.user, self._toggle, self._display
+            self._resolved,
+            self._options.user,
+            self._named_user,
+            self._toggle,
+            self._display,
         ).server()
 
 

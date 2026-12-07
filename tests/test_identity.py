@@ -21,6 +21,7 @@ from biff.identity import (
     get_os_user,
     owner_name,
     resolve_agent_identity_from_disk,
+    resolve_mcp_identity,
 )
 
 from ._identity_fixtures import write_gitmodules_ethos
@@ -67,6 +68,13 @@ class TestGetGithubIdentity:
             mock_run.return_value.returncode = 1
             mock_run.return_value.stdout = ""
             assert get_github_identity() is None
+
+    def test_a_stalled_gh_gives_up_and_returns_none(self) -> None:
+        # biffd names every session on its hello; a hung gh must not hold it.
+        stalled = subprocess.TimeoutExpired(cmd=["gh"], timeout=3.0)
+        with patch("biff.identity.subprocess.run", side_effect=stalled) as mock_run:
+            assert get_github_identity() is None
+        assert mock_run.call_args.kwargs["timeout"] > 0
 
     def test_failure_logs_at_debug_without_stderr(
         self, caplog: pytest.LogCaptureFixture
@@ -729,3 +737,61 @@ class TestResolveAgentIdentityFromDisk:
         assert result is not None
         assert result.handle == "claude"
         assert result.handle != "evil-impersonator"
+
+
+# -- resolve_mcp_identity: the login-name fallback --
+
+
+class TestLoginNameFallback:
+    """biffd names every Claude Code session with this chain; a fallback is said."""
+
+    def test_falling_back_to_the_login_name_is_a_warning(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.delenv("BIFF_USER", raising=False)
+        login = f"login-{tmp_path.name}"
+        with (
+            patch("biff.identity.get_github_identity", return_value=None),
+            patch("biff.identity.get_os_user", return_value=login),
+            caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
+        ):
+            assert resolve_mcp_identity(tmp_path, None)[0] == login
+        assert [r.levelno for r in caplog.records] == [logging.WARNING]
+        assert login in caplog.text
+        assert "gh" in caplog.text
+
+    def test_the_warning_is_said_once_per_login(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        # biffd resolves on every hook's hello; one line, not one per tool call.
+        monkeypatch.delenv("BIFF_USER", raising=False)
+        login = f"once-{tmp_path.name}"
+        with (
+            patch("biff.identity.get_github_identity", return_value=None),
+            patch("biff.identity.get_os_user", return_value=login),
+            caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
+        ):
+            resolve_mcp_identity(tmp_path, None)
+            resolve_mcp_identity(tmp_path, None)
+        assert len(caplog.records) == 1
+
+    def test_a_github_login_says_nothing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.delenv("BIFF_USER", raising=False)
+        found = GitHubIdentity(login="kai", display_name="Kai")
+        with (
+            patch("biff.identity.get_github_identity", return_value=found),
+            caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
+        ):
+            assert resolve_mcp_identity(tmp_path, None)[0] == "kai"
+        assert caplog.records == []

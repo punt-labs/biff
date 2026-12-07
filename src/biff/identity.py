@@ -8,6 +8,7 @@ reads biff's YAML config, so this module never imports ``biff.config``.
 
 from __future__ import annotations
 
+import functools
 import getpass
 import logging
 import os
@@ -30,6 +31,9 @@ logger = logging.getLogger(__name__)
 # ``agent`` field of ``.punt-labs/ethos.yaml``.
 _AGENT_HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _QUOTED_RE = re.compile(r"([\"'])(.*)\1")  # a git value stored quoted
+# A stalled ``gh`` must not hold a handshake past its deadline; the OS login is
+# the fallback when this lookup gives up.
+_GH_TIMEOUT_SECONDS = 3.0
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,7 @@ def get_github_identity() -> GitHubIdentity | None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=_GH_TIMEOUT_SECONDS,
         )
         if result.returncode != 0:
             # debug, not warning: the common case on a machine without
@@ -70,6 +75,9 @@ def get_github_identity() -> GitHubIdentity | None:
             return None
         return GitHubIdentity(login=login.strip(), display_name=display_name.strip())
     except FileNotFoundError:
+        return None
+    except subprocess.TimeoutExpired:
+        logger.debug("gh api user timed out after %gs", _GH_TIMEOUT_SECONDS)
         return None
 
 
@@ -619,7 +627,24 @@ def resolve_mcp_identity(
     os_user = get_os_user()
     if os_user is None:
         raise SystemExit(_NO_USER_MSG)
+    _say_login_name_fallback(os_user)
     return os_user, "", ""
+
+
+@functools.cache
+def _say_login_name_fallback(os_user: str) -> None:
+    """Warn, once per login, that a session is named by the login name.
+
+    biffd names every Claude Code session through this chain, on every hook's
+    hello. A ``gh`` it cannot run or that is not logged in renames the session
+    without an error anywhere, so the first fallback is a warning in the log.
+    """
+    logger.warning(
+        "naming sessions %s, the login name: gh api user gave no GitHub login "
+        "(gh missing from PATH, not logged in, or failing); pass --user or set "
+        "BIFF_USER to choose the name",
+        os_user,
+    )
 
 
 def owner_name(repo_root: Path | None) -> str:

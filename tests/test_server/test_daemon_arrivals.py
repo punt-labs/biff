@@ -52,6 +52,7 @@ def _snapshot(
         partner="",
         partner_tty="",
         tty_name="",
+        user="kai",
     )
 
 
