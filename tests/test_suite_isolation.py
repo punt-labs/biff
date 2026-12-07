@@ -62,7 +62,8 @@ def _kill(pid: int) -> None:
 
 
 def test_a_test_starts_with_no_biffd_child(biffd_guard: BiffdGuard) -> None:
-    assert biffd_guard.scan().biffd == ()
+    # A failure names each leftover daemon's age and command line, its source.
+    assert [BiffdGuard.describe(p) for p in biffd_guard.scan().biffd] == []
 
 
 def test_the_guard_sees_a_biffd_the_test_started(biffd_guard: BiffdGuard) -> None:
