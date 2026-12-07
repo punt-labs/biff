@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import http.client
 import json
 import os
 import re
 import shutil
+import signal
 import sys
 import time
 from dataclasses import dataclass
@@ -253,6 +255,7 @@ class UpgradeRig:
         argv: list[str], *, cwd: Path, env: dict[str, str], stdin: str = ""
     ) -> HookRun:
         """Run *argv* (an absolute executable) and return how it ended."""
+        # Its own process group, so a timeout kills the command and what it started.
         proc = await asyncio.create_subprocess_exec(
             *argv,
             cwd=cwd,
@@ -260,8 +263,24 @@ class UpgradeRig:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
-        out, err = await asyncio.wait_for(proc.communicate(stdin.encode()), timeout=60)
+        try:
+            out, err = await asyncio.wait_for(
+                proc.communicate(stdin.encode()), timeout=60
+            )
+        except TimeoutError:
+            _kill_group(proc)
+            out, err = await proc.communicate()
+            msg = (
+                f"{' '.join(argv)} did not finish within 60s\n"
+                f"stdout: {out.decode()}\nstderr: {err.decode()}"
+            )
+            raise AssertionError(msg) from None
+        except asyncio.CancelledError:
+            _kill_group(proc)
+            await proc.wait()
+            raise
         assert proc.returncode is not None
         return HookRun(" ".join(argv), proc.returncode, out.decode(), err.decode())
 
