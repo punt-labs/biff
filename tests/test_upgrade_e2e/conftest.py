@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import socket
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -14,13 +13,6 @@ from tests.test_upgrade_e2e.service import ServiceLaunch
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from pathlib import Path
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        port: int = s.getsockname()[1]
-        return port
 
 
 @asynccontextmanager
@@ -37,7 +29,7 @@ async def _running(
     UpgradeRig.write_gh(stub)
     launch = ServiceLaunch.from_plist(
         tmp_path / "home",
-        _free_port(),
+        0,  # biffd binds a free port itself and writes it to its port file
         monkeypatch,
         gh_dir=stub if gh_on_service_path else None,
     )

@@ -88,8 +88,7 @@ class ArrivalsSnapshot:
                 partner=cls._text("partner", data["partner"]),
                 partner_tty=cls._text("partner_tty", data["partner_tty"]),
                 tty_name=cls._text("tty_name", data["tty_name"]),
-                # An older biffd omits the user; "" means the caller falls back.
-                user=cls._text("user", data["user"]) if "user" in data else "",
+                user=cls._text("user", data["user"]),
             )
         except KeyError as exc:
             msg = f"an arrivals reply this client cannot read: {exc.args[0]} is missing"

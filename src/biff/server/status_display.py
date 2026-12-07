@@ -131,8 +131,7 @@ class StatusDisplay:
             subject.unread_path,
             UnreadSummary(count=arrivals.unread),
             repo_name=subject.config.repo_name,
-            # An older biffd sends no user: show the identity this process resolved.
-            user=arrivals.user or subject.config.user,
+            user=arrivals.user,
             tty_name=tty_name,
             biff_enabled=arrivals.mesg_on,
             display_items=subject.display_queue.snapshot(),

@@ -84,6 +84,11 @@
 - When `gh api user` gives no GitHub login and biff names sessions by the
   login name instead, biff's log says so once, with the name it used and how to
   choose another. It used to log this only at debug level.
+- A hook or `biff mcp` that names no user joins its session as the user biffd
+  named it at its first hello, instead of being refused when biffd's naming
+  comes out differently this time (`gh` failing or timing out). A client that
+  names a different user is still refused. `gh api user` gives up after 3
+  seconds, so a stalled `gh` cannot hold biffd's answer to a hello.
 - A refusal for a session id that is already in use says which part differs.
   A different user reads "already belongs to kai, not eric"; "on another
   relay" now means only that the relay differs.

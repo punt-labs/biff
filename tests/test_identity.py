@@ -69,6 +69,13 @@ class TestGetGithubIdentity:
             mock_run.return_value.stdout = ""
             assert get_github_identity() is None
 
+    def test_a_stalled_gh_gives_up_and_returns_none(self) -> None:
+        # biffd names every session on its hello; a hung gh must not hold it.
+        stalled = subprocess.TimeoutExpired(cmd=["gh"], timeout=3.0)
+        with patch("biff.identity.subprocess.run", side_effect=stalled) as mock_run:
+            assert get_github_identity() is None
+        assert mock_run.call_args.kwargs["timeout"] > 0
+
     def test_failure_logs_at_debug_without_stderr(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:

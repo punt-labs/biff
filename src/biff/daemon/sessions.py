@@ -263,15 +263,20 @@ class Session:
             run=self.run,
         )
 
-    def check_same(self, resolved: ResolvedSession) -> None:
+    def check_same(self, resolved: ResolvedSession, *, named: bool) -> None:
         """Refuse a hello that would move this session to another user or relay.
+
+        *named*: the hello stated its user.  One that did not joins the session
+        as the user it already has: biffd named it once, and a later resolution
+        can differ for a reason that is not the caller's (``gh`` failing or
+        timing out this time), which must not lock the session's own clients out.
 
         Raises:
             RefusalError: The hello names the same session id for another
-                user or relay target.
+                user, or for another relay target.
         """
         owner = f"session {self._session_id} already belongs to {self._context.user}"
-        if resolved.config.user != self._context.user:
+        if named and resolved.config.user != self._context.user:
             msg = f"{owner}, not {resolved.config.user}; use a different session id"
             raise RefusalError.of(ErrorCode.SESSION_CONFLICT, msg)
         if resolved.target != self._target:
@@ -491,7 +496,7 @@ class SessionTable:
                 if self._sink is not None:
                     session.outbox.seal(partial(self._sink, session))
             else:
-                session.check_same(resolved)
+                session.check_same(resolved, named=bool(hello.user))
                 if session.is_dormant:
                     await session.revive()
             if hello.client == "cli":

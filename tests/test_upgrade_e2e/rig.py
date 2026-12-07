@@ -156,13 +156,23 @@ class UpgradeRig:
         raise AssertionError(msg)
 
     @property
-    def port(self) -> int:
-        """The port the service file starts biffd on."""
-        return int(self._launch.argv[self._launch.argv.index("--port") + 1])
+    def _port_file(self) -> Path:
+        """Where biffd, started with ``--port 0``, writes the port it bound."""
+        return (
+            Path(self._launch.env["HOME"])
+            / ".punt-labs"
+            / "biff"
+            / "run"
+            / "serve.port"
+        )
 
     def _is_healthy(self) -> bool:
         """Return whether ``/health`` answers 200 with biffd's JSON."""
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1)
+        try:
+            port = int(self._port_file.read_text().strip())
+        except (FileNotFoundError, ValueError):
+            return False  # not bound yet, or the file is half written
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
         try:
             conn.request("GET", "/health")
             reply = conn.getresponse()
@@ -270,7 +280,7 @@ class UpgradeRig:
                 proc.communicate(stdin.encode()), timeout=60
             )
         except TimeoutError:
-            _kill_group(proc)
+            UpgradeRig._kill_group(proc)
             out, err = await proc.communicate()
             msg = (
                 f"{' '.join(argv)} did not finish within 60s\n"
@@ -278,11 +288,17 @@ class UpgradeRig:
             )
             raise AssertionError(msg) from None
         except asyncio.CancelledError:
-            _kill_group(proc)
+            UpgradeRig._kill_group(proc)
             await proc.wait()
             raise
         assert proc.returncode is not None
         return HookRun(" ".join(argv), proc.returncode, out.decode(), err.decode())
+
+    @staticmethod
+    def _kill_group(proc: asyncio.subprocess.Process) -> None:
+        """Kill *proc* and everything it started; one already gone is fine."""
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
 
     @staticmethod
     def _start_payload(session_id: str, cwd: Path) -> dict[str, object]:
