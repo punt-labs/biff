@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from biff.models import UserSession
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.channel_check_ask import DaemonAsk
-from biff.plugins.claude_code.channel_check_target import CheckTarget
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from tests.test_subprocess.test_channel_check import _session_key, repo_name
 from tests.test_subprocess.test_channel_mode import _Server
@@ -40,9 +40,20 @@ def biffd_environment(nats_server: str) -> dict[str, str]:
 class _RelayAsk:
     """Asks over a relay of its own: the server side under test, not the daemon hop."""
 
-    def __init__(self, url: str, repo: str) -> None:
+    def __init__(self, url: str, repo: str, user: str) -> None:
         self._url = url
         self._repo = repo
+        self._user = user
+
+    async def live_sessions(self) -> tuple[UserSession, ...]:
+        relay = NatsRelay(url=self._url, repo_name=self._repo)
+        try:
+            return tuple(await relay.list_sessions_for_user(self._user))
+        finally:
+            await relay.close()
+
+    async def close(self) -> None:
+        pass
 
     async def confirmed(self, session_key: str, seconds: float) -> bool:
         relay = NatsRelay(url=self._url, repo_name=self._repo)
@@ -56,11 +67,11 @@ class _RelayAsk:
             await relay.close()
 
 
-def _ask_over(url: str, repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _ask_over(url: str, repo: Path, user: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Make doctor's default ask a relay of its own, not the daemon hop."""
 
     def relay_ask(_user: str | None) -> _RelayAsk:
-        return _RelayAsk(url, repo_name(repo))
+        return _RelayAsk(url, repo_name(repo), user)
 
     monkeypatch.setattr(DaemonAsk, "for_this_process", staticmethod(relay_ask))
 
@@ -76,22 +87,21 @@ async def _registered(url: str, repo: Path, user: str) -> None:
 def test_doctor_reports_channel_live_for_a_session_that_acknowledges(
     biffd: Biffd, repo: Path, nats_server: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _ask_over(nats_server, repo, monkeypatch)
     server = _Server(biffd, repo, channel_mode=True, relay_url=nats_server)
+    _ask_over(nats_server, repo, server.user, monkeypatch)
     try:
         server.initialize()
         server.request("tools/call", {"name": "who", "arguments": {}})
         asyncio.run(_registered(nats_server, repo, server.user))
 
-        def target(_override: str | None) -> CheckTarget:
-            relay = NatsRelay(url=nats_server, repo_name=repo_name(repo))
-            return CheckTarget(relay, (server.user,))
+        def handles(_override: str | None) -> tuple[str, ...]:
+            return (server.user,)
 
         results: list[CheckResult] = []
         doctor = threading.Thread(
             target=lambda: results.extend(
                 DoctorChecks(
-                    biffd.home / "settings.json", {}, None, target
+                    biffd.home / "settings.json", {}, None, handles
                 ).channel_check()
             )
         )
@@ -119,19 +129,18 @@ def test_doctor_reports_not_confirmed_when_channels_are_off(
     biffd: Biffd, repo: Path, nats_server: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A server without channel mode cannot send the event: doctor says so."""
-    _ask_over(nats_server, repo, monkeypatch)
     server = _Server(biffd, repo, channel_mode=False, relay_url=nats_server)
+    _ask_over(nats_server, repo, server.user, monkeypatch)
     try:
         server.initialize()
         server.request("tools/call", {"name": "who", "arguments": {}})
         asyncio.run(_registered(nats_server, repo, server.user))
 
-        def target(_override: str | None) -> CheckTarget:
-            relay = NatsRelay(url=nats_server, repo_name=repo_name(repo))
-            return CheckTarget(relay, (server.user,))
+        def handles(_override: str | None) -> tuple[str, ...]:
+            return (server.user,)
 
         (line,) = DoctorChecks(
-            biffd.home / "settings.json", {}, None, target
+            biffd.home / "settings.json", {}, None, handles
         ).channel_check()
 
         assert not line.passed

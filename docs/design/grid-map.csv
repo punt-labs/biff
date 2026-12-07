@@ -34,7 +34,6 @@ biff.cli_key,tools,entry,yes,"a `biff` subcommand implementation that wires the 
 biff.cli_link,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_plan,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_repl,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_session,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk_outcome,tools,domain,no,
 biff.cli_talk_view,tools,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering
@@ -209,9 +208,8 @@ biff.plugins.claude_code._hook_entry,tools,adapters,no,
 biff.plugins.claude_code._hook_foreground,tools,adapters,no,
 biff.plugins.claude_code._hook_runtime,tools,adapters,no,
 biff.plugins.claude_code.channel_check_ask,tools,adapters,no,
-biff.plugins.claude_code.channel_check_relay,tools,adapters,no,
+biff.plugins.claude_code.channel_check_handles,tools,adapters,no,
 biff.plugins.claude_code.channel_check_report,tools,adapters,no,
-biff.plugins.claude_code.channel_check_target,tools,adapters,no,
 biff.plugins.claude_code.channel_gates,tools,adapters,no,
 biff.plugins.claude_code.claude_argv,tools,adapters,no,
 biff.plugins.claude_code.claude_launch,tools,adapters,no,

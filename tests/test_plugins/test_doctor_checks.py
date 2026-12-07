@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code.channel_check_target import CheckTarget
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
+from biff.plugins.contract import CheckResult
 
 _NOWHERE = Path("/nonexistent/settings.json")
 _OPT_OUTS = (
@@ -51,18 +51,25 @@ def test_a_clean_environment_passes(value: str) -> None:
 
 def test_doctor_reports_the_shell_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISABLE_TELEMETRY", "1")
-    messages = [c.message for c in ClaudeCodeInstaller().check(None)]
+
+    def no_live_check(_self: DoctorChecks) -> tuple[CheckResult, ...]:
+        # The live check asks biffd, which would start a real daemon.
+        raise AssertionError
+
+    monkeypatch.setattr(DoctorChecks, "channel_check", no_live_check)
+    checks = iter(ClaudeCodeInstaller().check(None))
+    messages = [next(checks).message for _ in range(3)]  # through the Channels line
     assert any("DISABLE_TELEMETRY is set" in m for m in messages)
 
 
-def _no_relay(_override: str | None) -> CheckTarget:
-    return CheckTarget(None, ("kai",))
+def _no_handles(_override: str | None) -> tuple[str, ...]:
+    return ()
 
 
 def test_all_ends_with_the_channel_check_and_it_is_informational() -> None:
-    checks = tuple(DoctorChecks(_NOWHERE, {}, None, _no_relay).all())
+    checks = tuple(DoctorChecks(_NOWHERE, {}, None, _no_handles).all())
     assert checks[-1].name == "Channel"
-    assert "needs the NATS relay" in checks[-1].message
+    assert "no biff handle" in checks[-1].message
     assert not any(c.required for c in checks)
 
 
@@ -70,11 +77,11 @@ def test_the_channel_check_waits_until_the_other_lines_were_taken() -> None:
     """``all`` is lazy: the caller prints the status line before the wait starts."""
     waited: list[str] = []
 
-    def target(_override: str | None) -> CheckTarget:
+    def handles(_override: str | None) -> tuple[str, ...]:
         waited.append("looked up")
-        return CheckTarget(None, ("kai",))
+        return ()
 
-    lines = iter(DoctorChecks(_NOWHERE, {}, None, target).all())
+    lines = iter(DoctorChecks(_NOWHERE, {}, None, handles).all())
     next(lines)  # the status line
     next(lines)  # the transport line
     next(lines)  # the Channels gate line
@@ -83,14 +90,14 @@ def test_the_channel_check_waits_until_the_other_lines_were_taken() -> None:
     assert waited == ["looked up"]
 
 
-def test_the_user_override_reaches_the_target() -> None:
+def test_the_user_override_reaches_the_handles() -> None:
     seen: list[str | None] = []
 
-    def target(override: str | None) -> CheckTarget:
+    def handles(override: str | None) -> tuple[str, ...]:
         seen.append(override)
-        return CheckTarget(None, ())
+        return ()
 
-    tuple(DoctorChecks(_NOWHERE, {}, "zed", target).all())
+    tuple(DoctorChecks(_NOWHERE, {}, "zed", handles).all())
     assert seen == ["zed"]
 
 

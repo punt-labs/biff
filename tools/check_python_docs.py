@@ -50,7 +50,6 @@ _API_SYMBOLS = frozenset(
     {
         "biff",
         "biff.cli_context.CliContext",
-        "biff.cli_session.cli_session",
         "biff.commands",
         "biff.commands._result.CommandResult",
         "biff.commands.finger.finger",

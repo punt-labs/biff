@@ -184,13 +184,6 @@
     "biff.client.connection",
     "biff.client.nudge"
   ],
-  "biff.plugins.claude_code.channel_check_report": [
-    "biff.relay"
-  ],
-  "biff.plugins.claude_code.channel_check_target": [
-    "biff.nats_relay",
-    "biff.relay_select"
-  ],
   "biff.plugins.claude_code.daemon_session": [
     "biff.client.connection",
     "biff.client.failures",

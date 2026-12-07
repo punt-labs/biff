@@ -4,6 +4,14 @@
 
 ### Changed
 
+- `biff doctor`'s end-to-end channel check lists your running sessions through
+  biffd (its `who` method) instead of opening a NATS connection of its own, so
+  it covers every repository `biff who` shows: this one, its peers and your
+  orgs' repositories, where it used to check this repository only. The check
+  itself still needs the NATS relay: on the local relay doctor names each
+  running session and says the check was not sent, where it used to print one
+  line saying the check needs the NATS relay. When no biff handle resolves, or
+  biffd cannot list the sessions, one line says so.
 - The layer check (`make check-layers`) now holds `src/biff` to a component by
   ring grid instead of 13 named layers. The components are core, client, daemon
   and tools; the rings, inward to outward, are domain, application, adapters and
@@ -29,6 +37,13 @@
 
 ### Removed
 
+- `biff.cli_session`, the CLI's old path that opened a relay without biffd.
+  Every `biff` command runs as a client of biffd, and nothing imported the
+  module. Its `cli_session()` and `cli_session_host()` context managers and
+  `HostHandle` are gone from the library API and the API reference. The
+  `cli_multi_user` test tier built on it is gone with it (`make
+  test-cli-multi-user`); its two-user scenarios run through biffd over a local
+  NATS server in `tests/test_nats_e2e/`.
 - The in-process MCP engine. `biff mcp` has answered every messaging tool
   through biffd since DES-107; the code only the in-process server ran is
   deleted: the in-process `who`, `finger`, `last`, `plan`, `mesg`, `tty`,

@@ -43,7 +43,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
       - run: uv sync --frozen --extra dev
-      - name: Run subprocess, CLI multi-user and local NATS suites
+      - name: Run subprocess and local NATS suites
         run: make test-nightly
       - name: List quarantines and reject expired entries
         if: ${{ !cancelled() }}

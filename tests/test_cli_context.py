@@ -52,3 +52,14 @@ def test_a_new_tty_name_keeps_the_conversation_and_stamps_later_frames(
 
 def test_the_changed_context_shares_the_talk_state(ctx: CliContext) -> None:
     assert ctx.with_org_repos(frozenset()).talk is ctx.talk
+
+
+def test_a_context_built_without_a_tty_name_has_an_empty_one(tmp_path: Path) -> None:
+    context = CliContext(
+        relay=LocalRelay(tmp_path),
+        config=BiffConfig(user="kai", repo_name="test"),
+        session_key="kai:abc12345",
+        user="kai",
+        tty="abc12345",
+    )
+    assert context.tty_name == ""

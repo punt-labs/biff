@@ -46,7 +46,6 @@ logger = logging.getLogger(__name__)
 _LOOPBACK: Final = "127.0.0.1"
 _OPEN_TIMEOUT_SECONDS: Final = 1.0
 _HANDSHAKE_TIMEOUT_SECONDS: Final = 5.0
-_REQUEST_TIMEOUT_SECONDS: Final = 10.0
 _VERSION_FIX: Final = (
     "stop the running `biff daemon serve` and start it again, or upgrade biff"
 )
@@ -119,6 +118,9 @@ class RequestTimeoutError(TimeoutError):
 class DaemonClient:
     """One connection to the daemon, bound to the session its hello named."""
 
+    REQUEST_TIMEOUT_SECONDS: Final = 10.0
+    """What an ordinary request waits for its reply, unless the caller says."""
+
     __slots__ = (
         "_events",
         "_ids",
@@ -163,7 +165,7 @@ class DaemonClient:
         identity: ClientIdentity,
         port: int | None = None,
         proof_timeout: float = _HANDSHAKE_TIMEOUT_SECONDS,
-        request_timeout: float = _REQUEST_TIMEOUT_SECONDS,
+        request_timeout: float = REQUEST_TIMEOUT_SECONDS,
     ) -> Self:
         """Open a connection, check the daemon's proof of the token, say hello.
 

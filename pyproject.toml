@@ -131,7 +131,6 @@ ignore = [
 "tests/test_python_docs.py" = ["S603"]
 "tests/*" = ["S101", "S105", "S106", "S108", "T20", "SLF001", "ARG", "FBT", "PLC0415", "A002"]
 "src/biff/__main__.py" = ["T20", "FBT", "PLC0415"]
-"src/biff/cli_session.py" = ["T20"]
 "src/biff/doctor.py" = ["T20", "FBT", "S603", "PLC0415"]
 "src/biff/supervision/runner.py" = ["S603"]
 "tests/test_supervision/test_container_path.py" = ["S603"]
@@ -654,7 +653,6 @@ prefixes = [
     "cli_link",
     "cli_plan",
     "cli_repl",
-    "cli_session",
     "cli_talk",
     "cli_watch",
 ]
@@ -720,7 +718,7 @@ allow = 151
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not cli_multi_user and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
+addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
@@ -737,7 +735,6 @@ markers = [
     "slow: marks tests as slow (run with -m slow)",
     "subprocess: marks tests that spawn biff subprocesses (run with -m subprocess)",
     "sdk: marks tests that require Claude Agent SDK and an API key (run with -m sdk)",
-    "cli_multi_user: marks CLI multi-user tests over a local nats-server (run with -m cli_multi_user)",
     "nats_local: marks tests that require a locally-spawned nats-server binary (run with -m nats_local)",
     "nats_docker: marks tests that build and run the ghcr.io/punt-labs/biff-relay Docker image (run with -m nats_docker)",
     "nats_hosted: marks tests that require a hosted NATS account (run with -m nats_hosted)",

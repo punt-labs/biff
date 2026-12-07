@@ -7,16 +7,17 @@ daemon's ``channel_check`` method and reads whether the session acknowledged.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import DaemonUnreachableError
-from biff.models import UserSession
-from biff.plugins.claude_code.channel_check_ask import CheckNotSentError, DaemonAsk
+from biff.client.connection import DaemonClient, DaemonUnreachableError
+from biff.plugins.claude_code.channel_check_ask import (
+    CheckNotSentError,
+    DaemonAsk,
+    SessionsNotListedError,
+)
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
-from biff.plugins.claude_code.channel_check_target import CheckTarget
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 
@@ -24,7 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from pathlib import Path
 
-    from biff.client.connection import DaemonClient
+    from pydantic import JsonValue
+
     from biff.frames import Event
     from tests.test_daemon.conftest import Harness
 
@@ -52,8 +54,10 @@ def _ask(harness: Harness, repo: Path, request_timeout: float = 5.0) -> DaemonAs
     )
 
 
-async def _session(harness: Harness, bus: TalkBus) -> tuple[DaemonClient, str]:
-    client = await harness.connect("s-kai", "kai", client="mcp")
+async def _session(
+    harness: Harness, bus: TalkBus, cwd: str = "/work/repo"
+) -> tuple[DaemonClient, str]:
+    client = await harness.connect("s-kai", "kai", client="mcp", cwd=cwd)
     status = cast("dict[str, dict[str, str]]", await client.request("status"))
     key = status["data"]["session_key"]
     await client.subscribe()
@@ -96,19 +100,40 @@ async def test_the_ask_outwaits_an_ordinary_request_timeout(
     assert await asked is True
 
 
-async def test_the_ask_stores_no_session_record(
-    harness: Harness, bus: TalkBus, repo: Path
-) -> None:
-    _, key = await _session(harness, bus)
-    await _ask(harness, repo).confirmed(key, 0)
-    assert harness.sessions.list() == ()
-
-
 async def test_a_local_relay_is_a_check_that_was_not_sent(
     harness: Harness, repo: Path
 ) -> None:
     with pytest.raises(CheckNotSentError, match="NATS"):
         await _ask(harness, repo).confirmed("kai:abc", 0)
+
+
+async def test_a_daemon_that_cannot_list_is_sessions_that_were_not_listed(
+    harness: Harness, repo: Path
+) -> None:
+    def down() -> int:
+        raise DaemonUnreachableError("bad \x1b[31mnews")
+
+    ask = DaemonAsk(user="kai", run_dir=harness.run_dir, nudge=down, cwd=str(repo))
+    with pytest.raises(SessionsNotListedError, match="bad") as seen:
+        await ask.live_sessions()
+    assert "\x1b" not in str(seen.value)
+
+
+async def test_an_unreadable_who_reply_is_sessions_that_were_not_listed(
+    harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = DaemonClient.request
+
+    async def junk(self: DaemonClient, method: str, **params: JsonValue) -> JsonValue:
+        if method != "who":
+            return await real(self, method, **params)
+        return {"error": False, "data": "not a list", "text": "odd \x1b]0;t\x07"}
+
+    monkeypatch.setattr(DaemonClient, "request", junk)
+    ask = _ask(harness, repo)
+    with pytest.raises(SessionsNotListedError) as seen:
+        await ask.live_sessions()
+    assert str(seen.value).isprintable()
 
 
 async def test_a_daemon_that_cannot_be_reached_is_a_check_that_was_not_sent(
@@ -180,28 +205,13 @@ async def test_a_float_wait_reaches_the_session(
     assert await asked is True
 
 
-class _OneSession:
-    """The doctor's presence lookup: one live session, whatever the handle."""
-
-    def __init__(self, key: str) -> None:
-        user, tty = key.split(":")
-        self._session = UserSession(user=user, tty=tty, last_active=datetime.now(UTC))
-
-    async def list_sessions_for_user(self, user: str) -> list[UserSession]:
-        return [self._session]
-
-    async def close(self) -> None:
-        return None
-
-
 async def test_the_doctor_with_its_default_wait_reaches_a_real_session(
     harness: Harness, bus: TalkBus, repo: Path
 ) -> None:
     """ChannelCheckReport's default wait and the real DaemonAsk, end to end."""
-    kai, key = await _session(harness, bus)
-    report = ChannelCheckReport(
-        CheckTarget(_OneSession(key), ("kai",)), ask=lambda: _ask(harness, repo)
-    )
+    kai, _key = await _session(harness, bus, str(repo))
+    await kai.request("who")  # the first request registers the session's presence
+    report = ChannelCheckReport(("kai",), ask=lambda: _ask(harness, repo))
     lines = asyncio.ensure_future(report.results())
     token = _token(await asyncio.wait_for(kai.next_event(), _SOON))
     await kai.request("channel_ack", token=token)
@@ -235,3 +245,82 @@ async def test_a_refusal_is_logged_by_the_daemon(
     with caplog.at_level("WARNING"), pytest.raises(CheckNotSentError):
         await _ask(harness, repo).confirmed(key, 20)
     assert "channel check refused" in caplog.text
+
+
+async def test_the_doctor_lists_sessions_through_biffd_on_a_local_relay(
+    harness: Harness, repo: Path
+) -> None:
+    """No relay object: the session list comes from biffd, which has a local relay."""
+    kai = await harness.connect("s-kai", "kai", client="mcp", cwd=str(repo))
+    await kai.request("who")  # the first request registers the session's presence
+    report = ChannelCheckReport(("kai",), ask=lambda: _ask(harness, repo), timeout=0)
+    (line,) = await report.results()
+    assert line.message.startswith("kai:")
+    assert "not sent" in line.message
+    assert "NATS" in line.message
+
+
+async def test_the_doctor_skips_the_sessions_of_other_handles(
+    harness: Harness, repo: Path
+) -> None:
+    eric = await harness.connect("s-eric", "eric", client="mcp", cwd=str(repo))
+    await eric.request("who")
+    report = ChannelCheckReport(("kai",), ask=lambda: _ask(harness, repo), timeout=0)
+    (line,) = await report.results()
+    assert "nothing to check" in line.message
+
+
+async def _lines(harness: Harness, repo: Path) -> tuple[str, ...]:
+    """Run the doctor's channel report once, as a fresh ``biff doctor`` does."""
+    report = ChannelCheckReport(("kai",), ask=lambda: _ask(harness, repo), timeout=0)
+    return tuple(line.message for line in await report.results())
+
+
+async def test_checks_sent_together_all_reach_biffd(
+    harness: Harness, repo: Path
+) -> None:
+    """One session sends several checks at once; none replaces another's connection."""
+    for name in ("s-one", "s-two"):
+        client = await harness.connect(name, "kai", client="mcp", cwd=str(repo))
+        await client.request("who")
+    lines = await _lines(harness, repo)
+    assert len(lines) == 2
+    assert all("not sent" in line and "NATS" in line for line in lines)
+
+
+async def test_a_malformed_who_row_is_sessions_that_were_not_listed(
+    harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = DaemonClient.request
+
+    async def malformed(
+        self: DaemonClient, method: str, **params: JsonValue
+    ) -> JsonValue:
+        if method != "who":
+            return await real(self, method, **params)
+        return {"error": False, "data": [{"user": ""}], "text": ""}
+
+    monkeypatch.setattr(DaemonClient, "request", malformed)
+    with pytest.raises(SessionsNotListedError) as seen:
+        await _ask(harness, repo).live_sessions()
+    assert (
+        str(seen.value)
+        == "biffd sent a reply this biff cannot read; run: biff daemon restart"
+    )
+
+
+async def test_a_refused_status_shows_the_reason_biffd_gave(
+    harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = DaemonClient.request
+
+    async def refused(
+        self: DaemonClient, method: str, **params: JsonValue
+    ) -> JsonValue:
+        if method != "status":
+            return await real(self, method, **params)
+        return {"error": True, "text": "status is not for you"}
+
+    monkeypatch.setattr(DaemonClient, "request", refused)
+    with pytest.raises(SessionsNotListedError, match="status is not for you"):
+        await _ask(harness, repo).live_sessions()

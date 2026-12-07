@@ -14,12 +14,12 @@ import pytest
 from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
 from biff.run_dir import RunDir
+from tests._biffd_guard import BiffdGuard
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from tests._biffd_guard import BiffdGuard
 
 _IDLE = "import time; time.sleep(60)"
 
@@ -62,7 +62,8 @@ def _kill(pid: int) -> None:
 
 
 def test_a_test_starts_with_no_biffd_child(biffd_guard: BiffdGuard) -> None:
-    assert biffd_guard.scan().biffd == ()
+    # A failure names each leftover daemon's age and command line, its source.
+    assert [BiffdGuard.describe(p) for p in biffd_guard.scan().biffd] == []
 
 
 def test_the_guard_sees_a_biffd_the_test_started(biffd_guard: BiffdGuard) -> None:

@@ -205,12 +205,6 @@ _ALLOWED: dict[_Key, str] = {
     ("_stdlib.py", "get_repo_common_root", "exc_info=True"): (
         "the git subprocess runs in this process only"
     ),
-    ("cli_session.py", "_heartbeat_loop", "exc_info=True"): (
-        "a NATS relay heartbeat and close, not biffd"
-    ),
-    ("cli_session.py", "cli_session_host", "exc_info=True"): (
-        "a NATS relay heartbeat and close, not biffd"
-    ),
     ("client/host.py", "HostConnector._discover.work", "exc_info=True"): (
         "starting biffd asks it nothing"
     ),

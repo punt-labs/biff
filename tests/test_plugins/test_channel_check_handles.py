@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.nats_relay import NatsRelay
-from biff.plugins.claude_code.channel_check_target import CheckHandles, CheckTarget
+from biff.plugins.claude_code.channel_check_handles import CheckHandles
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,11 +53,6 @@ def test_biff_user_in_the_environment_is_honored(
     assert CheckHandles.resolve("kai", repo, None) == ("env-user", "kai")
 
 
-def test_the_cli_user_override_reaches_the_target(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_cli_user_override_reaches_the_handles() -> None:
     """``biff --user zed doctor`` checks zed, not the shell's own handle."""
-    monkeypatch.setenv("BIFF_RELAY_URL", "nats://127.0.0.1:1")  # never dialed
-    target = CheckTarget.from_environment("zed")
-    assert target.users == ("zed",)
-    assert isinstance(target.relay, NatsRelay)
+    assert CheckHandles.from_environment("zed") == ("zed",)
