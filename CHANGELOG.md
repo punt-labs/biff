@@ -77,7 +77,10 @@
 - The launch agent `biff install` writes on macOS runs biffd with `gh` on its
   `PATH`: Homebrew's `/opt/homebrew/bin`, and the directory `gh` was found in
   at install time. biffd then names sessions by their GitHub login. Run
-  `biff install` again to rewrite an existing launch agent.
+  `biff install` again to rewrite an existing launch agent. A session biffd
+  had named by the login name is not restored under the new name: Claude Code
+  opens it again as the GitHub login on its next call, and mail still unread
+  under the login name stays in that name's inbox (`biff --user <login> read`).
 - When `gh api user` gives no GitHub login and biff names sessions by the
   login name instead, biff's log says so once, with the name it used and how to
   choose another. It used to log this only at debug level.
