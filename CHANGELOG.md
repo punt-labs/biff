@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-07
+
 ### Changed
 
 - `biff doctor`'s end-to-end channel check lists your running sessions through
