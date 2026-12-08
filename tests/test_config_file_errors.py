@@ -22,7 +22,6 @@ from biff.doctor import Diagnostics
 from biff.ethos_team import EthosTeams
 from biff.models import BiffConfig
 from biff.plugins.claude_code import hook
-from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 from biff.plugins.contract import CheckResult, PluginRegistry
 from biff.relay_check import LocalRelayCheck
 from biff.server.caller_middleware import CallerIdentityMiddleware
@@ -198,21 +197,6 @@ def test_the_ci_warning_does_not_abort_on_a_relay_of_the_wrong_shape(
 
     assert warning is not None
     assert "'relay' must be a mapping" in warning
-
-
-# -- session lifecycle --------------------------------------------------------
-
-
-def test_the_transport_note_logs_the_file_it_could_not_read(
-    biff_dir: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    (biff_dir / "config.yaml").write_text("relay: [unclosed\n")
-
-    with caplog.at_level(logging.WARNING):
-        note = SessionLifecycle({"cwd": str(biff_dir.parents[1])}).checkout_note()
-
-    assert note == ""
-    assert str(biff_dir / "config.yaml") in caplog.text
 
 
 # -- the caller middleware ----------------------------------------------------

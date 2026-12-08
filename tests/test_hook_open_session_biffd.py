@@ -6,14 +6,10 @@ from typing import TYPE_CHECKING
 
 from biff.client.connection import DaemonError
 from biff.frame_reply import ErrorCode
-from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook import _open_session
-from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 
@@ -109,82 +105,6 @@ def test_the_start_context_carries_the_note(
     assert "SESSION NOT OPENED" in capsys.readouterr().out
 
 
-def _repo_with(tmp_path: Path, config: str) -> Path:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    if config:
-        biff_dir = repo / ".punt-labs" / "biff"
-        biff_dir.mkdir(parents=True)
-        (biff_dir / "config.yaml").write_text(config)
-    return repo
-
-
-def _note(repo: Path) -> str:
-    return SessionLifecycle({"cwd": str(repo)}).checkout_note()
-
-
-def test_a_start_with_no_transport_setting_adds_no_note(tmp_path: Path) -> None:
-    assert _note(_repo_with(tmp_path, "")) == ""
-
-
-def test_a_config_key_is_named_in_the_note_without_its_value(tmp_path: Path) -> None:
-    note = _note(_repo_with(tmp_path, "mcp:\n  transport: inprocess\n"))
-
-    assert note.startswith("mcp.transport set but ignored")
-    assert "inprocess" not in note
-
-
-def test_the_variable_is_named_in_the_note_without_its_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("BIFF_MCP_TRANSPORT", "carrier-pigeon")
-
-    note = _note(_repo_with(tmp_path, ""))
-
-    assert note.startswith("BIFF_MCP_TRANSPORT set but ignored")
-    assert "carrier-pigeon" not in note
-
-
-def test_a_malformed_config_adds_no_note(tmp_path: Path) -> None:
-    assert _note(_repo_with(tmp_path, "mcp: [unclosed\n")) == ""
-
-
-def _opened(_data: dict[str, object]) -> str:
-    return ""
-
-
-def test_the_start_context_carries_the_transport_note(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo = _repo_with(tmp_path, "mcp:\n  transport: inprocess\n")
-    monkeypatch.setattr(
-        hook, "_read_hook_input", lambda: {"session_id": "sid-1", "cwd": str(repo)}
-    )
-    monkeypatch.setattr(hook, "_open_session", _opened)
-
-    hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
-
-    assert "mcp.transport set but ignored" in capsys.readouterr().out
-
-
-def test_a_config_with_an_impossible_date_adds_no_note(tmp_path: Path) -> None:
-    assert _note(_repo_with(tmp_path, "when: 2026-02-30\n")) == ""
-
-
-def test_the_start_context_survives_a_config_with_an_impossible_date(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo = _repo_with(tmp_path, "when: 2026-02-30\n")
-    monkeypatch.setattr(
-        hook, "_read_hook_input", lambda: {"session_id": "sid-1", "cwd": str(repo)}
-    )
-    monkeypatch.setattr(hook, "_open_session", _opened)
-
-    hook._run_session_start(resume=False)  # pyright: ignore[reportPrivateUsage]
-
-    assert "additionalContext" in capsys.readouterr().out
-
-
 class _NoSession:
     async def open(self, data: dict[str, object]) -> str | None:
         return None
@@ -199,30 +119,3 @@ def test_a_start_with_no_usable_session_id_is_logged_and_told_to_the_model(
 
     assert "no usable session id" in note
     assert "no usable session_id" in caplog.text
-
-
-def test_a_config_biff_cannot_read_is_logged_without_its_text(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    repo = _repo_with(tmp_path, "mcp: [unclosed\n")
-
-    assert _note(repo) == ""
-    assert "transport note" in caplog.text
-    assert "unclosed" not in caplog.text
-
-
-def test_an_unreadable_config_is_reported_in_the_note(tmp_path: Path) -> None:
-    repo = _repo_with(tmp_path, "mcp:\n  transport: inprocess\n")
-    config = repo / ".punt-labs" / "biff" / "config.yaml"
-    config.chmod(0)
-    try:
-        note = _note(repo)
-    finally:
-        config.chmod(0o600)
-
-    assert "config.yaml" in note
-    assert "cannot be read" in note
-
-
-def test_an_empty_mcp_section_is_not_a_transport_setting(tmp_path: Path) -> None:
-    assert _note(_repo_with(tmp_path, "mcp: {}\n")) == ""

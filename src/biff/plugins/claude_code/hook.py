@@ -903,9 +903,7 @@ def _run_session_start(*, resume: bool) -> None:
     from biff.plugins.claude_code.session_output import SessionOutput  # noqa: PLC0415
 
     data = _read_hook_input()
-    note = " ".join(
-        filter(None, (_open_session(data), _lifecycle(data).checkout_note()))
-    )
+    note = _open_session(data)
     context = handle_session_resume() if resume else handle_session_start(data)
     if note:
         context = f"{context} {note}"
