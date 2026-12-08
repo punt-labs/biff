@@ -1,6 +1,6 @@
 """Vox integration — optional voice synthesis for biff events.
 
-Biff discovers vox at L0 (sentinel) and L1 (binary). When present,
+Biff discovers the vox binary on PATH. When present,
 biff can fire-and-forget voice synthesis for high-signal events like
 wall broadcasts. When absent, biff works identically — text only.
 
@@ -15,33 +15,21 @@ import logging
 import shutil
 import subprocess
 from contextlib import suppress
-from pathlib import Path
+from functools import cache
 
 logger = logging.getLogger(__name__)
 
-_UNCHECKED = object()
-_vox_binary: str | object | None = _UNCHECKED
-_vox_once_supported: bool | object = _UNCHECKED
 
-
-def has_vox(repo_root: Path | None = None) -> bool:
-    """L0: Check whether vox is configured in this repo."""
-    root = repo_root or Path.cwd()
-    return (root / ".punt-labs" / "vox" / "vox.md").is_file()
-
-
+@cache
 def vox_binary() -> str | None:
     """L1: Discover vox binary on PATH. Lazy, cached for session."""
-    global _vox_binary
-    if _vox_binary is _UNCHECKED:
-        _vox_binary = shutil.which("vox")
-        if _vox_binary is None:
-            logger.debug("vox binary not found on PATH")
-    if _vox_binary is _UNCHECKED:
-        return None  # unreachable, satisfies type checker
-    return _vox_binary  # type: ignore[return-value]
+    binary = shutil.which("vox")
+    if binary is None:
+        logger.debug("vox binary not found on PATH")
+    return binary
 
 
+@cache
 def _probe_once_support(binary: str) -> bool:
     """Feature-detect whether ``vox unmute`` accepts ``--once``.
 
@@ -51,23 +39,20 @@ def _probe_once_support(binary: str) -> bool:
     flag unconditionally would turn audio off entirely on old vox. Probe
     once, cache the answer, and degrade gracefully.
     """
-    global _vox_once_supported
-    if _vox_once_supported is _UNCHECKED:
-        try:
-            # binary is the absolute path from shutil.which("vox"); argv is
-            # a fixed literal list; no shell involved. Safe by construction.
-            result = subprocess.run(  # noqa: S603
-                [binary, "unmute", "--help"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-                check=False,
-            )
-            _vox_once_supported = "--once" in result.stdout
-        except (OSError, subprocess.SubprocessError):
-            logger.debug("vox unmute --help probe failed", exc_info=True)
-            _vox_once_supported = False
-    return bool(_vox_once_supported)
+    try:
+        # binary is the absolute path from shutil.which("vox"); argv is
+        # a fixed literal list; no shell involved. Safe by construction.
+        result = subprocess.run(  # noqa: S603
+            [binary, "unmute", "--help"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        logger.debug("vox unmute --help probe failed", exc_info=True)
+        return False
+    return "--once" in result.stdout
 
 
 # ── Emoticon-to-vibe mapping ───────────────────────────────────────
@@ -248,7 +233,7 @@ async def _drain() -> None:
 
 def _raise_first(failures: list[BaseException | None]) -> None:
     """Log every failure, then raise the first: only one can propagate."""
-    raised = [failure for failure in failures if failure is not None]
+    raised = list(filter(None, failures))
     for failure in raised:
         logger.warning("vox drain failed: %r", failure, exc_info=failure)
     if raised:

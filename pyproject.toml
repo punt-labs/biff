@@ -305,7 +305,6 @@ prefixes = [
     "_entry",
     "_stdlib",
     "changed_file",
-    "check_stamp_file",
     "config",
     "ethos_team",
     "identity",

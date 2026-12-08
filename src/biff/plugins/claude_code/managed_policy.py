@@ -62,11 +62,6 @@ class ManagedPolicy:
         return self._effective.get("channelsEnabled")
 
     @property
-    def has_allowlist(self) -> bool:
-        """Whether a visible source sets ``allowedChannelPlugins`` at all."""
-        return isinstance(self._effective.get("allowedChannelPlugins"), list)
-
-    @property
     def lists_biff(self) -> bool:
         """Whether the effective ``allowedChannelPlugins`` names biff."""
         listed = self._effective.get("allowedChannelPlugins")

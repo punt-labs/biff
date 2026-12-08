@@ -28,6 +28,10 @@
 - The unused `MAX_KEY_LEN` constant is gone from the talk types module. Nothing
   in the product read it; its tests now state the bound directly. This is an
   internal cleanup with no change you can see.
+- Unused internal helpers that only tests called are gone: the relay's
+  `get_kv` and `list_sessions_for_user`, `has_vox`, the talk inbox-fetch
+  logging wording, `CheckStampFile`, and a few read-only accessors. This is an
+  internal cleanup with no change you can see.
 
 ## [1.28.0] - 2026-12-07
 

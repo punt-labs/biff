@@ -16,7 +16,6 @@
   "biff.channel_check_pending": "daemon_adapters",
   "biff.channel_check_wire": "daemon_adapters",
   "biff.check_stamp": "core_domain",
-  "biff.check_stamp_file": "core_adapters",
   "biff.checkout_transport": "tools_adapters",
   "biff.chunking": "core_domain",
   "biff.checkout": "daemon_application",

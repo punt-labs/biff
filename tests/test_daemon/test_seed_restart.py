@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,7 @@ from biff.daemon.session_end import RETENTION_SECONDS
 from biff.daemon.session_key import SessionKey
 from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 from biff.session_id import CLAUDE_CODE_ROLE
+from biff.supervision.health import HealthProbe
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
@@ -26,6 +28,12 @@ if TYPE_CHECKING:
 
 _SEEDED = {"BIFF_RELAY_URL": "nats://relay.invalid:4222", "BIFF_RELAY_TOKEN": "tok-A"}
 _KEY = SessionKey("s-keep", CLAUDE_CODE_ROLE)
+
+
+async def _seed_note(daemon: BiffDaemon) -> str:
+    """Return the relay-settings note biffd's ``/health`` reports."""
+    health = await asyncio.to_thread(HealthProbe(daemon.port).fetch, 5.0)
+    return health.relay_seed_note
 
 
 class _SeedAwareResolver:
@@ -170,7 +178,7 @@ async def test_a_restart_with_a_changed_seed_is_flagged_in_health(
 ) -> None:
     unseeded = await _seeded_session_then_restart_without_the_seed(harness)
     try:
-        assert "BIFF_RELAY_TOKEN, BIFF_RELAY_URL" in unseeded.seed_note
+        assert "BIFF_RELAY_TOKEN, BIFF_RELAY_URL" in await _seed_note(unseeded)
     finally:
         await unseeded.stop()
 
@@ -219,7 +227,7 @@ async def test_a_restart_on_another_relay_with_the_same_names_is_flagged(
 ) -> None:
     other = await _restart_on_another_relay_with_the_same_names(harness)
     try:
-        note = other.seed_note
+        note = await _seed_note(other)
         assert (
             "relay.invalid:4222" in note,
             "other.invalid:4222" in note,
@@ -297,7 +305,7 @@ async def test_a_restart_on_the_same_host_with_another_token_keeps_the_record(
     theirs = RelaySeed.for_daemon({**_SEEDED, "BIFF_RELAY_TOKEN": "tok-B"}, _KEY_BYTES)
     second = await _start_with(harness, theirs, "other")
     try:
-        assert (_records(harness), "credential" in second.seed_note) == (
+        assert (_records(harness), "credential" in await _seed_note(second)) == (
             ["s-keep"],
             True,
         )
@@ -342,10 +350,11 @@ async def test_a_restart_with_only_the_path_changed_keeps_the_record_and_says_so
         harness, RelaySeed.for_daemon(path_b, _KEY_BYTES), "other"
     )
     try:
-        said = " ".join(r.getMessage() for r in caplog.records) + second.seed_note
+        note = await _seed_note(second)
+        said = " ".join(r.getMessage() for r in caplog.records) + note
         assert (
             _records(harness),
-            "credentials or path differs" in second.seed_note,
+            "credentials or path differs" in note,
             "secret-path" in said.casefold() or "other-path" in said.casefold(),
         ) == (["s-keep"], True, False)
     finally:

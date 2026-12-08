@@ -78,7 +78,6 @@ class TestTalkNotification:
         n = TalkNotification.from_payload({"from": "eric", "from_key": OTHER_KEY})
         assert n.ntype == ""
         assert n.is_wake_poke
-        assert not n.is_control
 
     def test_unknown_type_is_wake_poke(self) -> None:
         """A frame typed outside the modeled set is a wake poke, never surfaced."""

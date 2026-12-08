@@ -282,17 +282,6 @@ class TalkNotification:
         return self.ntype == "withdraw"
 
     @property
-    def is_control(self) -> bool:
-        """Whether this is a session-scoped control frame.
-
-        Control frames (invite, accept, end, withdraw) carry a target session
-        key in production and must name our session to apply.  A typeless
-        broadcast message poke (write/wall mail notification) is not control
-        and legitimately carries no target key.
-        """
-        return self.ntype in _CONTROL_TYPES
-
-    @property
     def is_wake_poke(self) -> bool:
         """Whether this frame is a bare wake poke, not a modeled talk frame.
 

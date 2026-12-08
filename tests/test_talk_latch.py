@@ -73,41 +73,7 @@ class TestTalkNotifyLatch:
 
 
 class TestLatchWordingByFlavour:
-    """Each flavour names its own cause — a fetch failure is not a re-subscribe."""
-
-    def test_fetch_onset_names_the_inbox_read_cause(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A persistent fetch failure warns once and names the inbox/relay cause.
-
-        Routing the durable-inbox fetch through the re-subscribe wording would
-        misattribute an inbox-read failure as a subscription failure; the SUB
-        can be healthy while the inbox is unreadable.
-        """
-        latch = TalkNotifyLatch.for_fetch(logging.getLogger(_LOGGER_NAME))
-        with caplog.at_level(logging.DEBUG, logger=_LOGGER_NAME):
-            for _ in range(3):
-                _fail(latch)  # persistent fetch failure
-
-        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert len(warnings) == 1  # onset only, not one per tick
-        message = warnings[0].getMessage().lower()
-        assert "inbox" in message
-        assert "re-subscribe" not in message
-
-    def test_fetch_recovery_names_the_inbox(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        latch = TalkNotifyLatch.for_fetch(logging.getLogger(_LOGGER_NAME))
-        _fail(latch)
-        with caplog.at_level(logging.DEBUG, logger=_LOGGER_NAME):
-            latch.record_success()
-
-        infos = [r for r in caplog.records if r.levelno == logging.INFO]
-        assert len(infos) == 1
-        message = infos[0].getMessage().lower()
-        assert "inbox" in message
-        assert "re-subscribe" not in message
+    """The latch names the re-subscribe cause."""
 
     def test_resubscribe_onset_names_the_resubscribe_cause(
         self, caplog: pytest.LogCaptureFixture

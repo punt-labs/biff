@@ -27,21 +27,15 @@ _RESUBSCRIBE = LatchMessages(
     retry="Talk re-subscribe still failing, will retry",
     recovery="Talk notifications recovered — re-subscribed",
 )
-_FETCH = LatchMessages(
-    onset="Couldn't read the talk inbox — the relay is unreachable, retrying each tick",
-    retry="Talk inbox read still failing, will retry",
-    recovery="Talk inbox reachable again — resumed reading",
-)
 
 
 @final
 class TalkNotifyLatch:
     """Latch the once-per-episode logging of a failing talk operation.
 
-    Talk health has two independent failure surfaces that a wedged relay can
-    trip: re-establishing the always-on talk SUB (poller and REPL idle ticks)
-    and reading the durable inbox on the standalone ``biff talk`` fetch tick.
-    Both retry every ~2s, so log one WARNING rather than flooding stderr.
+    Re-establishing the always-on talk SUB (poller and REPL idle ticks) retries
+    every ~2s against a wedged relay, so log one WARNING rather than flooding
+    stderr.
 
     The resolution mirrors ``_ConnectionHealth``'s onset/recovery discipline:
     every failure logs at DEBUG (self-healing, per-attempt), the transition into
@@ -49,10 +43,7 @@ class TalkNotifyLatch:
     logs one INFO recovery.  The latch clears on recovery so a later outage
     re-arms it.
 
-    The wording is supplied per flavour via :class:`LatchMessages` — a fetch
-    failure names the inbox-read cause, a subscribe failure names the
-    re-subscribe cause.  The two are distinct conditions (a healthy SUB can
-    coexist with an unreadable inbox) and must not be conflated in the log.
+    The wording is supplied via :class:`LatchMessages`.
     """
 
     _logger: logging.Logger
@@ -71,11 +62,6 @@ class TalkNotifyLatch:
     def for_resubscribe(cls, logger: logging.Logger) -> Self:
         """Return a latch worded for the always-on talk SUB re-subscribe path."""
         return cls(logger, _RESUBSCRIBE)
-
-    @classmethod
-    def for_fetch(cls, logger: logging.Logger) -> Self:
-        """Return a latch worded for the ``biff talk`` durable-inbox fetch path."""
-        return cls(logger, _FETCH)
 
     def record_failure(self) -> None:
         """Log a failure — WARNING on onset, DEBUG thereafter."""
