@@ -30,7 +30,6 @@ class TalkMethods:
     relay) is refused with one message rather than answered with an empty talk.
     """
 
-    NAMES: ClassVar[frozenset[str]] = frozenset({"talk", "talk_read", "talk_end"})
     GATED: ClassVar[frozenset[str]] = frozenset({"talk"})
     """The calls that wait for the subscription: only ``talk`` needs replies.
 

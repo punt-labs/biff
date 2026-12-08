@@ -25,7 +25,6 @@ BIFFD_SPEC: Final = ServiceSpec(
     extra_args=("--port", str(DEFAULT_PORT)),
     cli_verb="daemon",
     cli_name="biff",
-    process_name="biffd",
     health_port=DEFAULT_PORT,
     restart_on_crash_only=True,
     log_path=LOG_PATH,

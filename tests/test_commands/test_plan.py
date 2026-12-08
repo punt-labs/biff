@@ -2,18 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
-from unittest.mock import patch
-
-import pytest
-
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.plan import plan
-from biff.dispatch import dispatch
 from biff.formatting import _NO_PRINTABLE_TEXT, _NO_VISIBLE_CONTENT
-from biff.markers import has_plan_marker
 from biff.models import PLAN_MAX_LENGTH
 from biff.relay import LocalRelay
 
@@ -137,32 +129,3 @@ class TestPlan:
         session = await relay.get_session("kai:abc12345")
         assert session is not None
         assert session.plan == ""
-
-
-class TestPlanMarkerKeying:
-    """``biff plan`` keys the plan-gate marker on the attached session."""
-
-    @pytest.fixture()
-    def repo(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-        root = tmp_path / "repo"
-        root.mkdir()
-        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("biff.plan_marker.get_repo_common_root", return_value=str(root)),
-        ):
-            yield str(root)
-
-    async def test_harness_client_marker_keys_on_claude_session(
-        self, ctx: CliContext, repo: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "claude-sess")
-        await dispatch("plan claude work", ctx)
-        assert has_plan_marker(repo, "claude-sess")
-        assert not has_plan_marker(repo, None)
-
-    async def test_no_session_at_all_uses_the_shared_bucket(
-        self, ctx: CliContext, repo: str
-    ) -> None:
-        await dispatch("plan headless work", ctx)
-        assert has_plan_marker(repo, None)

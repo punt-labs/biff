@@ -61,11 +61,6 @@ class SystemdBackend:
         said = probe.stderr.strip() or f"exited {probe.returncode}"
         return f"`systemctl --user show-environment` failed: {said}"
 
-    @staticmethod
-    def available() -> bool:
-        """Return whether a systemd user manager answers on this host."""
-        return not SystemdBackend.unavailable_reason()
-
     def config_path(self) -> Path:
         """Return the unit file path."""
         return self._unit_path
@@ -156,10 +151,6 @@ class SystemdBackend:
         if existed:
             self._unit_path.unlink()
             self._require("uninstall", "daemon-reload")
-
-    def enable_autostart(self) -> bool:
-        """Enable the unit for the next login without starting it."""
-        return Supervisor.succeeds("systemctl", "--user", "enable", self._unit)
 
     def start(self) -> bool:
         """Start the installed unit.

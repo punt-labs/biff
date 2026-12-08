@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import subprocess
 from typing import TYPE_CHECKING, ClassVar, Final, final
 
@@ -15,7 +14,6 @@ if TYPE_CHECKING:
 
 __all__ = ["Supervisor"]
 
-logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS: Final = 30.0
 _EXCERPT_LINES: Final = 8
@@ -48,19 +46,6 @@ class Supervisor:
             check=False,
             timeout=timeout,
         )
-
-    @staticmethod
-    def succeeds(*argv: str) -> bool:
-        """Run *argv*; return whether it exited 0, logging stderr when it did not."""
-        result = Supervisor.run(*argv)
-        if result.returncode != 0:
-            logger.warning(
-                "%s failed (rc=%d): %s",
-                " ".join(argv),
-                result.returncode,
-                result.stderr.strip(),
-            )
-        return result.returncode == 0
 
     @staticmethod
     def top_level_fields(text: str) -> dict[str, str]:

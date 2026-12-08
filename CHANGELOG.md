@@ -2,8 +2,36 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `make check` now fails on code nothing in biff calls. Its new step,
+  `make check-dead` (run by `make lint`, so CI runs it too), scans `src/biff`
+  with vulture; code that only a test calls counts as unused. Names a framework
+  finds by decorator or by name are listed in `[tool.vulture]` in
+  `pyproject.toml`. vulture matches names, not references, so a dead method
+  still passes when another method of the same name is used.
+- oo-ratchet is 0.11.1. Its commands are noun then verb (`oo check`,
+  `coupling update`, `design check --base-ref`); the Makefile targets keep
+  their names.
+
 ### Removed
 
+- Library code that nothing in biff called, only its tests:
+  - `biff.dispatch.dispatch()`, which ran a parsed command in-process. biffd
+    runs every command; `biff.dispatch.parse()` stays.
+  - `biff.cli_plan` and its `CallerPlan`; `biff plan` sets the plan through
+    biffd and writes the plan-gate marker itself.
+  - `NatsRelay.delete_infrastructure()`; call `purge_data()`, which it wrapped.
+  - `Bech32Key.SECRET`; biff never encodes a secret key as `nsec`.
+  - `ServiceSpec.process_name`; `enable_autostart()` on the `ServiceBackend`
+    protocol and on the launchd and systemd backends; `available()` on those
+    two backends (use `unavailable_reason()`, which is empty when the backend
+    can run); and `Supervisor.succeeds()`.
+  - `SessionUnread.channel_checked_at` and the `biff.check_stamp` module. No
+    code has written that field since its writer was removed; the unread file
+    no longer carries an old value forward when it is rewritten.
+  - `TalkState.rebind()`, `TalkMethods.NAMES` and `caller_stamp.MATCHER`; use
+    `BIFF_TOOL_RE.pattern` for the last.
 - `CliContext` no longer takes `rename_record` or `record_session_id`.
   biffd never set either, so the code that honoured them never ran; a CLI
   session's client renames its stored record and keys its plan marker

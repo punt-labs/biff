@@ -73,7 +73,6 @@ def spec(tmp_path: Path) -> Iterator[ServiceSpec]:
         display_name=name,
         systemd_unit=name,
         binary_name=name,
-        process_name=name,
         extra_args=("--port", str(port)),
         health_port=port,
     )
@@ -87,7 +86,7 @@ def manager(spec: ServiceSpec) -> ServiceManager:
 
 
 def test_a_user_manager_is_available() -> None:
-    assert SystemdBackend.available()
+    assert SystemdBackend.unavailable_reason() == ""
 
 
 def test_install_runs_the_real_daemon_under_the_unit(
@@ -157,7 +156,6 @@ def test_a_dollar_and_a_percent_in_the_path_still_run(
         display_name=name,
         systemd_unit=name,
         binary_name=name,
-        process_name=name,
         extra_args=("--port", str(port)),
         health_port=port,
     )

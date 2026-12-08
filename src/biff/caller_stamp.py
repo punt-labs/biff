@@ -14,7 +14,6 @@ _logger = logging.getLogger(__name__)
 
 # Every name Claude Code gives biff's server: plugin, -dev plugin, direct.
 BIFF_TOOL_RE = re.compile(r"mcp__(plugin_biff(-dev)?_)?tty__.*")
-MATCHER = BIFF_TOOL_RE.pattern
 
 
 def main_agent_id(

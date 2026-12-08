@@ -46,11 +46,12 @@ dev = [
     "claude-agent-sdk>=0.1.36",
     "types-PyYAML>=6.0",
     "types-psutil>=6.0",
+    "vulture>=2.16",
 ]
 
 [dependency-groups]
 dev = [
-    "punt-oo-ratchet==0.11.0",
+    "punt-oo-ratchet==0.11.1",
     "pydoclint==0.12.0",
     "docstring-parser-fork==0.0.16",
     "markdown==3.11.3",
@@ -163,6 +164,64 @@ check-style-mismatch = true
 [tool.ruff.lint.isort]
 known-first-party = ["biff"]
 combine-as-imports = true
+
+# `make check-dead`: code nothing in src/biff calls is dead, even when a test
+# calls it. Only src/biff is scanned, so a test caller does not keep code alive.
+# vulture matches by name, not by reference: a dead method passes when any
+# other code in src/biff uses the same name. Keep every entry below an exact
+# name, never a glob, so the allowlist hides no more than it must.
+[tool.vulture]
+paths = ["src/biff"]
+# The test-support package exists for tests (RecordingClient and friends).
+exclude = ["src/biff/testing/"]
+min_confidence = 60
+# Called by a framework that finds them by decorator.
+ignore_decorators = [
+    "@app.command",      # the biff CLI
+    "@_cc_app.command",  # Claude Code hook subcommands
+    "@_git_app.command", # git hook subcommands
+    "@mcp.tool",         # MCP tools
+    "@field_validator",  # pydantic
+    "@model_validator",  # pydantic
+]
+ignore_names = [
+    # Read by a framework or a protocol by name.
+    "__getattr__",       # the package's lazy re-exports
+    "model_config",      # pydantic
+    "on_call_tool",      # FastMCP middleware hooks
+    "on_initialize",
+    "exc_type",          # __exit__ and __aexit__ parameters
+    "exc_val",
+    "exc_tb",
+    "obj",               # Click context payload, read by the subcommands
+    "exc_text",          # LogRecord fields the handshake log filter rewrites
+    "levelname",
+    "levelno",
+    "biffd",             # entry point named in [project.scripts]
+    "_Nkeys",            # protocols named only in a string cast()
+    "_Warner",
+    "default_flow_style",  # TypedYaml mirrors yaml.safe_dump's signature
+    "sort_keys",
+    "prev_head",         # positional arguments git passes post-checkout
+    "new_head",
+    "AGENT",             # CallerKind member, built from its value
+    # Read-only views of product state; tests watch real behaviour through them.
+    "relay_connections",
+    "pending_events",
+    "completed",
+    "consecutive_timeouts",
+    "is_timer_armed",
+    "is_registered",
+    "show_timestamps",
+    # The daemon's stop budget; tests hold every supervisor timeout above it.
+    "STOP_SECONDS",
+    # Repo-scoped cleanup the real-server suites run against a shared NATS.
+    "purge_data",
+    # Owner-attestation checking, built for trust wave (c), which grades
+    # delivery by it.
+    "NostrEvent",
+    "owner_proof",
+]
 
 [tool.mypy]
 python_version = "3.13"
@@ -340,7 +399,6 @@ imports = [
 prefixes = [
     "_formatting",
     "caller_identity",
-    "check_stamp",
     "chunking",
     "config_error",
     "config_failure",
@@ -647,7 +705,6 @@ prefixes = [
     "cli_install",
     "cli_key",
     "cli_link",
-    "cli_plan",
     "cli_repl",
     "cli_talk",
     "cli_watch",

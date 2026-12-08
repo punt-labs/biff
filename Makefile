@@ -110,7 +110,7 @@ coverage-ci: ## Test line and branch coverage with a CI XML report
 
 .PHONY: test-wheel coverage coverage-ci
 
-lint: check-comments check-docstrings ## Lint and format check (ruff + shellcheck)
+lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .
 	uv run ruff format --check .
 	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh .githooks/*
@@ -124,11 +124,14 @@ check-docstrings: ## Check public Python docstrings and documented argument name
 	uv run ruff check --select D,D401 --ignore D105,D107,D417 src/
 	uv run python tools/check_python_docs.py docstrings src/
 
+check-dead: ## Reject code nothing in src/biff calls (vulture; allowlist in pyproject.toml)
+	uv run vulture
+
 build-api-docs: ## Build and verify the generated Python API reference
 	uv run --group docs mkdocs build --strict
 	uv run python tools/check_python_docs.py api .tmp/api-site/objects.inv
 
-.PHONY: check-comments check-docstrings build-api-docs
+.PHONY: check-comments check-docstrings check-dead build-api-docs
 
 type: ## Type check with mypy and pyright
 	uv run mypy src/ tests/ tools/

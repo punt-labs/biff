@@ -2,7 +2,7 @@
 
 Writers and readers must share the common-root bucket, subagents must use their
 declared working directory, concurrent session starts must preserve sibling
-markers, and CLI-only plan updates must satisfy the edit gate.
+markers, and a CLI plan update is tested with the daemon CLI.
 """
 
 from __future__ import annotations
@@ -14,12 +14,8 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.dispatch import dispatch
 from biff.markers import has_plan_marker, write_plan_marker
-from biff.models import BiffConfig
 from biff.plugins.claude_code.hook import handle_pre_tool_use, handle_session_start
-from biff.relay import LocalRelay
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -137,75 +133,6 @@ class TestConcurrentSessionStartDoesNotClearSibling:
                 handle_session_start({"session_id": "sid-new", "cwd": str(repo)})
 
             assert has_plan_marker(root, "sid-sibling")
-
-
-class TestCliOnlyPlanSatisfiesGate:
-    """A CLI-only plan update writes the marker consumed by the edit gate.
-
-    CLI workers do not have MCP tools, so successful relay updates must also
-    make their plan visible to PreToolUse.
-    """
-
-    async def test_cli_plan_then_hook_allows_edit(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        repo = _make_repo(tmp_path / "repo")
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cli-session-id")
-        # plan() shells out to git in the process cwd; patching Path.cwd does
-        # not reach the subprocess, so a linked-worktree test run resolved the
-        # marker root to the real checkout instead of this temp repo.
-        monkeypatch.chdir(repo)
-        relay = LocalRelay(tmp_path / "relay-data")
-        ctx = CliContext(
-            relay=relay,
-            config=BiffConfig(user="kai", repo_name="test"),
-            session_key="kai:abc12345",
-            user="kai",
-            tty="abc12345",
-        )
-
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("pathlib.Path.cwd", return_value=repo),
-        ):
-            result = await dispatch("plan biff-ar1: fix the plan gate", ctx)
-            assert result is not None
-            assert not result.error
-
-            gate_result = handle_pre_tool_use(
-                {"session_id": "cli-session-id", "cwd": str(repo)}
-            )
-
-        assert gate_result is None  # allowed
-
-    async def test_cli_plan_clear_then_hook_denies(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Clearing the CLI plan (biff plan --clear) re-denies via the same path."""
-        repo = _make_repo(tmp_path / "repo")
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cli-session-id")
-        monkeypatch.chdir(repo)
-        relay = LocalRelay(tmp_path / "relay-data")
-        ctx = CliContext(
-            relay=relay,
-            config=BiffConfig(user="kai", repo_name="test"),
-            session_key="kai:abc12345",
-            user="kai",
-            tty="abc12345",
-        )
-
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("pathlib.Path.cwd", return_value=repo),
-        ):
-            await dispatch("plan a plan", ctx)
-            await dispatch("plan clear", ctx)
-
-            gate_result = handle_pre_tool_use(
-                {"session_id": "cli-session-id", "cwd": str(repo)}
-            )
-
-        assert gate_result is not None  # denied
 
 
 class TestUnresolvedRootDoesNotWedge:

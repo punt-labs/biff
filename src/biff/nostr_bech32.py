@@ -1,4 +1,4 @@
-"""NIP-19 bech32 encoding of 32-byte Nostr keys: ``npub1...`` and ``nsec1...``."""
+"""NIP-19 bech32 encoding of 32-byte Nostr public keys: ``npub1...``."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ class Bech32Key:
     __slots__ = ("_hrp",)
 
     PUBLIC: ClassVar[Bech32Key]
-    SECRET: ClassVar[Bech32Key]
 
     _hrp: str
 
@@ -109,4 +108,3 @@ class Bech32Key:
 
 
 Bech32Key.PUBLIC = Bech32Key("npub")
-Bech32Key.SECRET = Bech32Key("nsec")

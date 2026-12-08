@@ -10873,3 +10873,62 @@ call's reading by the checkout's identity and reads none of its fields. Across t
 modules were deleted (13 under `server/tools/`, 9 engine modules elsewhere, and
 `biff.session_lock` and `server/channel_arrivals.py`), suppressions fell from 192 to 131 and layer
 violations from 201 to 154.
+
+## DES-111: Code Nothing in biff Calls Fails `make check`
+
+**Date:** 2026-12-08
+**Status:** SETTLED
+**Topic:** Five rounds of dead-code removal each ended in a one-off search, and
+each left more behind, because no gate looked for unused code.
+
+**Decision.**
+
+1. **`make check-dead` runs vulture over `src/biff` only**, from `make lint`, so
+   `make check` and the CI lint job both run it. A test is not a caller: code that
+   only a test reaches is reported as unused. `src/biff/testing/`, which exists
+   for tests, is excluded.
+2. **The allowlist is `[tool.vulture]` in `pyproject.toml`, exact names only.**
+   It holds what a framework finds by decorator or by name (Typer commands, MCP
+   tools, pydantic validators and `model_config`, FastMCP middleware hooks, the
+   `__exit__` parameters, the `biffd` entry point), protocol members named only in
+   a string `cast()`, and read-only views of product state that tests watch real
+   behaviour through (`BiffDaemon.status`'s `relay_connections`,
+   `pending_events`, `is_registered` and the like). Each entry carries its reason.
+   No glob: `on_*` or `@*.command` would let future dead code of that shape pass.
+3. **The gate's limit is stated, not hidden.** vulture matches names, not
+   references, so a dead `start()` passes while any other `.start` is used. The
+   gate catches unused names, not every unused method.
+4. **Code built ahead of its caller is allowlisted only with a tracked owner.**
+   `biff.nostr_event` (owner-attestation checking) has no product caller; it
+   stays for trust wave (c), which grades delivery by it, and that issue records
+   that the wave wires it or deletes it and drops its two allowlist entries.
+5. **What the first scan found is deleted, with tests moved onto product code.**
+   `dispatch()` in `biff.dispatch` was a second, in-process copy of the command
+   runner in `daemon/methods.py` (left behind by DES-110); it and `CallerPlan`,
+   which only it called, are deleted. `DaemonCommand.plan` is now the only CLI
+   writer of the plan-gate marker (DES-099 item 3 names both). The parser tests
+   check `parse()`'s calls directly; the plan-gate tests run the real CLI against
+   a faked active session, because the gate allows every edit when no biff
+   session is active and a test without one could not fail. Also deleted:
+   `NatsRelay.delete_infrastructure` (DES-016; tests call `purge_data()`),
+   `enable_autostart` and `available()` on the service backends with
+   `Supervisor.succeeds`, `ServiceSpec.process_name`, `Bech32Key.SECRET`,
+   `TalkState.rebind`, `TalkMethods.NAMES`, `caller_stamp.MATCHER`, and
+   `SessionUnread.channel_checked_at` with `biff.check_stamp`. DES-087's
+   local-relay stamp never had a writer in product code; the local relay refuses
+   a channel check (`docs/design/design-channels.md`).
+
+**Rejected.**
+
+- *Scanning `src` and `tests` together.* A test caller would keep code alive, the
+  case the earlier rounds kept missing.
+- *Per-line suppressions.* They would be counted by the suppression ratchet and
+  scatter the allowlist across files.
+- *Regaining the LCOM the deletions cost, as DES-110 did.* `LaunchdBackend`,
+  `SystemdBackend` and `TalkState` lose methods that shared fields with the rest;
+  their remaining methods are unchanged and no restructuring is due, so the three
+  small rises (0.006 to 0.013) are recorded as audited `coupling relax` waivers.
+
+**Evidence.** On `main`'s code with the new configuration, `make check-dead`
+exited 2 with 14 findings; after the deletions it exits 0. The layer baseline
+fell from 150 to 148 violations.

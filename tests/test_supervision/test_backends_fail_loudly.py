@@ -193,7 +193,7 @@ class TestSystemdAvailability:
         self, script: ScriptedSupervisor
     ) -> None:
         script.raises("systemctl", error=FileNotFoundError("systemctl"))
-        assert SystemdBackend.available() is False
+        assert SystemdBackend.unavailable_reason()
 
     def test_a_hung_systemctl_is_a_reason_not_a_traceback(
         self, script: ScriptedSupervisor
