@@ -915,7 +915,19 @@ class NatsRelay(InboxFetch):
         )
         try:
             await js.add_stream(config=stream_config)  # pyright: ignore[reportUnknownMemberType]
-        except BadRequestError:
+        except BadRequestError as refused:
+            # Refused both for a config that differs from the stream that is
+            # there (reuse it) and for a stream the server will not create at
+            # all, such as one whose subjects another stream holds: then fail
+            # with the server's reason, not later reads with "missing".
+            try:
+                await js.stream_info(self._stream_name)
+            except NotFoundError as missing:
+                msg = (
+                    f"stream {self._stream_name} could not be created: "
+                    f"{refused.description or refused}"
+                )
+                raise StoreMissingError(msg) from missing
             logger.info(
                 "Shared stream %s config differs, using as-is",
                 self._stream_name,
