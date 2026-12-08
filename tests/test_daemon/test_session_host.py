@@ -770,18 +770,6 @@ class TestStaleHandlesAreJudgedOnCurrentState:
         )
 
 
-class TestContextActsAsTheRecordsUser:
-    async def test_cli_context_uses_the_stored_user(self, tmp_path: Path) -> None:
-        host = _host(tmp_path)
-        attached = await host.resolve(None)
-        ctx = host.context_for(attached)
-        assert attached.record is not None
-        assert ctx.user == attached.record.user == "kai"
-        assert ctx.session_key == (
-            SessionRouting(attached.record.session_id, role=CLI_ROLE).session_key("kai")
-        )
-
-
 class _SlowRelay(LocalRelay):
     """LocalRelay whose calls yield for a while, widening every race window.
 

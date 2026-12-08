@@ -4,6 +4,10 @@
 
 ### Removed
 
+- `CliContext` no longer takes `rename_record` or `record_session_id`.
+  biffd never set either, so the code that honoured them never ran; a CLI
+  session's client renames its stored record and keys its plan marker
+  itself. Code that constructs `CliContext` with either keyword must drop it.
 - biff no longer warns about the removed `mcp.transport` and
   `BIFF_MCP_TRANSPORT` settings, in `biff mcp`, `biff doctor` and the
   session-start note. They are ignored silently, as any unknown setting is.

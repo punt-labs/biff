@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -153,22 +152,6 @@ class TestPlanMarkerKeying:
             patch("biff.plan_marker.get_repo_common_root", return_value=str(root)),
         ):
             yield str(root)
-
-    async def test_cli_session_marker_keys_on_its_record_id(
-        self, ctx: CliContext, repo: str
-    ) -> None:
-        cli_ctx = replace(ctx, record_session_id="cli-abc123")
-        await dispatch("plan cli work", cli_ctx)
-        assert has_plan_marker(repo, "cli-abc123")
-        assert not has_plan_marker(repo, None)
-
-    async def test_claude_session_wins_over_an_attached_cli_record(
-        self, ctx: CliContext, repo: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "claude-sess")
-        await dispatch("plan both", replace(ctx, record_session_id="cli-abc123"))
-        assert has_plan_marker(repo, "claude-sess")
-        assert not has_plan_marker(repo, "cli-abc123")
 
     async def test_harness_client_marker_keys_on_claude_session(
         self, ctx: CliContext, repo: str, monkeypatch: pytest.MonkeyPatch
