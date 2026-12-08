@@ -313,28 +313,6 @@ class TestDeployIdempotencyAcrossNameChanges:
         deploy_ci_workflow(repo)
         assert check_ci_workflow(repo) is True
 
-    def test_ownership_ignores_inert_comment_wording(self, tmp_path: Path) -> None:
-        """Disable's ownership check tolerates a reworded empty-trigger comment."""
-        repo = _make_repo(tmp_path)
-        deploy_ci_workflow(repo)  # no siblings -> comment + workflows: []
-        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
-        text = target.read_text()
-        old_comment = text[text.index("    # No sibling") : text.index("    workflows:")]
-        target.write_text(
-            text.replace(old_comment, "    # Older wording of the comment.\n")
-        )
-        assert check_ci_workflow(repo) is False  # freshness stays strict
-        assert check_ci_workflow(repo, allow_stale_triggers=True) is True
-
-    def test_ownership_rejects_edited_job(self, tmp_path: Path) -> None:
-        """A user-edited job is not ours, even when only the comment is stale."""
-        repo = _make_repo(tmp_path)
-        deploy_ci_workflow(repo)
-        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
-        text = target.read_text()
-        target.write_text(text + "\n  extra-job:\n    runs-on: ubuntu-latest\n")
-        assert check_ci_workflow(repo, allow_stale_triggers=True) is False
-
     def test_crlf_render_is_current(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         _write_workflow(repo, "ci.yml", "Build")

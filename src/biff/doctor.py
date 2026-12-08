@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from biff._entry import Entry
 from biff._stdlib import effective_marker, enabled_marker_path, enablement_status
 from biff.config import find_git_root, is_enabled, resolve_relay_config
 from biff.config_failure import ConfigFailure
@@ -355,19 +354,10 @@ def _check_ci_workflow() -> CheckResult:
 
     if check_ci_workflow(repo_root):
         return LocalRelayCheck.ci_workflow(repo_root)
-    target = repo_root / ".github" / "workflows" / "biff-notify.yml"
-    if Entry(target).exists:
-        # Plain enable refuses to overwrite an occupied workflow.
-        hint = (
-            "outdated (review the existing file, then re-run "
-            "'biff enable --scope project --replace-workflow' only to overwrite it)"
-        )
-    else:
-        hint = "missing (run 'biff enable --scope project')"
     return CheckResult(
         "CI workflow",
         False,
-        hint,
+        "missing or outdated (run 'biff enable --scope project')",
         required=False,
     )
 

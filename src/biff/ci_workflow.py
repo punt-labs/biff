@@ -35,10 +35,12 @@ _NO_WORKFLOWS = (
     "re-run `biff enable --scope project --replace-workflow` after adding one.\n"
     f"{_WORKFLOWS_INDENT}workflows: []"
 )
-# The watched-trigger block, including any inert comment lines above it (the
-# empty-list comment has changed wording across releases).  Used only by the
-# stale-trigger ownership check; freshness checks compare the full file.
-_WATCHED_WORKFLOWS = re.compile(rb"(?m)^(?:    #[^\n]*\n)*    workflows: \[.*\]$")
+_WATCHED_WORKFLOWS = re.compile(
+    rb"(?m)^(?:    # No sibling workflows to watch yet; "
+    rb"re-run `biff enable --scope project --replace-workflow` "
+    rb"after adding one\.\n)?"
+    rb"    workflows: \[.*\]$"
+)
 
 # The ``astral-sh/setup-uv`` step's ``uses:`` line.  Dependabot bumps the
 # full-SHA pin (and its ``# vX.Y.Z`` comment) in each consumer repo, so the
