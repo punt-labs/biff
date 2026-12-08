@@ -506,25 +506,6 @@ class NatsRelay(InboxFetch):
         # once per heartbeat tick, which runs on a fixed interval forever.
         self._heartbeat_missing_warned: set[str] = set()
 
-    def _tls_kwargs(self) -> dict[str, bool]:
-        """Build TLS keyword arguments for ``nats.connect()``.
-
-        nats.py defaults to opportunistic TLS: connect in plaintext, read
-        the server's INFO line, then upgrade only if INFO advertises
-        ``tls_required``. That breaks against a TLS-terminating proxy in
-        front of a plaintext nats-server (e.g. a load balancer's TLS
-        listener) -- those expect a TLS ClientHello as the first bytes on
-        the wire, with no plaintext preamble, so the client hangs forever
-        waiting for an INFO line that never arrives.
-
-        The URL scheme alone can't distinguish this from a native-TLS
-        nats-server (which *is* opportunistic and must not get this
-        option): both are addressed as ``tls://``. ``self._tls_handshake_first``
-        is therefore an explicit operator opt-in (``relay.tls_handshake_first``
-        in config), not inferred from the URL.
-        """
-        return {"tls_handshake_first": True} if self._tls_handshake_first else {}
-
     def _cached_handles(
         self,
     ) -> tuple[JetStreamContext, KeyValue] | None:
@@ -814,9 +795,10 @@ class NatsRelay(InboxFetch):
                 token=auth_kwargs.get("token"),
                 nkeys_seed=auth_kwargs.get("nkeys_seed"),
                 user_credentials=auth_kwargs.get("user_credentials"),
-                tls_handshake_first=self._tls_kwargs().get(
-                    "tls_handshake_first", False
-                ),
+                # An explicit operator opt-in, never inferred from the URL: a
+                # TLS-terminating proxy needs the ClientHello first, but a
+                # native-TLS nats-server (also ``tls://``) must not get it.
+                tls_handshake_first=self._tls_handshake_first,
             )
             connected = True
             nc.options.update(
@@ -954,7 +936,6 @@ class NatsRelay(InboxFetch):
             names_kv = await js.key_value(self._names_bucket)  # pyright: ignore[reportUnknownMemberType]
 
         await self._provision_wtmp(js)
-        await self._cleanup_legacy_streams(js)
         return js, kv, names_kv
 
     async def _provision_wtmp(self, js: JetStreamContext) -> None:
@@ -994,36 +975,6 @@ class NatsRelay(InboxFetch):
             # traceback stays in biff.log for diagnosis.
             logger.info("Wtmp stream provisioning failed", exc_info=True)
             self._wtmp_available = False
-
-    async def _cleanup_legacy_streams(self, js: JetStreamContext) -> None:
-        """Delete orphaned per-repo streams from pre-DES-016 installations.
-
-        Best-effort: any failure is logged and swallowed.  Legacy cleanup
-        must never crash startup.  Always runs — no migration flag.
-        Each delete is a no-op (suppressed NotFoundError) once legacy
-        resources are gone.
-        """
-        try:
-            for name in (
-                f"biff-{self._repo_name}-inbox",
-                f"biff-{self._repo_name}-wtmp",
-            ):
-                with suppress(NotFoundError):
-                    await js.delete_stream(name)  # pyright: ignore[reportUnknownMemberType]
-                    logger.info("Cleaned up legacy stream %s", name)
-            with suppress(NotFoundError, BucketNotFoundError):
-                await js.delete_key_value(  # pyright: ignore[reportUnknownMemberType]
-                    f"biff-{self._repo_name}-sessions",
-                )
-                logger.info(
-                    "Cleaned up legacy KV bucket biff-%s-sessions",
-                    self._repo_name,
-                )
-        except Exception:
-            # INFO: best-effort background cleanup on connect/reconnect; a
-            # failure is non-fatal and must not print into the interactive
-            # REPL.  The traceback stays in biff.log.
-            logger.info("Legacy stream cleanup failed", exc_info=True)
 
     @property
     def total_attempts(self) -> int:

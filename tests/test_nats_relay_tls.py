@@ -33,32 +33,6 @@ def _fake_nc() -> MagicMock:
     return nc
 
 
-class TestTlsKwargs:
-    """``_tls_kwargs`` reflects the explicit constructor flag, never the URL."""
-
-    def test_flag_set_requests_handshake_first(self) -> None:
-        relay = NatsRelay(
-            url="tls://relay.example.com:4222",
-            tls_handshake_first=True,
-            repo_name="test",
-        )
-        assert relay._tls_kwargs() == {"tls_handshake_first": True}
-
-    def test_flag_unset_omits_the_option(self) -> None:
-        relay = NatsRelay(url="tls://relay.example.com:4222", repo_name="test")
-        assert relay._tls_kwargs() == {}
-
-    def test_flag_set_on_a_plain_nats_url_still_requests_it(self) -> None:
-        # The flag is an explicit opt-in -- NatsRelay doesn't second-guess
-        # it against the URL scheme. Misconfiguring nats:// + the flag is
-        # the operator's error to surface via a failed connect, not
-        # something to silently correct here.
-        relay = NatsRelay(
-            url="nats://localhost:4222", tls_handshake_first=True, repo_name="test"
-        )
-        assert relay._tls_kwargs() == {"tls_handshake_first": True}
-
-
 class TestConnectPassesTlsHandshakeFirst:
     """``_open_connection`` must actually thread the option into nats.connect."""
 
@@ -96,3 +70,23 @@ class TestConnectPassesTlsHandshakeFirst:
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["tls_handshake_first"] is False
+
+    @pytest.mark.anyio()
+    async def test_flag_set_on_a_plain_nats_url_still_requests_it(self) -> None:
+        # The flag is an explicit opt-in -- NatsRelay doesn't second-guess
+        # it against the URL scheme. Misconfiguring nats:// + the flag is
+        # the operator's error to surface via a failed connect, not
+        # something to silently correct here.
+        relay = NatsRelay(
+            url="nats://localhost:4222", tls_handshake_first=True, repo_name="test"
+        )
+        relay._provision = AsyncMock(  # type: ignore[method-assign]
+            return_value=(MagicMock(), MagicMock(), MagicMock())
+        )
+        nc = _fake_nc()
+        connect = nc.connect = AsyncMock()
+        with patch("biff.nats_relay.NatsClient", return_value=nc):
+            await relay._ensure_connected()
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["tls_handshake_first"] is True

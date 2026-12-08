@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 from biff.plugins.claude_code.claude_md import UNCLOSED_FENCE, ClaudeMdImport
 from biff.plugins.claude_code.claude_permissions import ProjectPermissions
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
-from biff.plugins.claude_code.legacy_cleanup import LegacyCleanup
 from biff.plugins.claude_code.permission_change import PermissionChange
 from biff.plugins.claude_code.statusline import SETTINGS_PATH
 
@@ -44,11 +43,8 @@ class ClaudeCodeInstaller:
         return PermissionChange()
 
     def grant(self, root: Path, *, local: bool = False) -> PermissionChange:
-        """Add biff's rules, and clean the legacy ones the other settings file holds."""
-        change = ProjectPermissions(root, local=local).grant()
-        if change.error:
-            return change
-        return LegacyCleanup(root).after_grant(change, local=local)
+        """Add biff's rules to the settings file of the scope."""
+        return ProjectPermissions(root, local=local).grant()
 
     def revoke(
         self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False

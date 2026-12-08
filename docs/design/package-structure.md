@@ -78,7 +78,7 @@ two equal.
 | `daemon_entry` | 4 | `biffd`'s command line and foreground start |
 | `tools_domain` | 7 | The plugin contract, the REPL's pure views |
 | `tools_application` | 8 | Enablement, `biff doctor`, the REPL dispatcher |
-| `tools_adapters` | 25 | Git hooks, the vendored guide, key custody, the vox integration |
+| `tools_adapters` | 24 | Git hooks, the vendored guide, key custody, the vox integration |
 | `tools_adapters_claude_code` | 36 | The Claude Code adapter: hooks, status line, installer, settings editors |
 | `tools_entry` | 15 | `biff` and its subcommands |
 | `testing` | 4 | The test helpers |
@@ -295,7 +295,7 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 | `tools_application` | `tools_adapters` | 13 | Enablement and `biff doctor` call git hooks, guide deposition and rollback files directly |
 | `tools_*` | `client_*` | 10 | The Claude Code adapter calls biffd through the client's connection |
 | `core_*` | `daemon_adapters` or `core_adapters` | 8 | A shared type or helper imports the relay for a constant or a type |
-| `tools_adapters` | `tools_adapters_claude_code` | 2 | `biff.user_scope` and `biff.cli_display` import the Claude Code adapter; only `tools_entry` may |
+| `tools_adapters` | `tools_adapters_claude_code` | 1 | `biff.cli_display` imports the Claude Code adapter; only `tools_entry` may |
 | other | | 17 | Client application code importing client adapters, application code importing `core_adapters`, and cross-component entry points |
 
 `daemon_application` importing `biff.relay` alone accounts for 24 of the 159:

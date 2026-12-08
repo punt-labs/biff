@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Removed
+
+- Code that only worked with older biff versions or cleaned up after older
+  installs is gone:
+  - `biff enable` and `biff disable` no longer delete the permission rules that
+    older releases wrote (`Bash(biff -*)`, `Bash(biff serve)`,
+    `Bash(biff serve:*)`), and no longer report or clean them in the other
+    settings file. A repo still holding those rules keeps them until you delete
+    them by hand.
+  - `biff uninstall` no longer removes a `@~/.punt-labs/biff/CLAUDE.md` line
+    from `~/.claude/CLAUDE.md`.
+  - The relay no longer deletes the per-repo streams and session bucket that
+    biff versions before the shared-stream design created.
+  - `biff doctor` and `biff enable` no longer accept a CI workflow whose
+    empty-trigger comment names `biff enable` or `biff enable --scope project`;
+    only the current comment text counts as current.
+  - A repo's ethos config is read from `.punt-labs/ethos.yaml` only, not from
+    `.punt-labs/ethos/config.yaml`.
+  - Lux display mode is read from `.punt-labs/local/lux/display.local.md` only,
+    not from `.punt-labs/lux.md`.
+
 ## [1.28.0] - 2026-12-07
 
 ### Changed

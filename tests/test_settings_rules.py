@@ -50,10 +50,3 @@ class TestEdit:
         have: list[object] = ["a", "b"]
         assert SettingsRules.edit(have, ("a", "x"), add=False) == ("a",)
         assert have == ["b"]
-
-
-class TestStrip:
-    def test_each_stale_rule_is_reported_once(self) -> None:
-        settings: dict[str, object] = {"permissions": {"ask": ["k", "s", "s"]}}
-        assert SettingsRules.strip(settings, {"ask": ("s",)}) == ("s",)
-        assert settings == {"permissions": {"ask": ["k"]}}

@@ -561,12 +561,11 @@ def doctor() -> None:
 
 @app.command("uninstall")
 def uninstall_cmd() -> None:
-    """Uninstall biff: remove the plugin, this clone's git hooks, and the import."""
+    """Uninstall biff: remove the plugin and this clone's git hooks."""
     import shutil
 
     from biff.cli_install import MachineScope
     from biff.supervision.runner import Supervisor
-    from biff.user_scope import USER_IMPORT_LINE, UserScope
 
     plugin_failed = False
     claude = shutil.which("claude")
@@ -583,16 +582,9 @@ def uninstall_cmd() -> None:
     _remove_repo_git_hooks()
     plugin_failed |= MachineScope.deprovision()
 
-    # Legacy strip (§2.6): older releases wrote a user-scope @-import. It is
-    # removed here opportunistically and ALWAYS runs — never gated on the plugin
-    # step — because a dangling @-import 404s every session. Current releases
-    # write no such line, so this is a no-op on a clean machine.
-    if UserScope().uninstall():
-        print(f"Removed {USER_IMPORT_LINE} from ~/.claude/CLAUDE.md")
-
     if plugin_failed:
         # Surface the plugin failure — but only after the cleanup above ran.
-        print("Warning: a removal step failed (see above); user-scope import removed.")
+        print("Warning: a removal step failed (see above).")
         raise typer.Exit(code=1)
     if claude is None:
         # Mirror install's CLI-only messaging: never imply the plugin was

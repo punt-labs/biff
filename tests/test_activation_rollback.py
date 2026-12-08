@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -276,23 +275,3 @@ class TestUndoReportsEachRefusalOnce:
         with pytest.raises(ValueError, match="symlink") as caught:
             ProjectPermissions(tmp_path)._undo(("a",), ("b",))  # pyright: ignore[reportPrivateUsage]
         assert str(caught.value).count("is a symlink") == 1
-
-
-def test_a_directory_without_search_permission_is_a_skip_not_a_traceback(
-    tmp_path: Path,
-) -> None:
-    from biff.plugins.claude_code.legacy_cleanup import LegacyCleanup
-    from biff.plugins.claude_code.permission_change import PermissionChange
-
-    if os.geteuid() == 0:
-        pytest.skip("root ignores directory permissions")
-    (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude").chmod(0)
-    try:
-        result = LegacyCleanup(tmp_path).after_grant(PermissionChange(), local=False)
-    finally:
-        (tmp_path / ".claude").chmod(0o755)
-    assert len(result.notes) == 1
-    assert result.notes[0].startswith(
-        "Permission cleanup skipped for .claude/settings.local.json: "
-    )

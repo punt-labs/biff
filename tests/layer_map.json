@@ -224,7 +224,6 @@
   "biff.plugins.claude_code.hook_daemon": "tools_adapters_claude_code",
   "biff.plugins.claude_code.installer": "tools_adapters_claude_code",
   "biff.plugins.claude_code.launch_flag": "tools_adapters_claude_code",
-  "biff.plugins.claude_code.legacy_cleanup": "tools_adapters_claude_code",
   "biff.plugins.claude_code.managed_policy": "tools_adapters_claude_code",
   "biff.plugins.claude_code.managed_sources": "tools_adapters_claude_code",
   "biff.plugins.claude_code.permission_change": "tools_adapters_claude_code",
@@ -348,7 +347,6 @@
   "biff.unread": "core_domain",
   "biff.unreadable_reply": "core_domain",
   "biff.usage": "core_adapters",
-  "biff.user_scope": "tools_adapters",
   "biff.who_columns": "core_domain",
   "biff.wtmp_reader": "daemon_adapters"
 }

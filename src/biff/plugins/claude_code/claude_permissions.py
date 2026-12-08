@@ -40,8 +40,7 @@ __all__ = ["BIFF_RULES", "ProjectPermissions"]
 # glob can tell ``biff --quiet uninstall`` from ``biff --quiet wall enable``,
 # whose message merely names a verb. Read-only ``biff --version`` and
 # ``biff --help`` therefore fall through to the allow rule. Enable adds every
-# missing member; disable removes these exact values. Only ``_LEGACY_RULES``
-# names the dropped rules that both enable and disable still strip.
+# missing member; disable removes these exact values.
 _ASK_VERBS: Final = (
     "install",
     "uninstall",
@@ -58,10 +57,6 @@ BIFF_RULES: Final[dict[str, tuple[str, ...]]] = {
         f"Bash(biff {verb}{suffix})" for verb in _ASK_VERBS for suffix in ("", ":*")
     ),
 }
-# Strip rules biff no longer owns during both enable and disable: ``Bash(biff -*)``
-# was overbroad (it matched ``biff --version``); ``biff serve`` no longer exists.
-_SERVE: Final = ("Bash(biff serve)", "Bash(biff serve:*)")
-_LEGACY_RULES: Final[dict[str, tuple[str, ...]]] = {"ask": ("Bash(biff -*)", *_SERVE)}
 
 _NEW_FILE_MODE: Final = 0o644
 _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
@@ -94,26 +89,8 @@ class ProjectPermissions:
         return self
 
     def grant(self) -> PermissionChange:
-        """Append each missing biff rule and drop legacy ones; return the added."""
-        return self._update(self._root, BIFF_RULES, add=True, strip=_LEGACY_RULES)
-
-    def strip_legacy(self) -> PermissionChange:
-        """Drop the legacy rules from an existing file; add nothing, create nothing."""
-        return self._update(self._root, {}, add=False, strip=_LEGACY_RULES)
-
-    def legacy_rules(self) -> tuple[str, ...]:
-        """Return the legacy rules held.
-
-        Raises:
-            OSError: The repo or the file cannot be opened.
-            ValueError: The file is a link, not valid UTF-8 or JSON, or has a
-                ``permissions`` tier that is not a list.
-        """
-        with self._claude_dir(create=False) as dir_fd:
-            if dir_fd is None or not self._exists(dir_fd, self._settings):
-                return ()
-            settings = self._read(dir_fd, self._settings)[0]
-        return SettingsRules.strip(settings, _LEGACY_RULES)
+        """Append each missing biff rule; return the added."""
+        return self._update(self._root, BIFF_RULES, add=True)
 
     def _undo(self, added: tuple[str, ...], removed: tuple[str, ...]) -> None:
         """Take *added* rules back out and put *removed* ones back, by rule.
@@ -126,9 +103,7 @@ class ProjectPermissions:
             failures.append(self.revoke(added))
         if removed:
             tiers = {
-                tier: tuple(
-                    r for r in removed if r in (*owned, *_LEGACY_RULES.get(tier, ()))
-                )
+                tier: tuple(r for r in removed if r in owned)
                 for tier, owned in BIFF_RULES.items()
             }
             failures.append(self._update(self._root, tiers, add=True))
@@ -137,14 +112,11 @@ class ProjectPermissions:
             raise ValueError("; ".join(errors))
 
     def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
-        """Remove *rules* (default: every biff and legacy rule); return them."""
+        """Remove *rules* (default: every biff rule); return them."""
         if rules is None:
             return self._update(
                 self._root,
-                {
-                    tier: (*owned, *_LEGACY_RULES.get(tier, ()))
-                    for tier, owned in BIFF_RULES.items()
-                },
+                BIFF_RULES,
                 add=False,
             )
         selected = set(rules)
@@ -163,7 +135,6 @@ class ProjectPermissions:
         rules: dict[str, tuple[str, ...]],
         *,
         add: bool,
-        strip: dict[str, tuple[str, ...]] | None = None,
     ) -> PermissionChange:
         """Apply the grant or revoke under the lock, reporting any refusal."""
         if root.resolve() == Path.home().resolve():
@@ -171,20 +142,14 @@ class ProjectPermissions:
                 "the repo is the home directory, whose .claude/settings is user-global",
                 self._settings,
             )
-        if not any(rules.values()) and not any((strip or {}).values()):
+        if not any(rules.values()):
             return PermissionChange()
         try:
             with self._claude_dir(create=add) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
-                changed, stripped = self._locked_apply(
-                    dir_fd, rules, add=add, strip=strip or {}
-                )
-                return PermissionChange(
-                    changed=changed,
-                    stripped=tuple((self._settings, r) for r in stripped),
-                    settings=self._settings,
-                )
+                changed = self._locked_apply(dir_fd, rules, add=add)
+                return PermissionChange(changed=changed, settings=self._settings)
         except ValueError as exc:
             return PermissionChange.refused(
                 str(exc).replace(SETTINGS_FILE, self._settings), self._settings
@@ -244,18 +209,15 @@ class ProjectPermissions:
         rules: dict[str, tuple[str, ...]],
         *,
         add: bool,
-        strip: dict[str, tuple[str, ...]],
-    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    ) -> tuple[str, ...]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
         if not add and not self._exists(dir_fd, self._settings):
-            return (), ()
+            return ()
         # Refuse a bad file before creating the lock, so a refusal leaves nothing
         # behind; the locked pass below re-validates.
         settings = self._read(dir_fd, self._settings)[0]
-        for tier in (*rules, *strip):
+        for tier in rules:
             SettingsRules.rule_list(settings, tier, create=False)
-        if not any(rules.values()) and not SettingsRules.strip(settings, strip):
-            return (), ()  # nothing to strip: take no lock, create no lock file
         lock_name = f".{self._settings}.punt-import.lock"
         claude = self._root / ".claude"
         try:
@@ -270,15 +232,11 @@ class ProjectPermissions:
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
             with ActivationWrites.capture_locked(claude / self._settings) as capture:
-                changed, stripped = self._apply(dir_fd, rules, add=add, strip=strip)
+                changed = self._apply(dir_fd, rules, add=add)
                 capture.on_edit(
-                    partial(
-                        self._undo,
-                        changed if add else (),
-                        (*stripped, *(() if add else changed)),
-                    )
+                    partial(self._undo, changed if add else (), () if add else changed)
                 )
-                return changed, stripped
+                return changed
         finally:
             os.close(lock)
 
@@ -296,22 +254,19 @@ class ProjectPermissions:
         rules: dict[str, tuple[str, ...]],
         *,
         add: bool,
-        strip: dict[str, tuple[str, ...]],
-    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    ) -> tuple[str, ...]:
         """Edit each tier's list in place and write it back if it changed.
 
-        Return the rules added or removed as asked, and the *strip* rules a
-        grant dropped, which are kept apart so a rollback revokes only the first.
+        Return the rules added or removed as asked.
         """
         settings, mode = self._read(dir_fd, self._settings)
-        stripped = SettingsRules.strip(settings, strip)
         changed: tuple[str, ...] = ()
         for tier, owned in rules.items():
             have = SettingsRules.rule_list(settings, tier, create=add)
             changed += SettingsRules.edit(have, owned, add=add)
-        if changed or stripped:
+        if changed:
             self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
-        return changed, stripped
+        return changed
 
     @staticmethod
     def _read(dir_fd: int, name: str = SETTINGS_FILE) -> tuple[dict[str, object], int]:
