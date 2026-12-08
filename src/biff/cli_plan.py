@@ -23,12 +23,11 @@ class CallerPlan:
     async def set(ctx: CliContext, message: str) -> CommandResult:
         """Set the plan to *message* (empty clears it) and sync the plan-gate marker.
 
-        The edit-gate hook keys on the harness session, so it wins whenever
-        present, even with a CLI record attached (``-s``, pointer, auto-create).
+        The marker keys on the harness session the edit-gate hook reads.  A CLI
+        client keys its own marker on its stored session (``DaemonCli.plan``).
         """
         message = expand_bead_id(message)
         result = await commands.plan(ctx, message)
         if not result.error:
-            session = PlanMarker.declared_session() or ctx.record_session_id
-            PlanMarker.sync(message, session)
+            PlanMarker.sync(message, PlanMarker.declared_session())
         return result

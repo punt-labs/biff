@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import functools
 import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from biff.cli_context import CliContext
 from biff.daemon.session_drain import InboxDrain
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
@@ -123,45 +121,6 @@ class SessionHost:
             renewed = store.attach(record.session_id, now=datetime.now(UTC))
             await self._register(renewed)
         return Attachment(self._routing(renewed), renewed.tty, renewed)
-
-    def context_for(
-        self,
-        attached: Attachment,
-        *,
-        relay: Relay | None = None,
-        org_repos: frozenset[str] = frozenset(),
-        repo_root: Path | None = None,
-    ) -> CliContext:
-        """Return the command context for *attached*.
-
-        A CLI session's context can rename its stored record; a client of a
-        harness session cannot, because it has none.
-        """
-        record = attached.record
-        # A CLI session keeps the identity it was created with (frozen at
-        # creation); only a harness client acts as the invocation's user.
-        user = self.config.user if record is None else record.user
-        return CliContext(
-            relay=relay or self.relay,
-            config=self.config,
-            session_key=attached.routing.session_key(user),
-            user=user,
-            tty=attached.routing.routing_id,
-            tty_name=attached.tty_name,
-            org_repos=org_repos,
-            repo_root=repo_root,
-            record_session_id=None if record is None else record.session_id,
-            rename_record=(
-                None
-                if record is None
-                else functools.partial(self._rename, record.session_id)
-            ),
-        )
-
-    async def _rename(self, session_id: str, tty: str) -> None:
-        store = self.selector.store
-        async with store.lifecycle(session_id):
-            store.rename(session_id, tty)
 
     async def renew(self, record: CliSessionRecord) -> None:
         """Extend *record*'s lease while a process stays attached to it."""
