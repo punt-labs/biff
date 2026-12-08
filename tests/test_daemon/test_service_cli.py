@@ -18,7 +18,6 @@ from typer.testing import CliRunner
 from biff import run_dir
 from biff.__main__ import app
 from biff.daemon import lifecycle
-from biff.plugins.claude_code.claude_md import ClaudeMdImport
 from biff.run_dir import DEFAULT_PORT, RunDir
 from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.health import HealthProbe
@@ -508,18 +507,15 @@ class TestHostFailuresAreOutcomesNotTracebacks:
         result = runner.invoke(app, ["install"])
         assert (result.exit_code, "Installed (CLI-only)" in result.output) == (1, True)
 
-    def test_biff_uninstall_strips_the_import_when_the_service_raises(
+    def test_biff_uninstall_exits_1_when_the_service_raises(
         self, home: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         no_claude(monkeypatch)
-        line = "@~/.punt-labs/biff/CLAUDE.md"
-        host_md = home / ".claude" / "CLAUDE.md"
-        ClaudeMdImport(host_md, line).register()
         host_has(
             monkeypatch, RaisingBackend(home / "u.service", PermissionError("denied"))
         )
         result = runner.invoke(app, ["uninstall"])
-        assert (result.exit_code, line in host_md.read_text()) == (1, False)
+        assert result.exit_code == 1
         assert isinstance(result.exception, SystemExit)
 
 

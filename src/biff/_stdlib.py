@@ -508,7 +508,7 @@ def _main_checkout(repo_root: Path) -> Path:
 def is_lux_enabled(repo_root: Path | None = None) -> bool:
     """Check whether lux display mode is enabled.
 
-    Reads Lux's personal preference in the main checkout before legacy config.
+    Reads Lux's personal preference in the main checkout.
     Returns ``False`` if the file is absent, malformed, or display is off.
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
@@ -518,13 +518,7 @@ def is_lux_enabled(repo_root: Path | None = None) -> bool:
     if repo_root is None:
         return False
     main = _main_checkout(repo_root)
-    local = main / ".punt-labs" / "local" / "lux" / "display.local.md"
-    legacy = repo_root / ".punt-labs" / "lux.md"
-    config = (
-        local
-        if local.exists()
-        else (legacy if legacy.exists() else main / ".punt-labs" / "lux.md")
-    )
+    config = main / ".punt-labs" / "local" / "lux" / "display.local.md"
     try:
         text = config.read_text()
         # Parse YAML frontmatter: ---\ndisplay: "y"\n---

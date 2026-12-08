@@ -27,7 +27,6 @@ from biff.frame_reply import ErrorCode
 from biff.logging_config import configure_logging
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
-from biff.plugins.claude_code.claude_md import ClaudeMdImport
 from biff.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 
@@ -961,54 +960,33 @@ class TestUninstallRemovesGitHooks:
 
 
 class TestUninstallResilient:
-    """`biff uninstall` always removes the user-scope import (§2.6)."""
+    """`biff uninstall` finishes its other steps when the plugin step fails."""
 
-    _LINE = "@~/.punt-labs/biff/CLAUDE.md"
-
-    def _preinstall(self, tmp_path: Path) -> Path:
-        host = tmp_path / ".claude" / "CLAUDE.md"
-        ClaudeMdImport(host, self._LINE).register()
-        assert self._LINE in host.read_text()
-        return host
-
-    def test_prunes_import_even_when_plugin_uninstall_fails(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_a_failed_plugin_uninstall_is_surfaced_in_the_exit_code(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def fake_home() -> Path:
-            return tmp_path
-
         def has_claude(_cmd: str) -> str | None:
             return "/usr/bin/claude"
 
-        monkeypatch.setattr(Path, "home", staticmethod(fake_home))
-        host = self._preinstall(tmp_path)
         monkeypatch.setattr("shutil.which", has_claude)
         failed = MagicMock(returncode=1)
         monkeypatch.setattr("subprocess.run", MagicMock(return_value=failed))
 
         result = runner.invoke(app, ["uninstall"])
 
-        # Plugin failure is surfaced (non-zero exit) but the import is still gone.
         assert result.exit_code == 1
-        assert self._LINE not in host.read_text()
 
-    def test_prunes_import_when_claude_absent(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_without_claude_the_final_status_says_the_plugin_was_not_removed(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def fake_home() -> Path:
-            return tmp_path
-
         def no_claude(_cmd: str) -> str | None:
             return None
 
-        monkeypatch.setattr(Path, "home", staticmethod(fake_home))
-        host = self._preinstall(tmp_path)
         monkeypatch.setattr("shutil.which", no_claude)
 
         result = runner.invoke(app, ["uninstall"])
 
         assert result.exit_code == 0
-        assert self._LINE not in host.read_text()
         # The final status must not claim the plugin was removed when it was
         # never touched — it reflects the skipped plugin step.
         assert "plugin was not removed" in result.output

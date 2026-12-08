@@ -25,7 +25,7 @@ Installation has four separate actions. Each has one owner in
 | Enable (local) | `biff enable` | Writes ignored checkout activation, guide, import and permissions. Installs no Git hooks or CI workflow. | This checkout only |
 | Enable (shared) | `biff enable --scope project` | Writes the committed marker and CI workflow, deploys this clone's git hooks, adds allow rules to the repo's `.claude/settings.json`, deposits the agent guide and its `@`-import (INS-011) | Never commits; never touches user-scope files |
 | Status line (optional) | `biff install-statusline` | Stashes the current `statusLine` and replaces it with `biff statusline` (INS-004) | Is not run by `install` or `uninstall` |
-| Uninstall | `biff uninstall` | Removes the plugin, this clone's git hooks, and a legacy user-scope `@`-import if one exists (INS-008) | Does not remove the status line, repo config, the marker, the CI workflow or the CLI |
+| Uninstall | `biff uninstall` | Removes the plugin and this clone's git hooks (INS-008) | Does not remove the status line, repo config, the marker, the CI workflow or the CLI |
 
 `biff disable --scope project` is the inverse of project enablement: it removes the marker, the CI
 workflow, this clone's git hooks, the allow rules, and the guide import.
@@ -393,7 +393,6 @@ URL and no explicit auth is configured (`_resolve_relay_fields` in
 1. **Uninstall plugin** — `claude plugin uninstall biff@punt-labs --scope user` (skipped with a message if `claude` isn't on PATH; a failure here doesn't skip the rest).
 2. **Remove this clone's git hooks** — `_remove_repo_git_hooks()`. Only this checkout's `.git/hooks` dispatchers; the committed marker and CI workflow are repo policy, untouched here (`biff disable` owns those).
 3. **Remove biffd's service** — `_uninstall_service()` stops and removes the unit or LaunchAgent that `biff install` registered (INS-012); a host with no service manager has nothing to remove, and a failure here fails the command after the steps below have run.
-4. **User-scope teardown** — `UserScope().uninstall()` always runs, regardless of whether step 1 succeeded, so a failed or skipped plugin uninstall never strands the `@`-import: removes the `@~/.punt-labs/biff/CLAUDE.md` line from `~/.claude/CLAUDE.md`. The deposited guide file itself is left in place, dormant (INS-010's §2.9).
 
 `biff uninstall-statusline` is separate (as install is): restores the
 stashed original `statusLine`, deletes the stash file.
@@ -530,9 +529,8 @@ The `.punt-labs/biff/enabled` presence marker (§2.7 + `integration.md` L0) has 
 
 §2.6: `enable` is the sole path that deposits a guide and writes an import line; `install` never touches a `CLAUDE.md`; there is no user-scope import, and `~/.claude/CLAUDE.md` carries no tool guides. `install_cmd` therefore does one thing: `claude plugin install biff@punt-labs --scope user` (a missing `claude` is a successful CLI-only install).
 
-- `UserScope.install()`, `UserScopeResult`, and `_register_user_scope()` are deleted. The bundled `user-claude.md` stays: it is biff's agent guide, now deposited by `enable`.
+- `UserScope`, `UserScopeResult`, and `_register_user_scope()` are deleted. The bundled `user-claude.md` stays: it is biff's agent guide, now deposited by `enable`.
 - `RepoEnablement.enable()` deposits `src/biff/data/user-claude.md` to `<repo>/.punt-labs/biff/CLAUDE.md` (wholesale overwrite, byte-compared so re-runs do not churn) and registers `@.punt-labs/biff/CLAUDE.md` in `<repo>/CLAUDE.md` through `ClaudeMdImport` (§2.3, §2.4, §2.5). `disable()` prunes that import and leaves the guide dormant (§2.9). The CLI verbs and the MCP `biff` tool both call `RepoEnablement`, so they stay equivalent (§2.14). This makes biff §2.5-compliant: before this change it shipped a guide only at user scope.
-- `UserScope.uninstall()` stays: §2.6 has `uninstall` strip the legacy `@~/.punt-labs/biff/CLAUDE.md` line an older release wrote. A guide file already deposited stays dormant (§2.9).
 - `doctor` drops the "Agent guide" check. It verified an import §2.6 says must not exist, and its remediation (`biff install`) no longer does anything about it.
 
 ### Rejected

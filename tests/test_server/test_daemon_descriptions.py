@@ -195,12 +195,6 @@ async def test_arrivals_that_are_not_an_object_are_reported_not_ignored(
     assert "(3 unread)" in await rig.said("read_messages")  # the last good display
 
 
-def test_a_reply_with_fields_this_client_does_not_know_is_read() -> None:
-    reply = {**QUIET_ARRIVALS, "unread": 2, "future_field": 1}
-
-    assert ArrivalsSnapshot.of(reply).unread == 2
-
-
 async def test_a_closed_link_starts_no_background_work(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

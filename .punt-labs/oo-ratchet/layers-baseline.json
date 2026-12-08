@@ -318,8 +318,5 @@
   ],
   "biff.tty": [
     "biff.relay"
-  ],
-  "biff.user_scope": [
-    "biff.plugins.claude_code.claude_md"
   ]
 }

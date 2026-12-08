@@ -9494,7 +9494,7 @@ the reply. The process holds no relay connection.
    result, flushes, and only then confirms. A reply that does not parse (a
    daemon older than this biff lacks `text`; the client says so and names `biff
    daemon restart`), or output that cannot be written (a closed pipe), leaves
-   the mail unread. Fields a newer daemon adds are ignored.
+   the mail unread.
 6. **A backlog is said aloud.** A `read` batch that leaves mail behind prints
    `N more unread; run biff read again`; with `--json` the output is
    `{"messages": [...], "more": N}` in that case only, a bare list otherwise.

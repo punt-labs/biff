@@ -400,12 +400,9 @@ def _known_agent_github_logins(repo_root: Path) -> _AgentLoginScan:
 
 
 def _find_ethos_config(repo_root: Path) -> Path | None:
-    """Return the ethos config path, preferring the new location over the legacy one."""
-    primary = repo_root / ".punt-labs" / "ethos.yaml"
-    if primary.exists():
-        return primary
-    legacy = repo_root / ".punt-labs" / "ethos" / "config.yaml"
-    return legacy if legacy.exists() else None
+    """Return the repo's ethos config path, or ``None`` when it has none."""
+    config = repo_root / ".punt-labs" / "ethos.yaml"
+    return config if config.exists() else None
 
 
 def _read_agent_handle(ethos_config: Path) -> str | None:

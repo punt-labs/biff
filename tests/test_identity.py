@@ -594,20 +594,6 @@ class TestResolveAgentIdentityFromDisk:
             handle="claude", display_name="Claude Agento", kind="agent"
         )
 
-    def test_legacy_config_yaml_location(self, tmp_path: Path) -> None:
-        """Legacy fallback: ``.punt-labs/ethos/config.yaml`` is read when ``ethos.yaml`` is absent."""  # noqa: E501
-        legacy = tmp_path / ".punt-labs" / "ethos"
-        legacy.mkdir(parents=True)
-        (legacy / "config.yaml").write_text("agent: claude\n")
-        _write_identity_yaml(
-            tmp_path,
-            "claude",
-            "handle: claude\nname: Claude Agento\nkind: agent\n",
-        )
-        result = resolve_agent_identity_from_disk(tmp_path)
-        assert result is not None
-        assert result.handle == "claude"
-
     def test_missing_ethos_yaml(self, tmp_path: Path) -> None:
         assert resolve_agent_identity_from_disk(tmp_path) is None
 

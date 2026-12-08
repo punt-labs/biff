@@ -322,24 +322,6 @@ class TestDeployIdempotencyAcrossNameChanges:
         assert check_ci_workflow(repo)
         assert not deploy_ci_workflow(repo)
 
-    @pytest.mark.parametrize(
-        "legacy_command", [b"biff enable", b"biff enable --scope project"]
-    )
-    def test_legacy_empty_trigger_instructions_are_current(
-        self, tmp_path: Path, legacy_command: bytes
-    ) -> None:
-        repo = _make_repo(tmp_path)
-        deploy_ci_workflow(repo)
-        target = repo / ".github" / "workflows" / _WORKFLOW_NAME
-        original = target.read_bytes()
-        legacy = original.replace(
-            b"`biff enable --scope project --replace-workflow`",
-            b"`" + legacy_command + b"`",
-        )
-        assert legacy != original
-        target.write_bytes(legacy)
-        assert check_ci_workflow(repo)
-
 
 # ── deploy_ci_workflow ─────────────────────────────────────────────
 

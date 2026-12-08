@@ -350,33 +350,6 @@ class TestPermissions:
         settings = json.loads((tmp_path / ".claude" / "settings.json").read_text())
         assert settings["permissions"] == {"allow": [], "ask": []}
 
-    def test_enable_reports_the_stale_serve_rules_it_removed(
-        self, tmp_path: Path
-    ) -> None:
-        _make_repo(tmp_path)
-        mine = "Bash(biff serve --port 9000)"
-        (tmp_path / ".claude").mkdir()
-        (tmp_path / ".claude" / "settings.json").write_text(
-            json.dumps(
-                {
-                    "permissions": {
-                        "ask": [mine, "Bash(biff serve)", "Bash(biff serve:*)"]
-                    }
-                }
-            )
-        )
-        report = (
-            RepoEnablement(tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT)
-            .enable()
-            .enable_report()
-        )
-        assert [line for line in report if "removed" in line] == [
-            "Permission removed from .claude/settings.json: Bash(biff serve)",
-            "Permission removed from .claude/settings.json: Bash(biff serve:*)",
-        ]
-        ask = json.loads((tmp_path / ".claude" / "settings.json").read_text())
-        assert mine in ask["permissions"]["ask"]
-
     def test_unresolvable_hooks_grants_nothing(self, tmp_path: Path) -> None:
         change = RepoEnablement(
             tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT

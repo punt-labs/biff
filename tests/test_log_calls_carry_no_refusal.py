@@ -238,9 +238,6 @@ _ALLOWED: dict[_Key, str] = {
     ("nats_relay.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),
-    ("nats_relay.py", "NatsRelay._cleanup_legacy_streams", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
     ("nats_relay.py", "NatsRelay.heartbeat", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),

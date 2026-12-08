@@ -247,7 +247,7 @@ class RepoEnablement:
         local = self._plugins.local
         claude = self._root / ".claude"
         # Every settings file a grant may write is journaled, so a later failure
-        # restores each byte for byte, a stripped legacy rule included.
+        # restores each byte for byte.
         files = [claude / "settings.local.json"]
         if not local:
             files.insert(0, claude / "settings.json")

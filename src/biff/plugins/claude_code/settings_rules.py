@@ -86,15 +86,3 @@ class SettingsRules:
         removed = tuple(rule for rule in owned if rule in have)
         have[:] = [rule for rule in have if rule not in removed]
         return removed
-
-    @staticmethod
-    def strip(
-        settings: dict[str, object], strip: dict[str, tuple[str, ...]]
-    ) -> tuple[str, ...]:
-        """Drop each tier's legacy rules in place; return the ones that were there."""
-        dropped: tuple[str, ...] = ()
-        for tier, legacy in strip.items():
-            have = SettingsRules.rule_list(settings, tier, create=False)
-            dropped += tuple(rule for rule in legacy if rule in have)
-            have[:] = [rule for rule in have if rule not in legacy]
-        return dropped

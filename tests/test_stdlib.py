@@ -55,11 +55,6 @@ class TestGetRepoCommonRoot:
 
         local = repo / ".punt-labs" / "local" / "lux" / "display.local.md"
         local.parent.mkdir(parents=True)
-        main_legacy = repo / ".punt-labs" / "lux.md"
-        main_legacy.write_text('---\ndisplay: "n"\n---\n')
-        legacy = worktree / ".punt-labs" / "lux.md"
-        legacy.parent.mkdir()
-        legacy.write_text('---\ndisplay: "y"\n---\n')
 
         local.write_text('---\ndisplay: "n"\n---\n')
         assert not is_lux_enabled(worktree)
@@ -67,8 +62,6 @@ class TestGetRepoCommonRoot:
         assert is_lux_enabled(repo)
         assert is_lux_enabled(worktree)
         local.unlink()
-        assert is_lux_enabled(worktree)
-        legacy.unlink()
         assert not is_lux_enabled(worktree)
 
     def test_linked_worktree_resolves_to_main_root(self, tmp_path: Path) -> None:

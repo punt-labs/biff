@@ -277,7 +277,6 @@ adapters = [
     "biff.plugins.claude_code.hook_daemon",
     "biff.plugins.claude_code.installer",
     "biff.plugins.claude_code.launch_flag",
-    "biff.plugins.claude_code.legacy_cleanup",
     "biff.plugins.claude_code.managed_policy",
     "biff.plugins.claude_code.managed_sources",
     "biff.plugins.claude_code.permission_change",
@@ -329,7 +328,6 @@ adapters = [
     "biff.talk_frame",
     "biff.typed_yaml",
     "biff.usage",
-    "biff.user_scope",
     "biff.wtmp_reader",
 ]
 entry = [

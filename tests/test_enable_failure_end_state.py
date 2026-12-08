@@ -1,14 +1,13 @@
-"""The real enable and disable commands against stale ``biff serve`` rules.
+"""The real enable command's end state when an activation step fails.
 
-A stale rule is stale wherever it lives, so each scope is run through the CLI app
-against a real git repo with the rules in both settings files. HOME is redirected
-so nothing outside the temp directory is read or written.
+Each case runs the CLI app against a real git repo with a rule already in both
+settings files. HOME is redirected so nothing outside the temp directory is read
+or written.
 """
 
 from __future__ import annotations
 
 import json
-import logging
 import os
 import subprocess
 from dataclasses import dataclass
@@ -25,21 +24,19 @@ from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import FileState
 from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
-from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
 from biff.repo_toggle import EnablementToggle
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
-from tests.test_plugins.test_contract import _Tool  # pyright: ignore[reportPrivateUsage]
+from tests.test_plugins.test_contract import (
+    _Tool,  # pyright: ignore[reportPrivateUsage]
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
     from types import TracebackType
 
-_STALE = ("Bash(biff serve)", "Bash(biff serve:*)")
-_MINE = "Bash(biff serve --port 9000)"
-_OTHER = "Bash(ls:*)"
-_SEED = {"permissions": {"ask": [_OTHER, _MINE, *_STALE]}}
+_SEED = {"permissions": {"ask": ["Bash(ls:*)"]}}
 _SHARED = "settings.json"
 _LOCAL = "settings.local.json"
 
@@ -68,23 +65,6 @@ def git(root: Path, *args: str) -> None:
 
 def _file(root: Path, name: str) -> Path:
     return root / ".claude" / name
-
-
-def _ask(root: Path, name: str) -> list[str]:
-    data = json.loads(_file(root, name).read_text())
-    ask: list[str] = data["permissions"]["ask"]
-    return ask
-
-
-def _run(root: Path, *argv: str) -> list[str]:
-    result = runner.invoke(app, [*argv, "--start", str(root)])
-    assert result.exit_code == 0, result.output
-    return result.output.splitlines()
-
-
-def _removed(lines: list[str], name: str) -> list[str]:
-    prefix = f"Permission removed from .claude/{name}: "
-    return [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
 
 
 def _assert_no_lock_ignore_note(output: str) -> None:
@@ -175,121 +155,6 @@ class _RefusedProjectEnable:
         return path.read_bytes() if path.exists() else b""
 
 
-class TestBareEnable:
-    def test_strips_the_local_file_and_names_it(self, repo: Path) -> None:
-        lines = _run(repo, "enable")
-        assert _removed(lines, _LOCAL) == list(_STALE)
-        assert {_OTHER, _MINE, *BIFF_RULES["ask"]} == set(_ask(repo, _LOCAL))
-
-    def test_never_writes_the_tracked_file(self, repo: Path) -> None:
-        before = _file(repo, _SHARED).read_bytes()
-        _run(repo, "enable")
-        assert _file(repo, _SHARED).read_bytes() == before
-
-    def test_names_what_is_left_in_the_tracked_file_and_the_fix(
-        self, repo: Path
-    ) -> None:
-        lines = _run(repo, "enable")
-        assert [
-            f"Permission left in .claude/settings.json: {rule}; "
-            "run biff enable --scope project to remove it"
-            for rule in _STALE
-        ] == [line for line in lines if "left in" in line]
-
-    def test_does_not_report_a_user_serve_rule(self, repo: Path) -> None:
-        assert not [line for line in _run(repo, "enable") if _MINE in line]
-
-    def test_a_project_that_already_enabled_biff_leaves_both_files_alone(
-        self, repo: Path
-    ) -> None:
-        marker = repo / ".punt-labs" / "biff" / "enabled"
-        marker.parent.mkdir(parents=True)
-        marker.write_text("")
-        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
-        _run(repo, "enable")
-        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
-
-
-class TestProjectEnable:
-    def test_strips_both_files_and_names_each(self, repo: Path) -> None:
-        lines = _run(repo, "enable", "--scope", "project")
-        assert _removed(lines, _SHARED) == list(_STALE)
-        assert _removed(lines, _LOCAL) == list(_STALE)
-        for name in (_SHARED, _LOCAL):
-            assert not set(_STALE) & set(_ask(repo, name))
-            assert {_OTHER, _MINE} <= set(_ask(repo, name))
-
-    def test_second_run_reports_no_removal(self, repo: Path) -> None:
-        _run(repo, "enable", "--scope", "project")
-        again = _run(repo, "enable", "--scope", "project")
-        assert not [line for line in again if "removed from" in line]
-
-
-class TestDisable:
-    def test_bare_disable_strips_only_the_local_file(self, repo: Path) -> None:
-        before = _file(repo, _SHARED).read_bytes()
-        lines = _run(repo, "disable")
-        assert _removed(lines, _LOCAL) == list(_STALE)
-        assert _ask(repo, _LOCAL) == [_OTHER, _MINE]
-        assert _file(repo, _SHARED).read_bytes() == before
-
-    def test_project_disable_strips_only_the_shared_file(self, repo: Path) -> None:
-        before = _file(repo, _LOCAL).read_bytes()
-        lines = _run(repo, "disable", "--scope", "project")
-        assert _removed(lines, _SHARED) == list(_STALE)
-        assert _ask(repo, _SHARED) == [_OTHER, _MINE]
-        assert _file(repo, _LOCAL).read_bytes() == before
-
-
-class TestOtherFilesTheCleanupMustRespect:
-    def test_a_malformed_shared_file_does_not_block_a_bare_enable(
-        self, repo: Path
-    ) -> None:
-        _file(repo, _SHARED).write_text(json.dumps({"permissions": {"ask": "x"}}))
-        lines = _run(repo, "enable")
-        assert _removed(lines, _LOCAL) == list(_STALE)
-        assert not [line for line in lines if "left in" in line]
-        assert [
-            line
-            for line in lines
-            if "cleanup skipped for .claude/settings.json" in line
-        ]
-
-    def test_a_malformed_shared_file_still_refuses_the_project_enable(
-        self, repo: Path
-    ) -> None:
-        _file(repo, _SHARED).write_text(json.dumps({"permissions": {"ask": "x"}}))
-        result = runner.invoke(
-            app, ["enable", "--scope", "project", "--start", str(repo)]
-        )
-        assert result.exit_code != 0
-        assert "settings.json" in result.output
-
-    def test_a_tracked_local_file_is_left_alone_and_named(self, repo: Path) -> None:
-        git(repo, "add", "-f", ".claude/settings.local.json")
-        before = _file(repo, _LOCAL).read_bytes()
-        lines = _run(repo, "enable", "--scope", "project")
-        assert _file(repo, _LOCAL).read_bytes() == before
-        assert _removed(lines, _SHARED) == list(_STALE)
-        assert [
-            f"Permission left in .claude/settings.local.json: {rule}; "
-            "git tracks this file, so biff did not edit it"
-            for rule in _STALE
-        ] == [line for line in lines if "left in .claude/settings.local" in line]
-
-    def test_a_malformed_local_file_is_a_reported_skip(self, repo: Path) -> None:
-        _file(repo, _LOCAL).write_text("{not json")
-        lines = _run(repo, "enable", "--scope", "project")
-        assert _removed(lines, _SHARED) == list(_STALE)
-        skipped = [line for line in lines if "cleanup skipped" in line]
-        assert len(skipped) == 1
-        assert skipped[0].startswith(
-            "Permission cleanup skipped for .claude/settings.local.json: "
-        )
-        assert "not valid JSON" in skipped[0]
-        assert _file(repo, _LOCAL).read_text() == "{not json"
-
-
 class TestFailureEndState:
     @pytest.mark.parametrize(
         "failing",
@@ -317,22 +182,11 @@ class TestFailureEndState:
 
     def test_a_clean_local_file_gets_no_lock_file(self, repo: Path) -> None:
         _file(repo, _LOCAL).write_text("{}\n")
-        _run(repo, "enable", "--scope", "project")
+        result = runner.invoke(
+            app, ["enable", "--scope", "project", "--start", str(repo)]
+        )
+        assert result.exit_code == 0, result.output
         assert not (repo / ".claude" / ".settings.local.json.punt-import.lock").exists()
-
-    def test_a_git_that_cannot_answer_does_not_stop_the_project_enable(
-        self, repo: Path
-    ) -> None:
-        before = _file(repo, _LOCAL).read_bytes()
-        with patch(
-            "biff.plugins.claude_code.legacy_cleanup.git_query",
-            side_effect=FileNotFoundError("git"),
-        ):
-            lines = _run(repo, "enable", "--scope", "project")
-        assert _file(repo, _LOCAL).read_bytes() == before
-        assert _removed(lines, _SHARED) == list(_STALE)
-        assert [line for line in lines if "cannot check whether git tracks" in line]
-        assert (repo / ".punt-labs" / "biff" / "enabled").exists()
 
     def test_a_failed_project_enable_leaves_no_settings_file_behind(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -586,20 +440,3 @@ class TestFailureEndState:
             result = runner.invoke(app, ["enable", "--start", str(repo)])
         assert result.exit_code != 0
         assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
-
-
-def test_a_strip_only_run_logs_a_permissions_change(
-    repo: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    enablement = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
-    enablement.enable()
-    _file(repo, _LOCAL).write_text(
-        json.dumps(
-            {"permissions": {**BIFF_RULES, "ask": [*BIFF_RULES["ask"], *_STALE]}}
-        )
-    )
-    with caplog.at_level(logging.INFO):
-        enablement.enable()
-    assert [
-        r.getMessage() for r in caplog.records if "Enablement operation=" in r.message
-    ] == ["Enablement operation=enable outcome=changed changes=permissions"]
