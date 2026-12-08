@@ -942,8 +942,12 @@ These are not implemented in DES-016. They are design reservations that biff-lff
 (PL-269) was cancelled on 2026-11-26. Its replacement, DES-094 trust wave (b),
 carries direct messages as NIP-17 gift-wrapped Nostr events signed with
 secp256k1 keys, so its keys and ciphertext travel inside the event and none of
-these fields would be filled. The five fields below were removed from `Message`
-and `UserSession`. A message or session written by an older biff that still
+these fields would be filled.
+
+Alternatives considered: keeping the reserved fields until PL-1657 lands. Rejected
+because no encryption path would ever populate them. Keeping them would leave
+dead fields in the `Message` and `UserSession` runtime models for no benefit.
+The five fields below were removed from `Message` and `UserSession`. A message or session written by an older biff that still
 carries them loads unchanged: neither model forbids unknown fields.
 
 **1. `UserSession.public_key` field:**
