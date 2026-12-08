@@ -149,7 +149,7 @@ Direct function calls. No transport, no server, no relay.
 | `tests/test_main.py` | CLI arg parsing, flag handling, command wiring, REPL launch |
 | `tests/test_commands/` | Command logic via `LocalRelay` — formatting, edge cases, multi-user |
 | `tests/test_server/` | MCP tool handlers, storage, data models |
-| `tests/test_dispatch.py` | REPL command dispatcher — all commands + arg validation |
+| `tests/test_dispatch.py` | REPL command parser — the call each line becomes, and usage errors |
 | `tests/test_repl_talk.py` | Talk subsystem — drain, handshake, accept, publish (Z spec coverage) |
 | `tests/test_repl_loop.py` | REPL loop — prompt gate, dispatch, mode transitions, sync |
 | `tests/test_repl_notify.py` | NotifyState — unread count, wall change, sync, boundaries |

@@ -36,11 +36,18 @@ uv run ruff format --check .
 shellcheck plugin/hooks/*.sh install.sh scripts/*.sh
 uv run mypy src/ tests/
 uv run pyright
+uv run vulture
 uv run pytest
 ```
 
-All six must pass with zero errors before any commit. `make check` runs them
-together (plus `markdownlint`) and is the gate CI enforces.
+All seven must pass with zero errors before any commit. `make check` runs them
+together (plus `markdownlint` and the ratchets) and is the gate CI enforces.
+
+`uv run vulture` (`make check-dead`) reports code nothing in `src/biff` calls.
+A test does not count as a caller, so code only a test reaches is reported too:
+delete it with the tests that exist only for it. Code a framework finds by
+decorator or by name goes in `[tool.vulture]` in `pyproject.toml`, as an exact
+name with its reason, never a glob.
 
 ### Plugin layout
 

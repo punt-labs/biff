@@ -77,7 +77,7 @@ two equal.
 | `daemon_adapters` | 26 | The relays (local and NATS), the file watches, durable session and spill files, the socket server |
 | `daemon_entry` | 4 | `biffd`'s command line and foreground start |
 | `tools_domain` | 7 | The plugin contract, the REPL's pure views |
-| `tools_application` | 8 | Enablement, `biff doctor`, the REPL dispatcher |
+| `tools_application` | 8 | Enablement, `biff doctor`, the REPL command parser |
 | `tools_adapters` | 24 | Git hooks, the vendored guide, key custody, the vox integration |
 | `tools_adapters_claude_code` | 36 | The Claude Code adapter: hooks, status line, installer, settings editors |
 | `tools_entry` | 15 | `biff` and its subcommands |
