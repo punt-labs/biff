@@ -946,6 +946,10 @@ these fields would be filled. The five fields below were removed from `Message`
 and `UserSession`. A message or session written by an older biff that still
 carries them loads unchanged: neither model forbids unknown fields.
 
+Rejected: keeping the fields until trust wave (b) ships. That wave is a
+breaking change that defines its own message format, so it would remove or
+replace them anyway; until then they are wire fields nothing writes or reads.
+
 **1. `UserSession.public_key` field:**
 
 ```python
