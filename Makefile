@@ -9,8 +9,8 @@ SRC ?= src/biff/
 # cannot waive a gate; only the command line or the CI step sets these.
 OO_BASE =
 COUPLING_BASE =
-OO_UPDATE = --update
-COUPLING_UPDATE = --update
+OO_UPDATE = update
+COUPLING_UPDATE = update
 SUPPRESSION_BASE =
 LAYERS_BASE =
 DESIGN_BASE ?= origin/main
@@ -21,10 +21,10 @@ export DESIGN_BASE
 .PHONY: check-design design-rings
 
 check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
-	uv run oo-ratchet design "$(SRC)" --base-ref "$${DESIGN_BASE}" --enforce
+	uv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}"
 
 design-rings: ## Report the four-ring layering advisories; never part of check
-	uv run oo-ratchet design "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
+	uv run oo-ratchet design list "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -151,36 +151,36 @@ handoff-runtime-npm-cache:
 	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
 
 check-oo: ## Check the OO must-improve ratchet
-	uv run oo-ratchet oo "$(SRC)" --check $(OO_BASE)
+	uv run oo-ratchet oo check "$(SRC)" $(OO_BASE)
 
 update-oo: ## Update touched OO baseline entries in SRC
-	uv run oo-ratchet oo "$(SRC)" $(OO_UPDATE) $(OO_BASE)
+	uv run oo-ratchet oo $(OO_UPDATE) "$(SRC)" $(OO_BASE)
 
 check-coupling: ## Check for coupling and cohesion regressions
-	uv run oo-ratchet coupling "$(SRC)" --check $(COUPLING_BASE)
+	uv run oo-ratchet coupling check "$(SRC)" $(COUPLING_BASE)
 
 update-coupling: require-full-ratchet-source ## Update the coupling baseline with the full import graph
-	uv run oo-ratchet coupling "$(SRC)" $(COUPLING_UPDATE) $(COUPLING_BASE)
+	uv run oo-ratchet coupling $(COUPLING_UPDATE) "$(SRC)" $(COUPLING_BASE)
 
 check-suppressions: ## Check for new lint and type suppressions
-	uv run oo-ratchet suppressions "$(SRC)" --check $(SUPPRESSION_BASE)
+	uv run oo-ratchet suppressions check "$(SRC)" $(SUPPRESSION_BASE)
 
 update-suppressions: require-full-ratchet-source ## Update the suppression baseline for the full source tree
-	uv run oo-ratchet suppressions "$(SRC)" --update
+	uv run oo-ratchet suppressions update "$(SRC)"
 
 # The layer contract covers the biff package only, whatever SRC is.
 check-layers: ## Check package imports against the DES-088 layers
-	uv run oo-ratchet layers src/biff --check $(LAYERS_BASE)
+	uv run oo-ratchet layers check src/biff $(LAYERS_BASE)
 
 update-layers: ## Shrink the layer baseline (adopts it on first run)
-	uv run oo-ratchet layers src/biff --update
+	uv run oo-ratchet layers update src/biff
 
 require-full-ratchet-source:
 	@test "$(abspath $(SRC))" = "$(abspath src/biff/)" || { \
 		echo "Baseline update requires SRC=src/biff/" >&2; exit 1; }
 
 report: ## Advisory design diagnostics (non-failing)
-	-uv run oo-ratchet design "$(SRC)"
+	-uv run oo-ratchet design list "$(SRC)"
 
 PROBCLI ?= $(HOME)/Applications/ProB/probcli
 PROB_SETSIZE ?= 2

@@ -189,7 +189,7 @@ needs is `daemon`; the command line, hooks and installer are `tools`.
 
 ## How it is enforced
 
-`oo-ratchet layers src/biff --check` (punt-oo-ratchet 0.9.3) reads every
+`oo-ratchet layers check src/biff` (punt-oo-ratchet 0.11.0) reads every
 module's imports and reports each import that breaks the grid. It runs in
 `make check` as `make check-layers`, against
 `.punt-labs/oo-ratchet/layers-baseline.json`, which lists the known violations:
@@ -239,11 +239,11 @@ policy itself:
 - `.punt-labs/oo-ratchet/rings.toml` lists the modules of each ring across
   components and must agree with the grid.
 
-`make design-rings` runs `oo-ratchet design` with `rings.toml`: the same four
+`make design-rings` runs `oo-ratchet design list` with `rings.toml`: the same four
 rings without the component axis. It is advisory and not part of `make check`.
 
-`make check-design` runs `oo-ratchet design src/biff --base-ref <base>
---enforce`, and `make check` runs it. It compares the branch with its merge base
+`make check-design` runs `oo-ratchet design check src/biff --base-ref <base>`,
+and `make check` runs it. It compares the branch with its merge base
 and fails when the branch adds a gate-capable finding: a layer import, a size
 cap, a thick entry point, an unlayered module or a stateless single-method
 class. Findings the branch removes, and the advisory findings (feature envy,
@@ -260,7 +260,7 @@ count measured the last time the code shrank, and an `allow` is only lowered:
 when a change removes gaps, it lowers the `allow` to the new count.
 
 Widening a layer's `imports`, or removing a violation by relabeling, is a policy
-change. Widening fails `--check` unless the change lands alone with
+change. Widening fails `layers check` unless the change lands alone with
 `--allow-config-change`. In CI, a reviewer adds the pull request label
 `layers-policy-change`; the ratchet step then passes that flag. The label is
 read from the event payload and never reaches the shell as text. The

@@ -26,7 +26,7 @@ def _recipe(target: str) -> str:
 
 def test_full_report_includes_non_gating_design_scan() -> None:
     report = _makefile().split("\nreport:", 1)[1].split("\nformat:", 1)[0]
-    assert '\t-uv run oo-ratchet design "$(SRC)"\n' in report
+    assert '\t-uv run oo-ratchet design list "$(SRC)"\n' in report
 
 
 def test_check_runs_the_enforced_design_gate() -> None:
@@ -34,7 +34,7 @@ def test_check_runs_the_enforced_design_gate() -> None:
     assert "check-design" in check.split()
     recipe = _recipe("check-design")
     assert (
-        '\tuv run oo-ratchet design "$(SRC)" --base-ref "$${DESIGN_BASE}" --enforce'
+        '\tuv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}"'
         in recipe
     )
     assert "DESIGN_BASE ?= origin/main" in _makefile()
@@ -154,7 +154,7 @@ async def test_gate_reports_and_keeps_the_status(
     stdout, stderr = await process.communicate()
     assert (process.returncode == 0) == (status == 0), stderr.decode()
     assert argv_log.read_text().strip() == (
-        f"run oo-ratchet design src/biff/ --base-ref {base} --enforce"
+        f"run oo-ratchet design check src/biff/ --base-ref {base}"
     )
     report = summary.read_text()
     assert report.startswith(f"Earlier step\n### {STEP}")
@@ -184,7 +184,7 @@ async def test_local_gate_defaults_to_origin_main(tmp_path: Path) -> None:
     _, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
     assert argv_log.read_text().strip() == (
-        "run oo-ratchet design src/biff/ --base-ref origin/main --enforce"
+        "run oo-ratchet design check src/biff/ --base-ref origin/main"
     )
 
 
@@ -192,10 +192,11 @@ async def test_local_gate_defaults_to_origin_main(tmp_path: Path) -> None:
 async def test_gate_flags_exist_in_the_installed_oo_ratchet() -> None:
     """The workflow test stubs ``uv``, so only the real CLI can reject a flag."""
     flags = {word for word in _recipe("check-design").split() if word.startswith("--")}
-    assert "--enforce" in flags
+    assert "--base-ref" in flags
     process = await asyncio.create_subprocess_exec(
         str(Path(sys.executable).with_name("oo-ratchet")),
         "design",
+        "check",
         "--help",
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
