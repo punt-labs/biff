@@ -63,9 +63,6 @@ def test_the_smallest_reply_with_every_field_at_its_bound_is_under_the_floor() -
         from_tty=c * 128,
         to_user=c * 257,
         body="x",
-        nonce=c * 256,
-        sender_pubkey=c * 256,
-        encryption_mode=c * 256,
     )
     batcher = ReadBatcher(10**9)
     assert batcher._render([batcher._clip(message, 0)]).size <= FLOOR_BYTES

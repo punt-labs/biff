@@ -88,14 +88,6 @@ class TestIsEnabled:
         with patch("biff._stdlib.shutil.which", return_value=None):
             assert is_enabled(tmp_path) is False
 
-    def test_legacy_yaml_key_does_not_enable(self, tmp_path: Path) -> None:
-        """Ignore the legacy ``enabled:`` YAML key when deciding enablement."""
-        biff_dir = tmp_path / ".punt-labs" / "biff"
-        biff_dir.mkdir(parents=True)
-        (biff_dir / "config.local.yaml").write_text("enabled: true\n")
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
-            assert is_enabled(tmp_path) is False
-
     def test_symlinked_marker_does_not_enable(self, tmp_path: Path) -> None:
         """A symlink at the marker path is not a valid enablement signal."""
         biff_dir = tmp_path / ".punt-labs" / "biff"

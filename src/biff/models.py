@@ -53,7 +53,6 @@ PLAN_MAX_LENGTH = 512
 _USER_MAX_LENGTH = 128  # the longest user name a message names
 _ID_MAX_LENGTH = 128  # a session id's limit, so the longest tty a message names
 _ADDRESS_MAX_LENGTH = _USER_MAX_LENGTH + 1 + _ID_MAX_LENGTH  # ``user:tty``
-_ENVELOPE_MAX_LENGTH = 256  # one encryption-envelope field of a message
 
 _PLAN_TEXT: TypeAdapter[str] = TypeAdapter(
     Annotated[str, Field(max_length=PLAN_MAX_LENGTH)]
@@ -106,13 +105,6 @@ class Message(BaseModel):
     body: str = Field(min_length=1, max_length=512)
     timestamp: datetime = Field(default_factory=_utc_now)
     read: bool = False
-    # Encryption envelope, reserved for a future end-to-end encryption
-    # feature (DES-016).  All defaults are empty/false; populated when
-    # E2E encryption is active.
-    encrypted: bool = False
-    nonce: str = Field(default="", max_length=_ENVELOPE_MAX_LENGTH)
-    sender_pubkey: str = Field(default="", max_length=_ENVELOPE_MAX_LENGTH)
-    encryption_mode: str = Field(default="", max_length=_ENVELOPE_MAX_LENGTH)
 
     @field_validator("timestamp", mode="after")
     @classmethod
@@ -192,10 +184,6 @@ class UserSession(BaseModel):
         ),
     )
     biff_enabled: bool = True
-    public_key: str = Field(
-        default="",
-        description="Base64-encoded Curve25519 public key; empty = no encryption",
-    )
     repo: str = Field(
         default="",
         description="Repo name where this session is running; empty for LocalRelay",

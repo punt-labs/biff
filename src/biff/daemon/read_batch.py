@@ -17,10 +17,10 @@ __all__ = ["FLOOR_BYTES", "ReadBatch", "ReadBatcher"]
 
 _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 
-FLOOR_BYTES = 8_192
+FLOOR_BYTES = 4_096
 """The size no single clipped message exceeds, with every field at its bound.
 
-The worst case measures 8,160 bytes (every name field full, each character one
+The worst case measures 3,489 bytes (every name field full, each character one
 that JSON writes in six bytes).  A budget below this may be exceeded by a lone
 message; any budget the daemon runs with is far above it.
 """

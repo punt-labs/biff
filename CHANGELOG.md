@@ -4,6 +4,10 @@
 
 ### Removed
 
+- The unused encryption fields reserved for a cancelled NaCl design:
+  `encrypted`, `nonce`, `sender_pubkey` and `encryption_mode` on messages, and
+  `public_key` on sessions. Nothing ever set or read them. Messages and
+  sessions from older biff versions that carry them still load.
 - Code that only worked with older biff versions or cleaned up after older
   installs is gone:
   - `biff enable` and `biff disable` no longer delete the permission rules that

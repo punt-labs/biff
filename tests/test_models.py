@@ -32,6 +32,16 @@ class TestMessage:
         assert isinstance(msg.id, uuid.UUID)
         assert msg.timestamp.tzinfo is not None
 
+    def test_a_message_from_an_older_biff_still_loads(self) -> None:
+        """Biff 1.28 writes four encryption fields; a newer biff reads past them."""
+        old = (
+            '{"from_user": "kai", "to_user": "eric", "body": "hi",'
+            ' "encrypted": false, "nonce": "", "sender_pubkey": "",'
+            ' "encryption_mode": ""}'
+        )
+        msg = Message.model_validate_json(old)
+        assert (msg.from_user, msg.body) == ("kai", "hi")
+
     def test_create_with_explicit_fields(self) -> None:
         ts = datetime(2026, 2, 13, 12, 0, tzinfo=UTC)
         msg_id = uuid.uuid4()
@@ -53,9 +63,6 @@ class TestMessage:
             "from_user",
             "from_tty",
             "to_user",
-            "nonce",
-            "sender_pubkey",
-            "encryption_mode",
         ],
     )
     def test_text_fields_have_a_length_bound(self, field: str) -> None:
@@ -145,6 +152,11 @@ class TestMessage:
 
 
 class TestUserSession:
+    def test_a_session_from_an_older_biff_still_loads(self) -> None:
+        """Biff 1.28 writes ``public_key``; a newer biff reads past it."""
+        session = UserSession.model_validate_json('{"user": "kai", "public_key": ""}')
+        assert session.user == "kai"
+
     def test_create_with_defaults(self) -> None:
         session = UserSession(user="kai")
         assert session.user == "kai"
