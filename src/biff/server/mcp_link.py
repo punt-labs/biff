@@ -84,11 +84,6 @@ class Reply(BaseModel):
         except ValidationError as exc:
             raise UnreadableReplyError(_UNREADABLE) from exc
 
-    @property
-    def carries_mail(self) -> bool:
-        """Whether a ``read`` reply holds at least one message."""
-        return isinstance(self.data, list) and bool(self.data)
-
 
 @final
 @dataclass(frozen=True)

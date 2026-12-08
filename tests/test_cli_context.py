@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from biff.cli_context import CliContext
 from biff.models import BiffConfig
+from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.talk_types import TalkPhase
 
@@ -43,11 +46,25 @@ def test_a_new_tty_name_keeps_the_conversation_and_stamps_later_frames(
     ctx: CliContext,
 ) -> None:
     changed = ctx.with_tty_name("tty9")
-    assert (changed.tty_name, changed.talk.phase, changed.talk.my_tty_name) == (
-        "tty9",
-        TalkPhase.INVITING,
-        "tty9",
+    assert (changed.tty_name, changed.talk.phase) == ("tty9", TalkPhase.INVITING)
+
+
+async def test_a_new_tty_name_stamps_later_frames() -> None:
+    relay = MagicMock(spec=NatsRelay)
+    nc = AsyncMock()
+    relay.get_nc = AsyncMock(return_value=nc)
+    relay.talk_notify_subject = MagicMock(return_value="biff.talk.notify.eric")
+    context = CliContext(
+        relay=relay,
+        config=BiffConfig(user="kai", repo_name="test"),
+        session_key="kai:abc12345",
+        user="kai",
+        tty="abc12345",
+        tty_name="tty1",
     )
+    changed = context.with_tty_name("tty9")
+    await changed.talk.send_end(to_key="eric:def67890")
+    assert json.loads(nc.publish.call_args[0][1])["from_tty"] == "tty9"
 
 
 def test_the_changed_context_shares_the_talk_state(ctx: CliContext) -> None:

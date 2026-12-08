@@ -170,11 +170,6 @@ class BiffDaemon:
         return self
 
     @property
-    def seed_note(self) -> str:
-        """Say how the relay settings changed since biffd last started; else empty."""
-        return self._seed_note
-
-    @property
     def port(self) -> int:
         """The bound port; the requested one until :meth:`start` has run."""
         return self._port
@@ -298,7 +293,7 @@ class BiffDaemon:
     async def _sweep_forever(self) -> None:
         """Sweep at start, then every interval, for as long as the daemon runs."""
         while True:
-            await self._sweeper.sweep()
+            await self.sweep_sessions()
             await asyncio.sleep(self._sweep_interval)
 
     def _process_request(

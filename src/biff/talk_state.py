@@ -107,18 +107,6 @@ class TalkState:
     # -- Read-only state --
 
     @property
-    def my_tty_name(self) -> str:
-        """This session's display tty name, as stamped on outgoing frames.
-
-        The single source for the ``reply_to`` address an invite body carries,
-        so both front-ends render the same ``talk user:ttyN`` hint (canonical
-        bare address, no ``@``) without one reaching for the
-        process-wide ``PROCESS_SESSION.tty_name`` and the other for
-        ``CliContext.tty_name``.
-        """
-        return self._my_tty_name
-
-    @property
     def phase(self) -> TalkPhase:
         """The current talk phase."""
         return self._phase

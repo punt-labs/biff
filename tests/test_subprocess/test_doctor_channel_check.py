@@ -48,7 +48,7 @@ class _RelayAsk:
     async def live_sessions(self) -> tuple[UserSession, ...]:
         relay = NatsRelay(url=self._url, repo_name=self._repo)
         try:
-            return tuple(await relay.list_sessions_for_user(self._user))
+            return tuple(s for s in await relay.get_sessions() if s.user == self._user)
         finally:
             await relay.close()
 

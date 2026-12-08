@@ -215,7 +215,6 @@ adapters = [
     "biff.changed_file",
     "biff.channel_check_pending",
     "biff.channel_check_wire",
-    "biff.check_stamp_file",
     "biff.checkout_transport",
     "biff.ci_workflow",
     "biff.cli_console",

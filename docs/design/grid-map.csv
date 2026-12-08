@@ -16,7 +16,6 @@ biff.changed_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
 biff.check_stamp,core,domain,no,
-biff.check_stamp_file,core,adapters,no,
 biff.checkout_transport,tools,adapters,yes,finds stale transport settings in a checkout; only the Claude Code adapter uses it
 biff.chunking,core,domain,no,
 biff.ci_workflow,tools,adapters,no,

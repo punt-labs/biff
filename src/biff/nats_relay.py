@@ -1013,11 +1013,6 @@ class NatsRelay(InboxFetch):
         """
         return self._generation
 
-    async def get_kv(self) -> KeyValue:
-        """Return the NATS KV handle, connecting if necessary."""
-        _, kv = await self._ensure_connected()
-        return kv
-
     async def purge_data(self) -> None:
         """Purge this repo's data from shared streams without deleting infrastructure.
 
@@ -1685,20 +1680,6 @@ class NatsRelay(InboxFetch):
             return UserSession.model_validate_json(entry.value)
         except (KeyNotFoundError, BucketNotFoundError):
             return None
-
-    async def list_sessions_for_user(self, user: str) -> list[UserSession]:
-        """Return *user*'s sessions in this repo; a failed lookup raises.
-
-        A diagnostic must tell "none running" from "could not look", so a
-        failed lookup is not an empty answer.  A repo with no sessions yet is
-        an empty answer, not a failure.
-        """
-        self._validate_user(user)
-        try:
-            sessions = await self._get_sessions_for_repo_inner(self._repo_name)
-        except NotFoundError:
-            return []
-        return [s for s in sessions if s.user == user]
 
     def _warn_heartbeat_missing_once(self, session_key: str) -> None:
         """Warn once per session key that heartbeat found no session.

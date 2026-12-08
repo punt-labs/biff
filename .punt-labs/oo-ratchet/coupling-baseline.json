@@ -125,13 +125,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/biff/check_stamp_file.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/biff/checkout.py": {
     "efferent_coupling": 2.0,
     "public_names": 1.0,
@@ -878,8 +871,8 @@
     "efferent_coupling": 17.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.564,
-    "avg_lcom": 0.564
+    "max_lcom": 0.556,
+    "avg_lcom": 0.556
   },
   "src/biff/daemon/service_cli.py": {
     "efferent_coupling": 1.0,
@@ -1205,7 +1198,7 @@
   },
   "src/biff/integration/vox.py": {
     "efferent_coupling": 0.0,
-    "public_names": 8.0,
+    "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -1340,8 +1333,8 @@
     "efferent_coupling": 9.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.887,
-    "avg_lcom": 0.701
+    "max_lcom": 0.886,
+    "avg_lcom": 0.7
   },
   "src/biff/nats_session_rows.py": {
     "efferent_coupling": 2.0,
@@ -2355,12 +2348,12 @@
     "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.768,
-    "avg_lcom": 0.768
+    "max_lcom": 0.761,
+    "avg_lcom": 0.761
   },
   "src/biff/talk_types.py": {
     "efferent_coupling": 2.0,
-    "public_names": 8.0,
+    "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

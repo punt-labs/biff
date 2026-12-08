@@ -474,7 +474,7 @@ class TestDoTalk:
         """After a rename syncs state.talk, an invite names the NEW tty.
 
         The MCP ``tty`` rename tool syncs ``state.talk.set_tty_name``; the frame
-        reads ``state.talk.my_tty_name``, so a subsequent invite must name the
+        reads the talk state's tty name, so a subsequent invite must name the
         renamed address — never the stale one whose reservation DES-035 has
         released.
         """

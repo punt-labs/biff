@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from biff.integration.vox import (
-    _UNCHECKED,
     WALL_DEDUP_SECONDS,
     WALL_DEFAULT_VIBES,
-    has_vox,
+    _probe_once_support,
     speak_fire_and_forget,
     vibes_from_text,
     vox_binary,
@@ -31,33 +29,8 @@ SUBPROCESS_RUN = "biff.integration.vox.subprocess.run"
 
 def _reset_vox_module_state() -> None:
     """Clear cached binary and probe results between tests."""
-    import biff.integration.vox as mod
-
-    mod._vox_binary = _UNCHECKED
-    mod._vox_once_supported = _UNCHECKED
-
-
-class TestHasVox:
-    """L0 sentinel check."""
-
-    def test_present(self, tmp_path: Path) -> None:
-        vox_dir = tmp_path / ".punt-labs" / "vox"
-        vox_dir.mkdir(parents=True)
-        (vox_dir / "vox.md").write_text("---\nvoice: lily\n---\n")
-        assert has_vox(tmp_path) is True
-
-    def test_absent(self, tmp_path: Path) -> None:
-        assert has_vox(tmp_path) is False
-
-    def test_dir_exists_but_no_config(self, tmp_path: Path) -> None:
-        (tmp_path / ".punt-labs" / "vox").mkdir(parents=True)
-        assert has_vox(tmp_path) is False
-
-    def test_legacy_config_is_ignored(self, tmp_path: Path) -> None:
-        vox_dir = tmp_path / ".vox"
-        vox_dir.mkdir()
-        (vox_dir / "config.md").write_text("---\nvoice: lily\n---\n")
-        assert has_vox(tmp_path) is False
+    vox_binary.cache_clear()
+    _probe_once_support.cache_clear()
 
 
 class TestVoxBinary:
@@ -204,8 +177,6 @@ class TestProbeOnceSupport:
         _reset_vox_module_state()
 
     def test_supported_when_help_mentions_flag(self) -> None:
-        from biff.integration.vox import _probe_once_support
-
         help_text = (
             "Usage: vox unmute [OPTIONS] [TEXT]\n\n"
             "Options:\n"
@@ -217,8 +188,6 @@ class TestProbeOnceSupport:
             assert _probe_once_support(VOX_PATH) is True
 
     def test_unsupported_when_help_omits_flag(self) -> None:
-        from biff.integration.vox import _probe_once_support
-
         help_text = (
             "Usage: vox unmute [OPTIONS] [TEXT]\n\n"
             "Options:\n"
@@ -230,8 +199,6 @@ class TestProbeOnceSupport:
             assert _probe_once_support(VOX_PATH) is False
 
     def test_cached_across_calls(self) -> None:
-        from biff.integration.vox import _probe_once_support
-
         help_text = "  --once INTEGER  Dedup window\n"
         with patch(SUBPROCESS_RUN) as mock_run:
             mock_run.return_value.stdout = help_text
@@ -240,15 +207,11 @@ class TestProbeOnceSupport:
             mock_run.assert_called_once()
 
     def test_oserror_degrades_to_unsupported(self) -> None:
-        from biff.integration.vox import _probe_once_support
-
         with patch(SUBPROCESS_RUN, side_effect=OSError("probe exec failed")):
             assert _probe_once_support(VOX_PATH) is False
 
     def test_timeout_degrades_to_unsupported(self) -> None:
         import subprocess as sp
-
-        from biff.integration.vox import _probe_once_support
 
         with patch(
             SUBPROCESS_RUN,

@@ -141,11 +141,6 @@ class TestHostileSources:
         assert source == {"channelsEnabled": True}
         assert "managed-settings.d" in caplog.text
 
-    def test_has_allowlist(self) -> None:
-        assert ManagedPolicy(({"allowedChannelPlugins": []},)).has_allowlist
-        assert not ManagedPolicy(({"channelsEnabled": True},)).has_allowlist
-        assert not ManagedPolicy(()).has_allowlist
-
 
 class TestRanking:
     """First source with a policy key wins; managedSourcesBehavior merges."""
