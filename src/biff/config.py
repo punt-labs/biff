@@ -43,7 +43,6 @@ from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_config_error import RelayConfigError
 from biff.relay_seed import RelaySeed, SecretStrength
-from biff.stale_transport import StaleTransport
 from biff.typed_yaml import PYYAML
 
 # Re-export stdlib functions so existing callers of biff.config still work.
@@ -350,7 +349,6 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     yaml_shared = load_yaml_config(repo_root)
     yaml_local = load_yaml_local(repo_root)
     merged = merge_config(yaml_shared, yaml_local)
-    StaleTransport.from_settings(merged, os.environ).log_once()
     relay = relay_config.RelayLayers.of(
         [("config.yaml", yaml_shared), ("config.local.yaml", yaml_local)]
     ).resolve()

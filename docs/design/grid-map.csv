@@ -16,7 +16,6 @@ biff.changed_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
 biff.check_stamp,core,domain,no,
-biff.checkout_transport,tools,adapters,yes,finds stale transport settings in a checkout; only the Claude Code adapter uses it
 biff.chunking,core,domain,no,
 biff.ci_workflow,tools,adapters,no,
 biff.cli_app,tools,entry,no,
@@ -308,7 +307,6 @@ biff.session_handle,tools,adapters,yes,a per-session file only the Claude Code h
 biff.session_id,core,domain,no,
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,
-biff.stale_transport,core,domain,no,
 biff.supervision,core,domain,no,
 biff.supervision.backend,core,domain,no,
 biff.supervision.biffd,core,application,no,

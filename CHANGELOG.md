@@ -4,6 +4,9 @@
 
 ### Removed
 
+- biff no longer warns about the removed `mcp.transport` and
+  `BIFF_MCP_TRANSPORT` settings, in `biff mcp`, `biff doctor` and the
+  session-start note. They are ignored silently, as any unknown setting is.
 - The unused encryption fields reserved for a cancelled NaCl design:
   `encrypted`, `nonce`, `sender_pubkey` and `encryption_mode` on messages, and
   `public_key` on sessions. Nothing ever set or read them. Messages and
