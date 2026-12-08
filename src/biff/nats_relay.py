@@ -915,20 +915,7 @@ class NatsRelay(InboxFetch):
         )
         try:
             await js.add_stream(config=stream_config)  # pyright: ignore[reportUnknownMemberType]
-        except BadRequestError as exc:
-            # A rejection can also mean a persisted per-repo inbox owns these
-            # subjects.  Reuse the shared stream only if it actually exists;
-            # otherwise surface the failure rather than reading a missing stream.
-            try:
-                await js.stream_info(self._stream_name)  # pyright: ignore[reportUnknownMemberType]
-            except NotFoundError:
-                logger.warning(
-                    "Shared stream %s could not be created and does not exist; "
-                    "a per-repo inbox may own its subjects. Retire conflicting "
-                    "per-repo streams before upgrading.",
-                    self._stream_name,
-                )
-                raise exc from None
+        except BadRequestError:
             logger.info(
                 "Shared stream %s config differs, using as-is",
                 self._stream_name,
