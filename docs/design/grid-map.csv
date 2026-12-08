@@ -15,7 +15,6 @@ biff.caller_stamp,tools,adapters,yes,stamps the harness caller into tool calls; 
 biff.changed_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
-biff.check_stamp,core,domain,no,
 biff.chunking,core,domain,no,
 biff.ci_workflow,tools,adapters,no,
 biff.cli_app,tools,entry,no,
@@ -30,7 +29,6 @@ biff.cli_events,tools,entry,yes,"a `biff` subcommand implementation that wires t
 biff.cli_install,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_key,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_link,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_plan,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_repl,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk_outcome,tools,domain,no,

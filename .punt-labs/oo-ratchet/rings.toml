@@ -4,7 +4,6 @@
 domain = [
     "biff._formatting",
     "biff.caller_identity",
-    "biff.check_stamp",
     "biff.chunking",
     "biff.cli_daemon_wire",
     "biff.cli_talk_outcome",
@@ -338,7 +337,6 @@ entry = [
     "biff.cli_install",
     "biff.cli_key",
     "biff.cli_link",
-    "biff.cli_plan",
     "biff.cli_repl",
     "biff.cli_talk",
     "biff.cli_watch",

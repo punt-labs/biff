@@ -17,10 +17,6 @@ class ServiceBackend(Protocol):
     library satisfies this protocol as it is.
     """
 
-    def enable_autostart(self) -> bool:
-        """Enable login startup without changing the running service."""
-        ...
-
     def install(self) -> bool:
         """Register and start the service; return whether it was a no-op."""
         ...

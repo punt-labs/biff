@@ -369,5 +369,5 @@ class TestConsumerCleanup:
 
             await nc.close()
         finally:
-            await relay.delete_infrastructure()
+            await relay.purge_data()
             await relay.close()

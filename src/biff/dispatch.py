@@ -1,14 +1,9 @@
-"""Command line parser for the REPL, and the in-process runner for a parsed line.
+"""Command line parser for the REPL.
 
 :func:`parse` turns a command line into the :class:`Call` biffd runs by name::
 
     call = parse("write kai 'ready for review'")
     # Call(method="write", params={"to": "kai", "message": "ready for review"})
-
-:func:`dispatch` parses a line and runs the call in this process::
-
-    result = await dispatch("write kai 'ready for review'", ctx)
-    print(result.text)
 
 Uses :mod:`shlex` for shell-style argument splitting so quoted
 strings work naturally.
@@ -18,21 +13,17 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from pydantic import JsonValue
 
-from biff import commands
-from biff.cli_context import CliContext
-from biff.cli_plan import CallerPlan
 from biff.commands import CommandResult
 
 _DURATION_RE = re.compile(r"^\d+[mhd]$")
 
 type Params = dict[str, JsonValue]
 type Parser = Callable[[list[str]], Call | CommandResult]
-type Runner = Callable[[CliContext, Mapping[str, JsonValue]], Awaitable[CommandResult]]
 
 
 @dataclass(frozen=True)
@@ -147,41 +138,6 @@ _PARSERS: dict[str, Parser] = {
 }
 
 
-def _text(params: Mapping[str, JsonValue], name: str) -> str:
-    value = params[name]
-    return value if isinstance(value, str) else str(value)
-
-
-async def _run_wall(ctx: CliContext, params: Mapping[str, JsonValue]) -> CommandResult:
-    return await commands.wall(
-        ctx,
-        _text(params, "message"),
-        _text(params, "duration"),
-        clear=params["clear"] is True,
-    )
-
-
-async def _run_last(ctx: CliContext, params: Mapping[str, JsonValue]) -> CommandResult:
-    count = params["count"]
-    return await commands.last(
-        ctx, _text(params, "user"), count if isinstance(count, int) else 25
-    )
-
-
-_RUNNERS: dict[str, Runner] = {
-    "who": lambda ctx, _: commands.who(ctx),
-    "finger": lambda ctx, p: commands.finger(ctx, _text(p, "user")),
-    "write": lambda ctx, p: commands.write(ctx, _text(p, "to"), _text(p, "message")),
-    "read": lambda ctx, _: commands.read(ctx),
-    "plan": lambda ctx, p: CallerPlan.set(ctx, _text(p, "message")),
-    "last": _run_last,
-    "wall": _run_wall,
-    "mesg": lambda ctx, p: commands.mesg(ctx, _text(p, "value")),
-    "tty": lambda ctx, p: commands.tty(ctx, _text(p, "name")),
-    "status": lambda ctx, _: commands.status(ctx),
-}
-
-
 def available_commands() -> list[str]:
     """Return sorted list of available command names."""
     return sorted(_PARSERS)
@@ -219,16 +175,3 @@ def parse(line: str) -> Call | CommandResult | None:
         )
 
     return parser(tokens[1:])
-
-
-async def dispatch(line: str, ctx: CliContext) -> CommandResult | None:
-    """Parse and execute a command line in this process.
-
-    Returns ``None`` for the ``exit``/``quit`` command (case-insensitive).
-    Returns ``CommandResult(text="")`` for empty/whitespace input.
-    Returns a ``CommandResult`` for all other input.
-    """
-    parsed = parse(line)
-    if not isinstance(parsed, Call):
-        return parsed
-    return await _RUNNERS[parsed.method](ctx, parsed.params)

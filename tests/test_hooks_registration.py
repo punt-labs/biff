@@ -142,26 +142,23 @@ class TestCallerStampingHook:
     """The PreToolUse stamping hook is registered for biff's own tools."""
 
     def test_registered_with_the_documented_matcher(self) -> None:
-        from biff.caller_stamp import MATCHER
+        from biff.caller_stamp import BIFF_TOOL_RE
 
-        entries = [
-            e for e in _load_events()["PreToolUse"] if e.get("matcher") == MATCHER
-        ]
+        events = _load_events()["PreToolUse"]
+        entries = [e for e in events if e.get("matcher") == BIFF_TOOL_RE.pattern]
         assert len(entries) == 1
         hooks = cast("list[dict[str, object]]", entries[0]["hooks"])
         assert [h["command"] for h in hooks] == [f"{_PREFIX}pre-tool-stamp.sh"]
 
     def test_matcher_covers_every_registration_name(self) -> None:
-        import re
-
-        from biff.caller_stamp import MATCHER
+        from biff.caller_stamp import BIFF_TOOL_RE
 
         for name in (
             "mcp__plugin_biff_tty__who",
             "mcp__plugin_biff-dev_tty__who",
             "mcp__tty__who",
         ):
-            assert re.fullmatch(MATCHER, name)
+            assert BIFF_TOOL_RE.fullmatch(name)
 
     def test_script_honors_the_org_kill_switch(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()

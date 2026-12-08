@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from biff.changed_file import ChangedFile
-from biff.check_stamp import CheckStamp
 from biff.models import UnreadSummary
 
 if TYPE_CHECKING:
@@ -71,7 +70,6 @@ def write_unread_file(
         "plan": plan,
         "server_pid": os.getpid(),
     }
-    data.update(CheckStamp.carried(path))
     try:
         ChangedFile.write(path, json.dumps(data, indent=2) + "\n")
     except OSError:

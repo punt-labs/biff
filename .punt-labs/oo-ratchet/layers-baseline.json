@@ -150,8 +150,6 @@
     "biff.relay"
   ],
   "biff.dispatch": [
-    "biff.cli_context",
-    "biff.cli_plan",
     "biff.commands",
     "biff.commands._result"
   ],

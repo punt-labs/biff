@@ -32,7 +32,6 @@ class ServiceSpec:
     extra_args: tuple[str, ...]
     cli_verb: str
     cli_name: str
-    process_name: str
     health_port: int
     # A clean exit is the operator's stop; only a crash is restarted.
     restart_on_crash_only: bool

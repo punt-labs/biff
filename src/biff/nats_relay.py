@@ -1041,16 +1041,6 @@ class NatsRelay(InboxFetch):
                 self._wtmp_stream, subject=f"{self._wtmp_prefix}.>"
             )
 
-    async def delete_infrastructure(self) -> None:
-        """Purge this repo's data and clear cached handles.
-
-        Shared streams are never deleted (DES-016) — other repos may
-        be using them.  This is equivalent to :meth:`purge_data` plus
-        clearing cached JetStream/KV handles to force re-provisioning.
-        """
-        await self.purge_data()
-        self._js = self._kv = self._names_kv = None
-
     async def flush(self, *, timeout: int = 2) -> None:
         """Flush pending NATS publishes to the server.
 

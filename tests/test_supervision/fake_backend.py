@@ -72,9 +72,6 @@ class RaisingBackend:
         self._error = error
         return self
 
-    def enable_autostart(self) -> bool:
-        raise self._error
-
     def install(self) -> bool:
         raise self._error
 
@@ -126,11 +123,6 @@ class FakeBackend:
     def calls(self) -> list[str]:
         """The supervisor calls received so far, in order."""
         return self._calls
-
-    def enable_autostart(self) -> bool:
-        """Record the call."""
-        self._calls.append("enable_autostart")
-        return self._ok
 
     def install(self) -> bool:
         """Write a unit file marker and mark the service running."""

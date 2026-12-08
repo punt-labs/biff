@@ -101,14 +101,41 @@ async def test_plan_syncs_the_marker_in_the_calling_repository(
     assert has_plan_marker(str(repo), record.session_id)
 
 
-async def test_the_edit_gate_passes_after_a_cli_plan_under_a_harness_session(
-    harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def gated(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], bool]:
+    """Run as a harness session the edit gate enforces; report whether it allows.
+
+    With no biff session active the gate allows every edit, so an active one
+    is faked here, as in ``test_plan_gate_scoping``.
+    """
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "claude-sess")
-    answer = await _command(harness).plan("ship biffd")
+    active = repo.parent / "active"
+    active.mkdir()
+    (active / "someone").write_text("someone:tty\nrepo\n")
+    monkeypatch.setattr("biff._stdlib.active_dir", lambda: active)
+    payload: dict[str, object] = {"session_id": "claude-sess", "cwd": str(repo)}
+    return lambda: handle_pre_tool_use(payload) is None
+
+
+async def _plan(harness: Harness, message: str) -> None:
+    answer = await _command(harness).plan(message)
     await answer.deliver(lambda result: None)
-    gate = handle_pre_tool_use({"session_id": "claude-sess", "cwd": str(repo)})
-    assert gate is None  # allowed
+
+
+async def test_the_edit_gate_passes_after_a_cli_plan_under_a_harness_session(
+    harness: Harness, gated: Callable[[], bool]
+) -> None:
+    before = gated()
+    await _plan(harness, "ship biffd")
+    assert (before, gated()) == (False, True)
+
+
+async def test_the_edit_gate_denies_again_after_a_cli_plan_is_cleared(
+    harness: Harness, gated: Callable[[], bool]
+) -> None:
+    await _plan(harness, "ship biffd")
+    await _plan(harness, "")
+    assert gated() is False
 
 
 async def test_tty_renames_the_stored_record(harness: Harness, repo: Path) -> None:

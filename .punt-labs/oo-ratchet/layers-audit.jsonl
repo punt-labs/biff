@@ -40,3 +40,4 @@
 {"ts":"2026-12-06T22:47:45Z","commit":"9710724b","source":null,"modules_scanned":353,"violations":151,"verdict":"pass","added":[],"removed":["biff.plugins.claude_code.channel_check_report -> biff.relay","biff.plugins.claude_code.channel_check_target -> biff.nats_relay","biff.plugins.claude_code.channel_check_target -> biff.relay_select"]}
 {"ts":"2026-12-06T23:39:56Z","commit":"c1b4d64a","source":null,"modules_scanned":353,"violations":151,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-08T00:52:06Z","commit":"7687c413","source":null,"modules_scanned":351,"violations":150,"verdict":"pass","added":[],"removed":["biff.user_scope -> biff.plugins.claude_code.claude_md"]}
+{"ts":"2026-12-08T22:01:40Z","commit":"361a1861","source":null,"modules_scanned":346,"violations":148,"verdict":"pass","added":[],"removed":["biff.dispatch -> biff.cli_context","biff.dispatch -> biff.cli_plan"]}

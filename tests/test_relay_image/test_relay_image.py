@@ -153,7 +153,7 @@ class TestJetStreamPersistence:
             messages = await relay2.fetch("eric:tty1")
             assert [m.body for m in messages] == ["still here"]
         finally:
-            await relay2.delete_infrastructure()
+            await relay2.purge_data()
             await relay2.close()
 
 
@@ -245,7 +245,7 @@ class TestDefaultConfig:
                 messages = await relay.fetch("eric:tty1")
                 assert [m.body for m in messages] == ["no auth needed"]
             finally:
-                await relay.delete_infrastructure()
+                await relay.purge_data()
                 await relay.close()
         finally:
             relay_driver.remove(name)

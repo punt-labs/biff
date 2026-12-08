@@ -56,7 +56,7 @@ class TestConcurrentReservation:
             assert result_a != result_b
             assert result_a or result_b
         finally:
-            await relay_a.delete_infrastructure()
+            await relay_a.purge_data()
             await relay_a.close()
             await relay_b.close()
 
@@ -77,7 +77,7 @@ class TestReleaseAndReuse:
             ok = await relay.reserve_tty_name("kai", "tty1", "kai:sess2")
             assert ok is True
         finally:
-            await relay.delete_infrastructure()
+            await relay.purge_data()
             await relay.close()
 
 
@@ -95,7 +95,7 @@ class TestListReservedNames:
             names = await relay.list_reserved_names("kai")
             assert sorted(names) == ["tty1", "tty3"]
         finally:
-            await relay.delete_infrastructure()
+            await relay.purge_data()
             await relay.close()
 
 
@@ -118,7 +118,7 @@ class TestClaimNoCollision:
             assert name_a.startswith("tty")
             assert name_b.startswith("tty")
         finally:
-            await relay_a.delete_infrastructure()
+            await relay_a.purge_data()
             await relay_a.close()
             await relay_b.close()
 
@@ -138,5 +138,5 @@ class TestHeartbeatRefresh:
             names = await relay.list_reserved_names("kai")
             assert "tty1" in names
         finally:
-            await relay.delete_infrastructure()
+            await relay.purge_data()
             await relay.close()

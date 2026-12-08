@@ -90,11 +90,6 @@ class LaunchdBackend:
             f"`launchctl print {domain}` failed (no GUI session for this user?): {said}"
         )
 
-    @classmethod
-    def available(cls) -> bool:
-        """Return whether launchd can run a LaunchAgent for this user."""
-        return not cls.unavailable_reason()
-
     def config_path(self) -> Path:
         """Return the plist path."""
         return self._plist_path
@@ -184,10 +179,6 @@ class LaunchdBackend:
         """
         self._unload()
         self._plist_path.unlink(missing_ok=True)
-
-    def enable_autostart(self) -> bool:
-        """Enable the job so it loads at login."""
-        return Supervisor.succeeds("launchctl", "enable", self._target)
 
     def start(self) -> bool:
         """Load the plist when it is not loaded, then start the job.
