@@ -14,6 +14,14 @@
   `coupling update`, `design check --base-ref`); the Makefile targets keep
   their names.
 
+### Fixed
+
+- An ethos handoff check of biff on Linux installs its packages again. The
+  offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
+  `uv.lock`; v1's package cache predated five dependency changes, so the offline
+  install stopped before `make check` ran. The publish job's time limit rises
+  from 5 to 20 minutes: the two bundles (about 635 MiB) did not download in 5.
+
 ### Removed
 
 - Library code that nothing in biff called, only its tests:
