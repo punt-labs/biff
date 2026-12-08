@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from nats.js.errors import BadRequestError, NotFoundError
 
 import biff.nats_relay as nats_relay_module
 from biff.models import Message, SessionEvent, UserSession, WallPost
@@ -28,6 +29,51 @@ pytestmark = pytest.mark.nats_local
 
 _KAI_TTY = "tty1"
 _ERIC_TTY = "tty2"
+
+
+# -- Inbox stream provisioning --
+
+
+class TestInboxOverlapProvisioning:
+    """A subject-overlap rejection must not silently reuse a missing stream."""
+
+    @staticmethod
+    def _js(relay: NatsRelay, *, shared_inbox_exists: bool) -> MagicMock:
+        overlap = BadRequestError(
+            code=400, err_code=10065, description="subjects overlap"
+        )
+
+        async def _add_stream(config: object) -> MagicMock:
+            if getattr(config, "name", None) == relay._stream_name:
+                raise overlap
+            return MagicMock()
+
+        js = MagicMock()
+        js.create_key_value = AsyncMock(return_value=MagicMock())
+        js.key_value = AsyncMock(return_value=MagicMock())
+        js.add_stream = AsyncMock(side_effect=_add_stream)
+        if shared_inbox_exists:
+            js.stream_info = AsyncMock(return_value=MagicMock())
+        else:
+            js.stream_info = AsyncMock(
+                side_effect=NotFoundError(
+                    code=404, err_code=10059, description="stream not found"
+                )
+            )
+        return js
+
+    async def test_overlap_without_shared_inbox_fails(self, relay: NatsRelay) -> None:
+        js = self._js(relay, shared_inbox_exists=False)
+        nc = MagicMock()
+        nc.jetstream = MagicMock(return_value=js)
+        with pytest.raises(BadRequestError):
+            await relay._provision(cast("NatsClient", nc))
+
+    async def test_overlap_with_shared_inbox_reuses_it(self, relay: NatsRelay) -> None:
+        js = self._js(relay, shared_inbox_exists=True)
+        nc = MagicMock()
+        nc.jetstream = MagicMock(return_value=js)
+        await relay._provision(cast("NatsClient", nc))
 
 
 # -- Deliver + Fetch --
