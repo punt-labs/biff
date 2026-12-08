@@ -938,6 +938,14 @@ Consumer name length limit is 256 characters. With repo slugs like `punt-labs__b
 
 These are not implemented in DES-016. They are design reservations that biff-lff will fill.
 
+**Dropped 2026-12-08.** The NaCl end-to-end encryption these fields reserved
+(PL-269) was cancelled on 2026-11-26. Its replacement, DES-094 trust wave (b),
+carries direct messages as NIP-17 gift-wrapped Nostr events signed with
+secp256k1 keys, so its keys and ciphertext travel inside the event and none of
+these fields would be filled. The five fields below were removed from `Message`
+and `UserSession`. A message or session written by an older biff that still
+carries them loads unchanged: neither model forbids unknown fields.
+
 **1. `UserSession.public_key` field:**
 
 ```python
