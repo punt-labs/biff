@@ -90,7 +90,7 @@ Git operations (commit, push, branch, checkout, tag) remain via the Bash tool.
 
 **All changes go through a PR** — no exceptions. Branch protection requires CI checks and review. Zero direct pushes to main, including README edits and release bumps. Every change gets a PR.
 
-PR review follows punt-kit/standards/pr-review.md: local review (qodo review + silent-failure-hunter + code-reviewer) before the PR, then Qodo and Bugbot once at open, at most two rounds, Copilot only on request.
+PR review follows punt-kit/standards/pr-review.md: local review (qodo review + silent-failure-hunter + code-reviewer) before the PR, then Qodo once at open, at most two rounds, Copilot only on request.
 
 **Take every comment seriously.** There is no such thing as "pre-existing" or "unrelated to this change" — if you can see it, you own it. If a reviewer (human or bot) flagged it, investigate and fix it, or answer it with the exact finding, the specific reason, and the code reference. Merge when CI is green and every review thread is resolved.
 

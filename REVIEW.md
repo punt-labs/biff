@@ -1,7 +1,7 @@
 # REVIEW.md
 
 Instructions for code reviewers of this repository: Qodo, Devin Review,
-Bugbot, and the local review agents. Read this before raising a finding.
+and the local review agents. Read this before raising a finding.
 
 biff is a team messaging tool. Its job is to let people and their agents
 hand each other work. A review that makes messages harder to act on works
