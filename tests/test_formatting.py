@@ -1047,7 +1047,7 @@ class TestFormatTalkEnd:
         assert out == "▶  e[2Jvil has ended the conversation."
 
     def test_long_label_is_truncated(self) -> None:
-        # A forged label (up to the from_payload MAX_KEY_LEN clamp) must not
+        # A forged label (up to the from_payload session-key clamp) must not
         # produce an unbounded hangup line — the label is capped to the same
         # _MAX_LABEL_WIDTH as format_talk_line's lead.
         out = format_talk_end("u" * 129)

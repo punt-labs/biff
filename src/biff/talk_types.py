@@ -57,15 +57,6 @@ or amplified by the renderer — a giant sender label drives the per-line wrap
 indent, turning one frame into O(label x body) output.
 """
 
-MAX_KEY_LEN = MAX_FIELD_LEN * 2 + 1
-"""Length cap for session-key wire fields (``user:tty``).
-
-A real key is ``user:tty`` with each half bounded by :data:`MAX_FIELD_LEN`.
-Routing compares keys for equality against our own bounded key, so a clamped
-forged key still never matches — the clamp only bounds what a foreign frame can
-allocate, never what it can reach.
-"""
-
 
 class TalkPhase(Enum):
     """The three phases of a talk session from one side's perspective."""
@@ -208,7 +199,7 @@ class TalkNotification:
 
         Session keys clamp *each half* of ``user:tty`` to :data:`MAX_FIELD_LEN`
         via :meth:`_key_field`, so a key's user-half is bounded identically to
-        ``nfrom`` — clamping the whole key to :data:`MAX_KEY_LEN` while ``nfrom``
+        ``nfrom`` — clamping the whole key as one string while ``nfrom``
         clamped to :data:`MAX_FIELD_LEN` left a 65-char handle mismatched, and
         :meth:`PendingInvite.__post_init__` then silently dropped the invite.
         """

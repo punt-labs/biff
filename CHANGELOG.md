@@ -25,6 +25,9 @@
     `.punt-labs/ethos/config.yaml`.
   - Lux display mode is read from `.punt-labs/local/lux/display.local.md` only,
     not from `.punt-labs/lux.md`.
+- The unused `MAX_KEY_LEN` constant is gone from the talk types module. Nothing
+  in the product read it; its tests now state the bound directly. This is an
+  internal cleanup with no change you can see.
 
 ## [1.28.0] - 2026-12-07
 

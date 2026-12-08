@@ -14,7 +14,6 @@ import pytest
 from biff.talk_types import (
     MAX_BODY_LEN,
     MAX_FIELD_LEN,
-    MAX_KEY_LEN,
     AgentDrain,
     PendingInvite,
     TalkNotification,
@@ -166,8 +165,8 @@ class TestTalkNotification:
         assert len(n.nfrom) <= MAX_FIELD_LEN
         assert len(n.nfrom_tty) <= MAX_FIELD_LEN
         assert len(n.ntype) <= MAX_FIELD_LEN
-        assert len(n.nfrom_key) <= MAX_KEY_LEN
-        assert len(n.nto) <= MAX_KEY_LEN
+        assert len(n.nfrom_key) <= MAX_FIELD_LEN * 2 + 1
+        assert len(n.nto) <= MAX_FIELD_LEN * 2 + 1
 
     def test_from_payload_non_str_field_uses_documented_default(self) -> None:
         # A forged payload can send JSON null (key present, value None), a number,
