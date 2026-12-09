@@ -52,7 +52,7 @@ async def test_a_request_counts_as_activity(
     assert await _last_tool_at(harness) > before
 
 
-@pytest.mark.parametrize("method", ["read", "status"])
+@pytest.mark.parametrize("method", ["read", "status", "arrivals"])
 async def test_a_poll_or_a_status_check_does_not(harness: Harness, method: str) -> None:
     client, before = await _attached(harness)
 

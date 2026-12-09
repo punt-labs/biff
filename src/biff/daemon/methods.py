@@ -37,7 +37,7 @@ _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 type Handler = Callable[[CliContext, Params], Awaitable[CommandResult]]
 type Acknowledge = Callable[[], Awaitable[None]]
 
-_POLLS = frozenset({"status", "talk_read"})
+_POLLS = frozenset({"status", "talk_read", "arrivals"})
 """The methods that are not work: an empty look must not move the activity clock
 that routes mail (a ``read`` is one too, and stamps only when it finds mail)."""
 

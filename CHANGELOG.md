@@ -47,6 +47,12 @@
   written, skips the second write that counted the command a row written a moment
   earlier already counted, and ends by deleting its row and its inbox consumer
   together.
+- A session's arrivals check no longer counts as the session's own activity.
+  It ran the activity heartbeat (about 4 relay round trips) before every poll,
+  which made each poll take 6 to 8 seconds on a slow link (now 3) and kept every
+  polled session's idle time at zero.
+- `biffd` logs each relay request that takes a second or more, with its operation
+  and duration, so a slow command can be traced to the request that made it slow.
 - A session's arrivals check (the unread count, the wall and the session's own
   facts that every Claude Code session asks `biffd` for) reads the relay in 2
   round trips instead of 4, so on a slow link it no longer holds the daemon's

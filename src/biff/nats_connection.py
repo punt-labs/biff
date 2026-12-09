@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Protocol, Self
+import time
+from typing import TYPE_CHECKING, Final, Protocol, Self, override
 from urllib.parse import urlsplit
 
+from nats.aio.client import Client as NatsClient
 from pydantic import ValidationError
 
 from biff._nats_connection import NatsConnectionSetup
@@ -13,6 +15,44 @@ from biff.relay_errors import RelayLog
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    from nats.aio.msg import Msg
+
+
+_logger = logging.getLogger(__name__)
+
+# A request slower than this is logged at INFO; every request at DEBUG.  A relay
+# on a healthy link answers well inside it, so a log with these lines names the
+# requests that made a command slow, and a quiet log means the relay was fast.
+_SLOW_REQUEST_SECONDS: Final = 1.0
+_SUBJECT_TOKENS: Final = 4
+
+
+class _TimedNatsClient(NatsClient):
+    """Every key-value and stream operation is a request; this times each one."""
+
+    @override
+    async def request(
+        self,
+        subject: str,
+        payload: bytes = b"",
+        timeout: float = 0.5,
+        old_style: bool = False,
+        headers: dict[str, str] | None = None,
+    ) -> Msg:
+        """Send the request as the base client does, and log how long it took."""
+        started = time.monotonic()
+        try:
+            return await super().request(
+                subject, payload, timeout, old_style=old_style, headers=headers
+            )
+        finally:
+            seconds = time.monotonic() - started
+            level = logging.INFO if seconds >= _SLOW_REQUEST_SECONDS else logging.DEBUG
+            # The first tokens name the operation; the rest may name a user or a
+            # session, which a log line has no need to carry.
+            kind = ".".join(subject.split(".")[:_SUBJECT_TOKENS])
+            _logger.log(level, "relay request %s took %.1fs", kind, seconds)
 
 
 class _Publisher(Protocol):
@@ -33,6 +73,11 @@ class NatsSupport(NatsConnectionSetup):
     """
 
     _pokes: RelayLog
+
+    @staticmethod
+    def client() -> NatsClient:
+        """Return a client that logs each request slower than a second to the relay."""
+        return _TimedNatsClient()
 
     def __new__(cls) -> Self:
         """Create a setup with no connection or poke failure in progress."""

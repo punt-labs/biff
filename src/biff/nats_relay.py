@@ -760,7 +760,7 @@ class NatsRelay(InboxFetch):
         """
         auth_kwargs = self._auth.as_nats_kwargs() if self._auth is not None else {}
         error_kind: str | None = None
-        nc = NatsClient()
+        nc = NatsSupport.client()
         connected = False
         callbacks = self._connection_callbacks(self._generation)
         try:
