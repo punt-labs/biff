@@ -1,62 +1,62 @@
 module,component,ring,judgement,reason
-biff.__main__,tools,entry,no,
-biff._cli_runtime,tools,entry,no,
-biff._enablement_artifacts,tools,adapters,no,
-biff._enablement_plugins,tools,application,no,
-biff._enablement_rollback,tools,adapters,no,
-biff._enablement_rollback.undo,tools,adapters,no,
+biff.__main__,cli,entry,no,
+biff._cli_runtime,cli,entry,no,
+biff._enablement_artifacts,setup,adapters,no,
+biff._enablement_plugins,setup,application,no,
+biff._enablement_rollback,setup,adapters,no,
+biff._enablement_rollback.undo,setup,adapters,no,
 biff._entry,core,adapters,no,
 biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
 biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"
-biff._vendored_guide,tools,adapters,no,
+biff._vendored_guide,setup,adapters,no,
 biff.caller_identity,core,domain,no,
-biff.caller_stamp,tools,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
+biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
 biff.changed_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
 biff.chunking,core,domain,no,
-biff.ci_workflow,tools,adapters,no,
-biff.cli_app,tools,entry,no,
-biff.cli_console,tools,adapters,no,
+biff.ci_workflow,setup,adapters,no,
+biff.cli_app,cli,entry,no,
+biff.cli_console,cli,adapters,no,
 biff.cli_context,daemon,application,yes,"the context commands run in (relay plus session identity); commands, not the CLI, are its users"
-biff.cli_daemon,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_daemon_doctor,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_daemon_wire,tools,domain,no,
-biff.cli_direct_wall,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_display,tools,adapters,no,
-biff.cli_events,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_install,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_key,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_link,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_repl,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_talk,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.cli_talk_outcome,tools,domain,no,
-biff.cli_talk_view,tools,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering
-biff.cli_watch,tools,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
-biff.client,client,domain,no,
-biff.client.connection,client,adapters,no,
-biff.client.environment,client,domain,no,
-biff.client.failures,client,domain,no,
-biff.client.held_reply,client,application,no,
-biff.client.host,client,application,no,
-biff.client.nudge,client,application,no,
-biff.client.secret_text,client,domain,no,
+biff.cli_daemon,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_daemon_doctor,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_daemon_wire,cli,domain,no,
+biff.cli_direct_wall,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_display,cli,adapters,no,
+biff.cli_events,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_install,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_key,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_repl,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_talk,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_talk_outcome,cli,domain,no,
+biff.cli_talk_view,cli,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering
+biff.cli_watch,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.client,link,domain,no,
+biff.client.connection,link,adapters,no,
+biff.client.environment,link,domain,no,
+biff.client.failures,link,domain,no,
+biff.client.held_reply,link,application,no,
+biff.client.host,link,application,no,
+biff.client.nudge,link,application,no,
+biff.client.secret_text,link,domain,no,
 biff.commands,daemon,application,no,
 biff.commands._messaging,daemon,application,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.commands._relay_counters,daemon,application,no,
 biff.commands._relay_line,daemon,application,no,
-biff.commands._result,daemon,domain,no,
+biff.commands._result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
 biff.commands._session,daemon,application,no,
 biff.commands._status_report,daemon,application,no,
 biff.commands._talk_accept,daemon,application,no,
 biff.commands._talk_invite,daemon,application,no,
 biff.commands._talk_target,daemon,application,no,
-biff.commands.attestation_verdict,tools,application,yes,"only `biff key` uses the key commands, and they sit on tools-side key custody"
+biff.commands.attestation_verdict,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
 biff.commands.channel_ack_text,daemon,domain,no,
 biff.commands.finger,daemon,application,no,
 biff.commands.inbox,daemon,application,no,
-biff.commands.key,tools,application,yes,"only `biff key` uses the key commands, and they sit on tools-side key custody"
+biff.commands.key,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
 biff.commands.last,daemon,application,no,
 biff.commands.mesg,daemon,application,no,
 biff.commands.plan,daemon,application,no,
@@ -125,13 +125,13 @@ biff.daemon.session_fetch,daemon,application,no,
 biff.daemon.session_hold,daemon,application,no,
 biff.daemon.session_host,daemon,application,no,
 biff.daemon.session_key,daemon,domain,no,
-biff.daemon.session_lock,daemon,adapters,no,
+biff.daemon.session_lock,core,adapters,yes,"the lock on the stored session records, taken only by session_store"
 biff.daemon.session_methods,daemon,application,no,
-biff.daemon.session_pointer,daemon,adapters,no,
+biff.daemon.session_pointer,core,adapters,yes,"the repo's pointed session, read by the CLI and by biffd"
 biff.daemon.session_restore,daemon,application,no,
-biff.daemon.session_select,daemon,application,no,
+biff.daemon.session_select,core,application,yes,chooses a stored session; the CLI and biffd both call it
 biff.daemon.session_standing,daemon,application,no,
-biff.daemon.session_store,daemon,adapters,no,
+biff.daemon.session_store,core,adapters,yes,the stored session records are one file the CLI and biffd both read and write
 biff.daemon.session_sweep,daemon,application,no,
 biff.daemon.session_verbs,daemon,application,no,
 biff.daemon.sessions,daemon,application,no,
@@ -148,10 +148,10 @@ biff.daemon.uncancellable,daemon,application,no,
 biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through the stdlib helpers
 biff.daemon.wakes,daemon,domain,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
-biff.deferred_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.dispatch,tools,application,yes,parses a REPL line and runs it in-process through the commands
-biff.doctor,tools,application,yes,"orchestrates every environment check; it also probes NATS, which a tools-application module may not import"
-biff.enablement,tools,application,no,
+biff.deferred_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.dispatch,cli,application,yes,parses a REPL line and runs it in-process through the commands
+biff.doctor,setup,application,yes,"orchestrates every environment check; it also probes NATS, which a setup-application module may not import"
+biff.enablement,setup,application,no,
 biff.ethos_team,core,adapters,yes,reads team YAML from disk; commands and formatting both use the role graph
 biff.failure_log,core,domain,yes,"a once-per-episode logging policy: state plus the logging module, no files or sockets"
 biff.formatting,core,domain,yes,"pure text building, but it reaches ethos_team, a YAML reader, for role names"
@@ -161,18 +161,18 @@ biff.frame_client,core,domain,no,
 biff.frame_proof,core,domain,no,
 biff.frame_reply,core,domain,no,
 biff.frames,core,domain,no,
-biff.git_hooks,tools,adapters,no,
+biff.git_hooks,setup,adapters,no,
 biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
-biff.integration,tools,adapters,yes,the vox integration shells out to a voice daemon
-biff.integration.vox,tools,adapters,no,
-biff.integration.wall_voice,tools,application,no,
+biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
+biff.integration.vox,cli,adapters,no,
+biff.integration.wall_voice,cli,application,no,
 biff.invite_expiry,core,domain,no,
 biff.marker_error,core,domain,no,
 biff.relay_config_error,core,domain,no,
-biff.key_store,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.key_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.key_wiring,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.keychain_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.key_store,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.key_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.key_wiring,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.keychain_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.line_notes,core,domain,no,
 biff.line_report,core,domain,no,
 biff.local_tty_names,daemon,adapters,no,
@@ -191,117 +191,117 @@ biff.nostr_bech32,core,domain,no,
 biff.nostr_crypto,core,domain,no,
 biff.nostr_directory,core,adapters,yes,runs ethos to keep public keys; both who (daemon) and key (CLI) use it
 biff.nostr_event,core,domain,no,
-biff.owner_records,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.passphrase_vault,tools,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.owner_records,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
+biff.passphrase_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.pending_invites,daemon,domain,no,
-biff.personal_targets,tools,adapters,no,
+biff.personal_targets,setup,adapters,no,
 biff.plan_marker,core,adapters,no,
-biff.plugins,tools,domain,yes,the plugin contract: protocols and a registry that every adapter implements
-biff.plugins.claude_code,tools,adapters,yes,"each AI tool's adapter is its own layer so sibling adapters cannot import each other; hooks, installer and settings editors share the one cell"
-biff.plugins.claude_code._hook_cli,tools,adapters,no,
-biff.plugins.claude_code._hook_dispatch,tools,adapters,no,
-biff.plugins.claude_code._hook_entry,tools,adapters,no,
-biff.plugins.claude_code._hook_foreground,tools,adapters,no,
-biff.plugins.claude_code._hook_runtime,tools,adapters,no,
-biff.plugins.claude_code.channel_check_ask,tools,adapters,no,
-biff.plugins.claude_code.channel_check_handles,tools,adapters,no,
-biff.plugins.claude_code.channel_check_report,tools,adapters,no,
-biff.plugins.claude_code.channel_gates,tools,adapters,no,
-biff.plugins.claude_code.claude_argv,tools,adapters,no,
-biff.plugins.claude_code.claude_launch,tools,adapters,no,
-biff.plugins.claude_code.claude_md,tools,adapters,no,
-biff.plugins.claude_code.claude_permissions,tools,adapters,no,
-biff.plugins.claude_code.daemon_session,tools,adapters,no,
-biff.plugins.claude_code.daemon_session_end,tools,adapters,no,
-biff.plugins.claude_code.doctor_checks,tools,adapters,no,
-biff.plugins.claude_code.hook,tools,adapters,no,
-biff.plugins.claude_code.hook_daemon,tools,adapters,no,
-biff.plugins.claude_code.installer,tools,adapters,no,
-biff.plugins.claude_code.launch_flag,tools,adapters,no,
-biff.plugins.claude_code.managed_policy,tools,adapters,no,
-biff.plugins.claude_code.managed_sources,tools,adapters,no,
-biff.plugins.claude_code.permission_change,tools,adapters,no,
-biff.plugins.claude_code.plugin_root,tools,adapters,no,
-biff.plugins.claude_code.poll_command,tools,adapters,no,
-biff.plugins.claude_code.session_errors,tools,adapters,no,
-biff.plugins.claude_code.marker_note,tools,adapters,no,
-biff.plugins.claude_code.session_lifecycle,tools,adapters,no,
-biff.plugins.claude_code.session_output,tools,adapters,no,
-biff.plugins.claude_code.settings_rules,tools,adapters,no,
-biff.plugins.claude_code.startup_warning,tools,adapters,no,
-biff.plugins.claude_code.statusline,tools,adapters,no,
-biff.plugins.claude_code.unread_file,tools,adapters,no,
-biff.plugins.claude_code.warning_claim,tools,adapters,no,
-biff.plugins.contract,tools,domain,no,
+biff.plugins,setup,domain,yes,the plugin contract: protocols and a registry that every adapter implements
+biff.plugins.claude_code,plugins,adapters,yes,"each AI tool's adapter is its own layer so sibling adapters cannot import each other; hooks, installer and settings editors share the one cell"
+biff.plugins.claude_code._hook_cli,plugins,adapters,no,
+biff.plugins.claude_code._hook_dispatch,plugins,adapters,no,
+biff.plugins.claude_code._hook_entry,plugins,adapters,no,
+biff.plugins.claude_code._hook_foreground,plugins,adapters,no,
+biff.plugins.claude_code._hook_runtime,plugins,adapters,no,
+biff.plugins.claude_code.channel_check_ask,plugins,adapters,no,
+biff.plugins.claude_code.channel_check_handles,plugins,adapters,no,
+biff.plugins.claude_code.channel_check_report,plugins,adapters,no,
+biff.plugins.claude_code.channel_gates,plugins,adapters,no,
+biff.plugins.claude_code.claude_argv,plugins,adapters,no,
+biff.plugins.claude_code.claude_launch,plugins,adapters,no,
+biff.plugins.claude_code.claude_md,plugins,adapters,no,
+biff.plugins.claude_code.claude_permissions,plugins,adapters,no,
+biff.plugins.claude_code.daemon_session,plugins,adapters,no,
+biff.plugins.claude_code.daemon_session_end,plugins,adapters,no,
+biff.plugins.claude_code.doctor_checks,plugins,adapters,no,
+biff.plugins.claude_code.hook,plugins,adapters,no,
+biff.plugins.claude_code.hook_daemon,plugins,adapters,no,
+biff.plugins.claude_code.installer,plugins,adapters,no,
+biff.plugins.claude_code.launch_flag,plugins,adapters,no,
+biff.plugins.claude_code.managed_policy,plugins,adapters,no,
+biff.plugins.claude_code.managed_sources,plugins,adapters,no,
+biff.plugins.claude_code.permission_change,plugins,adapters,no,
+biff.plugins.claude_code.plugin_root,plugins,adapters,no,
+biff.plugins.claude_code.poll_command,plugins,adapters,no,
+biff.plugins.claude_code.session_errors,plugins,adapters,no,
+biff.plugins.claude_code.marker_note,plugins,adapters,no,
+biff.plugins.claude_code.session_lifecycle,plugins,adapters,no,
+biff.plugins.claude_code.session_output,plugins,adapters,no,
+biff.plugins.claude_code.settings_rules,plugins,adapters,no,
+biff.plugins.claude_code.startup_warning,plugins,adapters,no,
+biff.plugins.claude_code.statusline,plugins,adapters,no,
+biff.plugins.claude_code.unread_file,plugins,adapters,no,
+biff.plugins.claude_code.warning_claim,plugins,adapters,no,
+biff.plugins.contract,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
-biff.prob_gate,tools,adapters,yes,a ProB model-check runner for development; no product code imports it
+biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
 biff.relay,daemon,adapters,yes,defines the Relay protocol and the file-backed LocalRelay in one module; the IO class decides the ring
-biff.relay_check,tools,adapters,yes,"probes whether the local relay directory is writable, for doctor"
+biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
 biff.relay_config,daemon,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.relay_errors,daemon,domain,yes,an exception vocabulary built from nats classes; it does no IO of its own
 biff.relay_seed,core,domain,yes,"reads the process environment to build digests, which makes it less pure than the frame types beside it"
 biff.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
-biff.repl_display,tools,domain,no,
-biff.repl_notify,tools,domain,no,
-biff.repl_readline,tools,adapters,no,
-biff.repo_toggle,tools,application,no,
+biff.repl_display,cli,domain,no,
+biff.repl_notify,cli,domain,no,
+biff.repl_readline,cli,adapters,no,
+biff.repo_toggle,setup,application,no,
 biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
 biff.sender_text,core,domain,no,
-biff.server,client,entry,no,
-biff.server.app,daemon,application,yes,builds the FastMCP application the MCP process serves; binds the caller's session and asks biffd for the tty name; placed as daemon logic though it lives in the client process
-biff.server.arrivals_snapshot,client,application,no,
-biff.server.background_work,client,adapters,no,
-biff.server.caller_middleware,client,adapters,no,
-biff.server.caller_policy,client,adapters,no,
-biff.server.channel,client,adapters,no,
-biff.server.channel_check,client,application,no,
-biff.server.channel_content,client,domain,no,
-biff.server.channel_emitter,client,application,no,
-biff.server.channel_gate,client,application,no,
-biff.server.channel_handshake,client,adapters,no,
-biff.server.channel_instructions,client,domain,no,
-biff.server.channel_rate,client,domain,no,
-biff.server.channel_reading,client,application,no,
-biff.server.channel_server,client,adapters,no,
-biff.checkout,daemon,application,yes,whether biff is off in the checkout the MCP process serves
-biff.checkout_reading,daemon,application,no,
-biff.server.client_summary,client,domain,no,
-biff.server.daemon_arrivals,client,application,no,
-biff.server.daemon_calls,client,adapters,no,
-biff.server.daemon_channel,client,application,no,
-biff.server.daemon_channel_tools,client,adapters,no,
-biff.server.daemon_descriptions,client,adapters,no,
-biff.server.daemon_talk_tools,client,adapters,no,
-biff.server.daemon_tools,client,adapters,no,
-biff.server.daemon_write_tools,client,adapters,no,
-biff.server.display_queue,client,domain,no,
-biff.server.dormant_guard,client,application,no,
-biff.server.entrypoints,client,entry,no,
-biff.server.handshake_delivery,client,adapters,no,
-biff.server.invite_clock,client,domain,no,
-biff.server.launch,client,entry,no,
-biff.server.mcp_assembly,client,entry,no,
-biff.server.mcp_link,client,application,no,
-biff.server.mcp_looks,client,application,no,
-biff.server.mcp_protocol,client,adapters,no,
-biff.server.process_session,client,application,no,
-biff.server.relay_lifecycle,daemon,application,yes,failure boundaries that keep MCP discovery apart from tool calls that ask biffd
-biff.server.server_instructions,client,domain,no,
-biff.server.session_capture,client,adapters,no,
-biff.server.state,daemon,application,yes,the MCP process's frozen state container; it holds no relay because biffd serves the messaging tools
-biff.server.state_factory,daemon,application,yes,builds the MCP process's state from configuration
-biff.server.status_display,client,domain,no,
-biff.server.talk_description,client,application,no,
-biff.server.tool_list_send,client,adapters,no,
-biff.server.tools,daemon,application,yes,registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest
-biff.server.tools.biff_relay,daemon,application,yes,the biff_relay tool: writes the relay choice to the checkout's config file
-biff.server.tools.biff_toggle,daemon,application,yes,the scoped enable and status tools: edit this checkout's enablement files
-biff.server.tools.poll_config,daemon,application,yes,the set_poll_interval tool: persists the polling cadence to config.local.yaml
-biff.server.transport_runtime,client,entry,no,
-biff.server.wall_description,client,domain,no,
+biff.server,mcp,entry,no,
+biff.server.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
+biff.server.arrivals_snapshot,mcp,application,no,
+biff.server.background_work,mcp,adapters,no,
+biff.server.caller_middleware,mcp,adapters,no,
+biff.server.caller_policy,mcp,adapters,no,
+biff.server.channel,mcp,adapters,no,
+biff.server.channel_check,mcp,application,no,
+biff.server.channel_content,mcp,domain,no,
+biff.server.channel_emitter,mcp,application,no,
+biff.server.channel_gate,mcp,application,no,
+biff.server.channel_handshake,mcp,adapters,no,
+biff.server.channel_instructions,mcp,domain,no,
+biff.server.channel_rate,mcp,domain,no,
+biff.server.channel_reading,mcp,application,no,
+biff.server.channel_server,mcp,adapters,no,
+biff.checkout,mcp,application,yes,whether biff is off in the checkout the `biff mcp` process serves; only that process's state and state factory import it
+biff.checkout_reading,mcp,application,yes,"one marker reading for `checkout`, which only `biff mcp` uses"
+biff.server.client_summary,mcp,domain,no,
+biff.server.daemon_arrivals,mcp,application,no,
+biff.server.daemon_calls,mcp,adapters,no,
+biff.server.daemon_channel,mcp,application,no,
+biff.server.daemon_channel_tools,mcp,adapters,no,
+biff.server.daemon_descriptions,mcp,adapters,no,
+biff.server.daemon_talk_tools,mcp,adapters,no,
+biff.server.daemon_tools,mcp,adapters,no,
+biff.server.daemon_write_tools,mcp,adapters,no,
+biff.server.display_queue,mcp,domain,no,
+biff.server.dormant_guard,mcp,application,no,
+biff.server.entrypoints,mcp,entry,no,
+biff.server.handshake_delivery,mcp,adapters,no,
+biff.server.invite_clock,mcp,domain,no,
+biff.server.launch,mcp,entry,no,
+biff.server.mcp_assembly,mcp,entry,no,
+biff.server.mcp_link,mcp,application,no,
+biff.server.mcp_looks,mcp,application,no,
+biff.server.mcp_protocol,mcp,adapters,no,
+biff.server.process_session,mcp,application,no,
+biff.server.relay_lifecycle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: failure boundaries that keep MCP discovery apart from tool calls that ask biffd"
+biff.server.server_instructions,mcp,domain,no,
+biff.server.session_capture,mcp,adapters,no,
+biff.server.state,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the MCP process's frozen state container; it holds no relay because biffd serves the messaging tools"
+biff.server.state_factory,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: builds the MCP process's state from configuration"
+biff.server.status_display,mcp,domain,no,
+biff.server.talk_description,mcp,application,no,
+biff.server.tool_list_send,mcp,adapters,no,
+biff.server.tools,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest"
+biff.server.tools.biff_relay,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the biff_relay tool: writes the relay choice to the checkout's config file"
+biff.server.tools.biff_toggle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the scoped enable and status tools: edit this checkout's enablement files"
+biff.server.tools.poll_config,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the set_poll_interval tool: persists the polling cadence to config.local.yaml"
+biff.server.transport_runtime,mcp,entry,no,
+biff.server.wall_description,mcp,domain,no,
 biff.session_edit,daemon,domain,no,
-biff.session_handle,tools,adapters,yes,a per-session file only the Claude Code hooks read and write
+biff.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
 biff.session_id,core,domain,no,
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,

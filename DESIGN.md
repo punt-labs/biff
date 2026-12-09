@@ -10932,3 +10932,80 @@ each left more behind, because no gate looked for unused code.
 **Evidence.** On `main`'s code with the new configuration, `make check-dead`
 exited 2 with 14 findings; after the deletions it exits 0. The layer baseline
 fell from 150 to 148 violations.
+
+## DES-112: One Layer Component per Program; Nothing Imports the Daemon
+
+**Date:** 2026-12-09
+**Status:** SETTLED (approved by Jim, 2026-12-09)
+**Topic:** DES-109's components (`core`, `client`, `daemon`, `tools`) did not
+match biff's programs, so a client process could carry biffd's code.
+
+**Context.** `tools` held the `biff` command, the Claude Code adapter, the
+installer and key custody; `client` held both the connection to biffd and the
+`biff mcp` server; `server.app`, `server.state` and `server.tools.*`, which only
+`biff mcp` runs, were filed under `daemon`. DES-109 let `tools_entry` import
+every daemon layer. Following every import from each entry point, on
+2026-12-09: the `biff` command could reach 135 of biffd's modules, nats-py and
+nostr-sdk; `biff mcp` 58; `biff-hook` 48; and `import biff` exported
+`NatsRelay`, `LocalRelay` and `commands`. Only `biffd` stayed in its own
+component and `core`.
+
+**Decision.**
+
+1. **One component per program**, each with the four rings: `core` (shared by
+   every program), `link` (the client library for biffd), `daemon` (biffd),
+   `mcp` (`biff mcp`), `cli` (`biff` and the REPL), `setup` (enablement, the
+   installer, doctor, key custody, the plugin contract), and one
+   `plugins_<tool>` layer per AI tool.
+2. **Imports run toward `core`.** `core` imports `core`; `link` and `daemon`
+   import themselves and `core`; `mcp` and `setup` import themselves, `link`
+   and `core`; `cli` imports itself, `setup`, `link` and `core`; a plugin imports
+   `link`, `setup` and `core`. `cli_entry` may also import the plugins and
+   `mcp_entry` (`biff mcp` is a `biff` subcommand). **Nothing imports `daemon`
+   but `daemon`.**
+3. **Code two programs share is `core`.** `CommandResult` (`commands._result`),
+   the stored session records (`daemon.session_store`, `session_select`,
+   `session_pointer`, `session_lock`) move to `core`; `checkout` and
+   `checkout_reading`, which only `biff mcp` uses, move to `mcp`.
+4. **Each program's reach is recorded, and every change to it is reviewed.**
+   `tests/entry_reach.json` lists, per program, every module it reaches outside
+   the components it may use; the policy test asserts it exactly, so growth
+   and shrinkage both show as an edit of that file. The target is an empty
+   list for each program. It replaces `tests/client_reach.json`, which covered
+   only the client.
+5. **A reviewed relabel measures design layer findings against the base
+   table.** The `layers-policy-change` label already made the layers gate
+   accept the change with `--allow-config-change`. Moving a module also turns
+   imports already on `main` into design `layer-import` findings, which the
+   layers gate (admitting only imports that exist at the base) guards. So the
+   label also sets `DESIGN_LAYERS` to the merge base's `pyproject.toml`, and
+   `design check --layers` measures both scans against that table. Every other
+   gate-capable rule still blocks, as does an import that breaks the base
+   table. Running the whole step as `design diff` was rejected: it would let a
+   labelled pull request add an unrelated finding, such as an oversized module.
+6. **Follow-ups decided with this:** `import biff` becomes a thin client over
+   `link`; `biff daemon …` launches the `biffd` program instead of importing it;
+   CI's direct wall moves into `biffd`. Each component later gets its own
+   directory, where a nested `pyproject.toml` can hold its four-ring table.
+   `layers check src/biff/<component>` reads the nearest table and names modules
+   relative to the component (verified on `src/biff/daemon`: 69 modules placed
+   from a table in `src/biff/daemon/pyproject.toml`).
+
+**Rejected.**
+
+- *Keeping `tools` and `client` and adding rules.* A rule cannot say "the hooks
+  may use the connection but not the MCP server" while both sit in `client`.
+- *Nested per-component tables now.* Most of `core`, `cli` and `setup`, and half
+  of `daemon`, sit flat in `src/biff/`; a scan of one directory sees only the
+  modules inside it. The root table enforces the program boundaries today; the
+  nested tables follow each directory move.
+- *Letting `cli_entry` import the daemon because the CLI starts biffd.* Starting
+  a program is a process launch, not an import.
+
+**Evidence.** Under the new grid `layers show src/biff` places all 346 modules
+and counts 128 forbidden imports, against 148 in the baseline before the
+change: 33 old rows no longer violate (the plugin reaching biffd through `link`,
+`biff mcp`'s own state) and 13 existing imports are newly named (the CLI's use
+of biffd's code, and the CLI runtime's use of `biff mcp`'s state). The reach
+record starts at
+`biff` 120, `biff mcp` 78, `biff-hook` 49, `import biff` 46, `biffd` 0.

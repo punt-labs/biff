@@ -13,7 +13,7 @@ import ast
 import csv
 import json
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import cast
 
@@ -23,43 +23,66 @@ from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 EXPECTED_MAP = Path(__file__).with_name("layer_map.json")
-CLIENT_REACH = Path(__file__).with_name("client_reach.json")
+ENTRY_REACH = Path(__file__).with_name("entry_reach.json")
 GRID_MAP = ROOT / "docs/design/grid-map.csv"
 RINGS_TOML = ROOT / ".punt-labs/oo-ratchet/rings.toml"
 
-COMPONENTS = ("core", "client", "daemon", "tools")
 RINGS = ("domain", "application", "adapters", "entry")
 TESTING = "testing"
-ADAPTER_PREFIX = "tools_adapters_"
+PLUGIN = "plugins"
+ADAPTER_PREFIX = f"{PLUGIN}_"
+
+# The components each component may import, its own first.  One component per
+# program: biffd is `daemon`, `biff mcp` is `mcp`, the `biff` command is `cli`;
+# `link` is the client library every front end reaches biffd through, and
+# `setup` is enablement, the installer, doctor and key custody.  The rules let
+# nothing but `daemon` import `daemon`; the layer baseline records the imports
+# that still do.
+MAY_IMPORT: dict[str, tuple[str, ...]] = {
+    "core": ("core",),
+    "link": ("link", "core"),
+    "daemon": ("daemon", "core"),
+    "mcp": ("mcp", "link", "core"),
+    "setup": ("setup", "link", "core"),
+    "cli": ("cli", "setup", "link", "core"),
+}
+COMPONENTS = tuple(MAY_IMPORT)
+# A plugin adapts biff to one AI tool; it may use what a front end may use.
+PLUGIN_IMPORTS = ("link", "setup", "core")
 
 
 def _cell(layer: str) -> tuple[str, str]:
-    """Return the ``(component, ring)`` a layer name stands for."""
-    component, _, rest = layer.partition("_")
-    return component, rest.split("_")[0]
+    """Return the ``(component, ring)`` a layer name stands for.
+
+    A plugin layer, ``plugins_<tool>``, is one adapters-ring cell of its own.
+    """
+    if layer.startswith(ADAPTER_PREFIX):
+        return PLUGIN, "adapters"
+    component, _, ring = layer.partition("_")
+    return component, ring
 
 
 def _is_cell(layer: str) -> bool:
-    """Whether ``layer`` is ``testing`` or a ``<component>_<ring>`` grid cell."""
+    """Whether ``layer`` is ``testing``, a plugin layer or a grid cell."""
+    if layer == TESTING:
+        return True
+    if layer.startswith(ADAPTER_PREFIX):
+        return len(layer) > len(ADAPTER_PREFIX)
     component, ring = _cell(layer)
-    extra = layer.count("_") > 1
-    return layer == TESTING or (
-        component in COMPONENTS
-        and ring in RINGS
-        and (not extra or layer.startswith(ADAPTER_PREFIX))
-    )
+    return component in COMPONENTS and ring in RINGS
 
 
 def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
     """Return each layer's allowed imports under the grid rules.
 
     A layer ``(C, R)`` imports every layer ``(C', R')`` with ``C'`` in
-    ``{C, core}`` and ``R'`` at or inside ``R``.  ``tools_entry`` also imports
-    every client and daemon layer, because the CLI is what wires ``biff mcp``
-    and ``biffd``.  No production layer imports ``testing``; ``testing``
-    imports every production layer.  Adapters depend on biff and never the
-    reverse: only ``tools_entry`` (and ``testing``) import a
-    ``tools_adapters_<tool>`` layer, so one adapter cannot import another.
+    ``MAY_IMPORT[C]`` and ``R'`` at or inside ``R``.  A plugin layer imports
+    every ``link``, ``setup`` and ``core`` layer.  ``cli_entry`` also imports
+    every plugin layer, since the ``biff`` command fills the plugin registry,
+    and ``mcp_entry``, since ``biff mcp`` is a ``biff`` subcommand.  So only
+    ``cli_entry`` (and ``testing``) import a plugin, and sibling plugins never
+    import each other.  No production layer imports ``testing``; ``testing``
+    imports every production layer.
     """
     names = sorted(n for n in layers if _is_cell(n))
     derived: dict[str, frozenset[str]] = {}
@@ -70,16 +93,20 @@ def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
         component, ring = _cell(name)
         allowed: set[str] = set()
         for other in names:
-            if other in (name, TESTING):
+            if other in (name, TESTING) or other.startswith(ADAPTER_PREFIX):
                 continue
             other_component, other_ring = _cell(other)
-            inside = RINGS.index(other_ring) <= RINGS.index(ring)
-            if inside and other_component in (component, "core"):
+            if component == PLUGIN:
+                if other_component in PLUGIN_IMPORTS:
+                    allowed.add(other)
+            elif other_component in MAY_IMPORT[component] and RINGS.index(
+                other_ring
+            ) <= RINGS.index(ring):
                 allowed.add(other)
-            if name == "tools_entry" and other_component in ("client", "daemon"):
-                allowed.add(other)
-        if name != "tools_entry":
-            allowed -= {n for n in names if n.startswith(ADAPTER_PREFIX)}
+        if name == "cli_entry":
+            allowed |= {
+                n for n in names if n.startswith(ADAPTER_PREFIX) or n == "mcp_entry"
+            }
         derived[name] = frozenset(allowed)
     return derived
 
@@ -163,13 +190,13 @@ def test_every_grid_map_row_matches_the_pyproject_layer() -> None:
     assert wrong == {}
 
 
-def test_plugin_adapter_rows_are_tools_adapters() -> None:
+def test_plugin_adapter_rows_are_plugin_adapters() -> None:
     """A plugin module's layer comes from its path, so its row must say so."""
     wrong = {
         row["module"]: (row["component"], row["ring"])
         for row in _grid_rows()
         if _adapter_tool(row["module"])
-        and (row["component"], row["ring"]) != ("tools", "adapters")
+        and (row["component"], row["ring"]) != (PLUGIN, "adapters")
     }
     assert wrong == {}
 
@@ -229,8 +256,8 @@ def test_every_plugin_adapter_has_its_own_layer() -> None:
 
 def test_adapters_sharing_or_missing_a_layer_are_caught() -> None:
     table: dict[str, object] = {
-        "tools_domain": {"prefixes": ["plugins"], "imports": []},
-        "tools_adapters_claude_code": {
+        "setup_domain": {"prefixes": ["plugins"], "imports": []},
+        "plugins_claude_code": {
             "prefixes": [
                 "plugins.claude_code",
                 "plugins.codex",
@@ -238,7 +265,7 @@ def test_adapters_sharing_or_missing_a_layer_are_caught() -> None:
             ],
             "imports": [],
         },
-        "tools_adapters_codex": {"prefixes": ["plugins.codex.reader"], "imports": []},
+        "plugins_codex": {"prefixes": ["plugins.codex.reader"], "imports": []},
     }
     misplaced = _misplaced_adapters(
         DeclaredLayers(table),
@@ -246,55 +273,68 @@ def test_adapters_sharing_or_missing_a_layer_are_caught() -> None:
         ["biff.plugins.codex.sender", "biff.plugins.codex.reader"],
     )
     assert misplaced == {
-        "biff.plugins.codex": "tools_adapters_claude_code",
-        "biff.plugins.devin": "tools_domain",
-        "biff.plugins.codex.sender": "tools_adapters_claude_code",
+        "biff.plugins.codex": "plugins_claude_code",
+        "biff.plugins.devin": "setup_domain",
+        "biff.plugins.codex.sender": "plugins_claude_code",
     }
 
 
 def test_a_submodule_claimed_by_a_siblings_prefix_is_caught() -> None:
     """The adapter root is right; one submodule is claimed by another layer."""
     table: dict[str, object] = {
-        "tools_domain": {"prefixes": ["plugins"], "imports": []},
-        "tools_adapters_claude_code": {
+        "setup_domain": {"prefixes": ["plugins"], "imports": []},
+        "plugins_claude_code": {
             "prefixes": ["plugins.claude_code", "plugins.codex.sender"],
             "imports": [],
         },
-        "tools_adapters_codex": {"prefixes": ["plugins.codex"], "imports": []},
+        "plugins_codex": {"prefixes": ["plugins.codex"], "imports": []},
     }
     misplaced = _misplaced_adapters(
         DeclaredLayers(table),
         ["claude_code", "codex"],
         ["biff.plugins.codex.sender"],
     )
-    assert misplaced == {"biff.plugins.codex.sender": "tools_adapters_claude_code"}
+    assert misplaced == {"biff.plugins.codex.sender": "plugins_claude_code"}
 
 
-def test_only_entry_and_testing_import_a_plugin_adapter() -> None:
-    """Adapters depend on biff and never the reverse: only `tools_entry` wires them."""
+def test_only_cli_entry_and_testing_import_a_plugin_adapter() -> None:
+    """Adapters depend on biff and never the reverse: only `cli_entry` wires them."""
     derived = derive_imports(
         [
-            "tools_domain",
-            "tools_application",
-            "tools_adapters",
-            "tools_adapters_claude_code",
-            "tools_entry",
+            "setup_domain",
+            "setup_application",
+            "setup_adapters",
+            "plugins_claude_code",
+            "mcp_entry",
+            "cli_entry",
             "testing",
         ]
     )
     importers = {
-        name
-        for name, allowed in derived.items()
-        if "tools_adapters_claude_code" in allowed
+        name for name, allowed in derived.items() if "plugins_claude_code" in allowed
     }
-    assert importers == {"tools_entry", "testing"}
+    assert importers == {"cli_entry", "testing"}
 
 
 def test_sibling_plugin_adapters_cannot_import_each_other() -> None:
+    derived = derive_imports(["setup_adapters", "plugins_claude_code", "plugins_codex"])
+    assert derived["plugins_claude_code"] == frozenset({"setup_adapters"})
+
+
+def test_a_plugin_imports_link_setup_and_core_at_every_ring() -> None:
     derived = derive_imports(
-        ["tools_adapters", "tools_adapters_claude_code", "tools_adapters_codex"]
+        [
+            "core_domain",
+            "link_entry",
+            "setup_adapters",
+            "mcp_domain",
+            "daemon_domain",
+            "plugins_claude_code",
+        ]
     )
-    assert derived["tools_adapters_claude_code"] == frozenset({"tools_adapters"})
+    assert derived["plugins_claude_code"] == frozenset(
+        {"core_domain", "link_entry", "setup_adapters"}
+    )
 
 
 def test_no_layer_may_import_the_test_helpers() -> None:
@@ -327,22 +367,35 @@ def test_every_prefix_names_a_module_or_package() -> None:
 
 @pytest.mark.parametrize("module", ["biff.plugins.contract", "biff.plugins"])
 def test_plugin_contract_modules_are_in_the_contract_layer(module: str) -> None:
-    assert DeclaredLayers(_layer_table()).layer(module) == "tools_domain"
+    assert DeclaredLayers(_layer_table()).layer(module) == "setup_domain"
 
 
-def test_client_and_daemon_layers_do_not_import_each_other() -> None:
+def test_only_the_daemon_imports_the_daemon() -> None:
+    """The rules let only daemon layers import a daemon layer.
+
+    The code does not meet that yet: the layer baseline records the imports of
+    biffd's code that remain, and the migration removes them.
+    """
     derived = derive_imports(_specs())
-    crossing = [
+    importers = sorted(
         name
         for name, allowed in derived.items()
-        if name.startswith(("client_", "daemon_"))
-        and any(
-            other.startswith(("client_", "daemon_"))
-            and other.split("_")[0] != name.split("_")[0]
-            for other in allowed
-        )
-    ]
-    assert crossing == []
+        if name != TESTING
+        and not name.startswith("daemon_")
+        and any(other.startswith("daemon_") for other in allowed)
+    )
+    assert importers == []
+
+
+def test_the_daemon_imports_only_itself_and_core() -> None:
+    derived = derive_imports(_specs())
+    reached = {
+        _cell(other)[0]
+        for name, allowed in derived.items()
+        if name.startswith("daemon_")
+        for other in allowed
+    }
+    assert reached == {"daemon", "core"}
 
 
 def _biff_imports(
@@ -353,7 +406,9 @@ def _biff_imports(
     Each import is ``(module, member)``: ``from P import n`` gives ``(P, n)``
     and ``import P`` gives ``(P, "")``.  ``module`` is the importing module's
     dotted name; a package's own ``__init__`` resolves relative imports
-    against itself.
+    against itself.  As in the layers gate, an import anywhere counts
+    (function bodies and ``TYPE_CHECKING`` blocks included), and so does a call
+    to ``import_module`` or ``__import__`` with a literal module name.
     """
     package = module if is_package else module.rpartition(".")[0]
     found: set[tuple[str, str]] = set()
@@ -366,45 +421,84 @@ def _biff_imports(
             found.update((base, alias.name) for alias in node.names)
         elif isinstance(node, ast.Import):
             found.update((alias.name, "") for alias in node.names)
+        elif isinstance(node, ast.Call) and _is_dynamic_import(node.func):
+            first = node.args[0] if node.args else None
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found.add((first.value, ""))
     return {pair for pair in found if pair[0].split(".")[0] == "biff"}
 
 
-def _resolve(imported: tuple[str, str], modules: set[str]) -> str:
-    """Return the biff module an import reaches.
+def _is_dynamic_import(func: ast.expr) -> bool:
+    """Whether a call's callee is named ``import_module`` or ``__import__``."""
+    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+    return name in ("import_module", "__import__")
 
-    ``(P, n)`` reaches ``P.n`` when that is a module, otherwise ``P`` itself,
-    since ``n`` is then a name defined in ``P``.  ``P`` must be a module:
-    ``from biff import Name`` (a re-export from the package root) and ``from
-    biff.client.nosuch import X`` both raise ``LookupError`` rather than
-    being credited to some enclosing package.
+
+# Each program's entry module, and the components it may load.  `biff` wires
+# `biff mcp` and the plugins, so it may reach theirs as well.  `biff mcp` is a
+# `biff` subcommand, so its process loads what `biff` does; its row records the
+# MCP server's own module graph, from its entry module.
+ENTRY_POINTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "biff": ("biff.__main__", ("cli", "setup", "link", "core", "mcp", PLUGIN)),
+    "biff mcp server": ("biff.server.entrypoints", ("mcp", "link", "core")),
+    "biff-hook": (
+        "biff.plugins.claude_code._hook_runtime",
+        (PLUGIN, "setup", "link", "core"),
+    ),
+    "biffd": ("biff.daemon.app", ("daemon", "core")),
+    "import biff": ("biff", ("link", "core")),
+}
+
+
+def _source(module: str) -> tuple[str, bool]:
+    """Return a module's source and whether it is a package."""
+    path = SRC / (module.replace(".", "/") + ".py")
+    if path.exists():
+        return path.read_text(), False
+    return (SRC / module.replace(".", "/") / "__init__.py").read_text(), True
+
+
+def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set[str]:
+    """Every biff module the entry module can load, following every import.
+
+    Like the gate, it counts imports anywhere in a module, function bodies and
+    ``TYPE_CHECKING`` blocks included, and loading a module loads each
+    package above it.  ``from P import n`` reaches ``P.n`` when that is a
+    module and ``P`` otherwise.  An import of a biff module that does not
+    exist fails here rather than counting as its parent package: a misspelled
+    literal ``import_module`` would otherwise be recorded as the wrong module.
+    ``read`` returns a module's source and whether it is a package.
     """
-    base, member = imported
-    if member and f"{base}.{member}" in modules:
-        return f"{base}.{member}"
-    if base not in modules:
-        msg = f"{base} resolves to no biff module; import the module it comes from"
-        raise LookupError(msg)
-    return base
-
-
-def _client_reach() -> set[str]:
-    """Return ``"<client module> -> <layer>"`` for each import a client module
-    makes outside the client and core components."""
-    declared = DeclaredLayers(_layer_table())
-    modules = set(_modules())
-    reached: set[str] = set()
-    for module in sorted(modules):
-        if not str(declared.layer(module)).startswith("client_"):
+    modules = {*_modules(), "biff"}
+    seen: set[str] = set()
+    todo = [entry]
+    while todo:
+        module = todo.pop()
+        if module in seen:
             continue
-        path = SRC / (module.replace(".", "/") + ".py")
-        is_package = not path.exists()
-        if is_package:
-            path = SRC / module.replace(".", "/") / "__init__.py"
-        for imported in _biff_imports(path.read_text(), module, is_package=is_package):
-            layer = str(declared.layer(_resolve(imported, modules)))
-            if layer.split("_")[0] not in ("client", "core"):
-                reached.add(f"{module} -> {layer}")
-    return reached
+        seen.add(module)
+        parts = module.split(".")
+        todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))
+        source, is_package = read(module)
+        for base, member in _biff_imports(source, module, is_package=is_package):
+            if base not in modules:
+                msg = f"{module} imports {base}, which is not a biff module"
+                raise LookupError(msg)
+            todo.append(f"{base}.{member}" if f"{base}.{member}" in modules else base)
+    return seen
+
+
+def _entry_reach() -> dict[str, list[str]]:
+    """For each program, the modules it reaches outside the components it may use."""
+    declared = DeclaredLayers(_layer_table())
+    found: dict[str, list[str]] = {}
+    for program, (entry, allowed) in ENTRY_POINTS.items():
+        found[program] = sorted(
+            module
+            for module in _reach(entry)
+            if module != "biff" and _cell(str(declared.layer(module)))[0] not in allowed
+        )
+    return found
 
 
 def test_relative_imports_resolve_against_the_importing_package() -> None:
@@ -419,38 +513,74 @@ def test_relative_imports_resolve_against_the_importing_package() -> None:
     }
 
 
-def test_an_imported_name_resolves_to_its_module() -> None:
-    modules = {"biff.client", "biff.client.host"}
-    assert _resolve(("biff.client", "host"), modules) == "biff.client.host"
-    assert _resolve(("biff.client", "Host"), modules) == "biff.client"
-
-
-def test_an_import_from_a_missing_submodule_is_an_error() -> None:
-    names = _biff_imports(
-        "from biff.client.nosuch import X\n", "biff.client.x", is_package=False
+def test_imports_inside_functions_and_dynamic_imports_count() -> None:
+    source = (
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from biff.daemon import sessions\n"
+        "def run() -> None:\n"
+        "    import biff.relay\n"
+        "    importlib.import_module('biff.nats_relay')\n"
+        "    __import__('biff.talk_state')\n"
+        "    other.import_module(name)\n"
     )
-    with pytest.raises(LookupError, match=r"resolves to no biff module"):
-        for name in names:
-            _resolve(name, {"biff.client", "biff.client.x"})
+    assert _biff_imports(source, "biff.cli_x", is_package=False) == {
+        ("biff.daemon", "sessions"),
+        ("biff.relay", ""),
+        ("biff.nats_relay", ""),
+        ("biff.talk_state", ""),
+    }
 
 
-def test_an_import_from_the_package_root_is_an_error() -> None:
-    names = _biff_imports("from biff import Name\n", "biff.client.x", is_package=False)
-    with pytest.raises(LookupError, match=r"resolves to no biff module"):
-        for name in names:
-            _resolve(name, {"biff.client", "biff.client.x"})
+def test_each_program_reaches_only_its_own_components() -> None:
+    """Each program should load only its own components, ``link`` and ``core``.
 
-
-def test_client_modules_reach_only_the_client_and_core() -> None:
-    """The per-session ``biff mcp`` process should import client and core only.
-
-    ``tests/client_reach.json`` records the exact set of ``module -> layer``
-    imports that leave client and core.  The assertion is equality: an import
-    outside the record fails, and so does a recorded import that no longer
-    exists, so every change to the set is an edit of that file in review.
+    ``tests/entry_reach.json`` records, per program, every module it can
+    reach outside the components it may use; the target is an empty list for
+    each.  The assertion is equality: reaching a new module fails, and so does
+    a recorded module it no longer reaches, so every change to the record is
+    an edit of that file, seen in review, and
+    every change to it is reviewed.
     """
-    recorded = set(json.loads(CLIENT_REACH.read_text()))
-    assert _client_reach() == recorded
+    recorded = json.loads(ENTRY_REACH.read_text())
+    assert _entry_reach() == recorded
+
+
+def test_reach_loads_every_package_above_a_module() -> None:
+    reached = _reach("biff.daemon.app")
+    assert {"biff.daemon.app", "biff.daemon", "biff"} <= reached
+
+
+def test_reach_follows_a_literal_dynamic_import() -> None:
+    """``daemon.foreground`` loads ``daemon.server`` through ``import_module``."""
+    assert "biff.daemon.server" in _reach("biff.daemon.foreground")
+
+
+def _reading(module: str, source: str) -> Callable[[str], tuple[str, bool]]:
+    """Read ``source`` for ``module`` and every other module from disk."""
+
+    def read(name: str) -> tuple[str, bool]:
+        return (source, False) if name == module else _source(name)
+
+    return read
+
+
+def test_reach_rejects_an_import_of_a_missing_module() -> None:
+    """A misspelled target fails rather than counting as its parent package."""
+    read = _reading(
+        "biff.daemon.foreground",
+        "import importlib\nimportlib.import_module('biff.daemon.servr')\n",
+    )
+    with pytest.raises(LookupError, match=r"biff\.daemon\.servr"):
+        _reach("biff.daemon.foreground", read)
+
+
+def test_reach_takes_a_name_from_a_module_as_that_module() -> None:
+    source = "from biff.daemon.app import DaemonApps\n"
+    read = _reading("biff.daemon.foreground", source)
+    reached = _reach("biff.daemon.foreground", read)
+    assert "biff.daemon.app" in reached
+    assert "biff.daemon.app.DaemonApps" not in reached
 
 
 def test_rings_toml_agrees_with_the_grid() -> None:

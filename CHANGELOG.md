@@ -4,6 +4,18 @@
 
 ### Changed
 
+- The layer check (`make check-layers`) now gives each biff program its own
+  component: `core`, `link` (the client library for biffd), `daemon` (biffd),
+  `mcp` (`biff mcp`), `cli` (`biff`), `setup` (enablement, the installer,
+  doctor, keys) and one layer per AI-tool plugin. Nothing but biffd may import
+  biffd's code; front ends reach it through `link`. The 13 existing imports the
+  stricter rules forbid are recorded in the layer baseline, which falls from
+  148 to 128 rows. `tests/entry_reach.json` records what each program can reach
+  outside its components; a test asserts it exactly, so every change to it is
+  reviewed, and the target is an empty list. On a pull request labelled
+  `layers-policy-change`, the design check now measures layer findings against
+  the merge base's layer table (`DESIGN_LAYERS`, oo-ratchet's `--layers`);
+  every other design rule still blocks. No runtime behavior changes.
 - `make check` now fails on code nothing in biff calls. Its new step,
   `make check-dead` (run by `make lint`, so CI runs it too), scans `src/biff`
   with vulture; code that only a test calls counts as unused. Names a framework

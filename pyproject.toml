@@ -259,104 +259,102 @@ reportUnusedFunction = false
 root = "tests"
 reportPrivateUsage = false
 
-# The component x ring grid in docs/design/package-structure.md.  Each layer is
-# `<component>_<ring>`: components are core (shared), client, daemon and tools;
+# The component x ring grid in docs/design/package-structure.md: one component
+# per program.  Each layer is `<component>_<ring>`; the components are core
+# (shared), link (the client library for biffd), daemon (biffd), mcp
+# (`biff mcp`), cli (`biff`) and setup (enablement, installer, doctor, keys);
 # rings run inward to outward as domain, application, adapters, entry.  A layer
-# may import its own component's layers and core's, at its ring or inside it;
-# `tools_entry` may also import every client and daemon layer; no layer imports
-# `testing`.  Each `biff.plugins.<tool>` adapter is a `tools_adapters_<tool>`
-# layer, and only `tools_entry` and `testing` import one, so neither shared tools
-# code nor another adapter depends on a plugin adapter.  docs/design/grid-map.csv
-# lists every module's cell; tests/test_layer_policy.py derives each `imports`
-# list from those rules.  Prefixes are exact module or package names, never
-# globs; a module takes the layer of its longest matching prefix.
-[tool.oo-ratchet.layers.client_adapters]
+# may import, at its ring or inside it: core -> core; link and daemon -> self,
+# core; mcp and setup -> self, link, core; cli -> self, setup, link, core.
+# Nothing imports daemon but daemon.  Each `biff.plugins.<tool>` adapter is one
+# `plugins_<tool>` layer that may import every link, setup and core layer; only
+# `cli_entry` (with `mcp_entry`) and `testing` import one.  No layer imports
+# `testing`.  docs/design/grid-map.csv lists every module's cell;
+# tests/test_layer_policy.py derives each `imports` list from those rules.
+# Prefixes are exact module or package names, never globs; a module takes the
+# layer of its longest matching prefix.
+[tool.oo-ratchet.layers.cli_adapters]
 prefixes = [
-    "client.connection",
-    "server.background_work",
-    "server.caller_middleware",
-    "server.caller_policy",
-    "server.channel",
-    "server.channel_handshake",
-    "server.channel_server",
-    "server.daemon_calls",
-    "server.daemon_channel_tools",
-    "server.daemon_descriptions",
-    "server.daemon_talk_tools",
-    "server.daemon_tools",
-    "server.daemon_write_tools",
-    "server.handshake_delivery",
-    "server.mcp_protocol",
-    "server.session_capture",
-    "server.tool_list_send",
+    "cli_console",
+    "cli_display",
+    "integration",
+    "integration.vox",
+    "repl_readline",
 ]
 imports = [
-    "client_application",
-    "client_domain",
+    "cli_application",
+    "cli_domain",
     "core_adapters",
     "core_application",
     "core_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "setup_adapters",
+    "setup_application",
+    "setup_domain",
 ]
 
-[tool.oo-ratchet.layers.client_application]
+[tool.oo-ratchet.layers.cli_application]
 prefixes = [
-    "client.held_reply",
-    "client.host",
-    "client.nudge",
-    "server.arrivals_snapshot",
-    "server.channel_check",
-    "server.channel_emitter",
-    "server.channel_gate",
-    "server.channel_reading",
-    "server.daemon_arrivals",
-    "server.daemon_channel",
-    "server.dormant_guard",
-    "server.mcp_link",
-    "server.mcp_looks",
-    "server.process_session",
-    "server.talk_description",
+    "dispatch",
+    "integration.wall_voice",
 ]
 imports = [
-    "client_domain",
+    "cli_domain",
     "core_application",
     "core_domain",
+    "link_application",
+    "link_domain",
+    "setup_application",
+    "setup_domain",
 ]
 
-[tool.oo-ratchet.layers.client_domain]
+[tool.oo-ratchet.layers.cli_domain]
 prefixes = [
-    "client",
-    "client.environment",
-    "client.failures",
-    "client.secret_text",
-    "server.channel_content",
-    "server.channel_instructions",
-    "server.channel_rate",
-    "server.client_summary",
-    "server.display_queue",
-    "server.invite_clock",
-    "server.server_instructions",
-    "server.status_display",
-    "server.wall_description",
+    "cli_daemon_wire",
+    "cli_talk_outcome",
+    "cli_talk_view",
+    "repl_display",
+    "repl_notify",
 ]
 imports = [
     "core_domain",
+    "link_domain",
+    "setup_domain",
 ]
 
-[tool.oo-ratchet.layers.client_entry]
+[tool.oo-ratchet.layers.cli_entry]
 prefixes = [
-    "server",
-    "server.entrypoints",
-    "server.launch",
-    "server.mcp_assembly",
-    "server.transport_runtime",
+    "__main__",
+    "_cli_runtime",
+    "cli_app",
+    "cli_daemon",
+    "cli_daemon_doctor",
+    "cli_direct_wall",
+    "cli_events",
+    "cli_install",
+    "cli_key",
+    "cli_link",
+    "cli_repl",
+    "cli_talk",
+    "cli_watch",
 ]
 imports = [
-    "client_adapters",
-    "client_application",
-    "client_domain",
+    "cli_adapters",
+    "cli_application",
+    "cli_domain",
     "core_adapters",
     "core_application",
     "core_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "mcp_entry",
+    "plugins_claude_code",
+    "setup_adapters",
+    "setup_application",
+    "setup_domain",
 ]
 
 [tool.oo-ratchet.layers.core_adapters]
@@ -365,6 +363,9 @@ prefixes = [
     "_stdlib",
     "changed_file",
     "config",
+    "daemon.session_lock",
+    "daemon.session_pointer",
+    "daemon.session_store",
     "ethos_team",
     "identity",
     "markers",
@@ -390,7 +391,10 @@ imports = [
 ]
 
 [tool.oo-ratchet.layers.core_application]
-prefixes = ["supervision.biffd"]
+prefixes = [
+    "daemon.session_select",
+    "supervision.biffd",
+]
 imports = [
     "core_domain",
 ]
@@ -400,6 +404,7 @@ prefixes = [
     "_formatting",
     "caller_identity",
     "chunking",
+    "commands._result",
     "config_error",
     "config_failure",
     "data",
@@ -412,18 +417,18 @@ prefixes = [
     "frame_reply",
     "frames",
     "invite_expiry",
-    "marker_error",
-    "relay_config_error",
     "line_notes",
     "line_report",
     "log_hint",
     "logging_config",
+    "marker_error",
     "models",
     "nostr_attest",
     "nostr_bech32",
     "nostr_crypto",
     "nostr_event",
     "presence_liveness",
+    "relay_config_error",
     "relay_seed",
     "safe_lines",
     "sender_text",
@@ -459,9 +464,6 @@ prefixes = [
     "daemon.seed_key",
     "daemon.seed_record",
     "daemon.server",
-    "daemon.session_lock",
-    "daemon.session_pointer",
-    "daemon.session_store",
     "daemon.spill_file",
     "daemon.unread_files",
     "local_tty_names",
@@ -486,8 +488,6 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_application]
 prefixes = [
-    "checkout",
-    "checkout_reading",
     "cli_context",
     "commands",
     "commands._messaging",
@@ -545,7 +545,6 @@ prefixes = [
     "daemon.session_host",
     "daemon.session_methods",
     "daemon.session_restore",
-    "daemon.session_select",
     "daemon.session_standing",
     "daemon.session_sweep",
     "daemon.session_verbs",
@@ -557,11 +556,6 @@ prefixes = [
     "daemon.talk_feed",
     "daemon.talk_methods",
     "daemon.uncancellable",
-    "server.app",
-    "server.relay_lifecycle",
-    "server.state",
-    "server.state_factory",
-    "server.tools",
     "session_registry",
     "talk_lines",
     "talk_outbox",
@@ -575,7 +569,6 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_domain]
 prefixes = [
-    "commands._result",
     "commands.channel_ack_text",
     "commands.presence",
     "commands.session_address",
@@ -618,19 +611,167 @@ imports = [
     "daemon_domain",
 ]
 
-[tool.oo-ratchet.layers.tools_adapters]
+[tool.oo-ratchet.layers.link_adapters]
+prefixes = [
+    "client.connection",
+]
+imports = [
+    "core_adapters",
+    "core_application",
+    "core_domain",
+    "link_application",
+    "link_domain",
+]
+
+[tool.oo-ratchet.layers.link_application]
+prefixes = [
+    "client.held_reply",
+    "client.host",
+    "client.nudge",
+]
+imports = [
+    "core_application",
+    "core_domain",
+    "link_domain",
+]
+
+[tool.oo-ratchet.layers.link_domain]
+prefixes = [
+    "client",
+    "client.environment",
+    "client.failures",
+    "client.secret_text",
+]
+imports = [
+    "core_domain",
+]
+
+[tool.oo-ratchet.layers.mcp_adapters]
+prefixes = [
+    "server.background_work",
+    "server.caller_middleware",
+    "server.caller_policy",
+    "server.channel",
+    "server.channel_handshake",
+    "server.channel_server",
+    "server.daemon_calls",
+    "server.daemon_channel_tools",
+    "server.daemon_descriptions",
+    "server.daemon_talk_tools",
+    "server.daemon_tools",
+    "server.daemon_write_tools",
+    "server.handshake_delivery",
+    "server.mcp_protocol",
+    "server.session_capture",
+    "server.tool_list_send",
+]
+imports = [
+    "core_adapters",
+    "core_application",
+    "core_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "mcp_application",
+    "mcp_domain",
+]
+
+[tool.oo-ratchet.layers.mcp_application]
+prefixes = [
+    "checkout",
+    "checkout_reading",
+    "server.app",
+    "server.arrivals_snapshot",
+    "server.channel_check",
+    "server.channel_emitter",
+    "server.channel_gate",
+    "server.channel_reading",
+    "server.daemon_arrivals",
+    "server.daemon_channel",
+    "server.dormant_guard",
+    "server.mcp_link",
+    "server.mcp_looks",
+    "server.process_session",
+    "server.relay_lifecycle",
+    "server.state",
+    "server.state_factory",
+    "server.talk_description",
+    "server.tools",
+    "server.tools.biff_relay",
+    "server.tools.biff_toggle",
+    "server.tools.poll_config",
+]
+imports = [
+    "core_application",
+    "core_domain",
+    "link_application",
+    "link_domain",
+    "mcp_domain",
+]
+
+[tool.oo-ratchet.layers.mcp_domain]
+prefixes = [
+    "server.channel_content",
+    "server.channel_instructions",
+    "server.channel_rate",
+    "server.client_summary",
+    "server.display_queue",
+    "server.invite_clock",
+    "server.server_instructions",
+    "server.status_display",
+    "server.wall_description",
+]
+imports = [
+    "core_domain",
+    "link_domain",
+]
+
+[tool.oo-ratchet.layers.mcp_entry]
+prefixes = [
+    "server",
+    "server.entrypoints",
+    "server.launch",
+    "server.mcp_assembly",
+    "server.transport_runtime",
+]
+imports = [
+    "core_adapters",
+    "core_application",
+    "core_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "mcp_adapters",
+    "mcp_application",
+    "mcp_domain",
+]
+
+[tool.oo-ratchet.layers.plugins_claude_code]
+prefixes = [
+    "plugins.claude_code",
+]
+imports = [
+    "core_adapters",
+    "core_application",
+    "core_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "setup_adapters",
+    "setup_application",
+    "setup_domain",
+]
+
+[tool.oo-ratchet.layers.setup_adapters]
 prefixes = [
     "_enablement_artifacts",
     "_enablement_rollback",
+    "_enablement_rollback.undo",
     "_vendored_guide",
     "caller_stamp",
     "ci_workflow",
-    "cli_console",
-    "cli_display",
     "deferred_vault",
     "git_hooks",
-    "integration",
-    "integration.vox",
     "key_store",
     "key_vault",
     "key_wiring",
@@ -640,100 +781,58 @@ prefixes = [
     "personal_targets",
     "prob_gate",
     "relay_check",
-    "repl_readline",
     "session_handle",
 ]
 imports = [
     "core_adapters",
     "core_application",
     "core_domain",
-    "tools_application",
-    "tools_domain",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "setup_application",
+    "setup_domain",
 ]
 
-[tool.oo-ratchet.layers.tools_adapters_claude_code]
-prefixes = ["plugins.claude_code"]
-imports = [
-    "core_adapters",
-    "core_application",
-    "core_domain",
-    "tools_adapters",
-    "tools_application",
-    "tools_domain",
-]
-
-[tool.oo-ratchet.layers.tools_application]
+[tool.oo-ratchet.layers.setup_application]
 prefixes = [
     "_enablement_plugins",
     "commands.attestation_verdict",
     "commands.key",
-    "dispatch",
     "doctor",
     "enablement",
-    "integration.wall_voice",
     "repo_toggle",
 ]
 imports = [
     "core_application",
     "core_domain",
-    "tools_domain",
+    "link_application",
+    "link_domain",
+    "setup_domain",
 ]
 
-[tool.oo-ratchet.layers.tools_domain]
+[tool.oo-ratchet.layers.setup_domain]
 prefixes = [
-    "cli_daemon_wire",
-    "cli_talk_outcome",
-    "cli_talk_view",
     "plugins",
     "plugins.contract",
-    "repl_display",
-    "repl_notify",
 ]
 imports = [
     "core_domain",
-]
-
-[tool.oo-ratchet.layers.tools_entry]
-prefixes = [
-    "__main__",
-    "_cli_runtime",
-    "cli_app",
-    "cli_daemon",
-    "cli_daemon_doctor",
-    "cli_direct_wall",
-    "cli_events",
-    "cli_install",
-    "cli_key",
-    "cli_link",
-    "cli_repl",
-    "cli_talk",
-    "cli_watch",
-]
-imports = [
-    "client_adapters",
-    "client_application",
-    "client_domain",
-    "client_entry",
-    "core_adapters",
-    "core_application",
-    "core_domain",
-    "daemon_adapters",
-    "daemon_application",
-    "daemon_domain",
-    "daemon_entry",
-    "tools_adapters",
-    "tools_adapters_claude_code",
-    "tools_application",
-    "tools_domain",
+    "link_domain",
 ]
 
 [tool.oo-ratchet.layers.testing]
-prefixes = ["testing"]
+prefixes = [
+    "testing",
+    "testing.caller",
+    "testing.notifications",
+    "testing.transcript",
+]
 imports = [
-    "client_adapters",
-    "client_application",
-    "client_domain",
-    "client_entry",
+    "cli_adapters",
+    "cli_application",
+    "cli_domain",
+    "cli_entry",
     "core_adapters",
     "core_application",
     "core_domain",
@@ -741,11 +840,17 @@ imports = [
     "daemon_application",
     "daemon_domain",
     "daemon_entry",
-    "tools_adapters",
-    "tools_adapters_claude_code",
-    "tools_application",
-    "tools_domain",
-    "tools_entry",
+    "link_adapters",
+    "link_application",
+    "link_domain",
+    "mcp_adapters",
+    "mcp_application",
+    "mcp_domain",
+    "mcp_entry",
+    "plugins_claude_code",
+    "setup_adapters",
+    "setup_application",
+    "setup_domain",
 ]
 
 # Where the code should end up, reported by `oo-ratchet goal show` in advise
