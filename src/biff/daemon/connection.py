@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Self, final
@@ -44,6 +45,8 @@ logger = logging.getLogger(__name__)
 _POLICY_VIOLATION = 1008
 _INTERNAL_ERROR = 1011
 _HELLO_TIMEOUT_SECONDS: Final = 5.0
+# A request slower than this is logged at INFO; every request is logged at DEBUG.
+SLOW_REQUEST_SECONDS: Final = 2.0
 _HELLO_ID: Final = 0
 _MAX_CLOSE_REASON_BYTES: Final = 120
 _REPLACED_REASON: Final = "session replaced by a newer run; reconnect"
@@ -134,11 +137,14 @@ class ConnectionHandler:
         if not Handshake.matches(hello.mac, expected):
             msg = "hello MAC did not match this connection's nonces"
             raise HandshakeRefusedError(msg)
+        started = time.monotonic()
         try:
             attachment = await self._attach(hello)
         except RefusalError as exc:
+            self._log_hello(hello, started, "refused")
             await self._send(ws, Reply(id=_HELLO_ID, error=exc.reply_error))
             raise HandshakeRefusedError(str(exc)) from exc
+        self._log_hello(hello, started, "attached")
         result: dict[str, JsonValue] = {
             "protocol": PROTOCOL_VERSION,
             "session_key": attachment.session.context.session_key,
@@ -193,6 +199,17 @@ class ConnectionHandler:
             "the client"
         )
         return RefusalError.of(ErrorCode.UNSUPPORTED_VERSION, msg)
+
+    @staticmethod
+    def _log_hello(hello: Hello, started: float, outcome: str) -> None:
+        """Say how long the hello took: the time a client waits to be served."""
+        logger.info(
+            "hello for session %s took %.1fs (client=%s, %s)",
+            hello.session_id,
+            time.monotonic() - started,
+            hello.client,
+            outcome,
+        )
 
     async def _attach(self, hello: Hello) -> Attachment:
         """Resolve the hello's session and attach to it.
@@ -293,6 +310,13 @@ class ConnectionHandler:
         except Exception:
             logger.exception("acknowledging request %d failed", ack.id)
 
+    @staticmethod
+    def _log_request(request: Request, started: float) -> None:
+        """Say how long *request* took; INFO when it was slow."""
+        seconds = time.monotonic() - started
+        level = logging.INFO if seconds >= SLOW_REQUEST_SECONDS else logging.DEBUG
+        logger.log(level, "%s took %.1fs", request.method, seconds)
+
     async def _reply(
         self,
         ws: ServerConnection,
@@ -305,7 +329,9 @@ class ConnectionHandler:
         Mail marked read once the reply was written would be lost with a reply
         the client gave up on, so acknowledgement waits for the client's ack.
         """
+        started = time.monotonic()
         reply, acknowledge = await self._answer(attachment, request)
+        self._log_request(request, started)
         if (size := len(Frames.encode(reply).encode())) > MAX_FRAME_BYTES:
             msg = (
                 f"{request.method} reply of {size} bytes exceeds the "

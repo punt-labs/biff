@@ -47,6 +47,9 @@
   written, skips the second write that counted the command a row written a moment
   earlier already counted, and ends by deleting its row and its inbox consumer
   together.
+- `biffd` logs how long each hello took and how it ended, and each request that
+  took 2 seconds or more (every request at debug level), so a slow command can
+  be read from `~/.punt-labs/biff/logs/biff.log` without a tracer.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline

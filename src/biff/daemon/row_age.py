@@ -38,6 +38,9 @@ class RowAge:
         Only the command that opened the session can be held, and only by a row
         written a moment ago; a second ask says no.
         """
-        written, self._written = self._written, None
-        fresh = written is not None and time.monotonic() - written < self.FRESH_SECONDS
+        fresh = self._spend_if_fresh()
         return opened and fresh
+
+    def _spend_if_fresh(self) -> bool:
+        written, self._written = self._written, None
+        return written is not None and time.monotonic() - written < self.FRESH_SECONDS
