@@ -83,12 +83,19 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           DESIGN_BASE: origin/${{ github.base_ref }}
+          LAYERS_POLICY_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'layers-policy-change') }}
         run: |
           set -o pipefail
+          # A reviewed relabel turns imports already on main into layer findings;
+          # the layers ratchet above guards those edges, so this step reports.
+          verb=check
+          if [ "${LAYERS_POLICY_CHANGE}" = "true" ]; then
+            verb=diff
+          fi
           {
             echo '### Design ratchet (PR, enforced)'
             echo '```text'
-            make check-design 2>&1 && status=0 || status=$?
+            make check-design DESIGN_VERB="${verb}" 2>&1 && status=0 || status=$?
             echo '```'
             exit "${status}"
           } | tee -a "${GITHUB_STEP_SUMMARY}"

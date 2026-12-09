@@ -20,8 +20,13 @@ export DESIGN_BASE
 
 .PHONY: check-design design-rings
 
+# `diff` only reports.  CI passes DESIGN_VERB=diff for a pull request that
+# carries the `layers-policy-change` label: relabeling modules turns imports
+# already on main into layer findings, and the layers gate guards those edges.
+DESIGN_VERB ?= check
+
 check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
-	uv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}"
+	uv run oo-ratchet design $(DESIGN_VERB) "$(SRC)" --base-ref "$${DESIGN_BASE}"
 
 design-rings: ## Report the four-ring layering advisories; never part of check
 	uv run oo-ratchet design list "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
