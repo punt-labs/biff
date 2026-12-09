@@ -12,6 +12,9 @@ from __future__ import annotations
 import ast
 import csv
 import json
+import os
+import subprocess
+import sys
 import tomllib
 from collections.abc import Iterable
 from pathlib import Path
@@ -458,19 +461,14 @@ def _source(module: str) -> tuple[str, bool]:
     return (SRC / module.replace(".", "/") / "__init__.py").read_text(), True
 
 
-def _nearest(name: str, modules: set[str]) -> str:
-    """Return ``name`` or its nearest enclosing module."""
-    while name not in modules:
-        name = name.rpartition(".")[0]
-    return name
-
-
 def _reach(entry: str) -> set[str]:
     """Every biff module the entry module can load, following every import.
 
     Like the gate, it counts imports anywhere in a module, function bodies and
     ``TYPE_CHECKING`` blocks included, and loading a module loads each
-    package above it.
+    package above it.  An import whose module does not exist fails here, rather
+    than resolving to a parent package: a misspelled dynamic import raises at
+    run time, and the record must not pass it off as an import of the parent.
     """
     modules = {*_modules(), "biff"}
     seen: set[str] = set()
@@ -484,9 +482,40 @@ def _reach(entry: str) -> set[str]:
         todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))
         source, is_package = _source(module)
         for base, member in _biff_imports(source, module, is_package=is_package):
+            if base not in modules:
+                msg = f"{module} imports {base}, which is not a biff module"
+                raise AssertionError(msg)
+            # ``from base import member``: member is a submodule or an attribute.
             target = f"{base}.{member}" if f"{base}.{member}" in modules else base
-            todo.append(_nearest(target, modules))
+            todo.append(target)
     return seen
+
+
+PLAIN_IMPORT = "import biff"
+
+
+def _loaded_by_plain_import() -> set[str]:
+    """The biff modules a fresh interpreter loads for ``import biff`` alone.
+
+    Measured at run time, so a relay or command import moved out of a
+    ``TYPE_CHECKING`` guard or into module scope shows up here, which the static
+    graph would not see.
+    """
+    code = (
+        "import sys, biff\n"
+        "for name in sorted(sys.modules):\n"
+        "    if name.partition('.')[0] == 'biff':\n"
+        "        print(name)\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(SRC)}
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    return set(done.stdout.split())
 
 
 def _entry_reach() -> dict[str, list[str]]:
@@ -494,9 +523,13 @@ def _entry_reach() -> dict[str, list[str]]:
     declared = DeclaredLayers(_layer_table())
     found: dict[str, list[str]] = {}
     for program, (entry, allowed) in ENTRY_POINTS.items():
+        if program == PLAIN_IMPORT:
+            reached = _loaded_by_plain_import()
+        else:
+            reached = _reach(entry)
         found[program] = sorted(
             module
-            for module in _reach(entry)
+            for module in reached
             if module != "biff" and _cell(str(declared.layer(module)))[0] not in allowed
         )
     return found
@@ -555,6 +588,35 @@ def test_reach_loads_every_package_above_a_module() -> None:
 def test_reach_follows_a_literal_dynamic_import() -> None:
     """``daemon.foreground`` loads ``daemon.server`` through ``import_module``."""
     assert "biff.daemon.server" in _reach("biff.daemon.foreground")
+
+
+def _with_source(monkeypatch: pytest.MonkeyPatch, module: str, source: str) -> None:
+    """Make ``_reach`` read ``source`` for ``module``; other modules are real."""
+    real = globals()["_source"]
+
+    def fake(name: str) -> tuple[str, bool]:
+        return (source, False) if name == module else real(name)
+
+    monkeypatch.setitem(globals(), "_source", fake)
+
+
+def test_reach_rejects_a_misspelled_dynamic_import(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing literal target must fail, not resolve to ``biff.daemon``."""
+    source = "import importlib\nimportlib.import_module('biff.daemon.servr')\n"
+    _with_source(monkeypatch, "biff.daemon.foreground", source)
+    with pytest.raises(AssertionError, match=r"biff\.daemon\.servr"):
+        _reach("biff.daemon.foreground")
+
+
+def test_reach_accepts_an_attribute_import_from_a_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``from biff.daemon.app import run`` loads ``biff.daemon.app`` only."""
+    source = "from biff.daemon.app import run\n"
+    _with_source(monkeypatch, "biff.daemon.foreground", source)
+    assert "biff.daemon.app" in _reach("biff.daemon.foreground")
 
 
 def test_rings_toml_agrees_with_the_grid() -> None:
