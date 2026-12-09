@@ -38,7 +38,7 @@ def test_check_runs_the_enforced_design_gate() -> None:
         '"$(SRC)" --base-ref "$${DESIGN_BASE}"' in recipe
     )
     assert "DESIGN_BASE ?= origin/main" in _makefile()
-    assert "\nDESIGN_VERB ?= check\n" in _makefile()
+    assert "\nDESIGN_VERB = check\n" in _makefile()
 
 
 def _mapping(value: object) -> dict[str, object]:
@@ -240,6 +240,41 @@ async def test_local_gate_defaults_to_origin_main(
     assert process.returncode == 0, stderr.decode()
     assert argv_log.read_text().strip() == (
         "run oo-ratchet design check src/biff/ --base-ref origin/main"
+    )
+
+
+@pytest.mark.parametrize(
+    ("argument", "exported", "verb"),
+    [([], "diff", "check"), (["DESIGN_VERB=diff"], None, "diff")],
+)
+@pytest.mark.asyncio
+async def test_only_a_make_argument_selects_the_report_mode(
+    tmp_path: Path, argument: list[str], exported: str | None, verb: str
+) -> None:
+    """An exported ``DESIGN_VERB`` must not turn the local gate into a report."""
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$ARGV_LOG"\n')
+    uv.chmod(0o755)
+    argv_log = tmp_path / "argv.txt"
+    dropped = {"DESIGN_BASE", "DESIGN_VERB", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    env = {key: value for key, value in os.environ.items() if key not in dropped}
+    env |= {"PATH": f"{tmp_path}:{os.environ['PATH']}", "ARGV_LOG": str(argv_log)}
+    if exported is not None:
+        env["DESIGN_VERB"] = exported
+    process = await asyncio.create_subprocess_exec(
+        "make",
+        "-s",
+        "check-design",
+        *argument,
+        cwd=ROOT,
+        env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, stderr = await process.communicate()
+    assert process.returncode == 0, stderr.decode()
+    assert argv_log.read_text().strip() == (
+        f"run oo-ratchet design {verb} src/biff/ --base-ref origin/main"
     )
 
 
