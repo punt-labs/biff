@@ -47,6 +47,10 @@
   written, skips the second write that counted the command a row written a moment
   earlier already counted, and ends by deleting its row and its inbox consumer
   together.
+- A session's arrivals check (the unread count, the wall and the session's own
+  facts that every Claude Code session asks `biffd` for) reads the relay in 2
+  round trips instead of 4, so on a slow link it no longer holds the daemon's
+  connection for 8 to 10 seconds.
 - `biffd` logs how long each hello took and how it ended, and each request that
   took 2 seconds or more (every request at debug level), so a slow command can
   be read from `~/.punt-labs/biff/logs/biff.log` without a tracer.

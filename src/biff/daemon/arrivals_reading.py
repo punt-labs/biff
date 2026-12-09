@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
@@ -78,9 +79,17 @@ class ArrivalsReading:
         """Answer ``arrivals``: the snapshot a client starts from, or checks against."""
         p.done()
         reading = ArrivalsReading(session)
-        mark = await reading.mark()  # the mark first: the count is read after it
-        unread = await reading.unread()
-        wall = await session.context.relay.get_wall()
+
+        # The mark and the count are one chain; the wall and the session's facts
+        # need neither, so all three run at once: each read is a round trip.
+        async def marked_count() -> tuple[int, int]:
+            return await reading.mark(), await reading.unread()
+
+        (mark, unread), wall, facts = await asyncio.gather(
+            marked_count(),
+            session.context.relay.get_wall(),
+            reading.standing().facts(),
+        )
         invites, talk_pending, talk_lines = reading.talk()
         data = {
             "mark": mark,
@@ -89,6 +98,6 @@ class ArrivalsReading:
             "invites": invites,
             "talk_pending": talk_pending,
             "talk_lines": talk_lines,
-            **await reading.standing().facts(),
+            **facts,
         }
         return CommandResult(text=f"unread: {unread}", json_data=data)
