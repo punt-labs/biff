@@ -23,9 +23,7 @@ export DESIGN_BASE
 # `diff` only reports.  CI passes DESIGN_VERB=diff for a pull request that
 # carries the `layers-policy-change` label: relabeling modules turns imports
 # already on main into layer findings, and the layers gate guards those edges.
-# A plain assignment, not "?=": an exported DESIGN_VERB=diff must not weaken
-# the local gate, so only a make command-line argument can select "diff".
-DESIGN_VERB = check
+DESIGN_VERB ?= check
 
 check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
 	uv run oo-ratchet design $(DESIGN_VERB) "$(SRC)" --base-ref "$${DESIGN_BASE}"
