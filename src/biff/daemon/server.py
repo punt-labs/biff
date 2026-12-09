@@ -200,8 +200,14 @@ class BiffDaemon:
             raise
 
     async def _listen(self) -> None:
-        """Restore the sessions, bind the listener and record its port."""
-        await self._restore.run()
+        """Bind the listener, record its port, then restore the kept sessions.
+
+        The listener comes first because each restored session opens its own relay
+        connection, which takes seconds and can wait out the whole attach timeout:
+        a daemon that restored first would answer nothing for minutes, and every
+        client would give up on it.  A hello that arrives during the restore is
+        served at once, and the restore leaves the session it opened alone.
+        """
         handler = ConnectionHandler(self._run_dir.ensure_token(), self._core)
         self._seed_note = SeedRecord(self._run_dir.path / "relay-seed").record(
             self._core.relay_seed
@@ -220,8 +226,24 @@ class BiffDaemon:
         self._port = self._server.sockets[0].getsockname()[1]
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
-        self._sweep_task = Supervised.spawn(self._sweep_forever(), "session sweep")
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
+        try:
+            await self._restore.run()
+        except BaseException:
+            # A start that fails leaves nothing listening.
+            await self._close_listener()
+            raise
+        # The sweep waits for the restore: it lapses sessions by their idle time,
+        # and a session not yet restored has not had its idle time resumed.
+        self._sweep_task = Supervised.spawn(self._sweep_forever(), "session sweep")
+
+    async def _close_listener(self) -> None:
+        """Stop listening and remove the port file this daemon wrote."""
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+            await self._wait_closed(server)
+        self._run_dir.remove_port(owned_by=self._port)
 
     async def sweep_sessions(self) -> None:
         """Lapse stale stored sessions and expire those past retention, once."""

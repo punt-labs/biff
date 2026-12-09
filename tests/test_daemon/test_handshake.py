@@ -18,11 +18,13 @@ from websockets.exceptions import ConnectionClosed
 from websockets.typing import Origin
 
 from biff.client.connection import (
+    HANDSHAKE_TIMEOUT_SECONDS,
     ClientIdentity,
     DaemonClient,
     DaemonError,
     UnprovenDaemonError,
 )
+from biff.daemon.server import ATTACH_SECONDS
 from biff.frame_base import PROTOCOL_VERSION
 from biff.frame_client import Hello, Request
 from biff.frame_proof import Challenge, Handshake, Proof
@@ -512,3 +514,9 @@ async def test_a_client_that_leaves_before_the_proof_is_logged_and_registers_not
         await asyncio.sleep(0.2)
     assert _no_state(harness)
     assert any("left" in r.getMessage() for r in caplog.records)
+
+
+def test_a_client_outwaits_the_daemons_relay_attach_for_a_hello_reply() -> None:
+    # A first hello for a repository opens a relay connection, which takes seconds;
+    # a client that gives up first reports a healthy daemon as not answering.
+    assert HANDSHAKE_TIMEOUT_SECONDS > ATTACH_SECONDS

@@ -45,7 +45,10 @@ logger = logging.getLogger(__name__)
 
 _LOOPBACK: Final = "127.0.0.1"
 _OPEN_TIMEOUT_SECONDS: Final = 1.0
-_HANDSHAKE_TIMEOUT_SECONDS: Final = 5.0
+# The daemon opens a relay connection for the first hello of a repository, and
+# waits up to its attach timeout (10s) for it.  The reply to that hello must be
+# waited for longer, or a daemon that is only busy is reported as not answering.
+HANDSHAKE_TIMEOUT_SECONDS: Final = 15.0
 _VERSION_FIX: Final = (
     "stop the running `biff daemon serve` and start it again, or upgrade biff"
 )
@@ -164,7 +167,7 @@ class DaemonClient:
         run_dir: RunDir,
         identity: ClientIdentity,
         port: int | None = None,
-        proof_timeout: float = _HANDSHAKE_TIMEOUT_SECONDS,
+        proof_timeout: float = HANDSHAKE_TIMEOUT_SECONDS,
         request_timeout: float = REQUEST_TIMEOUT_SECONDS,
     ) -> Self:
         """Open a connection, check the daemon's proof of the token, say hello.

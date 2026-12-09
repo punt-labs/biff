@@ -645,3 +645,33 @@ async def test_a_killed_daemon_sweeps_no_more(
         await asyncio.sleep(0.02)  # a live sweeper would sweep in this time
 
     assert len(sweeps) == after_kill
+
+
+async def test_a_restart_listens_and_answers_a_hello_while_a_session_restores(
+    harness: Harness,
+) -> None:
+    client = await _connect(harness, harness.daemon, "s-slow", "/work/slow")
+    await client.close()
+    await until(lambda: all(x.attached == 0 for x in harness.daemon.status().sessions))
+    await harness.daemon.stop()
+
+    # The kept session's relay never answers, and the daemon waits 5s for it.
+    daemon = BiffDaemon(
+        run_dir=harness.run_dir,
+        port=0,
+        sessions=harness.sessions,
+        resolver=ScriptedResolver(harness.relays_dir, hang=("slow",)),
+        relay_factory=harness.factory,
+        heartbeat_interval=0.05,
+        poll_interval=0.02,
+        attach_timeout=5.0,
+    )
+    starting = asyncio.create_task(daemon.start())
+    try:
+        await until(lambda: daemon.port != 0)  # bound while the restore waits
+        await _connect(harness, daemon, "s-new", "/work/repo")
+        assert not starting.done()  # the restore is still waiting on its relay
+    finally:
+        starting.cancel()
+        await asyncio.gather(starting, return_exceptions=True)
+        await daemon.stop()

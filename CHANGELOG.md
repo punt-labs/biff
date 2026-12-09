@@ -28,6 +28,14 @@
 
 ### Fixed
 
+- A restarted `biffd` answers clients at once. It used to restore its saved
+  sessions, each opening its own relay connection, before it listened: with 14
+  saved sessions it was silent for about two minutes, and every client that
+  started in that time gave up after 5 seconds. It now listens first and
+  restores its sessions afterwards. A client also waits 15 seconds
+  for the reply to its first hello, up from 5, because the daemon may spend up to
+  10 seconds opening the relay connection for it; at 5 seconds a healthy but busy
+  daemon was reported as not answering.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline
