@@ -146,6 +146,8 @@
   "biff.daemon.talk_methods": "daemon_application",
   "biff.daemon.talk_notices": "daemon_domain",
   "biff.daemon.tasks": "daemon_domain",
+  "biff.daemon.row_age": "daemon_domain",
+  "biff.daemon.together": "daemon_domain",
   "biff.daemon.uncancellable": "daemon_application",
   "biff.daemon.unread_files": "daemon_adapters",
   "biff.daemon.wakes": "daemon_domain",

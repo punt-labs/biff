@@ -144,6 +144,8 @@ biff.daemon.talk_feed,daemon,application,no,
 biff.daemon.talk_methods,daemon,application,no,
 biff.daemon.talk_notices,daemon,domain,no,
 biff.daemon.tasks,daemon,domain,no,
+biff.daemon.row_age,daemon,domain,no,
+biff.daemon.together,daemon,domain,no,
 biff.daemon.uncancellable,daemon,application,no,
 biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through the stdlib helpers
 biff.daemon.wakes,daemon,domain,no,

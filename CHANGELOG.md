@@ -41,6 +41,12 @@
   on a link with a 700 ms round trip (in-flight Wi-Fi) the set-up measured 1.5
   seconds against 3.8 to 5.2. A restarted `biffd` also restores its saved
   sessions together instead of one after another.
+- A command from a shell (`biff who`) in a repository on a remote relay makes
+  8 relay round trips instead of 15. A new session writes its row, its name hint
+  and its login record together, looks for its org's repositories while the row is
+  written, skips the second write that counted the command a row written a moment
+  earlier already counted, and ends by deleting its row and its inbox consumer
+  together.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline

@@ -29,6 +29,8 @@ domain = [
     "biff.daemon.session_key",
     "biff.daemon.talk_notices",
     "biff.daemon.tasks",
+    "biff.daemon.row_age",
+    "biff.daemon.together",
     "biff.daemon.wakes",
     "biff.data",
     "biff.failure_log",

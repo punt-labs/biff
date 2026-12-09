@@ -120,6 +120,39 @@ async def test_a_live_session_sees_a_repo_that_appears_after_it_registered(
     assert "newcomer" in session.context.visible_repos
 
 
+class Recording(Discovering):
+    """A relay that notes when org discovery starts and when the row write ends."""
+
+    def __init__(self, data_dir: Path) -> None:
+        super().__init__(data_dir)
+        self.events: list[str] = []
+
+    async def update_session(self, session: UserSession) -> None:
+        await asyncio.sleep(0.05)
+        await super().update_session(session)
+        self.events.append("row written")
+
+    async def discover_repos_for_orgs(self, orgs: Sequence[str]) -> frozenset[str]:
+        self.events.append("discovery started")
+        return await super().discover_repos_for_orgs(orgs)
+
+
+async def test_registering_looks_for_org_repos_while_the_row_is_written(
+    harness: Harness,
+) -> None:
+    relays: list[Recording] = []
+
+    def build(directory: Path) -> Recording:
+        relay = Recording(directory)
+        relays.append(relay)
+        return relay
+
+    harness.factory.relay_type = build
+    await harness.connect("s-kai", "kai", cwd="/work/org-repo")
+
+    assert relays[0].events[:2] == ["discovery started", "row written"]
+
+
 async def test_a_write_after_rediscovery_searches_the_refreshed_scope(
     harness: Harness,
 ) -> None:

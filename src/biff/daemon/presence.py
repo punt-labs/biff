@@ -6,6 +6,8 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self, final
 
+from biff.daemon.row_age import RowAge
+from biff.daemon.together import Together
 from biff.models import SessionEvent, UserSession
 from biff.relay_errors import RELAY_ERRORS
 from biff.session_registry import claim_resumable_name
@@ -30,12 +32,13 @@ class PresenceRow:
     cleanup), so a session that becomes attached again calls :meth:`ensure`.
     """
 
-    __slots__ = ("_config", "_cwd", "_relay", "_routing")
+    __slots__ = ("_age", "_config", "_cwd", "_relay", "_routing")
 
     _relay: Relay
     _config: BiffConfig
     _routing: SessionRouting
     _cwd: str
+    _age: RowAge
 
     def __new__(
         cls, relay: Relay, config: BiffConfig, routing: SessionRouting, cwd: str
@@ -46,6 +49,7 @@ class PresenceRow:
         self._config = config
         self._routing = routing
         self._cwd = cwd
+        self._age = RowAge()
         return self
 
     @property
@@ -84,20 +88,28 @@ class PresenceRow:
             last_active=registered_at,
             last_tool_at=registered_at,
         )
-        await self._relay.update_session(row)
-        # Saved, so the session that attaches next, or a resume after
-        # the name is released, claims the same address.
-        await self._relay.set_session_tty_hint(config.user, tty, row.tty_name)
-        await self._login(row)
+        # Together: none of the three needs another's answer, and each is a round
+        # trip.  The hint is saved so the session that attaches next, or a resume
+        # after the name is released, claims the same address.
+        await Together(
+            self._relay.update_session(row),
+            self._relay.set_session_tty_hint(config.user, tty, row.tty_name),
+            self._login(row),
+        ).run()
+        self._age.written()
         return row
 
-    async def touch(self) -> None:
+    async def touch(self, *, opened: bool = False) -> None:
         """Count a command as activity: advance the row's idle clock to now.
 
         The heartbeat only proves the process is alive; ``last_tool_at`` is what
         ``/who`` shows as idle time and what routes mail, so a command a person
-        runs must move it, as attaching a CLI session always did.
+        runs must move it, as attaching a CLI session always did.  *opened*
+        marks the command that opened the session: a row written a moment ago
+        already holds its time, so that command writes nothing.
         """
+        if self._age.holds_command(opened=opened):
+            return
         await self._relay.heartbeat(self.key, datetime.now(UTC))
 
     async def _login(self, row: UserSession) -> None:

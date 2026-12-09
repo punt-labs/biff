@@ -1742,13 +1742,26 @@ class NatsRelay(InboxFetch):
         """Remove a session from KV storage and its inbox consumer."""
         kv_key = self._kv_key(session_key)
         js, kv = await self._ensure_connected()
+        # Together: neither request needs the other's answer, and each is a round
+        # trip on a link that may be a second long.  Each handles the failures it
+        # expects, so one that still raises is a real error and is not hidden.
+        await asyncio.gather(
+            self._delete_row(kv, kv_key), self._delete_consumer(js, session_key)
+        )
+
+    @staticmethod
+    async def _delete_row(kv: KeyValue, kv_key: str) -> None:
         with suppress(KeyNotFoundError, BucketNotFoundError):
             await kv.delete(kv_key)
-        # Delete the per-session inbox consumer.  fetch() already deletes
-        # its consumer after use; this catches the case where a session ends
-        # without a final fetch.  The user-level consumer (userinbox-{user})
-        # is likewise deleted by fetch_user_inbox(); inactive_threshold is
-        # the safety net for consumers orphaned by crashes.
+
+    async def _delete_consumer(self, js: JetStreamContext, session_key: str) -> None:
+        """Delete the per-session inbox consumer.
+
+        fetch() already deletes its consumer after use; this catches the case
+        where a session ends without a final fetch.  The user-level consumer
+        (userinbox-{user}) is likewise deleted by fetch_user_inbox();
+        inactive_threshold is the safety net for consumers orphaned by crashes.
+        """
         try:
             await js.delete_consumer(
                 self._stores.inbox_stream, self._durable_name(session_key)

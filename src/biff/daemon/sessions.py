@@ -155,9 +155,16 @@ class Session:
         config = resolved.config
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
         presence = PresenceRow(relay, config, routing, hello.cwd)
-        row = await presence.ensure()
         orgs = OrgRepos(relay, config.orgs, org_refresh_interval)
-        await orgs.refresh()
+        # The org lookup does not need the row, and each is round trips on a link
+        # that may be a second long: look while the row is made.
+        lookup = asyncio.create_task(orgs.refresh())
+        try:
+            row = await presence.ensure()
+        except BaseException:
+            lookup.cancel()
+            raise
+        await lookup
         context = CliContext(
             relay=relay,
             config=config,
@@ -304,9 +311,13 @@ class Session:
         if row.tty_name != self._context.tty_name:
             self._context = self._context.with_tty_name(row.tty_name)
 
-    async def touch(self) -> None:
-        """Count a command from a shell as activity on the session's presence row."""
-        await self._presence.touch()
+    async def touch(self, *, opened: bool = False) -> None:
+        """Count a command from a shell as activity on the session's presence row.
+
+        *opened* marks the command that opened the session: a row written a
+        moment ago already holds its time.
+        """
+        await self._presence.touch(opened=opened)
 
     def exclusive(self) -> AbstractAsyncContextManager[None]:
         """Hold the session while mail moves in or out of its outbox."""
@@ -500,7 +511,7 @@ class SessionTable:
                 if session.is_dormant:
                     await session.revive()
             if hello.client == "cli":
-                await session.touch()
+                await session.touch(opened=True)
             attachment = session.attach(hello.main_agent_id)
             if reopened and key.role != CLI_ROLE:
                 self._records.attached(key, session.run)

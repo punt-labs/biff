@@ -584,6 +584,8 @@ prefixes = [
     "daemon.session_key",
     "daemon.talk_notices",
     "daemon.tasks",
+    "daemon.row_age",
+    "daemon.together",
     "daemon.wakes",
     "mailbox_line",
     "pending_invites",
