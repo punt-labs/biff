@@ -14,6 +14,7 @@ Decisions are recorded as ADRs in [`DESIGN.md`](../DESIGN.md) (runtime) and
 | Installation: install, enable, doctor, uninstall | [design/installer.md](design/installer.md) | INS-001 to INS-011 |
 | Package layers and the plugin contract | [design/package-structure.md](design/package-structure.md) | DES-088 |
 | Product vision, phasing and what biff does not build | [`prfaq.tex`](../prfaq.tex) | — |
+| Target architecture: biffd, its clients and the code layout | [design/tool-architecture.md](design/tool-architecture.md) | DES-113 |
 | Testing tiers and markers | [`TESTING.md`](../TESTING.md) | — |
 | What reviewers should and should not raise | [`REVIEW.md`](../REVIEW.md) | — |
 
