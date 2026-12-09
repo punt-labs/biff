@@ -155,7 +155,7 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
     ) -> None:
         js, _ = await sender._ensure_connected()
 
-        before = await js.stream_info(sender._stream_name)
+        before = await js.stream_info(sender._stores.inbox_stream)
         before_count = before.state.messages
 
         await sender._publish_inbox_notification(sender._repo_name, "kai")
@@ -168,7 +168,7 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
         deadline = asyncio.get_event_loop().time() + 3.0
         after_count = before_count
         while asyncio.get_event_loop().time() < deadline:
-            after = await js.stream_info(sender._stream_name)
+            after = await js.stream_info(sender._stores.inbox_stream)
             after_count = after.state.messages
             if after_count != before_count:
                 break

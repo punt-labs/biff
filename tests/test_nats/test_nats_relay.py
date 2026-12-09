@@ -164,7 +164,7 @@ class TestFetch:
         await js.publish(subject, b"not a message")
         await relay.deliver(Message(from_user="kai", to_user=key, body="valid"))
         assert [m.body for m in await relay.fetch(key)] == ["valid"]
-        info = await js.stream_info(relay._stream_name, subjects_filter=subject)
+        info = await js.stream_info(relay._stores.inbox_stream, subjects_filter=subject)
         assert not (info.state.subjects or {}).get(subject)
 
     async def test_oldest_first(self, relay: NatsRelay) -> None:

@@ -235,7 +235,7 @@ _ALLOWED: dict[_Key, str] = {
     ("nats_inbox_fetch.py", "InboxFetch._refile", "exception()"): (
         "a NATS relay, not biffd"
     ),
-    ("nats_relay.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
+    ("nats_provision.py", "SharedStores._wtmp", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),
     ("nats_relay.py", "NatsRelay.heartbeat", "exc_info=True"): (

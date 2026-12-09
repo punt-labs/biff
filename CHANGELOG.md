@@ -36,6 +36,11 @@
   for the reply to its first hello, up from 5, because the daemon may spend up to
   10 seconds opening the relay connection for it; at 5 seconds a healthy but busy
   daemon was reported as not answering.
+- Opening a relay connection takes 2 round trips to set up the shared buckets and
+  streams, down from 5 or more. The four are independent and now run together, so
+  on a link with a 700 ms round trip (in-flight Wi-Fi) the set-up measured 1.5
+  seconds against 3.8 to 5.2. A restarted `biffd` also restores its saved
+  sessions together instead of one after another.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline

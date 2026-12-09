@@ -351,21 +351,21 @@ class TestConsumerCleanup:
             js_relay, _ = await relay._ensure_connected()
             subject = relay._subject_for_key(session_key)
             sub = await js_relay.pull_subscribe(
-                subject, durable=consumer_name, stream=relay._stream_name
+                subject, durable=consumer_name, stream=relay._stores.inbox_stream
             )
             await sub.unsubscribe()
 
             # Verify consumer exists on the shared stream.
             nc = await nats.connect(nats_server)  # pyright: ignore[reportUnknownMemberType]
             js = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
-            info = await js.consumer_info(relay._stream_name, consumer_name)
+            info = await js.consumer_info(relay._stores.inbox_stream, consumer_name)
             assert info.name == consumer_name
 
             # delete_session should remove both the KV entry and the consumer.
             await relay.delete_session(session_key)
 
             with pytest.raises(NotFoundError):
-                await js.consumer_info(relay._stream_name, consumer_name)
+                await js.consumer_info(relay._stores.inbox_stream, consumer_name)
 
             await nc.close()
         finally:

@@ -214,7 +214,7 @@ class BiffDaemon:
         )
         if self._seed_note:
             logger.warning("biffd %s", self._seed_note)
-        self._server = await serve(
+        server = await serve(
             handler.handle,
             _LOOPBACK,
             self._port,
@@ -223,7 +223,8 @@ class BiffDaemon:
             origins=[None],
             max_size=MAX_FRAME_BYTES,
         )
-        self._port = self._server.sockets[0].getsockname()[1]
+        self._server = server
+        self._port = server.sockets[0].getsockname()[1]
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
@@ -231,19 +232,14 @@ class BiffDaemon:
             await self._restore.run()
         except BaseException:
             # A start that fails leaves nothing listening.
-            await self._close_listener()
+            self._server = None
+            server.close()
+            await self._wait_closed(server)
+            self._run_dir.remove_port(owned_by=self._port)
             raise
         # The sweep waits for the restore: it lapses sessions by their idle time,
         # and a session not yet restored has not had its idle time resumed.
         self._sweep_task = Supervised.spawn(self._sweep_forever(), "session sweep")
-
-    async def _close_listener(self) -> None:
-        """Stop listening and remove the port file this daemon wrote."""
-        server, self._server = self._server, None
-        if server is not None:
-            server.close()
-            await self._wait_closed(server)
-        self._run_dir.remove_port(owned_by=self._port)
 
     async def sweep_sessions(self) -> None:
         """Lapse stale stored sessions and expire those past retention, once."""

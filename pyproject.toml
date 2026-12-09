@@ -470,6 +470,7 @@ prefixes = [
     "nats_connection",
     "nats_inbox_fetch",
     "nats_missing",
+    "nats_provision",
     "nats_relay",
     "nats_session_rows",
     "relay",

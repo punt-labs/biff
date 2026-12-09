@@ -245,6 +245,7 @@ adapters = [
     "biff.nats_connection",
     "biff.nats_inbox_fetch",
     "biff.nats_missing",
+    "biff.nats_provision",
     "biff.nats_relay",
     "biff.nats_session_rows",
     "biff.nostr_directory",

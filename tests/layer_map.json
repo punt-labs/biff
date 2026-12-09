@@ -185,6 +185,7 @@
   "biff.nats_connection": "daemon_adapters",
   "biff.nats_inbox_fetch": "daemon_adapters",
   "biff.nats_missing": "daemon_adapters",
+  "biff.nats_provision": "daemon_adapters",
   "biff.nats_relay": "daemon_adapters",
   "biff.nats_session_rows": "daemon_adapters",
   "biff.nostr_attest": "core_domain",

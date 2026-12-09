@@ -675,3 +675,38 @@ async def test_a_restart_listens_and_answers_a_hello_while_a_session_restores(
         starting.cancel()
         await asyncio.gather(starting, return_exceptions=True)
         await daemon.stop()
+
+
+class OverlapCountingResolver:
+    """Resolves as the harness does, slowly, and records how many resolve at once."""
+
+    def __init__(self, base: Path) -> None:
+        self._inner = FakeResolver(base)
+        self.in_flight = 0
+        self.peak = 0
+
+    async def resolve(self, hello: Hello) -> ResolvedSession:
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        try:
+            await asyncio.sleep(0.05)
+            return await self._inner.resolve(hello)
+        finally:
+            self.in_flight -= 1
+
+
+async def test_kept_sessions_are_restored_together_not_one_after_another(
+    harness: Harness,
+) -> None:
+    for session_id in ("s-a", "s-b", "s-c"):
+        client = await _connect(harness, harness.daemon, session_id)
+        await client.close()
+    await until(lambda: all(x.attached == 0 for x in harness.daemon.status().sessions))
+
+    resolver = OverlapCountingResolver(harness.relays_dir)
+    restarted = await _restart(harness, resolver)
+    try:
+        held = {x.session_id for x in restarted.status().sessions}
+        assert (held >= {"s-a", "s-b", "s-c"}, resolver.peak) == (True, 3)
+    finally:
+        await restarted.stop()

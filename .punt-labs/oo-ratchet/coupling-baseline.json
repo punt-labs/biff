@@ -1308,12 +1308,19 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/biff/nats_relay.py": {
-    "efferent_coupling": 9.0,
+  "src/biff/nats_provision.py": {
+    "efferent_coupling": 1.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.886,
-    "avg_lcom": 0.7
+    "max_lcom": 0.467,
+    "avg_lcom": 0.467
+  },
+  "src/biff/nats_relay.py": {
+    "efferent_coupling": 10.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.869,
+    "avg_lcom": 0.692
   },
   "src/biff/nats_session_rows.py": {
     "efferent_coupling": 2.0,

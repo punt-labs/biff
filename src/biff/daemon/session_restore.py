@@ -66,7 +66,11 @@ class SessionRestore:
         whose repository is gone is dropped at once.
         """
         kept = self._records.load()
-        failed = [k for k in kept if not await self._restore(k)]
+        # Together, not one after another: each session may open its own relay
+        # connection, and a slow link makes each of those seconds.  A session
+        # that cannot be opened answers False rather than raising.
+        restored = await asyncio.gather(*(self._restore(k) for k in kept))
+        failed = [k for k, done in zip(kept, restored, strict=True) if not done]
         logger.info(
             "restored %d of %d kept sessions, %d failed",
             len(kept) - len(failed),

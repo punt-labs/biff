@@ -35,12 +35,7 @@ from uuid import UUID
 
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
 from nats.errors import Error as NatsError
-from nats.js.api import (
-    RetentionPolicy,
-    StreamConfig,
-)
 from nats.js.errors import (
-    BadRequestError,
     BucketNotFoundError,
     KeyNotFoundError,
     KeyWrongLastSequenceError,
@@ -62,6 +57,7 @@ from biff.models import (
 from biff.nats_connection import NatsSupport, Scrub
 from biff.nats_inbox_fetch import InboxFetch
 from biff.nats_missing import MissingStore, StoreMissingError
+from biff.nats_provision import SharedStores
 from biff.session_edit import SessionChangedError, SessionEdit
 from biff.tty import (
     SID_HINT_NAMESPACE,
@@ -79,14 +75,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_KV_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB — shared bucket, all repos' sessions
-_STREAM_MAX_BYTES = 100 * 1024 * 1024  # 100 MiB — shared stream, all repos' messages
-# The window in which the server drops a publish whose Nats-Msg-Id it has seen.
-# The daemon's spill files mail back under an id derived from the original's, and
-# retries run every few minutes, so the default 2 minutes is too short.  A stream
-# that already exists keeps the window it was created with.
-_INBOX_DUPLICATE_WINDOW_SECONDS = 15 * 60.0
-_WTMP_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
 _CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
 # disconnected connection can't hold _connect_lock forever and wedge every
 # relay caller
@@ -457,16 +445,14 @@ class NatsRelay(InboxFetch):
                 f"stream_prefix must be non-empty alphanumeric-dash: {stream_prefix!r}"
             )
             raise ValueError(msg)
+        self._setup = NatsSupport()
         # Shared resource names (DES-016) — constant across repos.
         # stream_prefix allows tests to isolate from production streams.
-        self._stream_name = f"{stream_prefix}-inbox"
-        self._kv_bucket = f"{stream_prefix}-sessions"
-        self._wtmp_stream = f"{stream_prefix}-wtmp"
+        self._stores = SharedStores(stream_prefix, self._setup)
         # Subject prefixes — repo-specific within shared streams.
         self._stream_prefix = stream_prefix
         self._subject_prefix = f"{stream_prefix}.{repo_name}.inbox"
         self._wtmp_prefix = f"{stream_prefix}.{repo_name}.wtmp"
-        self._names_bucket = f"{stream_prefix}-names"
         self._nc: NatsClient | None = None
         self._fetches: set[asyncio.Task[object]] = set()
         self._js: JetStreamContext | None = None
@@ -481,7 +467,6 @@ class NatsRelay(InboxFetch):
         self._connect_lock = asyncio.Lock()
         self._wtmp_available: bool = False
         self._health = _ConnectionHealth(url)
-        self._setup = NatsSupport()
         # Monotonic per-dial token.  Each new client dialed in
         # ``_open_connection`` bumps it; the connection callbacks capture the
         # value in force at their registration and no-op when it no longer
@@ -880,113 +865,16 @@ class NatsRelay(InboxFetch):
     async def _provision(
         self, nc: NatsClient
     ) -> tuple[JetStreamContext, KeyValue, KeyValue]:
-        """Provision JetStream, the KV buckets, and the inbox stream on *nc*.
+        """Provision JetStream and the shared stores on *nc*.
 
         Run under a timeout by :meth:`_open_connection` so a disconnected
         connection cannot block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
         js = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
-
-        # KV bucket for sessions — shared across all repos (DES-016).
-        # TTL auto-purges truly stale entries.  Never delete-recreate
-        # shared infrastructure; use the existing bucket on config
-        # mismatch.
-        kv_config = self._setup.key_value_config(self._kv_bucket, _KV_MAX_BYTES)
-        try:
-            kv = await js.create_key_value(  # pyright: ignore[reportUnknownMemberType]
-                config=kv_config,
-            )
-        except BadRequestError:
-            logger.info(
-                "Shared KV bucket %s config differs, using as-is",
-                self._kv_bucket,
-            )
-            kv = await js.key_value(self._kv_bucket)  # pyright: ignore[reportUnknownMemberType]
-
-        # Inbox stream — shared WORK_QUEUE with wildcard subjects
-        # (DES-016).  Never delete-recreate shared infrastructure.
-        stream_config = StreamConfig(
-            name=self._stream_name,
-            subjects=[f"{self._stream_prefix}.*.inbox.>"],
-            retention=RetentionPolicy.WORK_QUEUE,
-            max_bytes=_STREAM_MAX_BYTES,
-            duplicate_window=_INBOX_DUPLICATE_WINDOW_SECONDS,
-        )
-        try:
-            await js.add_stream(config=stream_config)  # pyright: ignore[reportUnknownMemberType]
-        except BadRequestError as refused:
-            # Refused both for a config that differs from the stream that is
-            # there (reuse it) and for a stream the server will not create at
-            # all, such as one whose subjects another stream holds: then fail
-            # with the server's reason, not later reads with "missing".
-            try:
-                await js.stream_info(self._stream_name)
-            except NotFoundError as missing:
-                msg = (
-                    f"stream {self._stream_name} could not be created: "
-                    f"{refused.description or refused}"
-                )
-                raise StoreMissingError(msg) from missing
-            logger.info(
-                "Shared stream %s config differs, using as-is",
-                self._stream_name,
-            )
-
-        # KV bucket for TTY name reservations — shared across all repos (DES-035).
-        # Separate from sessions: no repo prefix in keys, 1 MiB max.
-        names_config = self._setup.key_value_config(self._names_bucket, 1 * 1024 * 1024)
-        try:
-            names_kv = await js.create_key_value(  # pyright: ignore[reportUnknownMemberType]
-                config=names_config,
-            )
-        except BadRequestError:
-            logger.info(
-                "Shared names KV bucket %s config differs, using as-is",
-                self._names_bucket,
-            )
-            names_kv = await js.key_value(self._names_bucket)  # pyright: ignore[reportUnknownMemberType]
-
-        await self._provision_wtmp(js)
-        return js, kv, names_kv
-
-    async def _provision_wtmp(self, js: JetStreamContext) -> None:
-        """Provision the shared wtmp stream, degrading gracefully on failure.
-
-        Non-fatal: any provisioning failure disables wtmp but leaves
-        core messaging fully operational.  Never delete-recreate
-        shared infrastructure (DES-016).
-        """
-        wtmp_config = StreamConfig(
-            name=self._wtmp_stream,
-            subjects=[f"{self._stream_prefix}.*.wtmp.>"],
-            retention=RetentionPolicy.LIMITS,
-            max_bytes=_STREAM_MAX_BYTES,
-            max_age=_WTMP_MAX_AGE,
-        )
-        try:
-            await js.add_stream(config=wtmp_config)  # pyright: ignore[reportUnknownMemberType]
-            self._wtmp_available = True
-        except BadRequestError as exc:
-            if "maximum number of streams" in str(exc):
-                # INFO: wtmp degrades gracefully (session history disabled),
-                # core messaging is unaffected — a background provisioning
-                # event that must stay off the CLI terminal.
-                logger.info("Wtmp stream unavailable: %s", exc)
-                self._wtmp_available = False
-            else:
-                # Shared stream config differs — use as-is.
-                logger.info(
-                    "Shared wtmp stream %s config differs, using as-is",
-                    self._wtmp_stream,
-                )
-                self._wtmp_available = True
-        except Exception:
-            # INFO: degrades gracefully; a background connect/reconnect event
-            # that must not print into the interactive REPL.  The
-            # traceback stays in biff.log for diagnosis.
-            logger.info("Wtmp stream provisioning failed", exc_info=True)
-            self._wtmp_available = False
+        stores = await self._stores.provision(js)
+        self._wtmp_available = stores.wtmp_available
+        return js, stores.sessions_kv, stores.names_kv
 
     @property
     def total_attempts(self) -> int:
@@ -1026,19 +914,19 @@ class NatsRelay(InboxFetch):
         connections.
         """
         js, _ = await self._ensure_connected()
-        kv_stream = f"KV_{self._kv_bucket}"
-        kv_subject = f"$KV.{self._kv_bucket}.{self._repo_name}.>"
+        kv_stream = f"KV_{self._stores.sessions_bucket}"
+        kv_subject = f"$KV.{self._stores.sessions_bucket}.{self._repo_name}.>"
         with suppress(NotFoundError):
             await js.purge_stream(kv_stream, subject=kv_subject)  # pyright: ignore[reportUnknownMemberType]
         # Name reservations (biff-names) are global, not repo-scoped —
         # purge_data must not touch them. Names expire via KV TTL.
         with suppress(NotFoundError):
             await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
-                self._stream_name, subject=f"{self._subject_prefix}.>"
+                self._stores.inbox_stream, subject=f"{self._subject_prefix}.>"
             )
         with suppress(NotFoundError):
             await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
-                self._wtmp_stream, subject=f"{self._wtmp_prefix}.>"
+                self._stores.wtmp_stream, subject=f"{self._wtmp_prefix}.>"
             )
 
     async def flush(self, *, timeout: int = 2) -> None:
@@ -1544,7 +1432,7 @@ class NatsRelay(InboxFetch):
             js,
             subject=self._subject_for_key(session_key),
             durable=self._durable_name(session_key),
-            stream=self._stream_name,
+            stream=self._stores.inbox_stream,
         )
 
     async def mark_read(self, session_key: str, ids: Sequence[UUID]) -> None:
@@ -1560,7 +1448,7 @@ class NatsRelay(InboxFetch):
             js,
             subject=self._user_subject(user),
             durable=self._user_durable_name(user),
-            stream=self._stream_name,
+            stream=self._stores.inbox_stream,
         )
 
     async def mark_read_user_inbox(self, user: str, ids: Sequence[UUID]) -> None:
@@ -1587,7 +1475,7 @@ class NatsRelay(InboxFetch):
         try:
             tty_info = await self._tracked(
                 "stream_info",
-                js.stream_info(self._stream_name, subjects_filter=tty_subject),
+                js.stream_info(self._stores.inbox_stream, subjects_filter=tty_subject),
             )
             if tty_info.state.subjects:
                 tty_count = tty_info.state.subjects.get(tty_subject, 0)
@@ -1604,13 +1492,13 @@ class NatsRelay(InboxFetch):
         try:
             user_info = await self._tracked(
                 "stream_info",
-                js.stream_info(self._stream_name, subjects_filter=user_subject),
+                js.stream_info(self._stores.inbox_stream, subjects_filter=user_subject),
             )
             if user_info.state.subjects:
                 user_count = user_info.state.subjects.get(user_subject, 0)
         except NotFoundError as exc:
             self._require_stream(exc)
-        self._missing.found(self._stream_name)
+        self._missing.found(self._stores.inbox_stream)
         return UnreadSummary(count=tty_count + user_count)
 
     def _require_stream(self, exc: NotFoundError) -> None:
@@ -1619,8 +1507,8 @@ class NatsRelay(InboxFetch):
         An empty inbox is normal, but a purged stream reads the same, so it is
         warned about once and fails the read, which a poll reports as degraded.
         """
-        if self._missing.gone(exc, self._stream_name):
-            msg = f"stream {self._stream_name} is missing"
+        if self._missing.gone(exc, self._stores.inbox_stream):
+            msg = f"stream {self._stores.inbox_stream} is missing"
             raise StoreMissingError(msg) from exc
 
     async def inbox_high_water(self, session_key: str) -> int:
@@ -1639,14 +1527,14 @@ class NatsRelay(InboxFetch):
             js, _ = await self._ensure_connected()
             try:
                 raw = await self._tracked(
-                    "get_last_msg", js.get_last_msg(self._stream_name, subject)
+                    "get_last_msg", js.get_last_msg(self._stores.inbox_stream, subject)
                 )
             except NotFoundError as exc:
                 self._require_stream(exc)
                 logger.debug("no inbox message on %s in %s", subject, self._repo_name)
                 continue
             seqs.append(raw.seq or 0)
-        self._missing.found(self._stream_name)
+        self._missing.found(self._stores.inbox_stream)
         return max(seqs)
 
     # -- Presence --
@@ -1766,15 +1654,17 @@ class NatsRelay(InboxFetch):
     async def discover_repos_for_orgs(self, orgs: Iterable[str]) -> frozenset[str]:
         """Discover the repos of every org in *orgs* concurrently (DES-034)."""
         names = tuple(orgs)
-        logger.debug("Org discovery: %s in bucket %s", names, self._kv_bucket)
+        logger.debug(
+            "Org discovery: %s in bucket %s", names, self._stores.sessions_bucket
+        )
         found = await asyncio.gather(*map(self.discover_repos_for_org, names))
         return frozenset[str]().union(*found)
 
     async def _discover_repos_for_org_inner(self, org: str) -> frozenset[str]:
         """Inner implementation — may raise on NATS errors."""
         js, _ = await self._ensure_connected()
-        kv_stream = f"KV_{self._kv_bucket}"
-        kv_prefix = f"$KV.{self._kv_bucket}."
+        kv_stream = f"KV_{self._stores.sessions_bucket}"
+        kv_prefix = f"$KV.{self._stores.sessions_bucket}."
         # org = "punt-labs", repos are keyed as "punt-labs__biff.user.tty"
         # Filter: $KV.biff-sessions.punt-labs__> matches all repos under this org
         org_filter = f"{kv_prefix}{org}__>"
@@ -1817,8 +1707,8 @@ class NatsRelay(InboxFetch):
     async def _get_sessions_for_repo_inner(self, repo: str) -> list[UserSession]:
         """Inner implementation — may raise on NATS errors."""
         js, kv = await self._ensure_connected()
-        kv_stream = f"KV_{self._kv_bucket}"
-        kv_prefix = f"$KV.{self._kv_bucket}."
+        kv_stream = f"KV_{self._stores.sessions_bucket}"
+        kv_prefix = f"$KV.{self._stores.sessions_bucket}."
         repo_filter = f"{kv_prefix}{repo}.>"
         info = await self._tracked(
             "stream_info",
@@ -1860,7 +1750,9 @@ class NatsRelay(InboxFetch):
         # is likewise deleted by fetch_user_inbox(); inactive_threshold is
         # the safety net for consumers orphaned by crashes.
         try:
-            await js.delete_consumer(self._stream_name, self._durable_name(session_key))
+            await js.delete_consumer(
+                self._stores.inbox_stream, self._durable_name(session_key)
+            )
         except NotFoundError:
             pass  # Already deleted by fetch() — expected.
         except (TimeoutError, NatsError) as exc:
@@ -1949,10 +1841,10 @@ class NatsRelay(InboxFetch):
         """
         self._validate_user(user)
         js, _ = await self._ensure_connected()
-        kv_prefix = f"$KV.{self._names_bucket}."
+        kv_prefix = f"$KV.{self._stores.names_bucket}."
         user_filter = f"{kv_prefix}{user}.>"
         try:
-            info = await js.stream_info(f"KV_{self._names_bucket}", user_filter)
+            info = await js.stream_info(f"KV_{self._stores.names_bucket}", user_filter)
         except NotFoundError:
             return []
         if not info.state.subjects:
@@ -2040,7 +1932,9 @@ class NatsRelay(InboxFetch):
         if not self._wtmp_available:
             return []
         subject = self._wtmp_subject(user) if user else f"{self._wtmp_prefix}.>"
-        reader = WtmpReader(js, self._wtmp_stream, f"{self._repo_name}-wtmp-peek")
+        reader = WtmpReader(
+            js, self._stores.wtmp_stream, f"{self._repo_name}-wtmp-peek"
+        )
         return await reader.recent(subject, max(1, min(count, 1000)))
 
     async def last_session_repo(self, address: str) -> str | None:
@@ -2055,7 +1949,9 @@ class NatsRelay(InboxFetch):
             return None
         user, tty = address.split(":", maxsplit=1)
         self._validate_user(user)
-        reader = WtmpReader(js, self._wtmp_stream, f"{self._repo_name}-wtmp-scan")
+        reader = WtmpReader(
+            js, self._stores.wtmp_stream, f"{self._repo_name}-wtmp-scan"
+        )
         return await reader.last_repo(f"{self._stream_prefix}.*.wtmp.{user}", tty)
 
     # -- Wall (team broadcast) --
@@ -2092,7 +1988,7 @@ class NatsRelay(InboxFetch):
                 return None
             wall = WallPost.model_validate_json(entry.value)
         except BucketNotFoundError as exc:
-            self._missing.gone(exc, self._kv_bucket)
+            self._missing.gone(exc, self._stores.sessions_bucket)
             return None
         except (KeyNotFoundError, ValidationError, ValueError):
             return None
