@@ -34,11 +34,11 @@ def test_check_runs_the_enforced_design_gate() -> None:
     assert "check-design" in check.split()
     recipe = _recipe("check-design")
     assert (
-        "\tuv run oo-ratchet design $(DESIGN_VERB) "
-        '"$(SRC)" --base-ref "$${DESIGN_BASE}"' in recipe
+        '\tuv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}" '
+        '$(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")' in recipe
     )
     assert "DESIGN_BASE ?= origin/main" in _makefile()
-    assert "\nDESIGN_VERB ?= check\n" in _makefile()
+    assert "\nDESIGN_LAYERS ?=\n" in _makefile()
 
 
 def _mapping(value: object) -> dict[str, object]:
@@ -170,12 +170,17 @@ async def test_gate_reports_and_keeps_the_status(
     assert output in report
 
 
-@pytest.mark.parametrize(("label", "verb"), [("true", "diff"), ("false", "check")])
+@pytest.mark.parametrize("label", ["true", "false"])
 @pytest.mark.asyncio
-async def test_the_policy_label_makes_the_step_report(
-    tmp_path: Path, label: str, verb: str
+async def test_the_policy_label_measures_layers_against_the_base(
+    tmp_path: Path, label: str
 ) -> None:
-    """A reviewed relabel runs ``design diff``; any other pull request ``check``."""
+    """A reviewed relabel still runs ``design check``, with the base's layer table.
+
+    Measuring both scans against the merge base's table keeps every other
+    gate-capable rule blocking.  ``HEAD`` stands in for the base branch so the
+    test runs in any checkout, shallow ones included.
+    """
     uv = tmp_path / "uv"
     uv.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$ARGV_LOG"\n')
     uv.chmod(0o755)
@@ -184,7 +189,8 @@ async def test_the_policy_label_makes_the_step_report(
         **os.environ,
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
-        "DESIGN_BASE": "origin/main",
+        "RUNNER_TEMP": str(tmp_path),
+        "DESIGN_BASE": "HEAD",
         "LAYERS_POLICY_CHANGE": label,
         "ARGV_LOG": str(argv_log),
     }
@@ -201,13 +207,18 @@ async def test_the_policy_label_makes_the_step_report(
     )
     _, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
-    assert argv_log.read_text().strip() == (
-        f"run oo-ratchet design {verb} src/biff/ --base-ref origin/main"
-    )
+    base_table = tmp_path / "base-layers.toml"
+    expected = "run oo-ratchet design check src/biff/ --base-ref HEAD"
+    if label == "true":
+        expected += f" --layers {base_table}"
+        assert "[tool.oo-ratchet.layers." in base_table.read_text()
+    else:
+        assert not base_table.exists()
+    assert argv_log.read_text().strip() == expected
 
 
 @pytest.mark.parametrize(
-    "inherited", [{}, {"MAKEFLAGS": "DESIGN_VERB=diff", "MAKELEVEL": "1"}]
+    "inherited", [{}, {"MAKEFLAGS": "DESIGN_LAYERS=base.toml", "MAKELEVEL": "1"}]
 )
 @pytest.mark.asyncio
 async def test_local_gate_defaults_to_origin_main(
@@ -215,7 +226,7 @@ async def test_local_gate_defaults_to_origin_main(
 ) -> None:
     """``make check`` runs the gate locally, where no CI step sets the base.
 
-    The test may itself run under a ``make`` given ``DESIGN_VERB=diff``; make
+    The test may itself run under a ``make`` given ``DESIGN_LAYERS``; make
     hands that to a child make through ``MAKEFLAGS``, so the child's default
     is only seen once the parent's settings are dropped.
     """
@@ -224,7 +235,7 @@ async def test_local_gate_defaults_to_origin_main(
     uv.chmod(0o755)
     argv_log = tmp_path / "argv.txt"
     parent = {**os.environ, **inherited}
-    dropped = {"DESIGN_BASE", "DESIGN_VERB", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    dropped = {"DESIGN_BASE", "DESIGN_LAYERS", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
     env = {key: value for key, value in parent.items() if key not in dropped}
     env |= {"PATH": f"{tmp_path}:{os.environ['PATH']}", "ARGV_LOG": str(argv_log)}
     process = await asyncio.create_subprocess_exec(
@@ -243,16 +254,16 @@ async def test_local_gate_defaults_to_origin_main(
     )
 
 
-@pytest.mark.parametrize("verb", ["check", "diff"])
 @pytest.mark.asyncio
-async def test_gate_flags_exist_in_the_installed_oo_ratchet(verb: str) -> None:
+async def test_gate_flags_exist_in_the_installed_oo_ratchet() -> None:
     """The workflow test stubs ``uv``, so only the real CLI can reject a flag."""
-    flags = {word for word in _recipe("check-design").split() if word.startswith("--")}
-    assert "--base-ref" in flags
+    words = _recipe("check-design").replace(",", " ").split()
+    flags = {word for word in words if word.startswith("--")}
+    assert {"--base-ref", "--layers"} <= flags
     process = await asyncio.create_subprocess_exec(
         str(Path(sys.executable).with_name("oo-ratchet")),
         "design",
-        verb,
+        "check",
         "--help",
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,

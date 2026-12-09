@@ -10973,11 +10973,16 @@ component and `core`.
    and shrinkage both show as an edit of that file. The target is an empty
    list for each program. It replaces `tests/client_reach.json`, which covered
    only the client.
-5. **A reviewed relabel runs the design step as `design diff`.** The
-   `layers-policy-change` label already made the layers gate accept the change
-   with `--allow-config-change`; it now also sets `DESIGN_VERB=diff`, because
-   moving a module turns imports already on `main` into layer findings, and the
-   layers gate, which admits only imports that exist at the base, guards them.
+5. **A reviewed relabel measures design layer findings against the base
+   table.** The `layers-policy-change` label already made the layers gate
+   accept the change with `--allow-config-change`. Moving a module also turns
+   imports already on `main` into design `layer-import` findings, which the
+   layers gate (admitting only imports that exist at the base) guards. So the
+   label also sets `DESIGN_LAYERS` to the merge base's `pyproject.toml`, and
+   `design check --layers` measures both scans against that table. Every other
+   gate-capable rule still blocks, as does an import that breaks the base
+   table. Running the whole step as `design diff` was rejected: it would let a
+   labelled pull request add an unrelated finding, such as an oversized module.
 6. **Follow-ups decided with this:** `import biff` becomes a thin client over
    `link`; `biff daemon …` launches the `biffd` program instead of importing it;
    CI's direct wall moves into `biffd`. Each component later gets its own

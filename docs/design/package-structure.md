@@ -299,10 +299,13 @@ when a change removes gaps, it lowers the `allow` to the new count.
 Widening a layer's `imports`, moving a module to another layer, or tightening
 the rules is a policy change. It fails `layers check` unless the change lands
 alone with `--allow-config-change`. In CI, a reviewer adds the pull request
-label `layers-policy-change`; the ratchet step then passes that flag, and the
-design step runs `design diff` instead of `design check`, because a relabel
-turns imports already on `main` into layer findings that the layers gate
-already guards. With the flag, the layers gate still admits a new baseline row
+label `layers-policy-change`; the ratchet step then passes that flag. A
+relabel also turns imports already on `main` into design `layer-import`
+findings, which the layers gate guards, so for a labelled pull request the
+design step writes the merge base's `pyproject.toml` to a file and sets
+`DESIGN_LAYERS` to it: `design check --layers` measures both scans against the
+base's layer table, and every other gate-capable rule still blocks. With the
+flag, the layers gate still admits a new baseline row
 only for an import that exists at the base, was allowed by the base policy and
 is forbidden by the new one. The label is read from the event payload and never
 reaches the shell as text. The main-branch check passes the flag only for the
@@ -311,8 +314,9 @@ pull-request job accepted does not fail again once it lands;
 `tools/layers_allowance.py` decides, and a label on any other pull request does
 not count. If the pull request cannot be read, the check stays strict. Locally,
 `LAYERS_BASE` (and the other `*_BASE` variables) set in the environment is
-ignored; pass `LAYERS_BASE=...` and `DESIGN_VERB=diff` on the `make` command
-line to run a policy change as CI does. `make check-layers` always scans
+ignored; pass `LAYERS_BASE=--allow-config-change` and
+`DESIGN_LAYERS=<the base's pyproject.toml>` on the `make` command line to run a
+policy change as CI does. `make check-layers` always scans
 `src/biff`, whatever `SRC` is.
 
 The gate over-approximates on purpose. It counts imports inside functions and

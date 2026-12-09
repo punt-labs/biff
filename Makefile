@@ -20,13 +20,15 @@ export DESIGN_BASE
 
 .PHONY: check-design design-rings
 
-# `diff` only reports.  CI passes DESIGN_VERB=diff for a pull request that
-# carries the `layers-policy-change` label: relabeling modules turns imports
-# already on main into layer findings, and the layers gate guards those edges.
-DESIGN_VERB ?= check
+# A TOML file whose layer table both scans use instead of the configured one.
+# CI sets it to the merge base's pyproject.toml for a pull request labelled
+# `layers-policy-change`: a relabel would otherwise turn imports already on
+# main into layer findings, which the layers gate guards.  Every other
+# gate-capable rule still blocks.
+DESIGN_LAYERS ?=
 
 check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
-	uv run oo-ratchet design $(DESIGN_VERB) "$(SRC)" --base-ref "$${DESIGN_BASE}"
+	uv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}" $(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")
 
 design-rings: ## Report the four-ring layering advisories; never part of check
 	uv run oo-ratchet design list "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
