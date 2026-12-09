@@ -11009,3 +11009,56 @@ change: 33 old rows no longer violate (the plugin reaching biffd through `link`,
 of biffd's code, and the CLI runtime's use of `biff mcp`'s state). The reach
 record starts at
 `biff` 120, `biff mcp` 78, `biff-hook` 49, `import biff` 46, `biffd` 0.
+
+## DES-113: biff Adopts the Punt Labs Tool Architecture
+
+**Date:** 2026-12-09
+**Status:** SETTLED (directed by Jim, 2026-12-09)
+**Topic:** The target for biff's run-time structure and code layout. Detail:
+`docs/design/tool-architecture.md`. Org design:
+`punt-kit/docs/designs/tool-architecture.md` (punt-kit DES-052).
+
+**Decision.**
+
+1. **biffd holds all logic and all state.** Every other program is a thin
+   client with a read cache that biffd's replies fill. This completes the
+   direction of DES-095 and DES-103 to DES-110.
+2. **Three interfaces on biffd.** REST carries every command and every hook,
+   replacing the JSON frames on the loopback WebSocket. MCP is served by biffd.
+   Notices go out on a WebSocket the client opens.
+3. **`mcp-proxy` replaces `biff mcp` and `biff-hook`.** Hooks keep two local
+   checks: the kill switch and whether biff is on in this repository.
+4. **Tool descriptions are fixed.** An arrival is signalled by a notice or
+   found by polling, never by changing a tool description. This amends DES-106
+   item 1.
+5. **Mutual TLS on every connection**, replacing the token proof on the
+   loopback connection. biffd serves many users and may run on another
+   machine; running it locally is always an option. CI's wall goes through a
+   remote biffd.
+6. **Identity is declared.** The run is `CLAUDE_PID` as Claude Code sets it,
+   compared for equality, with no live-ancestor check. This amends DES-058 and
+   the corroboration in DES-064.
+7. **Code layout.** Python distributions `punt-biff-wire`, `punt-biff-client`
+   and `punt-biff-daemon`, each with fixed subpackages and its own four-ring
+   oo-ratchet table at zero, and a no-code `punt-biff` that pins them. Wire
+   types are generated from one schema. This is the target DES-112 item 6
+   pointed at, and it replaces DES-112's component grid once the code is
+   split; until then DES-112 is what the checks enforce.
+8. **The command line is rewritten in Rust**, as three crates (wire, client,
+   command line), after the Python is reorganized. Until then it stays Python,
+   as a fourth distribution.
+9. **The commands keep their names.** `biff write`, `biff finger`, `biff wall`
+   and the rest are not recast as noun then verb.
+
+**Rejected.**
+
+- *Keeping the per-program components inside one distribution.* A client can
+  still import biffd's code; only a table and a reach list say it must not.
+  Separate distributions make the import fail.
+- *Go for the command line.* Go is in use for `mcp-proxy` and works. Rust was
+  chosen because biffd is expected to move to Rust, and the client and wire
+  crates are then shared.
+- *Rewriting the command line first.* It is small only once it does nothing but
+  parse, call REST and format.
+- *Keeping tool-description changes as a backup signal.* It needs logic in a
+  per-session process, which the design removes.
