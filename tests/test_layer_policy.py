@@ -13,7 +13,7 @@ import ast
 import csv
 import json
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import cast
 
@@ -458,19 +458,16 @@ def _source(module: str) -> tuple[str, bool]:
     return (SRC / module.replace(".", "/") / "__init__.py").read_text(), True
 
 
-def _nearest(name: str, modules: set[str]) -> str:
-    """Return ``name`` or its nearest enclosing module."""
-    while name not in modules:
-        name = name.rpartition(".")[0]
-    return name
-
-
-def _reach(entry: str) -> set[str]:
+def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set[str]:
     """Every biff module the entry module can load, following every import.
 
     Like the gate, it counts imports anywhere in a module, function bodies and
     ``TYPE_CHECKING`` blocks included, and loading a module loads each
-    package above it.
+    package above it.  ``from P import n`` reaches ``P.n`` when that is a
+    module and ``P`` otherwise.  An import of a biff module that does not
+    exist fails here rather than counting as its parent package: a misspelled
+    literal ``import_module`` would otherwise be recorded as the wrong module.
+    ``read`` returns a module's source and whether it is a package.
     """
     modules = {*_modules(), "biff"}
     seen: set[str] = set()
@@ -482,10 +479,12 @@ def _reach(entry: str) -> set[str]:
         seen.add(module)
         parts = module.split(".")
         todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))
-        source, is_package = _source(module)
+        source, is_package = read(module)
         for base, member in _biff_imports(source, module, is_package=is_package):
-            target = f"{base}.{member}" if f"{base}.{member}" in modules else base
-            todo.append(_nearest(target, modules))
+            if base not in modules:
+                msg = f"{module} imports {base}, which is not a biff module"
+                raise LookupError(msg)
+            todo.append(f"{base}.{member}" if f"{base}.{member}" in modules else base)
     return seen
 
 
@@ -555,6 +554,33 @@ def test_reach_loads_every_package_above_a_module() -> None:
 def test_reach_follows_a_literal_dynamic_import() -> None:
     """``daemon.foreground`` loads ``daemon.server`` through ``import_module``."""
     assert "biff.daemon.server" in _reach("biff.daemon.foreground")
+
+
+def _reading(module: str, source: str) -> Callable[[str], tuple[str, bool]]:
+    """Read ``source`` for ``module`` and every other module from disk."""
+
+    def read(name: str) -> tuple[str, bool]:
+        return (source, False) if name == module else _source(name)
+
+    return read
+
+
+def test_reach_rejects_an_import_of_a_missing_module() -> None:
+    """A misspelled target fails rather than counting as its parent package."""
+    read = _reading(
+        "biff.daemon.foreground",
+        "import importlib\nimportlib.import_module('biff.daemon.servr')\n",
+    )
+    with pytest.raises(LookupError, match=r"biff\.daemon\.servr"):
+        _reach("biff.daemon.foreground", read)
+
+
+def test_reach_takes_a_name_from_a_module_as_that_module() -> None:
+    source = "from biff.daemon.app import DaemonApps\n"
+    read = _reading("biff.daemon.foreground", source)
+    reached = _reach("biff.daemon.foreground", read)
+    assert "biff.daemon.app" in reached
+    assert "biff.daemon.app.DaemonApps" not in reached
 
 
 def test_rings_toml_agrees_with_the_grid() -> None:
