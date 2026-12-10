@@ -14,8 +14,13 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.markers import has_plan_marker, write_plan_marker
-from biff.plugins.claude_code.hook import handle_pre_tool_use, handle_session_start
+from biff._stdlib import biff_data_dir
+from biff.markers import has_plan_marker, hint_dir, write_plan_marker
+from biff.plugins.claude_code.hook import (
+    handle_pre_compact,
+    handle_pre_tool_use,
+    handle_session_start,
+)
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -143,9 +148,9 @@ class TestUnresolvedRootDoesNotWedge:
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
             patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
         ):
-            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+            result = handle_pre_tool_use({"cwd": "/not/a/repo"})
 
-        assert result is None  # allowed -- no repo root to gate against
+        assert result is None  # allowed -- no repo root to key the shared bucket
 
     def test_resolved_root_without_marker_still_denies(self, tmp_path: Path) -> None:
         """The empty-root allow must not leak into the resolved-root path.
@@ -323,3 +328,98 @@ class TestSkippedSharedPlanIsDiagnosable:
         ):
             handle_pre_tool_use({"session_id": "s", "cwd": str(repo)})
         assert not any("shared" in r.getMessage() for r in caplog.records)
+
+
+def _deny_reason(result: dict[str, object] | None) -> str:
+    """Return the deny reason of a PreToolUse *result*, failing if it allows."""
+    assert result is not None, "the gate allowed the edit"
+    output = result["hookSpecificOutput"]
+    assert isinstance(output, dict)
+    return str(output["permissionDecisionReason"])
+
+
+class TestIdentifiedCallerDoesNotNeedAResolvedRoot:
+    """An identified plan is keyed by identity alone, so root resolution is moot."""
+
+    def test_no_marker_denies_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert result is not None
+
+    def test_marker_allows_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            write_plan_marker("/elsewhere", "sid", "plan")
+            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert result is None
+
+    def test_pre_compact_reads_the_plan_when_the_root_is_unresolved(
+        self, tmp_path: Path
+    ) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            write_plan_marker("/elsewhere", "sid", "ship the gate")
+            context = handle_pre_compact({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert "ship the gate" in context
+
+
+class TestPlanWrittenByAnOlderMcpServer:
+    """A server started before an upgrade keeps writing the old hint-bucket path."""
+
+    def test_legacy_marker_is_still_denied_with_a_reconnect_reason(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from biff._stdlib import get_repo_common_root
+
+        repo = _make_repo(tmp_path / "repo")
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            root = get_repo_common_root(str(repo))
+            legacy = hint_dir(root) / "plan" / "sid-old"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("plan from the old server")
+            with caplog.at_level("WARNING", logger="biff.plugins.claude_code.hook"):
+                result = handle_pre_tool_use(
+                    {"session_id": "sid-old", "cwd": str(repo)}
+                )
+
+        reason = _deny_reason(result)
+        assert "older biff MCP server" in reason
+        assert "/mcp" in reason
+        assert str(legacy) in caplog.text
+
+    def test_no_legacy_marker_keeps_the_plain_reason(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            result = handle_pre_tool_use({"session_id": "sid-new", "cwd": str(repo)})
+
+        assert "older biff MCP server" not in _deny_reason(result)
+
+
+class TestSessionStartSurvivesAnUnclearableMarker:
+    def test_context_is_still_built_and_the_path_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("pathlib.Path.cwd", return_value=repo),
+        ):
+            stuck = biff_data_dir() / "plans" / "sid-stuck"
+            stuck.mkdir(parents=True)  # a directory where the marker file belongs
+            with caplog.at_level("WARNING", logger="biff.plugins.claude_code.hook"):
+                context = handle_session_start(
+                    {"session_id": "sid-stuck", "cwd": str(repo)}
+                )
+
+        assert "Biff session starting." in context
+        assert str(stuck) in caplog.text
