@@ -1409,11 +1409,14 @@ MCP tools write them; SessionStart and PreToolUse hooks read them.
 
 | File | Writer | Reader | Purpose |
 |------|--------|--------|---------|
-| `plan-active` | `/plan` tool | PreToolUse gate (`has_plan_marker`) | Gate Edit/Write on plan-set |
+| `plan-active` (`~/.punt-labs/biff/plans/{identity}`; identity-less shared bucket at `hints/{hash}/plan/shared`) | `/plan` tool | PreToolUse gate (`has_plan_marker`) | Gate Edit/Write on plan-set |
 | `wall-active` | `/wall` tool | SessionStart (`read_wall_marker`) | Inject active wall into startup context |
 
-All files live in `~/.punt-labs/biff/hints/{hash}/` where `{hash}` is `sha256(worktree_root)[:16]`.
-Each git worktree gets its own directory to prevent cross-session races.
+Hint files and `wall-active` live in `~/.punt-labs/biff/hints/{hash}/` where `{hash}` is
+`sha256(worktree_root)[:16]`. Each git worktree gets its own directory to prevent
+cross-session races. The plan marker is the exception: an identified session's file is
+keyed by its session or agent id alone (DES-054 amendment 2026-12-10), and only the
+identity-less shared file lives under `hints/{hash}/plan/shared`.
 
 **Why not query the relay directly?** The relay is async (NATS KV or local JSON behind
 an `async def`). Hooks run as synchronous subprocesses via `biff hook claude-code <event>`.
@@ -1430,8 +1433,9 @@ Marker files are near-instant (`is_file()` or `read_text()`).
 **Staleness and multi-session:**
 
 - `plan-active` is cleared at SessionStart to prevent stale markers from a crashed session.
-  In multi-session scenarios (same worktree), one session starting clears the other's marker.
-  Collision detection already warns about this case.
+  A session clears only its own marker, keyed by its own identity; a concurrent session in
+  the same worktree keeps its own. SessionEnd clears it too, and biffd's session sweep
+  deletes markers nothing has renewed for the session retention.
 - `wall-active` includes an `expires_at` timestamp. `read_wall_marker()` checks expiry
   and auto-cleans expired markers.
 
@@ -6521,11 +6525,15 @@ real git repo rather than a git mock).
 `hints/{sha256(root)[:16]}/plan/{identity}` to `plans/{identity}` under
 `biff_data_dir()`. Session and agent ids are UUIDs, unique across repos, so a
 repo dimension adds nothing to them. Only the identity-less shared bucket
-(headless/CI/SDK, and any identity outside the safe charset) keeps the
-repo-scoped path `hint_dir(root)/plan/shared`, because two repos' unscoped
-plans must stay apart. The four public functions in `markers.py` keep their
-signatures; `_identity_component` is gone and `_plan_marker_path` makes the
-choice, so every writer and reader gets the same key. The identity ladder
+(headless/CI/SDK callers, which pass no identity) keeps the repo-scoped path
+`hint_dir(root)/plan/shared`, because two repos' unscoped plans must stay
+apart. An identity outside the safe charset is not "no identity": it owns no
+marker, so a read finds nothing, a clear removes nothing, a write raises
+`ValueError`, and the gate denies it; it never falls into the shared
+bucket, where it could read or delete a headless plan. The four public
+functions in `markers.py` keep their signatures; `_identity_component` is
+gone and `_plan_marker_path` makes the choice, so every writer and reader gets
+the same key. The identity ladder
 (`agent_id`, then `session_id`) and the guarantee above are unchanged: a
 sibling session's marker never satisfies this caller's gate.
 
@@ -6539,6 +6547,30 @@ the gate read `fad26cd3c4fcff74`. Every Edit and Write was denied with
 "Blocked: editing files requires a plan" however often `/plan` ran
 (observed on disk 2026-12-10). Keying on the one thing both sides know, the
 session identity, removes the disagreement instead of narrowing it.
+
+**Consequences.**
+
+- *Root resolution.* Because an identified marker no longer depends on the
+  repo, the gate's allow-on-unresolved-root exit applies only to an
+  identity-less caller. An identified caller whose root is unresolved is
+  checked against its own marker and denied when it has none. `PreCompact`
+  likewise reads an identified plan whatever the root.
+- *Upgrade window.* A `biff mcp` server started before the upgrade keeps
+  writing the old `hints/{hash}/plan/{identity}` file. The gate does not read
+  it, but when it denies and that file exists for the caller's identity, it
+  logs a WARNING naming the file and says an older biff MCP server wrote the
+  plan. After upgrading, reconnect the biff MCP server (`/mcp`) or restart
+  Claude Code sessions.
+- *Write failure.* The marker is written to a temp file and renamed into
+  place. A failed write raises `OSError` naming the path and saying
+  the edit gate will deny until it can be written; the MCP tool turns it into
+  a `ToolError` and the CLI prints it and exits 1, after biffd has already
+  published the plan.
+- *Cleanup.* Identity-keyed files have no repo directory to be cleared with.
+  `SessionStart` and `SessionEnd` remove the session's own marker only. The
+  gate renews the marker's modification time on every allowed edit, and
+  biffd's session sweep deletes `plans/` files unrenewed for the session
+  retention (3 days), which covers sessions that died without a `SessionEnd`.
 
 **Rejected.**
 
