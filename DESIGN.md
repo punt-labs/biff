@@ -6515,6 +6515,45 @@ tests in `tests/test_stdlib.py`, `tests/test_markers.py`,
 (the four documented-occurrence regressions, each reproduced against a
 real git repo rather than a git mock).
 
+### Amendment 2026-12-10: identified plan markers are repo-independent (PL-2118)
+
+**What changed.** An identified session's plan marker moved from
+`hints/{sha256(root)[:16]}/plan/{identity}` to `plans/{identity}` under
+`biff_data_dir()`. Session and agent ids are UUIDs, unique across repos, so a
+repo dimension adds nothing to them. Only the identity-less shared bucket
+(headless/CI/SDK, and any identity outside the safe charset) keeps the
+repo-scoped path `hint_dir(root)/plan/shared`, because two repos' unscoped
+plans must stay apart. The four public functions in `markers.py` keep their
+signatures; `_identity_component` is gone and `_plan_marker_path` makes the
+choice, so every writer and reader gets the same key. The identity ladder
+(`agent_id`, then `session_id`) and the guarantee above are unchanged: a
+sibling session's marker never satisfies this caller's gate.
+
+**Why.** The decision above fixed the *reader*: the hook resolves the repo
+from the payload `cwd`. The *writer*, the MCP `plan` tool, still resolved it
+from the MCP server's own working directory, which is the folder the Claude
+Code session started in, and the server cannot know which repo its caller
+will edit. A session started in `punt-labs` and editing in its child repo
+`anthropic-sdk-pharo` wrote its marker under hash `8508096f69f3b0b8` while
+the gate read `fad26cd3c4fcff74`. Every Edit and Write was denied with
+"Blocked: editing files requires a plan" however often `/plan` ran
+(observed on disk 2026-12-10). Keying on the one thing both sides know, the
+session identity, removes the disagreement instead of narrowing it.
+
+**Rejected.**
+
+- *Pass the caller's cwd through the MCP call.* The MCP tool-call protocol
+  carries no caller cwd, so the server has nothing to receive.
+- *Read both the old and the new path.* A fallback read keeps the defective
+  key alive and is a backwards-compatibility shim. SessionStart already
+  clears the starting session's marker, so stale files at the old path are
+  never read and need no migration.
+
+**Test.** `tests/test_plan_gate_scoping.py::TestSessionStartedInParentEditsInChildRepo`
+writes the marker with the process cwd in repo A and gates an edit whose
+payload `cwd` is repo B; it failed on main and passes now. A different
+session id in repo B is still denied.
+
 ---
 
 ## DES-056: Liveness and Activity Are Two Clocks — `last_active` vs `last_tool_at`

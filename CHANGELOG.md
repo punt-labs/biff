@@ -28,6 +28,12 @@
 
 ### Fixed
 
+- Edits are no longer denied with "Blocked: editing files requires a plan"
+  after `/plan` when a Claude Code session started in one folder edits in a
+  repository below it. The plan marker for a session is now keyed by the
+  session id alone, so the MCP server that writes it and the hook that reads
+  it agree whatever repository each resolves. Markers without a session id
+  stay per repository.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline
