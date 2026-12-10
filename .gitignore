@@ -10,6 +10,8 @@
 .env*.local
 !.env.example
 .envrc.local
+.direnv
+.biff.local
 .claude/settings.local.json
 .claude/settings.local.*
 .claude/mcp.local.json
@@ -24,6 +26,20 @@
 .punt-labs/**/local/**
 .punt-labs/**/*.local.*
 .punt-labs/quarry/captures/
+# Ethos mission lock files are per-run runtime churn, never committed.
+# missions/ is NOT blanket-ignored here -- vox's own .gitignore tracks
+# durable mission records (contract.yaml, results.yaml, reflections.yaml,
+# log.jsonl) under .punt-labs/ethos/missions/ by design. The mission-wide
+# .create.lock is covered by the global **/.create.lock below;
+# missions/**/.lock catches a per-mission lock at any nesting depth.
+# ethos owns its sessions/ entry: its storage upgrade removes that line
+# from every repo, so the template does not carry it.
+#
+# The rollout script's dedup exempts .punt-labs/ethos/ specifically
+# (ethos policy is per-repo, not universal -- see
+# gitignore-canonical-rollout.sh) so a repo's own .punt-labs/ethos/* rule
+# survives rollout untouched.
+.punt-labs/ethos/missions/**/.lock
 .punt-labs/vox/ephemeral/
 .punt-labs/vox/vox.local.md
 .punt-labs/lux.md
@@ -48,9 +64,6 @@
 .CLAUDE.md.lock
 .CLAUDE.md.punt-import.lock
 **/.create.lock
-
-# --- Retired beads tracker ---
-.beads/
 
 # --- Scratch / temp ---
 # .tmp/ is the repo-local TMPDIR (set via .envrc). We keep the directory but
@@ -155,50 +168,26 @@ timeline.xctimeline
 *.toc
 
 # === Repo-specific ===
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-dist/
-build/
-.eggs/
-*.egg
 
 # Virtual environments
-.venv/
-venv/
 
 # Data
 lancedb/
 
 # IDE
-.idea/
-.vscode/
-*.swp
-*.swo
 
 # Coverage
-htmlcov/
-.coverage
-.coverage.*
 
 # mypy
-.mypy_cache/
 
 # pytest
-.pytest_cache/
 tests/transcripts/
 
 # ruff
-.ruff_cache/
 
 # Environment
 
 # LaTeX (root-level artifacts from prfaq.tex compilation)
-*.aux
-*.log
-*.out
-*.toc
 
 # MCP (project-local, not part of plugin distribution)
 .mcp.json
@@ -209,13 +198,10 @@ tests/transcripts/
 # because the lock is named for its host file and tools differ on the suffix:
 # both .CLAUDE.md.lock and .CLAUDE.md.punt-import.lock occur. Mirrors the same
 # rule in punt-labs/team; a submodule's .gitignore does not govern this repo.
-.*.lock
 
 # Deprecated tooling
-.claude-flow/
 
 # OS
-.DS_Store
 
 # Claude Code (settings.json is tracked; everything else is local/runtime).
 # Use `.claude/*`, not `.claude/`: git cannot re-include a file whose parent
@@ -224,7 +210,6 @@ tests/transcripts/
 # the root one where bare `.claude/` covered every depth; `*/**/.claude/`
 # restores that. Nested .claude dirs hold settings.local.json, which carries
 # machine-local MCP config and absolute-path allow rules — never commit it.
-*/**/.claude/
 docs/fuzz.sty
 docs/*.mf
 docs/*.pk
@@ -290,6 +275,5 @@ scripts/test-talk-e2e.sh
 Lux.ini
 
 # Local uv overrides (depot find-links, etc.)
-uv.toml
 
 # ethos: shared machine-local zone (never track)
