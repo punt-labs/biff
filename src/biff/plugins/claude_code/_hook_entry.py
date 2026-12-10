@@ -128,7 +128,7 @@ def _cc_post_pr() -> None:
 def _cc_pre_compact() -> None:
     from biff.plugins.claude_code import hook  # noqa: PLC0415
 
-    result = hook.handle_pre_compact()
+    result = hook.handle_pre_compact(hook._read_hook_input())
     hook._emit(hook._hook_context("PreCompact", result))
 
 
