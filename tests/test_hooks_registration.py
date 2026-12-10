@@ -73,7 +73,7 @@ class TestHooksJsonWiring:
         data = json.loads(manifest.read_text())
         data["name"] = "biff"
         manifest.write_text(json.dumps(data))
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(
             [str(plugin / "hooks" / "session-start.sh")],
             cwd=tmp_path,
             env={**os.environ, "HOME": str(tmp_path)},
@@ -209,8 +209,10 @@ class TestEditGateKillSwitch:
             "HOME": str(home),
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         }
+        bash = shutil.which("bash")
+        assert bash is not None
         result = subprocess.run(
-            ["bash", str(_HOOKS_DIR / "pre-tool-gate.sh")],
+            [bash, str(_HOOKS_DIR / "pre-tool-gate.sh")],
             cwd=repo,
             env=env,
             input="{}",
