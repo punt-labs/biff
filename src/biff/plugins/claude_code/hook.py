@@ -797,11 +797,13 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
 def handle_session_end(data: dict[str, object] | None = None) -> int:
     """End the session of the SessionEnd payload through biffd.
 
-    The session's own plan marker is removed first, so it goes even when biffd
-    refuses the end.  biffd ends the one session the payload names, so a live
-    window of the same checkout keeps its row.  When biffd cannot be reached
-    the session's local files are removed and its presence row waits for
-    biffd's retention sweep.
+    The session's own plan marker is removed only once biffd accepts the end as
+    the current run's: a late exit of a replaced run, a refusal or an
+    unreachable biffd must not erase the plan a resumed run of the same session
+    id has set (the retention sweep removes what is left).  biffd ends the one
+    session the payload names, so a live window of the same checkout keeps its
+    row.  When biffd cannot be reached the session's local files are removed
+    and its presence row waits for biffd's retention sweep.
 
     Returns the number of sessions biffd ended.
 
@@ -810,8 +812,10 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
             the outcome is unknown: biffd may have ended the session).
     """
     data = data or {}
-    PlanGate.clear(_repo_common_root(data), _resolve_identity(data))
-    return _lifecycle(data).end()
+    ended = _lifecycle(data).end()
+    if ended:
+        PlanGate.clear(_repo_common_root(data), _resolve_identity(data))
+    return ended
 
 
 # ── Claude Code commands ─────────────────────────────────────────────

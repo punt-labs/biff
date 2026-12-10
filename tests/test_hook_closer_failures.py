@@ -121,7 +121,7 @@ async def test_a_refusal_for_a_newer_run_is_a_warning_and_leaves_the_files(
     with caplog.at_level(logging.WARNING):
         settled = await closer.end(_PAYLOAD)
 
-    assert settled == "ended"  # a newer run owns it; no cleanup may touch it
+    assert settled == "replaced"  # a newer run owns it; no cleanup may touch it
     assert handles.read(SessionRouting("sess-1")) == "kai:abc"
     assert "newer run" in caplog.text
 
