@@ -250,6 +250,26 @@ def _log_skipped_shared_plan(root: str, identities: tuple[str | None, ...]) -> N
         )
 
 
+def _log_legacy_plan(root: str, identities: tuple[str | None, ...]) -> bool:
+    """Warn about, and report, plan files an older biff MCP server wrote.
+
+    A long-lived ``biff mcp`` started before the identity-keyed layout keeps
+    writing ``hints/<hash>/plan/<id>``, which the gate no longer reads.  The
+    plan is never honoured; naming the file is what lets the denial be
+    traced to a stale server.
+    """
+    from biff.markers import legacy_plan_marker_paths  # noqa: PLC0415
+
+    paths = legacy_plan_marker_paths(root, identities)
+    for path in paths:
+        logger.warning(
+            "plan gate: %s was written by an older biff MCP server; "
+            "reconnect the MCP server to write the current marker",
+            path,
+        )
+    return bool(paths)
+
+
 def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
     """Hard-gate Edit/Write on a set plan.
 
@@ -309,6 +329,12 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
     if not _has_any_plan_marker(root, identities):
         _log_skipped_shared_plan(root, identities)
         logger.warning("Plan gate denied edit: no plan for this session")
+        if _log_legacy_plan(root, identities):
+            return _pre_tool_use_deny(
+                "Blocked: a plan was written by an older biff MCP server that "
+                "this gate cannot read. Reconnect the biff MCP server (/mcp) "
+                "or run `biff plan` from a shell, then retry the edit."
+            )
         return _pre_tool_use_deny(
             "Blocked: editing files requires a plan. "
             "Run /plan <what you're working on>, then retry the edit."

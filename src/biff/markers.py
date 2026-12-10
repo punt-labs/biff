@@ -95,6 +95,26 @@ def _plan_marker_path(worktree_root: str, identity: str | None) -> Path | None:
     return None
 
 
+def legacy_plan_marker_paths(
+    worktree_root: str, identities: tuple[str | None, ...]
+) -> tuple[Path, ...]:
+    """Return the repo-keyed plan files an older biff MCP server wrote for *identities*.
+
+    Diagnostic only: the gate never accepts these as a plan.  An MCP server
+    started before the identity-keyed layout keeps writing them, so finding one
+    tells the user why ``/plan`` appears not to work.
+    """
+    if not worktree_root:
+        return ()
+    legacy = hint_dir(worktree_root) / "plan"
+    return tuple(
+        path
+        for identity in identities
+        if identity is not None and _SAFE_IDENTITY_RE.fullmatch(identity)
+        if (path := legacy / identity).is_file()
+    )
+
+
 def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) -> None:
     """Write plan-active marker for PreToolUse gate, atomically.
 
