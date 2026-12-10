@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from biff.plugins.claude_code.daemon_session_end import EndOutcome
 
 __all__ = ["SessionLifecycle"]
 
@@ -55,12 +60,17 @@ class SessionLifecycle:
             "no usable session id."
         )
 
-    def end(self) -> int:
+    def end(self, on_settled: Callable[[], None] | None = None) -> int:
         """End the session the payload names through biffd.
 
         Returns how many sessions biffd ended (one, or none when the payload
-        names no session, or when biffd was not reached or holds no such
-        session: the closer then removed the session's local files itself).
+        names no session, when biffd was not reached or holds no such session
+        (the closer then removed the session's local files itself), or when a
+        newer run of the session holds it).
+
+        *on_settled*, when given, runs once the outcome is known and before any
+        error is raised, unless the session belongs to a newer run: that run's
+        plan must survive this exit.
 
         Raises:
             SessionNotEndedError: biffd refused the end hello (nothing was
@@ -74,9 +84,11 @@ class SessionLifecycle:
                 "nothing was ended",
                 sorted(self._data),
             )
+            _settle(on_settled, "fallback")
             return 0
         outcome = asyncio.run(DaemonSessionCloser.for_host().end(self._data))
-        if outcome == "fallback":
+        _settle(on_settled, outcome)
+        if outcome in ("fallback", "replaced"):
             return 0
         if outcome == "refused":
             msg = "biffd refused the session end; nothing was ended or removed"
@@ -89,11 +101,26 @@ class SessionLifecycle:
             raise SessionNotEndedError(msg)
         return 1
 
-    def end_known_daemon_session(self) -> None:
-        """After disable, ask only a running daemon about a saved session."""
+    def end_known_daemon_session(
+        self, on_settled: Callable[[], None] | None = None
+    ) -> None:
+        """After disable, ask only a running daemon about a saved session.
+
+        *on_settled* follows the rule of :meth:`end`.
+        """
         routing = HookDaemon.routing_of(self._data)
         if routing is None:
+            _settle(on_settled, "fallback")
             return
         daemon = HookDaemon.for_host(start=False)
-        if daemon.handles.read(routing):
-            asyncio.run(DaemonSessionCloser(daemon).end(self._data, tidy=False))
+        if not daemon.handles.read(routing):
+            _settle(on_settled, "fallback")
+            return
+        outcome = asyncio.run(DaemonSessionCloser(daemon).end(self._data, tidy=False))
+        _settle(on_settled, outcome)
+
+
+def _settle(on_settled: Callable[[], None] | None, outcome: EndOutcome) -> None:
+    """Run *on_settled* unless the session's current run belongs to a newer run."""
+    if on_settled is not None and outcome != "replaced":
+        on_settled()

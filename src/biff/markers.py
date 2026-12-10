@@ -93,23 +93,23 @@ def _plan_marker_path(worktree_root: str, identity: str | None) -> Path | None:
     return None
 
 
-def _legacy_plan_marker_paths(
-    worktree_root: str, identities: tuple[str | None, ...]
-) -> tuple[Path, ...]:
+def _legacy_plan_marker_paths(identities: tuple[str | None, ...]) -> tuple[Path, ...]:
     """Return the repo-keyed plan files an older biff MCP server wrote for *identities*.
 
     Diagnostic only: the gate never accepts these as a plan.  An MCP server
-    started before the identity-keyed layout keeps writing them, so finding one
-    tells the user why ``/plan`` appears not to work.
+    started before the identity-keyed layout keeps writing them, under the repo
+    where that server process started -- which need not be the checkout an edit
+    names (a workspace parent, say).  So every repo bucket is searched, not just
+    *worktree_root*'s.  Finding one tells the user why ``/plan`` appears not to
+    work.
     """
-    if not worktree_root:
-        return ()
-    legacy = hint_dir(worktree_root) / "plan"
+    buckets = biff_data_dir() / "hints"
     return tuple(
         path
         for identity in identities
         if identity is not None and _SAFE_IDENTITY_RE.fullmatch(identity)
-        if (path := legacy / identity).is_file()
+        for path in sorted(buckets.glob(f"*/plan/{identity}"))
+        if path.is_file()
     )
 
 
@@ -140,6 +140,12 @@ def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) 
             "the edit gate will deny edits until it can be written"
         )
         raise OSError(msg) from exc
+
+
+def has_plan_marker(worktree_root: str, identity: str | None) -> bool:
+    """Check whether *identity*'s plan-active marker exists."""
+    path = _plan_marker_path(worktree_root, identity)
+    return path is not None and path.is_file()
 
 
 def clear_plan_marker(worktree_root: str, identity: str | None) -> None:
@@ -245,8 +251,7 @@ class PlanGate:
     @staticmethod
     def has(root: str, identity: str | None) -> bool:
         """Check whether *identity*'s plan-active marker exists."""
-        path = _plan_marker_path(root, identity)
-        return path is not None and path.is_file()
+        return has_plan_marker(root, identity)
 
     @property
     def is_identity_less(self) -> bool:
@@ -283,7 +288,7 @@ class PlanGate:
         plan is never honoured; naming the file is what lets the denial be
         traced to a stale server.
         """
-        paths = _legacy_plan_marker_paths(self._root, self._identities)
+        paths = _legacy_plan_marker_paths(self._identities)
         for path in paths:
             logger.warning(
                 "plan gate: %s was written by an older biff MCP server; "

@@ -28,6 +28,8 @@ from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
 
 logger = logging.getLogger(__name__)
@@ -267,7 +269,9 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
             )
         return _pre_tool_use_deny(
             "Blocked: editing files requires a plan. "
-            "Run /plan <what you're working on>, then retry the edit."
+            "Run /plan <what you're working on>, then retry the edit. "
+            "If you already ran /plan since upgrading biff, reconnect the biff "
+            "MCP server (/mcp) and run /plan again before retrying the edit."
         )
     gate.renew()
     return None
@@ -797,11 +801,12 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
 def handle_session_end(data: dict[str, object] | None = None) -> int:
     """End the session of the SessionEnd payload through biffd.
 
-    The session's own plan marker is removed first, so it goes even when biffd
-    refuses the end.  biffd ends the one session the payload names, so a live
-    window of the same checkout keeps its row.  When biffd cannot be reached
-    the session's local files are removed and its presence row waits for
-    biffd's retention sweep.
+    The session's own plan marker is removed once the end's outcome is known,
+    so it goes even when biffd refuses the end, but not when the session
+    belongs to a newer run.  biffd ends the one session the payload names, so a
+    live window of the same checkout keeps its row.  When biffd cannot be
+    reached the session's local files are removed and its presence row waits
+    for biffd's retention sweep.
 
     Returns the number of sessions biffd ended.
 
@@ -810,8 +815,18 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
             the outcome is unknown: biffd may have ended the session).
     """
     data = data or {}
-    PlanGate.clear(_repo_common_root(data), _resolve_identity(data))
-    return _lifecycle(data).end()
+    return _lifecycle(data).end(_plan_clearer(data))
+
+
+def _plan_clearer(data: dict[str, object]) -> Callable[[], None]:
+    """Return the removal of the ending session's plan marker.
+
+    The session lifecycle runs it once the end's outcome is known, and skips it
+    when a newer run of the session holds the session: that run's plan stays.
+    """
+    root = _repo_common_root(data)
+    identity = _resolve_identity(data)
+    return lambda: PlanGate.clear(root, identity)
 
 
 # ── Claude Code commands ─────────────────────────────────────────────
@@ -926,7 +941,7 @@ def run_session_end() -> bool:
         if _is_biff_enabled():
             handle_session_end(data)
         else:
-            _lifecycle(data).end_known_daemon_session()
+            _lifecycle(data).end_known_daemon_session(_plan_clearer(data))
     except SessionNotEndedError:
         return True  # the cause is on stderr and in the log already
     return False

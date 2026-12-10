@@ -18,13 +18,15 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonSessionCloser", "EndOutcome"]
 
-type EndOutcome = Literal["ended", "uncertain", "refused", "fallback"]
+type EndOutcome = Literal["ended", "replaced", "uncertain", "refused", "fallback"]
 """What came of asking biffd to end a session.
 
-``ended``: it is ended, or belongs to a newer run; ``uncertain``: the end was
-sent and may or may not have happened; ``refused``: biffd answered the hello
-with a refusal and ended nothing; ``fallback``: biffd was not reached or holds
-no such session, so the closer removed the session's local files itself.
+``ended``: it is ended; ``replaced``: it belongs to a newer run, which biffd
+left as it is (so the newer run's local files and plan must be kept);
+``uncertain``: the end was sent and may or may not have happened; ``refused``:
+biffd answered the hello with a refusal and ended nothing; ``fallback``: biffd
+was not reached or holds no such session, so the closer removed the session's
+local files itself.
 """
 
 logger = logging.getLogger(__name__)
@@ -102,7 +104,7 @@ class DaemonSessionCloser:
                     routing.session_id,
                     UnloggableError.loggable(exc),
                 )
-                return "ended"
+                return "replaced"
             if sent and exc.code is not ErrorCode.SESSION_ENDED:
                 return self._uncertain(routing, exc)
             if not sent:
@@ -174,7 +176,7 @@ class DaemonSessionCloser:
             UnloggableError.loggable(cause),
             self._what_became_of_the_files(tidy=tidy, keeps=keeps),
         )
-        return "fallback"
+        return "replaced" if keeps else "fallback"
 
     @staticmethod
     def _what_became_of_the_files(*, tidy: bool, keeps: bool) -> str:
@@ -186,3 +188,4 @@ class DaemonSessionCloser:
     def _tell(routing: SessionRouting, what: str) -> None:
         """Say on stderr what became of the session, for whoever runs the hook."""
         sys.stderr.write(f"biff: session {routing.session_id} {what}\n")
+ession_id} {what}\n")
