@@ -677,6 +677,39 @@ class TestHandleSessionEnd:
         active = tmp_path / ".punt-labs" / "biff" / "active"
         assert [p.name for p in active.iterdir()] == [sibling.replace(":", "-")]
 
+    def test_the_ending_session_takes_its_plan_marker_with_it(
+        self, tmp_path: Path
+    ) -> None:
+        from biff.markers import write_plan_marker
+
+        plans = tmp_path / ".punt-labs" / "biff" / "plans"
+        write_plan_marker("/repo", "sid-1", "mine")
+        write_plan_marker("/repo", "sid-2", "sibling's")
+
+        handle_session_end({"session_id": "sid-1"})
+
+        assert [p.name for p in plans.iterdir()] == ["sid-2"]
+
+    def test_an_end_biffd_refuses_still_clears_the_plan_marker(
+        self, tmp_path: Path
+    ) -> None:
+        from biff.markers import has_plan_marker, write_plan_marker
+        from biff.plugins.claude_code.session_errors import SessionNotEndedError
+
+        write_plan_marker("/repo", "sid-1", "mine")
+
+        class Refusing:
+            def end(self) -> int:
+                raise SessionNotEndedError("biffd refused")
+
+        with (
+            patch("biff.plugins.claude_code.hook._lifecycle", return_value=Refusing()),
+            pytest.raises(SessionNotEndedError),
+        ):
+            handle_session_end({"session_id": "sid-1"})
+
+        assert not has_plan_marker("/repo", "sid-1")
+
     def test_a_payload_without_a_session_changes_nothing(self, tmp_path: Path) -> None:
         key = _open_session_files(tmp_path, "sid-1", "my-repo")
 

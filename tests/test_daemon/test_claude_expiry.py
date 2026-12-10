@@ -7,6 +7,8 @@ retention ends like an own end), the retention obligations, ``shownDormant`` and
 
 from __future__ import annotations
 
+import os
+import time
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -79,6 +81,22 @@ async def test_an_expired_session_takes_its_status_files_with_it(
 
     kept = sorted(p.name for p in harness.unread_dir.iterdir())
     assert kept == [n for n in other if n.startswith("s-someone-else")]
+
+
+async def test_retention_removes_plan_markers_untouched_for_that_long(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plan marker has no session record to expire with, so the sweep ages it."""
+    plans = harness.unread_dir.parent / "plans"
+    plans.mkdir(parents=True)
+    (plans / "s-idle").write_text("old plan")
+    (plans / "s-active").write_text("recent plan")
+    two_hours_ago = time.time() - 7200
+    os.utime(plans / "s-idle", (two_hours_ago, two_hours_ago))
+
+    await _sweep(harness, monkeypatch, 3600.0)
+
+    assert [p.name for p in plans.iterdir()] == ["s-active"]
 
 
 async def test_a_session_with_a_connection_never_expires(

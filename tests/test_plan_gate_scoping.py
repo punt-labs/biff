@@ -7,7 +7,9 @@ markers, and a CLI plan update is tested with the daemon CLI.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
@@ -423,3 +425,22 @@ class TestSessionStartSurvivesAnUnclearableMarker:
 
         assert "Biff session starting." in context
         assert str(stuck) in caplog.text
+
+
+class TestAllowedEditKeepsTheMarkerFresh:
+    """The retention sweep ages markers by mtime, so use must renew it."""
+
+    def test_an_allowed_edit_refreshes_the_marker_mtime(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            write_plan_marker("/repo", "sid-1", "plan")
+            marker = biff_data_dir() / "plans" / "sid-1"
+            week_ago = time.time() - 7 * 86400
+            os.utime(marker, (week_ago, week_ago))
+
+            with patch(
+                "biff.plugins.claude_code.hook._repo_common_root", return_value="/repo"
+            ):
+                allowed = handle_pre_tool_use({"session_id": "sid-1", "cwd": "/repo"})
+
+            assert allowed is None
+            assert marker.stat().st_mtime > week_ago + 86400
