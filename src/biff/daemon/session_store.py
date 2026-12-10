@@ -297,6 +297,13 @@ class CliSessionStore:
             entries = list((self.root.parent / "plans").iterdir())
         except FileNotFoundError:
             return 0
+        except OSError:
+            logger.warning(
+                "cannot list plan markers in %s",
+                self.root.parent / "plans",
+                exc_info=True,
+            )
+            return 0
         removed = 0
         for entry in entries:
             try:
