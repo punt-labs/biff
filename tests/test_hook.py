@@ -686,13 +686,16 @@ class TestHandleSessionEnd:
         write_plan_marker("/repo", "sid-1", "mine")
         write_plan_marker("/repo", "sid-2", "sibling's")
 
-        handle_session_end({"session_id": "sid-1"})
+        class Ended:
+            def end(self) -> int:
+                return 1
+
+        with patch("biff.plugins.claude_code.hook._lifecycle", return_value=Ended()):
+            handle_session_end({"session_id": "sid-1"})
 
         assert [p.name for p in plans.iterdir()] == ["sid-2"]
 
-    def test_an_end_biffd_refuses_still_clears_the_plan_marker(
-        self, tmp_path: Path
-    ) -> None:
+    def test_an_end_biffd_refuses_keeps_the_plan_marker(self, tmp_path: Path) -> None:
         from biff.markers import PlanGate, write_plan_marker
         from biff.plugins.claude_code.session_errors import SessionNotEndedError
 
@@ -708,7 +711,7 @@ class TestHandleSessionEnd:
         ):
             handle_session_end({"session_id": "sid-1"})
 
-        assert not PlanGate.has("/repo", "sid-1")
+        assert PlanGate.has("/repo", "sid-1")
 
     def test_a_payload_without_a_session_changes_nothing(self, tmp_path: Path) -> None:
         key = _open_session_files(tmp_path, "sid-1", "my-repo")

@@ -16,8 +16,11 @@ from biff.client.connection import (
     DaemonError,
 )
 from biff.frame_reply import ErrorCode
+from biff.markers import PlanGate, write_plan_marker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.plugins.claude_code.hook import handle_session_end
 from biff.plugins.claude_code.hook_daemon import HookDaemon
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionRouting
 
@@ -211,3 +214,55 @@ async def test_a_failure_removing_the_files_after_a_confirmed_end_is_still_an_en
 
     assert settled == "ended"
     assert "could not remove" in caplog.text
+
+
+class TestPlanMarkerAtSessionEnd:
+    """The ending session's plan goes only when biffd accepts the end as its run's."""
+
+    @pytest.fixture(autouse=True)
+    def _plan(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        write_plan_marker("/work/repo", "sess-1", "the resumed run's plan")
+
+    @staticmethod
+    def _end_through(
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        connect: Callable[[ClientIdentity], Awaitable[DaemonClient]],
+    ) -> None:
+        closer = DaemonSessionCloser(_daemon(tmp_path, connect))
+        monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: closer)
+        handle_session_end(_PAYLOAD)
+
+    def test_a_replaced_runs_late_exit_leaves_the_new_runs_plan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        newer = DaemonError(ErrorCode.SESSION_REPLACED, "run 1 is not the current run")
+
+        self._end_through(monkeypatch, tmp_path, _refusing(newer))
+
+        assert PlanGate.has("/work/repo", "sess-1")
+
+    def test_the_current_runs_exit_clears_its_plan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._end_through(monkeypatch, tmp_path, _connecting(None))
+
+        assert not PlanGate.has("/work/repo", "sess-1")
+
+    def test_an_end_biffd_refuses_keeps_the_plan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refusal = DaemonError(ErrorCode.INVALID_PARAMS, "relay settings differ")
+
+        with pytest.raises(SessionNotEndedError):
+            self._end_through(monkeypatch, tmp_path, _refusing(refusal))
+
+        assert PlanGate.has("/work/repo", "sess-1")
+
+    def test_an_unreachable_biffd_keeps_the_plan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._end_through(monkeypatch, tmp_path, _refusing(ConnectionError("down")))
+
+        assert PlanGate.has("/work/repo", "sess-1")
