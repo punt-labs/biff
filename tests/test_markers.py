@@ -141,6 +141,63 @@ class TestPlanMarker:
             assert not escaped.resolve().is_file()
 
 
+class TestPlanMarkerWriteFailure:
+    """A failed write is a domain error that names the path and the consequence."""
+
+    def test_unwritable_directory_raises_a_domain_error(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            plans = biff_data_dir() / "plans"
+            plans.parent.mkdir(parents=True)
+            plans.write_text("a file where the directory should be")
+            with pytest.raises(markers.PlanMarkerError) as excinfo:
+                write_plan_marker("/test/root", "sid-1", "plan")
+        message = str(excinfo.value)
+        assert str(plans / "sid-1") in message
+        assert "edit gate will deny" in message
+
+    def test_failed_replace_keeps_the_old_marker_and_leaves_no_temp_file(
+        self, tmp_path: Path
+    ) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", "sid-1", "old plan")
+            with (
+                patch("os.replace", side_effect=OSError("disk gone")),
+                pytest.raises(markers.PlanMarkerError, match="disk gone"),
+            ):
+                write_plan_marker("/test/root", "sid-1", "new plan")
+            assert read_plan_marker("/test/root", "sid-1") == "old plan"
+            assert [f.name for f in (biff_data_dir() / "plans").iterdir()] == ["sid-1"]
+
+
+class TestPlanMarkerReadFailure:
+    """An unreadable marker reads as absent, and says why."""
+
+    def test_undecodable_bytes_read_as_absent_with_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", "sid-1", "plan")
+            path = biff_data_dir() / "plans" / "sid-1"
+            path.write_bytes(b"\xff\xfe not utf-8")
+            with caplog.at_level(logging.WARNING, logger="biff.markers"):
+                assert read_plan_marker("/test/root", "sid-1") is None
+        assert str(path) in caplog.text
+
+    def test_permission_error_reads_as_absent_with_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", "sid-1", "plan")
+            path = biff_data_dir() / "plans" / "sid-1"
+            with (
+                patch("pathlib.Path.read_text", side_effect=PermissionError("denied")),
+                caplog.at_level(logging.WARNING, logger="biff.markers"),
+            ):
+                assert read_plan_marker("/test/root", "sid-1") is None
+        assert str(path) in caplog.text
+        assert "denied" in caplog.text
+
+
 class TestUnsafeIdentityNeverTouchesTheSharedBucket:
     """An invalid identity is not 'no identity': it owns no marker at all."""
 
