@@ -11062,3 +11062,29 @@ record starts at
   parse, call REST and format.
 - *Keeping tool-description changes as a backup signal.* It needs logic in a
   per-session process, which the design removes.
+
+**Amendment 2026-12-10 (directed by Jim, 2026-12-09).**
+
+1. **Reads are sync; writes are async.** biffd records a write, replies that
+   it is accepted with a job id, and pushes a notice when it finishes. The
+   command line returns on acceptance, with no flag to wait. Every write
+   carries a client-chosen request id. A write is sync only as a named
+   exception.
+2. **The Python client library stays** after the command line moves to Rust.
+   Scripting biff from Python is a use worth keeping.
+3. **`biff doctor` fails on any version mismatch** between the command line
+   and biffd.
+4. **opencode needs a plugin.** One opencode server shares one MCP connection
+   across many sessions, so a plugin writes the session onto every call. This
+   answers the objection in DES-095 that "one shared HTTP endpoint cannot tell
+   sessions apart", and amends it: biffd may serve MCP over HTTP when every
+   call carries its session.
+5. **The pi extension moves into biff.** It is TypeScript and has no client
+   class. It reaches biffd's REST and events interfaces directly or by running
+   `biff` commands, `biff watch` among them; which is not decided. Today it
+   lives in the `pi-tools` repository and drives a `biff` REPL in tmux.
+6. **`biff watch` stays.** It is the events interface on the command line.
+
+Not yet settled: whether opencode can present a client certificate to biffd,
+and how biffd holding each person's signing key (DES-094) fits a biffd that
+serves many users.

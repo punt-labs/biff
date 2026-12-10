@@ -6,7 +6,9 @@ This document applies the Punt Labs tool architecture
 (`punt-kit/docs/designs/tool-architecture.md`) to biff. It says how biff runs
 and how its code is laid out once biff follows that design.
 [package-structure.md](package-structure.md) describes the layout the checks
-enforce until the code is split.
+enforce until the code is split. [biffd.md](biffd.md) describes biffd as it is
+built: `biff mcp` is still the per-session MCP client there, and biffd does not
+yet serve MCP itself.
 
 ## 1. Terms
 
@@ -32,12 +34,22 @@ biffd offers three interfaces, and each one only calls an operation.
 | Interface | Carries | Used by |
 |-----------|---------|---------|
 | REST | Every command and every hook | The client class, and `mcp-proxy` for hooks |
-| MCP | Tool calls from AI tools | `mcp-proxy` for Claude Code; Devin and opencode directly |
-| Events | Notices | The client class, over a WebSocket it opens |
+| MCP | Tool calls from AI tools | `mcp-proxy` for Claude Code. Devin and opencode connect directly only if they can present a client certificate; otherwise they also go through `mcp-proxy` |
+| Events | Notices | The client class, over a WebSocket it opens. `biff watch` is the same interface on the command line: it prints one JSON line per notice |
 
-pi uses neither `mcp-proxy` nor MCP: its extension runs inside pi and calls the
-client class, so it reaches biffd over REST and events like any other program
-using the library. This has not been checked against pi.
+pi uses neither `mcp-proxy` nor MCP. Its extension is TypeScript running inside
+pi, and there is no TypeScript client class. It reaches biffd's REST and events
+interfaces either directly or by running `biff` commands, `biff watch` among
+them. Which of the two is not decided.
+
+opencode needs a plugin as well as the MCP entry. One opencode server hosts
+many sessions and shares one MCP connection across them, so the connection
+cannot say which session is calling. The plugin writes the session onto every
+tool call, reports session start and end, and turns a notice into a prompt in
+the right session.
+
+What is said here about opencode and pi comes from their documentation and has
+not been run.
 
 ```mermaid
 flowchart LR
@@ -48,9 +60,11 @@ flowchart LR
     other["Devin, opencode"] -- "MCP" --> mcp
     person["Person, script, CI"] --> cli["biff command line (Rust): parse, call, format"]
     cli --> client["client class and its read cache"]
-    program["Program using the library, and pi"] --> client
+    program["Program using the library"] --> client
     client -- "commands" --> rest
     events -- "notices" --> client
+    pi["pi extension (TypeScript)"] -- "commands, directly or through biff" --> rest
+    events -- "notices" --> pi
 
     subgraph biffd["biffd: local or remote, mutual TLS on every connection"]
         mcp["MCP"] --> ops["operations: all logic"]
@@ -71,6 +85,17 @@ biff's logic or connects to the relay.
 - **Hooks carry no logic.** `mcp-proxy` sends each hook's input to biffd and
   prints the reply. Two checks stay local, one line each: the kill switch, and
   whether biff is on in this repository, read from the read cache.
+- **A write returns when it is accepted.** `biff write` exits zero once biffd
+  has recorded the message, not once it is delivered. Reads, such as
+  `biff who`, answer in the same request. The command line has no flag to wait.
+  A failure found after acceptance reaches the sender as a notice.
+- **Every write carries a request id** the client chooses. biffd keeps recent
+  request ids with their results and checks them before it records a write. A
+  repeat returns the stored result, so a retry after a dropped connection does
+  not send twice. How long biffd keeps them is set with the daemon protocol.
+- **A tool that cannot present a client certificate starts `mcp-proxy`.**
+  opencode's MCP configuration documents request headers, not certificates.
+  Whether it can connect to biffd directly has not been tested.
 - **The command line is a Rust program.** It starts faster than Python, and
   biffd is expected to move to Rust, so the two will share code.
 - **The commands keep their names.** `biff write`, `biff finger`, `biff wall`
@@ -88,7 +113,8 @@ A **distribution** is one Python package on PyPI. A **crate** is the same thing
 in Rust. Each holds a fixed set of folders, called **subpackages** in Python
 and modules in Rust. The **wire types** are the request, reply and notice
 shapes that biffd and its clients both use; they are generated for both
-languages from one schema file, so no two sides can disagree.
+languages from one schema file, so no two sides can disagree. The schema
+format is chosen in the Punt Labs design, where it is still open.
 
 The repository holds two languages: Python for biffd and the Python library,
 and Rust for the command line with the Rust wire and client crates it uses.
