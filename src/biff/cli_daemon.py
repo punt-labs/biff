@@ -17,6 +17,7 @@ from biff.client.nudge import DaemonNudge
 from biff.config import load_cli_config
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
+from biff.markers import PlanMarkerError
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.safe_lines import SafeLines
@@ -144,8 +145,9 @@ class DaemonCommand:
     process holds none, and starts the daemon first when it is down.
     """
 
-    FAILURES = (ValueError, OSError, TimeoutError, DaemonError)
-    """What a command fails with: a bad session, or an absent or refusing biffd."""
+    FAILURES = (ValueError, OSError, TimeoutError, DaemonError, PlanMarkerError)
+    """What a command fails with: a bad session, an absent or refusing biffd, or a
+    plan-gate marker that cannot be written."""
 
     @staticmethod
     def words_of(failure: Exception) -> str:
@@ -229,8 +231,10 @@ class DaemonCommand:
     async def plan(self, message: str) -> Answer:
         """Set the plan, then sync the plan-gate marker in this process.
 
-        The marker is keyed on this repository and the harness session, which
-        biffd does not have.  A bead id expands here for the same reason.
+        The marker is keyed on the harness session, which biffd does not have.
+        A bead id expands here for the same reason.  When the marker cannot be
+        written the plan is already published; the error says the edit gate will
+        deny until it can be.
         """
         message = expand_bead_id(message)
         answer = await self.call("plan", message=message)
