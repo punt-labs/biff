@@ -18,7 +18,7 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
-from biff._stdlib import get_repo_common_root
+from biff._stdlib import biff_data_dir, get_repo_common_root
 from biff.client.connection import (
     ClientIdentity,
     ConnectionLostError,
@@ -479,6 +479,19 @@ async def test_a_plan_goes_to_biffd_and_its_marker_is_written_here(
         1,
         "mine",
     )
+
+
+async def test_a_plan_whose_marker_cannot_be_written_is_a_tool_error(
+    rig: DaemonRig,
+) -> None:
+    kai = await rig.client("kai")
+
+    plans = biff_data_dir() / "plans"
+    plans.parent.mkdir(parents=True, exist_ok=True)
+    plans.write_text("a file where the plans directory belongs")
+
+    with pytest.raises(ToolError, match=r"plan was published.*edit gate will deny"):
+        await kai.call("plan", message="mine")
 
 
 async def test_an_auto_plan_that_keeps_the_manual_one_rewrites_the_marker(

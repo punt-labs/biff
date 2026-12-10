@@ -8,6 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff._stdlib import biff_data_dir
 from biff.cli_daemon import DaemonCommand
 from biff.client.connection import DaemonUnreachableError
 from biff.client.nudge import DaemonNudge
@@ -99,6 +100,20 @@ async def test_plan_syncs_the_marker_in_the_calling_repository(
     await answer.deliver(lambda result: None)
     (record,) = CliSessionStore.default().list()
     assert has_plan_marker(str(repo), record.session_id)
+
+
+async def test_a_plan_whose_marker_cannot_be_written_fails_the_command_clearly(
+    harness: Harness, repo: Path
+) -> None:
+    plans = biff_data_dir() / "plans"
+    plans.parent.mkdir(parents=True, exist_ok=True)
+    plans.write_text("a file where the plans directory belongs")
+
+    with pytest.raises(DaemonCommand.FAILURES) as excinfo:
+        await _command(harness).plan("ship biffd")
+
+    assert type(excinfo.value).__name__ == "PlanMarkerError"
+    assert "edit gate will deny" in str(excinfo.value)
 
 
 @pytest.fixture
