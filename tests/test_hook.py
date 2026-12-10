@@ -693,7 +693,7 @@ class TestHandleSessionEnd:
     def test_an_end_biffd_refuses_still_clears_the_plan_marker(
         self, tmp_path: Path
     ) -> None:
-        from biff.markers import has_plan_marker, write_plan_marker
+        from biff.markers import PlanGate, write_plan_marker
         from biff.plugins.claude_code.session_errors import SessionNotEndedError
 
         write_plan_marker("/repo", "sid-1", "mine")
@@ -708,7 +708,7 @@ class TestHandleSessionEnd:
         ):
             handle_session_end({"session_id": "sid-1"})
 
-        assert not has_plan_marker("/repo", "sid-1")
+        assert not PlanGate.has("/repo", "sid-1")
 
     def test_a_payload_without_a_session_changes_nothing(self, tmp_path: Path) -> None:
         key = _open_session_files(tmp_path, "sid-1", "my-repo")
@@ -1209,7 +1209,7 @@ def _gate_mocks(*, plan: bool):
             "biff.plugins.claude_code.hook._repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
-        patch("biff.markers.has_plan_marker", return_value=plan),
+        patch("biff.markers.PlanGate.has", return_value=plan),
     )
 
 
@@ -1342,7 +1342,7 @@ class TestHandlePreToolUse:
                 return_value=_FAKE_WORKTREE,
             ),
             patch(
-                "biff.markers.has_plan_marker", side_effect=_plan_by_identity
+                "biff.markers.PlanGate.has", side_effect=_plan_by_identity
             ) as mock_has,
         ):
             result = handle_pre_tool_use(
@@ -1389,7 +1389,7 @@ class TestHandlePreToolUse:
                 "biff.plugins.claude_code.hook._repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
-            patch("biff.markers.has_plan_marker", side_effect=_plan_by_identity),
+            patch("biff.markers.PlanGate.has", side_effect=_plan_by_identity),
         ):
             result = handle_pre_tool_use(
                 {"agent_id": my_agent, "session_id": my_session}
@@ -1420,7 +1420,7 @@ class TestPreToolUseFailsClosed:
                 "biff.plugins.claude_code.hook._repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
-            patch("biff.markers.has_plan_marker", side_effect=OSError("boom")),
+            patch("biff.markers.PlanGate.has", side_effect=OSError("boom")),
             patch("biff.plugins.claude_code.hook._emit", side_effect=emitted.append),
         ):
             cc_pre_tool_use()
@@ -1458,17 +1458,17 @@ class TestZSpecPlanConsistency:
 
     def test_session_start_clears_plan_marker(self, tmp_path: Path) -> None:
         """SessionStart clears its own stale marker (planSet'(identity) = zfalse)."""
-        from biff.markers import has_plan_marker, write_plan_marker
+        from biff.markers import PlanGate, write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-1", "stale plan")
-            assert has_plan_marker(_FAKE_WORKTREE, "sid-1")
+            assert PlanGate.has(_FAKE_WORKTREE, "sid-1")
             with patch(
                 "biff.plugins.claude_code.hook._get_git_branch", return_value="main"
             ):
                 handle_session_start({"session_id": "sid-1"})
-            assert not has_plan_marker(_FAKE_WORKTREE, "sid-1")
+            assert not PlanGate.has(_FAKE_WORKTREE, "sid-1")
 
     def test_session_start_does_not_clear_sibling_identity(
         self, tmp_path: Path
@@ -1480,7 +1480,7 @@ class TestZSpecPlanConsistency:
         the ONE shared marker file, revoking a plan another session's gate
         was already relying on.
         """
-        from biff.markers import has_plan_marker, write_plan_marker
+        from biff.markers import PlanGate, write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
@@ -1489,7 +1489,7 @@ class TestZSpecPlanConsistency:
                 "biff.plugins.claude_code.hook._get_git_branch", return_value="main"
             ):
                 handle_session_start({"session_id": "sid-new"})
-            assert has_plan_marker(_FAKE_WORKTREE, "sid-sibling")
+            assert PlanGate.has(_FAKE_WORKTREE, "sid-sibling")
 
 
 class TestZSpecSessionEndCleanup:

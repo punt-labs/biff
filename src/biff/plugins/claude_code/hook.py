@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
+from biff.markers import PlanGate
 from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.unloggable import UnloggableError
@@ -199,77 +200,6 @@ def _resolve_identity(data: dict[str, object]) -> str | None:
     return None
 
 
-def _identity_candidates(data: dict[str, object]) -> tuple[str | None, ...]:
-    """Return this caller's own identities in gate-read preference order.
-
-    The gate's *write* path is scoped to a single identity — the caller's
-    preferred one from :func:`_resolve_identity`, so a ``SessionStart``
-    can never wipe a sibling's marker (om9's core invariant). The *read*
-    path, in contrast, walks a preference list of *this caller's own*
-    identities:
-
-    1. ``agent_id`` — a dispatched in-process subagent's own id, delivered
-       on its tool-call payloads.
-    2. ``session_id`` — the top-level session. A subagent whose
-       ``Bash``-invoked ``biff plan`` wrote under the leader's
-       ``session_id`` (no channel today for a subagent's ``Bash`` to learn
-       its own ``agent_id``) would, on an ``agent_id``-only read, find no
-       marker and strand every edit (DES-054 RISK-2).
-    3. ``None`` (the shared bucket) — only when the payload carries no
-       identity at all, so headless/CI/SDK writes remain visible.  An
-       identified caller never reads it: the shared bucket is where an
-       unscoped CLI ``biff plan`` writes, and it must not authorize a
-       session it knows nothing about.
-    """
-    ids = (data.get(key) for key in ("agent_id", "session_id"))
-    return tuple(dict.fromkeys(v for v in ids if isinstance(v, str) and v)) or (None,)
-
-
-def _has_any_plan_marker(root: str, identities: tuple[str | None, ...]) -> bool:
-    """Check whether any listed identity has a plan marker.
-
-    *root* matters only to the identity-less shared bucket (``None``); an
-    identified caller's marker is keyed by identity alone.
-    """
-    from biff.markers import has_plan_marker  # noqa: PLC0415
-
-    return any(has_plan_marker(root, identity) for identity in identities)
-
-
-def _log_skipped_shared_plan(root: str, identities: tuple[str | None, ...]) -> None:
-    """Say so when a plan exists only in the shared bucket an identified caller skips.
-
-    The CLI writes the shared bucket when its environment lacks the session id
-    the hook payload carries; without this line the resulting denial after
-    ``biff plan`` would have no visible cause.
-    """
-    if root and None not in identities and _has_any_plan_marker(root, (None,)):
-        logger.info(
-            "plan gate: a plan exists in the shared bucket but was skipped for "
-            "an identified session; run /plan from this session to set its own"
-        )
-
-
-def _log_legacy_plan(root: str, identities: tuple[str | None, ...]) -> bool:
-    """Warn about, and report, plan files an older biff MCP server wrote.
-
-    A long-lived ``biff mcp`` started before the identity-keyed layout keeps
-    writing ``hints/<hash>/plan/<id>``, which the gate no longer reads.  The
-    plan is never honoured; naming the file is what lets the denial be
-    traced to a stale server.
-    """
-    from biff.markers import legacy_plan_marker_paths  # noqa: PLC0415
-
-    paths = legacy_plan_marker_paths(root, identities)
-    for path in paths:
-        logger.warning(
-            "plan gate: %s was written by an older biff MCP server; "
-            "reconnect the MCP server to write the current marker",
-            path,
-        )
-    return bool(paths)
-
-
 def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
     """Hard-gate Edit/Write on a set plan.
 
@@ -318,18 +248,18 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
         return None
 
     root = _repo_common_root(data)
-    identities = _identity_candidates(data)
-    if not root and None in identities:
+    gate = PlanGate.for_payload(root, data)
+    if not root and gate.is_identity_less:
         logger.warning(
             "plan gate: repo-common-root unresolved; allowing edit rather "
             "than wedging on the shared default bucket"
         )
         return None
 
-    if not _has_any_plan_marker(root, identities):
-        _log_skipped_shared_plan(root, identities)
+    if not gate.has_plan():
+        gate.log_skipped_shared()
         logger.warning("Plan gate denied edit: no plan for this session")
-        if _log_legacy_plan(root, identities):
+        if gate.log_legacy():
             return _pre_tool_use_deny(
                 "Blocked: a plan was written by an older biff MCP server that "
                 "this gate cannot read. Reconnect the biff MCP server (/mcp) "
@@ -339,6 +269,7 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
             "Blocked: editing files requires a plan. "
             "Run /plan <what you're working on>, then retry the edit."
         )
+    gate.renew()
     return None
 
 
@@ -787,17 +718,11 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     for om9's core mechanism ("one session's start wipes every session's
     marker").
     """
-    from biff.markers import clear_plan_marker, read_wall_marker  # noqa: PLC0415
+    from biff.markers import read_wall_marker  # noqa: PLC0415
 
     data = data or {}
     worktree = _repo_common_root(data)
-    identity = _resolve_identity(data)
-    try:
-        clear_plan_marker(worktree, identity)
-    except OSError as exc:
-        # A stale marker we cannot remove must not abort session startup; the
-        # warning names the file so the leftover plan can be traced.
-        logger.warning("cannot clear the plan marker %s: %s", exc.filename, exc)
+    PlanGate.clear(worktree, _resolve_identity(data))
 
     parts: list[str] = [
         "Biff session starting.",
@@ -872,9 +797,11 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
 def handle_session_end(data: dict[str, object] | None = None) -> int:
     """End the session of the SessionEnd payload through biffd.
 
-    biffd ends the one session the payload names, so a live window of the same
-    checkout keeps its row.  When biffd cannot be reached the session's local
-    files are removed and its presence row waits for biffd's retention sweep.
+    The session's own plan marker is removed first, so it goes even when biffd
+    refuses the end.  biffd ends the one session the payload names, so a live
+    window of the same checkout keeps its row.  When biffd cannot be reached
+    the session's local files are removed and its presence row waits for
+    biffd's retention sweep.
 
     Returns the number of sessions biffd ended.
 
@@ -882,7 +809,9 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
         SessionNotEndedError: biffd refused the end, or did not confirm it (then
             the outcome is unknown: biffd may have ended the session).
     """
-    return _lifecycle(data or {}).end()
+    data = data or {}
+    PlanGate.clear(_repo_common_root(data), _resolve_identity(data))
+    return _lifecycle(data).end()
 
 
 # ── Claude Code commands ─────────────────────────────────────────────

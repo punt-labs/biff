@@ -16,7 +16,7 @@ from biff.commands import CommandResult
 from biff.daemon import methods as methods_module
 from biff.daemon.methods import Methods, Outcome
 from biff.daemon.session_store import CliSessionStore
-from biff.markers import has_plan_marker
+from biff.markers import PlanGate
 from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
 from biff.supervision.health import HealthProbes
@@ -99,7 +99,7 @@ async def test_plan_syncs_the_marker_in_the_calling_repository(
     answer = await _command(harness).plan("ship biffd")
     await answer.deliver(lambda result: None)
     (record,) = CliSessionStore.default().list()
-    assert has_plan_marker(str(repo), record.session_id)
+    assert PlanGate.has(str(repo), record.session_id)
 
 
 async def test_a_plan_whose_marker_cannot_be_written_fails_the_command_clearly(
@@ -112,7 +112,7 @@ async def test_a_plan_whose_marker_cannot_be_written_fails_the_command_clearly(
     with pytest.raises(DaemonCommand.FAILURES) as excinfo:
         await _command(harness).plan("ship biffd")
 
-    assert type(excinfo.value).__name__ == "PlanMarkerError"
+    assert isinstance(excinfo.value, OSError)
     assert "edit gate will deny" in str(excinfo.value)
 
 

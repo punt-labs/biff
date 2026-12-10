@@ -12,12 +12,13 @@ import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
 
 from biff._stdlib import biff_data_dir
-from biff.markers import has_plan_marker, hint_dir, write_plan_marker
+from biff.markers import PlanGate, hint_dir, write_plan_marker
 from biff.plugins.claude_code.hook import (
     handle_pre_compact,
     handle_pre_tool_use,
@@ -63,7 +64,7 @@ class TestWorktreeVsMainRootMismatch:
             write_plan_marker(root_from_worktree, "sid-1", "worktree plan")
 
             root_from_main = get_repo_common_root(str(main))
-            assert has_plan_marker(root_from_main, "sid-1")
+            assert PlanGate.has(root_from_main, "sid-1")
 
 
 class TestSubagentCwdDiffersFromAmbientCwd:
@@ -136,7 +137,7 @@ class TestConcurrentSessionStartDoesNotClearSibling:
             with patch("pathlib.Path.cwd", return_value=repo):
                 handle_session_start({"session_id": "sid-new", "cwd": str(repo)})
 
-            assert has_plan_marker(root, "sid-sibling")
+            assert PlanGate.has(root, "sid-sibling")
 
 
 class TestUnresolvedRootDoesNotWedge:
@@ -283,11 +284,11 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
 
             root = get_repo_common_root(str(repo))
             PlanMarker.sync("cli plan")
-            assert has_plan_marker(root, "my-session")
-            assert not has_plan_marker(root, None)
+            assert PlanGate.has(root, "my-session")
+            assert not PlanGate.has(root, None)
             assert handle_pre_tool_use({"session_id": "other", "cwd": str(repo)})
             handle_session_start({"session_id": "my-session", "cwd": str(repo)})
-            assert not has_plan_marker(root, "my-session")
+            assert not PlanGate.has(root, "my-session")
 
     def test_a_malformed_environment_session_falls_to_the_shared_bucket(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -309,7 +310,7 @@ class TestSkippedSharedPlanIsDiagnosable:
             from biff._stdlib import get_repo_common_root
 
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
-            with caplog.at_level("INFO", logger="biff.plugins.claude_code.hook"):
+            with caplog.at_level("INFO", logger="biff.markers"):
                 result = handle_pre_tool_use(
                     {"session_id": "skewed-session", "cwd": str(repo)}
                 )
@@ -326,7 +327,7 @@ class TestSkippedSharedPlanIsDiagnosable:
         repo = _make_repo(tmp_path / "repo")
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            caplog.at_level("INFO", logger="biff.plugins.claude_code.hook"),
+            caplog.at_level("INFO", logger="biff.markers"),
         ):
             handle_pre_tool_use({"session_id": "s", "cwd": str(repo)})
         assert not any("shared" in r.getMessage() for r in caplog.records)
@@ -335,8 +336,7 @@ class TestSkippedSharedPlanIsDiagnosable:
 def _deny_reason(result: dict[str, object] | None) -> str:
     """Return the deny reason of a PreToolUse *result*, failing if it allows."""
     assert result is not None, "the gate allowed the edit"
-    output = result["hookSpecificOutput"]
-    assert isinstance(output, dict)
+    output = cast("dict[str, object]", result["hookSpecificOutput"])
     return str(output["permissionDecisionReason"])
 
 
@@ -389,7 +389,7 @@ class TestPlanWrittenByAnOlderMcpServer:
             legacy = hint_dir(root) / "plan" / "sid-old"
             legacy.parent.mkdir(parents=True)
             legacy.write_text("plan from the old server")
-            with caplog.at_level("WARNING", logger="biff.plugins.claude_code.hook"):
+            with caplog.at_level("WARNING", logger="biff.markers"):
                 result = handle_pre_tool_use(
                     {"session_id": "sid-old", "cwd": str(repo)}
                 )
@@ -418,7 +418,7 @@ class TestSessionStartSurvivesAnUnclearableMarker:
         ):
             stuck = biff_data_dir() / "plans" / "sid-stuck"
             stuck.mkdir(parents=True)  # a directory where the marker file belongs
-            with caplog.at_level("WARNING", logger="biff.plugins.claude_code.hook"):
+            with caplog.at_level("WARNING", logger="biff.markers"):
                 context = handle_session_start(
                     {"session_id": "sid-stuck", "cwd": str(repo)}
                 )

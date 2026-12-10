@@ -17,7 +17,6 @@ from biff.client.nudge import DaemonNudge
 from biff.config import load_cli_config
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
-from biff.markers import PlanMarkerError
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.safe_lines import SafeLines
@@ -145,7 +144,7 @@ class DaemonCommand:
     process holds none, and starts the daemon first when it is down.
     """
 
-    FAILURES = (ValueError, OSError, TimeoutError, DaemonError, PlanMarkerError)
+    FAILURES = (ValueError, OSError, TimeoutError, DaemonError)
     """What a command fails with: a bad session, an absent or refusing biffd, or a
     plan-gate marker that cannot be written."""
 

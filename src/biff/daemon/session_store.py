@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -282,6 +283,29 @@ class CliSessionStore:
                 raise ValueError(msg)
             path.unlink()
             path.parent.rmdir()
+
+    def expire_plan_markers(self, max_age_seconds: float) -> int:
+        """Delete plan-gate files in ``plans/`` idle for *max_age_seconds*.
+
+        A session that dies without a SessionEnd leaves its marker behind and
+        no session record owns it, so the age comes from modification time.
+        The edit gate renews the marker of a session that is still editing.
+        Return how many files were removed.
+        """
+        cutoff = time.time() - max_age_seconds
+        try:
+            entries = list((self.root.parent / "plans").iterdir())
+        except FileNotFoundError:
+            return 0
+        removed = 0
+        for entry in entries:
+            try:
+                if entry.is_file() and entry.stat().st_mtime < cutoff:
+                    entry.unlink()
+                    removed += 1
+            except OSError as exc:
+                logger.warning("cannot expire plan marker %s: %s", entry, exc)
+        return removed
 
     def _apply(self, session_id: str, step: _Step) -> CliSessionRecord:
         path = self._record_path(session_id)

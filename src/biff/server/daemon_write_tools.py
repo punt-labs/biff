@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, Self, final
 from fastmcp.exceptions import ToolError
 
 from biff._stdlib import expand_bead_id
-from biff.markers import PlanMarkerError, clear_wall_marker, write_wall_marker
+from biff.markers import clear_wall_marker, write_wall_marker
 from biff.models import WallPost
 from biff.plan_marker import PlanMarker
 from biff.server.dormant_guard import track_activity
@@ -129,7 +129,7 @@ class DaemonWriteTools:
             # have; a kept manual plan is written back as it stands.
             try:
                 PlanMarker.sync(str(data["plan"]), self._state.bound_session_id)
-            except PlanMarkerError as exc:
+            except (ValueError, OSError) as exc:
                 msg = f"the plan was published, but {exc}"
                 raise ToolError(msg) from exc
         await self._descriptions.refresh()

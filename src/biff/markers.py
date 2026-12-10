@@ -28,17 +28,15 @@ import json
 import logging
 import os
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Self, cast, final
 
 from biff._stdlib import biff_data_dir
 
 logger = logging.getLogger(__name__)
 
-
-class PlanMarkerError(Exception):
-    """The plan marker cannot be written; the edit gate will deny until it can."""
 
 # Claude session_id / agent_id tokens are hex-and-dash UUIDs; this charset
 # is deliberately generous (also admits derived hex routing ids) while
@@ -59,7 +57,7 @@ def hint_dir(worktree_root: str) -> Path:
     two concurrent repos with unresolvable roots would share plan/wall
     markers.  Fail-open is deliberate (DES-054 amendment "root-resolution
     failure -- fail-open with observability") -- raising here would break
-    every read-only caller (``has_plan_marker``, ``read_wall_marker``) --
+    every read-only caller (``PlanGate.has``, ``read_wall_marker``) --
     but the warning names the cross-contamination consequence so an
     operator can trace a misrouted marker back to its cause.
     """
@@ -95,7 +93,7 @@ def _plan_marker_path(worktree_root: str, identity: str | None) -> Path | None:
     return None
 
 
-def legacy_plan_marker_paths(
+def _legacy_plan_marker_paths(
     worktree_root: str, identities: tuple[str | None, ...]
 ) -> tuple[Path, ...]:
     """Return the repo-keyed plan files an older biff MCP server wrote for *identities*.
@@ -122,17 +120,18 @@ def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) 
     so a failed write never leaves a truncated marker or loses the old one.
 
     Raises:
-        PlanMarkerError: *identity* is unsafe, or the marker cannot be written.
+        ValueError: *identity* is unsafe.
+        OSError: the marker cannot be written.
     """
     path = _plan_marker_path(worktree_root, identity)
     if path is None:
         msg = f"cannot write a plan marker for unsafe identity {identity!r}"
-        raise PlanMarkerError(msg)
+        raise ValueError(msg)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(plan_text, encoding="utf-8")
-        os.replace(tmp, path)
+        tmp.replace(path)
     except OSError as exc:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
@@ -140,7 +139,7 @@ def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) 
             f"cannot write the plan marker {path}: {exc}; "
             "the edit gate will deny edits until it can be written"
         )
-        raise PlanMarkerError(msg) from exc
+        raise OSError(msg) from exc
 
 
 def clear_plan_marker(worktree_root: str, identity: str | None) -> None:
@@ -155,10 +154,21 @@ def clear_plan_marker(worktree_root: str, identity: str | None) -> None:
         path.unlink(missing_ok=True)
 
 
-def has_plan_marker(worktree_root: str, identity: str | None) -> bool:
-    """Check whether *identity*'s plan-active marker exists."""
+def _touch_plan_marker(worktree_root: str, identity: str | None) -> None:
+    """Mark *identity*'s plan as in use, so retention does not age it out.
+
+    A missing marker is left missing, and a failure to renew is logged, not
+    raised: it must never be what blocks an edit the marker allows.
+    """
     path = _plan_marker_path(worktree_root, identity)
-    return path is not None and path.is_file()
+    if path is None:
+        return
+    try:
+        os.utime(path)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        logger.warning("cannot renew plan marker %s: %s", path, exc)
 
 
 def read_plan_marker(worktree_root: str, identity: str | None) -> str | None:
@@ -173,6 +183,114 @@ def read_plan_marker(worktree_root: str, identity: str | None) -> str | None:
         logger.warning("cannot read plan marker %s: %s", path, exc)
         return None
     return text or None
+
+
+@final
+class PlanGate:
+    """One caller's plan markers: the identities it owns and the repo it edits in.
+
+    An identified caller's marker is keyed by identity alone, so *root* matters
+    only to the identity-less shared bucket (``None`` among the identities).
+    """
+
+    __slots__ = ("_identities", "_root")
+
+    _root: str
+    _identities: tuple[str | None, ...]
+
+    def __new__(cls, root: str, identities: tuple[str | None, ...]) -> Self:
+        """Gate the caller owning *identities*, editing in the repo at *root*."""
+        self = super().__new__(cls)
+        self._root = root
+        self._identities = identities
+        return self
+
+    @classmethod
+    def for_payload(cls, root: str, data: Mapping[str, object]) -> Self:
+        """Return the gate for the hook payload *data*, editing in the repo at *root*.
+
+        The gate's *write* path is scoped to a single identity, so a
+        ``SessionStart`` can never wipe a sibling's marker.  The *read* path
+        walks a preference list of *this caller's own* identities:
+
+        1. ``agent_id`` -- a dispatched in-process subagent's own id, delivered
+           on its tool-call payloads.
+        2. ``session_id`` -- the top-level session.  A subagent whose
+           ``Bash``-invoked ``biff plan`` wrote under the leader's
+           ``session_id`` (no channel today for a subagent's ``Bash`` to learn
+           its own ``agent_id``) would, on an ``agent_id``-only read, find no
+           marker and strand every edit.
+        3. ``None`` (the shared bucket) -- only when the payload carries no
+           identity at all, so headless/CI/SDK writes remain visible.  An
+           identified caller never reads it: the shared bucket is where an
+           unscoped CLI ``biff plan`` writes, and it must not authorize a
+           session it knows nothing about.
+        """
+        ids = (data.get(key) for key in ("agent_id", "session_id"))
+        identities = tuple(dict.fromkeys(v for v in ids if isinstance(v, str) and v))
+        return cls(root, identities or (None,))
+
+    @staticmethod
+    def clear(root: str, identity: str | None) -> None:
+        """Remove *identity*'s own marker, never a sibling's.
+
+        A marker that cannot be removed must not abort the hook; the warning
+        names the file so the leftover plan can be traced.
+        """
+        try:
+            clear_plan_marker(root, identity)
+        except OSError as exc:
+            logger.warning("cannot clear the plan marker %s: %s", exc.filename, exc)
+
+    @staticmethod
+    def has(root: str, identity: str | None) -> bool:
+        """Check whether *identity*'s plan-active marker exists."""
+        path = _plan_marker_path(root, identity)
+        return path is not None and path.is_file()
+
+    @property
+    def is_identity_less(self) -> bool:
+        """Whether the payload carried no session or agent id at all."""
+        return None in self._identities
+
+    def has_plan(self) -> bool:
+        """Check whether any identity of this caller has a plan marker."""
+        return any(self.has(self._root, i) for i in self._identities)
+
+    def renew(self) -> None:
+        """Record that the plan is in use, so the retention sweep keeps it."""
+        for identity in self._identities:
+            _touch_plan_marker(self._root, identity)
+
+    def log_skipped_shared(self) -> None:
+        """Say so when a plan exists only in the shared bucket this caller skips.
+
+        The CLI writes the shared bucket when its environment lacks the session
+        id the hook payload carries; without this line the resulting denial
+        after ``biff plan`` would have no visible cause.
+        """
+        if self._root and None not in self._identities and self.has(self._root, None):
+            logger.info(
+                "plan gate: a plan exists in the shared bucket but was skipped for "
+                "an identified session; run /plan from this session to set its own"
+            )
+
+    def log_legacy(self) -> bool:
+        """Warn about, and report, plan files an older biff MCP server wrote.
+
+        A long-lived ``biff mcp`` started before the identity-keyed layout keeps
+        writing ``hints/<hash>/plan/<id>``, which the gate no longer reads.  The
+        plan is never honoured; naming the file is what lets the denial be
+        traced to a stale server.
+        """
+        paths = _legacy_plan_marker_paths(self._root, self._identities)
+        for path in paths:
+            logger.warning(
+                "plan gate: %s was written by an older biff MCP server; "
+                "reconnect the MCP server to write the current marker",
+                path,
+            )
+        return bool(paths)
 
 
 # ── Wall markers ─────────────────────────────────────────────────────
