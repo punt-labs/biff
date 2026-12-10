@@ -792,7 +792,12 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     data = data or {}
     worktree = _repo_common_root(data)
     identity = _resolve_identity(data)
-    clear_plan_marker(worktree, identity)
+    try:
+        clear_plan_marker(worktree, identity)
+    except OSError as exc:
+        # A stale marker we cannot remove must not abort session startup; the
+        # warning names the file so the leftover plan can be traced.
+        logger.warning("cannot clear the plan marker %s: %s", exc.filename, exc)
 
     parts: list[str] = [
         "Biff session starting.",
