@@ -293,19 +293,32 @@ class CliSessionStore:
         Return how many files were removed.
         """
         cutoff = time.time() - max_age_seconds
+        entries = self._plan_files(self.root.parent / "plans")
+        return sum(self._expire_plan_file(entry, cutoff) for entry in entries)
+
+    @staticmethod
+    def _plan_files(plans: Path) -> tuple[Path, ...]:
+        """List *plans*: none when it is absent, and none (logged) when unreadable."""
         try:
-            entries = list((self.root.parent / "plans").iterdir())
+            return tuple(plans.iterdir())
         except FileNotFoundError:
-            return 0
-        removed = 0
-        for entry in entries:
-            try:
-                if entry.is_file() and entry.stat().st_mtime < cutoff:
-                    entry.unlink()
-                    removed += 1
-            except OSError as exc:
-                logger.warning("cannot expire plan marker %s: %s", entry, exc)
-        return removed
+            return ()
+        except OSError as exc:
+            # Housekeeping must never end the sweep task: report and move on.
+            logger.warning("cannot list the plan markers in %s: %s", plans, exc)
+            return ()
+
+    @staticmethod
+    def _expire_plan_file(entry: Path, cutoff: float) -> bool:
+        """Delete *entry* when it is a file last touched before *cutoff*."""
+        try:
+            if not entry.is_file() or entry.stat().st_mtime >= cutoff:
+                return False
+            entry.unlink()
+        except OSError as exc:
+            logger.warning("cannot expire plan marker %s: %s", entry, exc)
+            return False
+        return True
 
     def _apply(self, session_id: str, step: _Step) -> CliSessionRecord:
         path = self._record_path(session_id)

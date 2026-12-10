@@ -45,7 +45,11 @@
 - An identified Claude Code session is no longer allowed to edit when git
   cannot resolve the repository; it needs its own plan like any other.
 - Plan markers are removed when their session ends, and biffd's session sweep
-  deletes markers unused for the three-day session retention.
+  deletes markers unused for the three-day session retention. A session end
+  that biffd refuses, cannot confirm, or that belongs to a replaced run of a
+  resumed session leaves the marker alone, so a late exit cannot erase the new
+  run's plan. An unreadable plans directory is logged and no longer stops the
+  sweep.
 - The edit gate now honors `~/.punt-hooks-kill`, like every other punt-labs hook.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current

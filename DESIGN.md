@@ -6567,7 +6567,10 @@ session identity, removes the disagreement instead of narrowing it.
   a `ToolError` and the CLI prints it and exits 1, after biffd has already
   published the plan.
 - *Cleanup.* Identity-keyed files have no repo directory to be cleared with.
-  `SessionStart` and `SessionEnd` remove the session's own marker only. The
+  `SessionStart` removes the session's own marker; `SessionEnd` removes it only
+  once biffd accepts the end as the current run's, because a late exit of a
+  replaced run must not erase the plan a resumed run of the same session id has
+  set. A refused, unconfirmed or unreachable end leaves it to the sweep. The
   gate renews the marker's modification time on every allowed edit, and
   biffd's session sweep deletes `plans/` files unrenewed for the session
   retention (3 days), which covers sessions that died without a `SessionEnd`.
