@@ -69,7 +69,9 @@ receives replies and events, and renders them.
 The MCP server stays a client and is not served from inside the daemon. luxd
 serves MCP over HTTP inside its process; biff cannot, because MCP caller
 identity (`_caller`, stamped by a Claude Code hook) is per session and arrives
-on that session's own stdio connection.
+on that session's own stdio connection. The target design
+([tool-architecture.md](tool-architecture.md), DES-113) has biffd serve MCP
+itself, with the session carried on every call.
 
 ## Connection and protocol
 
@@ -500,14 +502,13 @@ data (they now cross the connection), and the engine holds no per-tool state.
 ## Harness adapters
 
 The daemon removes the per-harness need to keep a process alive and polling.
-The adapters, tracked as the Codex queue worker, the opencode plugin, the pi
-extension and Devin delivery (Linear PL-236, PL-237, PL-238 and PL-1467):
+The adapters, tracked as the opencode plugin, the pi extension and Devin
+delivery (Linear PL-237, PL-238 and PL-1467). Codex is not supported.
 
 | Harness | Delivery |
 |---------|----------|
 | Claude Code | `biff mcp` subscribes and emits channel events (DES-087); polling stays only where channels are off |
-| Codex | A sink in the daemon runs `codex queue --thread <session-name> --message ...` (or `thread/queue/add`), delivering a visible turn even when the session is idle (`research/harness-compatibility.md`) |
-| opencode | The TypeScript plugin subscribes and calls `client.session.prompt` and `tui.showToast`; its tools are the daemon's methods |
+| opencode | A TypeScript plugin subscribes, writes the session onto each tool call and prompts the session on an arrival ([tool-architecture.md](tool-architecture.md), section 2) |
 | pi | The TypeScript extension subscribes and calls `pi.sendMessage` |
 | Devin | Designed with PL-1467; it uses the same subscription |
 
