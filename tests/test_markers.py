@@ -5,9 +5,11 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
+
+from biff import markers
 from biff._stdlib import biff_data_dir
 from biff.markers import (
     clear_plan_marker,
@@ -19,9 +21,6 @@ from biff.markers import (
     write_plan_marker,
     write_wall_marker,
 )
-
-if TYPE_CHECKING:
-    import pytest
 
 
 class TestHintDir:
@@ -132,16 +131,57 @@ class TestPlanMarker:
             # fix for om9's core mechanism.
             assert has_plan_marker("/test/root", "sid-b")
 
-    def test_identity_with_traversal_chars_falls_back_to_shared(
-        self, tmp_path: Path
-    ) -> None:
+    def test_write_refuses_an_unsafe_identity(self, tmp_path: Path) -> None:
         """An identity outside the safe charset never reaches the path join."""
         with patch("pathlib.Path.home", return_value=tmp_path):
-            write_plan_marker("/test/root", "../../etc/passwd", "hostile")
-            # The write landed in the shared bucket, not an escaped path.
-            assert has_plan_marker("/test/root", None)
+            with pytest.raises(markers.PlanMarkerError, match="unsafe identity"):
+                write_plan_marker("/test/root", "../../etc/passwd", "hostile")
+            assert not has_plan_marker("/test/root", None)
             escaped = hint_dir("/test/root") / "plan" / "../../etc/passwd"
             assert not escaped.resolve().is_file()
+
+
+class TestUnsafeIdentityNeverTouchesTheSharedBucket:
+    """An invalid identity is not 'no identity': it owns no marker at all."""
+
+    def test_has_is_false_while_a_shared_plan_exists(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", None, "headless plan")
+            assert not has_plan_marker("/test/root", "a.b")
+
+    def test_read_is_none_while_a_shared_plan_exists(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", None, "headless plan")
+            assert read_plan_marker("/test/root", "a.b") is None
+
+    def test_clear_leaves_the_shared_plan(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", None, "headless plan")
+            clear_plan_marker("/test/root", "a.b")
+            assert has_plan_marker("/test/root", None)
+
+    def test_refusal_is_logged_with_the_repr(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path),
+            caplog.at_level(logging.DEBUG, logger="biff.markers"),
+        ):
+            has_plan_marker("/test/root", "a.b")
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        assert "'a.b'" in warnings[0].getMessage()
+
+    def test_the_shared_bucket_is_quiet(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path),
+            caplog.at_level(logging.INFO, logger="biff.markers"),
+        ):
+            write_plan_marker("/test/root", None, "headless plan")
+            has_plan_marker("/test/root", None)
+        assert not caplog.records
 
 
 class TestWallMarker:
