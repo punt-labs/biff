@@ -226,7 +226,11 @@ def _identity_candidates(data: dict[str, object]) -> tuple[str | None, ...]:
 
 
 def _has_any_plan_marker(root: str, identities: tuple[str | None, ...]) -> bool:
-    """Check whether *root* has a plan marker for any listed identity."""
+    """Check whether any listed identity has a plan marker.
+
+    *root* matters only to the identity-less shared bucket (``None``); an
+    identified caller's marker is keyed by identity alone.
+    """
     from biff.markers import has_plan_marker  # noqa: PLC0415
 
     return any(has_plan_marker(root, identity) for identity in identities)
@@ -239,7 +243,7 @@ def _log_skipped_shared_plan(root: str, identities: tuple[str | None, ...]) -> N
     the hook payload carries; without this line the resulting denial after
     ``biff plan`` would have no visible cause.
     """
-    if None not in identities and _has_any_plan_marker(root, (None,)):
+    if root and None not in identities and _has_any_plan_marker(root, (None,)):
         logger.info(
             "plan gate: a plan exists in the shared bucket but was skipped for "
             "an identified session; run /plan from this session to set its own"
@@ -274,28 +278,34 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
     either would strand the agent on state the gate cannot reason about:
 
     1. No active biff session — no session state at all.
-    2. An unresolvable repo-common-root (``get_repo_common_root`` returned
-       ``""``: git unavailable, timed out, or a cwd briefly not a repo).
-       Every unresolved root collapses onto the one shared ``default``
-       hint bucket, so denying here would block the whole editing surface
-       on a transient git outage AND let one repo's ``default``-bucket plan
-       satisfy another's gate (the cross-repo contamination
-       ``markers.hint_dir`` warns about). With no repo to key on, the gate
-       has no marker store of its own to consult, so it allows and leaves
-       the warning as the diagnostic trail.
+    2. An identity-less payload (headless/CI/SDK) whose repo-common-root is
+       unresolvable (``get_repo_common_root`` returned ``""``: git
+       unavailable, timed out, or a cwd briefly not a repo).  Only the
+       shared bucket is repo-scoped, and every unresolved root collapses
+       onto the one shared ``default`` hint bucket, so denying would block
+       the whole editing surface on a transient git outage AND let one
+       repo's ``default``-bucket plan satisfy another's gate (the
+       cross-repo contamination ``markers.hint_dir`` warns about).  With
+       no repo to key on, the gate has no marker store of its own to
+       consult, so it allows and leaves the warning as the diagnostic
+       trail.
+
+    An identified caller never takes the second exit: its marker is keyed by
+    identity alone, so an unresolved root costs it nothing and the gate
+    checks its own marker, denying when there is none.
     """
     if not _has_active_session():
         return None
 
     root = _repo_common_root(data)
-    if not root:
+    identities = _identity_candidates(data)
+    if not root and None in identities:
         logger.warning(
             "plan gate: repo-common-root unresolved; allowing edit rather "
             "than wedging on the shared default bucket"
         )
         return None
 
-    identities = _identity_candidates(data)
     if not _has_any_plan_marker(root, identities):
         _log_skipped_shared_plan(root, identities)
         logger.warning("Plan gate denied edit: no plan for this session")
@@ -810,14 +820,19 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
     """Build PreCompact additionalContext.
 
     Injects the current plan into additionalContext so the model
-    retains awareness of what it was working on after compaction.
+    retains awareness of what it was working on after compaction.  An
+    identified session's plan is read by identity alone; an identity-less
+    caller's shared-bucket plan needs a resolved repo root.
     """
     from biff.markers import read_plan_marker  # noqa: PLC0415
 
     data = data or {}
+    identity = _resolve_identity(data)
     root = _repo_common_root(data)
-    if root:
-        plan_text = read_plan_marker(root, _resolve_identity(data))
+    # Only the identity-less shared bucket is repo-scoped; an identified plan is
+    # readable whether or not the root resolved.
+    if root or identity is not None:
+        plan_text = read_plan_marker(root, identity)
         if plan_text:
             return f"Current biff plan: {plan_text}. Check /read for unread messages."
     return "Biff session resumed after compaction. Check /read for unread messages."
