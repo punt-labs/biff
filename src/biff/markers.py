@@ -147,10 +147,12 @@ def read_plan_marker(worktree_root: str, identity: str | None) -> str | None:
     if path is None or not path.is_file():
         return None
     try:
-        text = path.read_text().strip()
-        return text or None
-    except OSError:
+        text = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError) as exc:
+        # Absent, so the gate denies; the warning is the only trace of why.
+        logger.warning("cannot read plan marker %s: %s", path, exc)
         return None
+    return text or None
 
 
 # ── Wall markers ─────────────────────────────────────────────────────
