@@ -264,7 +264,6 @@ docs/*.synctex.gz
 .punt-labs/ethos/README.md
 .punt-labs/ethos/missions/
 .punt-labs/ethos/missions.jsonl
-.punt-labs/ethos/sessions/
 .punt-labs/ethos/locks/
 .punt-labs/ethos/trace/
 .punt-labs/ethos/audit/
