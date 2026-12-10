@@ -1,0 +1,82 @@
+mission_id: m-2026-10-22-036
+status: closed
+type: implement
+created_at: "2026-10-22T19:41:34Z"
+updated_at: "2026-10-22T22:50:11Z"
+closed_at: "2026-10-22T22:50:11Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-10-22T19:41:34Z"
+    hash: 0d8461da6f9a08d8b6a702ddbec8975f6edd4c3d8b18efe8c71ee542b8a484aa
+inputs:
+    ticket: biff-2zug
+    files:
+        - src/biff/config.py
+        - src/biff/session_key.py
+        - src/biff/session_id.py
+    references:
+        - DESIGN.md
+write_set:
+    - src/biff/config.py
+    - tests/test_config.py
+    - CHANGELOG.md
+success_criteria:
+    - get_ethos_roster() in src/biff/config.py injects CLAUDE_PID into the ethos subprocess's env, derived via the EXISTING helper biff already uses for this (topmost_claude_pid() in src/biff/session_key.py, or _resolve_claude_pid() in src/biff/session_id.py per DES-058) -- do not reimplement the process-tree walk a third time.
+    - When no claude ancestor is resolvable (headless/CI/no-Claude-Code), CLAUDE_PID is NOT set in the child env at all -- not a sentinel, not empty string. ethos takes its own existing no-env-var path exactly as it does today.
+    - src/biff/session_key.py and src/biff/session_id.py are untouched -- this fix consumes an existing helper, it does not change the DES-058 mechanism.
+    - get_ethos_roster()'s JSONDecodeError path (and ideally the non-zero-returncode 'No active session.' path) now logs at DEBUG so a future regression is diagnosable from biff.log. The FileNotFoundError (ethos absent) path stays silent/no-log -- that is a normal, frequent no-op on hosts without ethos installed, not a WARNING-worthy event.
+    - 'tests/test_config.py gains a regression test that reproduces the bug: assert CLAUDE_PID is present in the subprocess env get_ethos_roster() constructs when a claude ancestor is resolvable, and absent when it is not. Mock/stub the ethos call and/or topmost_claude_pid() -- do not depend on a real ethos binary being installed on the test runner.'
+    - 'CHANGELOG.md gains an entry under ## [Unreleased] / Fixed describing the bug in user-facing terms: the companion (human) /who row never appeared in a dual-session setup because the ethos subprocess call was missing CLAUDE_PID.'
+    - make check exits 0.
+    - Commit incrementally -- one commit per logical step (file group, single concern, or single PR-equivalent slice). Each commit must pass make check. Do not accumulate more than 30 minutes of uncommitted changes.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+context: |
+    Root cause (verified live, 2026-10-22, this host): get_ethos_roster() in
+    src/biff/config.py (~line 213) shells out to `ethos session roster
+    --json` via a bare subprocess.run(...) with no env= argument, so the
+    child inherits biff mcp's own environment verbatim. biff mcp subprocesses
+    never have CLAUDE_PID set by Claude Code -- confirmed across every live
+    biff mcp process on this host (checked /proc/<pid>/environ for all 11):
+    none carry CLAUDE_PID, only CLAUDE_CODE_SESSION_ID. Without CLAUDE_PID,
+    `ethos session roster --json` refuses with the plain-text line "No
+    active session." (exit 0, NOT JSON). The subsequent json.loads raises
+    JSONDecodeError, caught by get_ethos_roster(), returns None -- silently,
+    every 60s heartbeat tick, forever. Zero log output anywhere (grep -ic
+    companion across 7MB+ of rotated biff.log on this host = 0).
+
+    Effect: DES-039/DES-040's companion session (the human's own /who row,
+    e.g. `jfreeman:tty3` alongside `claude:tty9`) never registers on this
+    host, or presumably any host where biff mcp lacks CLAUDE_PID.
+    _poll_companion_registration (src/biff/server/app.py:417) sees
+    roster is None every tick and returns early -- no error, no retry
+    storm, just silent permanent no-op.
+
+    biff ALREADY SOLVES this exact "which claude process am I under"
+    problem for its own session-key routing:
+      - src/biff/session_key.py's topmost_claude_pid() walks /proc to find
+        the owning `claude` ancestor PID, returning None if not under
+        Claude Code.
+      - src/biff/session_id.py's _resolve_claude_pid() already prefers
+        CLAUDE_PID from os.environ and falls back to topmost_claude_pid()
+        (DES-058, settled 2026-08-22).
+
+    get_ethos_roster() is the one caller in the codebase that never
+    adopted either mechanism -- it was written assuming `ethos` resolves
+    its own session context with no help needed.
+
+    VERIFIED FIX (throwaway script, this host, 2026-10-22): calling
+    topmost_claude_pid(), setting env["CLAUDE_PID"] = str(pid) when not
+    None, and passing env= to the subprocess.run call makes
+    `ethos session roster --json` return the real roster (root=jfreeman,
+    primary=claude) instead of the plain-text refusal. This mission
+    implements that fix properly, with logging and a regression test.
+
+    Out of scope: do not touch _poll_companion_registration itself, do not
+    touch session_key.py/session_id.py, do not touch anything about the
+    companion registration flow beyond making get_ethos_roster() actually
+    return data when it should.
