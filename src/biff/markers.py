@@ -34,12 +34,16 @@ from biff._stdlib import biff_data_dir
 
 logger = logging.getLogger(__name__)
 
+
+class PlanMarkerError(Exception):
+    """The plan marker cannot be written; the edit gate will deny until it can."""
+
 # Claude session_id / agent_id tokens are hex-and-dash UUIDs; this charset
 # is deliberately generous (also admits derived hex routing ids) while
 # still refusing anything that could traverse a path (`/`, `..`, etc.).
-# An identity that doesn't match falls back to the shared bucket rather
-# than being rejected outright -- untrusted hook-payload data degrading to
-# "unscoped" is a safe failure mode, not a caller bug worth raising over.
+# An identity that doesn't match owns no marker: reads see nothing, clears
+# do nothing, writes raise.  It never degrades to the shared bucket, which
+# would let untrusted hook-payload data read or delete a headless plan.
 _SAFE_IDENTITY_RE = re.compile(r"^[0-9a-zA-Z_-]{1,128}$")
 
 _SHARED_IDENTITY = "shared"
@@ -67,7 +71,7 @@ def hint_dir(worktree_root: str) -> Path:
     return biff_data_dir() / "hints" / h
 
 
-def _plan_marker_path(worktree_root: str, identity: str | None) -> Path:
+def _plan_marker_path(worktree_root: str, identity: str | None) -> Path | None:
     """Path to one session identity's plan-active marker.
 
     An identified caller's marker is keyed by identity alone, with no repo
@@ -75,24 +79,30 @@ def _plan_marker_path(worktree_root: str, identity: str | None) -> Path:
     writer (the MCP server, whose cwd is wherever the session began) cannot
     know which repo the reader (the edit gate, resolving the payload cwd)
     will see.  Only the identity-less shared bucket -- headless/CI/SDK
-    callers, and any identity outside the safe charset, which untrusted
-    hook-payload data degrades to rather than being rejected -- needs the
-    repo to keep two repos' unscoped plans apart.
+    callers, which pass ``None`` -- needs the repo to keep two repos'
+    unscoped plans apart.
+
+    An identity outside the safe charset owns no marker: returning the shared
+    bucket for it would let an untrusted id read or clear a headless plan.
     """
-    if identity and _SAFE_IDENTITY_RE.fullmatch(identity):
+    if identity is None:
+        return hint_dir(worktree_root) / "plan" / _SHARED_IDENTITY
+    if _SAFE_IDENTITY_RE.fullmatch(identity):
         return biff_data_dir() / "plans" / identity
-    return _shared_plan_marker_path(worktree_root)
-
-
-def _shared_plan_marker_path(worktree_root: str) -> Path:
-    """Path to the repo-scoped plan marker no identity owns."""
-    logger.debug("no safe identity; using the shared plan bucket")
-    return hint_dir(worktree_root) / "plan" / _SHARED_IDENTITY
+    logger.warning("refusing plan marker for unsafe identity %r", identity)
+    return None
 
 
 def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) -> None:
-    """Write plan-active marker for PreToolUse gate."""
+    """Write plan-active marker for PreToolUse gate.
+
+    Raises:
+        PlanMarkerError: *identity* is unsafe.
+    """
     path = _plan_marker_path(worktree_root, identity)
+    if path is None:
+        msg = f"cannot write a plan marker for unsafe identity {identity!r}"
+        raise PlanMarkerError(msg)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(plan_text)
 
@@ -101,20 +111,24 @@ def clear_plan_marker(worktree_root: str, identity: str | None) -> None:
     """Remove *identity*'s plan-active marker (plan cleared or session start).
 
     Removes only this one identity's file -- a concurrent sibling
-    session's own marker, keyed under its own identity, is untouched.
+    session's own marker, keyed under its own identity, is untouched.  An
+    unsafe identity owns no marker, so nothing is removed.
     """
-    _plan_marker_path(worktree_root, identity).unlink(missing_ok=True)
+    path = _plan_marker_path(worktree_root, identity)
+    if path is not None:
+        path.unlink(missing_ok=True)
 
 
 def has_plan_marker(worktree_root: str, identity: str | None) -> bool:
     """Check whether *identity*'s plan-active marker exists."""
-    return _plan_marker_path(worktree_root, identity).is_file()
+    path = _plan_marker_path(worktree_root, identity)
+    return path is not None and path.is_file()
 
 
 def read_plan_marker(worktree_root: str, identity: str | None) -> str | None:
     """Read *identity*'s plan-active marker text, or ``None`` if absent."""
     path = _plan_marker_path(worktree_root, identity)
-    if not path.is_file():
+    if path is None or not path.is_file():
         return None
     try:
         text = path.read_text().strip()
