@@ -8,12 +8,16 @@ bridge this gap: MCP tools write markers as side effects, hooks check
 Markers are scoped per-repo via SHA-256 hash of the repo-common-root
 (the main checkout's path, shared by every linked worktree -- see
 ``_stdlib.get_repo_common_root``), matching the existing hint-file
-architecture (DES-017).  The plan marker additionally carries a session
-identity dimension: two concurrent sessions in one repo each get their
-own plan-active file, so one session's
+architecture (DES-017).  The plan marker is keyed differently: an
+identified session's plan-active file lives at
+``~/.punt-labs/biff/plans/{identity}`` with no repo in the key, because the
+writer (the MCP server, resolving its own cwd) and the reader (the
+``PreToolUse`` gate, resolving the payload cwd) can disagree about the repo.
+Two concurrent sessions each get their own file, so one session's
 ``SessionStart`` cannot clear a sibling session's marker out from under
-it, and the ``PreToolUse`` gate reads the *caller's own* plan rather than
-whichever session happened to write last.
+it, and the gate reads the *caller's own* plan rather than whichever
+session happened to write last.  Only the identity-less shared bucket stays
+repo-scoped.
 """
 
 from __future__ import annotations
@@ -41,23 +45,6 @@ _SAFE_IDENTITY_RE = re.compile(r"^[0-9a-zA-Z_-]{1,128}$")
 _SHARED_IDENTITY = "shared"
 
 
-def _identity_component(identity: str | None) -> str:
-    """Return a filesystem-safe path component for *identity*.
-
-    ``None`` (no identity resolvable) and any identity outside the safe
-    charset both fall back to the shared bucket -- the plan-gate's
-    pre-scoping behavior, preserved for headless/CI/SDK contexts that
-    never see a Claude ``session_id`` at all.
-    """
-    if identity and _SAFE_IDENTITY_RE.fullmatch(identity):
-        return identity
-    logger.debug(
-        "identity %r outside safe charset or absent; using shared bucket",
-        identity,
-    )
-    return _SHARED_IDENTITY
-
-
 def hint_dir(worktree_root: str) -> Path:
     """Repo-scoped hint directory: ``~/.punt-labs/biff/hints/{hash}/``.
 
@@ -81,8 +68,26 @@ def hint_dir(worktree_root: str) -> Path:
 
 
 def _plan_marker_path(worktree_root: str, identity: str | None) -> Path:
-    """Path to one session identity's plan-active marker."""
-    return hint_dir(worktree_root) / "plan" / _identity_component(identity)
+    """Path to one session identity's plan-active marker.
+
+    An identified caller's marker is keyed by identity alone, with no repo
+    dimension: session and agent ids are UUIDs, unique across repos, and the
+    writer (the MCP server, whose cwd is wherever the session began) cannot
+    know which repo the reader (the edit gate, resolving the payload cwd)
+    will see.  Only the identity-less shared bucket -- headless/CI/SDK
+    callers, and any identity outside the safe charset, which untrusted
+    hook-payload data degrades to rather than being rejected -- needs the
+    repo to keep two repos' unscoped plans apart.
+    """
+    if identity and _SAFE_IDENTITY_RE.fullmatch(identity):
+        return biff_data_dir() / "plans" / identity
+    return _shared_plan_marker_path(worktree_root)
+
+
+def _shared_plan_marker_path(worktree_root: str) -> Path:
+    """Path to the repo-scoped plan marker no identity owns."""
+    logger.debug("no safe identity; using the shared plan bucket")
+    return hint_dir(worktree_root) / "plan" / _SHARED_IDENTITY
 
 
 def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) -> None:

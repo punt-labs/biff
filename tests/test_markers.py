@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from biff._stdlib import biff_data_dir
 from biff.markers import (
     clear_plan_marker,
     clear_wall_marker,
     has_plan_marker,
     hint_dir,
+    read_plan_marker,
     read_wall_marker,
     write_plan_marker,
     write_wall_marker,
@@ -94,6 +96,27 @@ class TestPlanMarker:
             write_plan_marker("/test/root", None, "headless plan")
             assert has_plan_marker("/test/root", None)
             assert (hint_dir("/test/root") / "plan" / "shared").is_file()
+
+    def test_identified_marker_is_independent_of_the_repo(self, tmp_path: Path) -> None:
+        """Writer and reader may resolve different repos for one session."""
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/repo/a", "sid-1", "plan")
+            assert has_plan_marker("/repo/b", "sid-1")
+            assert read_plan_marker("/repo/b", "sid-1") == "plan"
+            clear_plan_marker("/repo/b", "sid-1")
+            assert not has_plan_marker("/repo/a", "sid-1")
+
+    def test_identified_marker_lives_under_plans_by_identity(
+        self, tmp_path: Path
+    ) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/repo/a", "sid-1", "plan")
+            assert (biff_data_dir() / "plans" / "sid-1").is_file()
+
+    def test_shared_bucket_stays_repo_scoped(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/repo/a", None, "headless")
+            assert not has_plan_marker("/repo/b", None)
 
     def test_different_identities_do_not_collide(self, tmp_path: Path) -> None:
         """Two sessions in one repo each get their own marker file."""

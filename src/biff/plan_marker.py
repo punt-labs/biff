@@ -16,9 +16,10 @@ __all__ = ["PlanMarker"]
 class PlanMarker:
     """What the process that runs ``plan`` does to the filesystem.
 
-    The marker is keyed on the caller's repository and harness session, and a
-    bead id expands against the caller's repository, so only the calling
-    process can do either; a daemon that runs the engine's ``plan`` cannot.
+    The marker is keyed on the harness session (an identified caller's marker
+    carries no repository), and a bead id expands against the caller's
+    repository, so only the calling process can do either; a daemon that runs
+    the engine's ``plan`` cannot.
     Callers expand a bead id with ``biff._stdlib.expand_bead_id`` first.
     """
 
@@ -44,9 +45,8 @@ class PlanMarker:
         marker is scoped to the session that ran it: another session's edit gate
         never reads it, and that session's SessionStart clears it.  With no
         session at all (headless) the marker goes to the shared bucket, which
-        only an identity-less payload reads.  The root is resolved fresh on
-        every call so a long-running server and a one-shot CLI invocation agree
-        with the hook.
+        only an identity-less payload reads, and which alone is keyed by the
+        repo root, resolved fresh on every call.
         """
         root = get_repo_common_root()
         identity = (

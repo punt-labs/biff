@@ -96,25 +96,22 @@ class TestSubagentCwdDiffersFromAmbientCwd:
 
         assert result is None  # allowed -- cwd threading found the right marker
 
-    def test_ambient_cwd_alone_would_have_missed_it(self, tmp_path: Path) -> None:
-        """Sanity check: without cwd-threading, the ambient repo is wrong."""
+    def test_other_session_is_still_denied_in_the_same_repo(
+        self, tmp_path: Path
+    ) -> None:
+        """A marker keyed by session never satisfies a different session."""
         subagent_repo = _make_repo(tmp_path / "subagent-repo")
-        outer_repo = _make_repo(tmp_path / "outer-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
             from biff._stdlib import get_repo_common_root
 
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
+            result = handle_pre_tool_use(
+                {"session_id": "other-sid", "cwd": str(subagent_repo)}
+            )
 
-            with patch("pathlib.Path.cwd", return_value=outer_repo):
-                # No cwd in the payload -- falls back to ambient (the outer
-                # repo), which has no marker for sub-sid.
-                result = handle_pre_tool_use({"session_id": "sub-sid"})
-
-        assert (
-            result is not None
-        )  # denied -- proves the gate enforces the marker requirement
+        assert result is not None
 
 
 class TestConcurrentSessionStartDoesNotClearSibling:
