@@ -22,9 +22,11 @@ repo-scoped.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -94,17 +96,31 @@ def _plan_marker_path(worktree_root: str, identity: str | None) -> Path | None:
 
 
 def write_plan_marker(worktree_root: str, identity: str | None, plan_text: str) -> None:
-    """Write plan-active marker for PreToolUse gate.
+    """Write plan-active marker for PreToolUse gate, atomically.
+
+    The text goes to a temp file beside the marker and is renamed into place,
+    so a failed write never leaves a truncated marker or loses the old one.
 
     Raises:
-        PlanMarkerError: *identity* is unsafe.
+        PlanMarkerError: *identity* is unsafe, or the marker cannot be written.
     """
     path = _plan_marker_path(worktree_root, identity)
     if path is None:
         msg = f"cannot write a plan marker for unsafe identity {identity!r}"
         raise PlanMarkerError(msg)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(plan_text)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(plan_text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as exc:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        msg = (
+            f"cannot write the plan marker {path}: {exc}; "
+            "the edit gate will deny edits until it can be written"
+        )
+        raise PlanMarkerError(msg) from exc
 
 
 def clear_plan_marker(worktree_root: str, identity: str | None) -> None:
