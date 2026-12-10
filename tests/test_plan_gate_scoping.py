@@ -211,6 +211,30 @@ class TestDeclaredSessionPlan:
         assert sibling is not None
 
 
+class TestSessionStartedInParentEditsInChildRepo:
+    """The MCP writer's cwd is the session's start folder, not the edited repo."""
+
+    def test_marker_written_in_repo_a_satisfies_gate_in_repo_b(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from biff.plan_marker import PlanMarker
+
+        parent = _make_repo(tmp_path / "parent")
+        child = _make_repo(tmp_path / "parent" / "child")
+        monkeypatch.chdir(parent)  # the MCP server's cwd: where the session began
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            PlanMarker.sync("plan from the session", "sid-parent")
+            allowed = handle_pre_tool_use(
+                {"session_id": "sid-parent", "cwd": str(child)}
+            )
+            sibling = handle_pre_tool_use(
+                {"session_id": "sid-other", "cwd": str(child)}
+            )
+
+        assert allowed is None
+        assert sibling is not None
+
+
 class TestSharedBucketDoesNotAuthorizeASession:
     """An unscoped plan must not satisfy another session's edit gate."""
 
