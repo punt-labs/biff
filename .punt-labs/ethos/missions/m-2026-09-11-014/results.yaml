@@ -1,0 +1,195 @@
+results:
+    - mission: m-2026-09-11-014
+      round: 1
+      created_at: "2026-09-11T06:40:26Z"
+      author: kwb
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/biff/testing/notifications.py
+          added: 26
+          removed: 7
+        - path: tests/test_nats_e2e/test_push_vs_poll_latency.py
+          added: 355
+          removed: 0
+        - path: tests/test_relay_image/test_push_demo.py
+          added: 204
+          removed: 0
+        - path: scripts/demo-push-vs-poll.sh
+          added: 33
+          removed: 0
+        - path: TESTING.md
+          added: 22
+          removed: 0
+        - path: CHANGELOG.md
+          added: 16
+          removed: 0
+      evidence:
+        - name: 'make check (full quality gate: ruff, format, shellcheck, mypy, pyright, markdownlint, pytest tiers 1-2)'
+          status: pass
+        - name: uv run pytest -m nats_local tests/test_nats_e2e/test_push_vs_poll_latency.py -v -s (run twice for stability)
+          status: pass
+        - name: uv run pytest -m nats_local tests/test_nats_e2e/ -v (full tier-3c suite, 81 tests, no interference from the new file)
+          status: pass
+        - name: uv run pytest -m nats_docker tests/test_relay_image/test_push_demo.py -v (correctly SKIPPED — no Docker daemon in this sandbox at all, same as every pre-existing test in this tier here)
+          status: pass
+      open_questions:
+        - 'Could not produce a real passing/failing run of tests/test_relay_image/test_push_demo.py because this sandbox has no Docker installed (not a permissions gap — the docker binary is absent). Verified this is environment-wide, not specific to the new test, by running the pre-existing tests/test_relay_image/test_relay_image.py suite here first: all 7 of its tests skip with the identical ''docker not found on PATH'' message. The new test collects, wires its fixtures correctly, and skips at the same fixture call site as the rest of the tier. Flagged to team-lead before writing it; recommend a Docker-capable host (or CI) runs it before merge.'
+      prose: |
+        Built the full demonstration suite per the contract.
+
+        1. Extended NotificationTracker (src/biff/testing/notifications.py) with
+           a monotonic timestamp per tools/list_changed notification, converted
+           to private-attribute + property to satisfy PY-EN-1 (existing external
+           read-only call sites unaffected).
+
+        2. tests/test_nats_e2e/test_push_vs_poll_latency.py (tier 3c, nats_local):
+           A/B on the sender side only -- poll trials publish straight to
+           JetStream bypassing deliver()'s wake poke (the pre-biff-5ex shape);
+           push trials use the real deliver(). Same receiving MCP server (fast
+           poll_interval=0.3s, backstop=4.5s via nap_interval_for) in both arms.
+           Poll trials are synchronized with a pre-trial pause equal to the
+           backstop so each trial starts right after the gate's clock resets --
+           this makes the measured poll latency consistently close to the full
+           backstop instead of randomly smeared across [0, backstop) depending on
+           wall-clock phase, which is what made the naive version of this
+           measurement flaky. Printed comparison table, two runs pasted below.
+           Also includes the load-reduction test: counts real
+           get_unread_summary calls via monkeypatch (not log parsing) over an
+           idle window with no arrivals.
+
+           Run 1:
+             Path       Avg (ms)   Max (ms)   Missed
+             ----------------------------------------
+             push          207.7      212.9        0
+             poll         2952.5     2955.4        0
+             backstop (nap_interval): 4500.0ms
+             unread summary calls over 9.9s idle: 4 (backstop-only) vs 33 (old per-tick rate)
+             2 passed in 46.02s
+
+           Run 2 (stability check):
+             poll         2932.3     2999.0        0
+             backstop (nap_interval): 4500.0ms
+             unread summary calls over 9.9s idle: 4 (backstop-only) vs 33 (old per-tick rate)
+             2 passed in 45.98s
+
+           Full tier-3c suite (81 tests across every test_nats_e2e/*.py file,
+           including the new one): 81 passed in 535.71s -- no port/stream
+           collisions or interference with sibling tests.
+
+        3. tests/test_relay_image/test_push_demo.py (tier 3b, nats_docker,
+           @pytest.mark.transcript): same A/B measurement against the real
+           ghcr.io/punt-labs/biff-relay container (DockerRelay/RelayContainer,
+           RelayAuth(token=...), per test_relay_image.py's pattern). Provides
+           its own local `transcript` fixture (this tier's conftest.py carries
+           none, and conftest.py is outside the write-set) mirroring
+           tests/test_nats_e2e/conftest.py's fixture exactly. Static checks
+           (ruff, mypy, pyright) all pass; correctly collects and SKIPS with
+           "docker not found on PATH" in this sandbox -- verified this matches
+           the pre-existing test_relay_image.py suite's behavior here (all 7
+           tests skip identically), so it's an environment constraint, not a
+           defect in the new test. See open_questions.
+
+        4. scripts/demo-push-vs-poll.sh: checks `docker` is on PATH and the
+           daemon is reachable (docker info), runs the tier-3b demo with -v -s,
+           and prints the transcript path. shellcheck-clean.
+
+        5. TESTING.md: documented the new suite in both the tier-3b and tier-3c
+           sections, following the file's no-stale-numbers convention (commands,
+           not counts). CHANGELOG.md entry under Unreleased -- one new bullet (3
+           lines); the declared 16/0 count is against `main` and includes the
+           prior nats-push-impl mission's own biff-5ex entry already on this
+           branch, not lines I authored.
+
+        Vocabulary: messages/inbox throughout, no "mail". Commit-per-step on
+        feat/nats-push-notify (4 commits, each make-check-green before the
+        next). Write-set: exactly the contract's six paths, nothing else --
+        verified via `git status --short` before every commit; the unrelated
+        pre-existing .claude/agents/*.md dirty state from before this mission
+        started was left untouched.
+
+        Model-action layer (cron/turn cadence) is unchanged and out of scope,
+        as instructed -- not claimed anywhere in the new docs or test comments.
+    - mission: m-2026-09-11-014
+      round: 2
+      created_at: "2026-09-11T07:02:02Z"
+      author: kwb
+      verdict: pass
+      confidence: 0.92
+      files_changed:
+        - path: src/biff/testing/notifications.py
+          added: 26
+          removed: 7
+        - path: tests/test_nats_e2e/test_push_vs_poll_latency.py
+          added: 366
+          removed: 0
+        - path: tests/test_relay_image/test_push_demo.py
+          added: 204
+          removed: 0
+        - path: scripts/demo-push-vs-poll.sh
+          added: 31
+          removed: 0
+        - path: TESTING.md
+          added: 22
+          removed: 0
+        - path: CHANGELOG.md
+          added: 16
+          removed: 0
+      evidence:
+        - name: make check (full quality gate)
+          status: pass
+        - name: uv run pytest -m nats_local tests/test_nats_e2e/test_push_vs_poll_latency.py -v -s
+          status: pass
+        - name: scripts/demo-push-vs-poll.sh run directly on this Docker-less host — single-line error, exit 1
+          status: pass
+      prose: |
+        Round 2: addressed all three of rmh's findings.
+
+        1. test_push_vs_poll_latency.py's _publish_broadcast_without_poke now
+           calls sender._user_subject(to_user) instead of a hand-copied
+           f"biff.{repo}.inbox.{to_user}" string -- same white-box pattern
+           test_push_demo.py's docker-tier counterpart already used. Threaded
+           the same NatsRelay sender through run_poll (it previously opened
+           its own bare nats.connect()); dropped the now-unused _nats_server
+           field and the nats import that came with it.
+
+        2. TestLoadReduction's expected_ceiling was int(idle/backstop) + 2,
+           which equalled the observed count (4) exactly across three
+           separate runs -- zero margin. Traced the missing term:
+           app.py's _active_lifespan calls refresh_read_messages once before
+           the poller's own first tick runs (confirmed at src/biff/server/app.py:1323).
+           Bumped to +3 (1 for the lifespan call, 2 for scheduling slop) and
+           documented the breakdown inline.
+
+        3. _SYNC_PAUSE's comment claimed poll latency lands "consistently
+           close to the full backstop"; the three runs (round 1: 2952.5ms,
+           2932.3ms; this round: 2935.5ms) show ~65% of the 4500ms backstop,
+           not close to 100%. Traced why: the pause deliberately oversleeps
+           past one backstop interval so a message-less recompute is
+           guaranteed during the sleep, but that overshoot means the trial's
+           message actually publishes partway into the *next* backstop
+           window, not right at its start -- so the next real recompute is
+           less than a full backstop away. Rewrote the comment to describe
+           this traced behavior instead of the wrong claim. Assertion margins
+           (push < 2s, poll >= backstop*0.5) needed no change -- ~2.9s clears
+           the 2.25s floor comfortably.
+
+        Re-ran the tier-3c file after all three fixes (make check green
+        throughout):
+
+          Path       Avg (ms)   Max (ms)   Missed
+          ----------------------------------------
+          push          213.0      222.7        0
+          poll         2935.5     2975.5        0
+
+          backstop (nap_interval): 4500.0ms
+          unread summary calls over 9.9s idle: 4 (backstop-only) vs 33 (old per-tick rate)
+          2 passed in 46.03s
+
+        Cosmetic correction from round 1: my prose said "4 commits" -- git
+        shows 5 (c660c85, 29279f3, 67de64d, 49921f5, plus this round's
+        920bcd3, now 5 total for the mission). Verified via
+        `git log --oneline main..HEAD` before writing this number down,
+        rather than repeating the earlier miscount.
+
+        Write-set unchanged: exactly the contract's six paths.

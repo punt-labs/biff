@@ -1,0 +1,76 @@
+results:
+    - mission: m-2026-10-22-036
+      round: 1
+      created_at: "2026-10-22T20:04:39Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/biff/config.py
+          added: 15
+          removed: 0
+        - path: tests/test_config.py
+          added: 35
+          removed: 5
+        - path: CHANGELOG.md
+          added: 4
+          removed: 0
+      evidence:
+        - name: get_ethos_roster() injects CLAUDE_PID via topmost_claude_pid(), no reimplementation
+          status: pass
+        - name: CLAUDE_PID absent entirely (not sentinel/empty) when no claude ancestor resolves
+          status: pass
+        - name: session_key.py and session_id.py untouched
+          status: pass
+        - name: DEBUG logging added on non-zero-returncode and JSONDecodeError paths; FileNotFoundError path stays silent
+          status: pass
+        - name: Regression test asserts CLAUDE_PID present/absent in constructed subprocess env, mocking topmost_claude_pid and subprocess.run
+          status: pass
+        - name: 'CHANGELOG entry under ## [Unreleased] / Fixed, user-facing terms, biff-2zug'
+          status: pass
+        - name: make lint (ruff check + ruff format --check) exits 0
+          status: pass
+        - name: make type (mypy + pyright) exits 0
+          status: pass
+        - name: 'npx markdownlint-cli2 CHANGELOG.md: 0 issues'
+          status: pass
+        - name: 'uv run pytest tests/test_config.py -k TestGetEthosRoster: 13 passed'
+          status: pass
+        - name: 'Full suite (uv run pytest -q): only one unrelated, pre-existing failure (tests/test_plan_gate_scoping.py::TestCliOnlyPlanSatisfiesGate::test_cli_plan_then_hook_allows_edit), confirmed via git stash to fail identically before this change -- reported to the leader separately, out of this mission''s write_set'
+          status: pass
+        - name: Two commits, each passing make lint + make type before committing
+          status: pass
+      prose: |
+        Root cause confirmed exactly as the contract described: get_ethos_roster()
+        in src/biff/config.py called subprocess.run() with no env=, so the ethos
+        child process never saw CLAUDE_PID and ethos refused with a plain-text
+        "No active session." line instead of JSON -- silently swallowed by the
+        JSONDecodeError handler, forever, with zero log output.
+
+        Fix: derive CLAUDE_PID via the existing topmost_claude_pid() helper from
+        session_key.py (imported at module level in config.py -- no circular
+        import risk, session_key.py has no dependency back on config.py) and copy
+        os.environ plus that one key into the subprocess env. When
+        topmost_claude_pid() returns None (headless/CI/no-Claude-Code), CLAUDE_PID
+        is simply never set on the copied env dict -- the subprocess inherits
+        biff's own ambient environment exactly as before, so ethos takes its
+        existing no-env-var refusal path unchanged.
+
+        Added DEBUG logging on the non-zero-returncode path (logs the exit code
+        and the first line of stdout, which is how "No active session." itself
+        becomes visible in biff.log) and the JSONDecodeError path. Left the
+        FileNotFoundError path (ethos binary absent) silent, per the contract --
+        that is a normal, frequent no-op on hosts without ethos installed.
+
+        While running make check I hit a test failure in
+        tests/test_plan_gate_scoping.py that is unrelated to this change -- confirmed
+        via git stash that it fails identically with or without my fix. Root cause
+        (for the record, reported to the leader, out of my write_set): sync_plan_marker()
+        in src/biff/commands/plan.py calls get_repo_common_root() with no cwd
+        argument, so it resolves against the real OS process cwd via
+        subprocess.run(cwd=None) -- a mock of pathlib.Path.cwd has no effect on
+        that. The PreToolUse hook's _repo_common_root(data), by contrast, threads
+        the hook payload's own data["cwd"]. The test's write and read paths end up
+        resolving two different repo-root hashes, so the marker it wrote is never
+        found. I did not fix this -- src/biff/commands/plan.py and
+        tests/test_plan_gate_scoping.py are both outside this mission's write_set.

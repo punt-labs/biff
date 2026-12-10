@@ -1,0 +1,85 @@
+results:
+    - mission: m-2026-10-23-023
+      round: 1
+      created_at: "2026-10-23T23:33:17Z"
+      author: bwk
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/design-manager-label.md
+          added: 558
+          removed: 0
+        - path: DESIGN.md
+          added: 73
+          removed: 0
+      evidence:
+        - name: ethos team show engineering --json and ethos team for-repo (bare, owner/repo, no-arg) run live; strace shows repo-local ENOENT then user-global fallback; CLI needs no CLAUDE_PID
+          status: pass
+        - name: 'fuzz: session-model and nats-relay edited copies type-check OK'
+          status: pass
+        - name: 'ProB session-model at documented mixed scope: 15246 states, 84110 transitions, no counter example, identical before and after; D2 and D3 goals reachable, D4 unreachable'
+          status: pass
+        - name: 'ProB nats-relay edited: deadlock-free, 26 ops covered, per-kind CTL liveness TRUE for talk and inboxNotify'
+          status: pass
+        - name: 'markdownlint: make mdlint, 62 files, 0 issues'
+          status: pass
+        - name: z-spec test on unedited session-model at default uniform scope did not finish (over 5 min, 12 GB); killed. Pre-existing state explosion, the documented mixed-scope command was used instead
+          status: fail
+      open_questions:
+        - 'D1: CLI instead of direct YAML read (reverses the bead''s stated preference)'
+        - 'D2: store manager in the registered UserSession row rather than resolve on the viewer'
+        - 'D3: scope of the acceptance criterion that no doc references the companion; historical docs kept under SUPERSEDED banners'
+        - 'D4: blank cell rather than a dash in the MGR column'
+        - 'D5: removal scope additions (format_read_dual, derive_routing_id, status-bar identity, suppress-output.sh comment, sentinel-reap.tex prose)'
+        - 'D6: bead counts are wrong (9 test files not 41; resolve_talk_target has no companion branch) and biff-qou as filed describes find_session_key nesting'
+      prose: |
+        The Z spec edits were verified on scratch copies and are delivered as patches at
+        .tmp/manager-label-spec-check/nats-relay.patch and session-model.patch in the main
+        checkout, because the write-set is only the design doc and DESIGN.md. The worktree
+        was cleaned of stray ProB report files. No source or test files were changed.
+    - mission: m-2026-10-23-023
+      round: 2
+      created_at: "2026-10-24T06:29:25Z"
+      author: bwk
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/design-manager-label.md
+          added: 788
+          removed: 0
+        - path: DESIGN.md
+          added: 116
+          removed: 0
+      evidence:
+        - name: ethos precedence confirmed in ../ethos source at cbc1e60 with file:line citations, each cited line re-read against the file
+          status: pass
+        - name: 'file-read reader vs ethos team for-repo --json across 7 repos in layered, active-bundle and repo-only modes plus a linked worktree: 7 of 7 agree; member sets identical (29 each)'
+          status: pass
+        - name: 'file-read manager walk against the real registry: rmh and bwk -> jfreeman in 2 hops, claude -> jfreeman in 1, jfreeman and an unknown handle -> blank'
+          status: pass
+        - name: fuzz OK on nats-relay, session-model, sentinel-reap after the final edit
+          status: pass
+        - name: 'ProB session-model at the documented scope: 15246 states, 84110 transitions, no counter example, identical before and after the final edit'
+          status: pass
+        - name: 'ProB nats-relay: deadlock-free, 26 operations covered, per-kind CTL liveness TRUE for talk and inboxNotify'
+          status: pass
+        - name: 'ProB sentinel-reap: 220 states, 1108 transitions, no counter example, identical before and after'
+          status: pass
+        - name: 'make mdlint: 62 files, 0 issues; DESIGN.md diff vs main is one append hunk with 0 removed lines'
+          status: pass
+        - name: z-spec test on session-model at default uniform scope does not finish (over 5 min, 12 GB); unchanged from round 1
+          status: fail
+      open_questions:
+        - 'N1: docs/ethos-integration.md (506 lines) is stale once get_ethos_team reads files and is not on the D3 deletion list; recommend deleting it with the other superseded docs, needs confirmation'
+        - 'N2: an unreadable-but-present registry file logs a warning because the existing identity helper does and existing tests pin it; the operator rule said log only malformed YAML'
+        - 'N3: active_bundle and resolution repo-only are honored in the reader (no effect on today''s data, prevents picking a wrong team)'
+        - 'N4: pure walk in a new manager.py, registry I/O in config.py to avoid an import cycle'
+      prose: |
+        Round 2 amends the design for the operator's 2026-10-24 rulings. D1: read ethos's
+        state files, mirroring its layering from source. D2 and D4 to D6 accepted as stated.
+        D3: superseded docs are specified for deletion in the implementation mission (not
+        done here, outside the write-set). D7: no wire max_length on manager; /who clips to
+        8 cells, /finger to 40 (_MAX_LABEL_WIDTH), the longest line being 52 cells of 80.
+        Also corrected a round-1 gap: update_current_session rebuilds and backfills rows and
+        must carry manager. The Z patches are at .tmp/manager-label-spec-check/*.patch in
+        the main checkout (nats-relay, session-model, sentinel-reap).

@@ -1,0 +1,151 @@
+mission_id: m-2026-10-23-023
+status: closed
+type: implement
+created_at: "2026-10-23T22:42:51Z"
+updated_at: "2026-11-03T14:30:17Z"
+closed_at: "2026-11-03T14:30:17Z"
+leader: claude
+worker: bwk
+evaluator:
+    handle: adb
+    pinned_at: "2026-10-23T22:42:51Z"
+    hash: c280e15f90d53f96c9a3ed0e0c37c2ede98f07e0f9bece7272ec635dd6c55964
+inputs:
+    ticket: biff-a8e6
+    files:
+        - src/biff/server/state.py
+        - src/biff/server/app.py
+        - src/biff/session_id.py
+        - src/biff/server/tools/_session.py
+        - src/biff/server/tools/messaging.py
+        - src/biff/server/tools/_descriptions.py
+        - src/biff/_hook_entry.py
+        - src/biff/config.py
+        - src/biff/formatting.py
+        - docs/dual-session.md
+        - docs/session-model.tex
+        - docs/nats-relay.tex
+    references:
+        - DESIGN.md
+        - CHANGELOG.md
+write_set:
+    - docs/design-manager-label.md
+    - DESIGN.md
+success_criteria:
+    - 'Produces docs/design-manager-label.md: a concrete design for (a) removing the dual-session companion machinery (CompanionSession, state.companion, _poll_companion_registration, _register_companion, companion login/logout events, companion sentinel/active-marker writes, companion-aware branches in resolve_talk_target, companion inbox-notify subscription/inboxNotifyCompanion SubKind, and the now-orphaned get_ethos_roster()/EthosRoster/_parse_roster_* helpers in src/biff/config.py that exist solely to feed it) and (b) adding a static ''reports to'' manager-label annotation rendered on BOTH /who and /finger, sourced from ethos team YAML with no live session/CLAUDE_PID dependency.'
+    - 'Names every source file, test file, and doc file that references ''companion'' (41 test files, 7 source files, 9 docs per the bead''s own grep) and states explicitly what happens to each: deleted, edited, or left as historical record (COE docs may stay per this repo''s direct-authoring doc discipline -- the design states which, and why).'
+    - 'Answers the open design question from the bead directly, with evidence: does the manager-label lookup read ethos team YAML directly from .punt-labs/ethos/teams/*.yaml, or shell out to ''ethos team show <team> --json'' / ''ethos team for-repo --json'' once at startup? State which, and justify it by actually running the candidate command(s) on this host and recording the real output/behavior -- do not assume behavior from inside the design mission; this bead''s own PR #455 history is a case study in what happens when a design assumption about ethos subprocess behavior goes unverified.'
+    - 'Specifies the manager-resolution algorithm precisely: starting from the agent''s own role (resolved via the already-working, disk-based resolve_agent_identity_from_disk() -> team membership lookup, NOT via get_ethos_roster()), walk the ''reports_to'' collaboration edges hop by hop -- not a single hop -- until reaching an identity whose kind == ''human'' (verified live against .punt-labs/ethos/teams/engineering.yaml: e.g. python-specialist -> coo (claude, kind=agent) -> ceo (jfreeman, kind=human) requires two hops, since the immediate reports_to target is itself agent-held). Specifies cycle detection (a malformed team file could create a reports_to loop -- the walk must terminate, not hang) and a max-hop bound.'
+    - 'Specifies the exact fallback when the walk cannot resolve a human: ethos CLI absent/errors, agent not in any team, role has no reports_to edge, or the chain never reaches a human within the hop bound. Operator ruling (2026-10-23): the field renders BLANK in this case, not the OS user -- do not fall back to getpass.getuser() or any other environment-derived guess. Rationale (state this in the design doc): the entire point of this feature is that MGR shows *verified* org data; an OS-user fallback reintroduces the same category of unverifiable-identity guess that caused the companion feature''s CLAUDE_PID failure, with no way for a reader to distinguish a verified manager from a guessed one once rendered. A missing/unresolvable manager is a normal, silent no-op -- blank cell, blank line-omission, no error, no placeholder text.'
+    - 'Specifies the exact /who row format change: a new fixed MGR column (header ''MGR'') positioned between the existing K and REPO columns. MGR renders the resolved human identity''s HANDLE (not display name), clipped/truncated to the first 8 characters -- this 8-char cap is /who-specific (fixed-column width discipline per WHO_SPECS), not a general truncation rule. Blank/dash cell when: the session''s own kind is human (humans don''t get a manager annotation on their own row), or no human is reachable in the chain. Confirms this is an annotation on the EXISTING single row, not a second row, not a second TTY, not a second KV entry.'
+    - 'Specifies the exact /finger format change: a new ''Manager: <handle>'' line in format_user_header''s block (see src/biff/formatting.py:401-423), using the SAME resolved handle as /who''s MGR column but rendered UNCLIPPED -- the 8-character truncation is a /who fixed-column-width constraint only and does not apply to /finger''s free-form header block. Line omitted entirely (not rendered as ''Manager: '' with an empty value) when no human is reachable.'
+    - 'Specifies the re-verification plan for docs/session-model.tex and docs/nats-relay.tex: which companion-related states/constructors are removed, and confirms (by actually running fuzz + ProB on the edited specs, not just describing the plan) that the proof still holds with those states gone -- paste the real fuzz/ProB output in the design doc.'
+    - 'Adds a new DES-0xx entry to DESIGN.md (append -- do not edit any existing DES-039/DES-040/DES-043 entries, which stay as historical record per this repo''s design-log discipline) describing this removal and its rationale, explicitly citing biff-a8e6, PR #455, biff-2zug, and biff-qou (state that biff-qou is being closed out as ''will not fix via biff-side walk, superseded by this removal'', not silently abandoned).'
+    - Explicitly lists every success criterion from bead biff-a8e6 and states how the design satisfies it, or flags it as a decision needing operator ratification before implementation -- per this repo's design-before-implementation gate, substantive issues go to the operator as concrete decisions, not silently resolved by the design mission itself.
+    - make docs (or the equivalent markdown/doc lint this repo uses) passes on the new file. Commit incrementally -- one commit per logical step. Do not accumulate more than 30 minutes of uncommitted changes.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+context: |
+    Operator ruling (2026-10-23, Jim Freeman), verbatim: "Let's do option 3
+    and remove all other complexity from the prior solution." Option 3,
+    from the leader's own prior analysis (quoted in full below) was ruled
+    in; options 1 (bare removal, no replacement) and 2 (companion feature
+    reimplemented without any ethos dependency) were both superseded by
+    this ruling -- do not re-litigate the choice between them, implement
+    option 3 as specified.
+
+    Leader's original three-option analysis, for full context on WHY
+    option 3 was chosen:
+
+    Option 1 (remove entirely, no replacement): scope is 7 source files,
+    41 test files, 9 docs, 2 Z specs (session-model.tex's proven
+    LOST/MISROUTED-unreachable invariants, nats-relay.tex's third SubKind
+    constructor inboxNotifyCompanion) -- expensive, and most of the
+    underlying machinery (session roster resolution, dual registration,
+    NATS subscriptions) is architecturally sound; only the one upstream
+    ethos dependency is actually broken.
+
+    Option 2 (reimplement without ethos): the original feature's whole
+    point was showing WHICH ethos identity is driving the session (the
+    human, distinct from the agent) -- an OS-level username has none of
+    that meaning. Loses the feature's actual value.
+
+    Option 3 (chosen): replace the dual-session companion concept
+    entirely with a much cheaper, static annotation -- which ROLE/MANAGER
+    an agent identity reports to, per ethos's own team YAML
+    `collaborations` list (type: reports_to). This has ZERO runtime
+    dependency on live session identification, CLAUDE_PID, or any
+    process-environment signal that Claude Code may or may not construct
+    -- it is a lookup against already-committed team data. It is also
+    more useful for a mid-to-large team running many concurrent agents:
+    knowing "rmh:tty14 reports to coo" is more informative at scale than
+    the original feature's "show the human's name next to the agent's."
+
+    ROOT CAUSE BACKGROUND (why the companion feature broke, for full
+    understanding -- already fully investigated, do not re-investigate):
+    the companion feature (DES-039/DES-040/DES-043, `/who`'s second row
+    showing the human alongside the agent) depended on `get_ethos_roster()`
+    in src/biff/config.py calling `ethos session roster --json`. That
+    command started requiring a corroborated CLAUDE_PID as of an ethos-side
+    fix (ethos's own DESIGN.md, "Amendment 2026-09-07" / DES-074) that
+    re-keyed session/roster identification -- a deliberate, correct fix for
+    an UNRELATED ethos bug (cross-session misattribution on hosts with
+    certain process topologies). Claude Code's own documented env-vars
+    contract sets CLAUDE_PID only on Bash/PowerShell tool commands and hook
+    commands -- NEVER on MCP server (stdio) subprocesses. biff mcp is an
+    MCP server subprocess, so it structurally can never satisfy ethos's new
+    requirement. PR #455 (bead biff-2zug) investigated this at length,
+    including three dead-end attempts to patch around it (inject via
+    topmost_claude_pid, then nearest_claude_pid, then precedence-only),
+    each falsified by real evidence (this codebase's own biff-3dd
+    investigation for the first two, Claude Code's official documentation
+    for the third) before landing on "log the failure honestly, do not
+    guess" as the only safe fix available inside get_ethos_roster() itself.
+    That PR left the underlying gap open as the still-unresolved biff-qou.
+    This bead (biff-a8e6) is the operator's decision to stop waiting on
+    biff-qou (which needs ethos to fix its own side, outside biff's
+    control) and replace the feature's intent instead of continuing to
+    maintain fragile, broken machinery for it.
+
+    IMPORTANT: DES-040's own agent-identity resolution
+    (resolve_agent_identity_from_disk, reading .punt-labs/ethos.yaml and
+    .punt-labs/ethos/identities/{agent}.yaml directly from disk at MCP
+    server startup) is UNRELATED to the broken get_ethos_roster() path and
+    is NOT broken -- it never goes through `ethos session roster` at all.
+    The new manager-label feature should build on this already-working,
+    disk-based resolution, not on the broken session-roster call.
+
+    FOUR FURTHER OPERATOR DECISIONS (2026-10-23, same session, after the
+    above ruling), each now also stated as its own success_criteria entry
+    above -- repeated here for narrative continuity:
+
+    1. Chain depth: walk `reports_to` to the nearest identity with
+       kind == human, not a single hop. Verified live against
+       .punt-labs/ethos/teams/engineering.yaml: `python-specialist` reports
+       to `coo` (held by `claude`, kind=agent), which reports to `ceo`
+       (held by `jfreeman`, kind=human) -- a single-hop lookup for most
+       roles in this org would surface another agent, not a human.
+
+    2. Render surface: BOTH /who (new column) and /finger (new line), not
+       either alone.
+
+    3. Fallback on an unresolvable manager (ethos absent, agent not on any
+       team, no reports_to edge, chain exhausts its hop bound without
+       reaching a human): render BLANK. Explicitly NOT an OS-user fallback
+       (`getpass.getuser()` or similar) -- the operator rejected this by
+       name. The reasoning, to carry into the design doc: this feature's
+       whole value is that it shows *verified* org data sourced from a
+       git-tracked registry; falling back to the OS username when
+       verification fails reintroduces exactly the category of
+       unverifiable-identity guess that caused the companion feature's
+       CLAUDE_PID failure in the first place, and a reader of /who or
+       /finger would have no way to tell a verified manager from a guessed
+       one once rendered. A missing manager is a normal, silent condition,
+       not a degraded state needing a best-effort substitute.
+
+    4. Truncation scope: the 8-character handle cap is a /who-specific
+       fixed-column-width constraint (matching WHO_SPECS's existing
+       discipline for NAME/HOST). /finger's Manager line is free-form text
+       like the rest of its header block and renders the handle unclipped.

@@ -1,0 +1,67 @@
+mission_id: m-2026-09-11-004
+status: closed
+type: design
+created_at: "2026-09-11T04:05:17Z"
+updated_at: "2026-09-11T04:19:42Z"
+closed_at: "2026-09-11T04:19:42Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-09-11T04:05:17Z"
+    hash: 28db2aed288edd6db93a5468ca83ae0f15d02fb154427a0d2919181eed971931
+inputs:
+    ticket: biff-5ex
+    files:
+        - src/biff/server/tools/_descriptions.py
+        - docs/nats-relay.tex
+        - docs/notification.tex
+    references:
+        - DESIGN.md
+        - plugin/commands/read.md
+        - src/biff/relay/nats_relay.py
+write_set:
+    - docs/design-nats-push.md
+    - CHANGELOG.md
+success_criteria:
+    - 'Produce docs/design-nats-push.md: a design for replacing the server-side interval poll (set_poll_interval) with a NATS push subscription that refreshes the read_messages/talk tool descriptions on message/invite ARRIVAL, per biff-5ex. Scope is the SERVER-SIDE surfacing path only — the model-side /biff:read cron and the client-wake model (tools/list_changed on next activity) are explicitly out of scope and must not change.'
+    - 'Map the CURRENT path precisely, with file:line: what set_poll_interval polls, how new mail (read_messages ''(N unread)'' marker) and talk activity (''[TALK]'' marker) are detected today, and how detection drives refresh_read_messages / _talk_description -> tool.description mutation -> notify_tool_list_changed(). State which of the two markers is already push-driven vs poll-driven — in particular confirm whether the always-on core-NATS talk SUB (biff-9la, nats-relay.tex talkSubGen) already delivers talk in real-time, leaving mail as the poll-driven piece, or whether both are on the timer.'
+    - 'Propose the push mechanism and justify it against alternatives: does the existing KV watcher (nats-relay.tex WatcherPhase) already observe the mail/talk arrival subjects, so it need only fan out to the description-refresh, or is a new JetStream consumer / KV-watched subject / core-NATS SUB required? Specify the subject(s), the delivery semantics (at-least-once vs at-most-once, redelivery, ordering), and how a push event maps to exactly one description refresh + at-most-one tools/list_changed (respecting the != old_desc change-gate and the _pending_notify recovery path just landed for biff-ue2).'
+    - RESOLVE THE WEDGE-DETECTION INTERACTION (leader-flagged, load-bearing). nats-relay.tex's proactive ForceReconnect (biff-3hp) escapes a half-open connection by counting _WEDGE_FORCE_RECONNECT_THRESHOLD=3 consecutive request TIMEOUTS on the periodic path. A pure push model issues no periodic round-trip, so it may remove the very requests that detect a wedged socket, leaving only the ~60-80s keepalive path (WedgeDetected). State explicitly whether removing the interval poll weakens proactive wedge detection, and if so propose the mitigation (e.g. retain a low-frequency heartbeat/keepalive request, or drive the timeout-counter off the push-subscription's own liveness) so the biff-tww liveness property is preserved. This is the one issue the leader will escalate to the operator BEFORE any implementation — make the recommendation explicit and cite the spec transitions.
+    - 'Reconcile with the two governing Z specs and state the verdict for each: docs/notification.tex (the refresh/notify surfacing state machine) and docs/nats-relay.tex (connection lifecycle + KV watcher + talk SUB). For each, say whether the push design fits the existing model unchanged, or requires a spec extension (new transition/state) BEFORE implementation — per the biff rule that a modeled subsystem''s code must conform to the proven spec, not the reverse. Do NOT edit the specs in this mission; only identify what jms/jra would need to extend.'
+    - 'Enumerate OPEN QUESTIONS requiring a leader/operator decision (distinct from implementation details rmh owns), each with a concrete ''recommend X'' answer, so the leader can escalate a clean decision list. Include: heartbeat-retention (above), delivery-semantics choice, and whether set_poll_interval is removed outright or retained as a fallback.'
+    - 'CHANGELOG.md: no entry required for a design-only mission; if one is added it goes under ## [Unreleased] and must not bump version files (plugin.json name stays biff-dev).'
+    - 'Commit incrementally — one commit per logical step. Each commit must pass make check (markdownlint on the new doc). Do not accumulate more than 30 minutes of uncommitted changes. This is a docs-only mission: Phase-3 runtime verification is N/A; the deliverable is a self-consistent design doc.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |
+    biff-5ex (P2, labels performance/relay): "The biff MCP server currently polls
+    NATS on an interval (set_poll_interval) to detect new messages and talk
+    invites, then mutates tool descriptions. This should be replaced with a NATS
+    push subscription that updates descriptions immediately on message arrival,
+    eliminating the server-side poll latency entirely. The model-side cron
+    (/biff:read) still fires on its own schedule, but the tool descriptions would
+    already be current."
+
+    This is DESIGN ONLY. Do not implement. The output is a design doc the leader
+    reviews and escalates before an implementation mission is dispatched. The
+    hardening work for the notification path (biff-ue2, the _pending_notify /
+    belt-vs-suspenders reliability fix proven against docs/notification.tex) has
+    already landed on main and is the surfacing path you are building on — read it
+    and do not regress it.
+
+    The relay already has substantial push infrastructure modeled in
+    docs/nats-relay.tex: a KV watcher that detects session and wall changes in
+    real-time, and an always-on core-NATS talk subscription (biff-9la). The design
+    must state how much of biff-5ex is already covered by that infrastructure vs
+    genuinely new. The connection lifecycle in that spec has been patched six times
+    (biff-udp, tww, 3hp, 9la, xko, wr3) — treat the wedge/half-open liveness
+    properties as invariants the push design must not break.
+
+    The "pull, not push" principle in biff's CLAUDE.md governs the remote-STEERING
+    consent model, not the notification transport; this change does not touch it.

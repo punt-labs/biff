@@ -1,0 +1,70 @@
+mission_id: m-2026-09-11-014
+status: closed
+type: implement
+created_at: "2026-09-11T06:18:04Z"
+updated_at: "2026-09-11T07:04:16Z"
+closed_at: "2026-09-11T07:04:16Z"
+leader: claude
+worker: kwb
+evaluator:
+    handle: rmh
+    pinned_at: "2026-09-11T06:18:04Z"
+    hash: 261e5796cde8b6ffe44260341f8b9f415ab4a6486c75caf0bb2a0a3f36560f83
+inputs:
+    ticket: biff-5ex
+    files:
+        - tests/test_nats_e2e/test_notification_latency.py
+        - tests/test_relay_image/test_relay_image.py
+        - tests/test_relay_image/_docker.py
+        - src/biff/testing/notifications.py
+    references:
+        - DESIGN.md
+        - docs/design-nats-push.md
+        - TESTING.md
+write_set:
+    - tests/test_nats_e2e/test_push_vs_poll_latency.py
+    - tests/test_relay_image/test_push_demo.py
+    - src/biff/testing/notifications.py
+    - scripts/demo-push-vs-poll.sh
+    - TESTING.md
+    - CHANGELOG.md
+success_criteria:
+    - 'Build the comparative latency suite that DEMONSTRATES push beats poll for broadcast /write message detection, per DES-062''s measurable claim. The A/B lever is the SENDER side, no production knob: baseline trials publish the message the pre-change way (JetStream publish only — bypass deliver()''s poke by publishing to the user-inbox subject directly via the relay''s JetStream handle, exactly what the old broadcast deliver() did); push trials use the real deliver() (JetStream + inbox-notify poke). The receiving MCP server is identical and honest in both.'
+    - 'Tier 3c test (tests/test_nats_e2e/test_push_vs_poll_latency.py, marker nats_local, kai_tracked/eric_tracked fixtures): measure arrival -> read_messages description mutation latency with time.monotonic() + asyncio.Event/wait_for, following tests/test_nats_e2e/test_notification_latency.py''s pattern (_TRIALS, -1.0 timeout sentinel, printed side-by-side comparison table). Configure the receiver''s poller with a long backstop (nap_interval-scale, e.g. 30s real or the poll_inbox interval/nap_interval kwargs) so the two modes separate cleanly: assert push-path p50 < 1s AND poll-path >= the backstop floor minus jitter. Extend src/biff/testing/notifications.py''s NotificationTracker with monotonic timestamps per tools/list_changed (it currently only counts) so notification latency is measured, not just description mutation.'
+    - 'Tier 3b demo test (tests/test_relay_image/test_push_demo.py, marker nats_docker): the same A/B measurement end-to-end against the real ghcr.io/punt-labs/biff-relay container built fresh from docker/ (DockerRelay helper, inline client construction with RelayAuth(token=container.token), per tests/test_relay_image/test_relay_image.py''s pattern). Mark it @pytest.mark.transcript so a human-readable transcript lands in tests/transcripts/. Print the comparison table — this printed table plus the transcript IS the demo artifact.'
+    - 'scripts/demo-push-vs-poll.sh: a runnable one-command demo wrapper — checks Docker is up, runs the tier 3b demo test verbosely (uv run pytest -m nats_docker tests/test_relay_image/test_push_demo.py -v -s), and tells the operator where the transcript landed. Shellcheck-clean. This is the ''demo you can run.'''
+    - 'Also demonstrate the LOAD claim: one test asserting steady-state relay request reduction — with no arrivals, the unread stream_info call count over N seconds is ~0 beyond backstop ticks (vs one per tick before). Count via the relay''s request path (e.g. a counting wrapper/monkeypatch around get_unread_summary at the state level), not by parsing logs.'
+    - 'TESTING.md: document the new latency suite and the demo script in the appropriate tier sections, following the file''s no-stale-numbers convention (commands, not counts).'
+    - 'All new tests pass locally: run tier 3c (nats-server) and tier 3b (Docker) and PASTE the output including the printed comparison tables in your result — the operator''s rule is run-don''t-assume. Latency assertions must have enough margin to be CI-stable (docker tier runs in CI on every PR): assert generous bounds (push < 2s, poll > backstop*0.5), print exact numbers.'
+    - 'Vocabulary: messages/inbox, never ''mail''. CHANGELOG.md under ## [Unreleased]. No version bumps. make check exits 0 on every commit; commit incrementally on branch feat/nats-push-notify.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+context: |
+    biff-5ex stage 4: the demonstration suite. The implementation (rmh,
+    nats-push-impl mission) has landed on this branch: deliver()'s broadcast
+    branch publishes a wake poke on {prefix}.{repo}.notify.{user} (round-2
+    correction: the subject must not match any provisioned stream filter —
+    see DES-062's correction record); each
+    server holds a generation-tracked SUB whose callback wakes the poller;
+    unread recompute is poke-gated with a nap_interval backstop; get_wall()
+    still runs every tick. Read the implementation and its tests before
+    writing yours.
+
+    Measurement surfaces mapped by recon (file:line current at branch base):
+    latency pattern tests/test_nats_e2e/test_notification_latency.py :30,:96
+    (relay-level only — yours goes up to the description layer); poller test
+    pattern tests/test_server/test_descriptions.py TestPollInbox :493
+    (interval kwarg, _FAST_INTERVAL); NotificationTracker
+    src/biff/testing/notifications.py :19-29 (counter only — add timestamps);
+    docker rig tests/test_relay_image/ (conftest :25-69, _docker.py :64,
+    test_relay_image.py :44-110); transcript system pyproject :186 +
+    tests/test_nats_e2e/conftest.py :71-81; defaults 2.0/120/30 at
+    _descriptions.py :53-55.
+
+    The demo's honest claim (DES-062): broadcast detection drops from
+    worst-case backstop cadence (30s nap) to sub-second, matching the
+    <=2s-in-all-states property wall/talk already ship; steady-state unread
+    stream_info load drops to backstop-only. Do not overclaim: the model-action
+    layer (cron/turn cadence) is unchanged and out of scope.

@@ -1,0 +1,54 @@
+mission_id: m-2026-09-11-008
+status: closed
+type: design
+created_at: "2026-09-11T04:20:15Z"
+updated_at: "2026-09-11T04:35:39Z"
+closed_at: "2026-09-11T04:35:39Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-09-11T04:20:15Z"
+    hash: f645be1a2f7cfb361d3822a090b08c0e454d7148eb0a8b52814c38638b3cd9be
+inputs:
+    ticket: biff-5ex
+    files:
+        - docs/design-nats-push.md
+        - docs/nats-relay.tex
+    references:
+        - docs/notification.tex
+        - DESIGN.md
+write_set:
+    - docs/nats-relay.tex
+    - docs/design-nats-push.md
+success_criteria:
+    - Extend docs/nats-relay.tex for a SECOND always-on core-NATS subscription (the broadcast inbox-notify SUB of biff-5ex, subject inbox.notify.{user}), per docs/design-nats-push.md section 4 item 1. Generalize talkSubGen to a finite family of subscription-generation bindings indexed by subscription kind (talk, inboxNotify) — the design's preferred option — with the invariant (each binding <= generation) and the biff-9la stranded-subscription liveness property stated once and quantified over the family. All existing operations updated coherently (ForceReconnect orphans every member; in-place Reconnect preserves all; EnsureConnected strands all on a fresh dial; Subscribe generalized or paired per-kind).
+    - 'Every EXISTING proven property of nats-relay.tex still holds after the extension: fuzz type-check OK, probcli model-check with ZERO invariant violations and no new deadlock; the biff-tww wedge-liveness, biff-xko safety (AG spuriousTeardown=zfalse), and flush-window recovery results are re-verified on the extended model. Run the checks via the z-spec tooling (/z-spec:check + /z-spec:test equivalents through the zspec MCP tools) and paste the actual tool output into your result — claims without run output do not count.'
+    - 'Add the new liveness property for the inbox-notify SUB: a connected state whose inboxNotify binding is stranded on a superseded generation is always eventually re-bound (the analogue of the talk-SUB property), verified by probcli.'
+    - 'Record the wedge-detection cadence dependency (design section 3) as explicit normative prose in nats-relay.tex (a short subsection near ForceReconnect): some periodic _tracked request source must run at <= poll-interval cadence for ForceReconnect to retain its speed advantage over WedgeDetected; the wall tick currently provides it. No timed-CTL extension — prose invariant only, per the design''s recommendation.'
+    - 'Purge the word ''mail'' from docs/design-nats-push.md: biff''s vocabulary is /write MESSAGES and the INBOX (tools read_messages, subjects *.inbox.*). Rename the proposed subject to {stream_prefix}.inbox.notify.{user} and rename proposed identifiers accordingly (e.g. MessagePushCallback, inboxNotifySubGen/subscription-kind inboxNotify, subscribe_inbox_notify). Update the design doc''s tables and prose consistently. Do not otherwise change the design''s substance.'
+    - Do NOT touch docs/notification.tex in this mission (its MessagePushCallback extension is additive and will ride with the implementation mission to keep this one's model-check surface focused); do NOT touch any file outside the write_set; no src/ changes.
+    - Work on branch feat/nats-push-notify (already checked out). Commit incrementally — one commit per logical step; each commit must pass make check. Do not accumulate more than 30 minutes of uncommitted changes.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |
+    biff-5ex, stage 2 of the formal pipeline (design done: docs/design-nats-push.md
+    on this branch, commit b64e41d). The operator has ruled: build and prove
+    autonomously, no escalation; decisions are recorded as ADRs and reviewed at the
+    end. The implementation (rmh, next mission) is GATED on this spec extension:
+    per biff's rule, code conforms to the proven model, never the reverse.
+
+    docs/nats-relay.tex is a mature, six-times-refined model (biff-udp, tww, 3hp,
+    9la, xko, wr3). Your extension must be conservative: generalize, do not
+    restructure. The talkSubGen treatment (state var + invariant + liveness
+    obligation + the EnsureConnected/ForceReconnect/Reconnect/Subscribe
+    interactions) is the exact template — lift it to a kind-indexed family.
+    Keep the state space finite (the family has exactly two kinds).
+
+    The frozen defect-variant files (nats-relay-xko-isconnected.tex etc.) are
+    historical artifacts — do not update them.

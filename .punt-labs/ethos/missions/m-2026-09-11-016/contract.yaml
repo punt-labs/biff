@@ -1,0 +1,77 @@
+mission_id: m-2026-09-11-016
+status: closed
+type: implement
+created_at: "2026-09-11T07:13:44Z"
+updated_at: "2026-09-11T08:39:59Z"
+closed_at: "2026-09-11T08:39:59Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-09-11T07:13:44Z"
+    hash: 28db2aed288edd6db93a5468ca83ae0f15d02fb154427a0d2919181eed971931
+inputs:
+    ticket: biff-5ex
+    files:
+        - src/biff/server/tools/_descriptions.py
+        - src/biff/nats_relay.py
+        - docs/nats-relay.tex
+    references:
+        - DESIGN.md
+        - docs/design-nats-push.md
+        - .tmp/repro_targeted_mail_gate.py
+        - .tmp/test_targeted_write_gate_repro.py
+        - .tmp/test_poke_blocks_repro.py
+write_set:
+    - src/biff/nats_relay.py
+    - src/biff/server/tools/_descriptions.py
+    - src/biff/server/tools/poll_config.py
+    - src/biff/server/app.py
+    - src/biff/testing/notifications.py
+    - docs/nats-relay.tex
+    - docs/notification.tex
+    - docs/design-nats-push.md
+    - tests/test_server/test_descriptions.py
+    - tests/test_server/test_poll_config.py
+    - tests/test_server/test_dual_session_lifespan.py
+    - tests/test_nats/test_nats_relay.py
+    - tests/test_nats_e2e/test_inbox_push.py
+    - CHANGELOG.md
+success_criteria:
+    - 'CRITICAL-1 (targeted-write regression; two independent repros in .tmp/repro_targeted_mail_gate.py and .tmp/test_targeted_write_gate_repro.py): a targeted /write user:tty currently wakes the poller via the talk-notify poke but never marks the inbox gate, so the gated tick skips the recompute and detection falls from ~poll_interval to the backstop — slower than main. Fix: mark the gate from the talk-SUB callback path when the received frame woke the session (alex-chen''s shape — preserves the DES-062 economy; one recompute per poke, not per tick; do NOT add a second poke publish to the targeted branch, which would fan out wider than needed). Tests: unit test shaped like the repro (targeted-frame wake -> next tick DOES recompute) + a NATS e2e test asserting a targeted write updates the recipient''s read_messages description with NO tool call, within push latency (well under backstop).'
+    - 'CRITICAL-2 (companion push gap): subscribe_inbox_notify covers only state.config.user; broadcast messages to the companion''s user poke a subject nobody subscribes, regressing companion detection from every-2s-poll to backstop. Fix: when state.companion is set, bind a second inbox-notify SubscriptionBinding on inbox_notify_subject(repo, companion.user), same generation-tracked reconcile. Spec-first: extend nats-relay.tex''s SubKind with a further constructor (its designed extension point, e.g. inboxNotifyCompanion), re-run fuzz + probcli (family-quantified liveness must hold for the new kind; PASTE output). Tests: unit reconcile coverage for the companion binding + a dual-session test asserting a companion-addressed broadcast marks the gate and refreshes the combined count without waiting for backstop.'
+    - 'HIGH-3 (disable amputates push while the text promises otherwise): the poller task hosts both always-on SUBs and is only created when poll_interval > 0, so set_poll_interval n silently kills talk invites, pokes, unread updates, and backstop — while poll_config.py''s text says push survives. Fix per design intent (design doc decision 3): the poller task runs even at interval 0, hosting the SUBs and poke-driven recompute, with the periodic tick work (wall render, invite expiry, backstop) gated off; ''n'' response text updated to say what actually still works (poke-driven detection yes, wedge-detection and backstop no — say the wedge consequence explicitly per the existing criterion). Also correct the ''arrive in real time regardless of this value'' claim: push-to-refresh latency is bounded by the tick sleep; state the bound honestly, or wake the sleep from the callback (activity.wake() cannot interrupt the wait — if you make the sleep interruptible, e.g. an event the callback sets, latency becomes genuinely interval-independent and the text stands; prefer this if clean). Tests: poller-at-interval-0 hosts SUBs and detects a poke; text assertions updated.'
+    - 'HIGH-4 (poke consumed before the only fallible op): recompute_done() precedes refresh_read_messages, which swallows relay failures internally, so poke+transient-failure freezes the count until backstop (old code retried in 2s; biff-brn class). Fix: refresh_read_messages reports fetch success/failure to its caller (return value; internal swallow stays for the notify path), and the tick re-marks the gate when the fetch failed. PIN BOTH ordering properties with tests: (a) a poke arriving during the refresh await is preserved (not clobbered by the clear), (b) a failed fetch re-marks so the next tick retries. Two tests, so a future swap of the clear/refresh lines fails one of them.'
+    - 'MED-5 (unbounded ''best-effort'' poke; repro .tmp/test_poke_blocks_repro.py showed 1.5s block): _live_nc_or_reconnect''s get_nc() fall-through can dial + provision (20s bound) inside deliver() after the durable publish. Wrap the reconnect path in asyncio.timeout (a few seconds; name the constant like _NOTIFY_SEND_TIMEOUT) so the poke is bounded best-effort again and the ''never blocks'' comment becomes true. Regression test with a hung dial.'
+    - 'MED-6 (post-close resurrect): close() clears _nc with no terminal flag; a late fire_and_forget poke re-dials and provisions a client nothing closes. Add a terminal closed flag checked by _live_nc_or_reconnect (skip poke after close); test: poke after close() does not create a new connection.'
+    - 'MED-7 (subject-disjointness docstring is FALSE): _validate_user does not reject '':'' (verified: inbox_notify_subject(''talk'',''kai:tty1'') == talk_notify_subject(''kai:tty1'')). Add '':'' to _validate_user''s rejected set so the docstring claim becomes enforcement (matches _validate_tty), and add the unit test proving a '':''-bearing user is rejected.'
+    - 'MED-8 (cross-repo poke untested): unit test on deliver()''s broadcast branch with target_repo set asserting the poke subject carries the TARGET repo, not the sender''s.'
+    - 'Type-design set: (a) SubscriptionBinding.handle: object -> a one-method _Unsubscribable Protocol, deleting the three type: ignore[attr-defined] at the unsubscribe sites; (b) DELETE the TalkSubscription/InboxNotifySubscription aliases (forbidden alias pattern, zero enforcement); (c) _InboxPokeGate: collapse should_recompute/recompute_done into one atomic claim() (same clear-before-refresh semantics; adjust for HIGH-4''s re-mark-on-failure), move backstop_interval to the constructor (deleting the nap_interval plumbing through _safe_tick/_active_tick), and switch to time.monotonic() (three reviewers flagged wall-clock; a backward NTP step suspends the backstop); (d) NotificationTracker: derive count from len(timestamps), delete the duplicate field; (e) rename TalkNotifyLatch to a kind-generic name (it now serves both SUBs).'
+    - 'LOW-10 (CancelledError drops the second unsubscribe): poll_inbox''s finally uses suppress(Exception); a hard cancel during the first await unsubscribe re-raises CancelledError and skips the second. Make both unsubscribes run under cancellation (shield or sequential try/finally), keeping teardown bounded.'
+    - 'Update docs/design-nats-push.md for every behavioral change above (companion SUB, gate marking from talk path, interval-0 poller, bounded poke, ordering). Do NOT touch DESIGN.md — the leader amends DES-062. CHANGELOG under [Unreleased]. Vocabulary: messages/inbox, never ''mail''.'
+    - 'Run: make check per commit; full tier-1/2; tier 3c (nats-server on PATH or ~/go/bin) including the new targeted/companion e2e tests; fuzz + probcli on both touched specs. PASTE outputs. The reviewers'' verified-sound list means: do NOT over-correct the deliberately best-effort debug-swallowed poke publishes themselves — their bounds, not their swallowing, were the findings.'
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 3
+context: |
+    Consolidated local-review fix round for biff-5ex on feat/nats-push-notify,
+    from a five-agent sweep (code-reviewer, silent-failure-hunter,
+    pr-test-analyzer, type-design-analyzer, alex-chen) run after missions
+    m-2026-09-11-009 and -014 closed. Three findings carry runnable repros in
+    .tmp/ — run them BEFORE fixing (they demonstrate the defect on HEAD) and
+    convert their shapes into permanent tests. The two CRITICALs are latency
+    regressions against main on the primary (targeted) and companion delivery
+    paths; DES-062's premise 'targeted messages already ride a wake poke' was
+    written against the unconditional tick and no longer holds under gating.
+
+    Sweep clean bills you can rely on: DES-015 zero-consumer holds; no SUB
+    leak across ForceReconnect; no callback-after-teardown hazard
+    (_shutdown_tasks before _release_relay); the _pending_notify clear under
+    _notify_lock is spec-backed and sound; _live_nc_or_reconnect's staleness
+    predicate is complete across all five teardown sites (the findings are
+    about its BOUNDS and post-close behavior, not the predicate).
+
+    The backstop's 15x ratio to poll_interval stays as-is (alex: acceptable
+    as insurance once the CRITICALs are fixed) but the poll_config text must
+    state the ratio honestly (silent-failure F3).

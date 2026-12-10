@@ -1,0 +1,55 @@
+results:
+    - mission: m-2026-09-11-004
+      round: 1
+      created_at: "2026-09-11T04:13:05Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/design-nats-push.md
+          added: 386
+          removed: 0
+      evidence:
+        - name: markdownlint clean on the new doc -- npx markdownlint-cli2 docs/design-nats-push.md -> 0 issues in 1 file
+          status: pass
+        - name: current-path mapping cites file:line for set_poll_interval, _active_tick, refresh_read_messages/refresh_talk, notify_tool_list_changed, subscribe_talk, deliver()/_publish_talk_notification, TalkNotification.is_wake_poke
+          status: pass
+        - name: confirmed which marker is push- vs poll-driven by reading nats_relay.py deliver()/_publish_talk_notification and talk_state.py/talk_types.py receive()/is_wake_poke — targeted mail already gets a wake poke via the talk-notify subject; only broadcast mail (no tty) has zero push signal (deliver() returns early at nats_relay.py:1359-1360 when ":" not in to_user)
+          status: pass
+        - name: identified the wedge-detection load-bearing risk with numbers -- 60s heartbeat alone would push consecutive-timeout detection to ~3min worst case, slower than the ~60-80s keepalive floor ForceReconnect exists to beat; resolved by recommending retention of get_wall()'s existing per-tick _tracked call (already required for the countdown render, out of scope) rather than a new heartbeat
+          status: pass
+        - name: reconciled against docs/notification.tex (fits unchanged -- MailPushCallback is an additive schema mirroring the already-modeled KVWallReceive/NatsTalkCallback) and docs/nats-relay.tex (needs an extension -- talkSubGen generalized to a subscription-kind family before a second always-on SUB can be added) -- specs not edited, per the write-set restriction
+          status: pass
+        - name: enumerated open questions with concrete recommendations (heartbeat retention, delivery semantics, set_poll_interval fate, talkSubGen generalization scope)
+          status: pass
+      prose: |
+        docs/design-nats-push.md maps the current poll path with file:line
+        citations across _descriptions.py, nats_relay.py, app.py,
+        talk_state.py, and talk_types.py; establishes that talk is already
+        push-driven (biff-9la) and that targeted mail already rides the same
+        talk-notify wake-poke via deliver(), leaving only broadcast mail with
+        zero push signal today. Proposes extending the existing wake-poke
+        pattern (one new core-NATS subject, one new always-on SUB parallel to
+        subscribe_talk) rather than a new JetStream consumer or a KV-watched
+        key, with core-NATS at-most-once semantics justified by the three
+        existing recovery layers (belt-path refresh after every tool call,
+        the retained tick, and the out-of-scope /biff:read cron).
+
+        Section 3 is the load-bearing finding: a literal "remove the poll"
+        reading would leave only the 60s heartbeat feeding the wedge
+        timeout counter, pushing worst-case proactive-reconnect detection to
+        ~3 minutes -- slower than the ~60-80s keepalive floor ForceReconnect
+        exists to beat, inverting the design's own stated 4-5x speed
+        advantage. The mitigation costs nothing new: the wall countdown's
+        existing per-tick get_wall() call already preserves the _tracked
+        cadence, as long as only the unread-count call is removed from
+        _active_tick and the tick loop itself is left running.
+
+        Section 4 states, per marker, whether the push design fits the
+        existing Z model unchanged (notification.tex, additive) or needs
+        extension first (nats-relay.tex, talkSubGen generalization) --
+        neither spec was edited, per the mission's write-set restriction.
+
+        Committed to local main (no branch existed for this mission at
+        dispatch time); not pushed. The leader should branch/PR this
+        docs-only artifact per normal workflow before merging.

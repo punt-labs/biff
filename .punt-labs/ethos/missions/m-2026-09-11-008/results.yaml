@@ -1,0 +1,166 @@
+results:
+    - mission: m-2026-09-11-008
+      round: 1
+      created_at: "2026-09-11T04:34:09Z"
+      author: jms
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: docs/design-nats-push.md
+          added: 32
+          removed: 32
+        - path: docs/nats-relay.tex
+          added: 250
+          removed: 131
+      evidence:
+        - name: fuzz type-check (docs/nats-relay.tex)
+          status: pass
+        - name: probcli full suite — cbc_assertions
+          status: pass
+        - name: probcli full suite — cbc_deadlock
+          status: pass
+        - name: probcli full suite — model_check (467 states, 5866 transitions, all open states visited)
+          status: pass
+        - name: CTL — spuriousTeardown safety (biff-xko), re-verified on extended model
+          status: pass
+        - name: CTL — wedge liveness (biff-tww), re-verified on extended model
+          status: pass
+        - name: CTL — flush-window bounded/self-healing, re-verified on extended model
+          status: pass
+        - name: CTL — epoch-reset eventual recovery, re-verified on extended model
+          status: pass
+        - name: CTL — subGen(talk) < generation stranding liveness (biff-9la instance of the family formula)
+          status: pass
+        - name: CTL — subGen(inboxNotify) < generation stranding liveness (biff-5ex instance of the family formula)
+          status: pass
+        - name: Regression reproduction — pre-fix "resubscribe only when never subscribed" guard breaks both kinds identically
+          status: pass
+      prose: |
+        Generalized talkSubGen to subGen : SubKind -> NAT (SubKind ::= talk |
+        inboxNotify) in docs/nats-relay.tex. The invariant and the biff-9la
+        stranded-SUB liveness property are stated once, quantified over the
+        family, per the mission's instruction. Every operation touching the
+        old talkSubGen now touches subGen uniformly: EnsureConnected,
+        Disconnect, Close, ResetInfrastructure, Request, WedgeDetected,
+        ReconnectSocketUp, ReconnectEpochObserved, ForceReconnect,
+        StaleForceTeardown, StaleRequestTimeout, and FlushWindowForceTeardown
+        all preserve subGen entire (subGen' = subGen); Subscribe and
+        SubscribeRetry gain a kind? : SubKind input and act on subGen(kind?)
+        via override (subGen' = subGen \oplus {kind? |-> generation}).
+        ForceReconnect's prose is updated to note it strands every family
+        member in one step, since it discards the client wholesale without
+        distinguishing which SUBs were opened on it — the generalization
+        makes that fact explicit rather than requiring a second, hand-written
+        proof when inboxNotify was added.
+
+        Added a normative-prose subsection "Wedge-Detection Cadence
+        Dependency (biff-5ex, Timing Prerequisite)" immediately after
+        ForceReconnect's subsection, recording design-nats-push.md section 3's
+        finding as an explicit invariant: some periodic _tracked request
+        source must run at <= poll-interval cadence for ForceReconnect to
+        retain its ~15s speed advantage over WedgeDetected's ~60-80s keepalive
+        floor. Stated as prose, not CTL, per the mission's instruction and
+        the design doc's own recommendation — the property is inherently
+        timed and the untimed model has no vocabulary for "which of two
+        eventually-true transitions fires first."
+
+        Purged "mail" from docs/design-nats-push.md: renamed the proposed
+        subject to {stream_prefix}.inbox.notify.{user}, and identifiers
+        MailSubscription -> InboxNotifySubscription, subscribe_mail ->
+        subscribe_inbox_notify, _reconcile_mail_sub ->
+        _reconcile_inbox_notify_sub, _on_mail_msg -> _on_inbox_notify_msg,
+        MailPushCallback -> MessagePushCallback, mailSubGen ->
+        inboxNotifySubGen. All other "mail" prose reworded to "message" /
+        "broadcast message" / "the message inbox" per biff's /write MESSAGES
+        and INBOX vocabulary. MailArrive (notification.tex:2445) is left
+        untouched -- it names an existing schema in a file outside this
+        mission's write-set, not a proposed identifier.
+
+        Verification (actual tool output, not claims):
+
+        $ fuzz docs/nats-relay.tex
+        (no output, exit 0 -- fuzz is silent on a clean type-check)
+
+        $ z-spec check docs/nats-relay.tex
+        fuzz: nats-relay.tex OK
+
+        $ z-spec test <scratch-copy>/nats-relay.tex --max-ops 20000 --timeout 120000
+        (run against a scratch copy in .tmp/ to avoid the CLI's report.json/
+        fuzz.json side-writes landing outside the write-set; identical
+        results reproduced directly against docs/nats-relay.tex before the
+        copy was discarded)
+          checks:
+            init: passed - OK
+            animate: passed - OK
+            cbc_assertions: passed - no assertion violated
+            cbc_deadlock: passed - deadlock-free
+            model_check: warning - "467 states, 5866 transitions, not certified
+              complete" (probcli's own raw output: "Model checking finished,
+              all open states visited" / "not all transitions were computed
+              due to a virtual_time_out, e.g., for StartWatching" -- this
+              warning is PRE-EXISTING: re-running the identical probcli
+              invocation against the unmodified HEAD~2 nats-relay.tex
+              produces the same "virtual_time_out" warning on StartWatching
+              at a smaller scale (147 states/1738 transitions vs. 467/5866
+              here); it is not a regression introduced by this change, and no
+              deadlock or invariant violation was found)
+            coverage: passed - 26/26 operations covered, all fired
+
+        Direct probcli CTL re-verification (probcli 1.15.1, DEFAULT_SETSIZE 2,
+        MAX_OPERATIONS 20000), all against the shipped docs/nats-relay.tex:
+
+          AG{spuriousTeardown = zfalse}
+            -> CTL Formula TRUE.
+
+          AG({connState = halfOpen} => EF{connState = disconnected})
+            -> CTL Formula TRUE.
+
+          AG({connState = disconnected & epochPending = ztrue} =>
+             EF{connState = connected & epochPending = zfalse})
+            -> CTL Formula TRUE.
+
+          AG({connState = disconnected & reconnectEpoch > 0} =>
+             EF{reconnectEpoch = 0})
+            -> CTL Formula TRUE.
+
+          AG({connState /= closed & subGen(talk) < generation} =>
+             EF{subGen(talk) = generation})
+            -> CTL Formula TRUE.   [biff-9la instance of the family property]
+
+          AG({connState /= closed & subGen(inboxNotify) < generation} =>
+             EF{subGen(inboxNotify) = generation})
+            -> CTL Formula TRUE.   [biff-5ex instance of the family property]
+
+        Regression check (scratch copy, guard changed from
+        "subGen(kind?) < generation" to "subGen(kind?) = 0", i.e. the
+        pre-fix "resubscribe only when never subscribed" condition):
+        fuzz still typechecks the regressed copy; both per-kind liveness
+        formulas go FALSE with an 18-19 step counterexample trace ending in
+        EnsureConnected(generation=3) with the target kind's subGen stuck
+        at a superseded value -- reproducing the biff-9la defect shape
+        identically for talk and inboxNotify, confirming the fix is
+        load-bearing uniformly across the family rather than talk-specific.
+
+        CTL model checking is not itself parametric (ProB's -ctlformula takes
+        one ground formula), so the "quantified over the family" statement is
+        realized in the Z spec's own predicates (the state invariant and the
+        liveness-obligation prose both carry an explicit \forall k : SubKind
+        quantifier) and verified by probcli as two concrete instantiations,
+        one per member of the finite family -- which is what "quantified over
+        a two-element free type" cashes out to under model checking.
+
+        Write-set discipline: two CLI runs (z-spec check / z-spec test)
+        regenerate docs/nats-relay.report.json and docs/nats-relay.fuzz.json
+        as a side effect of being pointed at the tracked file; both were
+        reverted (git checkout -- docs/nats-relay.report.json; rm
+        docs/nats-relay.fuzz.json) before committing, and all subsequent
+        verification runs were pointed at a throwaway copy under .tmp/ to
+        keep the committed write-set to exactly the two files the mission
+        named. docs/notification.tex, src/, and the frozen defect-variant
+        .tex files were not touched.
+
+        Two commits on feat/nats-push-notify:
+          2c6f237 docs(nats-push): purge 'mail' vocabulary from biff-5ex
+            design (biff-5ex)
+          d225b4c spec(nats-relay): generalize talkSubGen to a
+            SubKind-indexed family (biff-5ex)

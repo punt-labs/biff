@@ -1,0 +1,71 @@
+mission_id: m-2026-09-09-009
+status: closed
+type: implement
+created_at: "2026-09-09T06:40:56Z"
+updated_at: "2026-09-09T08:31:23Z"
+closed_at: "2026-09-09T08:31:23Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-09-09T06:40:56Z"
+    hash: 0d8461da6f9a08d8b6a702ddbec8975f6edd4c3d8b18efe8c71ee542b8a484aa
+inputs:
+    ticket: biff-ue2
+    files:
+        - src/biff/server/tools/_descriptions.py
+        - tests/test_server/test_notify_reliability_repro.py
+        - docs/notification.tex
+    references:
+        - DESIGN.md
+        - plugin/commands/read.md
+write_set:
+    - src/biff/server/tools/_descriptions.py
+    - tests/test_server/test_notify_reliability_repro.py
+    - tests/test_server/test_descriptions.py
+    - plugin/commands/poll.md
+    - plugin/commands/poll-dev.md
+    - CHANGELOG.md
+success_criteria:
+    - Suspenders send-failure path in notify_tool_list_changed() sets _pending_notify = True (in addition to clearing the dead _session), matching the model's PollTickNotifyFail transition.
+    - Belt path (re)captures the session AND flushes a pending notification exactly once (no double-send; flushing clears _pending_notify), matching the model's NotifyBelt transition. capture_session() keeps flushing on initialize (RecaptureSession).
+    - The implemented transitions match the proven docs/notification.tex (already on this branch). Run z-spec check + test on notification.tex; the invariant notifyLost = zfalse must hold and the defect ops (PollTickNotifyFailUnrecorded, NotifyBeltStale) stay uncovered — zero GAP regression on touched constraints.
+    - 'tests/test_server/test_notify_reliability_repro.py passes UNCHANGED (its two assertions are the contract — do not weaken them). Add regression tests to test_descriptions.py for: drop-then-reconnect flush, drop-then-belt-tool-call flush, and no-double-notify.'
+    - 'Delete plugin/commands/poll.md and plugin/commands/poll-dev.md (deprecated after #414 folded /biff:poll into /biff:read; still shipped, and each cron-cleanup removes only its own prompt, risking orphaned/duplicate loops). Verify no other tracked file references /biff:poll as a live command.'
+    - 'CHANGELOG.md entry under ## [Unreleased] (Fixed): dropped mid-session tools/list_changed recovery; removed deprecated /biff:poll. Do NOT bump version files. plugin.json name stays biff-dev.'
+    - make check exits 0.
+    - Commit incrementally — one commit per logical step (file group, single concern, or single PR-equivalent slice). Each commit must pass make check. Do not accumulate more than 30 minutes of uncommitted changes.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 3
+context: |
+    A mid-session dropped tools/list_changed notification is never recovered.
+    notify_tool_list_changed() (src/biff/server/tools/_descriptions.py ~168-214):
+    its suspenders path clears _session on a send failure but does NOT set
+    _pending_notify; and the belt-path session re-capture never flushes
+    _pending_notify (only capture_session() on initialize does). Because the
+    refresh_* caller already mutated tool.description before notify was attempted,
+    the != old_desc change-gate then suppresses every future re-notify — the
+    client's cached tool list goes stale and /biff:read reads a clean marker while
+    a message waits. This is the #410 bug class recurring outside the startup
+    window.
+
+    PROVEN TWO WAYS — both are the acceptance oracle:
+    1. Empirical repro (already committed on this branch): the two tests in
+       tests/test_server/test_notify_reliability_repro.py FAIL against current
+       code (_pending_notify never set; reconnect flushes 0 notifications). The
+       fix must make them PASS unchanged.
+    2. Formal proof (docs/notification.tex, already on this branch): ProB found
+       the counterexample reaching the marked-but-silent sink
+       (PollTickNotifyFailUnrecorded -> wallDescChanged=ztrue, session=sessNone,
+       pendingNotify=zfalse) and verified the fix via the promoted invariant
+       notifyLost = zfalse across 1,086,888 states with zero violations. THE CODE
+       MUST IMPLEMENT THE TRANSITION THE MODEL BLESSES. Do NOT rely on the CTL
+       liveness AG(marked=>EF notified): it is TRUE in both buggy and fixed models
+       and is not this bug's property.
+
+    Scope is HARDEN-NOW only (operator ruling 2026-09-08). Do NOT touch the
+    Channels/native-push path (biff-5esx) or server-side NATS push (biff-5ex) —
+    separate tracks. Root cause #2 (client-side cached base description) is not
+    server-fixable and is out of scope. Branch: fix/notify-reliability-repro.

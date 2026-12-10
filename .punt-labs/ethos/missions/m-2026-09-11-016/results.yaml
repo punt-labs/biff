@@ -1,0 +1,197 @@
+results:
+    - mission: m-2026-09-11-016
+      round: 1
+      created_at: "2026-09-11T08:08:42Z"
+      author: rmh
+      verdict: escalate
+      confidence: 0.9
+      files_changed:
+        - path: CHANGELOG.md
+          added: 7
+          removed: 0
+        - path: docs/design-nats-push.md
+          added: 112
+          removed: 1
+        - path: docs/nats-relay.tex
+          added: 46
+          removed: 29
+        - path: src/biff/nats_relay.py
+          added: 39
+          removed: 4
+        - path: src/biff/server/app.py
+          added: 12
+          removed: 12
+        - path: src/biff/server/tools/_descriptions.py
+          added: 287
+          removed: 112
+        - path: src/biff/server/tools/poll_config.py
+          added: 20
+          removed: 12
+        - path: src/biff/testing/notifications.py
+          added: 7
+          removed: 4
+        - path: tests/test_nats/test_nats_relay.py
+          added: 156
+          removed: 0
+        - path: tests/test_nats_e2e/test_inbox_push.py
+          added: 156
+          removed: 1
+        - path: tests/test_server/test_descriptions.py
+          added: 252
+          removed: 80
+        - path: tests/test_server/test_poll_config.py
+          added: 47
+          removed: 0
+      evidence:
+        - name: Ran all three .tmp repros against pre-fix understanding before editing (per contract instruction)
+          status: pass
+        - name: CRITICAL-1 fix + unit test (TestSubscribeTalkLatch-adjacent flow) + NATS e2e test (TestTargetedPushNotification)
+          status: pass
+        - name: CRITICAL-2 fix (companion SubscriptionBinding, user-parameterized subscribe/reconcile) + unit reconcile test + dual-session NATS e2e test (TestCompanionPushNotification)
+          status: pass
+        - name: 'CRITICAL-2 spec-first: nats-relay.tex SubKind gained inboxNotifyCompanion; fuzz + make prob (setsize 1) clean; per-kind CTL liveness formula TRUE for talk, inboxNotify, inboxNotifyCompanion via probcli -ctlformula'
+          status: pass
+        - name: HIGH-3 fix (poller always runs; asyncio.Event-based interruptible sleep; interval<=0 verified via NATS e2e TestPollerAtDisabledInterval) + poll_config.py text corrected + text-assertion tests
+          status: pass
+        - name: HIGH-4 fix (_InboxPokeGate.claim() atomic clear-before-refresh; refresh_read_messages returns success/failure; _active_tick re-marks on failure) + both ordering-property unit tests
+          status: pass
+        - name: MED-5 (_NOTIFY_RECONNECT_TIMEOUT bound on _live_nc_or_reconnect's fall-through) + regression test with a hung dial
+          status: pass
+        - name: MED-6 (terminal _closed flag, set only by close()) + test proving no reconnect after close, both at the _live_nc_or_reconnect unit level and through the public best-effort publish
+          status: pass
+        - name: MED-7 (_validate_user rejects ':') + unit test through inbox_notify_subject
+          status: pass
+        - name: MED-8 (cross-repo poke carries target_repo) unit test against deliver()'s broadcast branch
+          status: pass
+        - name: 'Type-design (a) _Unsubscribable Protocol replacing handle: object, three type:ignore sites deleted'
+          status: pass
+        - name: Type-design (b) TalkSubscription/InboxNotifySubscription aliases deleted, SubscriptionBinding used throughout
+          status: pass
+        - name: Type-design (c) _InboxPokeGate.claim() collapses should_recompute/recompute_done, backstop_interval in constructor, time.monotonic()
+          status: pass
+        - name: Type-design (d) NotificationTracker count derived from len(timestamps)
+          status: pass
+        - name: 'LOW-10 (poll_inbox finally: asyncio.shield + suppress(Exception, CancelledError) across all SUB bindings)'
+          status: pass
+        - name: docs/design-nats-push.md updated (new S6) for every behavioral change; CHANGELOG updated under [Unreleased]; vocabulary checked (messages/inbox, no 'mail' in new text)
+          status: pass
+        - name: 'make check (whole repo): ruff, ruff format, shellcheck, mypy, pyright, markdownlint, pytest tier 1-2 -- 2347 passed'
+          status: pass
+        - name: 'Full tier 3c (-m nats_local, real nats-server): all tests pass including every new targeted/companion/disabled-interval e2e test'
+          status: pass
+        - name: 'make fuzz + make prob (setsize 1) on docs/nats-relay.tex: OK, no deadlock, no counterexample, full coverage'
+          status: pass
+        - name: 'make fuzz + make prob (setsize 1) on docs/notification.tex (unchanged -- confirmed no spec-level implications from HIGH-4''s return-value change): OK, no deadlock, no counterexample, full coverage'
+          status: pass
+      open_questions:
+        - 'Type-design (e) -- rename TalkNotifyLatch to a kind-generic name -- is blocked: the class is defined in src/biff/talk_latch.py, which is not in m-016''s write_set. _descriptions.py only imports and instantiates it; there is no narrower fix confined to in-scope files, since renaming a class requires editing its own definition. Escalated to the leader via SendMessage before this result was prepared; no reply received yet as of submission. Requesting either a write-set amendment adding src/biff/talk_latch.py so (e) can close in a round 2, or a ruling that (e) is deferred to a follow-up mission.'
+      prose: |
+        All nine numbered findings (CRITICAL-1, CRITICAL-2, HIGH-3, HIGH-4,
+        MED-5 through MED-8, LOW-10) and four of the five type-design items
+        (a, b, c, d) are implemented, tested at both the unit and NATS-e2e
+        tier, and committed as separate logical steps on feat/nats-push-notify.
+        make check is green across the whole repo (2347 tests); the full
+        tier-3c suite (-m nats_local, a real nats-server) passes, including
+        every new e2e test proving the targeted-message, companion, and
+        disabled-interval push paths now work. Both touched Z specs (fuzz +
+        probcli, setsize 1) pass with no deadlock and no counterexample;
+        nats-relay.tex's per-kind liveness formula was independently
+        re-confirmed TRUE for all three SubKind instances (talk, inboxNotify,
+        inboxNotifyCompanion) via probcli -ctlformula. docs/design-nats-push.md
+        and CHANGELOG.md are updated per the contract.
+
+        The one item not closed is type-design (e), the TalkNotifyLatch rename
+        -- structurally blocked by the write-set (talk_latch.py is not in it).
+        I escalated this to the leader (SendMessage) once all other work was
+        verified complete, and continued the rest of the mission rather than
+        stalling on it, per standing guidance. Submitting this round as
+        escalate rather than pass because one contracted item remains genuinely
+        open pending the leader's ruling, not because any of the other work is
+        incomplete or unverified.
+    - mission: m-2026-09-11-016
+      round: 2
+      created_at: "2026-09-11T08:23:50Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: tests/test_nats/test_nats_relay.py
+          added: 55
+          removed: 13
+        - path: tests/test_server/test_descriptions.py
+          added: 84
+          removed: 10
+      evidence:
+        - name: 'CRITICAL-1: added the missing unit test (drives the real subscribe_talk callback, asserts the fixed positive outcome, not a hand-called gate.mark()); verified it fails against pre-fix code and passes against the fix by reverting and restoring the gate-mark line locally'
+          status: pass
+        - name: 'MED-5: rewrote the regression test off the private _live_nc_or_reconnect onto the public surface (_publish_inbox_notification returns within bound; deliver() still succeeds promptly despite a slow poke reconnect), matching .tmp/test_poke_blocks_repro.py''s own shape'
+          status: pass
+        - name: 'Gate-marking granularity: kept the narrower is_wake_poke-scoped form already implemented in round 1 -- confirmed acceptable per alex-chen''s note (either form is fine; no code change needed)'
+          status: pass
+        - name: 'make check (whole repo): ruff, ruff format, shellcheck, mypy, pyright, markdownlint, pytest tier 1-2 -- 2348 passed'
+          status: pass
+        - name: 'Full tier 3c (-m nats_local, real nats-server): all tests pass, including the two rewritten/added regression tests'
+          status: pass
+      prose: |
+        Round 2 applies alex-chen's three implementation notes on top of round
+        1's work: (1) added the CRITICAL-1 unit test round 1 was missing --
+        drives the exact frame _publish_talk_notification publishes through
+        the real subscribe_talk callback and asserts the fixed positive
+        behavior, with the fail-before/pass-after discipline verified by
+        reverting and restoring the gate-mark line locally; (2) rewrote the
+        MED-5 hung-dial regression off the private _live_nc_or_reconnect onto
+        the public surface (_publish_inbox_notification, deliver()) the
+        original repro actually exercised; (3) confirmed the existing
+        narrower (is_wake_poke-scoped) gate-marking form is acceptable as-is,
+        no change needed. Also stripped a handful of review-cycle severity
+        labels (CRITICAL-1/2, HIGH-4) that had leaked into test docstrings in
+        round 1's commits.
+
+        Per the leader's ruling, type-design item (e) -- renaming
+        TalkNotifyLatch -- is DEFERRED, not completed. This is a decision,
+        not an omission: talk_latch.py was never in m-016's write_set, the
+        finding was the sweep's "minor note, no action demanded" upgraded
+        opportunistically into this contract, and it rides the next mission
+        that touches this subsystem (biff-bv8w, queued on this same branch).
+        All other contracted items (CRITICAL-1, CRITICAL-2, HIGH-3, HIGH-4,
+        MED-5 through MED-8, LOW-10, and type-design a/b/c/d) remain
+        implemented, tested, and verified as reported in round 1's result.
+    - mission: m-2026-09-11-016
+      round: 3
+      created_at: "2026-09-11T08:38:19Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: tests/test_server/test_descriptions.py
+          added: 94
+          removed: 0
+      evidence:
+        - name: Added TestActiveTickGateOrderingProperties with two tests, both driving the real _active_tick call path (mocked NatsRelay, no gate.mark()/claim() calls in the test body) rather than the bare _InboxPokeGate
+          status: pass
+        - name: 'test_failed_refresh_re_marks_and_next_tick_retries: applied djb''s exact mutation (if not ok: gate.mark() -> if ok:) and confirmed the test fails (assert 1 == 2); reverted via git checkout and confirmed the same test plus the full TestInboxPokeGate + TestActiveTickGateOrderingProperties classes (9 tests) pass again'
+          status: pass
+        - name: 'test_poke_arriving_mid_refresh_survives_to_next_tick: pins property (a) through the real path (gate.mark() called from inside the get_unread_summary side effect, standing in for a concurrent inbox-notify callback mid-refresh)'
+          status: pass
+        - name: 'make check (whole repo): ruff, ruff format, shellcheck, mypy, pyright, markdownlint, pytest tier 1-2 -- 2350 passed'
+          status: pass
+      prose: |
+        Round 3 closes djb's should-fix: the two ordering-pin tests from round
+        1 (TestInboxPokeGate.test_mark_after_claim_is_preserved_for_next_claim
+        and test_mark_after_failed_refresh_re_arms_retry) drove _InboxPokeGate
+        directly and never invoked _active_tick, so his mutation of
+        _active_tick's own re-mark-on-failure branch left the entire 2348-test
+        suite green -- the shipped code was correct, but the criterion "a
+        future swap of the clear/refresh lines fails one of them" was not
+        actually met by those two tests.
+
+        Added TestActiveTickGateOrderingProperties with two new tests that
+        call _active_tick itself against a mocked NatsRelay and assert on
+        get_unread_summary's call count across two real ticks -- no direct
+        gate.mark()/claim() calls in either test body. Ran the exact
+        mutation-verify loop requested: applied djb's inversion, confirmed
+        test_failed_refresh_re_marks_and_next_tick_retries fails (assert 1 ==
+        2, pasted in the commit message), reverted via git checkout, confirmed
+        green again (9/9 across both the old gate-level class and the new
+        _active_tick-level class). One commit (2c09ed0), make check green
+        (2350 tests).

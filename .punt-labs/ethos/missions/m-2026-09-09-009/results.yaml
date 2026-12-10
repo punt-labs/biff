@@ -1,0 +1,232 @@
+results:
+    - mission: m-2026-09-09-009
+      round: 1
+      created_at: "2026-09-09T06:58:30Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: src/biff/server/tools/_descriptions.py
+          added: 19
+          removed: 4
+        - path: tests/test_server/test_descriptions.py
+          added: 109
+          removed: 0
+        - path: plugin/commands/poll.md
+          added: 0
+          removed: 96
+        - path: plugin/commands/poll-dev.md
+          added: 0
+          removed: 96
+        - path: CHANGELOG.md
+          added: 2
+          removed: 0
+      evidence:
+        - name: uv run pytest tests/test_server/test_notify_reliability_repro.py -v (unchanged, now green)
+          status: pass
+        - name: uv run pytest tests/test_server/test_descriptions.py -v (incl. 3 new TestMidSessionDropRecovery tests)
+          status: pass
+        - name: fuzz -t docs/notification.tex (type check)
+          status: pass
+        - name: 'probcli docs/notification.tex -model_check -noltl -coverage (documented invocation): 1,838,248 states, 0 invariant violations, no counterexample; defect ops PollTickNotifyFailUnrecorded/NotifyBeltStale uncovered'
+          status: pass
+        - name: make check (ruff, ruff format, shellcheck, mypy --strict, pyright, markdownlint, pytest — 2316 passed) on every commit
+          status: pass
+        - name: grep -rn 'biff:poll' repo-wide after deleting plugin/commands/poll.md and poll-dev.md
+          status: pass
+      open_questions:
+        - research/agentic-engineering-landscape-2026.md:68 lists /biff:poll among biff's '12 shipped commands' — reads as a live snapshot, not a historical log entry like the CHANGELOG/DESIGN.md hits. It is outside this mission's write_set so I left it untouched; flagging for the leader to fix or delegate.
+      prose: |
+        Implemented both transitions notification.tex blesses for root cause #1:
+        the suspenders send-failure path now records the drop (_pending_notify =
+        True) instead of silently absorbing it, and the belt path flushes any
+        pending drop on its own next successful send (single send, no double-
+        notify). capture_session()'s existing initialize-time flush needed no
+        change — it already covers the reconnect recovery path once
+        _pending_notify is correctly set.
+
+        Both empirical repro tests pass unchanged. Three new regression tests
+        cover the reconnect-flush, belt-flush, and no-double-send cases. The
+        ProB model check against the fixed code's transitions confirms zero
+        counterexamples across 1.84M states, with the two defect operations
+        (PollTickNotifyFailUnrecorded, NotifyBeltStale) staying structurally
+        unreachable exactly as the spec predicts.
+
+        Removed the two leftover /biff:poll command files (root cause #4) and
+        confirmed via grep that no editable, live-looking file in this mission's
+        write_set still references /biff:poll as a current command.
+    - mission: m-2026-09-09-009
+      round: 2
+      created_at: "2026-09-09T07:26:18Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.93
+      files_changed:
+        - path: src/biff/server/tools/_descriptions.py
+          added: 116
+          removed: 42
+        - path: tests/test_server/test_descriptions.py
+          added: 299
+          removed: 3
+      evidence:
+        - name: make check (2319 passed, 0 failed)
+          status: pass
+        - name: uv run mypy src/ tests/
+          status: pass
+        - name: uv run pyright
+          status: pass
+        - name: Finding 1 (capture_session flush-failure) — re-arms _pending_notify and clears _session on flush failure, instead of consuming the flag; test_flush_failure_clears_session_and_rearms_pending_notify updated from the old lose-on-failure assertion
+          status: pass
+        - name: Finding 2 (belt non-RuntimeError send-failure) — split get_context() probe (except RuntimeError) from ctx.send_notification (its own except Exception, best-effort, records the drop before returning)
+          status: pass
+        - name: Finding 3 (async race) — module-level asyncio.Lock (_notify_lock) serializes each site's full read-decide-send-write critical section; empirically verified the race regression test fails against the pre-lock source (scratch copy, not committed) and passes with the lock
+          status: pass
+        - name: fuzz docs/notification.tex (type-check, exit 0) — jms's round-2 spec extension (CaptureSession/NotifyBelt failure branches, lock/race model) was not present on the branch at submission time; see open_questions
+          status: pass
+      open_questions:
+        - jms's parallel notification.tex extension for round 2 (failure branches on CaptureSession/NotifyBelt, the read/write non-atomicity model, and the lock proving the race sink unreachable) had not landed on fix/notify-reliability-repro as of this submission. I do not hold the zspec MCP tool (probcli) in this sub-agent's tool list, so I could only run `fuzz` (type-check, passes cleanly on the current spec) — not the ProB model-check. My three transitions (re-arm on capture_session failure, split RuntimeError/Exception in the belt path, and the module-level asyncio.Lock covering all three critical sections) were implemented from the mission's explicit prose description of the required transitions, not derived from a landed formal model. Please reconcile against jms's extension once it lands and re-run /z-spec:check + /z-spec:test before merge — flagging per the mission's "if your implementation and the proven model disagree, flag it, don't silently diverge" instruction.
+      prose: |
+        Round 2 closes all three findings on the write-set
+        (src/biff/server/tools/_descriptions.py,
+        tests/test_server/test_descriptions.py):
+
+        Finding 1 — capture_session()'s flush-failure branch cleared
+        _pending_notify BEFORE attempting the send and never re-armed it on
+        failure, permanently losing a drop when the reconnected session was
+        itself dead. Now mirrors the suspenders path: _pending_notify clears
+        only after a confirmed send, and re-arms (not consumes) on failure.
+        Updated the test that had codified the old behavior
+        (test_flush_failure_clears_session_and_does_not_propagate ->
+        test_flush_failure_clears_session_and_rearms_pending_notify).
+
+        Finding 2 — notify_tool_list_changed()'s belt branch wrapped both
+        get_context() and the send in one `except RuntimeError`, so a real
+        transport error from send_notification (anyio
+        ClosedResourceError/BrokenResourceError, plain Exception subclasses)
+        escaped unrecorded and propagated into the calling tool handler. Split
+        into a RuntimeError-only context probe (falls through to the
+        suspenders path) and a separate best-effort `except Exception` around
+        the send that records _session = ctx.session and re-arms
+        _pending_notify before returning, mirroring the suspenders except.
+
+        Finding 3 — all three mutation sites (suspenders branch, belt branch,
+        capture_session) had real await points between reading
+        _pending_notify/_session and writing them. Added a module-level
+        asyncio.Lock (_notify_lock) serializing each site's full
+        read-decide-send-write critical section. Neither guarded function
+        calls the other while holding the lock (capture_session never calls
+        notify_tool_list_changed; refresh_* calls notify_tool_list_changed but
+        does not itself hold the lock) — no re-entrancy or deadlock risk.
+
+        Tests: closed all four pr-test-analyzer gaps.
+        - Gap 1 (test_no_op_refresh_after_drop_leaves_pending_notify_set): a
+          no-op refresh (unread count unchanged) after a drop must leave
+          _pending_notify untouched.
+        - Gap 2 (test_drop_then_genuine_belt_refresh_flushes): belt recovery
+          through the real entry path — genuinely mark a message read, then
+          call refresh_read_messages() itself (not notify_tool_list_changed()
+          directly) inside a working request context.
+        - Gap 3: added the "pending True => _session is None" invariant as an
+          explicit assertion pair inside test_drop_then_reconnect_flushes.
+        - Race regression
+          (test_concurrent_suspenders_fail_and_belt_send_do_not_clobber_pending):
+          two concurrent tasks — a belt call blocked mid-send under its own
+          copied FastMCP `_current_context` contextvar (real request scoping,
+          not a monkeypatched get_context) and a suspenders failure running
+          under the ambient (no-context) contextvar — racing under
+          _notify_lock. Verified by hand against a pre-lock scratch copy of
+          the source (not committed) that this test fails without the lock
+          (AssertionError: _pending_notify is False, clobbered) and passes
+          with it.
+
+        make check: 2319 passed, 0 failed, ruff/mypy/pyright/markdownlint all
+        clean. Two commits, each independently green: 698b924 (the three
+        production fixes + the Finding-1 test rename) and fd04a72 (the four
+        new/updated regression tests).
+
+        Gate gap: could not run the ProB model-check (/z-spec:test) — no
+        zspec MCP tool in this sub-agent's tool list, and jms's round-2 spec
+        extension was not on the branch. Ran `fuzz docs/notification.tex`
+        directly (exit 0, type-checks cleanly) as the closest available
+        substitute. See open_questions.
+    - mission: m-2026-09-09-009
+      round: 3
+      created_at: "2026-09-09T08:21:01Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/biff/server/tools/_descriptions.py
+          added: 47
+          removed: 15
+        - path: tests/test_server/test_descriptions.py
+          added: 65
+          removed: 4
+        - path: CHANGELOG.md
+          added: 1
+          removed: 1
+      evidence:
+        - name: make check
+          status: pass
+        - name: uv run pytest tests/test_server/test_notify_reliability_repro.py tests/test_server/test_descriptions.py::TestNotifySendTimeout -v
+          status: pass
+        - name: fuzz docs/notification.tex
+          status: pass
+        - name: fuzz docs/notification-race.tex
+          status: pass
+        - name: probcli docs/notification-race.tex -model_check -noltl -coverage -p DEFAULT_SETSIZE 2 -p MAX_OPERATIONS 2000
+          status: pass
+        - name: git status clean in write-set after commit (no uncommitted diff)
+          status: pass
+      prose: |
+        Round 3 closes all three review findings against the blessed round-2 lock design.
+
+        FINDING A (HIGH, liveness): added module constant _NOTIFY_SEND_TIMEOUT
+        (3.0s, mirrors _TEARDOWN_STEP_TIMEOUT's pattern in app.py:65) and wrapped
+        each of the three locked sends -- suspenders, belt, and capture_session's
+        flush -- in `async with asyncio.timeout(_NOTIFY_SEND_TIMEOUT):`.
+        asyncio.timeout converts its internal CancelledError to TimeoutError on
+        exit, and TimeoutError subclasses OSError subclasses Exception, so the
+        existing `except Exception` blocks at each site catch it automatically --
+        the timeout routes into the exact same record-drop-and-recover path
+        (_session=None/ctx.session, re-arm _pending_notify=True) a genuine send
+        failure already uses. A real asyncio.CancelledError (external
+        cancellation, not the timeout's own) is never caught by `except
+        Exception` since it derives from BaseException, so propagation is
+        preserved.
+
+        FINDING B (MEDIUM, symmetry): suspenders success path now clears
+        _pending_notify=False via an `else:` clause on the try/except, matching
+        the belt and capture_session success paths -- conforms to the model's
+        *NotifyOk transition.
+
+        FINDING C (PY-DOC-2): struck "this mission exists to close" from
+        test_descriptions.py's race-test docstring; kept the substance
+        ("notifyLost-forever failure mode, reached here via a race...").
+
+        TEST: TestNotifySendTimeout.test_suspenders_send_timeout_rearms_and_releases_lock
+        patches _NOTIFY_SEND_TIMEOUT to 0.05s, feeds a send that awaits an Event
+        never set, and asserts (1) the call returns (bounded by the timeout,
+        wrapped in an outer 5s wait_for as a hang-safety net only), (2)
+        _pending_notify is re-armed True, (3) _session is cleared, (4)
+        _notify_lock.locked() is False afterward, and (5) a subsequent
+        capture_session flush acquires the lock immediately and succeeds --
+        proving no permanent wedge.
+
+        GATES: fuzz docs/notification.tex and fuzz docs/notification-race.tex
+        both exit 0 (silent = clean). probcli model-check on
+        notification-race.tex at DEFAULT_SETSIZE 2: "Model checking finished,
+        all open states visited", 22/23 states, 41 transitions, 0 invariant
+        violations, 0 deadlocks -- matches the file's own documented result
+        exactly (UNCOVERED_OPERATIONS are the three defect ops, correctly
+        unreachable). make check exits 0: ruff, mypy --strict, pyright,
+        shellcheck, markdownlint, and pytest all clean, 2320 passed (was 2319
+        before this round's one new test). Added an honest-scope-boundary
+        comment next to _NOTIFY_SEND_TIMEOUT's definition and cross-referenced
+        it from notify_tool_list_changed()'s docstring: the Z models prove
+        SAFETY treating sends as atomic; the timeout is the LIVENESS measure
+        layered on top, modeled as a send failure so safety is preserved.
+        Extended the existing biff-ue2 CHANGELOG entry (not a new bullet) with
+        the lock/race and timeout details. plugin.json unchanged (name:
+        biff-dev). No version bump. Two commits, both make-check-green: 1285d15
+        (code+test), 855df2b (CHANGELOG).

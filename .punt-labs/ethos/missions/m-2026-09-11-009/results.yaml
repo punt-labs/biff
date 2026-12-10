@@ -1,0 +1,220 @@
+results:
+    - mission: m-2026-09-11-009
+      round: 1
+      created_at: "2026-09-11T05:47:28Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: CHANGELOG.md
+          added: 14
+          removed: 0
+        - path: docs/design-nats-push.md
+          added: 22
+          removed: 11
+        - path: docs/notification.tex
+          added: 68
+          removed: 5
+        - path: src/biff/nats_relay.py
+          added: 77
+          removed: 7
+        - path: src/biff/server/app.py
+          added: 8
+          removed: 1
+        - path: src/biff/server/tools/_descriptions.py
+          added: 281
+          removed: 68
+        - path: src/biff/server/tools/poll_config.py
+          added: 13
+          removed: 4
+        - path: tests/test_nats/test_nats_relay.py
+          added: 136
+          removed: 1
+        - path: tests/test_nats_e2e/test_inbox_push.py
+          added: 227
+          removed: 0
+        - path: tests/test_server/test_descriptions.py
+          added: 387
+          removed: 0
+        - path: tests/test_server/test_poll_config.py
+          added: 32
+          removed: 0
+      evidence:
+        - name: 'make check (full suite, every commit): 2340 passed, 208 deselected, 0 failed'
+          status: pass
+        - name: 'pytest tests/test_nats/ tests/test_nats_e2e/ -m nats_local against real nats-server v2.14.6 (built via go install since none was on PATH): 118 passed, 0 failed, 0 skipped'
+          status: pass
+        - name: 'make fuzz SPEC=docs/notification.tex: OK, both before and after the edit'
+          status: pass
+        - name: 'make prob SPEC=docs/notification.tex PROB_SETSIZE=1: init OK, cbc assertions - no counter-example, cbc deadlock - none found, model check - ALL states visited, no counter example. Identical before (stashed baseline) and after. Default setsize=2 explored >5M states without converging after 12min/12GB+ RAM; reduced to setsize=1 per the prob-session target''s own precedent for another oversized spec'
+          status: pass
+        - name: 'Manual revert-and-rerun proof: both the biff-6vuv code-conformance fix and the get_nc()-vs-_live_nc_or_reconnect() correction have regression tests confirmed to fail pre-fix and pass post-fix'
+          status: pass
+        - name: tests/test_server/test_talk.py (outside write-set, 57 tests) passes unchanged, confirming _live_nc_or_reconnect() resolved the escalated write-set conflict without touching that file
+          status: pass
+      prose: |
+        Implemented biff-5ex per docs/design-nats-push.md + DES-062 + the
+        jms-extended docs/nats-relay.tex (SubKind-indexed subGen family), on
+        branch feat/nats-push-notify, 7 commits, make check green on every one.
+
+        nats_relay.py: deliver()'s broadcast branch publishes a payload-less
+        wake poke on the repo-scoped subject {stream_prefix}.{repo}.inbox.notify.
+        {user} (NatsRelay.inbox_notify_subject) after the JetStream publish
+        succeeds; targeted delivery unchanged. Both _publish_talk_notification
+        and the new _publish_inbox_notification route through a new
+        _live_nc_or_reconnect() helper (biff-1f2): reuse self._nc when live,
+        reconnect via get_nc()/_ensure_connected() only when it was actually
+        discarded by a wedge teardown — narrower than routing every publish
+        through full ensure_connected(), and it avoids a write-set conflict with
+        tests/test_server/test_talk.py (see escalation note below).
+        get_wall()'s expiry delete re-resolves the KV handle immediately before
+        use, closing the same staleness window.
+
+        _descriptions.py: generalized TalkSubscription into SubscriptionBinding
+        (aliased as TalkSubscription/InboxNotifySubscription) and factored the
+        common generation-guard logic into _reconcile_always_on_sub, shared by
+        both _reconcile_talk_sub and the new _reconcile_inbox_notify_sub — one
+        schema, quantified over kind, matching nats-relay.tex's Subscribe schema
+        exactly rather than duplicating it. subscribe_inbox_notify's callback
+        does exactly two things (mark the poke gate, wake the poller) — never a
+        refresh or notify. _active_tick's unread recompute is poke-gated via a
+        new _InboxPokeGate class (poked OR nap_interval-cadence backstop
+        elapsed) for NATS-backed relays; LocalRelay (no push mechanism at all)
+        keeps the original count-comparison gate via a new
+        _relay_pushes_inbox_notify() branch — this was a real gap I found and
+        closed myself: without it, LocalRelay's unread detection would have
+        silently degraded from every-active-tick to nap_interval-only. get_wall
+        stays unconditional every tick, untouched.
+
+        nap_interval is now derived from poll_interval (nap_interval_for(),
+        preserving the historical 2s/30s 15x ratio) and wired through app.py's
+        lifespan, so set_poll_interval's repointed description (wall countdown,
+        invite expiry, wedge window, unread backstop) is actually accurate
+        rather than aspirational — the backstop cadence was previously a
+        separate, unconfigurable hardcoded constant.
+
+        notification.tex: added MessagePushCallback (Xi NotificationState,
+        additive, following the NatsTalkCallback/KVWallReceive template) and
+        amended PollTickNotifyOk per biff-6vuv so a successful suspenders send
+        also clears pendingNotify. Model first: fuzz + probcli both green
+        (setsize=1, see evidence) before touching code. Then found and fixed a
+        real gap — the notify_tool_list_changed() suspenders-success branch had
+        never been updated to match the amended spec, so I conformed it (with
+        a regression test proven to fail pre-fix).
+
+        design-nats-push.md: reconciled section 2/3's disagreement — both now
+        state the same poke-gated-recompute-with-backstop mechanism the
+        implementation carries. The repo-scoped subject was already correct in
+        this doc (a prior mission round had already applied that fix, per
+        d6e6919 on this branch) — grepped for stray repo-less occurrences,
+        found none.
+
+        Escalation (raised, then self-resolved): _publish_talk_notification's
+        first pass used get_nc() unconditionally, which broke
+        tests/test_server/test_talk.py (outside my write-set) because its mock
+        fixture sets relay._nc directly without provisioning _js/_kv/_names_kv,
+        and get_nc()'s _ensure_connected() correctly refuses to treat that as
+        connected. I messaged main to escalate per the contract's own
+        instruction, then found the narrower _live_nc_or_reconnect() design
+        (check self._nc first, only reconnect when actually None/closed) that
+        fixes biff-1f2 without touching test_talk.py at all, and reported the
+        resolution. No reply had arrived by close of this round; flagging here
+        in case main wants to review the exchange.
+
+        TDD: the biff-6vuv code-conformance gap and the get_nc()-vs-
+        _live_nc_or_reconnect() correction were both caught by running tests
+        and reasoning about what should fail, then verified failing-then-
+        passing before committing. Every new capability (SubscriptionBinding
+        generalization, _InboxPokeGate, nap_interval_for, subscribe_inbox_notify,
+        _reconcile_inbox_notify_sub, _live_nc_or_reconnect,
+        _relay_pushes_inbox_notify) has direct unit coverage in
+        tests/test_server/test_descriptions.py, and the full push chain
+        (deliver -> poke -> wake -> refresh -> notify, SUB survival across
+        client replacement, and the no-poke backstop path) is proven end-to-end
+        against a real nats-server in tests/test_nats_e2e/test_inbox_push.py.
+
+        Vocabulary: messages/inbox throughout, no "mail" — grepped the full
+        diff to confirm. No version bumps; plugin.json untouched (never
+        touched by this mission). CHANGELOG entries under ## [Unreleased].
+    - mission: m-2026-09-11-009
+      round: 2
+      created_at: "2026-09-11T06:14:47Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.92
+      files_changed:
+        - path: CHANGELOG.md
+          added: 2
+          removed: 1
+        - path: docs/design-nats-push.md
+          added: 16
+          removed: 3
+        - path: src/biff/nats_relay.py
+          added: 28
+          removed: 2
+        - path: tests/test_nats_e2e/test_inbox_push.py
+          added: 47
+          removed: 0
+        - path: tests/test_server/test_descriptions.py
+          added: 3
+          removed: 3
+      evidence:
+        - name: 'make check (full suite): 2340 passed, 209 deselected, 0 failed'
+          status: pass
+        - name: 'pytest tests/test_nats/ tests/test_nats_e2e/ -m nats_local against real nats-server v2.14.6: 119 passed (118 existing + 1 new), 0 failed, 0 skipped'
+          status: pass
+        - name: 'New regression test proven both ways: reverted the subject fix, ran tests/test_nats_e2e/test_inbox_push.py::TestPokeSubjectDoesNotCollideWithInboxStream, got assert 1 == 0 (message landed in the inbox stream); restored the fix, same test passes (0 == 0)'
+          status: pass
+        - name: Live probe against a real nats-server confirming the collision mechanism directly (bare nc.publish + js.stream_info before/after)
+          status: pass
+      prose: |
+        Fixed the round-1 blocker: inbox_notify_subject() produced
+        {stream_prefix}.{repo}.inbox.notify.{user}, which matches the durable
+        inbox stream's wildcard filter {stream_prefix}.*.inbox.> (_provision,
+        nats_relay.py:924) because its third token is "inbox". JetStream
+        silently captured every poke into the shared WORK_QUEUE stream with no
+        consumer and no max_age/max_msgs bound, so pokes accumulated forever.
+
+        Fix: the subject is now {stream_prefix}.{repo}.notify.{user} -- "inbox"
+        replaced by "notify", mirroring talk_notify_subject's own stream-safe
+        shape (which was never at risk, since its third token was always
+        "notify" too). Docstring states the constraint explicitly: verify a poke
+        subject against the stream's *filter*, not by comparing literal subject
+        strings, since a subject can be entirely distinct from every other
+        subject in use and still collide with a wildcard. Also documents why a
+        repo literally named "talk" still can't collide with a talk-notify
+        subject: talk_notify_subject's fourth token is always a session-scoped
+        user:tty (contains ":"), this subject's fourth token is always a bare
+        user (never contains ":", enforced by _validate_user) -- disjoint by
+        construction.
+
+        New regression test (tests/test_nats_e2e/test_inbox_push.py,
+        TestPokeSubjectDoesNotCollideWithInboxStream) makes the live probe
+        permanent: publish a poke via _publish_inbox_notification, poll the
+        inbox stream's *unfiltered* stream_info().state.messages for up to 3s,
+        assert it never changes. Two things I want to flag about how I built
+        this test, since they're easy to get wrong and would have made the test
+        falsely green:
+
+        1. My first version checked stream_info() immediately after the publish
+           awaited, with no settle time. It passed even with the buggy subject
+           still in place (verified: reverting the fix and re-running still
+           showed a pass) -- there's real async lag between a captured message's
+           publish() returning and stream_info() reflecting it. I only found
+           this by manually reproducing the collision against a live server with
+           an explicit sleep and comparing to a version without one. The test
+           now polls up to 3s rather than checking once immediately.
+        2. Reverting the fix and re-running is the only way I could actually
+           trust the test was a real regression guard, not a false negative --
+           I did this for both directions (fails on the bug, passes on the fix)
+           and pasted the fail-then-pass sequence in this round's transcript.
+
+        Updated docs/design-nats-push.md's one subject occurrence and the
+        mock-literal subject strings in two test_descriptions.py tests
+        (test_establishes_and_tears_down_both_subs,
+        TestSubscribeInboxNotify._nats_state) to the corrected shape --
+        DESIGN.md untouched per your instruction (you're amending DES-062
+        yourself; I see your commit 502224b already landed on the branch).
+
+        make check green (2340 passed), full real-nats-server suite green
+        (119 passed: 118 existing + this round's new test), both pasted above.

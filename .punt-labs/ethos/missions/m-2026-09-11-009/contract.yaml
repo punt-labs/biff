@@ -1,0 +1,77 @@
+mission_id: m-2026-09-11-009
+status: closed
+type: implement
+created_at: "2026-09-11T04:35:39Z"
+updated_at: "2026-09-11T06:17:56Z"
+closed_at: "2026-09-11T06:17:56Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-09-11T04:35:39Z"
+    hash: 28db2aed288edd6db93a5468ca83ae0f15d02fb154427a0d2919181eed971931
+inputs:
+    ticket: biff-5ex
+    files:
+        - docs/design-nats-push.md
+        - docs/nats-relay.tex
+        - docs/notification.tex
+        - src/biff/server/tools/_descriptions.py
+        - src/biff/nats_relay.py
+    references:
+        - DESIGN.md
+        - tests/test_server/test_descriptions.py
+        - tests/test_nats_e2e/test_talk_push.py
+        - tests/test_nats_e2e/conftest.py
+write_set:
+    - src/biff/nats_relay.py
+    - src/biff/server/tools/_descriptions.py
+    - src/biff/server/tools/poll_config.py
+    - src/biff/server/app.py
+    - docs/notification.tex
+    - docs/design-nats-push.md
+    - tests/test_server/test_descriptions.py
+    - tests/test_server/test_poll_config.py
+    - tests/test_nats/test_nats_relay.py
+    - tests/test_nats_e2e/test_inbox_push.py
+    - CHANGELOG.md
+success_criteria:
+    - 'Implement biff-5ex per docs/design-nats-push.md as amended by DES-062 (DESIGN.md) and the extended docs/nats-relay.tex on this branch. The code CONFORMS to the proven spec: the new always-on SUB follows the kind-indexed subscription-family transitions (Subscribe/SubscribeRetry generalization) exactly — generation-tracked bind, stranded-after-ForceReconnect, rebound by the poller''s reconcile, preserved across in-place reconnect.'
+    - deliver()'s broadcast branch (bare to_user) publishes a payload-less core-NATS wake poke on the REPO-SCOPED subject {stream_prefix}.{repo}.inbox.notify.{user} after the JetStream publish succeeds, best-effort (never propagates), mirroring _publish_talk_notification's error discipline. The targeted branch is unchanged (already push via the talk-notify poke). Subject construction lives on NatsRelay beside talk_notify_subject.
+    - 'Each MCP server opens a second always-on core-NATS SUB on its own user''s inbox-notify subject (subscribe_inbox_notify + _reconcile_inbox_notify_sub mirroring the talk pair in _descriptions.py, reconciled from poll_inbox each tick). The callback does EXACTLY one thing: state.activity.wake(). Never refresh/notify from the callback (DES-020/DES-021); never await anything that can block the event loop.'
+    - 'Unread recompute becomes poke-gated with a periodic backstop: _active_tick calls get_unread_summary() only when (a) a poke arrived since the last recompute, OR (b) the backstop cadence elapsed (nap_interval, in active AND napping states) — dropped-poke insurance that keeps at-most-once pokes safe. get_wall() stays UNCONDITIONAL every tick (the DES-042 wedge-detection cadence rides it — do not touch). Update docs/design-nats-push.md: (a) section 3 to match section 2''s backstop-recovery statement (they currently disagree), and (b) every occurrence of the subject to the REPO-SCOPED form {stream_prefix}.{repo}.inbox.notify.{user} with DES-062''s rationale (the doc currently carries the repo-less form; the ADR supersedes it).'
+    - docs/notification.tex gains the additive MessagePushCallback schema following the NatsTalkCallback/KVWallReceive wake-defer-send template (background context, wakes the poller, no direct notify, unreadCount untouched by the callback itself). Run fuzz check + probcli model-check via the zspec tools and PASTE the output in your result; every existing property (notifyLost=zfalse, MarkerConsistent, the race-mutex invariants) must still hold; zero GAP regression on the audit of touched constraints. The DES-061 _notify_lock/_pending_notify/bounded-send machinery is UNTOUCHED.
+    - 'set_poll_interval and its tool description are repointed (poll_config.py): the interval now governs wall-countdown render cadence, stale-invite expiry, the wedge-detection window, and the unread BACKSTOP cadence — not message-arrival latency. ''n''/0 still disables the poller entirely and the description must say that widens wedge detection to the keepalive floor.'
+    - 'TDD: failing tests first. Unit/tier-1 (test_descriptions.py, TestPollInbox pattern with interval kwarg): poke-gated recompute (no recompute on unpoked tick before backstop; recompute on poke; backstop recompute fires without poke), callback wake-only, reconcile-after-generation-bump for the new SUB (mirror test_cheap_nap_tick_reconciles_background_generation_bump). Tier-3c (new tests/test_nats_e2e/test_inbox_push.py, kai_tracked/eric_tracked fixtures): broadcast deliver() -> poke -> wake -> refresh_read_messages mutates description + tools/list_changed fires; SUB survives client replacement (mirror test_resubscribes_after_client_replacement); old-style JetStream-only publish (no poke) still detected via backstop. Run tier 3c locally (nats-server on PATH) and paste results.'
+    - 'biff-1f2 (folded in — you own these functions this mission): make the non-_tracked stale-handle operations rebuild-robust in nats_relay.py — the NEW inbox-notify poke publish, the existing _publish_talk_notification publish, and the get_wall/set_wall expiry kv.delete. After a client rebuild these currently silently no-op on a handle bound to the discarded client; route them through the same freshness discipline _tracked-wrapped ops get (re-resolve the handle/current client before use, or equivalent), best-effort semantics preserved (a poke failure never propagates). Regression test: publish-after-rebuild delivers on the fresh client.'
+    - 'biff-6vuv (folded in — same notification.tex pass): amend PollTickNotifyOk so a successful suspenders send ALSO clears pendingNotify (the send just delivered the current description, same argument as NotifyBelt''s unconditional clear), re-run the model check (notifyLost=zfalse and the race invariants must still hold — paste output), THEN conform the code: the suspenders success path clears _pending_notify under the existing _notify_lock. Model first, code second — the reverse order fails the mission.'
+    - 'Vocabulary: messages/inbox, never ''mail'', in every identifier, docstring, comment, and doc touched.'
+    - 'CHANGELOG.md under ## [Unreleased] (Added/Changed). Do NOT bump version files; plugin.json name stays biff-dev.'
+    - make check exits 0 on every commit. Commit incrementally — one commit per logical step; do not accumulate more than 30 minutes of uncommitted changes. Work on branch feat/nats-push-notify.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 2
+context: |
+    biff-5ex implementation, stage 3 of the pipeline. Design: docs/design-nats-push.md
+    (rmh, m-2026-09-11-004) + DES-062 in DESIGN.md (the ADR supersedes the design doc
+    where they differ — notably the REPO-SCOPED subject and the backstop-cadence
+    synthesis). Spec: docs/nats-relay.tex extended by jms (m-2026-09-11-008) with the
+    kind-indexed subscription family — read it before writing code; the model is the
+    authority.
+
+    Machinery you are extending (file:line current as of branch base):
+    _descriptions.py — refresh_read_messages :398 (change-gate :443), subscribe_talk
+    :652, _reconcile_talk_sub :708, _active_tick :736 (get_unread_summary :747,
+    get_wall :760), poll_inbox :816, defaults :53-55 (2.0/120/30). nats_relay.py —
+    deliver :1265 (broadcast branch :1316-1330), _publish_talk_notification :1335
+    (bare-user early return :1359-1360), talk_notify_subject. app.py :1335-1340
+    (poller wiring; poll_interval<=0 skips).
+
+    Recovery layers that make at-most-once pokes safe (do not weaken): belt-path
+    refresh after every tool call; the backstop recompute this mission adds; the
+    model-side /biff:read cron. DES-061's lock/flag/timeout hardening is the
+    surfacing path — regressing it fails the mission.
+
+    Operator directive: build and prove autonomously; decisions land as ADR updates
+    (leader owns DESIGN.md); no merge to main.
