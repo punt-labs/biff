@@ -95,3 +95,11 @@ def test_an_end_biffd_did_not_confirm_raises(
 
     # An unconfirmed end is not a failed end: biffd may have taken it.
     assert (said in str(caught.value), not_said in str(caught.value)) == (True, False)
+
+
+def test_an_end_left_to_a_newer_run_counts_no_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: _Recording("replaced"))
+
+    assert SessionLifecycle({"session_id": "s1"}).end() == 0

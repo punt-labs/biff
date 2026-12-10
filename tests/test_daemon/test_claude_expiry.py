@@ -7,6 +7,7 @@ retention ends like an own end), the retention obligations, ``shownDormant`` and
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from typing import TYPE_CHECKING, cast
@@ -97,6 +98,30 @@ async def test_retention_removes_plan_markers_untouched_for_that_long(
     await _sweep(harness, monkeypatch, 3600.0)
 
     assert [p.name for p in plans.iterdir()] == ["s-active"]
+
+
+async def test_an_unreadable_plans_directory_is_logged_and_the_next_sweep_runs(
+    harness: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A listing failure must not end the periodic sweep task."""
+    plans = harness.unread_dir.parent / "plans"
+    plans.mkdir(parents=True)
+    (plans / "s-idle").write_text("old plan")
+    long_ago = time.time() - 7200
+    os.utime(plans / "s-idle", (long_ago, long_ago))
+    plans.chmod(0)
+    try:
+        with caplog.at_level(logging.WARNING):
+            await _sweep(harness, monkeypatch, 3600.0)
+        assert str(plans) in caplog.text
+    finally:
+        plans.chmod(0o700)
+
+    await _sweep(harness, monkeypatch, 3600.0)
+
+    assert list(plans.iterdir()) == []
 
 
 async def test_a_session_with_a_connection_never_expires(
