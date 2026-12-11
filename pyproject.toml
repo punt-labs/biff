@@ -860,19 +860,19 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 159
+allow = 128
 
 [tool.oo-ratchet.goal.design]
-allow = 65
+allow = 59
 
 [tool.oo-ratchet.goal.oo]
-allow = 45
+allow = 40
 
 [tool.oo-ratchet.goal.coupling]
-allow = 79
+allow = 69
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 151
+allow = 127
 
 [tool.pytest.ini_options]
 minversion = "8.0"
