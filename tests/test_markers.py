@@ -198,6 +198,20 @@ class TestPlanMarkerReadFailure:
         assert str(path) in caplog.text
         assert "denied" in caplog.text
 
+    def test_an_unsearchable_plans_directory_reads_as_absent_with_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            write_plan_marker("/test/root", "sid-1", "plan")
+            plans = biff_data_dir() / "plans"
+            plans.chmod(0o000)
+            try:
+                with caplog.at_level(logging.WARNING, logger="biff.markers"):
+                    assert read_plan_marker("/test/root", "sid-1") is None
+            finally:
+                plans.chmod(0o700)
+        assert str(plans / "sid-1") in caplog.text
+
 
 class TestUnsafeIdentityNeverTouchesTheSharedBucket:
     """An invalid identity is not 'no identity': it owns no marker at all."""

@@ -174,10 +174,12 @@ def _touch_plan_marker(worktree_root: str, identity: str | None) -> None:
 def read_plan_marker(worktree_root: str, identity: str | None) -> str | None:
     """Read *identity*'s plan-active marker text, or ``None`` if absent."""
     path = _plan_marker_path(worktree_root, identity)
-    if path is None or not path.is_file():
+    if path is None:
         return None
     try:
         text = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
     except (OSError, UnicodeDecodeError) as exc:
         # Absent, so the gate denies; the warning is the only trace of why.
         logger.warning("cannot read plan marker %s: %s", path, exc)

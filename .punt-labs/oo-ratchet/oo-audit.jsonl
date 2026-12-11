@@ -1324,3 +1324,4 @@
 {"ts":"2026-12-10T20:24:46Z","commit":"210c578","source":null,"files_scored":346,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/daemon/session_store.py":{"avg_params":[1.17,1.19],"avg_complexity":[2.03,2.0],"module_size":[285.0,293.0]}},"removed":[]}
 {"ts":"2026-12-10T20:30:16Z","commit":"87a2c46","source":null,"files_scored":346,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-10T20:30:44Z","commit":"87a2c46","source":null,"files_scored":346,"files_improved":1,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/plugins/claude_code/hook.py":{"module_size":[528.0,527.0]}},"removed":[]}
+{"ts":"2026-12-11T14:15:00Z","commit":"5926153","source":null,"files_scored":346,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/markers.py":{"module_size":[162.0,164.0]}},"removed":[]}
