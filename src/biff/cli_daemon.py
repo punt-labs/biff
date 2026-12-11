@@ -145,7 +145,8 @@ class DaemonCommand:
     """
 
     FAILURES = (ValueError, OSError, TimeoutError, DaemonError)
-    """What a command fails with: a bad session, or an absent or refusing biffd."""
+    """What a command fails with: a bad session, an absent or refusing biffd, or a
+    plan-gate marker that cannot be written."""
 
     @staticmethod
     def words_of(failure: Exception) -> str:
@@ -229,8 +230,10 @@ class DaemonCommand:
     async def plan(self, message: str) -> Answer:
         """Set the plan, then sync the plan-gate marker in this process.
 
-        The marker is keyed on this repository and the harness session, which
-        biffd does not have.  A bead id expands here for the same reason.
+        The marker is keyed on the harness session, which biffd does not have.
+        A bead id expands here for the same reason.  When the marker cannot be
+        written the plan is already published; the error says the edit gate will
+        deny until it can be.
         """
         message = expand_bead_id(message)
         answer = await self.call("plan", message=message)

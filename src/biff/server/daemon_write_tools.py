@@ -125,9 +125,13 @@ class DaemonWriteTools:
         )
         data = reply.data
         if isinstance(data, dict) and "error" not in data:
-            # The marker is keyed on this repository and session, which biffd
-            # does not have; a kept manual plan is written back as it stands.
-            PlanMarker.sync(str(data["plan"]), self._state.bound_session_id)
+            # The marker is keyed on the harness session, which biffd does not
+            # have; a kept manual plan is written back as it stands.
+            try:
+                PlanMarker.sync(str(data["plan"]), self._state.bound_session_id)
+            except (ValueError, OSError) as exc:
+                msg = f"the plan was published, but {exc}"
+                raise ToolError(msg) from exc
         await self._descriptions.refresh()
         return reply.text
 

@@ -100,8 +100,8 @@ class TestThePlanMarkerAndTheKeysStayOffThisMachine:
     ) -> None:
         await kai.call("plan", message="golden")
 
-        hints = tmp_path / "machine" / "home" / ".punt-labs" / "biff" / "hints"
-        assert any(path.is_file() for path in hints.rglob("*"))
+        plans = tmp_path / "machine" / "home" / ".punt-labs" / "biff" / "plans"
+        assert any(path.is_file() for path in plans.rglob("*"))
 
     def test_the_keys_of_a_who_table_come_from_an_empty_file_of_its_own(
         self, tmp_path: Path

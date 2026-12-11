@@ -18,10 +18,11 @@ if TYPE_CHECKING:
 
 __all__ = ["DaemonSessionCloser", "EndOutcome"]
 
-type EndOutcome = Literal["ended", "uncertain", "refused", "fallback"]
+type EndOutcome = Literal["ended", "replaced", "uncertain", "refused", "fallback"]
 """What came of asking biffd to end a session.
 
-``ended``: it is ended, or belongs to a newer run; ``uncertain``: the end was
+``ended``: it is ended; ``replaced``: it belongs to a newer run, which this
+end left alone; ``uncertain``: the end was
 sent and may or may not have happened; ``refused``: biffd answered the hello
 with a refusal and ended nothing; ``fallback``: biffd was not reached or holds
 no such session, so the closer removed the session's local files itself.
@@ -102,7 +103,7 @@ class DaemonSessionCloser:
                     routing.session_id,
                     UnloggableError.loggable(exc),
                 )
-                return "ended"
+                return "replaced"
             if sent and exc.code is not ErrorCode.SESSION_ENDED:
                 return self._uncertain(routing, exc)
             if not sent:

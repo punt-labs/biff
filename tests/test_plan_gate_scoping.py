@@ -7,15 +7,23 @@ markers, and a CLI plan update is tested with the daemon CLI.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
 
-from biff.markers import has_plan_marker, write_plan_marker
-from biff.plugins.claude_code.hook import handle_pre_tool_use, handle_session_start
+from biff._stdlib import biff_data_dir
+from biff.markers import PlanGate, hint_dir, write_plan_marker
+from biff.plugins.claude_code.hook import (
+    handle_pre_compact,
+    handle_pre_tool_use,
+    handle_session_start,
+)
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -56,7 +64,7 @@ class TestWorktreeVsMainRootMismatch:
             write_plan_marker(root_from_worktree, "sid-1", "worktree plan")
 
             root_from_main = get_repo_common_root(str(main))
-            assert has_plan_marker(root_from_main, "sid-1")
+            assert PlanGate.has(root_from_main, "sid-1")
 
 
 class TestSubagentCwdDiffersFromAmbientCwd:
@@ -96,25 +104,22 @@ class TestSubagentCwdDiffersFromAmbientCwd:
 
         assert result is None  # allowed -- cwd threading found the right marker
 
-    def test_ambient_cwd_alone_would_have_missed_it(self, tmp_path: Path) -> None:
-        """Sanity check: without cwd-threading, the ambient repo is wrong."""
+    def test_other_session_is_still_denied_in_the_same_repo(
+        self, tmp_path: Path
+    ) -> None:
+        """A marker keyed by session never satisfies a different session."""
         subagent_repo = _make_repo(tmp_path / "subagent-repo")
-        outer_repo = _make_repo(tmp_path / "outer-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
             from biff._stdlib import get_repo_common_root
 
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
+            result = handle_pre_tool_use(
+                {"session_id": "other-sid", "cwd": str(subagent_repo)}
+            )
 
-            with patch("pathlib.Path.cwd", return_value=outer_repo):
-                # No cwd in the payload -- falls back to ambient (the outer
-                # repo), which has no marker for sub-sid.
-                result = handle_pre_tool_use({"session_id": "sub-sid"})
-
-        assert (
-            result is not None
-        )  # denied -- proves the gate enforces the marker requirement
+        assert result is not None
 
 
 class TestConcurrentSessionStartDoesNotClearSibling:
@@ -132,7 +137,7 @@ class TestConcurrentSessionStartDoesNotClearSibling:
             with patch("pathlib.Path.cwd", return_value=repo):
                 handle_session_start({"session_id": "sid-new", "cwd": str(repo)})
 
-            assert has_plan_marker(root, "sid-sibling")
+            assert PlanGate.has(root, "sid-sibling")
 
 
 class TestUnresolvedRootDoesNotWedge:
@@ -146,9 +151,9 @@ class TestUnresolvedRootDoesNotWedge:
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
             patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
         ):
-            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+            result = handle_pre_tool_use({"cwd": "/not/a/repo"})
 
-        assert result is None  # allowed -- no repo root to gate against
+        assert result is None  # allowed -- no repo root to key the shared bucket
 
     def test_resolved_root_without_marker_still_denies(self, tmp_path: Path) -> None:
         """The empty-root allow must not leak into the resolved-root path.
@@ -211,6 +216,30 @@ class TestDeclaredSessionPlan:
         assert sibling is not None
 
 
+class TestSessionStartedInParentEditsInChildRepo:
+    """The MCP writer's cwd is the session's start folder, not the edited repo."""
+
+    def test_marker_written_in_repo_a_satisfies_gate_in_repo_b(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from biff.plan_marker import PlanMarker
+
+        parent = _make_repo(tmp_path / "parent")
+        child = _make_repo(tmp_path / "parent" / "child")
+        monkeypatch.chdir(parent)  # the MCP server's cwd: where the session began
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            PlanMarker.sync("plan from the session", "sid-parent")
+            allowed = handle_pre_tool_use(
+                {"session_id": "sid-parent", "cwd": str(child)}
+            )
+            sibling = handle_pre_tool_use(
+                {"session_id": "sid-other", "cwd": str(child)}
+            )
+
+        assert allowed is None
+        assert sibling is not None
+
+
 class TestSharedBucketDoesNotAuthorizeASession:
     """An unscoped plan must not satisfy another session's edit gate."""
 
@@ -255,11 +284,11 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
 
             root = get_repo_common_root(str(repo))
             PlanMarker.sync("cli plan")
-            assert has_plan_marker(root, "my-session")
-            assert not has_plan_marker(root, None)
+            assert PlanGate.has(root, "my-session")
+            assert not PlanGate.has(root, None)
             assert handle_pre_tool_use({"session_id": "other", "cwd": str(repo)})
             handle_session_start({"session_id": "my-session", "cwd": str(repo)})
-            assert not has_plan_marker(root, "my-session")
+            assert not PlanGate.has(root, "my-session")
 
     def test_a_malformed_environment_session_falls_to_the_shared_bucket(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -281,7 +310,7 @@ class TestSkippedSharedPlanIsDiagnosable:
             from biff._stdlib import get_repo_common_root
 
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
-            with caplog.at_level("INFO", logger="biff.plugins.claude_code.hook"):
+            with caplog.at_level("INFO", logger="biff.markers"):
                 result = handle_pre_tool_use(
                     {"session_id": "skewed-session", "cwd": str(repo)}
                 )
@@ -298,7 +327,120 @@ class TestSkippedSharedPlanIsDiagnosable:
         repo = _make_repo(tmp_path / "repo")
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            caplog.at_level("INFO", logger="biff.plugins.claude_code.hook"),
+            caplog.at_level("INFO", logger="biff.markers"),
         ):
             handle_pre_tool_use({"session_id": "s", "cwd": str(repo)})
         assert not any("shared" in r.getMessage() for r in caplog.records)
+
+
+def _deny_reason(result: dict[str, object] | None) -> str:
+    """Return the deny reason of a PreToolUse *result*, failing if it allows."""
+    assert result is not None, "the gate allowed the edit"
+    output = cast("dict[str, object]", result["hookSpecificOutput"])
+    return str(output["permissionDecisionReason"])
+
+
+class TestIdentifiedCallerDoesNotNeedAResolvedRoot:
+    """An identified plan is keyed by identity alone, so root resolution is moot."""
+
+    def test_no_marker_denies_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert result is not None
+
+    def test_marker_allows_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            write_plan_marker("/elsewhere", "sid", "plan")
+            result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert result is None
+
+    def test_pre_compact_reads_the_plan_when_the_root_is_unresolved(
+        self, tmp_path: Path
+    ) -> None:
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""),
+        ):
+            write_plan_marker("/elsewhere", "sid", "ship the gate")
+            context = handle_pre_compact({"session_id": "sid", "cwd": "/not/a/repo"})
+
+        assert "ship the gate" in context
+
+
+class TestPlanWrittenByAnOlderMcpServer:
+    """A server started before an upgrade keeps writing the old hint-bucket path."""
+
+    def test_legacy_marker_is_still_denied_with_a_reconnect_reason(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from biff._stdlib import get_repo_common_root
+
+        repo = _make_repo(tmp_path / "repo")
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            root = get_repo_common_root(str(repo))
+            legacy = hint_dir(root) / "plan" / "sid-old"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("plan from the old server")
+            with caplog.at_level("WARNING", logger="biff.markers"):
+                result = handle_pre_tool_use(
+                    {"session_id": "sid-old", "cwd": str(repo)}
+                )
+
+        reason = _deny_reason(result)
+        assert "older biff MCP server" in reason
+        assert "/mcp" in reason
+        assert str(legacy) in caplog.text
+
+    def test_no_legacy_marker_keeps_the_plain_reason(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            result = handle_pre_tool_use({"session_id": "sid-new", "cwd": str(repo)})
+
+        assert "older biff MCP server" not in _deny_reason(result)
+
+
+class TestSessionStartSurvivesAnUnclearableMarker:
+    def test_context_is_still_built_and_the_path_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path / "home"),
+            patch("pathlib.Path.cwd", return_value=repo),
+        ):
+            stuck = biff_data_dir() / "plans" / "sid-stuck"
+            stuck.mkdir(parents=True)  # a directory where the marker file belongs
+            with caplog.at_level("WARNING", logger="biff.markers"):
+                context = handle_session_start(
+                    {"session_id": "sid-stuck", "cwd": str(repo)}
+                )
+
+        assert "Biff session starting." in context
+        assert str(stuck) in caplog.text
+
+
+class TestAllowedEditKeepsTheMarkerFresh:
+    """The retention sweep ages markers by mtime, so use must renew it."""
+
+    def test_an_allowed_edit_refreshes_the_marker_mtime(self, tmp_path: Path) -> None:
+        with patch("pathlib.Path.home", return_value=tmp_path / "home"):
+            write_plan_marker("/repo", "sid-1", "plan")
+            marker = biff_data_dir() / "plans" / "sid-1"
+            week_ago = time.time() - 7 * 86400
+            os.utime(marker, (week_ago, week_ago))
+
+            with patch(
+                "biff.plugins.claude_code.hook._repo_common_root", return_value="/repo"
+            ):
+                allowed = handle_pre_tool_use({"session_id": "sid-1", "cwd": "/repo"})
+
+            assert allowed is None
+            assert marker.stat().st_mtime > week_ago + 86400

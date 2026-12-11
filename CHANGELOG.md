@@ -28,6 +28,29 @@
 
 ### Fixed
 
+- Edits are no longer denied with "Blocked: editing files requires a plan"
+  after `/plan` when a Claude Code session started in one folder edits in a
+  repository below it. The plan marker for a session is now keyed by the
+  session id alone, so the MCP server that writes it and the hook that reads
+  it agree whatever repository each resolves. Markers without a session id
+  stay per repository. After upgrading, reconnect the biff MCP server (`/mcp`)
+  or restart Claude Code sessions: a server started before the upgrade keeps
+  writing the old marker, and the edit gate then says so and keeps denying.
+- A session id that is not a plain id (for example `a.b`) no longer reads or
+  clears the plan of a headless run; it has no plan and edits are denied.
+- A plan marker that cannot be written now fails `/plan` and `biff plan` with a
+  message naming the file, instead of a raw errno after the plan was published.
+  A marker that cannot be read, or cleared at session start, is logged and no
+  longer stops the session starting.
+- An identified Claude Code session is no longer allowed to edit when git
+  cannot resolve the repository; it needs its own plan like any other.
+- Plan markers are removed when their session ends, and biffd's session sweep
+  deletes markers unused for the three-day session retention. A session end
+  that biffd refuses, cannot confirm, or that belongs to a replaced run of a
+  resumed session leaves the marker alone, so a late exit cannot erase the new
+  run's plan. An unreadable plans directory is logged and no longer stops the
+  sweep.
+- The edit gate now honors `~/.punt-hooks-kill`, like every other punt-labs hook.
 - An ethos handoff check of biff on Linux installs its packages again. The
   offline runtime it unpacks is now `handoff-runtime-v2`, built from the current
   `uv.lock`; v1's package cache predated five dependency changes, so the offline

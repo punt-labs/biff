@@ -211,7 +211,7 @@ def _refusing_connect(
     ("connect", "outcome"),
     [
         (_connecting(ErrorCode.SESSION_CONFLICT), "uncertain"),
-        (_connecting(ErrorCode.SESSION_REPLACED), "ended"),
+        (_connecting(ErrorCode.SESSION_REPLACED), "replaced"),
         (_refusing_connect(ErrorCode.SESSION_CONFLICT), "refused"),
         (_refusing_connect(ErrorCode.SESSION_ENDED), "fallback"),
     ],

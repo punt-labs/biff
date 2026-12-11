@@ -87,12 +87,19 @@ class SessionSweeper:
         try:
             await self._sweep_all()
             await self._expire_claude()
+            self._expire_plan_markers()
         finally:
             self._completed += 1
 
     async def _expire_claude(self) -> None:
         """End the harness sessions whose retention is spent."""
         await SessionEnd(self._live).expire(RETENTION_SECONDS)
+
+    def _expire_plan_markers(self) -> None:
+        """Delete plan-gate marker files nothing has renewed for the retention."""
+        removed = self._store.expire_plan_markers(RETENTION_SECONDS)
+        if removed:
+            logger.info("expired %d idle plan marker(s)", removed)
 
     async def _sweep_all(self) -> None:
         try:

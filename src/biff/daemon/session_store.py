@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -282,6 +283,42 @@ class CliSessionStore:
                 raise ValueError(msg)
             path.unlink()
             path.parent.rmdir()
+
+    def expire_plan_markers(self, max_age_seconds: float) -> int:
+        """Delete plan-gate files in ``plans/`` idle for *max_age_seconds*.
+
+        A session that dies without a SessionEnd leaves its marker behind and
+        no session record owns it, so the age comes from modification time.
+        The edit gate renews the marker of a session that is still editing.
+        Return how many files were removed.
+        """
+        cutoff = time.time() - max_age_seconds
+        entries = self._plan_files(self.root.parent / "plans")
+        return sum(self._expire_plan_file(entry, cutoff) for entry in entries)
+
+    @staticmethod
+    def _plan_files(plans: Path) -> tuple[Path, ...]:
+        """List *plans*: none when it is absent, and none (logged) when unreadable."""
+        try:
+            return tuple(plans.iterdir())
+        except FileNotFoundError:
+            return ()
+        except OSError as exc:
+            # Housekeeping must never end the sweep task: report and move on.
+            logger.warning("cannot list the plan markers in %s: %s", plans, exc)
+            return ()
+
+    @staticmethod
+    def _expire_plan_file(entry: Path, cutoff: float) -> bool:
+        """Delete *entry* when it is a file last touched before *cutoff*."""
+        try:
+            if not entry.is_file() or entry.stat().st_mtime >= cutoff:
+                return False
+            entry.unlink()
+        except OSError as exc:
+            logger.warning("cannot expire plan marker %s: %s", entry, exc)
+            return False
+        return True
 
     def _apply(self, session_id: str, step: _Step) -> CliSessionRecord:
         path = self._record_path(session_id)

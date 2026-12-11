@@ -58,9 +58,10 @@ class SessionLifecycle:
     def end(self) -> int:
         """End the session the payload names through biffd.
 
-        Returns how many sessions biffd ended (one, or none when the payload
-        names no session, or when biffd was not reached or holds no such
-        session: the closer then removed the session's local files itself).
+        Returns how many sessions biffd ended: one when it accepted the end as
+        the current run's, none when the payload names no session, when biffd
+        was not reached or holds no such session (the closer then removed the
+        session's local files itself), or when a newer run owns the session.
 
         Raises:
             SessionNotEndedError: biffd refused the end hello (nothing was
@@ -76,7 +77,7 @@ class SessionLifecycle:
             )
             return 0
         outcome = asyncio.run(DaemonSessionCloser.for_host().end(self._data))
-        if outcome == "fallback":
+        if outcome in ("fallback", "replaced"):
             return 0
         if outcome == "refused":
             msg = "biffd refused the session end; nothing was ended or removed"

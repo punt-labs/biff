@@ -73,7 +73,7 @@ class TestHooksJsonWiring:
         data = json.loads(manifest.read_text())
         data["name"] = "biff"
         manifest.write_text(json.dumps(data))
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(
             [str(plugin / "hooks" / "session-start.sh")],
             cwd=tmp_path,
             env={**os.environ, "HOME": str(tmp_path)},
@@ -175,3 +175,55 @@ class TestCallerStampingHook:
     def test_script_leaves_durable_logging_to_the_hook(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()
         assert "hook-errors.log" not in text
+
+
+_DENY = '{"hookSpecificOutput": {"permissionDecision": "deny"}}'
+
+
+class TestEditGateKillSwitch:
+    """The edit gate honors ``~/.punt-hooks-kill`` like every other punt hook.
+
+    Runs the real ``pre-tool-gate.sh`` in an enabled repo with an active biff
+    session, against a stub ``biff-hook`` that always denies, so the only thing
+    that can silence the deny is the kill file.
+    """
+
+    def _run_gate(self, tmp_path: Path, *, killed: bool) -> str:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "biff" / "active").mkdir(parents=True)
+        (home / ".punt-labs" / "biff" / "active" / "session").write_text("")
+        if killed:
+            (home / ".punt-hooks-kill").write_text("")
+        repo = tmp_path / "repo"
+        (repo / ".punt-labs" / "biff").mkdir(parents=True)
+        (repo / ".punt-labs" / "biff" / "enabled").write_text("")
+        git = shutil.which("git")
+        assert git is not None
+        subprocess.run([git, "init", "-q", str(repo)], check=True)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "biff-hook"
+        stub.write_text(f"#!/usr/bin/env bash\necho '{_DENY}'\n")
+        stub.chmod(0o755)
+        env = {
+            "HOME": str(home),
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        }
+        bash = shutil.which("bash")
+        assert bash is not None
+        result = subprocess.run(
+            [bash, str(_HOOKS_DIR / "pre-tool-gate.sh")],
+            cwd=repo,
+            env=env,
+            input="{}",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout
+
+    def test_gate_denies_without_the_kill_file(self, tmp_path: Path) -> None:
+        assert _DENY in self._run_gate(tmp_path, killed=False)
+
+    def test_kill_file_silences_the_gate(self, tmp_path: Path) -> None:
+        assert self._run_gate(tmp_path, killed=True) == ""
