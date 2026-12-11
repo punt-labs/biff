@@ -1,0 +1,30 @@
+results:
+    - mission: m-2026-11-15-003
+      round: 1
+      created_at: "2026-11-15T01:49:10Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/biff/cli_session_store.py
+          added: 261
+          removed: 0
+        - path: tests/test_cli_session_store.py
+          added: 300
+          removed: 0
+      evidence:
+        - name: 'make check green independently re-run by leader: 2771 passed, ruff/mypy/pyright strict/format clean'
+          status: pass
+        - name: 'pyright src/biff/cli_session_store.py run directly by leader: 0 errors 0 warnings'
+          status: pass
+        - name: 'TDD red: test file failed at collection (ModuleNotFoundError) before module existed; 39 tests green after'
+          status: pass
+        - name: Transition tests cover live/dormant/ended incl. attach-ended-raises, dormant-revive, end-idempotent, expire-removes-dir, frozen-fields-immutable; id freshness 50 distinct + create-existing-raises; 0600/0700 modes; atomic temp-rename; malformed id rejected pre-path
+          status: pass
+        - name: 'Filesystem-only: no relay/server/config import; frozen slotted dataclass, Literal state, PEP695 type alias'
+          status: pass
+      open_questions:
+        - 'Deviation: uses built-in FileExistsError/FileNotFoundError not custom classes, to stay under oo_score 3-class limit. Idiomatic for a filesystem store; callers distinguish cleanly. Accepted.'
+        - 'Deviation: end on an already-ended session is idempotent, keeping the first ended_at — matches design ''ending an ended record changes nothing''. Accepted.'
+        - Drain-on-expiry (design 3.8) is NOT in this module — it needs the relay. The verbs slice (which has the relay) must own the inbox drain on end/expire. Tracked for the next mission.
+      prose: 'Commit 3 (CLI session record store) complete on identity/pl-245-session-store at d4a709e. CliSessionRecord (frozen slotted, cli- opaque id, live/dormant/ended) + CliSessionStore (create/read/list/attach/lapse/end/expire, atomic 0600/0700 persistence). Independently verified by leader: make check 2771 passed, pyright 0 errors. Filesystem-only, no relay — the drain-on-expiry step is deferred to the verbs slice that has the relay.'

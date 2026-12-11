@@ -1,0 +1,62 @@
+mission_id: m-2026-11-15-007
+status: closed
+type: implement
+created_at: "2026-11-15T19:10:16Z"
+updated_at: "2026-11-15T20:22:37Z"
+closed_at: "2026-11-15T20:22:37Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-11-15T19:10:16Z"
+    hash: 358417d39d5e88f3febe956588d46a5a72063bcea45ffe10b0a8879b7c3a543b
+inputs:
+    references:
+        - src/biff/claude_permissions.py
+        - tests/test_claude_permissions.py
+write_set:
+    - src/biff/claude_permissions.py
+    - tests/test_claude_permissions.py
+    - CHANGELOG.md
+success_criteria:
+    - The biff enable ask-rule set no longer prompts on a bare global-flag-only command. `biff --version`, `biff --help`, `biff --install-completion`, and `biff --show-completion` must NOT match any ask rule (they are read-only and covered by the Bash(biff:*) allow rule).
+    - 'The mutating verbs still prompt, whether invoked bare or behind a global option: biff <verb>, biff <verb> <args>, and biff <global-flag> <verb> (e.g. biff --quiet uninstall) must each match an ask rule, for every verb currently in BIFF_RULES[''ask''] (install, uninstall, install-statusline, uninstall-statusline, enable, disable, serve, mcp, hook).'
+    - Remove the `Bash(biff -*)` rule from BIFF_RULES['ask']; it is the defect (it matches bare --version/--help). Replace the 'global option before the verb' coverage with per-verb patterns that do NOT match a verbless flag command.
+    - 'Claude Code Bash glob semantics (confirmed against the permissions doc): `*` matches any text incl. spaces and can appear mid-pattern; a trailing ` *` (equivalently `:*`) matches the bare command ONLY when it is the rule''s sole wildcard; ask beats allow. So for each verb V, the covering set that matches `biff V`, `biff V <args>`, `biff <flag> V`, `biff <flag> V <args>` while NOT matching `biff --version` is the four rules: `Bash(biff V)`, `Bash(biff V:*)`, `Bash(biff * V)`, `Bash(biff * V:*)`. Verify this with tests; do not take it on faith.'
+    - 'TDD: write the failing test FIRST — assert `biff --version` / `biff --help` are not matched by any ask rule in BIFF_RULES[''ask''] (red against the current `Bash(biff -*)` set), and assert each verb''s four forms ARE covered. Record red-then-green. The existing test at tests/test_claude_permissions.py:129 (test_global_options_before_the_verb_ask asserting `Bash(biff -*)` in _ASK) must be rewritten to assert the new behavior, not deleted wholesale.'
+    - 'Update the module docstring/comment block in claude_permissions.py (lines ~30-37) that explains the `Bash(biff -*)` rationale, so the comment matches the new rule set — no stale reference to a removed rule (PY-DOC-2: no ticket refs in code).'
+    - 'grant() / revoke() round-trip still holds: disable removes exactly the rules enable adds (the deterministic set property the module guarantees). Existing revoke tests must pass with the new set.'
+    - make check passes (ruff, mypy --strict, pyright strict, format, all tests). oo_score must not regress on claude_permissions.py.
+    - CHANGELOG.md gains a Fixed entry under [Unreleased] describing that `biff enable` no longer makes read-only flag commands (--version/--help) prompt.
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |
+    BUG: `biff enable` writes an ask rule `Bash(biff -*)` into the repo's
+    .claude/settings.json (BIFF_RULES['ask'][0] in src/biff/claude_permissions.py).
+    Its intent was narrow: make a global option placed BEFORE a mutating verb still
+    prompt, so `biff --quiet uninstall` can't slip past the per-verb ask rules. But
+    the glob `biff -*` matches ANY command starting with `biff -`, including the
+    read-only flag-only commands `biff --version` and `biff --help`, which have no
+    verb. Since ask beats the `Bash(biff:*)` allow rule, those harmless commands
+    prompt. The operator hit this repeatedly and called it out: "we should not be
+    triggering ask because of - options."
+
+    FIX: drop `Bash(biff -*)` and express the real intent per-verb, so a verbless
+    global-flag command is never matched. The confirmed-correct covering set per
+    verb V is the four rules in the success criteria. Keep the existing bare
+    per-verb `Bash(biff V:*)` rules (they already cover `biff V` and `biff V args`
+    — verify) and ADD the `Bash(biff V)` exact form plus the two `Bash(biff * V)` /
+    `Bash(biff * V:*)` flag-before-verb forms. Net: BIFF_RULES['ask'] becomes the
+    per-verb cross product, no `biff -*`.
+
+    Work on branch identity/enable-ask-rule-fix in worktree
+    <repo>/.claude/worktrees/enable-ask-fix (off
+    origin/main). Commit only changed files (git add <file>). Do NOT push, do NOT
+    touch PRs or merge — the leader does that. Standards: from __future__ import
+    annotations, full annotations, double quotes, line 88, TDD with recorded
+    red-then-green.

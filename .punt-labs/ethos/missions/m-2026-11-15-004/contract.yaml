@@ -1,0 +1,34 @@
+mission_id: m-2026-11-15-004
+status: open
+type: implement
+created_at: "2026-11-15T01:42:16Z"
+updated_at: "2026-11-15T01:42:16Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-11-15T01:42:16Z"
+    hash: cb72d896b7903fe779161f618fca5457e70caa42cc185a48becab0ab2731815a
+inputs:
+    references:
+        - docs/pl-245-246-cli-session-identity.md
+        - docs/claude-code-biff.tex
+        - docs/session-model.tex
+write_set:
+    - docs/cli-session.tex
+success_criteria:
+    - A new Z specification docs/cli-session.tex exists, modeled on docs/claude-code-biff.tex, specifying the CLI session lifecycle per design doc section 5.
+    - 'Types: SID, ALIAS, USER, REPO, TIME (bounded natural), free type STATE ::= live | dormant | ended, and a record schema CliRecord with tty, user, repo, created.'
+    - State schema CliWorld with records, state (dom state = dom records), usedids (grow-only, dom records subseteq usedids), current (REPO pfun SID pointer), inbox (SID pfun nat), usermail (USER pfun nat), and lostF/wrongF ZBOOL latches.
+    - 'Operations: New, Attach, Lapse, Use, End, Expire, Select, and the delivery trio SendToHolder, SendStaleToMailbox, SendMisroute (the defect op, latches wrongF, scoped by a routeMode parameter as session-model.tex scopes DeliverAliasMis).'
+    - All eight invariants from design doc section 5 are stated as schema invariants (alias injectivity over non-ended records; id freshness; frozen identity; pointer validity; ended-is-drained; message conservation; no wrong-session delivery; no auto-revive of ended).
+    - 'fuzz type-checks clean: /z-spec:check docs/cli-session.tex reports OK.'
+    - 'ProB model-checks clean: /z-spec:test docs/cli-session.tex shows the invariants hold across the reachable state space with no violation and no deadlock; the SendMisroute fidelity control is reachable only under the defect routeMode (a non-vacuous negative control).'
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Produce the formal Z specification for the CLI named-session lifecycle designed in docs/pl-245-246-cli-session-identity.md section 5, which fully specifies the types, state, operations, and the eight invariants to prove. This is a standalone spec (NOT an extension of session-model.tex -- see the design doc''s reasons: session-model.tex stays the authority for engine-session alias injection; cli-session.tex restates the injection over its own ALIAS set and notes the correspondence). Model it on docs/claude-code-biff.tex. The spec is the authority the later state-machine implementation (cli_session_store, the session verbs) will conform to. Work on branch identity/pl-245-cli-session-spec in worktree <repo>/.claude/worktrees/cli-session-spec. Use the zspec MCP tools (check, model_check) to verify. Commit only docs/cli-session.tex. Do NOT push, do NOT open/touch PRs, do NOT merge; the leader does that. Do NOT write any Python -- spec only.'

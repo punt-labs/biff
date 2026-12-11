@@ -1,0 +1,21 @@
+results:
+    - mission: m-2026-11-15-001
+      round: 1
+      created_at: "2026-11-15T00:46:53Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/pl-245-246-cli-session-identity.md
+          added: 512
+          removed: 0
+      evidence:
+        - name: docs/pl-245-246-cli-session-identity.md committed c384ce4; markdownlint 0 issues; no ticket refs in body
+          status: pass
+        - name: Decisions A-D made with rationale and rejected alternatives; Z-spec cli-session.tex with 8 named invariants
+          status: pass
+        - name: Leader verified the doc end-to-end against DES-064/050/040/076 and mcp-caller-identity.md
+          status: pass
+      open_questions:
+        - Decision 1 (tty-name-as-id) reverses the operator's stated preference; escalated. Worker and leader recommend opaque session_id with tty as alias (ttyN recycling would inherit a dead inbox, the DES-050 defect).
+      prose: Design mission complete. Leader ruled open decisions 2, 3, and 4. Decision 1 escalated to the operator. Fix-first implementation order named, starting with the stale-tty mailbox forward which is independent of decision 1.

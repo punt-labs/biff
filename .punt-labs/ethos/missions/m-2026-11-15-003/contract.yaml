@@ -1,0 +1,38 @@
+mission_id: m-2026-11-15-003
+status: closed
+type: implement
+created_at: "2026-11-15T01:41:12Z"
+updated_at: "2026-11-15T01:49:15Z"
+closed_at: "2026-11-15T01:49:15Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-15T01:41:12Z"
+    hash: fc9c81d8fc251f046b3475819db7212b9fff3d24256897203cf289f46f548b78
+inputs:
+    references:
+        - docs/pl-245-246-cli-session-identity.md
+        - src/biff/session_routing.py
+        - src/biff/session_id.py
+        - src/biff/relay.py
+write_set:
+    - src/biff/cli_session_store.py
+    - tests/test_cli_session_store.py
+success_criteria:
+    - A new module src/biff/cli_session_store.py provides a frozen CliSessionRecord dataclass (slots=True) with fields version, session_id, tty, user, repo, repo_root, hostname, created_at, state, last_attached_at, ended_at, matching design doc section 3.2.
+    - state is a Literal of live, dormant, ended. session_id is 'cli-' plus 16 hex, minted once via a classmethod; the cli- prefix is reserved and never collides with a harness id.
+    - A store class reads, creates, lists, transitions, and expires records as one JSON file per session at ~/.punt-labs/biff/sessions/<session_id>/session.json, mode 0600 in 0700 directories, written via temp-file-rename (atomic). session_id is validated against the existing ID_RE charset before any path is built.
+    - 'Transitions enforce the design doc section 3.8 table: new->live, attach keeps live / revives dormant->live, attach/use on ended raises, lease lapse live->dormant, end sets ended and stamps ended_at, retention lapse removes the record. Frozen fields (session_id, tty, user, repo, created_at) never change after creation.'
+    - 'The module is filesystem-only: it does NOT import the relay, the server, or any MCP code. Dependency points inward (may import session_id/session_routing for id minting/validation, never config.py or server).'
+    - 'TDD: every behavior has a test that failed before the code existed; red-then-green recorded. Tests need no mocks (filesystem + tmp_path). Cover: create+read round-trip, id freshness (a minted id is never reused), frozen-field immutability, each transition including the ended-raises and dormant-revive cases, atomic write (temp rename), mode 0600/0700, malformed session_id rejected, retention expiry removes the dir.'
+    - make check passes (ruff, mypy --strict, pyright strict, format, all tests).
+    - 'OO standards: run python tools/oo_score.py src/biff/cli_session_store.py and ensure it meets thresholds (method_ratio, encapsulation==1.0 i.e. no public attrs, no __init__ use __new__ or @dataclass, future annotations).'
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Implement commit 3 of docs/pl-245-246-cli-session-identity.md: the CLI session record store. This is the foundation for the named-session verbs and is INDEPENDENT of the relay and the other slices (design doc section 6.1 lists it as such; section 6.2 says it starts in parallel). The record and transition rules are fully specified in design doc sections 3.2 and 3.8; the opaque session_id with cli- prefix is the operator-ratified decision (do not use the tty name as the id). Do NOT wire this into cli_session.py, do NOT add the -s flag or session verbs, do NOT touch the relay or the plan gate — those are later commits. Just the store module and its tests. Work on branch identity/pl-245-session-store in worktree <repo>/.claude/worktrees/cli-session-store. Commit only files you changed (git add <file>, never -A). Do NOT push, do NOT open/touch PRs, do NOT merge; the leader does that. Repo conventions: from __future__ import annotations, frozen slotted dataclass, Literal states, full type annotations, double quotes, line length 88. The harness handle-file discipline in mcp-caller-identity.md section 4.2.4 (0600/0700, temp-rename) is the model to match.'

@@ -1,0 +1,30 @@
+results:
+    - mission: m-2026-11-15-007
+      round: 1
+      created_at: "2026-11-15T20:22:28Z"
+      author: rmh
+      verdict: pass
+      confidence: 0
+      files_changed:
+        - path: src/biff/claude_permissions.py
+          added: 0
+          removed: 0
+        - path: tests/test_claude_permissions.py
+          added: 0
+          removed: 0
+        - path: CHANGELOG.md
+          added: 0
+          removed: 0
+      evidence:
+        - name: make check green (2937 passed), re-run independently by the leader
+          status: pass
+        - name: 'Bug fixed: Bash(biff -*) dropped; biff --version/--help no longer match any ask rule; verified directly against live BIFF_RULES'
+          status: pass
+        - name: Every mutating verb still asks (bare + args); flag-before-verb deliberately omitted per operator ruling
+          status: pass
+        - name: 'Legacy cleanup: _LEGACY_RULES strips Bash(biff -*) on both grant and revoke, preserves unrelated rules; verified both paths'
+          status: pass
+        - name: TDD red->green recorded each round; 3 review rounds (code-reviewer, silent-failure-hunter, Qodo); findings 1&2 resolved, 3 declined per operator ruling
+          status: pass
+      prose: |
+        biff enable no longer writes the catch-all Bash(biff -*) ask rule that made read-only biff --version / --help prompt. Replaced with 18 per-verb bare rules (biff V, biff V:*), no wildcard before the verb. _LEGACY_RULES strips the stale rule on grant and revoke so already-enabled repos self-heal. Merged as PR #538 (squash 9f99b1b). Three review rounds converged on the operator-ruled design: drop flag-prefix rules (no glob can tell a flag from a subcommand whose message names a verb), leave session verbs out.

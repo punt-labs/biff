@@ -1,0 +1,43 @@
+mission_id: m-2026-11-15-002
+status: closed
+type: implement
+created_at: "2026-11-15T00:48:02Z"
+updated_at: "2026-11-15T01:07:43Z"
+closed_at: "2026-11-15T01:07:43Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-15T00:48:02Z"
+    hash: fc9c81d8fc251f046b3475819db7212b9fff3d24256897203cf289f46f548b78
+inputs:
+    references:
+        - docs/pl-245-246-cli-session-identity.md
+        - src/biff/commands/write.py
+        - src/biff/commands/_messaging.py
+        - src/biff/server/tools/_session.py
+write_set:
+    - src/biff/commands/write.py
+    - src/biff/commands/_messaging.py
+    - src/biff/server/tools/_session.py
+    - src/biff/server/tools/messaging.py
+    - tests/test_commands/test_write.py
+    - tests/test_write.py
+    - tests/test_server/test_messaging.py
+    - CHANGELOG.md
+success_criteria:
+    - A /write (CLI write and the MCP write tool) addressed to user:tty that no live or dormant session holds is forwarded to that user's mailbox (the same mailbox a bare-user write targets), instead of erroring with 'No active session'.
+    - The forward is reported to the sender with a distinct status 'forwarded' and a message naming that it went to the user's mailbox, per the design doc section 4.1.
+    - A send to a user:tty that IS held by a live session still goes to that session (live holder wins); a send to a completely unknown user still errors with the not-found message; a message is never delivered to a user the sender did not name.
+    - The resolution logic lives in ONE shared function (near resolve_tty_name) returning a resolved target plus a forwarded flag; both the CLI write.py and the MCP messaging.py tool call it, so the rule is not duplicated.
+    - 'TDD: each behavior change is preceded by a test that fails on the current code; the failing-then-passing outputs are recorded in the result.'
+    - make check passes (2725+ tests, lint, mypy, pyright, ruff format all green).
+    - A CHANGELOG Fixed entry under [Unreleased] describes the stale-tty forward behavior.
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Implement commit 1 of docs/pl-245-246-cli-session-identity.md: the stale-tty mailbox forward. This is the smallest user-facing slice and is INDEPENDENT of the open tty-name-vs-id decision, so it ships now. Today src/biff/commands/write.py resolves user:tty via resolve_tty_name against get_sessions_for_repos; when no session holds the tty it returns an error (write.py lines ~34-47). The design rule (section 4.1): if a live/dormant session holds the tty, deliver to it (unchanged); else if the user is known, deliver to the user''s MAILBOX (the bare-user target that read.py already drains) and report status ''forwarded'' with a notice; else error user-not-found. Move the resolution into one shared function next to resolve_tty_name so both write.py (CLI) and server/tools/messaging.py (MCP write tool) use it. Do NOT implement the named-session store, the -s flag, session verbs, or the plan gate — those are later commits and some depend on an unresolved operator decision. Work on branch identity/pl-245-246-design in worktree <repo>/.claude/worktrees/identity-design, alongside the already-committed design doc. Commit only your changed files (git add <file>, never -A). Do NOT push, do NOT open or touch PRs, do NOT merge; the leader does that. Confirm the exact test file paths that exist (tests/test_write.py vs tests/test_commands/test_write.py) before writing — only edit the ones that exist or create the conventional one.'

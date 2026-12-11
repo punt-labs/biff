@@ -1,0 +1,37 @@
+mission_id: m-2026-11-13-004
+status: open
+type: implement
+created_at: "2026-11-13T19:08:03Z"
+updated_at: "2026-11-13T19:08:03Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-11-13T19:08:03Z"
+    hash: cb72d896b7903fe779161f618fca5457e70caa42cc185a48becab0ab2731815a
+inputs:
+    ticket: PL-231
+    references:
+        - docs/pl-231-companion-removal.md
+write_set:
+    - docs/session-model.tex
+    - docs/nats-relay.tex
+    - docs/nats-relay-kvwatch-noreconcile.tex
+    - docs/sentinel-reap.tex
+success_criteria:
+    - 'Removes the human role from session-model.tex RID/derive per design 5.1: RID == SESSION, derive is identity, drops the k parameter from RegisterEntry/SuspendEntry/ResumeSession/ForkSession/Learn/DeliverAlias schemas, ttyalias becomes SESSION pinj ALIAS.'
+    - Removes inboxNotifyCompanion from SubKind in nats-relay.tex and nats-relay-kvwatch-noreconcile.tex (four constructors to three) and from the subGen initializer; corrects every count word (four to three).
+    - Edits sentinel-reap.tex prose only (companion as a second carrier) with no formal clause change.
+    - 'fuzz passes on all four specs: make fuzz SPEC=docs/session-model.tex, nats-relay.tex, nats-relay-kvwatch-noreconcile.tex, sentinel-reap.tex, plus the two teardown variants as independence controls.'
+    - 'ProB re-proof per design 5.1 and 5.2: session-model primary run plus reachability goals D2 D3 (must still FIND a trace, non-vacuous) and D4 (must find NO state); nats-relay per-kind CTL liveness for the three remaining kinds (each TRUE) and the pre-fix negative control (still FALSE). Paste all outputs in the result.'
+    - Records the literal CTL formula commands as a comment block in nats-relay.tex (closing the reproducibility gap noted in design 5.2).
+    - Replaces stale measured state/transition counts with the new measured numbers; does not keep stale ones.
+    - z-spec audit shows zero GAP on session-model.tex and nats-relay.tex.
+budget:
+    rounds: 2
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: Wave A, spec half (one PR with the Python removal, one rollback unit). The ratified design is docs/pl-231-companion-removal.md sections 5.1, 5.2, and 2.3. The Python removal already landed on this branch (commits 43c4d26, e9a6041). Work in worktree .claude/worktrees/pl-231-wave-a on branch fix/pl-231-wave-a-companion-removal. Commit on that branch only; do NOT push, open or touch PRs, or merge. Your write-set is the four .tex specs ONLY; do not touch src, tests, DESIGN.md, or CHANGELOG. Use the z-spec MCP tools (check/model_check) and the make fuzz/prob targets. Record every ProB and fuzz output in your result. First commit within 30 minutes.

@@ -1,0 +1,49 @@
+mission_id: m-2026-11-15-005
+status: closed
+type: implement
+created_at: "2026-11-15T03:01:23Z"
+updated_at: "2026-11-15T04:11:46Z"
+closed_at: "2026-11-15T04:11:46Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-15T03:01:23Z"
+    hash: fc9c81d8fc251f046b3475819db7212b9fff3d24256897203cf289f46f548b78
+inputs:
+    references:
+        - docs/pl-245-246-cli-session-identity.md
+        - src/biff/cli_session_store.py
+        - src/biff/session_routing.py
+        - src/biff/session_id.py
+        - src/biff/cli_session.py
+        - src/biff/__main__.py
+write_set:
+    - src/biff/session_id.py
+    - src/biff/session_routing.py
+    - src/biff/cli_session.py
+    - src/biff/__main__.py
+    - src/biff/commands/session.py
+    - tests/test_session_routing.py
+    - tests/test_cli_session.py
+    - tests/test_main.py
+    - tests/test_commands/test_session.py
+    - CHANGELOG.md
+    - README.md
+success_criteria:
+    - SessionRouting takes the role as a parameter (default the existing CLAUDE_CODE_ROLE for backward compatibility); a CLI role constant biff.cli.session.v1 is added in session_id.py. A CLI session's routing_id derives from (session_id, CLI_ROLE); existing harness callers are unchanged.
+    - 'cli_session() resolves its session via the 5-rung default (design 3.5): explicit -s, then BIFF_SESSION, then CLAUDE_CODE_SESSION_ID (attach to the harness session, create no CLI record), then the per-repo host pointer ~/.punt-labs/biff/current/<repo_key>, then auto-create. Rungs 1-2 error on a bad target; rungs 3-5 fall through on a stale/missing/wrong-repo/wrong-host target to auto-create and rewrite the pointer.'
+    - 'cli_session() uses CliSessionStore: it attaches (load+validate, dormant->live revive, renew relay row + last_attached_at, run, and on exit does NOT delete the row or release the tty name) instead of today''s generate_tty()+register-and-delete. Two biff invocations from one shell report the SAME ttyN (regression test).'
+    - A -s/--session global option and the BIFF_SESSION env var select a session by name or id; an unknown or ended session is a named error; explicit -s never auto-creates.
+    - A `session` command group provides new [--tty][--repo][--as], ls [--all][--json], use <name|id>, end <name|id>, per design 3.4. end drains the session's inbox into the user mailbox via the relay BEFORE releasing the tty name / ending the record (the drain-on-expire the store deferred to this relay-aware layer); retention expiry does the same drain.
+    - The pointer is per-repo (repo_key = 16-hex digest of the resolved repo root); a pointer naming a wrong-repo/wrong-host/ended/missing record is ignored and rewritten.
+    - 'TDD: every behavior change is preceded by a failing test; red-then-green recorded. Cover each rung of the default resolution, the attach lifecycle, same-shell tty stability, -s/BIFF_SESSION, each verb incl. end-drains-inbox, and the pointer repo-scoping.'
+    - make check passes (ruff, mypy --strict, pyright strict, format, all tests). oo_score PASS on every changed src file. CHANGELOG Added entry; README documents the new session verbs and -s.
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Implement commits 4-5 of docs/pl-245-246-cli-session-identity.md: wire the merged CliSessionStore (src/biff/cli_session_store.py, now on main) into the live CLI and add the named-session verbs. This is the slice that makes named sessions user-facing. The store, the opaque-id decision, and the cli-session.tex spec are all settled and merged -- conform to them. Today cli_session.py:~208 calls generate_tty() every invocation and registers-then-deletes a session; replace that with store-backed attach per design 3.6, and the 5-rung resolution per 3.5. SessionRouting currently hardcodes CLAUDE_CODE_ROLE (session_routing.py:42) -- parameterize the role, add CLI_ROLE in session_id.py, keep existing callers working. The inbox-drain-on-end/expire needs the relay and belongs HERE (the store intentionally omitted it). Do NOT change the harness/MCP identity path (DES-064) -- rung 3 attaches to the harness session as a client and creates no CLI record. Work on branch identity/pl-245-session-verbs in worktree <repo>/.claude/worktrees/cli-session-verbs. Commit only files you changed (git add <file>). Do NOT push, do NOT open/touch PRs, do NOT merge; the leader does that. Commit incrementally: the role parameter first (with its test), then session-aware cli_session (the same-shell-tty-stability test is the smallest user-visible win), then -s + the verbs, then the end-drains-inbox behavior. Each commit passes make check. Repo standards: from __future__ import annotations, frozen dataclasses, Literal, full annotations, double quotes, line 88, no ticket refs in code bodies (PY-DOC-2).'

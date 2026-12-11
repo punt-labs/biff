@@ -1,0 +1,42 @@
+mission_id: m-2026-11-15-006
+status: closed
+type: implement
+created_at: "2026-11-15T15:12:33Z"
+updated_at: "2026-11-15T15:19:55Z"
+closed_at: "2026-11-15T15:19:55Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-15T15:12:33Z"
+    hash: fc9c81d8fc251f046b3475819db7212b9fff3d24256897203cf289f46f548b78
+inputs:
+    references:
+        - docs/pl-245-246-cli-session-identity.md
+        - src/biff/commands/plan.py
+        - src/biff/cli_context.py
+        - src/biff/cli_session.py
+        - src/biff/cli_session_host.py
+write_set:
+    - src/biff/cli_context.py
+    - src/biff/cli_session.py
+    - src/biff/cli_session_host.py
+    - src/biff/commands/plan.py
+    - tests/test_commands/test_plan.py
+    - tests/test_cli_session.py
+    - CHANGELOG.md
+success_criteria:
+    - biff plan run OUTSIDE Claude Code as a CLI session (rungs 1/2/4/5 -- explicit -s, BIFF_SESSION, the per-repo pointer, or an auto-created session) keys its plan-gate marker on that CLI session's id, NOT on the shared (identity-less) bucket.
+    - biff plan run INSIDE Claude Code (rung 3, CLAUDE_CODE_SESSION_ID present) keys its marker on CLAUDE_CODE_SESSION_ID exactly as today, so a Claude session's edit gate still unlocks.
+    - The shared/identity-less marker bucket is used only when there is genuinely no session id (a headless payload with no CLAUDE_CODE_SESSION_ID and no CLI session) -- the bare-CLI fall-through to the shared bucket is removed, since a CLI invocation now always has a session id.
+    - The attached session's id is threaded from the resolver (SessionHost/cli_session) into CliContext so plan() can pass it to sync_plan_marker; a harness-client attach (rung 3) continues to resolve CLAUDE_CODE_SESSION_ID for the marker, not a CLI record id.
+    - 'TDD: a test proves a CLI-session biff plan writes a marker under the CLI session id (red before the change, which today writes to the shared bucket); a test proves the in-Claude-Code path still keys on CLAUDE_CODE_SESSION_ID; red-then-green recorded.'
+    - make check passes (ruff, mypy --strict, pyright strict, format, all tests); oo_score PASS on every changed src file; no ticket refs in code bodies (PY-DOC-2).
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Final slice (commit 6) of docs/pl-245-246-cli-session-identity.md section 3.9: key the plan gate by the attached CLI session. Today commands/plan.py sync_plan_marker uses cli_session_id() (CLAUDE_CODE_SESSION_ID only); a bare CLI invocation with no harness session falls through to the shared marker bucket. Now that a CLI invocation always attaches to a durable named session (merged in #530), its plan marker must key on THAT session''s id instead, so the shared bucket is reserved for a genuinely identity-less headless payload. Design 3.9: inside Claude Code keep keying on CLAUDE_CODE_SESSION_ID (unchanged); outside, key on the CLI session''s id; no Claude session''s gate ever reads the CLI marker, and the shared bucket remains only for an identity-less payload. The plan() command has ctx (the attached session) in hand -- thread the session''s id through CliContext from the resolver (cli_session.py yields the CliContext; SessionHost.context_for builds it) and pass it to sync_plan_marker. Do NOT change the plan-gate HOOK or the marker file format; only change which id the CLI keys on. Keep the MCP plan tool''s behavior (it already passes the caller''s declared session) unchanged. Work on branch identity/pl-245-plan-gate in worktree <repo>/.claude/worktrees/plan-gate (off origin/main). Commit only changed files (git add <file>). Do NOT push or touch PRs; the leader does that. Standards: from __future__ import annotations, full annotations, double quotes, line 88.'

@@ -1,0 +1,32 @@
+mission_id: m-2026-11-13-002
+status: open
+type: implement
+created_at: "2026-11-13T17:53:15Z"
+updated_at: "2026-11-13T17:53:15Z"
+leader: claude
+worker: adb
+evaluator:
+    handle: djb
+    pinned_at: "2026-11-13T17:53:15Z"
+    hash: 358417d39d5e88f3febe956588d46a5a72063bcea45ffe10b0a8879b7c3a543b
+inputs:
+    ticket: PL-231
+write_set:
+    - docs/pl-231-companion-removal.md
+success_criteria:
+    - Produces a design doc at docs/pl-231-companion-removal.md covering the full REMOVE list (file + symbol) and the ADD manager-label design.
+    - 'Enumerates the exact companion footprint: 9 source, 7 test, 15 doc files, confirmed against current main.'
+    - Specifies the manager-label as a method on a class owning ethos team data, reading .punt-labs/ethos/teams/*.yaml directly via the existing pyyaml dependency, no ethos subprocess, no CLAUDE_PID dependency, building on resolve_agent_identity_from_disk.
+    - States how the talk session-scoping invariant biff-sqc stays intact after companion removal.
+    - 'Gives the spec re-proof plan for docs/session-model.tex and docs/nats-relay.tex: exact fuzz and ProB commands, and which proven invariants change.'
+    - 'Plans DESIGN.md: mark DES-039 DES-040 DES-043 superseded, add a new DES entry for the removal and manager-label mechanism.'
+    - Splits implementation into rollback-coherent waves, each with its write-set and worker/evaluator.
+    - A missing manager renders the existing /who row unchanged, silently, no error and no blank annotation.
+budget:
+    rounds: 2
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: Design-only mission. Full brief at .tmp/missions/pl-231-design.md. Architectural removal plus Z-spec re-proof; leader reviews the design end-to-end and the operator ratifies before any implementation dispatches. Do not edit source, tests, or specs in this mission.

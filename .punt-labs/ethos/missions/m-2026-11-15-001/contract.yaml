@@ -1,0 +1,40 @@
+mission_id: m-2026-11-15-001
+status: closed
+type: implement
+created_at: "2026-11-15T00:37:22Z"
+updated_at: "2026-11-15T00:46:58Z"
+closed_at: "2026-11-15T00:46:58Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-15T00:37:22Z"
+    hash: fc9c81d8fc251f046b3475819db7212b9fff3d24256897203cf289f46f548b78
+inputs:
+    references:
+        - DESIGN.md
+        - docs/session-model.tex
+        - src/biff/cli_session.py
+        - src/biff/commands/write.py
+        - src/biff/session_routing.py
+        - ../punt-kit/standards/mcp-caller-identity.md
+write_set:
+    - docs/pl-245-246-cli-session-identity.md
+success_criteria:
+    - The design doc docs/pl-245-246-cli-session-identity.md exists and is the only file changed.
+    - 'It decides the CLI named-session model: session record fields, storage path under ~/.punt-labs/biff/sessions/ with 0600/0700 modes, the lifecycle verbs (biff session new/use/end, biff -s <id>), and the zero-config default (no -s -> BIFF_SESSION -> current pointer -> auto-create).'
+    - It decides whether tty names are the session id or an opaque id is needed, with rationale.
+    - 'It resolves the transition rules: use on an expired/ended session, end on a session with queued inbox messages, resume-is-new-vs-revive, and interaction with DES-064 engine-session lifecycle and derive_routing_id (DES-050).'
+    - It decides the stable-addressing rule for a stale tty (@user current-session, @user/repo, or forwarding pointer) with rationale, aligned with the route-on-unique-id principle.
+    - It names the exact Z-spec change (extend docs/session-model.tex or new docs/cli-session.tex) and the invariants to prove.
+    - It names the implementation write-set and a fix-first commit sequence.
+    - It states which ADRs and source files were read (DES-064, DES-050, DES-040, DES-076, session-model.tex, cli_session.py, write.py, session_routing.py).
+    - Doc body is correct-now prose with no ticket or phase references (PY-DOC-2); no implementation code is written.
+budget:
+    rounds: 2
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'biff''s MCP path has stable harness-declared identity (DES-064) but the CLI path does not: cli_session.py:208 calls generate_tty() every invocation (PL-245), and tty-based @user:tty addresses rot on session restart (PL-246). These are coupled: a stable CLI session identity is the foundation for stable addressing. The operator ratified a claude-r-style named-session model on PL-245 (separate the session from the invocation; any shell attaches via -s <id>; prefer tty names as ids over a second namespace). Design both as one doc. Build on DES-064 and DES-050 (both settled, in code) -- do not revisit them. PL-245 needs state-based modeling, so the doc must name the precise Z-spec change and invariants for a jms follow-up. Surface every genuine design fork to the leader with a recommendation; choose nothing architectural silently. No implementation code -- the write-set is the one design doc.'

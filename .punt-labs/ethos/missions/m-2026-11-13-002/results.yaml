@@ -1,0 +1,28 @@
+results:
+    - mission: m-2026-11-13-002
+      round: 1
+      created_at: "2026-11-13T17:59:31Z"
+      author: adb
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/pl-231-companion-removal.md
+          added: 614
+          removed: 0
+      evidence:
+        - name: make check (ruff, mypy, pyright, markdownlint, pytest 2593 passed)
+          status: pass
+        - name: npx markdownlint-cli2 docs/pl-231-companion-removal.md, 0 issues
+          status: pass
+        - name: git grep re-verification of companion footprint on main 7597d5e
+          status: pass
+      open_questions:
+        - Doc footprint is 36 files total (9 source, 7 test, 6 tex, 14 doc/other, 2 of those false positives), not the brief's 15 docs.
+        - Exact CTL ctlformula strings are not stored in the repo; implementer must record them.
+        - Confirm jms and jra handles exist in the roster for the spec wave.
+        - Dropping the human role from RID in session-model.tex is the one modelling decision; recommendation is to drop it.
+      prose: |
+        Design doc committed on branch design/pl-231-companion-removal (4431b8d).
+        Key finding: state.companion is never set in production (DES-064 removed
+        the roster call), so the removal is dead-code deletion plus spec edits.
+        Not pushed.

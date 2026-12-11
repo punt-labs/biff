@@ -1,0 +1,74 @@
+mission_id: m-2026-11-11-020
+status: abandoned
+type: implement
+created_at: "2026-11-11T15:09:54Z"
+updated_at: "2026-11-14T23:47:33Z"
+closed_at: "2026-11-14T23:47:33Z"
+session: des-064-caller-identity
+repo: biff
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-11-11T15:09:54Z"
+    hash: 358417d39d5e88f3febe956588d46a5a72063bcea45ffe10b0a8879b7c3a543b
+inputs:
+    references:
+        - .tmp/missions/des064-contract.md
+        - DESIGN.md
+        - ../punt-kit/standards/mcp-caller-identity.md
+write_set:
+    - src/biff/session_id.py
+    - src/biff/session_key.py
+    - src/biff/config.py
+    - src/biff/ethos_session.py
+    - src/biff/statusline.py
+    - src/biff/hook.py
+    - src/biff/_hook_entry.py
+    - src/biff/__main__.py
+    - src/biff/caller.py
+    - src/biff/server/app.py
+    - src/biff/server/state.py
+    - src/biff/server/session_pin.py
+    - src/biff/server/caller_middleware.py
+    - src/biff/server/tools/plan.py
+    - src/biff/commands/plan.py
+    - plugin/hooks/hooks.json
+    - plugin/hooks/pre-tool-stamp.sh
+    - tests/conftest.py
+    - tests/test_session_id.py
+    - tests/test_config.py
+    - tests/test_ethos_session.py
+    - tests/test_hook.py
+    - tests/test_hooks_registration.py
+    - tests/test_plan_gate_scoping.py
+    - tests/test_statusline.py
+    - tests/test_opencode_mcp.py
+    - tests/test_caller.py
+    - tests/test_server/test_session_key.py
+    - tests/test_server/test_session_pin.py
+    - tests/test_server/test_pin_ownership.py
+    - tests/test_server/test_caller_middleware.py
+    - tests/test_server/test_lifespan_registration.py
+    - tests/test_server/test_cleanup_cancellation.py
+success_criteria:
+    - make check green on every commit, no suppressions (no noqa/type-ignore/xfail/--no-verify)
+    - 'Every change is TDD: a failing test precedes each fix; red and green outputs recorded in the result'
+    - grep -rn for topmost_claude_pid, is_live_ancestor, _claude_pid_from_env, ethos_session, SessionPinMiddleware, get_ethos_roster, get_ethos_team over src/ and plugin/ returns zero hits
+    - No subprocess call to the ethos CLI remains anywhere in the identity path
+    - An unidentified tool call (no _caller) is refused with a named error listing the likely causes per standard section 3.2.3
+    - A valid _caller resolves and routes; a malformed _caller shape is a named error per section 3.2.4
+    - The Claude Code PreToolUse stamping hook, run through biff-hook on a sample payload, emits updatedInput with the correct _caller and removes _caller when ids are indeterminate; matcher is the documented biff tty tool pattern
+    - derive_routing_id is unchanged and survives; the statusline and the server agree on the unread-file key for one session_id, proven by a test
+    - resolve_agent_identity_from_disk is untouched and remains the disk-only answer to question A; its tests stay
+    - Which fastmcp-3 strip mechanism was used (generalized on_call_tool middleware, or per-tool _caller declaration) is recorded in a commit body with the proving test
+    - 'Out of scope and NOT touched: OpenCode _meta adapter, codex, pi adapters, the fastmcp-4 delivery rewrite, layer-2 Z-spec work'
+    - Time box 180 minutes; first commit within 30 minutes; do not accumulate more than 30 minutes of uncommitted changes
+budget:
+    rounds: 3
+    reflection_after_each: false
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: DES-064 v1 identity slice (biff-ork0 + biff-khr9, siblings, one PR). Replace process-tree-walk caller identity with a harness-declared _caller{session_id, agent_id} channel, and remove biff's ethos-CLI identity dependency + OpenCode pin. Claude Code ONLY in v1; OpenCode/codex/pi adapters and the fastmcp-4 delivery rewrite are explicitly out of scope. Conform the code to DESIGN.md DES-064 (SETTLED) and punt-kit standards/mcp-caller-identity.md section 3. Work in the worktree at .claude/worktrees/identity-caller on branch feat/des-064-caller-identity. Commit there; do NOT push, do NOT create or touch PRs, do NOT merge. Full step-by-step plan, the empirical fastmcp-3 strip fork to settle first, and the definition of done are in the brief file .tmp/missions/des064-contract.md — read it first.

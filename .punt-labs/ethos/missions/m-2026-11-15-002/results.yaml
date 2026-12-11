@@ -1,0 +1,41 @@
+results:
+    - mission: m-2026-11-15-002
+      round: 1
+      created_at: "2026-11-15T01:07:38Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.92
+      files_changed:
+        - path: src/biff/commands/write.py
+          added: 20
+          removed: 33
+        - path: src/biff/server/tools/_session.py
+          added: 90
+          removed: 15
+        - path: src/biff/server/tools/messaging.py
+          added: 24
+          removed: 53
+        - path: src/biff/commands/_messaging.py
+          added: 20
+          removed: 8
+        - path: tests/test_commands/test_write.py
+          added: 70
+          removed: 3
+        - path: CHANGELOG.md
+          added: 5
+          removed: 0
+      evidence:
+        - name: 'make check green independently re-run by leader twice (base and after fix): 2731 passed, ruff/mypy/pyright/format clean'
+          status: pass
+        - name: 'TDD red recorded on both rounds: stale-tty tests failed on No active session before fix; cross-repo tests failed assert None == repo-b before fix; green after'
+          status: pass
+        - name: One shared resolver resolve_write_target + _remote_repo helper; MCP tool private _resolve_recipient deleted
+          status: pass
+        - name: Two review agents (code-reviewer, silent-failure-hunter) each independently found the cross-repo forward HIGH; fixed in commit a785fea and re-verified by leader
+          status: pass
+        - name: 'MEDIUM fixed structurally: deliver_with_retry returns Delivery(text, ok, parts); report() keys on delivery.ok not a string prefix'
+          status: pass
+      open_questions:
+        - Design doc section 4.3 live-session count/names in the forward notice was not implemented; deferred as non-correctness enrichment.
+        - New cross-repo tests assert the resolver's WriteTarget.target_repo output, not end-to-end repo-scoped NATS delivery; the resolver is the unit under test and the defect was precisely a None target_repo, so this proves the fix.
+      prose: Commit 1 (stale-tty mailbox forward, PL-246 user-facing fix) complete on identity/pl-245-246-design at a785fea (fix on 7f64393). Two review agents found a HIGH cross-repo silent-drop and a MEDIUM report() coupling; both fixed in a fix round and independently re-verified by the leader (make check 2731 passed). Ready for PR.

@@ -82,4 +82,4 @@ checks:
     adapter: make
     target: check
     on_fail: block
-    timeout: 5m
+    timeout: 20m

@@ -1,0 +1,45 @@
+results:
+    - mission: m-2026-11-15-005
+      round: 1
+      created_at: "2026-11-15T04:11:42Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.88
+      files_changed:
+        - path: src/biff/session_id.py
+          added: 3
+          removed: 0
+        - path: src/biff/session_routing.py
+          added: 14
+          removed: 3
+        - path: src/biff/cli_session.py
+          added: 100
+          removed: 191
+        - path: src/biff/commands/session.py
+          added: 73
+          removed: 0
+        - path: src/biff/__main__.py
+          added: 117
+          removed: 10
+        - path: CHANGELOG.md
+          added: 13
+          removed: 0
+        - path: README.md
+          added: 29
+          removed: 1
+      evidence:
+        - name: 'make check green, re-run by leader: 2855 passed, ruff/mypy/pyright strict/format clean'
+          status: pass
+        - name: 'Real nats-server demo by leader: session new --tty demo1, then bare plan/tty reuse the same session (one record, stable pointer, no missing-row warning)'
+          status: pass
+        - name: Demo caught a real key-mismatch bug (harness rung attached unconditionally without a row); fixed in 8d74105 and re-verified on the real relay
+          status: pass
+        - name: 'OO ratchet: cli_session.py max_complexity 13->5, class_to_func 0.25->0.40, module 268->182 — improved, no regression; oo_score PASS on new files'
+          status: pass
+        - name: End drains inbox into user mailbox before ending (LocalRelay test); retention expiry drains too; reused name does not inherit dead mail
+          status: pass
+      open_questions:
+        - 'Pre-existing (NOT this slice): bare `biff tty` re-claims an incrementing ttyN because commands/tty.py calls rename_tty(preferred=None); commands/tty.py is unchanged by this slice. Candidate follow-up: bare `biff tty` should report, not rename. Does not affect session resolution.'
+        - 'Daemonless lease lapse: a one-shot command never heartbeats, so live->dormant only happens via the sweep at the next attach. Matches the design; worth noting.'
+        - Plan-gate keying (commit 6) is untouched as scoped; biff plan still keys on CLAUDE_CODE_SESSION_ID. Next slice.
+      prose: 'Verbs slice (commits 4-5): role parameter + CLI_ROLE, store-backed attach replacing register-and-delete, the 5-rung default resolution (new cli_session_host/pointer/select modules), -s/BIFF_SESSION, the session new/ls/use/end verbs, and end-drains-inbox. Independently verified by the leader including a real nats-server demo that caught and confirmed the fix of a harness-rung key-mismatch bug. make check 2855.'
