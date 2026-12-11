@@ -30,7 +30,7 @@ dependencies = [
     # The biffd listener and its client (docs/design/biffd.md).
     "websockets>=16,<17",
     "keyring>=25,<26",
-    "cryptography>=46,<51",
+    "cryptography>=46,<52",
     "nostr-sdk>=0.45,<0.46",
 ]
 
