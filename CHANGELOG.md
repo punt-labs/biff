@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.28.1] - 2026-12-11
+
 ### Changed
 
 - The layer check (`make check-layers`) now gives each biff program its own
