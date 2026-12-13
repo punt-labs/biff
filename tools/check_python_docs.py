@@ -71,7 +71,7 @@ _API_SYMBOLS = frozenset(
         "biff.models.WallPost",
         "biff.nats_relay.NatsRelay",
         "biff.relay.LocalRelay",
-        "biff.relay.Relay",
+        "biff.relay_port.Relay",
     }
 )
 
