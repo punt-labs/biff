@@ -88,12 +88,8 @@
   "biff.daemon.session_end": [
     "biff.daemon.unread_files"
   ],
-  "biff.daemon.session_host": [
-    "biff.daemon.session_store"
-  ],
   "biff.daemon.session_methods": [
-    "biff.daemon.session_pointer",
-    "biff.daemon.session_store"
+    "biff.daemon.session_pointer"
   ],
   "biff.daemon.session_restore": [
     "biff.daemon.harness_records"
@@ -104,11 +100,7 @@
     "biff.daemon.session_store"
   ],
   "biff.daemon.session_sweep": [
-    "biff.daemon.session_pointer",
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_verbs": [
-    "biff.daemon.session_store"
+    "biff.daemon.session_pointer"
   ],
   "biff.daemon.sessions": [
     "biff.daemon.harness_records"

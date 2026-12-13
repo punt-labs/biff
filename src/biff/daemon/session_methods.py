@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.daemon.params import Params
-    from biff.daemon.session_store import CliSessionStore
     from biff.daemon.sessions import Session, SessionTable
+    from biff.session_store_port import SessionStore
 
 __all__ = ["SessionMethods"]
 
@@ -39,12 +39,12 @@ class SessionMethods:
 
     __slots__ = ("_ender", "_live", "_store", "_table")
 
-    _store: CliSessionStore
+    _store: SessionStore
     _ender: SessionEnd
     _live: SessionTable
     _table: dict[str, Handler]
 
-    def __new__(cls, store: CliSessionStore, live: SessionTable) -> Self:
+    def __new__(cls, store: SessionStore, live: SessionTable) -> Self:
         """Serve the verbs over the records in *store*.
 
         *live* holds the sessions connections are attached to; ending a session

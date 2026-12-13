@@ -21,12 +21,13 @@ from biff.daemon.session_host import LEASE, RETENTION, SessionHost
 from biff.daemon.session_key import SessionKey
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
-from biff.daemon.session_store import CliSessionRecord, CliSessionStore
+from biff.daemon.session_store import CliSessionStore
 from biff.daemon.session_verbs import SessionVerbs
 from biff.models import BiffConfig, Message
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
 from biff.session_id import CLI_ROLE
+from biff.session_record import CliSessionRecord, SessionOwner
 from biff.session_routing import SessionRouting
 from biff.tty import get_hostname
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
     from biff.commands import CommandResult
-    from biff.daemon.session_store import SessionState
+    from biff.session_record import SessionState
     from tests.test_daemon.conftest import Harness
 
 type Reply = dict[str, object]
@@ -199,10 +200,12 @@ def _stored(
     record = replace(
         CliSessionRecord.new(
             tty=tty,
-            user="kai",
-            repo="test",
-            repo_root="/work/repo",
-            hostname=get_hostname(),
+            owner=SessionOwner(
+                user="kai",
+                repo="test",
+                repo_root="/work/repo",
+                hostname=get_hostname(),
+            ),
             now=now,
         ),
         state=state,

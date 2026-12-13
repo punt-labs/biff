@@ -16,10 +16,14 @@ from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
 from biff.client.nudge import DaemonNudge
 from biff.config import load_cli_config
 from biff.daemon.session_select import SessionSelector
-from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.safe_lines import SafeLines
+from biff.session_record import (
+    CliSessionEndedError,
+    CliSessionRecord,
+    SessionOwner,
+)
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -379,10 +383,12 @@ class DaemonCommand:
                 pass  # ended or expired since the pointer was read: draft a new one
         draft = CliSessionRecord.new(
             tty=_PENDING_TTY,
-            user=sel.user,
-            repo=sel.repo,
-            repo_root=str(sel.repo_root),
-            hostname=sel.hostname,
+            owner=SessionOwner(
+                user=sel.user,
+                repo=sel.repo,
+                repo_root=str(sel.repo_root),
+                hostname=sel.hostname,
+            ),
             now=datetime.now(UTC),
         )
         return draft, False

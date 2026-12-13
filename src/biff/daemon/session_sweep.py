@@ -21,8 +21,9 @@ from biff.tty import get_hostname
 if TYPE_CHECKING:
     from biff.daemon.relays import RelayPool
     from biff.daemon.resolver import SessionResolver
-    from biff.daemon.session_store import CliSessionRecord, CliSessionStore
     from biff.daemon.sessions import SessionTable
+    from biff.session_record import CliSessionRecord
+    from biff.session_store_port import SessionStore
 
 __all__ = ["SessionSweeper"]
 
@@ -45,7 +46,7 @@ class SessionSweeper:
 
     __slots__ = ("_completed", "_live", "_pool", "_resolver", "_store")
 
-    _store: CliSessionStore
+    _store: SessionStore
     _resolver: SessionResolver
     _pool: RelayPool
     _live: SessionTable
@@ -53,7 +54,7 @@ class SessionSweeper:
 
     def __new__(
         cls,
-        store: CliSessionStore,
+        store: SessionStore,
         resolver: SessionResolver,
         pool: RelayPool,
         live: SessionTable,

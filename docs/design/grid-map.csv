@@ -306,8 +306,10 @@ biff.server.wall_description,mcp,domain,no,
 biff.session_edit,daemon,domain,no,
 biff.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
 biff.session_id,core,domain,no,
+biff.session_record,core,domain,yes,"one stored CLI session record, read by the CLI and by biffd"
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,
+biff.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.supervision,core,domain,no,
 biff.supervision.backend,core,domain,no,
 biff.supervision.biffd,core,application,no,

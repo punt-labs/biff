@@ -18,15 +18,13 @@ from biff.daemon.session_drain import InboxDrain
 from biff.daemon.session_host import LEASE, RETENTION, SessionHost
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
-from biff.daemon.session_store import (
-    CliSessionEndedError,
-    CliSessionRecord,
-    CliSessionStore,
-)
+from biff.daemon.session_store import CliSessionStore
 from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
+from biff.session_record import CliSessionEndedError, CliSessionRecord
 from biff.session_routing import SessionRouting
+from biff.session_store_port import SessionStore
 
 HOST = "host1"
 
@@ -337,7 +335,7 @@ class TestSweep:
 
 
 def _backdate(
-    store: CliSessionStore, session_id: str, *, last_attached_at: datetime
+    store: SessionStore, session_id: str, *, last_attached_at: datetime
 ) -> None:
     record = dataclasses.replace(
         store.read(session_id), last_attached_at=last_attached_at

@@ -10,7 +10,8 @@ import pytest
 
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
-from biff.daemon.session_store import CliSessionRecord, CliSessionStore
+from biff.daemon.session_store import CliSessionStore
+from biff.session_record import CliSessionRecord, SessionOwner
 
 T0 = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 
@@ -80,10 +81,7 @@ def _make(
 ) -> CliSessionRecord:
     record = CliSessionRecord.new(
         tty=tty,
-        user=user,
-        repo=repo,
-        repo_root="/r",
-        hostname=hostname,
+        owner=SessionOwner(user=user, repo=repo, repo_root="/r", hostname=hostname),
         now=T0,
     )
     sel.store.create(record)

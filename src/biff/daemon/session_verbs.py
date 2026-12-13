@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from biff.commands._result import CommandResult
 from biff.daemon.session_host import SessionHost
-from biff.daemon.session_store import CliSessionRecord
+from biff.session_record import CliSessionRecord
 
 
 @dataclass(frozen=True, slots=True)
