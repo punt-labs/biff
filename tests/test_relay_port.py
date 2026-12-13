@@ -45,9 +45,8 @@ class TestRelayProtocol:
     def test_implementations_define_every_concern_method(
         self, implementation: type, concern: type
     ) -> None:
-        missing = {
-            name for name in _methods(concern) if not hasattr(implementation, name)
-        }
+        defined = set(dir(implementation))
+        missing = _methods(concern) - defined
         assert missing == set()
 
     def test_session_ttl_covers_a_weekend(self) -> None:

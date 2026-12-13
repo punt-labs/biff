@@ -11177,8 +11177,9 @@ without changing behavior.
    labelled config-change pull request, because `layers-ratchet` refuses them
    anywhere else.
 2. **`biff.relay_port` holds the `Relay` protocol** and `SESSION_TTL_SECONDS`.
-   Application code imports the protocol and never `LocalRelay` or
-   `NatsRelay`. `biff.relay` keeps `LocalRelay`.
+   Application code imports the protocol and never `LocalRelay`. Two
+   imports of `nats_relay` stay in the layer baseline: `wall_broadcast`'s
+   `NatsRelay` and `doctor`'s `safe_close`. `biff.relay` keeps `LocalRelay`.
 3. **State and its operations become one class in the ring that uses them.**
    `AtomicFile` (one writer for config, the status files and the relay),
    `ActiveMarker` and `ResumableName` (the session marker and the alias claim),
