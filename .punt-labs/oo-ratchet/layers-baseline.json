@@ -63,17 +63,10 @@
   "biff.config": [
     "biff.relay_config"
   ],
-  "biff.daemon.channel_check_methods": [
-    "biff.channel_check_pending"
-  ],
-  "biff.daemon.check_hop": [
-    "biff.channel_check_pending"
-  ],
   "biff.daemon.heartbeat": [
     "biff.daemon.activity_stamp"
   ],
   "biff.daemon.push_feed": [
-    "biff.channel_check_pending",
     "biff.channel_check_wire"
   ],
   "biff.daemon.relay_identity": [

@@ -8,6 +8,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast
 
+from biff.channel_check_port import CheckLostError, CheckRefusedError
 from biff.channel_check_wire import CheckAck, CheckRequest
 
 if TYPE_CHECKING:
@@ -15,17 +16,9 @@ if TYPE_CHECKING:
 
     from biff.channel_check_wire import CheckPort
 
-__all__ = ["CheckLostError", "CheckRefusal", "CheckRefusedError", "PendingCheck"]
+__all__ = ["CheckRefusal", "PendingCheck"]
 
 logger = logging.getLogger(__name__)
-
-
-class CheckRefusedError(Exception):
-    """The session's daemon refused the check; the message is the reason."""
-
-
-class CheckLostError(ConnectionError):
-    """The wait for the acknowledgement ended because the relay link was lost."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from biff.channel_check_pending import CheckRefusedError
+from biff.channel_check_port import CheckRefusedError
 from biff.daemon.check_hop import CHECK_SECONDS, CheckHop, ForeignReplyError
 from biff.daemon.wakes import Wakes
 

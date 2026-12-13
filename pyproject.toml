@@ -575,6 +575,7 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_domain]
 prefixes = [
+    "channel_check_port",
     "commands.channel_ack_text",
     "commands.presence",
     "commands.session_address",
@@ -867,7 +868,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 86
+allow = 83
 
 [tool.oo-ratchet.goal.design]
 allow = 52

@@ -2,6 +2,7 @@
   "biff": [
     "biff._nats_connection",
     "biff.channel_check_pending",
+    "biff.channel_check_port",
     "biff.channel_check_wire",
     "biff.cli_context",
     "biff.commands",
@@ -131,6 +132,7 @@
     "biff._nats_connection",
     "biff._vendored_guide",
     "biff.channel_check_pending",
+    "biff.channel_check_port",
     "biff.channel_check_wire",
     "biff.ci_workflow",
     "biff.cli_context",
@@ -206,6 +208,7 @@
   "biff-hook": [
     "biff._nats_connection",
     "biff.channel_check_pending",
+    "biff.channel_check_port",
     "biff.channel_check_wire",
     "biff.cli_context",
     "biff.commands",
@@ -256,6 +259,7 @@
   "import biff": [
     "biff._nats_connection",
     "biff.channel_check_pending",
+    "biff.channel_check_port",
     "biff.channel_check_wire",
     "biff.cli_context",
     "biff.commands",

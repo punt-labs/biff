@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
-from biff.channel_check_pending import CheckLostError, CheckRefusedError
+from biff.channel_check_port import CheckLostError, CheckRefusedError
 from biff.commands._result import CommandResult
 from biff.commands.channel_ack_text import LIVE, NOT_ACCEPTED
 from biff.relay_errors import RELAY_ERRORS
 
 if TYPE_CHECKING:
-    from biff.channel_check_pending import PendingCheck
+    from biff.channel_check_port import CheckConfirmation
     from biff.cli_context import CliContext
     from biff.daemon.params import Params
     from biff.daemon.session_verbs import SessionVerbs
@@ -29,7 +29,7 @@ CHECK_WAIT_SECONDS = 25
 class _CheckRelay(Protocol):
     """A relay that carries channel checks: only the NATS relay does."""
 
-    async def request_channel_check(self, session_key: str) -> PendingCheck:
+    async def request_channel_check(self, session_key: str) -> CheckConfirmation:
         """Send a request to *session_key* and return the wait for its answer."""
         ...
 
