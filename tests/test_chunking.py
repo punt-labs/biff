@@ -71,5 +71,5 @@ class TestChunkMessage:
         # After the first chunk closes, "d e" is exactly 512 characters and fits.
         words = ["c" * 500, "d" * 250, "e" * 261]
         chunks = chunk_message(" ".join(words))
-        assert chunks == ["c" * 500, f"{'d' * 250} {'e' * 261}"]
+        assert chunks == [words[0], " ".join(words[1:])]
         assert len(chunks[1]) == MAX_CHUNK_CHARS
