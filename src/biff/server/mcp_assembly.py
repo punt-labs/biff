@@ -45,13 +45,12 @@ class McpAssembly:
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        state = McpLaunch(self.resolved, self.toggle, self.display).state()
+        launch = McpLaunch(self.resolved, self.toggle, self.display)
+        state = launch.state()
         # Only a --user name goes to biffd. Without one biffd resolves the user,
         # as it does for the session's hooks, so the two cannot name different
         # users for one session and have every call refused.
-        link = McpLaunch(self.resolved, self.toggle, self.display).link(
-            user=self.named_user or "", cwd=str(Path.cwd())
-        )
+        link = launch.link(user=self.named_user or "", cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)
