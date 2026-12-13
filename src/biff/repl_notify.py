@@ -23,6 +23,7 @@ class NotifyState:
     _last_wall_key: str
 
     def __new__(cls) -> Self:
+        """Start with nothing seen, so the first check reports everything."""
         self = super().__new__(cls)
         self._last_unread = 0
         self._last_wall_key = ""
