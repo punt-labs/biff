@@ -4,6 +4,7 @@
 domain = [
     "biff._formatting",
     "biff.caller_identity",
+    "biff.channel_ack_text",
     "biff.channel_check_port",
     "biff.chunking",
     "biff.cli_daemon_wire",
@@ -14,7 +15,6 @@ domain = [
     "biff.client.failures",
     "biff.client.secret_text",
     "biff.commands._result",
-    "biff.commands.channel_ack_text",
     "biff.commands.presence",
     "biff.commands.session_address",
     "biff.config_error",

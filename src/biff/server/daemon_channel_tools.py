@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.commands.channel_ack_text import CHANNEL_ACK_DESCRIPTION
+from biff.channel_ack_text import CHANNEL_ACK_DESCRIPTION
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.dormant_guard import DISABLED_NOTICE
 

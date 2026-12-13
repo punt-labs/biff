@@ -134,9 +134,6 @@
   "biff.server.daemon_channel": [
     "biff.client.connection"
   ],
-  "biff.server.daemon_channel_tools": [
-    "biff.commands.channel_ack_text"
-  ],
   "biff.server.entrypoints": [
     "biff._cli_runtime"
   ],

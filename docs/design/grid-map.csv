@@ -17,6 +17,7 @@ biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; 
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_port,daemon,domain,no,
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
+biff.channel_ack_text,core,domain,no,
 biff.chunking,core,domain,no,
 biff.ci_workflow,setup,adapters,no,
 biff.cli_app,cli,entry,no,
@@ -55,7 +56,6 @@ biff.commands._talk_accept,daemon,application,no,
 biff.commands._talk_invite,daemon,application,no,
 biff.commands._talk_target,daemon,application,no,
 biff.commands.attestation_verdict,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
-biff.commands.channel_ack_text,daemon,domain,no,
 biff.commands.finger,daemon,application,no,
 biff.commands.inbox,daemon,application,no,
 biff.commands.key,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"

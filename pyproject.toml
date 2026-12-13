@@ -408,6 +408,7 @@ imports = [
 prefixes = [
     "_formatting",
     "caller_identity",
+    "channel_ack_text",
     "chunking",
     "commands._result",
     "config_error",
@@ -581,7 +582,6 @@ imports = [
 [tool.oo-ratchet.layers.daemon_domain]
 prefixes = [
     "channel_check_port",
-    "commands.channel_ack_text",
     "commands.presence",
     "commands.session_address",
     "daemon",
@@ -873,7 +873,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 73
+allow = 72
 
 [tool.oo-ratchet.goal.design]
 allow = 52

@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
+from biff.channel_ack_text import LIVE, NOT_ACCEPTED
 from biff.channel_check_port import CheckLostError, CheckRefusedError
 from biff.commands._result import CommandResult
-from biff.commands.channel_ack_text import LIVE, NOT_ACCEPTED
 from biff.relay_errors import RELAY_ERRORS
 
 if TYPE_CHECKING:
