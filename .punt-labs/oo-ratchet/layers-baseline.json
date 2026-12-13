@@ -3,9 +3,6 @@
     "biff.server.state",
     "biff.server.status_display"
   ],
-  "biff.changed_file": [
-    "biff.relay"
-  ],
   "biff.cli_app": [
     "biff.daemon.app"
   ],
@@ -79,7 +76,6 @@
     "biff._stdlib"
   ],
   "biff.config": [
-    "biff.relay",
     "biff.relay_config"
   ],
   "biff.daemon.channel_check_methods": [
@@ -166,9 +162,6 @@
   ],
   "biff.plugins.claude_code.daemon_session": [
     "biff.session_registry"
-  ],
-  "biff.plugins.claude_code.statusline": [
-    "biff.relay"
   ],
   "biff.plugins.claude_code.unread_file": [
     "biff.server.display_queue"

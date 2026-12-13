@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from biff.changed_file import ChangedFile
+from biff.atomic_file import AtomicFile
 from biff.models import UnreadSummary
 
 if TYPE_CHECKING:
@@ -71,6 +71,6 @@ def write_unread_file(
         "server_pid": os.getpid(),
     }
     try:
-        ChangedFile.write(path, json.dumps(data, indent=2) + "\n")
+        AtomicFile(path).write_if_changed(json.dumps(data, indent=2) + "\n")
     except OSError:
         logger.warning("Failed to write unread status file %s", path, exc_info=True)

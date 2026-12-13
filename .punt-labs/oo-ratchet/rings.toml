@@ -211,7 +211,7 @@ adapters = [
     "biff._stdlib",
     "biff._vendored_guide",
     "biff.caller_stamp",
-    "biff.changed_file",
+    "biff.atomic_file",
     "biff.channel_check_pending",
     "biff.channel_check_wire",
     "biff.ci_workflow",

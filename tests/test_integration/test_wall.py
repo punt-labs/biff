@@ -115,7 +115,7 @@ class TestWallExpiry:
         """Manually create an expired wall and verify it's not returned."""
         from pathlib import Path
 
-        from biff.relay import atomic_write
+        from biff.atomic_file import AtomicFile
 
         data_dir = Path(str(shared_data_dir))
         now = datetime.now(UTC)
@@ -126,7 +126,7 @@ class TestWallExpiry:
             expires_at=now - timedelta(hours=1),
         )
         data_dir.mkdir(parents=True, exist_ok=True)
-        atomic_write(data_dir / "wall.json", expired.model_dump_json() + "\n")
+        AtomicFile(data_dir / "wall.json").write(expired.model_dump_json() + "\n")
 
         result = await kai.call("wall")
         assert "No active wall" in result

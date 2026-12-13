@@ -1,7 +1,7 @@
 {
-  "total": 127,
+  "total": 126,
   "by_category": {
-    "noqa": 76,
+    "noqa": 75,
     "type_ignore": 3,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -19,7 +19,7 @@
       "noqa": 1
     },
     "src/biff/config.py": {
-      "noqa": 2
+      "noqa": 1
     },
     "src/biff/doctor.py": {
       "noqa": 2,
@@ -115,5 +115,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-13T20:25:39Z"
+  "updated_at": "2026-12-13T20:40:22Z"
 }

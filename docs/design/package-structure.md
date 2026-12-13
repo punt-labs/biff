@@ -329,7 +329,7 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 
 ## Where biff stands today
 
-346 modules, and 128 imports that break the grid
+347 modules, and 101 imports that break the grid
 (`.punt-labs/oo-ratchet/layers-baseline.json`). The imports that cross from
 one program into another are the ones that make a client carry code it does not
 use:
@@ -341,8 +341,7 @@ use:
 | `cli_adapters` | `plugins_claude_code` | 1 | `cli_display` reads the Claude Code unread file; only `cli_entry` may import a plugin |
 | `mcp` | `daemon` | 3 | Channel acknowledgement text, talk state and relay errors |
 | `setup` | `daemon` | 3 | `biff doctor` probes NATS; `relay_check` reads the relay config |
-| `plugins_claude_code` | `daemon`, `mcp` | 3 | The status line reads the relay; the session registry; the display queue |
-| `core` | `daemon` | 5 | `config`, `changed_file`, `tty` and `presence_liveness` import the relay |
+| `plugins_claude_code` | `daemon`, `mcp` | 2 | The session registry; the display queue |
 | `mcp_entry` | `cli_entry`, `plugins_claude_code` | 2 | `biff mcp` starts through the CLI runtime and the Claude Code status line |
 
 The rest are ring breaks inside one component: `daemon_application` importing

@@ -24,7 +24,6 @@ from __future__ import annotations
 import fcntl
 import json
 import logging
-import os
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -33,6 +32,7 @@ from typing import IO, TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from biff.atomic_file import AtomicFile
 from biff.local_tty_names import LocalTtyNames
 from biff.mailbox_line import MailboxLine
 from biff.models import (
@@ -50,22 +50,6 @@ if TYPE_CHECKING:
     from biff.session_edit import RowChange, SessionEdit
 
 logger = logging.getLogger(__name__)
-
-
-def atomic_write(path: Path, content: str) -> None:
-    """Atomically write *content* to *path* using temp-file-then-replace.
-
-    Creates parent directories if needed. On failure, the temp file
-    is cleaned up and the original file is left untouched.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(content)
-        tmp.replace(path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
 
 
 class LocalRelay:
@@ -166,7 +150,7 @@ class LocalRelay:
             # carried through as it is, so a line this version cannot parse is
             # never dropped by a delivery.
             lines = [*self._lines(path), message.model_dump_json()]
-            atomic_write(path, "\n".join(lines) + "\n")
+            AtomicFile(path).write("\n".join(lines) + "\n")
             path.chmod(0o600)
 
     async def fetch(self, session_key: str) -> list[Message]:
@@ -230,7 +214,7 @@ class LocalRelay:
             wanted = set(ids)
             marked = [self._marked(line, wanted) for line in lines]
             if marked != lines:
-                atomic_write(path, "\n".join(marked) + "\n")
+                AtomicFile(path).write("\n".join(marked) + "\n")
                 path.chmod(0o600)
 
     # -- Presence --
@@ -354,7 +338,7 @@ class LocalRelay:
             path.unlink(missing_ok=True)
         else:
             RelayLocation.ensure(self._data_dir)
-            atomic_write(path, wall.model_dump_json() + "\n")
+            AtomicFile(path).write(wall.model_dump_json() + "\n")
             path.chmod(0o600)
 
     async def get_wall(self, *, repo: str | None = None) -> WallPost | None:  # noqa: ARG002
@@ -450,5 +434,5 @@ class LocalRelay:
         data = {k: v.model_dump(mode="json") for k, v in sessions.items()}
         RelayLocation.ensure(self._data_dir)
         path = self._data_dir / "sessions.json"
-        atomic_write(path, json.dumps(data, indent=2) + "\n")
+        AtomicFile(path).write(json.dumps(data, indent=2) + "\n")
         path.chmod(0o600)

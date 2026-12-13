@@ -364,11 +364,11 @@ an arrival. It replaces the timer with a filesystem watch on its data directory,
 to the inbox files (`userinbox-<user>.jsonl`, the broadcast mailbox a bare-user
 `write` appends to, and `inbox-<user>-<tty>.jsonl`, the targeted one), the
 session file (`sessions.json`) and the wall file (`wall.json`). The wall is
-its own file: `LocalRelay.set_wall` writes it with `atomic_write` and
+its own file: `LocalRelay.set_wall` writes it with `AtomicFile.write` and
 `get_wall` reads and expires it, so a watch limited to inboxes and sessions
 would never announce a wall. A change to any watched file runs the summarizer,
 so arrivals reach it the same way NATS pushes do. The watch is on the
-directory, not on single files, because `atomic_write` replaces the file's
+directory, not on single files, because `AtomicFile.write` replaces the file's
 inode. The watch mechanism is confirmed in that unit's first test, which also
 posts a wall and delivers one bare-user and one targeted message.
 

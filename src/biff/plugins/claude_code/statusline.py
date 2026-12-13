@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from biff._stdlib import BIFF_DATA_DIR
-from biff.relay import atomic_write
+from biff.atomic_file import AtomicFile
 from biff.session_routing import SessionIdError, SessionRouting
 from biff.unread import (
     DisplayItemView,
@@ -69,7 +69,7 @@ def read_settings(path: Path) -> dict[str, object]:
 
 def write_settings(path: Path, settings: dict[str, object]) -> None:
     """Atomic write of *settings* to *path*."""
-    atomic_write(path, json.dumps(settings, indent=2) + "\n")
+    AtomicFile(path).write(json.dumps(settings, indent=2) + "\n")
 
 
 # Stash I/O -----------------------------------------------------------------
@@ -90,7 +90,7 @@ def read_stash(path: Path) -> str | dict[str, object] | None:
 
 def write_stash(path: Path, value: str | dict[str, object] | None) -> None:
     """Persist the original ``statusLine`` value to the stash file."""
-    atomic_write(path, json.dumps({"original": value}) + "\n")
+    AtomicFile(path).write(json.dumps({"original": value}) + "\n")
 
 
 # Install / Uninstall -------------------------------------------------------

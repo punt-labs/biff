@@ -38,6 +38,7 @@ from biff._stdlib import (
     write_enabled_marker,
     yaml_config_dir,
 )
+from biff.atomic_file import AtomicFile
 from biff.config_error import ConfigFileError
 from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
@@ -162,12 +163,10 @@ def write_yaml_config(
     When *local* is ``True``, writes ``config.local.yaml``;
     otherwise writes ``config.yaml``.  Returns the written path.
     """
-    from biff.relay import atomic_write  # noqa: PLC0415
-
     filename = "config.local.yaml" if local else "config.yaml"
     path = yaml_config_dir(repo_root) / filename
     content = PYYAML.safe_dump(data, default_flow_style=False, sort_keys=False)
-    atomic_write(path, content)
+    AtomicFile(path).write(content)
     return path
 
 
