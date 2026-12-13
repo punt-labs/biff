@@ -57,3 +57,14 @@ class TestWriteLogged:
         with caplog.at_level(logging.WARNING, logger="biff.active_marker"):
             ActiveMarker("repo", "kai:abc").write_logged()
         assert "Failed to write active marker" in caplog.text
+
+    def test_logged_failure_keeps_the_traceback_that_names_the_path(
+        self, _home: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        active = _home / ".punt-labs" / "biff" / "active"
+        active.parent.mkdir(parents=True)
+        active.write_text("not a directory")
+        with caplog.at_level(logging.WARNING, logger="biff.active_marker"):
+            ActiveMarker("repo", "kai:abc").write_logged()
+        assert "Traceback" in caplog.text
+        assert str(active) in caplog.text

@@ -57,4 +57,5 @@ class ActiveMarker:
                 "Failed to write active marker for %s: %s",
                 self._repo_name,
                 type(exc).__name__,
+                exc_info=True,
             )

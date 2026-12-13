@@ -45,5 +45,9 @@ class AtomicFile:
 
         An identical rewrite is skipped: it would wake whatever watches the file.
         """
-        if not (self._path.exists() and self._path.read_text() == content):
+        try:
+            current = self._path.read_text()
+        except FileNotFoundError:
+            current = None
+        if current != content:
             self.write(content)

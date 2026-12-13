@@ -56,7 +56,7 @@ for usage examples.
 
 ## Relays
 
-::: biff.relay.Relay
+::: biff.relay_port.Relay
 
 ::: biff.relay.LocalRelay
 

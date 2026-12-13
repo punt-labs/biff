@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Internal refactors cut the layer baseline from 128 to 95 rows, the design
+  check from 59 to 53 findings and the OO check from 40 to 36. New modules:
+  `relay_port` (the `Relay` protocol), `atomic_file`, `repo_label`,
+  `active_marker` and `unread_status`. No command or tool changes.
+
+### Fixed
+
+- `biff write` splits a long message into chunks of up to 512 characters. A
+  chunk that began after a split stopped at 511; it now fills to 512.
+
 ## [1.28.1] - 2026-12-11
 
 ### Changed
