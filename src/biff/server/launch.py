@@ -6,8 +6,11 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
+from biff.client.host import HostConnector
 from biff.config import ResolvedConfig, is_enabled
 from biff.plugins.claude_code.statusline import UNREAD_DIR
+from biff.run_dir import RunDir
+from biff.server.mcp_link import McpLink
 from biff.server.state import RepoToggle, ServerState
 from biff.server.state_factory import StateBlueprint
 
@@ -22,6 +25,13 @@ class McpLaunch:
     _resolved: ResolvedConfig
     toggle: RepoToggle
     display: StatusDisplay
+
+    @staticmethod
+    def link(*, user: str, cwd: str) -> McpLink:
+        """Return the link that starts biffd on this host when it is down."""
+        return McpLink(
+            user=user, cwd=cwd, connect=HostConnector(RunDir.default()).connect
+        )
 
     def state(self) -> ServerState:
         """Create initially unbound resources; biffd holds the session's presence."""

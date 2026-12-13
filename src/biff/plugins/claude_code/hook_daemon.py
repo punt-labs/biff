@@ -12,6 +12,7 @@ import psutil
 from biff._stdlib import active_dir, biff_data_dir
 from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
+from biff.run_dir import RunDir
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionIdError, SessionRouting
 from biff.unread import SessionUnread
@@ -80,7 +81,7 @@ class HookDaemon:
     def for_host(cls, *, start: bool = True) -> Self:
         """Return the hook's access to this host's biffd."""
         data_root = biff_data_dir()
-        connector = HostConnector.for_host()
+        connector = HostConnector(RunDir.default())
         return cls(
             connect=connector.connect if start else connector.connect_running,
             unread_dir=data_root / "unread",

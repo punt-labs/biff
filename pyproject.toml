@@ -395,6 +395,7 @@ imports = [
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
     "daemon.session_select",
+    "run_dir_port",
     "session_pointer_port",
     "session_store_port",
     "supervision.biffd",
@@ -871,7 +872,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 76
+allow = 74
 
 [tool.oo-ratchet.goal.design]
 allow = 52

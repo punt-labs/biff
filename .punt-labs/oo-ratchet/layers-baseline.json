@@ -36,11 +36,9 @@
     "biff.commands.talk_read"
   ],
   "biff.client.host": [
-    "biff.client.connection",
-    "biff.run_dir"
+    "biff.client.connection"
   ],
   "biff.client.nudge": [
-    "biff.run_dir",
     "biff.supervision.starter"
   ],
   "biff.commands._status_report": [

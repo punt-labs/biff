@@ -203,6 +203,7 @@ application = [
     "biff.server.tools.biff_toggle",
     "biff.server.tools.poll_config",
     "biff.session_registry",
+    "biff.run_dir_port",
     "biff.session_pointer_port",
     "biff.session_store_port",
     "biff.supervision.biffd",
