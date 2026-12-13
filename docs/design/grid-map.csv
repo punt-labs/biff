@@ -235,7 +235,7 @@ biff.plugins.claude_code.warning_claim,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
-biff.relay,daemon,adapters,yes,defines the Relay protocol and the file-backed LocalRelay in one module; the IO class decides the ring
+biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
 biff.relay_config,daemon,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.relay_errors,daemon,domain,yes,an exception vocabulary built from nats classes; it does no IO of its own
@@ -245,6 +245,7 @@ biff.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it 
 biff.repl_display,cli,domain,no,
 biff.repl_notify,cli,domain,no,
 biff.repl_readline,cli,adapters,no,
+biff.repo_label,core,domain,yes,"a repo name as a person reads it; pure string handling"
 biff.repo_toggle,setup,application,no,
 biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,

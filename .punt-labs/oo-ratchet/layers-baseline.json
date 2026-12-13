@@ -69,9 +69,6 @@
   "biff.commands.who": [
     "biff.nostr_directory"
   ],
-  "biff.commands.write_routing": [
-    "biff._stdlib"
-  ],
   "biff.config": [
     "biff.relay_config"
   ],
@@ -151,7 +148,6 @@
     "biff.personal_targets"
   ],
   "biff.formatting": [
-    "biff._stdlib",
     "biff.ethos_team"
   ],
   "biff.integration.wall_voice": [

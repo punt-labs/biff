@@ -29,10 +29,10 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
-from biff._stdlib import display_repo_name
 from biff.ethos_team import RoleEntry
 from biff.models import Message, SessionEvent, UserSession, WallPost
 from biff.presence_liveness import dead_sessions
+from biff.repo_label import RepoLabel
 from biff.sender_text import SenderText
 from biff.tty import format_address, is_talk_address
 from biff.who_columns import WhoColumns
@@ -377,7 +377,7 @@ def format_who(
             _format_who_name(s),
             _format_who_kind(s),
             *extra,
-            display_repo_name(s.repo) or "-",
+            str(RepoLabel(s.repo)) or "-",
             format_idle(s.last_tool_at),
             "+" if s.biff_enabled else "-",
             "+" if s.plan else "-",
@@ -637,7 +637,7 @@ def format_last(
     for login, logout in pairs:
         tty = login.tty_name or (login.tty[:8] if login.tty else "")
         name = address_label(login.user, tty)
-        repo = display_repo_name(login.repo) or "-"
+        repo = str(RepoLabel(login.repo)) or "-"
         host = SenderText.token(login.hostname) if login.hostname else "-"
         login_str = _format_timestamp(login.timestamp)
         if logout is not None:

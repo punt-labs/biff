@@ -244,6 +244,7 @@
   "biff.relay_port": "daemon_domain",
   "biff.relay_seed": "core_domain",
   "biff.relay_select": "daemon_adapters",
+  "biff.repo_label": "core_domain",
   "biff.repl_display": "cli_domain",
   "biff.repl_notify": "cli_domain",
   "biff.repl_readline": "cli_adapters",
