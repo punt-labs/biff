@@ -27,7 +27,6 @@ from typing import cast
 from biff import identity
 from biff._entry import Entry
 from biff._stdlib import (
-    enabled_marker_path,
     find_git_root,
     get_repo_common_root,
     get_repo_owner,
@@ -48,7 +47,6 @@ from biff.typed_yaml import PYYAML
 
 # Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
-    "enabled_marker_path",
     "find_git_root",
     "get_repo_slug",
     "is_enabled",

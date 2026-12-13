@@ -11,14 +11,12 @@ from typing import TYPE_CHECKING
 
 from biff._entry import Entry
 from biff._stdlib import (
-    Scope,
-    enabled_marker_path,
     ensure_real_dir,
     git_query,
-    scope_dir,
     write_enabled_marker,
 )
 from biff._vendored_guide import VendoredGuide
+from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
 
 if TYPE_CHECKING:

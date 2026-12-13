@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from biff._stdlib import enabled_marker_path
+from biff.marker_paths import enabled_marker_path
 from biff.models import BiffConfig
 from biff.server.dormant_guard import DISABLED_NOTICE, track_activity
 from tests._state import create_state

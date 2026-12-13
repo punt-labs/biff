@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff._stdlib import Scope
 from biff.doctor import Diagnostics
 from biff.enablement import RepoEnablement
+from biff.marker_paths import Scope
 from biff.plugins.contract import CheckResult, Installer, PluginRegistry
 
 if TYPE_CHECKING:

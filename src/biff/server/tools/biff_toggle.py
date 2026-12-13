@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from biff._stdlib import Scope, enablement_status
+from biff._stdlib import enablement_status
+from biff.marker_paths import Scope
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP

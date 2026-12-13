@@ -45,7 +45,6 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff._stdlib import Scope, enabled_marker_path, scope_dir
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -53,6 +52,7 @@ from biff.ci_workflow import (
     remove_ci_workflow,
 )
 from biff.git_hooks import deploy_git_hooks, remove_git_hooks, resolve_hooks_dir
+from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:

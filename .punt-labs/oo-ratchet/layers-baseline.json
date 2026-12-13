@@ -118,7 +118,6 @@
     "biff._enablement_artifacts",
     "biff._enablement_rollback",
     "biff._enablement_rollback.undo",
-    "biff._stdlib",
     "biff.ci_workflow",
     "biff.git_hooks",
     "biff.personal_targets"
@@ -133,7 +132,6 @@
     "biff.relay_config"
   ],
   "biff.repo_toggle": [
-    "biff._stdlib",
     "biff.git_hooks"
   ],
   "biff.server.app": [
@@ -167,9 +165,6 @@
   ],
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
-  ],
-  "biff.server.state": [
-    "biff._stdlib"
   ],
   "biff.server.talk_description": [
     "biff.talk_state"

@@ -47,6 +47,7 @@ domain = [
     "biff.logging_config",
     "biff.mailbox_line",
     "biff.marker_error",
+    "biff.marker_paths",
     "biff.models",
     "biff.nostr_attest",
     "biff.nostr_bech32",

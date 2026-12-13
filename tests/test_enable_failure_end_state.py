@@ -22,8 +22,8 @@ from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import FileState
-from biff._stdlib import Scope
 from biff.enablement import RepoEnablement
+from biff.marker_paths import Scope
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
 from biff.repo_toggle import EnablementToggle

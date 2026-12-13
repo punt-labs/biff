@@ -425,6 +425,7 @@ prefixes = [
     "log_hint",
     "logging_config",
     "marker_error",
+    "marker_paths",
     "models",
     "nostr_attest",
     "nostr_bech32",
@@ -868,7 +869,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 83
+allow = 80
 
 [tool.oo-ratchet.goal.design]
 allow = 52
