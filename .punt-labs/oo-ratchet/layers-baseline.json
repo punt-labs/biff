@@ -84,9 +84,6 @@
   "biff.daemon.session_methods": [
     "biff.daemon.session_pointer"
   ],
-  "biff.daemon.session_restore": [
-    "biff.daemon.harness_records"
-  ],
   "biff.daemon.session_select": [
     "biff.config",
     "biff.daemon.session_pointer",
@@ -94,9 +91,6 @@
   ],
   "biff.daemon.session_sweep": [
     "biff.daemon.session_pointer"
-  ],
-  "biff.daemon.sessions": [
-    "biff.daemon.harness_records"
   ],
   "biff.daemon.spill": [
     "biff.daemon.seed_key",

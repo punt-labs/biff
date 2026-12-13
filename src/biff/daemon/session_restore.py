@@ -20,8 +20,8 @@ from biff.session_routing import SessionRouting
 if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
     from biff.daemon.connection import DaemonCore
-    from biff.daemon.harness_records import HarnessRecords, KeptSession
     from biff.frame_client import Hello
+    from biff.harness_record_port import HarnessRecordStore, KeptSession
 
 __all__ = ["SessionRestore"]
 
@@ -46,10 +46,10 @@ class SessionRestore:
     """Starts in a row that may fail to build a session before its record is dropped."""
 
     _core: DaemonCore
-    _records: HarnessRecords
+    _records: HarnessRecordStore
     _retry: asyncio.Task[None] | None
 
-    def __new__(cls, records: HarnessRecords, core: DaemonCore) -> Self:
+    def __new__(cls, records: HarnessRecordStore, core: DaemonCore) -> Self:
         """Restore the sessions *records* keeps into *core*'s table."""
         self = super().__new__(cls)
         self._records = records

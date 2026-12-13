@@ -100,6 +100,7 @@
     "biff.daemon.uncancellable",
     "biff.daemon.unread_files",
     "biff.daemon.wakes",
+    "biff.harness_record_port",
     "biff.local_tty_names",
     "biff.mailbox_line",
     "biff.nats_connection",

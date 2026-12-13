@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
@@ -16,6 +15,7 @@ from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
 from biff.frame_client import ClientType, Hello
 from biff.frame_reply import ErrorCode
+from biff.harness_record_port import KeptSession
 from biff.relay_seed import NO_RELAY_SETTINGS
 
 if TYPE_CHECKING:
@@ -56,19 +56,6 @@ class _Stored(BaseModel):
     # relay's scheme and host, and one keyed hash of all the settings.  The file
     # holds no secret and no bare digest of one.
     relay_seed: str = NO_RELAY_SETTINGS.describe()
-
-
-@dataclass(frozen=True, slots=True)
-class KeptSession:
-    """A session kept across a restart, and what the daemon knew of it."""
-
-    hello: Hello
-    dormant_since: datetime | None
-    """When its last connection left; ``None``: one was on it when written."""
-    failed_starts: int
-    """How many starts in a row could not build it again."""
-    relay_seed: str
-    """biffd's seed identity when it opened the session (``RelaySeed.identity``)."""
 
 
 @final

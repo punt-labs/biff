@@ -32,9 +32,9 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Sequence
     from contextlib import AbstractAsyncContextManager
 
-    from biff.daemon.harness_records import HarnessRecords
     from biff.daemon.relays import RelayPool, RelayTarget, ResolvedSession
     from biff.frame_client import Hello
+    from biff.harness_record_port import HarnessRecordStore
     from biff.models import Message
     from biff.relay_port import Relay
 
@@ -410,7 +410,7 @@ class SessionTable:
 
     _interval: float
     _org_interval: float
-    _records: HarnessRecords
+    _records: HarnessRecordStore
     _sink: Callable[[Session, Sequence[Message]], object] | None
     _sessions: dict[SessionKey, Session]
     _locks: defaultdict[SessionKey, asyncio.Lock]
@@ -421,7 +421,7 @@ class SessionTable:
         *,
         heartbeat_interval: float,
         org_refresh_interval: float,
-        records: HarnessRecords,
+        records: HarnessRecordStore,
     ) -> Self:
         """Create an empty table whose sessions run their timers at these intervals.
 

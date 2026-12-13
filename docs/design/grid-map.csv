@@ -164,6 +164,7 @@ biff.frame_proof,core,domain,no,
 biff.frame_reply,core,domain,no,
 biff.frames,core,domain,no,
 biff.git_hooks,setup,adapters,no,
+biff.harness_record_port,daemon,application,no,
 biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,no,
