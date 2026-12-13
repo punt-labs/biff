@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from biff.daemon.mail_transfer import MailTransfer
 from biff.models import Message
-from biff.relay import Relay
+from biff.relay_port import Relay
 
 logger = logging.getLogger(__name__)
 

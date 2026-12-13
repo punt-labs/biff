@@ -12,10 +12,7 @@ import re
 import secrets
 import socket
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from biff.relay import Relay
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +153,26 @@ def next_tty_name(existing_names: list[str]) -> str:
 _MAX_TTY_CLAIM_RETRIES = 5
 
 
+class _TtyReservations(Protocol):
+    """The tty-name reservation calls a session makes; a relay provides them."""
+
+    async def reserve_tty_name(
+        self, user: str, name: str, session_key: str
+    ) -> bool: ...
+
+    async def get_tty_reservation_owner(self, user: str, name: str) -> str | None: ...
+
+    async def refresh_tty_reservation(
+        self, user: str, name: str, session_key: str
+    ) -> None: ...
+
+    async def list_reserved_names(self, user: str) -> list[str]: ...
+
+    async def release_tty_name(self, user: str, name: str) -> None: ...
+
+
 async def claim_tty_name(
-    relay: Relay,
+    relay: _TtyReservations,
     user: str,
     session_key: str,
     preferred: str | None = None,
@@ -229,7 +244,7 @@ async def claim_tty_name(
 
 
 async def rename_tty(
-    relay: Relay,
+    relay: _TtyReservations,
     user: str,
     session_key: str,
     old_name: str,

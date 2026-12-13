@@ -9,7 +9,7 @@ from biff._stdlib import active_dir
 from biff.tty import claim_tty_name, validate_reclaimable_name
 
 if TYPE_CHECKING:
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 logger = logging.getLogger(__name__)
 

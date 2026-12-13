@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from datetime import datetime
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["Heartbeat"]
 

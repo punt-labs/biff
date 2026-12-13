@@ -1,12 +1,12 @@
 {
   "total": 127,
   "by_category": {
-    "noqa": 77,
+    "noqa": 76,
     "type_ignore": 3,
     "pylint_disable": 0,
     "pyright_ignore": 13,
     "file_level": 1,
-    "per_file_ignores": 33
+    "per_file_ignores": 34
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -50,7 +50,7 @@
       "pyright_ignore": 1
     },
     "src/biff/plugins/claude_code/hook.py": {
-      "noqa": 21
+      "noqa": 20
     },
     "src/biff/plugins/claude_code/statusline.py": {
       "noqa": 2,
@@ -90,6 +90,9 @@
     "tests/test_python_docs.py": {
       "per_file_ignores": 1
     },
+    "tests/test_hooks_registration.py": {
+      "per_file_ignores": 1
+    },
     "tests/*": {
       "per_file_ignores": 10
     },
@@ -112,5 +115,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-08T09:39:57Z"
+  "updated_at": "2026-12-13T20:25:39Z"
 }

@@ -8,7 +8,7 @@ from typing import Self
 
 from nats.js.api import KeyValueConfig
 
-from biff.relay import SESSION_TTL_SECONDS
+from biff.relay_port import SESSION_TTL_SECONDS
 
 _logger = logging.getLogger("biff.nats_relay")
 

@@ -33,10 +33,8 @@ if TYPE_CHECKING:
         WallPost as WallPost,
     )
     from biff.nats_relay import NatsRelay as NatsRelay
-    from biff.relay import (
-        LocalRelay as LocalRelay,
-        Relay as Relay,
-    )
+    from biff.relay import LocalRelay as LocalRelay
+    from biff.relay_port import Relay as Relay
 
 __version__ = version("punt-biff")
 
@@ -84,7 +82,7 @@ def __getattr__(name: str) -> object:
         "WallPost": ("biff.models", "WallPost"),
         "NatsRelay": ("biff.nats_relay", "NatsRelay"),
         "LocalRelay": ("biff.relay", "LocalRelay"),
-        "Relay": ("biff.relay", "Relay"),
+        "Relay": ("biff.relay_port", "Relay"),
     }
     if name in attrs:
         module_path, attr = attrs[name]

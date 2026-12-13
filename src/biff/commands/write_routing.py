@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from biff.models import UserSession
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["WriteRouter"]
 

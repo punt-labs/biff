@@ -19,7 +19,7 @@ from biff.talk_types import TalkPhase
 if TYPE_CHECKING:
     import pytest
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 
 class TestWithdrawTalkInviteResilience:

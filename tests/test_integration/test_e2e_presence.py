@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from biff.relay import Relay
+from biff.relay_port import Relay
 from biff.testing import RecordingClient
 
 if TYPE_CHECKING:

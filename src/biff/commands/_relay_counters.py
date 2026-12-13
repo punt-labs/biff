@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["CountingRelay", "RelayCounters"]
 

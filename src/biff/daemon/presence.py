@@ -13,7 +13,7 @@ from biff.tty import get_hostname
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.session_routing import SessionRouting
 
 __all__ = ["PresenceRow"]

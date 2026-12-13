@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["config", "rig"]
 

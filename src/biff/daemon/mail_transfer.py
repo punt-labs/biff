@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from biff.models import Message
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["MailTransfer"]
 

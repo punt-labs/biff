@@ -57,6 +57,7 @@ domain = [
     "biff.presence_liveness",
     "biff.relay_config_error",
     "biff.relay_errors",
+    "biff.relay_port",
     "biff.relay_seed",
     "biff.repl_display",
     "biff.repl_notify",

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
     from biff.commands.talk import TalkContext
     from biff.frames import EventKind
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.talk_state import TalkState
 
 __all__ = ["TalkChannel"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from biff.models import UserSession
-from biff.relay import Relay
+from biff.relay_port import Relay
 from biff.testing import RecordingClient
 
 

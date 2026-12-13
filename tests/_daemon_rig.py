@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from biff.caller_identity import CallerIdentity
     from biff.client.held_reply import HeldReply
     from biff.frame_client import Hello
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.server.channel_server import ChannelServer
     from biff.testing import NotificationTracker
     from tests._state import StateFields

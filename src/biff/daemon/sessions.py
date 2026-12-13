@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from biff.daemon.relays import RelayPool, RelayTarget, ResolvedSession
     from biff.frame_client import Hello
     from biff.models import Message
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["Session", "SessionStatus", "SessionTable"]
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Self
 
 from biff.models import BiffConfig
-from biff.relay import Relay
+from biff.relay_port import Relay
 from biff.talk_state import TalkState
 
 

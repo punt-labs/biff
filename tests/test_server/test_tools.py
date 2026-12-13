@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     import pytest
 
     from biff.daemon.relays import ResolvedSession
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.server.state import ServerState
 
 __all__ = ["kai", "relay", "rig", "state"]

@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Self
 
-from biff.relay import LocalRelay, Relay
+from biff.relay import LocalRelay
+from biff.relay_port import Relay
 
 
 @dataclass(frozen=True)

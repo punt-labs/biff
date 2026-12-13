@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from nats.aio.client import Client as NatsClient
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["Handoff", "TalkFrame"]
 

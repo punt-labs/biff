@@ -11,7 +11,7 @@ from biff.daemon.session_drain import InboxDrain
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionEndedError, CliSessionRecord
 from biff.models import BiffConfig, SessionEvent, UserSession
-from biff.relay import SESSION_TTL_SECONDS, Relay
+from biff.relay_port import SESSION_TTL_SECONDS, Relay
 from biff.session_id import CLI_ROLE
 from biff.session_routing import SessionRouting
 from biff.tty import claim_tty_name, validate_tty_name

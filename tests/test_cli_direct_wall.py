@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.models import WallPost
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 _RELAY_SETTING = {"BIFF_RELAY_URL": "nats://relay.invalid:4222"}
 

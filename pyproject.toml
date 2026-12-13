@@ -588,6 +588,7 @@ prefixes = [
     "mailbox_line",
     "pending_invites",
     "relay_errors",
+    "relay_port",
     "session_edit",
     "talk_latch",
     "talk_queue",
@@ -861,13 +862,13 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 128
+allow = 105
 
 [tool.oo-ratchet.goal.design]
-allow = 59
+allow = 57
 
 [tool.oo-ratchet.goal.oo]
-allow = 40
+allow = 39
 
 [tool.oo-ratchet.goal.coupling]
 allow = 69

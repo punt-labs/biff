@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
 
     from biff.daemon.relays import ResolvedSession
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from tests._state import StateFields
 
 __all__ = ["rig"]

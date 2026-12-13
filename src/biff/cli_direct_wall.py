@@ -16,8 +16,6 @@ from biff.tty import build_session_key
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.relay import Relay
-
 __all__ = ["DirectAnswer", "DirectWall"]
 
 _RUNNER_TTY = "ci"
@@ -103,7 +101,7 @@ class DirectWall:
         return DirectAnswer(result)
 
     @staticmethod
-    async def _org_repos(relay: Relay, orgs: tuple[str, ...]) -> frozenset[str]:
+    async def _org_repos(relay: object, orgs: tuple[str, ...]) -> frozenset[str]:
         """Return the repositories of *orgs*; only a NATS relay can tell."""
         if orgs and isinstance(relay, NatsRelay):
             return await relay.discover_repos_for_orgs(orgs)

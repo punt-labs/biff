@@ -24,7 +24,8 @@ from biff import talk_state
 from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.nats_relay import NatsRelay
 from biff.pending_invites import MAX_PENDING_INVITES, Restored
-from biff.relay import LocalRelay, Relay
+from biff.relay import LocalRelay
+from biff.relay_port import Relay
 from biff.talk_frame import Handoff
 from biff.talk_queue import MAX_TALK_QUEUE
 from biff.talk_state import TalkState
