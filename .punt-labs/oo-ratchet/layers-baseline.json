@@ -46,12 +46,6 @@
   "biff.commands._status_report": [
     "biff._stdlib"
   ],
-  "biff.commands._talk_accept": [
-    "biff.talk_frame"
-  ],
-  "biff.commands._talk_invite": [
-    "biff.talk_frame"
-  ],
   "biff.commands.finger": [
     "biff.ethos_team"
   ],
@@ -59,9 +53,6 @@
     "biff.key_store",
     "biff.key_vault",
     "biff.nostr_directory"
-  ],
-  "biff.commands.talk": [
-    "biff.talk_frame"
   ],
   "biff.commands.wall_broadcast": [
     "biff.nats_relay"
@@ -209,11 +200,5 @@
   ],
   "biff.supervision.biffd": [
     "biff.run_dir"
-  ],
-  "biff.talk_outbox": [
-    "biff.talk_frame"
-  ],
-  "biff.talk_state": [
-    "biff.talk_frame"
   ]
 }

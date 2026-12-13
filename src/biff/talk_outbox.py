@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.line_report import LineReport
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_outgoing import Handoff, TalkFrame
 from biff.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:

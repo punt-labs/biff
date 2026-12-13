@@ -25,7 +25,7 @@ from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
 from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_outgoing import Handoff, TalkFrame
 from biff.talk_types import TalkPhase
 from biff.tty import parse_address
 

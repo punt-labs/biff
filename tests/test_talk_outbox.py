@@ -7,8 +7,8 @@ import asyncio
 import pytest
 
 from biff.line_report import LineReport
-from biff.talk_frame import Handoff
 from biff.talk_outbox import LineReports, Outbox, Outgoing
+from biff.talk_outgoing import Handoff
 from biff.talk_types import MAX_BODY_LEN
 
 
