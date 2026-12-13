@@ -6,6 +6,7 @@ import logging
 from typing import Self, final
 
 from biff._stdlib import active_dir
+from biff.unloggable import UnloggableError
 
 __all__ = ["ActiveMarker"]
 
@@ -57,5 +58,5 @@ class ActiveMarker:
                 "Failed to write active marker for %s: %s",
                 self._repo_name,
                 type(exc).__name__,
-                exc_info=True,
+                exc_info=UnloggableError.traceable(exc),
             )

@@ -653,3 +653,4 @@
 {"ts":"2026-12-13T20:52:54Z","commit":"1085da48","source":null,"files_scored":350,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"removed":["src/biff/server/unread_status.py"],"backfilled":["src/biff/unread_status.py"]}
 {"ts":"2026-12-13T20:54:55Z","commit":"69b072eb","source":null,"files_scored":350,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-13T21:25:50Z","commit":"fe1b037f","source":null,"files_scored":350,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-13T21:44:26Z","commit":"cbf30acf","source":null,"files_scored":350,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/active_marker.py":{"efferent_coupling":[1.0,2.0]}}}
