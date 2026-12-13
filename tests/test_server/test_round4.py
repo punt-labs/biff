@@ -127,16 +127,19 @@ class TestTheStatusFileIsNotRewrittenWhenUnchanged:
     def test_an_identical_write_leaves_the_file_alone(self, tmp_path: Path) -> None:
         from biff.models import UnreadSummary
         from biff.plugins.claude_code.unread_file import write_unread_file
+        from biff.unread_status import UnreadStatus
 
         path = tmp_path / "unread.json"
-        summary = UnreadSummary(count=0)
-        write_unread_file(
-            path, summary, repo_name="r", user="kai", tty_name="t", biff_enabled=True
+        status = UnreadStatus(
+            UnreadSummary(count=0),
+            repo_name="r",
+            user="kai",
+            tty_name="t",
+            biff_enabled=True,
         )
+        write_unread_file(path, status)
         first = path.stat().st_mtime_ns
-        write_unread_file(
-            path, summary, repo_name="r", user="kai", tty_name="t", biff_enabled=True
-        )
+        write_unread_file(path, status)
         assert path.stat().st_mtime_ns == first
 
 

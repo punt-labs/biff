@@ -343,6 +343,7 @@ biff.tty,core,domain,yes,"naming and address parsing are pure, but claim_tty_nam
 biff.typed_yaml,core,adapters,no,
 biff.unloggable,core,domain,no,
 biff.unread,core,domain,no,
+biff.unread_status,core,domain,no,
 biff.unreadable_reply,core,domain,no,
 biff.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"
 biff.who_columns,core,domain,no,

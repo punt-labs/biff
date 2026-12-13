@@ -153,9 +153,6 @@
   "biff.integration.wall_voice": [
     "biff.integration.vox"
   ],
-  "biff.plugins.claude_code.unread_file": [
-    "biff.server.display_queue"
-  ],
   "biff.relay_check": [
     "biff.relay_config"
   ],

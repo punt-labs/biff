@@ -244,8 +244,6 @@
     "biff.relay_config",
     "biff.relay_errors",
     "biff.relay_port",
-    "biff.server",
-    "biff.server.display_queue",
     "biff.session_edit",
     "biff.talk_frame",
     "biff.talk_lines",

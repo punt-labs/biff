@@ -19,6 +19,7 @@ from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.plugins.claude_code.unread_file import write_unread_file
+from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -105,11 +106,13 @@ class DaemonSessionOpener:
         ActiveMarker(repo_name, key, get_repo_common_root(where)).write_logged()
         write_unread_file(
             routing.unread_path(daemon.unread_dir),
-            UnreadSummary(count=0),
-            repo_name=repo_name,
-            user=str(status["user"]),
-            tty_name=str(status["tty_name"]),
-            biff_enabled=True,
+            UnreadStatus(
+                UnreadSummary(count=0),
+                repo_name=repo_name,
+                user=str(status["user"]),
+                tty_name=str(status["tty_name"]),
+                biff_enabled=True,
+            ),
         )
 
     async def _abandon(self, routing: SessionRouting, data: dict[str, object]) -> None:

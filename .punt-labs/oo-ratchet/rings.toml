@@ -91,6 +91,7 @@ domain = [
     "biff.tty",
     "biff.unloggable",
     "biff.unread",
+    "biff.unread_status",
     "biff.unreadable_reply",
     "biff.who_columns",
 ]

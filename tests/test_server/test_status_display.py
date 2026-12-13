@@ -5,16 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from biff.models import BiffConfig, UnreadSummary, WallPost
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.display_queue import DisplayQueue
 from biff.server.status_display import StatusDisplay
+from biff.unread_status import UnreadStatus
 from tests._arrivals import QUIET_ARRIVALS
-
-if TYPE_CHECKING:
-    from biff.server.display_queue import DisplayItem
 
 
 def _arrivals(*, unread: int, user: str, plan: str, mesg: bool) -> ArrivalsSnapshot:
@@ -27,34 +24,10 @@ def _arrivals(*, unread: int, user: str, plan: str, mesg: bool) -> ArrivalsSnaps
 class _FileWrites:
     """A status-file port that records what it was asked to write."""
 
-    calls: list[tuple[Path, UnreadSummary, dict[str, object]]]
+    calls: list[tuple[Path, UnreadStatus]]
 
-    def __call__(
-        self,
-        path: Path,
-        summary: UnreadSummary,
-        *,
-        repo_name: str,
-        user: str,
-        tty_name: str,
-        biff_enabled: bool,
-        display_items: list[DisplayItem] | None = None,
-        plan: str = "",
-    ) -> None:
-        self.calls.append(
-            (
-                path,
-                summary,
-                {
-                    "repo_name": repo_name,
-                    "user": user,
-                    "tty_name": tty_name,
-                    "biff_enabled": biff_enabled,
-                    "display_items": display_items,
-                    "plan": plan,
-                },
-            )
-        )
+    def __call__(self, path: Path, status: UnreadStatus) -> None:
+        self.calls.append((path, status))
 
 
 @dataclass
@@ -93,18 +66,19 @@ def test_write_hands_the_file_port_the_subject_identity_and_queue() -> None:
         "tty7",
     )
 
-    [(path, summary, fields)] = writes.calls
-    assert (path, summary.count) == (Path("unread.json"), 3)
+    [(path, status)] = writes.calls
+    assert (path, status.summary.count) == (Path("unread.json"), 3)
     # The user is the one biffd named the session as, not this process's own
     # resolution ("kai"): the status line shows the name teammates address.
-    assert fields == {
-        "repo_name": "r",
-        "user": "gh-login",
-        "tty_name": "tty7",
-        "biff_enabled": False,
-        "display_items": [],
-        "plan": "ship it",
-    }
+    assert status == UnreadStatus(
+        UnreadSummary(count=3),
+        repo_name="r",
+        user="gh-login",
+        tty_name="tty7",
+        biff_enabled=False,
+        display_items=(),
+        plan="ship it",
+    )
 
 
 def test_write_does_nothing_for_a_session_without_a_status_file() -> None:

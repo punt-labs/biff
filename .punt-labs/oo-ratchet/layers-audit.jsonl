@@ -51,3 +51,4 @@
 {"ts":"2026-12-13T20:41:39Z","commit":"16906932","source":null,"modules_scanned":347,"violations":100,"verdict":"pass","added":[],"removed":["biff.commands._relay_line -> biff.relay"]}
 {"ts":"2026-12-13T20:43:58Z","commit":"28ab4301","source":null,"modules_scanned":348,"violations":98,"verdict":"pass","added":[],"removed":["biff.commands.write_routing -> biff._stdlib","biff.formatting -> biff._stdlib"]}
 {"ts":"2026-12-13T20:45:45Z","commit":"d2fbe616","source":null,"modules_scanned":349,"violations":96,"verdict":"pass","added":[],"removed":["biff.plugins.claude_code.daemon_session -> biff.session_registry","biff.session_registry -> biff._stdlib"]}
+{"ts":"2026-12-13T20:52:51Z","commit":"1085da48","source":null,"modules_scanned":350,"violations":95,"verdict":"pass","added":[],"removed":["biff.plugins.claude_code.unread_file -> biff.server.display_queue"]}

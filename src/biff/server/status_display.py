@@ -6,10 +6,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.models import UnreadSummary
+from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig, WallPost
-    from biff.server.display_queue import DisplayItem, DisplayQueue
+    from biff.server.display_queue import DisplayQueue
 
 __all__ = ["StatusDisplay", "StatusFileWriter", "StatusSubject", "WallVoice"]
 
@@ -41,19 +42,8 @@ class _Arrivals(Protocol):
 class StatusFileWriter(Protocol):
     """Writes the unread status file the status bar reads."""
 
-    def __call__(
-        self,
-        path: Path,
-        summary: UnreadSummary,
-        *,
-        repo_name: str,
-        user: str,
-        tty_name: str,
-        biff_enabled: bool,
-        display_items: list[DisplayItem] | None = None,
-        plan: str = "",
-    ) -> None:
-        """Write the file at *path* from *summary* and the rotation *display_items*."""
+    def __call__(self, path: Path, status: UnreadStatus) -> None:
+        """Write the file at *path* from *status*."""
         ...
 
 
@@ -129,13 +119,15 @@ class StatusDisplay:
         subject.display_queue.advance_if_due()
         self._write_file(
             subject.unread_path,
-            UnreadSummary(count=arrivals.unread),
-            repo_name=subject.config.repo_name,
-            user=arrivals.user,
-            tty_name=tty_name,
-            biff_enabled=arrivals.mesg_on,
-            display_items=subject.display_queue.snapshot(),
-            plan=arrivals.plan,
+            UnreadStatus(
+                UnreadSummary(count=arrivals.unread),
+                repo_name=subject.config.repo_name,
+                user=arrivals.user,
+                tty_name=tty_name,
+                biff_enabled=arrivals.mesg_on,
+                display_items=tuple(subject.display_queue.snapshot()),
+                plan=arrivals.plan,
+            ),
         )
 
     def announce(self, wall: WallPost | None) -> None:
