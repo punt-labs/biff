@@ -152,6 +152,7 @@
   "biff.daemon.unread_files": "daemon_adapters",
   "biff.daemon.wakes": "daemon_domain",
   "biff.data": "core_domain",
+  "biff.default_port": "core_domain",
   "biff.deferred_vault": "setup_adapters",
   "biff.dispatch": "cli_application",
   "biff.doctor": "setup_application",

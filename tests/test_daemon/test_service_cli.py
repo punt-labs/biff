@@ -18,7 +18,8 @@ from typer.testing import CliRunner
 from biff import run_dir
 from biff.__main__ import app
 from biff.daemon import lifecycle
-from biff.run_dir import DEFAULT_PORT, RunDir
+from biff.default_port import DEFAULT_PORT
+from biff.run_dir import RunDir
 from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.health import HealthProbe
 from biff.supervision.holder import Holder
@@ -106,7 +107,7 @@ class _Health(BaseHTTPRequestHandler):
 @pytest.fixture
 def unit_port(home: Path) -> Iterator[int]:
     """A loopback listener that answers ``/health`` on the unit's own port."""
-    port = run_dir.DEFAULT_PORT
+    port = RunDir.default().read_port()
     server = HTTPServer(("127.0.0.1", port), _Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield port
@@ -256,7 +257,7 @@ class TestARefusedStartLeavesATrace:
             part
             for part in (
                 "[WARNING]",
-                str(run_dir.DEFAULT_PORT),
+                str(RunDir.default().read_port()),
                 "python3 (pid 4930)",
                 f"biff daemon {verb}",
             )

@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.run_dir import DEFAULT_PORT, RunDir
+from biff.default_port import DEFAULT_PORT
+from biff.run_dir import RunDir
 
 
 def _mode(path: Path) -> int:

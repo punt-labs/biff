@@ -150,6 +150,7 @@ biff.daemon.uncancellable,daemon,application,no,
 biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through the stdlib helpers
 biff.daemon.wakes,daemon,domain,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
+biff.default_port,core,domain,yes,the loopback port biffd listens on by default
 biff.deferred_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.dispatch,cli,application,yes,parses a REPL line and runs it in-process through the commands
 biff.doctor,setup,application,yes,"orchestrates every environment check; it also probes NATS, which a setup-application module may not import"

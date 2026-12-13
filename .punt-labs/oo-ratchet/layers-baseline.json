@@ -163,8 +163,5 @@
   ],
   "biff.server.tools.poll_config": [
     "biff.config"
-  ],
-  "biff.supervision.biffd": [
-    "biff.run_dir"
   ]
 }

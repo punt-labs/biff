@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from biff.default_port import DEFAULT_PORT
 from biff.log_hint import LOG_PATH
-from biff.run_dir import DEFAULT_PORT
 from biff.supervision.spec import ServiceSpec
 
 __all__ = ["BIFFD_SPEC", "PERMANENT_EXIT_STATUS"]
