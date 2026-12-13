@@ -43,9 +43,6 @@
     "biff.run_dir",
     "biff.supervision.starter"
   ],
-  "biff.commands._relay_line": [
-    "biff.relay"
-  ],
   "biff.commands._status_report": [
     "biff._stdlib"
   ],

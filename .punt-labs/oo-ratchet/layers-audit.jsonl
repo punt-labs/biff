@@ -48,3 +48,4 @@
 {"ts":"2026-12-13T20:37:11Z","commit":"321f42d6","source":null,"modules_scanned":347,"violations":104,"verdict":"pass","added":[],"removed":["biff.presence_liveness -> biff.relay"]}
 {"ts":"2026-12-13T20:39:03Z","commit":"2befbd3d","source":null,"modules_scanned":348,"violations":101,"verdict":"pass","added":[],"removed":["biff.changed_file -> biff.relay","biff.config -> biff.relay","biff.plugins.claude_code.statusline -> biff.relay"]}
 {"ts":"2026-12-13T20:40:06Z","commit":"2befbd3d","source":null,"modules_scanned":347,"violations":101,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-13T20:41:39Z","commit":"16906932","source":null,"modules_scanned":347,"violations":100,"verdict":"pass","added":[],"removed":["biff.commands._relay_line -> biff.relay"]}
