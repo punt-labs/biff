@@ -10,7 +10,6 @@ from biff.daemon.arrivals_reading import ArrivalsReading
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.session_end import SessionEnd
 from biff.daemon.session_host import SessionHost
-from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_verbs import SessionVerbs
 from biff.tty import get_hostname
@@ -87,7 +86,7 @@ class SessionMethods:
         hostname = get_hostname()
         selector = SessionSelector(
             store=self._store,
-            pointer=CurrentPointer(self._store.root.parent / "current"),
+            pointer=self._store.current_pointer(),
             user=ctx.user,
             repo=ctx.config.repo_name,
             repo_root=ctx.repo_root or Path(session.cwd),

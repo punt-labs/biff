@@ -312,6 +312,7 @@
   "biff.session_record": "core_domain",
   "biff.session_registry": "daemon_application",
   "biff.session_routing": "core_domain",
+  "biff.session_pointer_port": "core_application",
   "biff.session_store_port": "core_application",
   "biff.supervision": "core_domain",
   "biff.supervision.backend": "core_domain",

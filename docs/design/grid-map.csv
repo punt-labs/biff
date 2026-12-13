@@ -312,6 +312,7 @@ biff.session_id,core,domain,no,
 biff.session_record,core,domain,yes,"one stored CLI session record, read by the CLI and by biffd"
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,
+biff.session_pointer_port,core,application,yes,"what the session verbs ask of the per-repo session pointer, so they do not import the filesystem pointer"
 biff.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.supervision,core,domain,no,
 biff.supervision.backend,core,domain,no,

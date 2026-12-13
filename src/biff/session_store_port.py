@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
+    from biff.session_pointer_port import SessionPointer
     from biff.session_record import CliSessionRecord
 
 __all__ = ["SessionStore"]
@@ -24,6 +25,10 @@ class SessionStore(Protocol):
     @property
     def root(self) -> Path:
         """Return the directory the records live under."""
+        ...
+
+    def current_pointer(self) -> SessionPointer:
+        """Return the per-repo pointer that lives beside these records."""
         ...
 
     def create(self, record: CliSessionRecord) -> None:

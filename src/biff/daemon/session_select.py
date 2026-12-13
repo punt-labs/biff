@@ -9,6 +9,7 @@ from typing import Self
 from biff.config import ResolvedConfig
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_store import CliSessionStore
+from biff.session_pointer_port import SessionPointer
 from biff.session_record import CliSessionRecord
 from biff.session_store_port import SessionStore
 from biff.tty import get_hostname
@@ -27,7 +28,7 @@ class SessionSelector:
     """
 
     store: SessionStore
-    pointer: CurrentPointer
+    pointer: SessionPointer
     user: str
     repo: str
     repo_root: Path

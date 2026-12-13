@@ -81,16 +81,10 @@
   "biff.daemon.session_end": [
     "biff.daemon.unread_files"
   ],
-  "biff.daemon.session_methods": [
-    "biff.daemon.session_pointer"
-  ],
   "biff.daemon.session_select": [
     "biff.config",
     "biff.daemon.session_pointer",
     "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_sweep": [
-    "biff.daemon.session_pointer"
   ],
   "biff.daemon.spill": [
     "biff.daemon.seed_key",

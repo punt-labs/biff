@@ -15,6 +15,7 @@ from typing import Self
 
 from biff._stdlib import biff_data_dir
 from biff.daemon.session_lock import SessionLock
+from biff.daemon.session_pointer import CurrentPointer
 from biff.session_record import (
     CLI_ID_HEX_CHARS,
     CLI_ID_PREFIX,
@@ -41,6 +42,10 @@ class CliSessionStore:
     def default(cls) -> Self:
         """Return the store at ``~/.punt-labs/biff/sessions``."""
         return cls(biff_data_dir() / "sessions")
+
+    def current_pointer(self) -> CurrentPointer:
+        """Return the per-repo pointer directory beside the records."""
+        return CurrentPointer(self.root.parent / "current")
 
     def create(self, record: CliSessionRecord) -> None:
         """Persist a new record; refuse an id that exists or is not a CLI id."""

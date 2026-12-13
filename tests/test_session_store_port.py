@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.daemon.session_store import CliSessionStore
+from biff.session_pointer_port import SessionPointer
 from biff.session_store_port import SessionStore
 from tests.test_daemon.session_records import new_record
 
@@ -32,6 +33,7 @@ class TestSessionStorePort:
     def test_the_port_asks_for_what_the_session_verbs_call(self) -> None:
         assert _asked_of(SessionStore) == {
             "root",
+            "current_pointer",
             "create",
             "read",
             "list",
@@ -51,3 +53,15 @@ class TestSessionStorePort:
         record = new_record()
         store.create(record)
         assert _ids_through_the_port(store) == [record.session_id]
+
+    def test_the_pointer_beside_the_records_reads_a_repo_pointer_through_the_port(
+        self, tmp_path: Path
+    ) -> None:
+        store = CliSessionStore(tmp_path / "sessions")
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        pointer: SessionPointer = store.current_pointer()
+        assert pointer.read(repo) is None
+        store.current_pointer().write(repo, "cli-0123456789abcdef")
+        assert pointer.read(repo) == "cli-0123456789abcdef"
+        assert store.current_pointer().root == tmp_path / "current"
