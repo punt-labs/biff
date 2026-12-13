@@ -675,3 +675,5 @@
 {"ts":"2026-12-13T23:26:22Z","commit":"4f21cf2c","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-13T23:27:18Z","commit":"ebb8d1bf","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"removed":["src/biff/commands/channel_ack_text.py"]}
 {"ts":"2026-12-13T23:37:19Z","commit":"7093fba3","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-13T23:47:04Z","commit":"3c5e0bce","source":null,"files_scored":358,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-13T23:47:46Z","commit":"3c5e0bce","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
