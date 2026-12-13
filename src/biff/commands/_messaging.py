@@ -16,7 +16,7 @@ from nats.errors import Error as NatsError
 from biff.models import Message
 
 if TYPE_CHECKING:
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 _log = logging.getLogger(__name__)
 

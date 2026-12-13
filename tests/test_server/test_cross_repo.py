@@ -10,27 +10,10 @@ from __future__ import annotations
 
 import pytest
 
-from biff._stdlib import display_repo_name
 from biff.formatting import LAST_SPECS, WHO_SPECS, format_last, format_who
 from biff.models import BiffConfig, SessionEvent, UserSession
 from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
 from tests._config_fields import extract_biff_fields
-
-
-class TestDisplayRepoName:
-    """display_repo_name converts sanitized names back to owner/repo."""
-
-    def test_owner_repo(self) -> None:
-        assert display_repo_name("punt-labs__biff") == "punt-labs/biff"
-
-    def test_no_double_underscore(self) -> None:
-        assert display_repo_name("myrepo") == "myrepo"
-
-    def test_empty_string(self) -> None:
-        assert display_repo_name("") == ""
-
-    def test_only_first_double_underscore(self) -> None:
-        assert display_repo_name("a__b__c") == "a/b__c"
 
 
 class TestWhoDisplaysSlash:

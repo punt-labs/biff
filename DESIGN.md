@@ -11162,3 +11162,44 @@ record starts at
 Not yet settled: whether opencode can present a client certificate to biffd,
 and how biffd holding each person's signing key (DES-094) fits a biffd that
 serves many users.
+
+## DES-114: Layer Findings Are Cleared by Moving Names to the Ring That Owns Them
+
+**Date:** 2026-12-13
+**Status:** SETTLED (directed by Jim, 2026-12-13)
+**Topic:** How the layer, design and OO findings of DES-112 are burned down
+without changing behavior.
+
+**Decision.**
+
+1. **A finding goes away by moving the imported name into the ring the
+   importer may reach, not by moving the importer.** Ring moves are left to a
+   labelled config-change pull request, because `layers-ratchet` refuses them
+   anywhere else.
+2. **`biff.relay_port` holds the `Relay` protocol** and `SESSION_TTL_SECONDS`.
+   Application code imports the protocol and never `LocalRelay`. Two
+   imports of `nats_relay` stay in the layer baseline: `wall_broadcast`'s
+   `NatsRelay` and `doctor`'s `safe_close`. `biff.relay` keeps `LocalRelay`.
+3. **State and its operations become one class in the ring that uses them.**
+   `AtomicFile` (one writer for config, the status files and the relay),
+   `ActiveMarker` and `ResumableName` (the session marker and the alias claim),
+   `RepoLabel` (the display name of a repository) and `UnreadStatus` (one value
+   for the status file, replacing an 8-argument function). Each has a test file
+   that mirrors its module.
+4. **A value that crosses rings is a frozen dataclass in `core_domain`.**
+   `UnreadStatus` carries a `StatusRow` protocol so the plugin does not import
+   the MCP display queue.
+5. **Each commit lowers the `allow` of every check it improved**, and the
+   baselines are rewritten only by `make update-*`.
+
+**Rejected.**
+
+- *Re-exporting `Relay` from `biff.relay`.* It keeps the forbidden import
+  alive and is a compatibility shim.
+- *Moving `talk_frame` from `daemon_adapters` to `daemon_domain` in this
+  series.* It clears 5 findings but widens a ring, so it waits for its own
+  labelled pull request.
+
+**Outcome.** Layers 128 to 95, design 59 to 53, OO 40 to 36, suppressions 127
+to 126, coupling unchanged at 69. `chunk_message` also stopped counting a
+separator after a flush, so chunks now fill to the 512-character limit.

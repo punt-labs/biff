@@ -15,8 +15,8 @@ from biff.daemon.session_key import SessionKey
 from biff.daemon.unread_files import UnreadFiles
 from biff.frame_reply import ErrorCode
 from biff.models import SessionEvent
-from biff.relay import SESSION_TTL_SECONDS
 from biff.relay_errors import RELAY_ERRORS
+from biff.relay_port import SESSION_TTL_SECONDS
 from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE
 from biff.tty import get_hostname
 

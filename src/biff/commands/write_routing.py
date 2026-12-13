@@ -5,17 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff._stdlib import display_repo_name
 from biff.commands.presence import Presence
 from biff.commands.session_address import SessionAddress
 from biff.commands.write_target import RepoScope, WriteTarget
+from biff.repo_label import RepoLabel
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from biff.models import UserSession
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["WriteRouter"]
 
@@ -79,7 +79,7 @@ class WriteRouter:
             )
         if not self._is_visible(addressed_repo):
             addressed_repo = self._present_repo(presence, user)
-        where = f" in {display_repo_name(addressed_repo)}" if addressed_repo else ""
+        where = f" in {RepoLabel(addressed_repo)!s}" if addressed_repo else ""
         return WriteTarget(
             relay_key=user,
             display=user,

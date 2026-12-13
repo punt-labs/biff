@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.daemon.talk_notices import TalkNotices
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.talk_state import TalkState
 
 __all__ = ["TalkClient", "TalkFeed", "TalkMessage", "TalkSubscription", "TalkTransport"]

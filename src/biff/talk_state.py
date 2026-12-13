@@ -31,7 +31,7 @@ from biff.talk_types import AgentDrain, TalkNotification, TalkPhase
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.talk_outbox import Outgoing
     from biff.talk_types import PendingInvite
 

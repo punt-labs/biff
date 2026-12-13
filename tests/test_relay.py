@@ -9,8 +9,12 @@ from pathlib import Path
 import pytest
 
 from biff.models import Message, UserSession
-from biff.presence_liveness import DEAD_REPORT_SECONDS, dead_sessions, live_sessions
-from biff.relay import PRESENCE_LIVENESS_SECONDS, LocalRelay
+from biff.presence_liveness import (
+    PRESENCE_LIVENESS_SECONDS,
+    dead_sessions,
+    live_sessions,
+)
+from biff.relay import LocalRelay
 
 
 @pytest.fixture
@@ -44,7 +48,7 @@ class TestDeadSessions:
         orphan = UserSession(
             user="orphan",
             tty="a",
-            last_active=now - timedelta(seconds=DEAD_REPORT_SECONDS + 60),
+            last_active=now - timedelta(seconds=PRESENCE_LIVENESS_SECONDS * 3 + 60),
         )
         assert [s.user for s in dead_sessions([orphan])] == ["orphan"]
 
@@ -55,7 +59,7 @@ class TestDeadSessions:
 
     def test_flapping_row_within_tolerance_is_not_reported(self) -> None:
         """A row past PRESENCE_LIVENESS_SECONDS but within
-        DEAD_REPORT_SECONDS (a single missed heartbeat: laptop sleep, GC
+        three liveness windows (a single missed heartbeat: laptop sleep, GC
         pause) is hidden from the main table but must not yet be reported
         as dead -- it self-heals on the next tick."""
         now = datetime.now(UTC)

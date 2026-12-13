@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from biff.daemon.seed_key import SeedKey
     from biff.daemon.sessions import Session
     from biff.models import BiffConfig, Message
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["Spill"]
 
@@ -290,16 +290,25 @@ class Spill:
         for item in shelved:
             fresh = item.keeping([h.renewed() for h in item.held])
             earlier = merged.get(item.key)
-            if item.never_replays or (
-                earlier is not None and not earlier.can_merge(item)
-            ):
-                staying.append(item)  # no relay it may be filed on, or another's entry
+            if self._stays_shelved(item, earlier):
+                staying.append(item)
             elif earlier is None:
                 merged[item.key] = fresh
             else:
                 merged[item.key] = earlier.merged_with(fresh)
         if self._store(merged) and not self._file.set_shelf(staying):
             logger.error("could not rewrite the shelf; its mail may be filed twice")
+
+    @staticmethod
+    def _stays_shelved(item: Spilled, earlier: Spilled | None) -> bool:
+        """Say whether *item* cannot leave the shelf.
+
+        It stays when no relay it may be filed on exists, or when the spill holds
+        another relay's entry under its key.
+        """
+        return item.never_replays or (
+            earlier is not None and not earlier.can_merge(item)
+        )
 
     def _same_relay(self, earlier: Spilled | None, relay: str) -> Spilled | None:
         """Return *earlier* if new mail may join it, else set it aside and say none.

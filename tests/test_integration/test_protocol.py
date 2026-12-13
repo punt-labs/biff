@@ -15,7 +15,8 @@ from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
 from biff.models import BiffConfig, UserSession
-from biff.relay import LocalRelay, Relay
+from biff.relay import LocalRelay
+from biff.relay_port import Relay
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient

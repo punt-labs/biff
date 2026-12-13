@@ -1,8 +1,4 @@
-"""Relay protocol and local filesystem implementation.
-
-The Relay abstracts how the MCP server communicates with the
-message routing layer.  The MCP server is per-user; the relay
-is shared.
+"""Local filesystem implementation of the :class:`~biff.relay_port.Relay` protocol.
 
 Session keys are composite ``{user}:{tty}`` strings.  Each server
 instance owns one session key.
@@ -19,7 +15,8 @@ and a shared sessions file::
         sessions.json
 
 ``NatsRelay`` (in :mod:`biff.nats_relay`) implements the same protocol
-over a NATS server for networked deployments.
+over a NATS server for networked deployments.  Callers outside the
+adapters depend on :mod:`biff.relay_port`, never on this module.
 """
 
 from __future__ import annotations
@@ -27,15 +24,15 @@ from __future__ import annotations
 import fcntl
 import json
 import logging
-import os
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Protocol
+from typing import IO, TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from biff.atomic_file import AtomicFile
 from biff.local_tty_names import LocalTtyNames
 from biff.mailbox_line import MailboxLine
 from biff.models import (
@@ -46,199 +43,13 @@ from biff.models import (
     WallPost,
 )
 from biff.relay_config import RelayLocation
+from biff.relay_port import SESSION_TTL_SECONDS
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:
     from biff.session_edit import RowChange, SessionEdit
 
 logger = logging.getLogger(__name__)
-
-SESSION_TTL_SECONDS = 259_200  # 3 days — covers weekends; KV storage retention
-# Presence liveness: a session is "live" only if it heartbeat within this
-# window (2x the 60s heartbeat interval).  Distinct from the 3-day storage
-# TTL — used to hide dead sessions from presence before their KV entry
-# expires.
-PRESENCE_LIVENESS_SECONDS = 120.0
-
-
-def atomic_write(path: Path, content: str) -> None:
-    """Atomically write *content* to *path* using temp-file-then-replace.
-
-    Creates parent directories if needed. On failure, the temp file
-    is cleaned up and the original file is left untouched.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(content)
-        tmp.replace(path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
-class Relay(Protocol):
-    """Interface between an MCP server and the message relay.
-
-    Session keys are ``{user}:{tty}`` composite strings.
-
-    Two mailbox types exist per user:
-
-    - **User mailbox**: receives broadcast messages (``/write user``).
-      POP semantics — first reader consumes.
-    - **TTY mailbox**: receives targeted messages (``/write user:tty``).
-      One per session.
-    """
-
-    # Whether fetching mail removes it from the relay.  A consuming relay (NATS
-    # acks on fetch and a work queue deletes on ack) leaves fetched mail nowhere
-    # but the caller's hands, so a caller that may fail to deliver it must hold
-    # it.  A relay that does not consume returns the same mail until marked read.
-    consumes_on_fetch: bool
-
-    # -- Messages (TTY inbox) --
-
-    async def deliver(
-        self,
-        message: Message,
-        *,
-        sender_key: str = "",
-        target_repo: str | None = None,
-    ) -> None:
-        """Deliver a message to the addressed user or session."""
-        ...
-
-    async def fetch(self, session_key: str) -> list[Message]:
-        """Return unread messages from the targeted session inbox."""
-        ...
-
-    async def mark_read(self, session_key: str, ids: Sequence[uuid.UUID]) -> None:
-        """Acknowledge the selected session messages."""
-        ...
-
-    async def get_unread_summary(self, session_key: str) -> UnreadSummary:
-        """Return the unread count for a session."""
-        ...
-
-    async def inbox_high_water(self, session_key: str) -> int:
-        """Return a number that rises whenever mail arrives for the session.
-
-        It orders arrivals and is never a count: a read may lower it, and it is
-        0 for an inbox that has never held mail.  A mail that arrives later is
-        always above every value returned earlier, even when the unread count
-        is flat (two read, two arrive).
-        """
-        ...
-
-    # -- Messages (user inbox) --
-
-    async def fetch_user_inbox(self, user: str) -> list[Message]:
-        """Return unread broadcast messages from the shared user inbox."""
-        ...
-
-    async def mark_read_user_inbox(self, user: str, ids: Sequence[uuid.UUID]) -> None:
-        """Acknowledge the selected broadcast messages."""
-        ...
-
-    # -- Presence --
-
-    async def update_session(self, session: UserSession) -> None:
-        """Store the current presence record for a session."""
-        ...
-
-    async def get_session(self, session_key: str) -> UserSession | None:
-        """Return the session record, or None if it is absent."""
-        ...
-
-    async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
-        """Atomically store ``edit.change(row)``; the row, or None if absent."""
-        ...
-
-    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
-        """Refresh liveness; advance ``last_tool_at`` to *at* if that is newer."""
-        ...
-
-    async def get_sessions(self) -> list[UserSession]:
-        """Return registered sessions visible to this relay."""
-        ...
-
-    async def get_sessions_for_repos(self, repos: frozenset[str]) -> list[UserSession]:
-        """Return sessions in the selected repositories."""
-        ...
-
-    async def delete_session(self, session_key: str) -> None:
-        """Remove a session from presence."""
-        ...
-
-    # -- Session history (wtmp) --
-
-    async def append_wtmp(self, event: SessionEvent) -> None:
-        """Append a login or logout event to session history."""
-        ...
-
-    async def get_wtmp(
-        self, *, user: str | None = None, count: int = 25
-    ) -> list[SessionEvent]:
-        """Return recent session events, optionally filtered by user."""
-        ...
-
-    async def last_session_repo(self, address: str) -> str | None:
-        """Return the repo of the latest event for session ``user:tty``."""
-        ...
-
-    # -- Wall (team broadcast) --
-
-    async def set_wall(self, wall: WallPost | None) -> None:
-        """Store the team wall post, or clear it when given None."""
-        ...
-
-    async def get_wall(self, *, repo: str | None = None) -> WallPost | None:
-        """Return the active wall post, or None when it is absent."""
-        ...
-
-    # -- TTY name reservation (DES-035) --
-
-    async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:
-        """Claim a name for a session and report whether it succeeded."""
-        ...
-
-    async def release_tty_name(self, user: str, name: str) -> None:
-        """Release the user's reserved name."""
-        ...
-
-    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
-        """Release *name* only if *owner* still holds it; say whether it did."""
-        ...
-
-    async def refresh_tty_reservation(
-        self, user: str, name: str, session_key: str
-    ) -> None:
-        """Refresh the name reservation held by a session."""
-        ...
-
-    async def get_tty_reservation_owner(self, user: str, name: str) -> str | None:
-        """Return the owning session key, or None if unreserved."""
-        ...
-
-    async def list_reserved_names(self, user: str) -> list[str]:
-        """Return the user's reserved session names."""
-        ...
-
-    # -- session_id -> last tty-name hint (resume reclaim) --
-
-    async def get_session_tty_hint(self, user: str, session_id: str) -> str | None:
-        """Return the session's last name hint, or None if absent."""
-        ...
-
-    async def set_session_tty_hint(self, user: str, session_id: str, name: str) -> None:
-        """Store a name hint for a resumed session."""
-        ...
-
-    # -- Lifecycle --
-
-    async def close(self) -> None:
-        """Do nothing while disabled."""
-        ...
 
 
 class LocalRelay:
@@ -339,7 +150,7 @@ class LocalRelay:
             # carried through as it is, so a line this version cannot parse is
             # never dropped by a delivery.
             lines = [*self._lines(path), message.model_dump_json()]
-            atomic_write(path, "\n".join(lines) + "\n")
+            AtomicFile(path).write("\n".join(lines) + "\n")
             path.chmod(0o600)
 
     async def fetch(self, session_key: str) -> list[Message]:
@@ -403,7 +214,7 @@ class LocalRelay:
             wanted = set(ids)
             marked = [self._marked(line, wanted) for line in lines]
             if marked != lines:
-                atomic_write(path, "\n".join(marked) + "\n")
+                AtomicFile(path).write("\n".join(marked) + "\n")
                 path.chmod(0o600)
 
     # -- Presence --
@@ -527,7 +338,7 @@ class LocalRelay:
             path.unlink(missing_ok=True)
         else:
             RelayLocation.ensure(self._data_dir)
-            atomic_write(path, wall.model_dump_json() + "\n")
+            AtomicFile(path).write(wall.model_dump_json() + "\n")
             path.chmod(0o600)
 
     async def get_wall(self, *, repo: str | None = None) -> WallPost | None:  # noqa: ARG002
@@ -623,5 +434,5 @@ class LocalRelay:
         data = {k: v.model_dump(mode="json") for k, v in sessions.items()}
         RelayLocation.ensure(self._data_dir)
         path = self._data_dir / "sessions.json"
-        atomic_write(path, json.dumps(data, indent=2) + "\n")
+        AtomicFile(path).write(json.dumps(data, indent=2) + "\n")
         path.chmod(0o600)

@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from biff.nats_relay import NatsRelay
-from biff.relay import LocalRelay, Relay
+from biff.relay import LocalRelay
+from biff.relay_port import Relay
 
 if TYPE_CHECKING:
     from pathlib import Path

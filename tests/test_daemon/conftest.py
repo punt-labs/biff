@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
     from biff.frame_client import ClientType, Hello
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 
 @final

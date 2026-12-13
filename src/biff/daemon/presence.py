@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.models import SessionEvent, UserSession
 from biff.relay_errors import RELAY_ERRORS
-from biff.session_registry import claim_resumable_name
+from biff.session_registry import ResumableName
 from biff.tty import get_hostname
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.session_routing import SessionRouting
 
 __all__ = ["PresenceRow"]
@@ -71,9 +71,9 @@ class PresenceRow:
         row = UserSession(
             user=config.user,
             tty=tty,
-            tty_name=await claim_resumable_name(
+            tty_name=await ResumableName(
                 self._relay, config.user, tty, self.key
-            ),
+            ).claim(),
             hostname=get_hostname(),
             pwd=self._cwd,
             display_name=config.display_name,

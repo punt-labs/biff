@@ -9,7 +9,8 @@ import pytest
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
-from biff.relay import LocalRelay, Relay
+from biff.relay import LocalRelay
+from biff.relay_port import Relay
 
 
 def _session(

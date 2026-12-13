@@ -31,7 +31,7 @@ from biff.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
     from biff.talk_types import PendingInvite

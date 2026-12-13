@@ -66,3 +66,10 @@ class TestChunkMessage:
         chunks = chunk_message(text)
         assert len(chunks) == 1
         assert chunks[0] == text
+
+    def test_a_chunk_after_a_flush_fills_to_the_limit(self) -> None:
+        # After the first chunk closes, "d e" is exactly 512 characters and fits.
+        words = ["c" * 500, "d" * 250, "e" * 261]
+        chunks = chunk_message(" ".join(words))
+        assert chunks == [words[0], " ".join(words[1:])]
+        assert len(chunks[1]) == MAX_CHUNK_CHARS

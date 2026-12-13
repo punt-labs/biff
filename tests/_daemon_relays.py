@@ -12,7 +12,7 @@ from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["DaemonRelays"]
 

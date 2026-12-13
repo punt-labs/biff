@@ -8,11 +8,10 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from biff.changed_file import ChangedFile
-from biff.models import UnreadSummary
+from biff.atomic_file import AtomicFile
 
 if TYPE_CHECKING:
-    from biff.server.display_queue import DisplayItem
+    from biff.unread_status import UnreadStatus
 
 logger = logging.getLogger(__name__)
 
@@ -24,18 +23,8 @@ Corresponds to ``maxUnreadCount`` in the Z specification
 """
 
 
-def write_unread_file(
-    path: Path,
-    summary: UnreadSummary,
-    *,
-    repo_name: str,
-    user: str,
-    tty_name: str,
-    biff_enabled: bool,
-    display_items: list[DisplayItem] | None = None,
-    plan: str = "",
-) -> None:
-    """Write unread count to a JSON status file.
+def write_unread_file(path: Path, status: UnreadStatus) -> None:
+    """Write *status* to the JSON status file at *path*.
 
     Includes ``user``, ``repo``, ``tty_name``, ``biff_enabled``,
     ``plan``, ``server_pid``, and the full ``display_items`` list so the
@@ -59,18 +48,18 @@ def write_unread_file(
     break because a status file could not be written.
     """
     data: dict[str, object] = {
-        "user": user,
-        "repo": repo_name,
-        "count": min(summary.count, MAX_UNREAD_COUNT),
-        "tty_name": tty_name,
-        "biff_enabled": biff_enabled,
+        "user": status.user,
+        "repo": status.repo_name,
+        "count": min(status.summary.count, MAX_UNREAD_COUNT),
+        "tty_name": status.tty_name,
+        "biff_enabled": status.biff_enabled,
         "display_items": [
-            {"kind": d.kind, "text": d.text} for d in display_items or []
+            {"kind": d.kind, "text": d.text} for d in status.display_items
         ],
-        "plan": plan,
+        "plan": status.plan,
         "server_pid": os.getpid(),
     }
     try:
-        ChangedFile.write(path, json.dumps(data, indent=2) + "\n")
+        AtomicFile(path).write_if_changed(json.dumps(data, indent=2) + "\n")
     except OSError:
         logger.warning("Failed to write unread status file %s", path, exc_info=True)

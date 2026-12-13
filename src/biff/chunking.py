@@ -32,34 +32,27 @@ def chunk_message(text: str) -> list[str]:
         return [text]
     chunks: list[str] = []
     current: list[str] = []
-    current_len = 0
 
     for word in words:
-        # Would adding this word (plus a space separator) exceed the limit?
-        addition = len(word) + (1 if current else 0)
-        if current and current_len + addition > MAX_CHUNK_CHARS:
-            chunks.append(" ".join(current))
-            current = []
-            current_len = 0
-
-        # Handle single words longer than the limit.
         if len(word) > MAX_CHUNK_CHARS:
-            # Flush any accumulated words first.
-            if current:
-                chunks.append(" ".join(current))
-                current = []
-                current_len = 0
-            # Hard-split the oversized word.
-            chunks.extend(
-                word[i : i + MAX_CHUNK_CHARS]
-                for i in range(0, len(word), MAX_CHUNK_CHARS)
-            )
-            continue
+            chunks.extend(_closed(current))
+            current = []
+            chunks.extend(_hard_split(word))
+        elif current and len(" ".join([*current, word])) > MAX_CHUNK_CHARS:
+            chunks.extend(_closed(current))
+            current = [word]
+        else:
+            current.append(word)
 
-        current.append(word)
-        current_len += addition
-
-    if current:
-        chunks.append(" ".join(current))
-
+    chunks.extend(_closed(current))
     return chunks
+
+
+def _closed(words: list[str]) -> list[str]:
+    """Return the chunk *words* make, or nothing when no word is waiting."""
+    return [" ".join(words)] if words else []
+
+
+def _hard_split(word: str) -> list[str]:
+    """Cut a word longer than the limit into limit-sized pieces."""
+    return [word[i : i + MAX_CHUNK_CHARS] for i in range(0, len(word), MAX_CHUNK_CHARS)]

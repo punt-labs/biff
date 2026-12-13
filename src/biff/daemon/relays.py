@@ -17,7 +17,7 @@ from biff.relay_select import RelaySelector
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["RelayFactory", "RelayPool", "RelayTarget", "ResolvedSession"]
 

@@ -362,7 +362,8 @@ imports = [
 prefixes = [
     "_entry",
     "_stdlib",
-    "changed_file",
+    "active_marker",
+    "atomic_file",
     "config",
     "daemon.session_lock",
     "daemon.session_pointer",
@@ -431,6 +432,7 @@ prefixes = [
     "presence_liveness",
     "relay_config_error",
     "relay_seed",
+    "repo_label",
     "safe_lines",
     "sender_text",
     "session_id",
@@ -448,6 +450,7 @@ prefixes = [
     "tty",
     "unloggable",
     "unread",
+    "unread_status",
     "unreadable_reply",
     "who_columns",
 ]
@@ -588,6 +591,7 @@ prefixes = [
     "mailbox_line",
     "pending_invites",
     "relay_errors",
+    "relay_port",
     "session_edit",
     "talk_latch",
     "talk_queue",
@@ -861,19 +865,19 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 128
+allow = 95
 
 [tool.oo-ratchet.goal.design]
-allow = 59
+allow = 53
 
 [tool.oo-ratchet.goal.oo]
-allow = 40
+allow = 36
 
 [tool.oo-ratchet.goal.coupling]
 allow = 69
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 127
+allow = 126
 
 [tool.pytest.ini_options]
 minversion = "8.0"

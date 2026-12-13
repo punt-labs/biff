@@ -3,14 +3,8 @@
     "biff.server.state",
     "biff.server.status_display"
   ],
-  "biff.changed_file": [
-    "biff.relay"
-  ],
   "biff.cli_app": [
     "biff.daemon.app"
-  ],
-  "biff.cli_context": [
-    "biff.relay"
   ],
   "biff.cli_daemon": [
     "biff.commands"
@@ -22,7 +16,6 @@
     "biff.cli_context",
     "biff.commands",
     "biff.nats_relay",
-    "biff.relay",
     "biff.relay_errors",
     "biff.relay_select"
   ],
@@ -50,15 +43,6 @@
     "biff.run_dir",
     "biff.supervision.starter"
   ],
-  "biff.commands._messaging": [
-    "biff.relay"
-  ],
-  "biff.commands._relay_counters": [
-    "biff.relay"
-  ],
-  "biff.commands._relay_line": [
-    "biff.relay"
-  ],
   "biff.commands._status_report": [
     "biff._stdlib"
   ],
@@ -77,22 +61,15 @@
     "biff.nostr_directory"
   ],
   "biff.commands.talk": [
-    "biff.relay",
     "biff.talk_frame"
   ],
   "biff.commands.wall_broadcast": [
-    "biff.nats_relay",
-    "biff.relay"
+    "biff.nats_relay"
   ],
   "biff.commands.who": [
     "biff.nostr_directory"
   ],
-  "biff.commands.write_routing": [
-    "biff._stdlib",
-    "biff.relay"
-  ],
   "biff.config": [
-    "biff.relay",
     "biff.relay_config"
   ],
   "biff.daemon.channel_check_methods": [
@@ -102,43 +79,26 @@
     "biff.channel_check_pending"
   ],
   "biff.daemon.heartbeat": [
-    "biff.daemon.activity_stamp",
-    "biff.relay"
-  ],
-  "biff.daemon.mail_transfer": [
-    "biff.relay"
-  ],
-  "biff.daemon.orgs": [
-    "biff.relay"
-  ],
-  "biff.daemon.presence": [
-    "biff.relay"
+    "biff.daemon.activity_stamp"
   ],
   "biff.daemon.push_feed": [
     "biff.channel_check_pending",
-    "biff.channel_check_wire",
-    "biff.relay"
+    "biff.channel_check_wire"
   ],
   "biff.daemon.relay_identity": [
     "biff.nats_connection"
   ],
   "biff.daemon.relays": [
-    "biff.relay",
     "biff.relay_select"
   ],
   "biff.daemon.resolver": [
     "biff.config"
   ],
-  "biff.daemon.session_drain": [
-    "biff.relay"
-  ],
   "biff.daemon.session_end": [
-    "biff.daemon.unread_files",
-    "biff.relay"
+    "biff.daemon.unread_files"
   ],
   "biff.daemon.session_host": [
-    "biff.daemon.session_store",
-    "biff.relay"
+    "biff.daemon.session_store"
   ],
   "biff.daemon.session_methods": [
     "biff.daemon.session_pointer",
@@ -160,19 +120,11 @@
     "biff.daemon.session_store"
   ],
   "biff.daemon.sessions": [
-    "biff.daemon.harness_records",
-    "biff.relay"
+    "biff.daemon.harness_records"
   ],
   "biff.daemon.spill": [
     "biff.daemon.seed_key",
-    "biff.daemon.spill_file",
-    "biff.relay"
-  ],
-  "biff.daemon.talk_channel": [
-    "biff.relay"
-  ],
-  "biff.daemon.talk_feed": [
-    "biff.relay"
+    "biff.daemon.spill_file"
   ],
   "biff.dispatch": [
     "biff.commands"
@@ -196,23 +148,10 @@
     "biff.personal_targets"
   ],
   "biff.formatting": [
-    "biff._stdlib",
     "biff.ethos_team"
   ],
   "biff.integration.wall_voice": [
     "biff.integration.vox"
-  ],
-  "biff.plugins.claude_code.daemon_session": [
-    "biff.session_registry"
-  ],
-  "biff.plugins.claude_code.statusline": [
-    "biff.relay"
-  ],
-  "biff.plugins.claude_code.unread_file": [
-    "biff.server.display_queue"
-  ],
-  "biff.presence_liveness": [
-    "biff.relay"
   ],
   "biff.relay_check": [
     "biff.relay_config"
@@ -268,10 +207,6 @@
   "biff.server.tools.poll_config": [
     "biff.config"
   ],
-  "biff.session_registry": [
-    "biff._stdlib",
-    "biff.relay"
-  ],
   "biff.supervision.biffd": [
     "biff.run_dir"
   ],
@@ -279,10 +214,6 @@
     "biff.talk_frame"
   ],
   "biff.talk_state": [
-    "biff.relay",
     "biff.talk_frame"
-  ],
-  "biff.tty": [
-    "biff.relay"
   ]
 }

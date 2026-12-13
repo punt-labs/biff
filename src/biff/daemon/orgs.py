@@ -11,7 +11,7 @@ from biff.relay_errors import RELAY_ERRORS, RelayLog
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["OrgRepos", "RepoDiscovery"]
 

@@ -1,6 +1,6 @@
 """NATS-backed relay using JetStream for messages and KV for sessions.
 
-``NatsRelay`` implements the :class:`~biff.relay.Relay` protocol using:
+``NatsRelay`` implements the :class:`~biff.relay_port.Relay` protocol using:
 
 - **NATS KV** (``biff-sessions`` bucket) for session/presence data
   with TTL-based expiry.  Keys are ``{repo}.{user}.{tty}``.

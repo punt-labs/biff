@@ -23,7 +23,7 @@ from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 
 class TestFormatAgentDrain:

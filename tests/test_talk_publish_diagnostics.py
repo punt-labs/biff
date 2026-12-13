@@ -20,7 +20,7 @@ from biff.commands.talk import (
 )
 from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
-from biff.relay import Relay
+from biff.relay_port import Relay
 from biff.talk_frame import TalkFrame
 from biff.talk_state import TalkState
 from biff.talk_types import TalkPhase

@@ -627,13 +627,13 @@ class TestExpandBranchPlan:
 
 def _open_session_files(home: Path, session_id: str, repo: str) -> str:
     """Leave the files an opened session has: marker, handle, unread status."""
+    from biff.active_marker import ActiveMarker
     from biff.session_handle import SessionHandleStore
-    from biff.session_registry import write_active_session
     from biff.session_routing import SessionRouting
 
     routing = SessionRouting(session_id)
     key = routing.session_key("kai")
-    write_active_session(repo, key, worktree_root=str(home / repo))
+    ActiveMarker(repo, key, str(home / repo)).write()
     data_root = home / ".punt-labs" / "biff"
     handle = SessionHandleStore(data_root / "sessions").write(routing, key)
     os.utime(handle, (1, 1))  # left by a run that began before this hook did

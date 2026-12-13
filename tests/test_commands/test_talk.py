@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.relay import Relay
+    from biff.relay_port import Relay
     from biff.talk_types import PendingInvite
 
 _KAI_KEY = "kai:kaihex01"

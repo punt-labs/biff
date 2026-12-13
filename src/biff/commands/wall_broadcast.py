@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from biff.models import WallPost
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["broadcast_wall_to_repos"]
 

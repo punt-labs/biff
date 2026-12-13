@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from biff.models import UserSession
-from biff.relay import Relay
+from biff.relay_port import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
 from tests._state import session_key_of

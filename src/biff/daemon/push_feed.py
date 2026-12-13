@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from biff.cli_context import CliContext
     from biff.daemon.talk_feed import TalkClient, TalkMessage, TalkSubscription
-    from biff.relay import Relay
+    from biff.relay_port import Relay
 
 __all__ = ["PushFeed", "PushTransport"]
 

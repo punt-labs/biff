@@ -56,7 +56,9 @@ for usage examples.
 
 ## Relays
 
-::: biff.relay.Relay
+::: biff.relay_port.Relay
+    options:
+      inherited_members: true
 
 ::: biff.relay.LocalRelay
 

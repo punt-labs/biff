@@ -10,9 +10,10 @@ biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
 biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"
 biff._vendored_guide,setup,adapters,no,
+biff.active_marker,core,adapters,no,
+biff.atomic_file,core,adapters,no,
 biff.caller_identity,core,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
-biff.changed_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
 biff.chunking,core,domain,no,
@@ -235,15 +236,17 @@ biff.plugins.claude_code.warning_claim,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
-biff.relay,daemon,adapters,yes,defines the Relay protocol and the file-backed LocalRelay in one module; the IO class decides the ring
+biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
 biff.relay_config,daemon,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.relay_errors,daemon,domain,yes,an exception vocabulary built from nats classes; it does no IO of its own
+biff.relay_port,daemon,domain,yes,the relay protocol and its session lifetime constant; structural types only, so application code depends on it instead of the adapters
 biff.relay_seed,core,domain,yes,"reads the process environment to build digests, which makes it less pure than the frame types beside it"
 biff.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
 biff.repl_display,cli,domain,no,
 biff.repl_notify,cli,domain,no,
 biff.repl_readline,cli,adapters,no,
+biff.repo_label,core,domain,yes,"a repo name as a person reads it; pure string handling"
 biff.repo_toggle,setup,application,no,
 biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
@@ -340,6 +343,7 @@ biff.tty,core,domain,yes,"naming and address parsing are pure, but claim_tty_nam
 biff.typed_yaml,core,adapters,no,
 biff.unloggable,core,domain,no,
 biff.unread,core,domain,no,
+biff.unread_status,core,domain,no,
 biff.unreadable_reply,core,domain,no,
 biff.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"
 biff.who_columns,core,domain,no,

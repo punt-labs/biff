@@ -6,7 +6,12 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from biff.models import UserSession
-from biff.relay import PRESENCE_LIVENESS_SECONDS
+
+# Presence liveness: a session is "live" only if it heartbeat within this
+# window (2x the 60s heartbeat interval).  Distinct from the 3-day storage
+# TTL — used to hide dead sessions from presence before their KV entry
+# expires.
+PRESENCE_LIVENESS_SECONDS = 120.0
 
 # Threshold for logging a session as "stopped responding" when /who runs
 # (DES-057).  Wider than PRESENCE_LIVENESS_SECONDS on purpose: a
@@ -16,7 +21,7 @@ from biff.relay import PRESENCE_LIVENESS_SECONDS
 # into and back out of the log.  3x the liveness window tolerates
 # several consecutive missed ticks (~4 missed heartbeats past the liveness
 # cutoff) before treating the row as a genuine orphan.
-DEAD_REPORT_SECONDS = PRESENCE_LIVENESS_SECONDS * 3
+_DEAD_REPORT_SECONDS = PRESENCE_LIVENESS_SECONDS * 3
 
 
 def live_sessions(sessions: Sequence[UserSession]) -> list[UserSession]:
@@ -38,11 +43,11 @@ def dead_sessions(sessions: Sequence[UserSession]) -> list[UserSession]:
     A session that shuts down cleanly deletes its own KV row and writes a
     wtmp logout event (``server/app.py``'s exit path). A row that is still
     PRESENT here but fails :meth:`~biff.models.UserSession.is_live` at
-    :data:`DEAD_REPORT_SECONDS` is therefore a session that died without
+    :data:`_DEAD_REPORT_SECONDS` is therefore a session that died without
     deregistering — killed, wedged, or a host that vanished — the orphan
     signature :func:`live_sessions` silently drops (DES-057).
     """
     now = datetime.now(UTC)
     return [
-        s for s in sessions if not s.is_live(now=now, ttl_seconds=DEAD_REPORT_SECONDS)
+        s for s in sessions if not s.is_live(now=now, ttl_seconds=_DEAD_REPORT_SECONDS)
     ]

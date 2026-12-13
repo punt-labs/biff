@@ -1,93 +1,86 @@
-"""Session registration helpers: the resumable TTY alias and the active marker."""
+"""Session registration: the resumable TTY alias."""
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
-from biff._stdlib import active_dir
 from biff.tty import claim_tty_name, validate_reclaimable_name
 
 if TYPE_CHECKING:
-    from biff.relay import Relay
+    from biff.relay_port import Relay
+
+__all__ = ["ResumableName"]
 
 logger = logging.getLogger(__name__)
 
 
-def write_active_session(
-    repo_name: str, session_key: str, worktree_root: str = ""
-) -> None:
-    """Mark a session as active so SessionEnd hooks can find it.
+@final
+class ResumableName:
+    """The TTY alias a session claims, preferring the one it last held.
 
-    Writes ``~/.punt-labs/biff/active/{safe_key}`` containing the session key,
-    repo name, and worktree root (one per line).  The SessionEnd hook reads
-    these files to find the sessions of the checkout it is closing.  Readers
-    accept a file without the third line.
+    A resumed session keeps its ``ttyN``: the relay remembers it as a hint under
+    the routing token (``tty_hex``, the session id under identity routing).
     """
-    d = active_dir()
-    d.mkdir(parents=True, exist_ok=True)
-    safe = session_key.replace(":", "-")
-    (d / safe).write_text(f"{session_key}\n{repo_name}\n{worktree_root}\n")
 
+    __slots__ = ("_relay", "_session_key", "_tty_hex", "_user")
 
-def write_marker(repo_name: str, session_key: str, worktree_root: str) -> None:
-    """Write the active-session marker, logging OSError rather than swallowing it.
+    _relay: Relay
+    _user: str
+    _tty_hex: str
+    _session_key: str
 
-    A missing marker breaks SessionEnd hook cleanup — failures must be
-    visible in logs so operators can diagnose them.
-    """
-    try:
-        write_active_session(repo_name, session_key, worktree_root=worktree_root)
-    except OSError as exc:
-        logger.warning("Failed to write active marker: %s", type(exc).__name__)
+    def __new__(cls, relay: Relay, user: str, tty_hex: str, session_key: str) -> Self:
+        """Name the alias of *session_key*, held by *user* on *relay*."""
+        self = super().__new__(cls)
+        self._relay = relay
+        self._user = user
+        self._tty_hex = tty_hex
+        self._session_key = session_key
+        return self
 
+    async def claim(self, preferred: str | None = None) -> str:
+        """Claim an alias, preferring *preferred*, else the one last held.
 
-async def claim_resumable_name(
-    relay: Relay,
-    user: str,
-    tty_hex: str,
-    session_key: str,
-    preferred_name: str | None = None,
-) -> str:
-    """Claim a TTY name for a session, preferring the alias it last held.
+        Raises:
+            ValueError: *preferred* was requested explicitly and is taken.
+        """
+        from_hint = preferred is None
+        name = await self._hint() if preferred is None else preferred
+        if name is None:
+            from_hint = False
+        try:
+            tty_name = await claim_tty_name(
+                self._relay, self._user, self._session_key, preferred=name
+            )
+        except ValueError:
+            # Only a name that came from the resume hint falls back: the prior
+            # ttyN was taken while this session was gone, so reassign the
+            # lowest-free alias.  Routing is unaffected (the inbox keys on the
+            # session_id); only the human-facing alias moves.  An explicitly
+            # requested name still raises to its caller.
+            if not from_hint:
+                raise
+            tty_name = await claim_tty_name(
+                self._relay, self._user, self._session_key, preferred=None
+            )
+            logger.info("prior alias %s taken on resume; reassigned %s", name, tty_name)
+        else:
+            if from_hint:
+                logger.info("reclaimed prior alias %s on resume", tty_name)
+        return tty_name
 
-    Raises:
-        ValueError: *preferred_name* was requested explicitly and is taken.
-    """
-    # Resume reclaim: when no name is explicitly requested, prefer
-    # the ttyN this session_id last held so a resumed session keeps its alias.
-    # The routing token (tty_hex) is the session_id under identity routing.
-    from_hint = False
-    if preferred_name is None:
-        # The reclaim hint value is team-writable and flows into a KV key /
-        # NATS subject via claim_tty_name — validate at this trust boundary.
-        # A malformed or namespace-colliding value is ignored (fall back to a
-        # fresh alias), never fed to claim_tty_name.
-        candidate = await relay.get_session_tty_hint(user, tty_hex)
-        if candidate is not None and validate_reclaimable_name(candidate) is None:
-            preferred_name = candidate
-            from_hint = True
-        elif candidate is not None:
+    async def _hint(self) -> str | None:
+        """Return the alias this session last held, or ``None`` when unusable.
+
+        The hint is team-writable and flows into a KV key and NATS subject via
+        ``claim_tty_name``, so it is validated here, at the trust boundary.  A
+        malformed or namespace-colliding value is ignored, never claimed.
+        """
+        candidate = await self._relay.get_session_tty_hint(self._user, self._tty_hex)
+        if candidate is None:
+            return None
+        if validate_reclaimable_name(candidate) is not None:
             logger.warning("ignoring malformed reclaim hint; using a fresh alias")
-    try:
-        tty_name = await claim_tty_name(
-            relay, user, session_key, preferred=preferred_name
-        )
-        if from_hint:
-            logger.info("reclaimed prior alias %s on resume", tty_name)
-    except ValueError:
-        # The fallback fires ONLY for a name that came from the resume hint
-        # (from_hint) — the prior ttyN was taken while this session was gone
-        # (edge case 6), so reassign the lowest-free alias.  Routing is
-        # unaffected: the inbox keys on the session_id, not the display alias;
-        # only the human-facing alias moves.  An explicitly-requested name
-        # (from_hint is False) still raises to its caller.
-        if not from_hint:
-            raise
-        tty_name = await claim_tty_name(relay, user, session_key, preferred=None)
-        logger.info(
-            "prior alias %s taken on resume; reassigned %s",
-            preferred_name,
-            tty_name,
-        )
-    return tty_name
+            return None
+        return candidate
