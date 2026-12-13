@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff._stdlib import active_dir
+from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.session_handle import SessionHandleStore
-from biff.session_registry import write_active_session
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
@@ -57,7 +57,7 @@ def _open(
     run: str = "",
 ) -> Path:
     """Leave a session's marker, unread file and handle; return the marker."""
-    write_active_session("repo", marker_key, worktree_root=str(tmp_path))
+    ActiveMarker("repo", marker_key, str(tmp_path)).write()
     unread = _ROUTING.unread_path(tmp_path / ".punt-labs" / "biff" / "unread")
     unread.parent.mkdir(parents=True, exist_ok=True)
     unread.write_text("{}")

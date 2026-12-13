@@ -12,13 +12,13 @@ from biff._stdlib import (
     get_repo_slug,
     sanitize_repo_name,
 )
+from biff.active_marker import ActiveMarker
 from biff.client.connection import DaemonError
 from biff.client.failures import FAILURES
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.plugins.claude_code.unread_file import write_unread_file
-from biff.session_registry import write_marker
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -102,7 +102,7 @@ class DaemonSessionOpener:
         # must find the handle that says which run wrote it.
         daemon.handles.write(routing, key)
         daemon.handles.write_run(routing, daemon.run_of(os.environ))
-        write_marker(repo_name, key, get_repo_common_root(where))
+        ActiveMarker(repo_name, key, get_repo_common_root(where)).write_logged()
         write_unread_file(
             routing.unread_path(daemon.unread_dir),
             UnreadSummary(count=0),

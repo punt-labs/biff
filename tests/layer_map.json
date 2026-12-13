@@ -12,6 +12,7 @@
   "biff._vendored_guide": "setup_adapters",
   "biff.caller_identity": "core_domain",
   "biff.caller_stamp": "setup_adapters",
+  "biff.active_marker": "core_adapters",
   "biff.atomic_file": "core_adapters",
   "biff.channel_check_pending": "daemon_adapters",
   "biff.channel_check_wire": "daemon_adapters",

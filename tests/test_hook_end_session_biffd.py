@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff._stdlib import active_dir, biff_data_dir
+from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
-from biff.session_registry import write_active_session
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def test_when_biffd_answers_fallback_no_sentinel_is_written(
 ) -> None:
     repo = _repo(tmp_path, monkeypatch)
     key = SessionRouting("sess-1").session_key("kai")
-    write_active_session("repo", key, worktree_root=str(repo))
+    ActiveMarker("repo", key, str(repo)).write()
     monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: _Declines())
 
     handled = handle_session_end({"session_id": "sess-1", "cwd": str(repo)})
@@ -87,7 +87,7 @@ def test_a_payload_naming_no_session_reaps_no_marker_even_with_biffd_down(
     repo = _repo(tmp_path, monkeypatch)
     keys = [SessionRouting(s).session_key("kai") for s in ("sess-1", "sess-2")]
     for key in keys:
-        write_active_session("repo", key, worktree_root=str(repo))
+        ActiveMarker("repo", key, str(repo)).write()
     monkeypatch.setattr(DaemonSessionCloser, "for_host", lambda: _Declines())
 
     handled = handle_session_end({**payload, "cwd": str(repo)})

@@ -50,3 +50,4 @@
 {"ts":"2026-12-13T20:40:06Z","commit":"2befbd3d","source":null,"modules_scanned":347,"violations":101,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-13T20:41:39Z","commit":"16906932","source":null,"modules_scanned":347,"violations":100,"verdict":"pass","added":[],"removed":["biff.commands._relay_line -> biff.relay"]}
 {"ts":"2026-12-13T20:43:58Z","commit":"28ab4301","source":null,"modules_scanned":348,"violations":98,"verdict":"pass","added":[],"removed":["biff.commands.write_routing -> biff._stdlib","biff.formatting -> biff._stdlib"]}
+{"ts":"2026-12-13T20:45:45Z","commit":"d2fbe616","source":null,"modules_scanned":349,"violations":96,"verdict":"pass","added":[],"removed":["biff.plugins.claude_code.daemon_session -> biff.session_registry","biff.session_registry -> biff._stdlib"]}

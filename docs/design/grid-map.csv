@@ -12,6 +12,7 @@ biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for h
 biff._vendored_guide,setup,adapters,no,
 biff.caller_identity,core,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
+biff.active_marker,core,adapters,no,
 biff.atomic_file,core,adapters,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats

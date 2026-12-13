@@ -153,9 +153,6 @@
   "biff.integration.wall_voice": [
     "biff.integration.vox"
   ],
-  "biff.plugins.claude_code.daemon_session": [
-    "biff.session_registry"
-  ],
   "biff.plugins.claude_code.unread_file": [
     "biff.server.display_queue"
   ],
@@ -212,9 +209,6 @@
   ],
   "biff.server.tools.poll_config": [
     "biff.config"
-  ],
-  "biff.session_registry": [
-    "biff._stdlib"
   ],
   "biff.supervision.biffd": [
     "biff.run_dir"

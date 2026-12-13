@@ -247,7 +247,6 @@
     "biff.server",
     "biff.server.display_queue",
     "biff.session_edit",
-    "biff.session_registry",
     "biff.talk_frame",
     "biff.talk_lines",
     "biff.talk_outbox",
