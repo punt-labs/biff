@@ -51,12 +51,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Presence liveness: a session is "live" only if it heartbeat within this
-# window (2x the 60s heartbeat interval).  Distinct from the 3-day storage
-# TTL — used to hide dead sessions from presence before their KV entry
-# expires.
-PRESENCE_LIVENESS_SECONDS = 120.0
-
 
 def atomic_write(path: Path, content: str) -> None:
     """Atomically write *content* to *path* using temp-file-then-replace.
