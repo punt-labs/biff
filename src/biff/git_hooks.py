@@ -28,6 +28,8 @@ HOOKS_DIR_UNRESOLVED_NOTICE = (
 # identify and remove our additions without touching other hooks.
 _MARKER_START = "# >>> biff hook dispatcher (DES-017)"
 _MARKER_END = "# <<< biff hook dispatcher"
+# What is left of a hook once the biff block is gone, when nothing else was in it.
+_EMPTY_HOOK_BODIES = frozenset({"", "#!/usr/bin/env bash", "#!/bin/sh"})
 
 
 def resolve_hooks_dir(repo_root: Path) -> Path | None:
@@ -202,29 +204,27 @@ def remove_git_hooks(repo_root: Path | None = None) -> list[str]:
     if hooks_dir is None or not hooks_dir.is_dir():
         return []
 
-    removed: list[str] = []
-    for name in GIT_HOOKS:
-        hook_path = hooks_dir / name
-        # Regular files only: a symlinked hook path is not ours — never follow
-        # it to read/rewrite/delete its target; a missing or non-file path has
-        # nothing of ours to remove.
-        if not is_regular_file(hook_path):
-            continue
+    return [name for name in GIT_HOOKS if _strip_biff_block(hooks_dir / name)]
 
-        content = hook_path.read_text()
-        if not _has_biff_block(content):
-            continue
 
-        cleaned = _remove_biff_block(content)
-        # If only shebang + whitespace remains, delete the file.
-        stripped = cleaned.strip()
-        if not stripped or stripped == "#!/usr/bin/env bash" or stripped == "#!/bin/sh":
-            hook_path.unlink()
-        else:
-            hook_path.write_text(cleaned)
-        removed.append(name)
+def _strip_biff_block(hook_path: Path) -> bool:
+    """Remove the biff block from one hook file; return True if it had one.
 
-    return removed
+    Regular files only: a symlinked hook path is not ours — never follow it to
+    read/rewrite/delete its target; a missing or non-file path has nothing of
+    ours to remove.  A file left holding only a shebang is deleted.
+    """
+    if not is_regular_file(hook_path):
+        return False
+    content = hook_path.read_text()
+    if not _has_biff_block(content):
+        return False
+    cleaned = _remove_biff_block(content)
+    if cleaned.strip() in _EMPTY_HOOK_BODIES:
+        hook_path.unlink()
+    else:
+        hook_path.write_text(cleaned)
+    return True
 
 
 def check_git_hooks(repo_root: Path | None = None) -> list[str]:

@@ -1956,14 +1956,11 @@
     "future_annotations": 1.0
   },
   "src/biff/git_hooks.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.2,
-    "max_complexity": 11.0,
-    "avg_complexity": 4.8,
-    "module_size": 128.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
+    "avg_params": 1.18,
+    "max_complexity": 8.0,
+    "avg_complexity": 4.36,
+    "module_size": 126.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
