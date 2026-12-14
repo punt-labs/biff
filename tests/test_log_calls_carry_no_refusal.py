@@ -285,7 +285,7 @@ _ALLOWED: dict[_Key, str] = {
     ),
     (
         "plugins/claude_code/session_output.py",
-        "SessionOutput.warned",
+        "with_channel_warning",
         "exc_info=True",
     ): ("local policy checks"),
     (

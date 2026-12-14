@@ -877,14 +877,14 @@ def cc_post_pr() -> None:
 
 
 def _run_session_start(*, resume: bool) -> None:
-    from biff.plugins.claude_code.session_output import SessionOutput  # noqa: PLC0415
+    from biff.plugins.claude_code.session_output import with_channel_warning  # noqa: PLC0415
 
     data = _read_hook_input()
     note = _open_session(data)
     context = handle_session_resume() if resume else handle_session_start(data)
     if note:
         context = f"{context} {note}"
-    _emit(SessionOutput.warned(_hook_context("SessionStart", context), data))
+    _emit(with_channel_warning(_hook_context("SessionStart", context), data))
 
 
 def _session_gate(*, resume: bool) -> None:

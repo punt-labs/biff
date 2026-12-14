@@ -21,7 +21,7 @@ from biff.plugins.claude_code.launch_flag import LaunchFlagGate
 from biff.plugins.claude_code.managed_policy import ManagedPolicy
 from biff.plugins.claude_code.managed_sources import ManagedSources
 from biff.plugins.claude_code.poll_command import PollCommand
-from biff.plugins.claude_code.session_output import SessionOutput
+from biff.plugins.claude_code.session_output import with_channel_warning
 from biff.plugins.claude_code.startup_warning import StartupWarning
 from biff.plugins.claude_code.warning_claim import WarningClaim
 
@@ -178,7 +178,7 @@ class TestClaimErrorsAreNarrow:
         self,
     ) -> None:
         with patch.object(WarningClaim, "for_hook", side_effect=TypeError("bug")):
-            out = SessionOutput.warned(BASE, {"source": "startup"})
+            out = with_channel_warning(BASE, {"source": "startup"})
         assert "could not check whether channels are live" in _text(out)
 
 
@@ -315,7 +315,7 @@ class TestSessionOutputFailure:
 
     def test_the_model_is_told_the_check_failed(self) -> None:
         with patch.object(StartupWarning, "for_machine", side_effect=OSError("boom")):
-            out = SessionOutput.warned(BASE, {"source": "startup"})
+            out = with_channel_warning(BASE, {"source": "startup"})
         assert "systemMessage" not in out
         assert _text(out) == (
             "Biff session starting. biff could not check whether channels are "
