@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff._stdlib import expand_bead_id
 from biff.cli_daemon_wire import WireResult
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
@@ -230,7 +229,7 @@ class DaemonCommand:
         written the plan is already published; the error says the edit gate will
         deny until it can be.
         """
-        message = expand_bead_id(message)
+        message = PlanMarker.expanded(message)
         answer = await self.call("plan", message=message)
         try:
             if not answer.result.error:

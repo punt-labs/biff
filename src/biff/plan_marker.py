@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import final
 
-from biff._stdlib import get_repo_common_root
+from biff._stdlib import expand_bead_id, get_repo_common_root
 from biff.markers import clear_plan_marker, write_plan_marker
 from biff.session_routing import ID_RE
 
@@ -20,8 +20,13 @@ class PlanMarker:
     carries no repository), and a bead id expands against the caller's
     repository, so only the calling process can do either; a daemon that runs
     the engine's ``plan`` cannot.
-    Callers expand a bead id with ``biff._stdlib.expand_bead_id`` first.
+    Callers expand a bead id with :meth:`expanded` first.
     """
+
+    @staticmethod
+    def expanded(message: str) -> str:
+        """Return *message*, a bare bead id expanded to its title when known."""
+        return expand_bead_id(message)
 
     @staticmethod
     def declared_session() -> str | None:
