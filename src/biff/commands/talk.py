@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     from biff.relay_port import Relay
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
-    from biff.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
 
@@ -78,23 +77,23 @@ class TalkContext(Protocol):
 
 
 async def accept_invite(
-    ctx: TalkContext,
-    *,
-    user: str,
-    pending: PendingInvite,
-    relay_key: str,
-    display: str,
-    resolve_tty: str,
-    message: str,
+    ctx: TalkContext, target: TalkTarget, *, message: str
 ) -> CommandResult:
-    """Accept a pending invite, refusing if it would clobber a live talk.
+    """Accept the invite *target* answers, refusing if it would clobber a live talk.
 
     Accepting B's invite while CONNECTED to a *different* peer A (or INVITING a
     different peer) would overwrite the live connection with no end frame — the
     accept-path twin of the new-invite clobber.  The invited session's key is
-    *relay_key*; the same-partner cases (a mutual glare completing, or an
-    idempotent re-accept of the current partner) share that key and pass.
+    the target's *relay_key*; the same-partner cases (a mutual glare completing,
+    or an idempotent re-accept of the current partner) share that key and pass.
+
+    Raises:
+        ValueError: *target* answers no invite.
     """
+    user, relay_key, pending = target.user, target.relay_key, target.pending
+    if pending is None:
+        msg = f"{user} has no invite to accept."
+        raise ValueError(msg)
     talk_state = ctx.talk
     if talk_state.phase is not TalkPhase.IDLE and talk_state.partner_key != relay_key:
         return Acceptance.busy(talk_state)
@@ -109,8 +108,8 @@ async def accept_invite(
     # Name the connected partner by the inviter's DISPLAY tty (``ttyN``), not the
     # session-key hex, so the connected hint reads ``talk user:ttyN`` — the
     # address ``/who`` shows and ``SessionAddress.talk_target`` matches.
-    partner_tty = pending.tty or resolve_tty
-    accept_display = f"{user}:{partner_tty}" if partner_tty else display
+    partner_tty = pending.tty or target.resolve_tty
+    accept_display = f"{user}:{partner_tty}" if partner_tty else target.display
     acceptance = Acceptance(talk_state, accept_display, message)
     talk_state.begin_connected(
         partner=user, partner_tty=partner_tty, partner_key=relay_key
@@ -119,15 +118,9 @@ async def accept_invite(
 
 
 async def invite(
-    ctx: TalkContext,
-    *,
-    user: str,
-    relay_key: str,
-    display: str,
-    resolve_tty: str,
-    message: str,
+    ctx: TalkContext, target: TalkTarget, *, message: str
 ) -> CommandResult:
-    """Start a fresh invite to *user* from an idle session.
+    """Start a fresh invite to the session *target* names from an idle session.
 
     :func:`talk` routes here only while idle, so a live talk is never
     abandoned without an end frame.  The invite carries no text: *message*, the
@@ -136,9 +129,12 @@ async def invite(
     """
     talk_state = ctx.talk
     talk_state.begin_invite(
-        partner=user, partner_tty=resolve_tty, partner_key=relay_key, opening=message
+        partner=target.user,
+        partner_tty=target.resolve_tty,
+        partner_key=target.relay_key,
+        opening=message,
     )
-    return await Invitation(talk_state, display).send()
+    return await Invitation(talk_state, target.display).send()
 
 
 async def send_line(
@@ -430,15 +426,7 @@ async def talk(
             error=True,
         )
     if target.pending is not None:
-        done = await accept_invite(
-            ctx,
-            user=target.user,
-            pending=target.pending,
-            relay_key=relay_key,
-            display=display,
-            resolve_tty=target.resolve_tty,
-            message=message,
-        )
+        done = await accept_invite(ctx, target, message=message)
     elif (
         talk_state.phase is TalkPhase.CONNECTED and talk_state.partner_key == relay_key
     ):
@@ -448,12 +436,5 @@ async def talk(
         # the call that sent it, perhaps in another terminal on this session.
         return Acceptance.busy(talk_state)
     else:
-        done = await invite(
-            ctx,
-            user=target.user,
-            relay_key=relay_key,
-            display=display,
-            resolve_tty=target.resolve_tty,
-            message=message,
-        )
+        done = await invite(ctx, target, message=message)
     return Acceptance.settled(done, talk_state, relay_key)

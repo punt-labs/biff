@@ -21,6 +21,7 @@ import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
 from biff.cli_context import CliContext
 from biff.commands._result import CommandResult
+from biff.commands._talk_target import TalkTarget
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.params import Params
 from biff.daemon.talk_channel import TalkChannel
@@ -197,11 +198,13 @@ async def _accept_eric(kai: CliContext, message: str) -> CommandResult:
     pending = kai.talk.pending_invites["eric"]
     return await talk_commands.accept_invite(
         kai,
-        user="eric",
-        pending=pending,
-        relay_key=_ERIC_KEY,
-        display="eric:tty2",
-        resolve_tty="tty2",
+        TalkTarget(
+            user="eric",
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            pending=pending,
+        ),
         message=message,
     )
 
@@ -240,10 +243,13 @@ class TestInvite:
     async def test_idle_invite_sets_inviting_phase(self, kai: CliContext) -> None:
         result = await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message="",
         )
         assert not result.error
@@ -253,6 +259,18 @@ class TestInvite:
 
 
 class TestAcceptInvite:
+    async def test_target_without_an_invite_is_refused(self, kai: CliContext) -> None:
+        target = TalkTarget(
+            user="eric",
+            relay_key=_ERIC_KEY,
+            display="eric:tty2",
+            resolve_tty="tty2",
+            pending=None,
+        )
+        with pytest.raises(ValueError, match="no invite to accept"):
+            await talk_commands.accept_invite(kai, target, message="")
+        assert kai.talk.phase is TalkPhase.IDLE
+
     async def test_accept_connects_and_consumes(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -260,11 +278,13 @@ class TestAcceptInvite:
         pending = _feed_invite_from_eric(kai)
         result = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message="",
         )
         assert not result.error
@@ -281,11 +301,13 @@ class TestAcceptInvite:
         pending = _feed_invite_from_eric(kai)
         result = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message="on my way",
         )
         assert _went("on my way") in result.text
@@ -660,11 +682,13 @@ class TestAcceptInvite:
         assert kai.talk.consume_pending_invite("eric") is not None
         result = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message="hi",
         )
         assert result.error
@@ -1054,11 +1078,13 @@ class TestAcceptInvite:
         monkeypatch.setattr(TalkState, "send_accept", _quiet)
         accepted = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=kai.talk.pending_invites["eric"],
-            relay_key="eric:erichex3",
-            display="eric:tty3",
-            resolve_tty="tty3",
+            TalkTarget(
+                user="eric",
+                relay_key="eric:erichex3",
+                display="eric:tty3",
+                resolve_tty="tty3",
+                pending=kai.talk.pending_invites["eric"],
+            ),
             message="",
         )
         assert not accepted.error
@@ -1149,11 +1175,13 @@ class TestAcceptInvite:
         monkeypatch.setattr(TalkState, "send_accept", _unreachable)
         return await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message=message,
         )
 
@@ -1186,11 +1214,13 @@ class TestAcceptInvite:
         monkeypatch.setattr(TalkState, "send_message", _unreachable)
         result = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message="on my way",
         )
         assert result.error
@@ -1208,11 +1238,13 @@ class TestAcceptInvite:
         )
         result = await talk_commands.accept_invite(
             kai,
-            user="eric",
-            pending=pending,
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=pending,
+            ),
             message="",
         )
         assert result.error
@@ -1513,10 +1545,13 @@ class TestALineTheEndDropped:
         monkeypatch.setattr(TalkState, "send_invite", _unreachable)
         result = await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message="hi bob",
         )
         assert result.error
@@ -1937,10 +1972,13 @@ class TestAnEarlierTalksLine:
     async def _invite_eric(kai: CliContext, line: str) -> CommandResult:
         return await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message=line,
         )
 
@@ -2112,10 +2150,13 @@ class TestEveryCutOffLineIsNamed:
         monkeypatch.setattr(TalkState, "send_invite", _quiet)
         invited = await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message="new",
         )
         assert _not_sent("held") in invited.text  # neither line ever left
@@ -2194,10 +2235,13 @@ class TestNoLineVanishes:
             await _accept_eric(kai, "yo")
         invited = await talk_commands.invite(
             kai,
-            user="bob",
-            relay_key="bob:bobhex01",
-            display="bob:tty3",
-            resolve_tty="tty3",
+            TalkTarget(
+                user="bob",
+                relay_key="bob:bobhex01",
+                display="bob:tty3",
+                resolve_tty="tty3",
+                pending=None,
+            ),
             message="",
         )
         assert _went("hi") in invited.text
@@ -2329,10 +2373,13 @@ class TestEveryLineReachesSomeone:
         assert _not_sent("for eric") in ended.text  # the accept never went
         await talk_commands.invite(
             kai,
-            user="bob",
-            relay_key="bob:bobhex01",
-            display="bob:tty3",
-            resolve_tty="tty3",
+            TalkTarget(
+                user="bob",
+                relay_key="bob:bobhex01",
+                display="bob:tty3",
+                resolve_tty="tty3",
+                pending=None,
+            ),
             message="",
         )
         assert "for eric" not in (await TalkReadout.take(kai)).text()
@@ -2701,10 +2748,13 @@ class TestAHeldLineIsNotSentNotLost:
         await _register_eric(kai.relay)
         invited = await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message="first",
         )
         assert not invited.error
@@ -2722,10 +2772,13 @@ class TestAHeldLineIsNotSentNotLost:
         await _register_eric(kai.relay)
         await talk_commands.invite(
             kai,
-            user="eric",
-            relay_key=_ERIC_KEY,
-            display="eric:tty2",
-            resolve_tty="tty2",
+            TalkTarget(
+                user="eric",
+                relay_key=_ERIC_KEY,
+                display="eric:tty2",
+                resolve_tty="tty2",
+                pending=None,
+            ),
             message="first",
         )
         ended = (await talk_commands.TalkEnding.begin(kai)).reply(kai.talk)
