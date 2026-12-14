@@ -10,6 +10,7 @@ from biff.server import entrypoints
 from biff.server.entrypoints import McpServerOptions
 
 if TYPE_CHECKING:
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.status_display import StatusDisplay
 
@@ -48,7 +49,10 @@ def built(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str | None]
 
 def _create(options: McpServerOptions, default_user: str | None) -> None:
     options.create_server(
-        cast("RepoToggle", None), cast("StatusDisplay", None), default_user=default_user
+        cast("RepoToggle", None),
+        cast("ConfigFiles", None),
+        cast("StatusDisplay", None),
+        default_user=default_user,
     )
 
 

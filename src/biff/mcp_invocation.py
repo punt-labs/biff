@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.status_display import StatusDisplay
     from biff.usage import UsageCapture
@@ -20,4 +21,5 @@ class McpInvocation:
     user: str | None
     usage: UsageCapture
     toggle: RepoToggle
+    config_files: ConfigFiles
     display: StatusDisplay

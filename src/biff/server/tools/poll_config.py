@@ -10,8 +10,6 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from biff.config import ensure_gitignore_yaml, load_yaml_local, write_yaml_config
-
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
@@ -82,12 +80,9 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
 
         repo_root = state.checkout.repo_root
         if repo_root is not None:
-            existing = load_yaml_local(repo_root)
+            existing = state.config_files.personal(repo_root)
             existing["poll_interval"] = parsed or 0  # never 0.0: that is rejected above
-            write_yaml_config(repo_root, existing, local=True)
-            # config.local.yaml is per-user; keep it out of git even when a
-            # user has not run interactive configuration.
-            ensure_gitignore_yaml(repo_root)
+            state.config_files.save(repo_root, existing, local=True)
 
         if state.unread_path is not None:  # the nudge hook speaks only while "True"
             state.unread_path.with_suffix(".polling").write_text(

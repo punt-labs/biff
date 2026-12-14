@@ -120,3 +120,5 @@
 {"ts":"2026-12-14T16:14:27Z","commit":"2dfb1efb","source":null,"modules_scanned":377,"violations":43,"verdict":"pass","added":[],"removed":["biff.integration.wall_voice -> biff.integration.vox"]}
 {"ts":"2026-12-14T16:16:27Z","commit":"07b44b9c","source":null,"modules_scanned":377,"violations":43,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T16:21:58Z","commit":"0e06f0a3","source":null,"modules_scanned":377,"violations":43,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T16:37:30Z","commit":"bec980f9","source":null,"modules_scanned":379,"violations":41,"verdict":"pass","added":[],"removed":["biff.server.tools.biff_relay -> biff.config","biff.server.tools.poll_config -> biff.config"]}
+{"ts":"2026-12-14T16:37:46Z","commit":"bec980f9","source":null,"modules_scanned":379,"violations":41,"verdict":"pass","added":[],"removed":[]}

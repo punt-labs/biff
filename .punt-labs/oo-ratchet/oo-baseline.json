@@ -24,7 +24,7 @@
     "avg_params": 1.44,
     "max_complexity": 7.0,
     "avg_complexity": 3.33,
-    "module_size": 93.0,
+    "module_size": 98.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -919,6 +919,16 @@
     "module_size": 71.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/config_files_port.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 20.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2117,7 +2127,7 @@
     "avg_params": 0.0,
     "max_complexity": 0.0,
     "avg_complexity": 0.0,
-    "module_size": 14.0,
+    "module_size": 16.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3260,10 +3270,10 @@
   },
   "src/biff/server/entrypoints.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.33,
     "max_complexity": 2.0,
     "avg_complexity": 1.67,
-    "module_size": 48.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3296,7 +3306,7 @@
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 35.0,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3306,7 +3316,7 @@
     "avg_params": 1.67,
     "max_complexity": 2.0,
     "avg_complexity": 1.67,
-    "module_size": 60.0,
+    "module_size": 62.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3395,7 +3405,7 @@
     "avg_params": 1.0,
     "max_complexity": 4.0,
     "avg_complexity": 2.5,
-    "module_size": 58.0,
+    "module_size": 60.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3405,7 +3415,7 @@
     "avg_params": 0.0,
     "max_complexity": 3.0,
     "avg_complexity": 2.5,
-    "module_size": 46.0,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3445,7 +3455,7 @@
     "avg_params": 2.33,
     "max_complexity": 7.0,
     "avg_complexity": 3.33,
-    "module_size": 53.0,
+    "module_size": 45.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3465,7 +3475,7 @@
     "avg_params": 1.33,
     "max_complexity": 6.0,
     "avg_complexity": 3.67,
-    "module_size": 59.0,
+    "module_size": 57.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3475,7 +3485,7 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 35.0,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4089,6 +4099,16 @@
     "module_size": 86.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/yaml_config_files.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 31.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

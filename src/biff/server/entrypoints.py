@@ -13,6 +13,7 @@ from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
 
 if TYPE_CHECKING:
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.server.channel_server import ChannelServer
     from biff.server.state import ServerState
@@ -32,6 +33,7 @@ class McpServerOptions:
     def create_server(
         self,
         toggle: RepoToggle,
+        config_files: ConfigFiles,
         display: StatusDisplay,
         *,
         default_user: str | None = None,
@@ -42,7 +44,9 @@ class McpServerOptions:
         named = self.user or default_user
         resolved = load_mcp_config(user_override=named)
 
-        return McpServerBuilder(resolved, self, named, toggle, display).create_server()
+        return McpServerBuilder(
+            resolved, self, named, toggle, config_files, display
+        ).create_server()
 
     def _observed_server(self, ctx: typer.Context) -> ChannelServer[ServerState]:
         invocation = ctx.find_object(McpInvocation)
@@ -50,7 +54,10 @@ class McpServerOptions:
             msg = "the root CLI callback did not register an MCP invocation"
             raise RuntimeError(msg)
         server = self.create_server(
-            invocation.toggle, invocation.display, default_user=invocation.user
+            invocation.toggle,
+            invocation.config_files,
+            invocation.display,
+            default_user=invocation.user,
         )
         server.observe_usage(invocation.usage)
         return server

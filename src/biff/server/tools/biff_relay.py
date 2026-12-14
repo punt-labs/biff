@@ -9,15 +9,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.config import (
-    ensure_gitignore_yaml,
-    load_yaml_config,
-    load_yaml_local,
-    relay_layers_error,
-    relay_section_to_write,
-    write_yaml_config,
-)
-
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
@@ -72,7 +63,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         if repo_root is None:
             return "Error: not in a git repository."
 
-        section = relay_section_to_write(url, auth, relay_type)
+        files = state.config_files
+        section = files.relay_section(url, auth, relay_type)
         if isinstance(section, str):
             return section
 
@@ -87,14 +79,12 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         # Build a fresh relay section -- changing the relay invalidates prior
         # auth in the SAME file. A relay chosen in config.local.yaml wins over
         # config.yaml (per file, not key by key); clear it separately if needed.
-        shared, personal = load_yaml_config(repo_root), load_yaml_local(repo_root)
+        shared, personal = files.shared(repo_root), files.personal(repo_root)
         existing = personal if local else shared
         existing["relay"] = section
-        if problem := relay_layers_error(shared, personal):
+        if problem := files.layers_error(shared, personal):
             return f"Error: that relay would leave the config unusable: {problem}"
-        write_yaml_config(repo_root, existing, local=local)
-        # Keep config.local.yaml out of git once .punt-labs/biff/ exists.
-        ensure_gitignore_yaml(repo_root)
+        files.save(repo_root, existing, local=local)
         return (
             f"Relay set to {section['type']} in {_target(local=local)}. "
             "Restart Claude Code for the new relay to take effect."

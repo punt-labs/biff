@@ -19,6 +19,7 @@ from biff.server.daemon_write_tools import DaemonWriteTools
 from biff.server.launch import McpLaunch
 
 if TYPE_CHECKING:
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.server.channel_server import ChannelServer
     from biff.server.mcp_link import McpLink
@@ -42,11 +43,12 @@ class McpAssembly:
     # The user either --user spelling names, None for none: what biffd is told.
     named_user: str | None
     toggle: RepoToggle
+    config_files: ConfigFiles
     display: StatusDisplay
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        launch = McpLaunch(self.resolved, self.toggle, self.display)
+        launch = McpLaunch(self.resolved, self.toggle, self.config_files, self.display)
         state = launch.state()
         # Only a --user name goes to biffd. Without one biffd resolves the user,
         # as it does for the session's hooks, so the two cannot name different

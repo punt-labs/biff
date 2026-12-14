@@ -14,6 +14,7 @@ from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.state import ServerState
 from biff.server.state_factory import StateBlueprint
 from biff.tty import build_session_key
+from biff.yaml_config_files import YamlConfigFiles
 
 
 class StateFields(TypedDict, total=False):
@@ -41,6 +42,7 @@ def create_state(config: BiffConfig, **fields: Unpack[StateFields]) -> ServerSta
     state = StateBlueprint(
         config,
         CliInvocation.repo_toggle(),
+        YamlConfigFiles(),
         status_display(),
         **fields,
     ).build()

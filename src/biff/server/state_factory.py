@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from biff.checkout import Checkout
+from biff.config_files_port import ConfigFiles
 from biff.models import BiffConfig
 from biff.repo_toggle_port import RepoToggle
 from biff.server.state import ServerState
@@ -31,6 +32,7 @@ class StateBlueprint:
 
     config: BiffConfig
     toggle: RepoToggle
+    config_files: ConfigFiles
     display: StatusDisplay
     unread_path: Path | None = None
     unread_dir: Path | None = None
@@ -59,6 +61,7 @@ class StateBlueprint:
             unread_dir=self.unread_dir,
             checkout=self._checkout(),
             toggle=self.toggle,
+            config_files=self.config_files,
             display=self.display,
         )
 

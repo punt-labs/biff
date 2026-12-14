@@ -12,6 +12,7 @@ from biff.config import ResolvedConfig
 from biff.server.mcp_assembly import McpAssembly
 
 if TYPE_CHECKING:
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.server.channel_server import ChannelServer
     from biff.server.entrypoints import McpServerOptions
@@ -30,6 +31,7 @@ class McpServerBuilder:
     # The user a --user option names; None means biffd names the session.
     _named_user: str | None
     _toggle: RepoToggle
+    _config_files: ConfigFiles
     _display: StatusDisplay
 
     def create_server(self) -> ChannelServer[ServerState]:
@@ -39,6 +41,7 @@ class McpServerBuilder:
             self._options.user,
             self._named_user,
             self._toggle,
+            self._config_files,
             self._display,
         ).server()
 

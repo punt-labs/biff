@@ -78,14 +78,8 @@
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
   ],
-  "biff.server.tools.biff_relay": [
-    "biff.config"
-  ],
   "biff.server.tools.biff_toggle": [
     "biff._stdlib"
-  ],
-  "biff.server.tools.poll_config": [
-    "biff.config"
   ],
   "biff.talk_state": [
     "biff.talk_frame"
