@@ -775,3 +775,4 @@
 {"ts":"2026-12-14T15:13:36Z","commit":"4a37965a","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/run_dir.py":{"max_lcom":[0.578,0.0],"avg_lcom":[0.578,0.0]}}}
 {"ts":"2026-12-14T15:14:33Z","commit":"e8d61d2e","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/local_tty_names.py":{"max_lcom":[0.727,0.222],"avg_lcom":[0.727,0.222]}}}
 {"ts":"2026-12-14T15:15:44Z","commit":"725be45c","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/harness_records.py":{"max_lcom":[0.727,0.0],"avg_lcom":[0.727,0.0]}}}
+{"ts":"2026-12-14T15:17:50Z","commit":"16810b41","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/spill.py":{"max_lcom":[0.726,0.444],"avg_lcom":[0.726,0.444]}}}
