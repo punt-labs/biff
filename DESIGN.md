@@ -9746,13 +9746,13 @@ with its command. A `watch` on the session shows `biffd connection lost:
 session ended`. A watcher that shares the asking session is not told.
 
 A `read` and an end (or an expiry) of the same session exclude each other
-(`Session.exclusive`): the read holds the session from its fetch to the merge into
+(`Session.hold.exclusive()`): the read holds the session from its fetch to the merge into
 the outbox, the end holds it while it files the outbox back and drains the relay,
 so a read cannot fetch mail between the end's snapshot and its drain. A `read` that
 runs after the end is refused with `session_ended`. The sweep takes the same hold,
 and files back the outbox of a session it expires. `session use` only names a
 record and moves no mail, so it needs no hold. Retiring a session drops its
-entry in the table's lock map. `Session.exclusive` stops an end or an expiry from running between a read's
+entry in the table's lock map. `Session.hold.exclusive()` stops an end or an expiry from running between a read's
 fetch and its merge; it does not protect a read that is itself cancelled there (its
 connection closes) or a daemon that dies there, which `mail-refile.tex` still
 models as `SessionEndDuringRead` and PL-1753 tracks. An end names its target

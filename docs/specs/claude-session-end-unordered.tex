@@ -1110,7 +1110,7 @@ forever.  So:
 \end{quote}
 
 $ExpireClaude$ waits for a read in flight ($flightN = 0$), as the code's
-expiry does: it takes the session's lock (\texttt{held.exclusive()} in the sweep), which a
+expiry does: it takes the session's lock (\texttt{held.hold.exclusive()} in the sweep), which a
 read holds from before its consuming fetch to its hand-over.  So the plain statement
 $AG\,(\,recState = rsDormant \land age = maxAge \Rightarrow enabled(ExpireClaude)\,)$
 is \textbf{FALSE} in this model, and says something true about the code: a dormant
