@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.cli_context import CliContext
 from biff.commands.wall import wall
 from biff.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
@@ -65,7 +66,7 @@ class TestNotifyWarning:
         repo = _repo(tmp_path)
         RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT).enable()
         with patch("biff.doctor.find_git_root", return_value=repo):
-            result = _check_ci_workflow()
+            result = _check_ci_workflow(GitCheckoutDeployments())
         assert not result.passed
         assert "BIFF_RELAY_URL" in result.message
 

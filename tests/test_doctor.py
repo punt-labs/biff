@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.doctor import (
     BIFF_COMMANDS,
     Diagnostics,
@@ -22,7 +23,8 @@ from biff.doctor import (
     _test_nats_connection,
 )
 from biff.models import RelayAuth
-from biff.plugins.contract import CheckResult, PluginRegistry
+from biff.plugins.contract import CheckResult
+from tests._deployed_registry import deployed_registry
 
 
 def _relay_dir(repo: Path) -> Path:
@@ -157,7 +159,7 @@ class TestCheckGitHooks:
             patch("biff.doctor.find_git_root", return_value=tmp_path),
             patch("biff.doctor.is_enabled", return_value=True),
         ):
-            result = _check_git_hooks()
+            result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is False
         assert "biff enable --scope project" in result.message
         # Hooks come from enable, the repo-level verb — not from machine-scope install.
@@ -168,7 +170,7 @@ class TestCheckGitHooks:
             patch("biff.doctor.find_git_root", return_value=tmp_path),
             patch("biff.doctor.is_enabled", return_value=False),
         ):
-            result = _check_git_hooks()
+            result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is True
         assert "skipped" in result.message
 
@@ -388,7 +390,7 @@ class TestCheckEnvironment:
         for mock in [mock_gh, mock_ucmds, mock_biff]:
             mock.return_value = CheckResult("test", True, "ok", required=False)  # type: ignore[attr-defined]
 
-        assert Diagnostics(PluginRegistry()).run() == 0
+        assert Diagnostics(deployed_registry()).run() == 0
 
     @patch("biff.doctor._check_biff_file")
     @patch("biff.doctor._check_relay")
@@ -408,7 +410,7 @@ class TestCheckEnvironment:
         for mock in [mock_gh, mock_ucmds, mock_biff]:
             mock.return_value = CheckResult("test", True, "ok", required=False)  # type: ignore[attr-defined]
 
-        assert Diagnostics(PluginRegistry()).run() == 1
+        assert Diagnostics(deployed_registry()).run() == 1
 
     @patch("biff.doctor._check_biff_file")
     @patch("biff.doctor._check_relay")
@@ -428,4 +430,4 @@ class TestCheckEnvironment:
         for mock in [mock_gh, mock_ucmds, mock_biff]:
             mock.return_value = CheckResult("test", False, "missing", required=False)  # type: ignore[attr-defined]
 
-        assert Diagnostics(PluginRegistry()).run() == 0
+        assert Diagnostics(deployed_registry()).run() == 0

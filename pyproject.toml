@@ -335,6 +335,7 @@ prefixes = [
     "cli_daemon",
     "cli_daemon_doctor",
     "cli_direct_wall",
+    "cli_enablement_report",
     "cli_events",
     "cli_install",
     "cli_key",
@@ -806,6 +807,7 @@ prefixes = [
     "_enablement_rollback.undo",
     "_vendored_guide",
     "caller_stamp",
+    "checkout_deployments",
     "ci_workflow",
     "deferred_vault",
     "git_hooks",
@@ -852,6 +854,7 @@ imports = [
 prefixes = [
     "plugins",
     "plugins.contract",
+    "plugins.deployments_port",
 ]
 imports = [
     "core_domain",
@@ -897,7 +900,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 37
+allow = 33
 
 [tool.oo-ratchet.goal.design]
 allow = 8

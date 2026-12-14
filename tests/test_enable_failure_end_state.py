@@ -25,8 +25,8 @@ from biff._enablement_rollback.undo import FileState
 from biff.enablement import RepoEnablement
 from biff.marker_paths import Scope
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
-from biff.plugins.contract import PluginRegistry
 from biff.repo_toggle import EnablementToggle
+from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
 from tests.test_plugins.test_contract import (
     _Tool,  # pyright: ignore[reportPrivateUsage]
@@ -158,7 +158,10 @@ class _RefusedProjectEnable:
 class TestFailureEndState:
     @pytest.mark.parametrize(
         "failing",
-        ["biff.enablement.deploy_git_hooks", "biff.enablement.deploy_ci_workflow"],
+        [
+            "biff.checkout_deployments.deploy_git_hooks",
+            "biff.checkout_deployments.deploy_ci_workflow",
+        ],
     )
     def test_project_failure_restores_both_files(
         self, repo: Path, failing: str
@@ -173,7 +176,7 @@ class TestFailureEndState:
 
     def test_a_later_installers_refusal_restores_both_files(self, repo: Path) -> None:
         before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
-        registry = PluginRegistry()
+        registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
         change = RepoEnablement(repo, registry, Scope.PROJECT).enable()
@@ -195,7 +198,9 @@ class TestFailureEndState:
         home.mkdir()
         monkeypatch.setenv("HOME", str(home))
         bare = _make_repo(tmp_path / "bare")
-        with patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")):
+        with patch(
+            "biff.checkout_deployments.deploy_git_hooks", side_effect=OSError("boom")
+        ):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(bare)]
             )
@@ -205,7 +210,7 @@ class TestFailureEndState:
     def test_an_incomplete_rollback_reaches_stderr_and_fails_the_exit(
         self, repo: Path
     ) -> None:
-        registry = PluginRegistry()
+        registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
         with (
@@ -225,7 +230,10 @@ class TestFailureEndState:
         self, repo: Path
     ) -> None:
         with (
-            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch(
+                "biff.checkout_deployments.deploy_git_hooks",
+                side_effect=OSError("boom"),
+            ),
             patch.object(
                 FileState, "restore", side_effect=PermissionError(13, "denied")
             ),
@@ -240,7 +248,7 @@ class TestFailureEndState:
     def test_the_mcp_toggle_returns_the_incomplete_rollback_in_its_text(
         self, repo: Path
     ) -> None:
-        registry = PluginRegistry()
+        registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
         with patch.object(
@@ -253,7 +261,10 @@ class TestFailureEndState:
         self, repo: Path
     ) -> None:
         with (
-            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch(
+                "biff.checkout_deployments.deploy_git_hooks",
+                side_effect=OSError("boom"),
+            ),
             patch.object(
                 FileState, "restore", side_effect=PermissionError(13, "denied")
             ),
@@ -268,7 +279,10 @@ class TestFailureEndState:
         self, repo: Path
     ) -> None:
         with (
-            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch(
+                "biff.checkout_deployments.deploy_git_hooks",
+                side_effect=OSError("boom"),
+            ),
             pytest.raises(OSError, match="boom"),
         ):
             EnablementToggle(CliInvocation.plugin_registry()).enable(
@@ -282,7 +296,9 @@ class TestFailureEndState:
         home.mkdir()
         monkeypatch.setenv("HOME", str(home))
         bare = _make_repo(tmp_path / "bare")
-        with patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")):
+        with patch(
+            "biff.checkout_deployments.deploy_git_hooks", side_effect=OSError("boom")
+        ):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(bare)]
             )
@@ -309,7 +325,10 @@ class TestFailureEndState:
         (bare / ".gitignore").write_text("")
         (bare / ".gitignore").chmod(0o444)
         with (
-            patch("biff.enablement.deploy_git_hooks", side_effect=OSError("boom")),
+            patch(
+                "biff.checkout_deployments.deploy_git_hooks",
+                side_effect=OSError("boom"),
+            ),
             patch.object(
                 FileState, "restore", side_effect=PermissionError(13, "denied")
             ),
@@ -409,7 +428,7 @@ class TestFailureEndState:
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        registry = PluginRegistry()
+        registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
         real_echo = typer.echo

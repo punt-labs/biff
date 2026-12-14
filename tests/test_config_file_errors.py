@@ -23,11 +23,12 @@ from biff.doctor import Diagnostics
 from biff.ethos_team import EthosTeams
 from biff.models import BiffConfig
 from biff.plugins.claude_code import hook
-from biff.plugins.contract import CheckResult, PluginRegistry
+from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
 from tests._daemon_rig import DaemonRig, config, rig
+from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo
 
 __all__ = ["config", "rig"]
@@ -150,7 +151,7 @@ def test_doctor_prints_every_check_when_the_config_directory_is_unreadable(
         patch.object(doctor, "_check_plugin_installed", return_value=ok),
         patch.object(doctor, "_check_user_commands", return_value=ok),
     ):
-        code = Diagnostics(PluginRegistry()).run()
+        code = Diagnostics(deployed_registry()).run()
 
     out = capsys.readouterr().out
     assert code == 1

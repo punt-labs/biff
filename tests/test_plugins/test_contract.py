@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.doctor import Diagnostics
 from biff.enablement import RepoEnablement
 from biff.marker_paths import Scope
 from biff.plugins.contract import CheckResult, Installer, PluginRegistry
+from tests._deployed_registry import deployed_registry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -74,7 +76,7 @@ class _Tool:
 
 
 def _registry(*tools: _Tool) -> PluginRegistry:
-    registry = PluginRegistry()
+    registry = deployed_registry()
     for tool in tools:
         installer: Installer = tool
         registry.register(tool.name, installer)
@@ -109,6 +111,21 @@ class TestRegistry:
     def test_registries_are_independent(self) -> None:
         _registry(_Tool("a", []))
         assert PluginRegistry().installers() == ()
+
+    def test_deployments_refused_until_registered(self) -> None:
+        with pytest.raises(ValueError, match="No checkout deployments registered"):
+            PluginRegistry().deployments()
+
+    def test_deployments_come_back_as_registered(self) -> None:
+        deployments = GitCheckoutDeployments()
+        registry = PluginRegistry()
+        registry.register_deployments(deployments)
+        assert registry.deployments() is deployments
+
+    def test_second_deployments_refused(self) -> None:
+        registry = deployed_registry()
+        with pytest.raises(ValueError, match="already registered"):
+            registry.register_deployments(GitCheckoutDeployments())
 
 
 class TestEnableThroughRegistry:
@@ -150,7 +167,7 @@ class TestEnableThroughRegistry:
 
     def test_no_registered_tool_still_writes_the_marker(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path / "repo")
-        RepoEnablement(repo, PluginRegistry(), Scope.PROJECT).enable()
+        RepoEnablement(repo, deployed_registry(), Scope.PROJECT).enable()
         assert (repo / ".punt-labs" / "biff" / "enabled").is_file()
 
 
@@ -181,9 +198,12 @@ _BIFF_CHECKS = (
 @pytest.fixture(autouse=True)
 def _biff_checks_pass(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub biff's own checks so these tests touch no network, gh or home dir."""
-    passed = CheckResult(name="stub", passed=True, message="ok")
+
+    def passed(*_args: object) -> CheckResult:
+        return CheckResult(name="stub", passed=True, message="ok")
+
     for name in _BIFF_CHECKS:
-        monkeypatch.setattr(f"biff.doctor.{name}", lambda: passed)
+        monkeypatch.setattr(f"biff.doctor.{name}", passed)
 
 
 class TestDoctorThroughRegistry:

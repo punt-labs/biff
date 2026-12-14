@@ -449,19 +449,15 @@ def enable(
     if repo_root is None:
         raise SystemExit("Not in a git repository. Run this from inside a repo.")
 
-    from biff.enablement import RepoEnablement
+    from biff.cli_enablement_report import EnablementReport
 
-    try:
-        change = RepoEnablement(
-            repo_root, CliInvocation.plugin_registry(), scope
-        ).enable(
-            refresh=refresh,
-            clear_opt_out=clear_opt_out,
-            replace_workflow=replace_workflow,
-        )
-    except (OSError, ValueError) as exc:
-        raise SystemExit(CliInvocation.exit_message(exc)) from None
-    CliInvocation.report_enablement(repo_root, change, enabling=True)
+    EnablementReport.enable(
+        repo_root,
+        scope,
+        refresh=refresh,
+        clear_opt_out=clear_opt_out,
+        replace_workflow=replace_workflow,
+    )
 
 
 @app.command()
@@ -484,15 +480,9 @@ def disable(
     if repo_root is None:
         raise SystemExit("Not in a git repository. Run this from inside a repo.")
 
-    from biff.enablement import RepoEnablement
+    from biff.cli_enablement_report import EnablementReport
 
-    try:
-        change = RepoEnablement(
-            repo_root, CliInvocation.plugin_registry(), scope
-        ).disable(opt_out=opt_out)
-    except (OSError, ValueError) as exc:
-        raise SystemExit(CliInvocation.exit_message(exc)) from None
-    CliInvocation.report_enablement(repo_root, change, enabling=False)
+    EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
 
 _PLUGIN_ID = "biff@punt-labs"

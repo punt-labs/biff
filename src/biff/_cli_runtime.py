@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -10,21 +9,17 @@ from typing import TYPE_CHECKING
 import typer
 from punt_observe.logging import Role
 
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.cli_display import status_display
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.mcp_invocation import McpInvocation
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
-from biff.relay_check import LocalRelayCheck
 from biff.repo_toggle import EnablementToggle
 from biff.usage import UsageCapture
 from biff.yaml_config_files import YamlConfigFiles
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from biff.enablement import EnablementChange
     from biff.repo_toggle_port import RepoToggle
 
 _ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
@@ -69,49 +64,13 @@ class CliInvocation:
         """Register every AI tool's installer.  The one place that names adapters."""
         registry = PluginRegistry()
         registry.register("claude-code", ClaudeCodeInstaller())
+        registry.register_deployments(GitCheckoutDeployments())
         return registry
 
     @staticmethod
     def repo_toggle() -> RepoToggle:
         """Return the enable/disable toggle the MCP ``biff`` tool runs."""
         return EnablementToggle(CliInvocation.plugin_registry())
-
-    @staticmethod
-    def report_enablement(
-        root: Path, change: EnablementChange, *, enabling: bool
-    ) -> None:
-        """Render the effects of a CLI toggle and translate refusal to exit 1."""
-        if enabling and not change.git_hooks_resolved:
-            typer.echo(HOOKS_DIR_UNRESOLVED_NOTICE)
-            raise typer.Exit(code=1)
-        CliInvocation.echo_changes(change, enabling=enabling)
-        if enabling:
-            typer.echo(LocalRelayCheck.enable_note(root), nl=False)
-        CliInvocation.echo_incomplete(change)
-        if change.failed:
-            raise typer.Exit(code=1)
-
-    @staticmethod
-    def echo_changes(change: EnablementChange, *, enabling: bool) -> None:
-        """Say which CI workflow and git hooks a toggle changed, then its report."""
-        removed = "" if enabling else " removed"
-        if change.ci_workflow_changed:
-            workflow = (
-                ".github/workflows/biff-notify.yml" if enabling else "biff-notify.yml"
-            )
-            typer.echo(f"CI workflow{removed}: {workflow}")
-        if change.git_hooks_changed:
-            typer.echo(f"Git hooks{removed}: {', '.join(change.git_hooks_changed)}")
-        for line in change.enable_report() if enabling else change.disable_report():
-            typer.echo(line)
-
-    @staticmethod
-    def echo_incomplete(change: EnablementChange) -> None:
-        """Say on stderr what a failed run's rollback could not restore."""
-        if change.incomplete:
-            # The run already failed; a closed stderr must not replace that.
-            with contextlib.suppress(OSError, ValueError):
-                typer.echo(change.incomplete.summary(), err=True)
 
     @staticmethod
     def exit_message(exc: BaseException) -> str:
