@@ -12,9 +12,9 @@ import nats.js.errors
 import pytest
 
 from biff import failure_log
+from biff.channel_unavailable import ChannelUnavailableError
 from biff.failure_log import REMINDER_SECONDS, EpisodeLog
 from biff.relay_errors import RELAY_ERRORS, RelayLog
-from biff.server.channel import ChannelUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

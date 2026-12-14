@@ -127,8 +127,7 @@
     "biff.server.session_capture"
   ],
   "biff.server.channel_emitter": [
-    "biff.relay_errors",
-    "biff.server.channel"
+    "biff.relay_errors"
   ],
   "biff.server.daemon_channel": [
     "biff.client.connection"

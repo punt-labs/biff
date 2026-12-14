@@ -11,11 +11,12 @@ import anyio
 from mcp.server.session import ServerSession
 from mcp.shared.message import SessionMessage
 
+from biff.channel_unavailable import ChannelUnavailableError
 from biff.models import Message
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.server import channel
-from biff.server.channel import ChannelLink, ChannelUnavailableError
+from biff.server.channel import ChannelLink
 from biff.server.process_session import PROCESS_SESSION
 
 if TYPE_CHECKING:

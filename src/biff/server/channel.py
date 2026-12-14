@@ -14,6 +14,7 @@ import anyio
 from mcp.shared.message import SessionMessage
 from mcp.types import JSONRPCNotification
 
+from biff.channel_unavailable import ChannelUnavailableError
 from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
 
 logger = logging.getLogger(__name__)
@@ -25,10 +26,6 @@ CHANNEL_METHOD = "notifications/claude/channel"
 CHANNEL_SEND_TIMEOUT = 3.0
 CHANNEL_BACKOFF = 30.0
 HANDSHAKE_WINDOW = 30.0
-
-
-class ChannelUnavailableError(Exception):
-    """No live client stream can carry the event."""
 
 
 def take_channel_mode(

@@ -18,6 +18,7 @@
   "biff.channel_check_pending": "daemon_adapters",
   "biff.channel_check_port": "daemon_domain",
   "biff.channel_check_wire": "daemon_adapters",
+  "biff.channel_unavailable": "mcp_domain",
   "biff.checkout": "mcp_application",
   "biff.checkout_reading": "mcp_application",
   "biff.channel_ack_text": "core_domain",

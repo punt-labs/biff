@@ -37,12 +37,12 @@ from mcp.types import (
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.channel_unavailable import ChannelUnavailableError
 from biff.server import channel, channel_server, handshake_delivery
 from biff.server.channel import (
     CHANNEL_METHOD,
     CHANNEL_MODE_VARIABLE,
     ChannelLink,
-    ChannelUnavailableError,
     take_channel_mode,
 )
 from biff.server.channel_handshake import ChannelHandshake

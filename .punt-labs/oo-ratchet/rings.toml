@@ -7,6 +7,7 @@ domain = [
     "biff.channel_ack_text",
     "biff.channel_check_messages",
     "biff.channel_check_port",
+    "biff.channel_unavailable",
     "biff.chunking",
     "biff.cli_daemon_wire",
     "biff.cli_talk_outcome",

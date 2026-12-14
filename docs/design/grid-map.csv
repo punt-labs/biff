@@ -18,6 +18,7 @@ biff.channel_check_messages,daemon,domain,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
 biff.channel_check_port,daemon,domain,no,
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
+biff.channel_unavailable,mcp,domain,no,
 biff.channel_ack_text,core,domain,no,
 biff.chunking,core,domain,no,
 biff.ci_workflow,setup,adapters,no,
