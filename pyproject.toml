@@ -885,7 +885,7 @@ allow = 70
 allow = 42
 
 [tool.oo-ratchet.goal.oo]
-allow = 22
+allow = 21
 
 [tool.oo-ratchet.goal.coupling]
 allow = 68
