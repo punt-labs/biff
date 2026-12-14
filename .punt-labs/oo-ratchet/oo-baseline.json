@@ -359,7 +359,7 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 7.0,
+    "module_size": 8.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1946,10 +1946,10 @@
   },
   "src/biff/integration/wall_voice.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.83,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 18.0,
+    "module_size": 29.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from biff.integration import vox
 from biff.integration.wall_voice import VoxWallVoice
 from biff.status_display import StatusDisplay
 from biff.unread_file import write_unread_file
@@ -14,4 +15,4 @@ def status_display() -> StatusDisplay:
 
     The server imports neither of the display's ports, so the CLI builds it.
     """
-    return StatusDisplay(write_unread_file, VoxWallVoice())
+    return StatusDisplay(write_unread_file, VoxWallVoice(vox))

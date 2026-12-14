@@ -54,9 +54,6 @@
     "biff.git_hooks",
     "biff.personal_targets"
   ],
-  "biff.integration.wall_voice": [
-    "biff.integration.vox"
-  ],
   "biff.relay_check": [
     "biff.relay_config"
   ],
