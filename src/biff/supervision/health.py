@@ -141,4 +141,4 @@ class HealthProbes:
 
     def answers(self, timeout: float) -> bool:
         """Return whether biffd answers on any port within *timeout* seconds each."""
-        return self.live_port(timeout) is not None
+        return any(HealthProbe(port).answers(timeout) for port in self._ports)
