@@ -448,7 +448,7 @@
     "avg_params": 1.38,
     "max_complexity": 7.0,
     "avg_complexity": 3.5,
-    "module_size": 95.0,
+    "module_size": 94.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -805,7 +805,7 @@
     "avg_params": 0.69,
     "max_complexity": 6.0,
     "avg_complexity": 3.08,
-    "module_size": 166.0,
+    "module_size": 165.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1992,14 +1992,11 @@
     "future_annotations": 1.0
   },
   "src/biff/line_notes.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.3,
     "max_complexity": 4.0,
     "avg_complexity": 2.0,
-    "module_size": 82.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 83.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

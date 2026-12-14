@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Self, cast
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.commands.talk_read import TalkReadout
 from biff.line_notes import LineNotes
 from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.mcp_link import Reply
@@ -88,8 +87,7 @@ async def test_a_reply_is_returned_though_its_refresh_is_cut_off(tool: str) -> N
 async def test_a_listen_waits_while_a_first_line_is_only_still_owed() -> None:
     """A line still owed is where the talk stands, not news: listening waits."""
     owed = _reading(
-        f"{TalkReadout.NO_ACTIVITY}\n"
-        f"{LineNotes.for_agent().waiting('hi', 'eric:tty2')}",
+        f"{LineNotes.NO_ACTIVITY}\n{LineNotes.for_agent().waiting('hi', 'eric:tty2')}",
         phase="connected",
         peer="eric:tty2",
         waiting=["hi"],

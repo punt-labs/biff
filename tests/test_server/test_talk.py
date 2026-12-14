@@ -13,6 +13,7 @@ import biff.commands.talk as talk_commands
 from biff.commands.session_address import SessionAddress
 from biff.commands.talk_read import TalkReadout
 from biff.formatting import HEADER_PREFIX
+from biff.line_notes import LineNotes
 from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay
 from biff.server.talk_description import TalkDescription
@@ -986,7 +987,7 @@ class TestTalkDescriptionActions:
 
 class TestConstants:
     def test_no_messages_sentinel(self) -> None:
-        assert "talk" in TalkReadout.NO_ACTIVITY.lower()
+        assert "talk" in LineNotes.NO_ACTIVITY.lower()
 
 
 def test_talk_read_shows_each_body_without_a_trust_label() -> None:

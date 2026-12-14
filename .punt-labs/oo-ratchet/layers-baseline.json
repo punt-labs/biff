@@ -12,9 +12,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.cli_talk_view": [
-    "biff.commands.talk_read"
-  ],
   "biff.client.host": [
     "biff.client.connection"
   ],

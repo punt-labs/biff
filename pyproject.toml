@@ -885,7 +885,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 57
+allow = 56
 
 [tool.oo-ratchet.goal.design]
 allow = 8
