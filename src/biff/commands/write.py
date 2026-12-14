@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from biff.chunking import chunk_message
 from biff.cli_context import CliContext
-from biff.commands._messaging import deliver_with_retry
+from biff.commands._messaging import Courier
 from biff.commands._result import CommandResult
 from biff.commands.write_routing import WriteRouter
 from biff.tty import parse_address
@@ -34,18 +34,19 @@ async def write(ctx: CliContext, to: str, message: str) -> CommandResult:
 
     chunks = chunk_message(message)
     try:
-        delivery = await deliver_with_retry(
+        delivery = await Courier(
             ctx.relay,
             from_user=ctx.user,
             from_tty=ctx.tty_name,
             session_key=ctx.session_key,
+        ).deliver(
             to_user=target.relay_key,
             target_repo=target.target_repo,
             chunks=chunks,
             display=target.display,
         )
     except ValueError as exc:
-        # A deterministic validation failure (deliver_with_retry does not
+        # A deterministic validation failure (Courier.deliver does not
         # retry these) — same reporting shape as the recipient-resolution
         # errors above.
         return _failed(to, str(exc))
