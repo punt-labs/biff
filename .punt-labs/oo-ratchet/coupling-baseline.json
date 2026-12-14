@@ -990,8 +990,8 @@
     "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.81,
-    "avg_lcom": 0.81
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "src/biff/daemon/session_pointer.py": {
     "efferent_coupling": 1.0,
