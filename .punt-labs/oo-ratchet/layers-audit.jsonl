@@ -68,3 +68,4 @@
 {"ts":"2026-12-14T00:41:52Z","commit":"8d43a4de","source":null,"modules_scanned":360,"violations":75,"verdict":"pass","added":[],"removed":["biff.daemon.push_feed -> biff.channel_check_wire"]}
 {"ts":"2026-12-14T00:52:56Z","commit":"586e7c07","source":null,"modules_scanned":361,"violations":73,"verdict":"pass","added":[],"removed":["biff.daemon.relay_identity -> biff.nats_connection","biff.doctor -> biff.nats_connection"]}
 {"ts":"2026-12-14T00:55:56Z","commit":"76a2f517","source":null,"modules_scanned":362,"violations":72,"verdict":"pass","added":[],"removed":["biff.server.channel_emitter -> biff.server.channel"]}
+{"ts":"2026-12-14T00:58:13Z","commit":"70d52de2","source":null,"modules_scanned":363,"violations":71,"verdict":"pass","added":[],"removed":["biff.server.app -> biff.server.daemon_calls"]}

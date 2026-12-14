@@ -15,6 +15,7 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from biff import doctor
+from biff.biffd_refused import BiffdRefusedError
 from biff.caller_identity import CallerIdentity
 from biff.checkout import Checkout
 from biff.config import load_yaml_config, load_yaml_local
@@ -26,7 +27,6 @@ from biff.plugins.contract import CheckResult, PluginRegistry
 from biff.relay_check import LocalRelayCheck
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
-from biff.server.daemon_calls import BiffdRefusedError
 from tests._daemon_rig import DaemonRig, config, rig
 from tests.test_enablement import _make_repo
 

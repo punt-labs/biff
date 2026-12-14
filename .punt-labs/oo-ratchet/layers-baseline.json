@@ -123,7 +123,6 @@
     "biff.server.caller_middleware",
     "biff.server.caller_policy",
     "biff.server.channel_server",
-    "biff.server.daemon_calls",
     "biff.server.session_capture"
   ],
   "biff.server.channel_emitter": [

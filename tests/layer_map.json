@@ -12,6 +12,7 @@
   "biff._vendored_guide": "setup_adapters",
   "biff.active_marker": "core_adapters",
   "biff.atomic_file": "core_adapters",
+  "biff.biffd_refused": "mcp_domain",
   "biff.caller_identity": "core_domain",
   "biff.caller_stamp": "setup_adapters",
   "biff.channel_check_messages": "daemon_domain",
