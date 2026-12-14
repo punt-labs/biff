@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
@@ -32,6 +32,7 @@ _DORMANT_TOOLS = {
 }
 
 
+@final
 class CallerIdentityMiddleware(Middleware):
     """Remove ``_caller`` before schema validation, then run the call inside *bind*.
 
@@ -41,11 +42,17 @@ class CallerIdentityMiddleware(Middleware):
     a default caller at launch. Malformed identity is always refused.
     """
 
-    def __init__(
-        self, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[None]]
-    ) -> None:
+    _policy: CallerPolicy
+    _pin: Callable[[], AbstractContextManager[None]]
+
+    def __new__(
+        cls, policy: CallerPolicy, pin: Callable[[], AbstractContextManager[None]]
+    ) -> Self:
+        """Bind calls through *policy*, holding *pin* open for each whole call."""
+        self = super().__new__(cls)
         self._policy = policy
         self._pin = pin
+        return self
 
     async def on_call_tool(
         self,
@@ -77,11 +84,17 @@ class CallerIdentityMiddleware(Middleware):
             return await call_next(context)
 
 
+@final
 class CheckoutMiddleware(Middleware):
     """Keep both MCP transports dormant without replacing their tools."""
 
-    def __init__(self, state: ServerState) -> None:
+    _state: ServerState
+
+    def __new__(cls, state: ServerState) -> Self:
+        """Gate tool calls on whether *state*'s checkout is switched off."""
+        self = super().__new__(cls)
         self._state = state
+        return self
 
     async def on_call_tool(
         self,
