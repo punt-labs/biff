@@ -81,6 +81,13 @@ class Session:
         "_target",
     )
 
+    @dataclass(frozen=True, slots=True)
+    class Rows:
+        """The relay-backed rows a session keeps current: its presence and orgs."""
+
+        presence: PresenceRow
+        orgs: OrgRepos
+
     _session_id: str
     _cwd: str
     _target: RelayTarget
@@ -101,23 +108,21 @@ class Session:
     def __new__(
         cls,
         *,
-        session_id: str,
-        cwd: str,
+        hello: Hello,
         target: RelayTarget,
         context: CliContext,
-        presence: PresenceRow,
-        orgs: OrgRepos,
-        run: str,
+        rows: Rows,
         heartbeat_interval: float,
     ) -> Self:
-        """Create the record of a registered session."""
+        """Create the record of the session *hello* registered."""
+        session_id = hello.session_id
         self = super().__new__(cls)
         self._session_id = session_id
-        self._cwd = cwd
+        self._cwd = hello.cwd
         self._target = target
         self._context = context
-        self._presence = presence
-        self._orgs = orgs
+        self._presence = rows.presence
+        self._orgs = rows.orgs
         self._outbox = Outbox(retains=context.relay.consumes_on_fetch)
         self._talk = TalkChannel(
             relay=context.relay,
@@ -126,7 +131,7 @@ class Session:
             interval=min(heartbeat_interval, _TALK_CHECK_SECONDS),
         )
         self._push = PushFeed.of(context, min(heartbeat_interval, _TALK_CHECK_SECONDS))
-        self._runs = RunLedger(run)
+        self._runs = RunLedger(hello.main_agent_id)
         self._attachments = set()
         self._pulse = Heartbeat(
             context.relay, context.session_key, session_id, heartbeat_interval
@@ -169,13 +174,10 @@ class Session:
             repo_root=resolved.repo_root,
         )
         return cls(
-            session_id=hello.session_id,
-            cwd=hello.cwd,
+            hello=hello,
             target=resolved.target,
             context=context,
-            presence=presence,
-            orgs=orgs,
-            run=hello.main_agent_id,
+            rows=cls.Rows(presence, orgs),
             heartbeat_interval=heartbeat_interval,
         )
 
