@@ -1,12 +1,12 @@
 {
-  "total": 114,
+  "total": 113,
   "by_category": {
     "noqa": 67,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 13,
     "file_level": 1,
-    "per_file_ignores": 33
+    "per_file_ignores": 32
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -96,7 +96,7 @@
       "per_file_ignores": 1
     },
     "tests/*": {
-      "per_file_ignores": 9
+      "per_file_ignores": 8
     },
     "src/biff/__main__.py": {
       "per_file_ignores": 3
@@ -117,5 +117,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-14T13:06:42Z"
+  "updated_at": "2026-12-14T13:08:05Z"
 }
