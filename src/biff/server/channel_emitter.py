@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Self, final
 
 from biff.channel_unavailable import ChannelUnavailableError
-from biff.relay_errors import RelayLog
+from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
 from biff.server.channel_gate import Gate, ReadinessGate
@@ -188,7 +188,7 @@ class ChannelEmitter:
     _clock: Callable[[], float]
     _rate: RateWindow
     _check: ChannelCheck
-    _log: RelayLog
+    _log: EpisodeLog
     _lock: asyncio.Lock
     _gate: ReadinessGate
     _held: _HeldKinds
@@ -220,7 +220,7 @@ class ChannelEmitter:
         self._clock = clock
         self._rate = RateWindow(limit or RateLimit(), clock)
         self._check = check or ChannelCheck(clock)
-        self._log = RelayLog(logger)
+        self._log = EpisodeLog(logger, TRANSPORT_ERRORS)
         self._lock = asyncio.Lock()
         self._gate = gate
         self._held = _HeldKinds(
