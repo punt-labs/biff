@@ -2,7 +2,7 @@
 
 Each function takes a :class:`~biff.cli_context.CliContext` plus
 command-specific arguments and returns a
-:class:`~biff.commands._result.CommandResult`.  No I/O, no exit
+:class:`~biff.command_result.CommandResult`.  No I/O, no exit
 codes — the CLI adapter in ``__main__`` handles those.
 
 Library callers can import and await these directly::
@@ -14,7 +14,7 @@ Library callers can import and await these directly::
 
 from __future__ import annotations
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.finger import finger
 from biff.commands.last import last
 from biff.commands.mesg import mesg

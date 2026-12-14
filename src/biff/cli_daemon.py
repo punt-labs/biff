@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.commands._result import CommandResult
+    from biff.command_result import CommandResult
 
 __all__ = ["Answer", "DaemonCommand", "Delivery", "ResultPrinter"]
 

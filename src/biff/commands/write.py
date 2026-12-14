@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from biff.chunking import chunk_message
 from biff.cli_context import CliContext
+from biff.command_result import CommandResult
 from biff.commands._messaging import Courier
-from biff.commands._result import CommandResult
 from biff.commands.write_routing import WriteRouter
 from biff.tty import parse_address
 

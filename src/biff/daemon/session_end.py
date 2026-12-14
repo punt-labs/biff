@@ -7,7 +7,7 @@ import logging
 from contextlib import AsyncExitStack, nullcontext
 from typing import TYPE_CHECKING, Self, cast, final
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.refusal import RefusalError

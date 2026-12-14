@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.inbox import Inbox
 from biff.formatting import format_read
 

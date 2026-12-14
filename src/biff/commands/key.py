@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Self, final
 
 from biff._formatting import terminal_safe
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.attestation_verdict import AttestationVerdict
 from biff.key_store import (
     KeyExistsError,

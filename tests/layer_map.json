@@ -55,7 +55,7 @@
   "biff.commands._messaging": "daemon_application",
   "biff.commands._relay_counters": "daemon_application",
   "biff.commands._relay_line": "daemon_application",
-  "biff.commands._result": "core_domain",
+  "biff.command_result": "core_domain",
   "biff.commands._session": "daemon_application",
   "biff.commands._status_report": "daemon_application",
   "biff.commands._talk_accept": "daemon_application",

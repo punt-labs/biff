@@ -53,7 +53,7 @@ biff.commands,daemon,application,no,
 biff.commands._messaging,daemon,application,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.commands._relay_counters,daemon,application,no,
 biff.commands._relay_line,daemon,application,no,
-biff.commands._result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
+biff.command_result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
 biff.commands._session,daemon,application,no,
 biff.commands._status_report,daemon,application,no,
 biff.commands._talk_accept,daemon,application,no,

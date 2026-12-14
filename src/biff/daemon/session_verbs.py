@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.session_host import SessionHost
 from biff.session_record import CliSessionRecord
 

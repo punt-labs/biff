@@ -17,7 +17,7 @@ domain = [
     "biff.client.environment",
     "biff.client.failures",
     "biff.client.secret_text",
-    "biff.commands._result",
+    "biff.command_result",
     "biff.commands.presence",
     "biff.commands.session_address",
     "biff.config_error",

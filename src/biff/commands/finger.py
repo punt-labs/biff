@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff.cli_context import CliContext
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.session_address import SessionAddress
 from biff.ethos_team import EthosTeams
 from biff.formatting import format_finger, format_finger_multi

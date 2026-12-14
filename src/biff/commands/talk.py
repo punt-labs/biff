@@ -3,7 +3,7 @@
 The MCP ``talk``/``talk_end`` tools and the REPL modal loop both drive the same
 ephemeral :class:`~biff.talk_state.TalkState`. Each state-changing talk action
 is an async function returning
-:class:`~biff.commands._result.CommandResult`; the MCP tool wraps each call with
+:class:`~biff.command_result.CommandResult`; the MCP tool wraps each call with
 a ``refresh_talk`` description push, and the REPL wraps them in its interactive
 prompt/plan/modal-loop shell (DES-022).
 
@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.commands._talk_invite import Invitation
 from biff.commands._talk_target import TalkTarget

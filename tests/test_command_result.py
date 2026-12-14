@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 
 
 def test_notes_listed_in_the_data_are_returned_in_order() -> None:

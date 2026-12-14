@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.wall_broadcast import broadcast_wall_to_repos
 from biff.formatting import (
     format_wall,

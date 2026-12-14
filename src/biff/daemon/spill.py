@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 from typing import TYPE_CHECKING, ClassVar, Self, cast, final
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.relay_identity import NO_IDENTITY, RelayIdentity
 from biff.daemon.spill_entry import Held, Spilled, SpillKey, Tries

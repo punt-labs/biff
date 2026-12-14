@@ -414,7 +414,7 @@ prefixes = [
     "caller_identity",
     "channel_ack_text",
     "chunking",
-    "commands._result",
+    "command_result",
     "config_error",
     "config_failure",
     "data",

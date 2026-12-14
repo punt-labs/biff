@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.cli_context import CliContext
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._status_report import StatusReport
 
 
