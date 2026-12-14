@@ -52,7 +52,7 @@ def _wire(state: ServerState) -> _Wired:
         lambda: None,
         arrivals=arrivals,
         gate=DaemonGate(arrivals),
-        check=state.channel_check,
+        tuning=ChannelEmitter.Tuning(check=state.channel_check),
     )
     object.__setattr__(state, "emitter", emitter)
     sink = _Sink()

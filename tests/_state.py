@@ -54,7 +54,7 @@ def create_state(config: BiffConfig, **fields: Unpack[StateFields]) -> ServerSta
             lambda: None,
             arrivals=arrivals,
             gate=DaemonGate(arrivals),
-            check=state.channel_check,
+            tuning=ChannelEmitter.Tuning(check=state.channel_check),
         ),
     )
     return state

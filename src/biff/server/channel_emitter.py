@@ -18,6 +18,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Hashable
+from dataclasses import dataclass
 from typing import Self, final
 
 from biff.channel_unavailable import ChannelUnavailableError
@@ -173,6 +174,14 @@ class ChannelEmitter:
     its record unchanged and goes out later with current values.
     """
 
+    @dataclass(frozen=True, slots=True)
+    class Tuning:
+        """What tests replace: the rate limit, the clock and the channel check."""
+
+        limit: RateLimit | None = None  # None: the design's constants
+        clock: Callable[[], float] = time.monotonic
+        check: ChannelCheck | None = None  # None: one of the emitter's own
+
     _arrivals: ArrivalReader
     _wake: Callable[[], None]
     _link: EventSink | None
@@ -193,9 +202,7 @@ class ChannelEmitter:
         *,
         arrivals: ArrivalReader,
         gate: ReadinessGate,
-        limit: RateLimit | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        check: ChannelCheck | None = None,
+        tuning: Tuning = Tuning(),
     ) -> Self:
         """Create a dormant emitter; :meth:`serve` gives it a link.
 
@@ -203,10 +210,9 @@ class ChannelEmitter:
             wake: Ask the feed for a pass; called when a gate opens.
             arrivals: What has arrived, as biffd reports it.
             gate: When an event may go out.
-            limit: The rate limit; the design's constants by default.
-            clock: A monotonic clock, replaced in tests.
-            check: The doctor's pending channel check; one of its own by default.
+            tuning: The rate limit, clock and channel check; defaults for production.
         """
+        limit, clock, check = tuning.limit, tuning.clock, tuning.check
         self = super().__new__(cls)
         self._arrivals = arrivals
         self._wake = wake
