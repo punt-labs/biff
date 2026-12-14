@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.formatting import format_remaining, terminal_safe
+from biff._formatting import terminal_safe
 from biff.sender_text import SenderText
+from biff.wall_format import format_remaining
 
 if TYPE_CHECKING:
     from biff.models import WallPost

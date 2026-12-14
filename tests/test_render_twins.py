@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 
 from biff.commands.talk_read import TalkReadout
-from biff.formatting import format_finger, format_last, format_read, format_who
+from biff.formatting import format_finger, format_who
+from biff.history_format import format_last, format_read
 from biff.models import Message, SessionEvent, UserSession
 from biff.sender_text import SenderText
 from biff.talk_types import AgentDrain, TalkNotification

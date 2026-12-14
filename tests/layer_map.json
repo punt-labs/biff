@@ -184,6 +184,8 @@
   "biff.ethos_team": "core_adapters",
   "biff.failure_log": "core_domain",
   "biff.formatting": "core_domain",
+  "biff.history_format": "core_domain",
+  "biff.wall_format": "core_domain",
   "biff.frame_ack": "core_domain",
   "biff.frame_base": "core_domain",
   "biff.frame_client": "core_domain",

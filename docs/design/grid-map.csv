@@ -182,6 +182,8 @@ biff.enablement,setup,application,no,
 biff.ethos_team,core,adapters,yes,reads team YAML from disk; commands and formatting both use the role graph
 biff.failure_log,core,domain,yes,"a once-per-episode logging policy: state plus the logging module, no files or sockets"
 biff.formatting,core,domain,yes,"pure text building, but it reaches ethos_team, a YAML reader, for role names"
+biff.history_format,core,domain,no,
+biff.wall_format,core,domain,no,
 biff.frame_ack,core,domain,no,
 biff.frame_base,core,domain,no,
 biff.frame_client,core,domain,no,

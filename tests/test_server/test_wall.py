@@ -7,12 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from biff.formatting import (
+from biff.models import WallPost
+from biff.wall_format import (
     format_remaining,
     format_wall as _format_wall,
     parse_duration as _parse_duration,
 )
-from biff.models import WallPost
 
 
 class TestFormatWall:

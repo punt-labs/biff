@@ -9,8 +9,9 @@ from __future__ import annotations
 from typing import Self, final
 
 from biff._formatting import TABLE_WIDTH, visible_width, wrap_cells
-from biff.formatting import format_remaining, sanitized_sender, visible_text
+from biff.formatting import sanitized_sender, visible_text
 from biff.models import WallPost
+from biff.wall_format import format_remaining
 
 
 @final
@@ -97,7 +98,7 @@ class NotifyState:
     def _format_wall_banner(from_user: str, text: str, remaining: str) -> str:
         r"""Render the between-prompt wall banner, wrapped to table width.
 
-        Shares :func:`biff.formatting.format_wall_status_line`'s wrap
+        Shares :func:`biff.wall_format.format_wall_status_line`'s wrap
         treatment — wall text can run up to 512 chars and is potentially
         CJK/emoji-heavy, so it must wrap like every other wall render site
         instead of overflowing 80 columns on one unbounded line. The
@@ -107,7 +108,7 @@ class NotifyState:
         land inside the escape.
 
         The ``(remaining)`` suffix is reserved out of the wrap budget up
-        front, the same way :func:`~biff.formatting.format_wall_status_line`
+        front, the same way :func:`~biff.wall_format.format_wall_status_line`
         does — appending it to the last chunk after :func:`wrap_cells` has
         already chosen line breaks would let an unbroken glyph run fill the
         wrap budget exactly, and the suffix would then push that line past

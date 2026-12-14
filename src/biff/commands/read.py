@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from biff.command_result import CommandResult
 from biff.commands.inbox import Inbox
-from biff.formatting import format_read
+from biff.history_format import format_read
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext

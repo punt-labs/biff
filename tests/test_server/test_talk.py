@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import biff.commands.talk as talk_commands
+from biff._formatting import HEADER_PREFIX
 from biff.commands.session_address import SessionAddress
 from biff.commands.talk_read import TalkReadout
-from biff.formatting import HEADER_PREFIX
 from biff.line_notes import LineNotes
 from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay

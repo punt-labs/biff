@@ -41,6 +41,8 @@ domain = [
     "biff.hooks_notice",
     "biff.failure_log",
     "biff.formatting",
+    "biff.history_format",
+    "biff.wall_format",
     "biff.frame_ack",
     "biff.frame_base",
     "biff.frame_client",

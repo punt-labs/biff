@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
-from biff._formatting import TABLE_WIDTH, visible_width
+from biff._formatting import TABLE_WIDTH, terminal_safe, visible_width
 from biff.formatting import (
     _MAX_LABEL_CHARS,
     _NO_PRINTABLE_TEXT,
@@ -18,24 +18,23 @@ from biff.formatting import (
     dead_sessions_summary,
     format_finger,
     format_finger_multi,
-    format_last,
-    format_read,
     format_talk_echo,
     format_talk_end,
     format_talk_line,
     format_user_header,
+    format_who,
+    sanitized_address,
+    sanitized_sender,
+)
+from biff.history_format import format_last, format_read, pair_events
+from biff.models import Message, SessionEvent, UserSession, WallPost
+from biff.wall_format import (
     format_wall,
     format_wall_confirmation,
     format_wall_status_line,
-    format_who,
-    pair_events,
     parse_duration,
     sanitize_wall_message,
-    sanitized_address,
-    sanitized_sender,
-    terminal_safe,
 )
-from biff.models import Message, SessionEvent, UserSession, WallPost
 from tests._trust_phrases import assert_no_trust_phrase
 
 

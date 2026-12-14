@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING
 from biff.cli_context import CliContext
 from biff.command_result import CommandResult
 from biff.commands.wall_broadcast import broadcast_wall_to_repos
-from biff.formatting import (
+from biff.models import WallPost
+from biff.wall_format import (
     format_wall,
     format_wall_confirmation,
     parse_duration,
     sanitize_wall_message,
 )
-from biff.models import WallPost
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

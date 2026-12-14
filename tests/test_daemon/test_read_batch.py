@@ -8,7 +8,7 @@ import pytest
 
 from biff.daemon import read_batch as read_batch_module
 from biff.daemon.read_batch import FLOOR_BYTES, ReadBatcher
-from biff.formatting import format_read
+from biff.history_format import format_read
 from biff.models import Message
 
 

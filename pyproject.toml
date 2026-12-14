@@ -428,6 +428,8 @@ prefixes = [
     "hooks_notice",
     "failure_log",
     "formatting",
+    "history_format",
+    "wall_format",
     "frame_ack",
     "frame_base",
     "frame_client",
@@ -917,7 +919,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 21
+allow = 20
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

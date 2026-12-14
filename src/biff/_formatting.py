@@ -140,19 +140,6 @@ def terminal_safe(text: str) -> str:
     return "".join(ch for ch in text if ch.isprintable())
 
 
-def last_component(path: str) -> str:
-    """Return the last component of a path, or the original for short values.
-
-    ``/Users/kai/projects/biff`` → ``biff``
-    ``/biff/`` → ``biff``
-    ``-`` → ``-``
-    """
-    stripped = path.rstrip("/")
-    if not stripped or stripped == "-":
-        return path
-    return stripped.rsplit("/", 1)[-1]
-
-
 # Table formatter --------------------------------------------------------------
 
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
 from biff.command_result import CommandResult
-from biff.formatting import format_last, pair_events
+from biff.history_format import format_last, pair_events
 from biff.tty import build_session_key
 
 if TYPE_CHECKING:

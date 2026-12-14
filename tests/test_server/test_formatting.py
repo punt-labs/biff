@@ -13,16 +13,11 @@ from biff._formatting import (
     clip_to_width,
     format_idle,
     format_table,
-    last_component,
     visible_width,
     wrap_cells,
 )
-from biff.formatting import (
-    format_finger,
-    format_finger_multi,
-    format_read,
-    format_who,
-)
+from biff.formatting import format_finger, format_finger_multi, format_who
+from biff.history_format import format_read
 from biff.identity import owner_name
 from biff.models import Message, UserSession
 from biff.role_entry import RoleEntry
@@ -213,29 +208,6 @@ class TestClipToWidth:
         assert result.endswith("…")
         assert "\x1b" not in result
         assert visible_width(result) <= 8
-
-
-class TestLastComponent:
-    def test_deep_path(self) -> None:
-        assert last_component("/home/kai/projects/biff") == "biff"
-
-    def test_trailing_slash(self) -> None:
-        assert last_component("/home/kai/biff/") == "biff"
-
-    def test_single_component(self) -> None:
-        assert last_component("/biff") == "biff"
-
-    def test_dash_passthrough(self) -> None:
-        assert last_component("-") == "-"
-
-    def test_empty_passthrough(self) -> None:
-        assert last_component("") == ""
-
-    def test_root(self) -> None:
-        assert last_component("/") == "/"
-
-    def test_relative_path(self) -> None:
-        assert last_component("projects/biff") == "biff"
 
 
 class TestFormatTable:
