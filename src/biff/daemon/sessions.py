@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from biff.harness_record_port import HarnessRecordStore
     from biff.models import Message
     from biff.relay_port import Relay
+    from biff.stamp_reader import StampReader
 
 __all__ = ["Session", "SessionStatus", "SessionTable"]
 
@@ -81,10 +82,18 @@ class Session:
 
     @dataclass(frozen=True, slots=True)
     class Rows:
-        """The relay-backed rows a session keeps current: its presence and orgs."""
+        """What a session keeps current: its presence, orgs and activity stamp."""
 
         presence: PresenceRow
         orgs: OrgRepos
+        stamp: StampReader
+
+    @dataclass(frozen=True, slots=True)
+    class Pace:
+        """How often a session's timers run."""
+
+        heartbeat: float
+        org_refresh: float
 
     _session_id: str
     _cwd: str
@@ -131,7 +140,7 @@ class Session:
         self._runs = RunLedger(hello.main_agent_id)
         self._attachments = set()
         self._pulse = Heartbeat(
-            context.relay, context.session_key, session_id, heartbeat_interval
+            context.relay, context.session_key, rows.stamp, heartbeat_interval
         )
         self._beat = None
         self._hold = SessionHold()
@@ -144,9 +153,8 @@ class Session:
         hello: Hello,
         resolved: ResolvedSession,
         relay: Relay,
-        *,
-        heartbeat_interval: float,
-        org_refresh_interval: float,
+        stamp: StampReader,
+        pace: Pace,
     ) -> Self:
         """Create the session *hello* names and make sure the relay lists it.
 
@@ -157,7 +165,7 @@ class Session:
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
         presence = PresenceRow(relay, config, routing, hello.cwd)
         row = await presence.ensure()
-        orgs = OrgRepos(relay, config.orgs, org_refresh_interval)
+        orgs = OrgRepos(relay, config.orgs, pace.org_refresh)
         await orgs.refresh()
         context = CliContext(
             relay=relay,
@@ -173,8 +181,8 @@ class Session:
             hello=hello,
             target=resolved.target,
             context=context,
-            rows=cls.Rows(presence, orgs),
-            heartbeat_interval=heartbeat_interval,
+            rows=cls.Rows(presence, orgs, stamp),
+            heartbeat_interval=pace.heartbeat,
         )
 
     @property
@@ -453,8 +461,8 @@ class SessionTable:
                             hello,
                             resolved,
                             relay,
-                            heartbeat_interval=self._interval,
-                            org_refresh_interval=self._org_interval,
+                            self._records.activity_stamp(hello.session_id),
+                            Session.Pace(self._interval, self._org_interval),
                         )
                     except Exception as exc:
                         # A closed pool refuses here as relay_closed.

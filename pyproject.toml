@@ -582,6 +582,7 @@ prefixes = [
     "daemon.talk_methods",
     "daemon.uncancellable",
     "harness_record_port",
+    "stamp_reader",
     "session_registry",
     "talk_lines",
     "talk_outbox",
@@ -889,7 +890,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 47
+allow = 46
 
 [tool.oo-ratchet.goal.design]
 allow = 8

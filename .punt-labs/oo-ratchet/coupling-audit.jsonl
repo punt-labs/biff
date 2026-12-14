@@ -790,3 +790,5 @@
 {"ts":"2026-12-14T15:57:42Z","commit":"27ff252a","source":null,"files_scored":374,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T15:58:55Z","commit":"27ff252a","source":null,"files_scored":374,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T16:03:36Z","commit":"630cf347","source":null,"files_scored":374,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/harness_records.py":{"efferent_coupling":[7.0,8.0]},"src/biff/daemon/session_end.py":{"efferent_coupling":[12.0,11.0]}}}
+{"ts":"2026-12-14T16:05:50Z","commit":"8392583b","source":null,"files_scored":374,"files_improved":2,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/biff/daemon/harness_records.py":{"efferent_coupling":[8.0,9.0]},"src/biff/daemon/heartbeat.py":{"efferent_coupling":[3.0,2.0]}}}
+{"ts":"2026-12-14T16:06:51Z","commit":"8392583b","source":null,"files_scored":375,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/biff/stamp_reader.py"]}

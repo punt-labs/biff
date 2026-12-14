@@ -188,6 +188,7 @@ application = [
     "biff.daemon.uncancellable",
     "biff.dispatch",
     "biff.harness_record_port",
+    "biff.stamp_reader",
     "biff.doctor",
     "biff.enablement",
     "biff.integration.wall_voice",

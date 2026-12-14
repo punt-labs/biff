@@ -38,9 +38,6 @@
   "biff.config": [
     "biff.relay_config"
   ],
-  "biff.daemon.heartbeat": [
-    "biff.daemon.activity_stamp"
-  ],
   "biff.daemon.relays": [
     "biff.relay_select"
   ],

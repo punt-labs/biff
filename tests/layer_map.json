@@ -176,6 +176,7 @@
   "biff.frames": "core_domain",
   "biff.git_hooks": "setup_adapters",
   "biff.harness_record_port": "daemon_application",
+  "biff.stamp_reader": "daemon_application",
   "biff.identity": "core_adapters",
   "biff.integration": "cli_adapters",
   "biff.integration.vox": "cli_adapters",

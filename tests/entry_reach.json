@@ -117,6 +117,7 @@
     "biff.relay_select",
     "biff.session_edit",
     "biff.session_registry",
+    "biff.stamp_reader",
     "biff.talk_frame",
     "biff.talk_handoff",
     "biff.talk_latch",

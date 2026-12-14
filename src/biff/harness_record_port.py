@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from biff.daemon.session_key import SessionKey
     from biff.frame_client import Hello
+    from biff.stamp_reader import StampReader
 
 __all__ = ["HarnessRecordStore", "KeptSession"]
 
@@ -51,6 +52,10 @@ class HarnessRecordStore(Protocol):
 
     def remove(self, key: SessionKey) -> None:
         """Forget the session *key* names; a session never kept is fine."""
+        ...
+
+    def activity_stamp(self, session_id: str) -> StampReader:
+        """Return the stamp the hook of session *session_id* keeps."""
         ...
 
     def remove_status_files(self, session_id: str) -> None:

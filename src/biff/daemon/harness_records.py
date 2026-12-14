@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from biff.daemon.activity_stamp import ActivityStamp
 from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
@@ -182,6 +183,11 @@ class HarnessRecords:
             logger.exception(
                 "could not delete the record of session %s at %s", key.session_id, path
             )
+
+    @staticmethod
+    def activity_stamp(session_id: str) -> ActivityStamp:
+        """Return the stamp the hook of session *session_id* keeps."""
+        return ActivityStamp(session_id)
 
     @staticmethod
     def remove_status_files(session_id: str) -> None:
