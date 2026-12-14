@@ -75,15 +75,20 @@ class Subscription:
             async with asyncio.TaskGroup() as group:
                 group.create_task(poll.run())
                 group.create_task(self._session.talk.announce(self._emit))
-                group.create_task(self._announce_checks(checks, poll.summarized))
+                group.create_task(
+                    self._announce_checks(checks, poll.summarized, self._emit)
+                )
 
+    @staticmethod
     async def _announce_checks(
-        self, tokens: asyncio.Queue[str], summarized: asyncio.Event
+        tokens: asyncio.Queue[str],
+        summarized: asyncio.Event,
+        emit: Callable[[EventKind, JsonValue], Awaitable[None]],
     ) -> None:
         """Send each channel check token, the pending one first, after the summary."""
         await summarized.wait()  # the summary comes first on every subscription
         while True:
-            await self._emit("channel_check_request", {"token": await tokens.get()})
+            await emit("channel_check_request", {"token": await tokens.get()})
 
     async def _emit(self, kind: EventKind, data: JsonValue) -> None:
         await self._send(Event(seq=next(self._seq), kind=kind, data=data))
