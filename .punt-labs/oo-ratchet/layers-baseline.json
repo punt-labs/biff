@@ -88,9 +88,6 @@
   "biff.server.daemon_channel": [
     "biff.client.connection"
   ],
-  "biff.server.entrypoints": [
-    "biff._cli_runtime"
-  ],
   "biff.server.mcp_link": [
     "biff.client.connection"
   ],

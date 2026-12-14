@@ -249,6 +249,7 @@ adapters = [
     "biff.daemon.server",
     "biff.daemon.session_lock",
     "biff.daemon.session_pointer",
+    "biff.mcp_invocation",
     "biff.session_selector_factory",
     "biff.daemon.session_store",
     "biff.daemon.spill_file",

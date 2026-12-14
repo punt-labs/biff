@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from biff._cli_runtime import McpInvocation
 from biff.config import load_mcp_config
+from biff.mcp_invocation import McpInvocation
 from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
 

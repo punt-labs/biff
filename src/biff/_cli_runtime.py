@@ -13,6 +13,7 @@ from punt_observe.logging import Role
 from biff.cli_display import status_display
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
+from biff.mcp_invocation import McpInvocation
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
 from biff.relay_check import LocalRelayCheck
@@ -24,19 +25,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.enablement import EnablementChange
-    from biff.status_display import StatusDisplay
 
 _ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
-
-
-@dataclass(frozen=True, slots=True)
-class McpInvocation:
-    """Options, usage pipeline and repo toggle owned by the root CLI context."""
-
-    user: str | None
-    usage: UsageCapture
-    toggle: RepoToggle
-    display: StatusDisplay
 
 
 @dataclass(frozen=True, slots=True)

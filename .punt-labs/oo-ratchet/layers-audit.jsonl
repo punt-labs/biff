@@ -103,3 +103,4 @@
 {"ts":"2026-12-14T15:49:01Z","commit":"9efa5705","source":null,"modules_scanned":371,"violations":52,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T15:49:52Z","commit":"9efa5705","source":null,"modules_scanned":371,"violations":52,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T15:51:26Z","commit":"bd2649bc","source":null,"modules_scanned":372,"violations":51,"verdict":"pass","added":[],"removed":["biff.repo_toggle -> biff.git_hooks"]}
+{"ts":"2026-12-14T15:53:03Z","commit":"c106e7c8","source":null,"modules_scanned":373,"violations":50,"verdict":"pass","added":[],"removed":["biff.server.entrypoints -> biff._cli_runtime"]}
