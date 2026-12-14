@@ -10,7 +10,7 @@ import typer
 from biff._cli_runtime import McpInvocation
 from biff.config import load_mcp_config
 from biff.server.channel import take_channel_mode
-from biff.server.transport_runtime import McpLifecycle, McpServerBuilder
+from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
 
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
@@ -63,5 +63,5 @@ class McpServerOptions:
         """Start the biff MCP server (stdio transport)."""
         # First, so the git subprocesses of the config load never inherit it.
         on = take_channel_mode()
-        with McpLifecycle.stdio():
+        with stdio_lifecycle():
             cls(user)._observed_server(ctx).run_stdio(channel=on)
