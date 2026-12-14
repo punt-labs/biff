@@ -332,7 +332,7 @@ async def test_ending_a_session_files_back_the_batch_held_after_a_split_read(
     harness: Harness,
 ) -> None:
     harness.factory.relay_type = ConsumingRelay
-    harness.daemon._core.methods._read_budget = 1400  # one message per reply
+    harness.daemon._core.methods._read._budget = 1400  # one message per reply
     kai = await harness.connect("s-kai")
     await _call(kai, "session_new", tty="alpha")
     (record,) = (r for r in harness.sessions.list() if r.tty == "alpha")

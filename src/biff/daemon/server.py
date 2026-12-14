@@ -19,7 +19,7 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from biff.daemon.connection import ConnectionHandler, DaemonCore
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.methods import READ_BUDGET_BYTES, Methods
+from biff.daemon.methods import Methods
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
@@ -92,7 +92,7 @@ class BiffDaemon:
         poll_interval: float = POLL_SECONDS
         attach_timeout: float = ATTACH_SECONDS
         request_timeout: float = REQUEST_SECONDS
-        read_budget: int = READ_BUDGET_BYTES
+        read_budget: int = Methods.READ_BUDGET
         org_refresh_interval: float = ORG_REFRESH_SECONDS
         session_sweep_interval: float = SESSION_SWEEP_SECONDS
 

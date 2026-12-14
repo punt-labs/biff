@@ -124,6 +124,7 @@
   "biff.daemon.plan_method": "daemon_application",
   "biff.daemon.presence": "daemon_application",
   "biff.daemon.push_feed": "daemon_application",
+  "biff.daemon.read_method": "daemon_application",
   "biff.daemon.wake_pokes": "daemon_application",
   "biff.daemon.reconcile_loop": "daemon_application",
   "biff.daemon.read_batch": "daemon_domain",

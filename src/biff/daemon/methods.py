@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from pydantic import JsonValue, TypeAdapter
@@ -14,12 +12,9 @@ from biff.daemon.activity_count import count_activity
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.params import Params
 from biff.daemon.plan_method import PlanMethod
-from biff.daemon.read_batch import ReadBatcher
-from biff.daemon.read_steps import ReadSteps
+from biff.daemon.read_method import READ_BUDGET_BYTES, Outcome, ReadMethod
 from biff.daemon.refusal import RefusalError
 from biff.daemon.talk_methods import TalkMethods
-from biff.daemon.uncancellable import Uncancellable
-from biff.frame_base import MAX_FRAME_BYTES
 from biff.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
@@ -30,46 +25,29 @@ if TYPE_CHECKING:
     from biff.daemon.session_methods import SessionMethods
     from biff.daemon.sessions import Session
 
-__all__ = ["READ_BUDGET_BYTES", "Acknowledge", "Methods", "Outcome"]
+__all__ = ["Methods"]
 
 _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 
 type Handler = Callable[[CliContext, Params], Awaitable[CommandResult]]
-type Acknowledge = Callable[[], Awaitable[None]]
 
 _POLLS = frozenset({"status", "talk_read"})
 """The methods that are not work: an empty look must not move the activity clock
 that routes mail (a ``read`` is one too, and stamps only when it finds mail)."""
-
-READ_BUDGET_BYTES = MAX_FRAME_BYTES // 2
-"""The most one ``read`` reply carries, rows and rendered text together, in bytes.
-
-Half the frame limit leaves the other half for the frame's own fields, so a
-batch can never be refused by the client.
-"""
-
-
-@dataclass(frozen=True)
-class Outcome:
-    """A method's wire result, and what to do once that result has been delivered.
-
-    ``acknowledge`` is for effects that must not happen if the reply is lost:
-    marking mail read.  The connection runs it only after the reply was written.
-    """
-
-    result: JsonValue
-    acknowledge: Acknowledge | None = None
 
 
 @final
 class Methods:
     """Dispatches a method name to its command object."""
 
-    __slots__ = ("_annotate_status", "_read_budget", "_sessions", "_table")
+    __slots__ = ("_annotate_status", "_read", "_sessions", "_table")
+
+    READ_BUDGET = READ_BUDGET_BYTES
+    """The default most one ``read`` reply carries, in bytes."""
 
     _table: dict[str, Handler]
     _sessions: SessionMethods
-    _read_budget: int
+    _read: ReadMethod
     _annotate_status: Callable[[CommandResult], CommandResult]
 
     def __new__(
@@ -87,7 +65,7 @@ class Methods:
         """
         self = super().__new__(cls)
         self._sessions = sessions
-        self._read_budget = read_budget
+        self._read = ReadMethod(read_budget)
         self._annotate_status = annotate_status
         self._table = {
             "who": Methods._who,
@@ -126,7 +104,7 @@ class Methods:
         """
         async with session.requests(method):
             if method == "read":
-                return await self._read(session, Params(method, raw))
+                return await self._read.read(session, Params(method, raw))
             if method not in _POLLS:
                 await count_activity(session)
             if method in self._sessions.names:
@@ -147,49 +125,6 @@ class Methods:
     def _outcome(result: CommandResult) -> Outcome:
         data = _JSON.validate_python(to_jsonable_python(result.json_data))
         return Outcome({"data": data, "error": result.error, "text": result.text})
-
-    async def _read(self, session: Session, p: Params) -> Outcome:
-        """Return the next batch of unread mail, acknowledged once delivered.
-
-        Fetched mail is held in the session's outbox until its reply is confirmed,
-        because some relays consume mail at fetch: a lost reply is served again by
-        the next ``read``.  What a truncated batch leaves behind goes back to such
-        a relay, so everything that drains the session finds it.  The batch is as
-        much as fits the read budget in bytes; a message larger than the budget
-        alone is clipped, never sent whole.  ``more`` counts what the batch
-        leaves: held mail and mail still on the relay behind a bounded fetch.
-
-        The request timeout cancels the caller, not the read: a fetch that
-        consumed mail runs on to where the mail is held.
-        """
-        p.done()
-        return await Uncancellable.holding(session, self._read_locked, "read")
-
-    async def _read_locked(self, session: Session) -> Outcome:
-        if session.life.is_ended:
-            msg = "session ended; start a new session"
-            raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
-        inbox = await ReadSteps.unread(session)
-        pending = session.outbox.merge(inbox.messages)
-        fitted = ReadBatcher(self._read_budget).fit(pending)
-        batch = fitted.messages
-        result: dict[str, JsonValue] = {
-            "data": fitted.data,
-            "error": False,
-            "text": fitted.text,
-        }
-        # The backlog summary is a hint for ``more``; a relay that fails to report
-        # it must not sink a batch that was already fetched and is deliverable.
-        # Mail given back to the relay is counted by the relay's own backlog.
-        left = len(pending) - len(batch)
-        left -= await ReadSteps.refile(session, inbox, pending, batch)
-        left += await ReadSteps.backlog(inbox)
-        if left > 0:
-            result["more"] = left
-        if batch:
-            await count_activity(session)
-        ack = partial(ReadSteps.delivered, session, inbox, batch) if batch else None
-        return Outcome(result, ack)
 
     @staticmethod
     async def _who(ctx: CliContext, p: Params) -> CommandResult:

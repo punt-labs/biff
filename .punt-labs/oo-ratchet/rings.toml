@@ -170,6 +170,7 @@ application = [
     "biff.daemon.plan_method",
     "biff.daemon.presence",
     "biff.daemon.push_feed",
+    "biff.daemon.read_method",
     "biff.daemon.wake_pokes",
     "biff.daemon.reconcile_loop",
     "biff.daemon.read_steps",

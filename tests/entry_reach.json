@@ -69,6 +69,7 @@
     "biff.daemon.presence",
     "biff.daemon.push_feed",
     "biff.daemon.read_batch",
+    "biff.daemon.read_method",
     "biff.daemon.read_steps",
     "biff.daemon.reconcile_loop",
     "biff.daemon.refusal",

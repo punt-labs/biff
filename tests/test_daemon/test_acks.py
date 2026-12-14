@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from biff.daemon.acks import _MAX_PENDING, Acknowledgements
 
 if TYPE_CHECKING:
-    from biff.daemon.methods import Acknowledge
+    from biff.daemon.read_method import Acknowledge
 
 
 async def test_confirm_runs_the_acknowledgement_once() -> None:

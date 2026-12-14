@@ -14,7 +14,8 @@ from biff.client.errors import DaemonUnreachableError
 from biff.client.nudge import DaemonNudge
 from biff.command_result import CommandResult
 from biff.daemon import methods as methods_module
-from biff.daemon.methods import Methods, Outcome
+from biff.daemon.methods import Methods
+from biff.daemon.read_method import Outcome
 from biff.daemon.session_store import CliSessionStore
 from biff.markers import PlanGate
 from biff.plugins.claude_code.hook import handle_pre_tool_use

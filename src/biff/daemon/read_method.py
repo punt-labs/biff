@@ -1,0 +1,104 @@
+"""The daemon's ``read`` method: the next batch of unread mail, acknowledged late."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import partial
+from typing import TYPE_CHECKING, Self, final
+
+from biff.daemon.activity_count import count_activity
+from biff.daemon.read_batch import ReadBatcher
+from biff.daemon.read_steps import ReadSteps
+from biff.daemon.refusal import RefusalError
+from biff.daemon.uncancellable import Uncancellable
+from biff.frame_base import MAX_FRAME_BYTES
+from biff.frame_reply import ErrorCode
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from pydantic import JsonValue
+
+    from biff.daemon.params import Params
+    from biff.daemon.sessions import Session
+
+__all__ = ["READ_BUDGET_BYTES", "Acknowledge", "Outcome", "ReadMethod"]
+
+type Acknowledge = Callable[[], Awaitable[None]]
+
+READ_BUDGET_BYTES = MAX_FRAME_BYTES // 2
+"""The most one ``read`` reply carries, rows and rendered text together, in bytes.
+
+Half the frame limit leaves the other half for the frame's own fields, so a
+batch can never be refused by the client.
+"""
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """A method's wire result, and what to do once that result has been delivered.
+
+    ``acknowledge`` is for effects that must not happen if the reply is lost:
+    marking mail read.  The connection runs it only after the reply was written.
+    """
+
+    result: JsonValue
+    acknowledge: Acknowledge | None = None
+
+
+@final
+class ReadMethod:
+    """Serves ``read``: the mail fitted to a byte budget, held until delivered."""
+
+    __slots__ = ("_budget",)
+
+    _budget: int
+
+    def __new__(cls, budget: int) -> Self:
+        """Serve batches of at most *budget* bytes of JSON; the rest stays unread."""
+        self = super().__new__(cls)
+        self._budget = budget
+        return self
+
+    async def read(self, session: Session, p: Params) -> Outcome:
+        """Return the next batch of unread mail, acknowledged once delivered.
+
+        Fetched mail is held in the session's outbox until its reply is confirmed,
+        because some relays consume mail at fetch: a lost reply is served again by
+        the next ``read``.  What a truncated batch leaves behind goes back to such
+        a relay, so everything that drains the session finds it.  The batch is as
+        much as fits the read budget in bytes; a message larger than the budget
+        alone is clipped, never sent whole.  ``more`` counts what the batch
+        leaves: held mail and mail still on the relay behind a bounded fetch.
+
+        The request timeout cancels the caller, not the read: a fetch that
+        consumed mail runs on to where the mail is held.
+        """
+        p.done()
+        return await Uncancellable.holding(session, self._fetch, "read")
+
+    async def _fetch(self, session: Session) -> Outcome:
+        if session.life.is_ended:
+            msg = "session ended; start a new session"
+            raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
+        inbox = await ReadSteps.unread(session)
+        pending = session.outbox.merge(inbox.messages)
+        fitted = ReadBatcher(self._budget).fit(pending)
+        batch = fitted.messages
+        result: dict[str, JsonValue] = {
+            "data": fitted.data,
+            "error": False,
+            "text": fitted.text,
+        }
+        # The backlog summary is a hint for ``more``; a relay that fails to report
+        # it must not sink a batch that was already fetched and is deliverable.
+        # Mail given back to the relay is counted by the relay's own backlog.
+        left = len(pending) - len(batch)
+        left -= await ReadSteps.refile(session, inbox, pending, batch)
+        left += await ReadSteps.backlog(inbox)
+        if left > 0:
+            result["more"] = left
+        if batch:
+            await count_activity(session)
+        ack = partial(ReadSteps.delivered, session, inbox, batch) if batch else None
+        return Outcome(result, ack)
