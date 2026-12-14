@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pickle
 import re
 from typing import Final
 from urllib.parse import quote
@@ -50,7 +51,12 @@ def test_a_refusal_never_repeats_the_clients_relay_secrets(
 
     refused = DaemonError(ErrorCode.INTERNAL, said)
 
-    assert (secret in str(refused), secret in refused.message) == (False, False)
+    assert (
+        secret in str(refused),
+        secret in repr(refused),
+        secret in repr(refused.args),
+        secret.encode() in pickle.dumps(refused),
+    ) == (False, False, False, False)
 
 
 def test_a_refusal_without_a_secret_is_unchanged(

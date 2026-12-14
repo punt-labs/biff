@@ -18,10 +18,10 @@ from typing import TYPE_CHECKING, Final, Self
 
 from fastmcp.exceptions import ToolError
 
+from biff.biffd_refused import BiffdRefusedError
 from biff.server.caller_middleware import CheckoutMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.server.channel_server import ChannelServer
-from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.relay_lifecycle import RelayLifecycle
 from biff.server.server_instructions import SERVER_INSTRUCTIONS

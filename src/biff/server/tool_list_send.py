@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, Self
 
 from mcp.shared.subscriptions import ToolsListChanged
 
-from biff.server.channel import ChannelUnavailableError
+from biff.channel_unavailable import ChannelUnavailableError
 
 if TYPE_CHECKING:
     from mcp.server.subscriptions import SubscriptionBus

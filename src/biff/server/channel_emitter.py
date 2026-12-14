@@ -20,8 +20,8 @@ import time
 from collections.abc import Callable, Hashable
 from typing import Self
 
+from biff.channel_unavailable import ChannelUnavailableError
 from biff.relay_errors import RelayLog
-from biff.server.channel import ChannelUnavailableError
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
 from biff.server.channel_gate import Gate, ReadinessGate

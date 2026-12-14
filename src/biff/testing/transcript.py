@@ -15,7 +15,25 @@ from biff.caller_identity import CALLER_KEY
 from biff.testing.caller import DEFAULT_CALLER
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
     from fastmcp import Client
+
+
+# Each tool's slash-command form; ``None`` when a call lacks the arguments the
+# form shows, which falls back to the generic rendering.
+_SLASH: dict[str, Callable[[Mapping[str, object]], str | None]] = {
+    "plan": lambda a: f'/plan "{a["message"]}"' if "message" in a else None,
+    "finger": lambda a: f"/finger {a['user']}" if "user" in a else None,
+    "mesg": lambda a: (
+        f"/mesg {'on' if a['enabled'] else 'off'}" if "enabled" in a else None
+    ),
+    "write": lambda a: (
+        f'/write {a["to"]} "{a["message"]}"' if "to" in a and "message" in a else None
+    ),
+    "read_messages": lambda _: "/read",
+    "who": lambda _: "/who",
+}
 
 
 @dataclass(frozen=True)
@@ -28,31 +46,15 @@ class TranscriptEntry:
     is_error: bool = False
     user: str = ""
 
-
-def _format_command(entry: TranscriptEntry) -> str:
-    """Format a transcript entry as a terminal-style command."""
-    tool = entry.tool
-    args = entry.arguments
-    prefix = f"{entry.user} " if entry.user else ""
-
-    # Map tool names to their slash-command syntax
-    if tool == "plan" and "message" in args:
-        return f'{prefix}> /plan "{args["message"]}"'
-    if tool == "finger" and "user" in args:
-        return f"{prefix}> /finger {args['user']}"
-    if tool == "mesg" and "enabled" in args:
-        state = "on" if args["enabled"] else "off"
-        return f"{prefix}> /mesg {state}"
-    if tool == "write" and "to" in args and "message" in args:
-        return f'{prefix}> /write {args["to"]} "{args["message"]}"'
-    if tool == "read_messages":
-        return f"{prefix}> /read"
-    if tool == "who":
-        return f"{prefix}> /who"
-
-    # Fallback: generic tool call
-    arg_str = " ".join(f"{k}={v!r}" for k, v in args.items())
-    return f"{prefix}> /{tool} {arg_str}".rstrip()
+    def command(self) -> str:
+        """Format this entry as a terminal-style command."""
+        prefix = f"{self.user} " if self.user else ""
+        render = _SLASH.get(self.tool)
+        slash = render(self.arguments) if render else None
+        if slash is None:
+            arg_str = " ".join(f"{k}={v!r}" for k, v in self.arguments.items())
+            slash = f"/{self.tool} {arg_str}".rstrip()
+        return f"{prefix}> {slash}"
 
 
 @dataclass
@@ -91,7 +93,7 @@ class Transcript:
         lines.append("")
 
         for entry in self.entries:
-            lines.append(_format_command(entry))
+            lines.append(entry.command())
             if entry.is_error:
                 lines.append(f"ERROR: {entry.result}")
             else:

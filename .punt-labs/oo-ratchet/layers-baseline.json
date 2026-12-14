@@ -73,12 +73,6 @@
   "biff.daemon.heartbeat": [
     "biff.daemon.activity_stamp"
   ],
-  "biff.daemon.push_feed": [
-    "biff.channel_check_wire"
-  ],
-  "biff.daemon.relay_identity": [
-    "biff.nats_connection"
-  ],
   "biff.daemon.relays": [
     "biff.relay_select"
   ],
@@ -105,7 +99,6 @@
     "biff.ci_workflow",
     "biff.config",
     "biff.git_hooks",
-    "biff.nats_connection",
     "biff.nats_relay",
     "biff.relay_check"
   ],
@@ -116,9 +109,6 @@
     "biff.ci_workflow",
     "biff.git_hooks",
     "biff.personal_targets"
-  ],
-  "biff.formatting": [
-    "biff.ethos_team"
   ],
   "biff.integration.wall_voice": [
     "biff.integration.vox"
@@ -133,21 +123,16 @@
     "biff.server.caller_middleware",
     "biff.server.caller_policy",
     "biff.server.channel_server",
-    "biff.server.daemon_calls",
     "biff.server.session_capture"
   ],
   "biff.server.channel_emitter": [
-    "biff.relay_errors",
-    "biff.server.channel"
+    "biff.relay_errors"
   ],
   "biff.server.daemon_channel": [
     "biff.client.connection"
   ],
   "biff.server.entrypoints": [
     "biff._cli_runtime"
-  ],
-  "biff.server.launch": [
-    "biff.plugins.claude_code.statusline"
   ],
   "biff.server.mcp_link": [
     "biff.client.connection"

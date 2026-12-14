@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, cast, final
 
 from biff.config import get_repo_slug, load_config_file
 from biff.config_error import ConfigFileError
+from biff.role_entry import RoleEntry
 
 logger = logging.getLogger(__name__)
 
@@ -19,20 +19,6 @@ logger = logging.getLogger(__name__)
 # the boundary instead of trusting whatever the file holds.
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _REPORTS_TO = "reports_to"
-
-
-@dataclass(frozen=True, slots=True)
-class RoleEntry:
-    """One role a handle holds in one team, and who it reports to there.
-
-    ``manager_role`` and ``manager_person`` are empty when the team names no
-    manager, or no member holds the manager role.
-    """
-
-    role: str
-    team: str
-    manager_role: str = ""
-    manager_person: str = ""
 
 
 @final

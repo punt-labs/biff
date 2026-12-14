@@ -49,7 +49,7 @@ from nats.js.errors import (
 from pydantic import ValidationError
 
 from biff.channel_check_pending import CheckRefusal, PendingCheck
-from biff.channel_check_wire import CheckAck, CheckWire
+from biff.channel_check_wire import CheckWire
 from biff.models import (
     Message,
     RelayAuth,
@@ -59,9 +59,10 @@ from biff.models import (
     UserSession,
     WallPost,
 )
-from biff.nats_connection import NatsSupport, Scrub
+from biff.nats_connection import NatsSupport
 from biff.nats_inbox_fetch import InboxFetch
 from biff.nats_missing import MissingStore, StoreMissingError
+from biff.scrub import Scrub
 from biff.session_edit import SessionChangedError, SessionEdit
 from biff.tty import (
     SID_HINT_NAMESPACE,
@@ -189,7 +190,7 @@ class _ConnectionHealth:
     """
 
     def __init__(self, url: str) -> None:
-        self._host = self._host_of(url)
+        self._host = Scrub.relay_url(url)
         self._connected_at: float | None = None
         self._disconnected_at: float | None = None
         self._last_ok: float | None = None
@@ -204,11 +205,6 @@ class _ConnectionHealth:
         # instead of relying on which timeouts happened to be noticed.
         self._total_attempts = 0
         self._total_timeouts = 0
-
-    @staticmethod
-    def _host_of(url: str) -> str:
-        """Return ``host[:port]`` from *url*; see ``Scrub.relay_url``."""
-        return Scrub.relay_url(url)
 
     @property
     def consecutive_timeouts(self) -> int:
@@ -1217,7 +1213,7 @@ class NatsRelay(InboxFetch):
     ) -> None:
         """Tell the doctor listening on *reply* that *session_key* saw the check."""
         wire = CheckWire(await self._live_nc_or_reconnect())
-        await wire.acknowledge(reply, CheckAck(session_key, token))
+        await wire.acknowledge(reply, session_key, token)
 
     async def publish_channel_check_refusal(self, reply: str, reason: str) -> None:
         """Tell the doctor listening on *reply* why its request was refused."""

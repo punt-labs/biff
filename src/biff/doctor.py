@@ -21,6 +21,7 @@ from biff.config_failure import ConfigFailure
 from biff.marker_paths import enabled_marker_path
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
+from biff.scrub import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -231,10 +232,6 @@ async def _test_nats_connection(
 
 def _check_relay() -> CheckResult:
     """Check the relay: the local one needs no network, a NATS one must connect."""
-    # Lazy import -- keep doctor's module-level imports free of nats_relay
-    # (and its eager `import nats`) for checks that don't need it.
-    from biff.nats_connection import Scrub
-
     try:
         relay_url, relay_auth, tls = _resolve_relay_config()
     except SystemExit as exc:

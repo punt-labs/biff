@@ -3,9 +3,12 @@
 [tool.oo-ratchet.layers]
 domain = [
     "biff._formatting",
+    "biff.biffd_refused",
     "biff.caller_identity",
     "biff.channel_ack_text",
+    "biff.channel_check_messages",
     "biff.channel_check_port",
+    "biff.channel_unavailable",
     "biff.chunking",
     "biff.cli_daemon_wire",
     "biff.cli_talk_outcome",
@@ -65,7 +68,9 @@ domain = [
     "biff.repo_label",
     "biff.repl_display",
     "biff.repl_notify",
+    "biff.role_entry",
     "biff.safe_lines",
+    "biff.scrub",
     "biff.sender_text",
     "biff.server.channel_content",
     "biff.server.channel_instructions",
@@ -335,6 +340,7 @@ adapters = [
     "biff.supervision.systemd",
     "biff.talk_frame",
     "biff.typed_yaml",
+    "biff.unread_dir",
     "biff.usage",
     "biff.wtmp_reader",
 ]

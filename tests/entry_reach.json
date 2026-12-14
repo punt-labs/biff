@@ -1,6 +1,7 @@
 {
   "biff": [
     "biff._nats_connection",
+    "biff.channel_check_messages",
     "biff.channel_check_pending",
     "biff.channel_check_port",
     "biff.channel_check_wire",
@@ -131,6 +132,7 @@
     "biff._enablement_rollback.undo",
     "biff._nats_connection",
     "biff._vendored_guide",
+    "biff.channel_check_messages",
     "biff.channel_check_pending",
     "biff.channel_check_port",
     "biff.channel_check_wire",
@@ -206,6 +208,7 @@
   ],
   "biff-hook": [
     "biff._nats_connection",
+    "biff.channel_check_messages",
     "biff.channel_check_pending",
     "biff.channel_check_port",
     "biff.channel_check_wire",
@@ -257,6 +260,7 @@
   "biffd": [],
   "import biff": [
     "biff._nats_connection",
+    "biff.channel_check_messages",
     "biff.channel_check_pending",
     "biff.channel_check_port",
     "biff.channel_check_wire",

@@ -8,8 +8,8 @@ import pytest
 from nats.aio.client import Client as NatsClient
 
 from biff.models import RelayConnectError
-from biff.nats_connection import Scrub
 from biff.nats_relay import NatsRelay
+from biff.scrub import Scrub
 
 _Q: Final = "QZXJ7WKVPM9R"
 

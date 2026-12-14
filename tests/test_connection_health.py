@@ -30,6 +30,7 @@ from biff.nats_relay import (
     NatsRelay,
     _ConnectionHealth,
 )
+from biff.scrub import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -460,5 +461,5 @@ class TestNoContentLeak:
             ("://:::", "<unknown host>"),
         ],
     )
-    def test_host_of_covers_all_forms(self, url: str, expected: str) -> None:
-        assert _ConnectionHealth._host_of(url) == expected
+    def test_relay_url_covers_all_forms(self, url: str, expected: str) -> None:
+        assert Scrub.relay_url(url) == expected

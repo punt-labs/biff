@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 
+from biff.biffd_refused import BiffdRefusedError
 from biff.server.caller_policy import CallerPolicy
-from biff.server.daemon_calls import BiffdRefusedError
 from biff.server.dormant_guard import DISABLED_NOTICE
 
 if TYPE_CHECKING:

@@ -29,6 +29,7 @@ from biff.unread import (
     as_str_dict,
     read_session_unread,
 )
+from biff.unread_dir import UNREAD_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_PATH = Path.home() / ".claude" / "settings.json"
 STASH_PATH = BIFF_DATA_DIR / "statusline-original.json"
-UNREAD_DIR = BIFF_DATA_DIR / "unread"
 
 # Result types --------------------------------------------------------------
 

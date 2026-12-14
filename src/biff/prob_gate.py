@@ -76,6 +76,16 @@ def check_session_invariant(translation: str) -> bool:
     )
 
 
+def _zero_counters(summary: re.Match[str]) -> bool:
+    """Return whether every safety counter is exactly zero, named once."""
+    fields = [field.partition(":") for field in summary[1].split(",")]
+    return all(
+        [field for field in fields if field[0].strip() == counter]
+        == [(counter, ":", "0")]
+        for counter in _SAFETY_COUNTERS
+    )
+
+
 def check_coverage(output: str) -> bool:
     """Require one state summary with explicit zero safety counters."""
     if (
@@ -86,15 +96,10 @@ def check_coverage(output: str) -> bool:
     summary = _COVERAGE.search(output)
     if summary is None:
         return False
-    fields = [field.partition(":") for field in summary[1].split(",")]
     trailing_keys = [field.partition(":")[0].strip() for field in summary[2].split(",")]
     if any(key in _SAFETY_COUNTERS for key in trailing_keys):
         return False
-    return all(
-        [field for field in fields if field[0].strip() == counter]
-        == [(counter, ":", "0")]
-        for counter in _SAFETY_COUNTERS
-    )
+    return _zero_counters(summary)
 
 
 def check_output(output: str, returncode: int, proof: str | None) -> bool:
@@ -127,17 +132,93 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--log-dir", type=Path, default=Path(".tmp/prob"))
     args = parser.parse_args(argv)
+    for refused in _refusals(args):
+        parser.error(refused)
+    return args
+
+
+def _refusals(args: argparse.Namespace) -> list[str]:
+    """Return what is wrong with the parsed limits, in the order they are checked."""
+    refusals: list[str] = []
     if args.setsize <= 0:
-        parser.error("--setsize must be positive")
+        refusals.append("--setsize must be positive")
     if args.maxint < 0:
-        parser.error("--maxint must be nonnegative")
+        refusals.append("--maxint must be nonnegative")
     if args.timeout <= 0:
-        parser.error("--timeout must be positive")
+        refusals.append("--timeout must be positive")
     if args.wall_timeout is not None and (
         not math.isfinite(args.wall_timeout) or args.wall_timeout <= 0
     ):
-        parser.error("--wall-timeout must be finite and positive")
-    return args
+        refusals.append("--wall-timeout must be finite and positive")
+    return refusals
+
+
+def _report_timeout(log_path: Path, exc: subprocess.TimeoutExpired) -> int:
+    """Log a timed-out checker run, keeping its raw bytes; return the failure."""
+    # TimeoutExpired.output can be bytes even with text=True. Retain the
+    # original bytes in the log, decoding only for console output.
+    output = exc.output or b""
+    raw = output.encode() if isinstance(output, str) else output
+    separator = b"\n" if raw and not raw.endswith(b"\n") else b""
+    explanation = f"ProB execution timed out: {exc}\n".encode()
+    combined = raw + separator + explanation
+    log_path.write_bytes(combined)
+    print(  # noqa: T201
+        combined.decode(errors="replace"), file=sys.stderr, end="", flush=True
+    )
+    return 1
+
+
+def _check_translation(translation_path: Path) -> int:
+    """Return the failure status unless the translation has the full invariant."""
+    if translation_path.is_file() and check_session_invariant(
+        translation_path.read_text()
+    ):
+        return 0
+    print(  # noqa: T201
+        "ProB translation FAILED: missing full session invariant; "
+        f"inspect {translation_path}",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def _run_step(
+    args: argparse.Namespace,
+    flags: list[str],
+    step: tuple[str, list[str], str | None],
+    translation_path: Path,
+) -> int:
+    """Run one checker step and return its shell exit status."""
+    name, operation, proof = step
+    print(f"--- {name} ---", flush=True)  # noqa: T201
+    log_path = args.log_dir / f"{Path(args.spec).stem}-{name}.log"
+    try:
+        result = subprocess.run(  # noqa: S603
+            [args.probcli, args.spec, *operation, *flags],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=args.wall_timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return _report_timeout(log_path, exc)
+    except OSError as exc:
+        log_path.write_text(f"ProB execution failed: {exc}\n")
+        print(log_path.read_text(), file=sys.stderr, end="")  # noqa: T201
+        return 1
+    log_path.write_text(result.stdout)
+    print(result.stdout, end="", flush=True)  # noqa: T201
+    if not check_output(result.stdout, result.returncode, proof):
+        print(  # noqa: T201
+            f"ProB {name} FAILED (exit {result.returncode}); full output: {log_path}",
+            file=sys.stderr,
+        )
+        return 1
+    if name == "translation":
+        return _check_translation(translation_path)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -161,54 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     if Path(args.spec).stem == "session-model":
         translation_path.unlink(missing_ok=True)
         steps = (("translation", ["-ppf", str(translation_path)], None), *steps)
-    for name, operation, proof in steps:
-        print(f"--- {name} ---", flush=True)  # noqa: T201
-        log_path = args.log_dir / f"{Path(args.spec).stem}-{name}.log"
-        try:
-            result = subprocess.run(  # noqa: S603
-                [args.probcli, args.spec, *operation, *flags],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                check=False,
-                timeout=args.wall_timeout,
-            )
-        except subprocess.TimeoutExpired as exc:
-            # TimeoutExpired.output can be bytes even with text=True. Retain
-            # the original bytes in the log, decoding only for console output.
-            output = exc.output or b""
-            raw = output.encode() if isinstance(output, str) else output
-            separator = b"\n" if raw and not raw.endswith(b"\n") else b""
-            explanation = f"ProB execution timed out: {exc}\n".encode()
-            combined = raw + separator + explanation
-            log_path.write_bytes(combined)
-            print(  # noqa: T201
-                combined.decode(errors="replace"), file=sys.stderr, end="", flush=True
-            )
-            return 1
-        except OSError as exc:
-            log_path.write_text(f"ProB execution failed: {exc}\n")
-            print(log_path.read_text(), file=sys.stderr, end="")  # noqa: T201
-            return 1
-        log_path.write_text(result.stdout)
-        print(result.stdout, end="", flush=True)  # noqa: T201
-        if not check_output(result.stdout, result.returncode, proof):
-            print(  # noqa: T201
-                f"ProB {name} FAILED (exit {result.returncode}); "
-                f"full output: {log_path}",
-                file=sys.stderr,
-            )
-            return 1
-        if name == "translation" and (
-            not translation_path.is_file()
-            or not check_session_invariant(translation_path.read_text())
-        ):
-            print(  # noqa: T201
-                "ProB translation FAILED: missing full session invariant; "
-                f"inspect {translation_path}",
-                file=sys.stderr,
-            )
-            return 1
+    for step in steps:
+        if status := _run_step(args, flags, step, translation_path):
+            return status
     return 0
 
 

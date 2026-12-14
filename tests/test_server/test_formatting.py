@@ -17,7 +17,6 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
-from biff.ethos_team import RoleEntry
 from biff.formatting import (
     format_finger,
     format_finger_multi,
@@ -26,6 +25,7 @@ from biff.formatting import (
 )
 from biff.identity import owner_name
 from biff.models import Message, UserSession
+from biff.role_entry import RoleEntry
 from biff.who_columns import WhoColumns
 
 
