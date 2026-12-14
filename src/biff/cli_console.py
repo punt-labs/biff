@@ -130,12 +130,14 @@ class PromptedConsole:
         sys.stdout.flush()
         self._gate.set()
 
-    def say(self, text: str = "", *, end: str = "\n") -> None:
+    @staticmethod
+    def say(text: str = "", *, end: str = "\n") -> None:
         """Write *text* to stdout and flush it, so a prompt never overtakes it."""
         sys.stdout.write(text + end)
         sys.stdout.flush()
 
-    def complain(self, text: str) -> None:
+    @staticmethod
+    def complain(text: str) -> None:
         """Write the line *text* to stderr."""
         sys.stderr.write(text + "\n")
         sys.stderr.flush()

@@ -804,3 +804,4 @@
 {"ts":"2026-12-14T16:51:16Z","commit":"c17d1c00","source":null,"files_scored":382,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/session_end.py":{"efferent_coupling":[11.0,10.0]}}}
 {"ts":"2026-12-14T16:52:21Z","commit":"c9a3df73","source":null,"files_scored":382,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/cli_daemon.py":{"efferent_coupling":[11.0,10.0]}}}
 {"ts":"2026-12-14T16:56:16Z","commit":"b71e5f30","source":null,"files_scored":382,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/arrival_poll.py":{"max_lcom":[0.556,0.429],"avg_lcom":[0.556,0.429]}}}
+{"ts":"2026-12-14T16:58:20Z","commit":"7f373701","source":null,"files_scored":382,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/cli_console.py":{"max_lcom":[0.636,0.444],"avg_lcom":[0.636,0.444]}}}
