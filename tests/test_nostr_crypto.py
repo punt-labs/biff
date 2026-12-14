@@ -72,3 +72,28 @@ def test_verify_rejects_tampered_message() -> None:
 
 def test_verify_rejects_garbage_without_raising() -> None:
     assert not NostrCrypto().verify(bytes(32), bytes(32), bytes(64))
+
+
+@pytest.mark.parametrize(
+    ("public", "message", "signature"),
+    [
+        (bytes(31), bytes(32), bytes(64)),
+        (bytes(33), bytes(32), bytes(64)),
+        (_BIP340_PUBLIC, bytes(31), _BIP340_SIG),
+        (_BIP340_PUBLIC, bytes(32), _BIP340_SIG[:63]),
+        (_BIP340_PUBLIC, bytes(32), b"\xff" * 64),
+        (_BIP340_PUBLIC, bytes(32), _BIP340_SIG[:32] + b"\xff" * 32),
+    ],
+    ids=[
+        "short-key",
+        "long-key",
+        "short-message",
+        "short-sig",
+        "r-and-s-high",
+        "s-high",
+    ],
+)
+def test_verify_rejects_malformed_input_without_raising(
+    public: bytes, message: bytes, signature: bytes
+) -> None:
+    assert not NostrCrypto().verify(public, message, signature)
