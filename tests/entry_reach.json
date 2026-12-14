@@ -70,6 +70,7 @@
     "biff.daemon.read_steps",
     "biff.daemon.refusal",
     "biff.daemon.relay_identity",
+    "biff.daemon.relay_wiring",
     "biff.daemon.relays",
     "biff.daemon.resolver",
     "biff.daemon.run_ledger",

@@ -146,6 +146,7 @@ biff.daemon.spill,daemon,application,no,
 biff.daemon.spill_entry,daemon,application,no,
 biff.daemon.spill_file,daemon,adapters,yes,owns durable files on disk through durable_file
 biff.daemon.spill_wiring,daemon,adapters,yes,builds the spill over its files and relay-seed key
+biff.daemon.relay_wiring,daemon,adapters,yes,chooses the daemon's session resolver and relay pool
 biff.daemon.disk_resolver,daemon,adapters,yes,reads a hello's session configuration from the repository on disk
 biff.daemon.subscription,daemon,application,no,
 biff.daemon.talk_channel,daemon,application,no,

@@ -116,3 +116,4 @@
 {"ts":"2026-12-14T16:06:52Z","commit":"8392583b","source":null,"modules_scanned":375,"violations":46,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T16:07:55Z","commit":"1cb3c7c6","source":null,"modules_scanned":376,"violations":45,"verdict":"pass","added":[],"removed":["biff.daemon.resolver -> biff.config"]}
 {"ts":"2026-12-14T16:09:24Z","commit":"1cb3c7c6","source":null,"modules_scanned":376,"violations":45,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T16:11:47Z","commit":"41610410","source":null,"modules_scanned":377,"violations":44,"verdict":"pass","added":[],"removed":["biff.daemon.relays -> biff.relay_select"]}

@@ -17,12 +17,10 @@ from typing import TYPE_CHECKING, Self, final
 from websockets.asyncio.server import Server, ServerConnection, serve
 
 from biff.daemon.connection import ConnectionHandler, DaemonCore
-from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
-from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import READ_BUDGET_BYTES, Methods
-from biff.daemon.relays import RelayPool
+from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore
@@ -147,10 +145,9 @@ class BiffDaemon:
         self._run_dir = run_dir
         self._port = port
         relay_seed = relays.relay_seed
-        resolver = CredentialsHomeResolver(
-            relays.resolver or DiskResolver(), relay_seed
-        )
-        pool = RelayPool(relays.relay_factory or RelayPool.selecting())
+        wiring = RelayWiring(relays.resolver, relays.relay_factory, relay_seed)
+        resolver = wiring.resolver()
+        pool = wiring.pool()
         records = HarnessRecords(sessions.root.parent / "harness-sessions", relay_seed)
         spill = SpillWiring(sessions.root.parent, run_dir.path).build()
         live = SessionTable(

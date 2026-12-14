@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
@@ -64,7 +65,7 @@ def test_pool_builds_once_per_target(tmp_path: Path) -> None:
 def test_the_selecting_factory_builds_a_local_relay_without_a_url(
     tmp_path: Path,
 ) -> None:
-    relay = RelayPool.selecting()(_session(tmp_path))
+    relay = RelayWiring.selecting()(_session(tmp_path))
     assert isinstance(relay, LocalRelay)
 
 
@@ -87,7 +88,7 @@ def test_two_repos_on_one_nats_server_are_two_targets(tmp_path: Path) -> None:
 def test_two_repos_on_one_nats_server_get_two_relays_scoped_to_their_repo(
     tmp_path: Path,
 ) -> None:
-    pool = RelayPool(RelayPool.selecting())
+    pool = RelayPool(RelayWiring.selecting())
     a = pool.acquire(_repo_session(tmp_path, "repo-a"))
     b = pool.acquire(_repo_session(tmp_path, "repo-b"))
     assert (a is not b, pool.connection_count) == (True, 2)
