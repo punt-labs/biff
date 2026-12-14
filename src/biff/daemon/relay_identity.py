@@ -91,7 +91,8 @@ class RelayIdentity:
             return NO_IDENTITY
         texts = (servers, credential, config.repo_name)
         return RELAY_PREFIX + ":".join(
-            self._hash(label, text) for label, text in zip(_PARTS, texts, strict=True)
+            self._hash(self._key, label, text)
+            for label, text in zip(_PARTS, texts, strict=True)
         )
 
     @staticmethod
@@ -106,10 +107,9 @@ class RelayIdentity:
             return "everything, as if the key that identifies relays was regenerated"
         return ", ".join(names) or "nothing"
 
-    def _hash(self, label: str, text: str) -> str:
-        return hmac.new(
-            self._key, f"{label}\0{text}".encode(), hashlib.sha256
-        ).hexdigest()
+    @staticmethod
+    def _hash(key: bytes, label: str, text: str) -> str:
+        return hmac.new(key, f"{label}\0{text}".encode(), hashlib.sha256).hexdigest()
 
     @staticmethod
     def _servers(url: str) -> str | None:

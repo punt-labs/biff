@@ -1288,7 +1288,7 @@
   },
   "src/biff/daemon/relay_identity.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.07,
+    "avg_params": 1.14,
     "max_complexity": 10.0,
     "avg_complexity": 4.07,
     "module_size": 153.0,
