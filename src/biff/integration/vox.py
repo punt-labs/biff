@@ -16,6 +16,10 @@ import shutil
 import subprocess
 from contextlib import suppress
 from functools import cache
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -196,39 +200,45 @@ async def _drain() -> None:
     global _draining
     _draining = True
     try:
-        # Cancel pending creation as well as process waiters. _spawn's finally
-        # owns any child returned during this race and joins its termination.
-        tasks = set(_background_tasks)
-        for task in tasks:
-            task.cancel()
-        if tasks:
-            _, pending = await asyncio.wait(tasks, timeout=3 * _SHUTDOWN_TIMEOUT)
-            failures: list[BaseException | None] = [
-                task.exception()
-                for task in tasks
-                if task.done() and not task.cancelled()
-            ]
-            if pending:
-                failures.append(TimeoutError("Vox spawn tasks did not stop"))
-        else:
-            failures = []
+        failures = await _cancel_spawn_tasks()
         creation_results = await asyncio.gather(
             _join_creations(), return_exceptions=True
         )
-        failures.extend(
-            result for result in creation_results if isinstance(result, BaseException)
-        )
+        failures.extend(_raised(creation_results))
         # Inspect AFTER the join: failed waiters retain their actual children.
         results = await asyncio.gather(
             *(_stop_process(proc) for proc in tuple(_spawned_procs)),
             return_exceptions=True,
         )
-        failures.extend(
-            result for result in results if isinstance(result, BaseException)
-        )
+        failures.extend(_raised(results))
         _raise_first(failures)
     finally:
         _draining = bool(_creating or _spawned_procs or _background_tasks)
+
+
+async def _cancel_spawn_tasks() -> list[BaseException | None]:
+    """Cancel every spawn task and return the failure each one ended with.
+
+    Cancels pending creation as well as process waiters. ``_spawn``'s finally
+    owns any child returned during this race and joins its termination.
+    """
+    tasks = set(_background_tasks)
+    for task in tasks:
+        task.cancel()
+    if not tasks:
+        return []
+    _, pending = await asyncio.wait(tasks, timeout=3 * _SHUTDOWN_TIMEOUT)
+    failures: list[BaseException | None] = [
+        task.exception() for task in tasks if task.done() and not task.cancelled()
+    ]
+    if pending:
+        failures.append(TimeoutError("Vox spawn tasks did not stop"))
+    return failures
+
+
+def _raised(results: Sequence[object]) -> list[BaseException]:
+    """Return the exceptions among *results* of ``gather(return_exceptions=True)``."""
+    return [result for result in results if isinstance(result, BaseException)]
 
 
 def _raise_first(failures: list[BaseException | None]) -> None:
