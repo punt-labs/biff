@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.arrivals_reading import ArrivalsReading
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.session_end import SessionEnd

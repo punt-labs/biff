@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, ClassVar, final
 
 import biff.commands.talk as talk_commands
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._session import update_current_session
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.talk_feed import TalkTransport

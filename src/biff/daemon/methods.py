@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.cli_context import CliContext
-    from biff.commands import CommandResult
+    from biff.command_result import CommandResult
     from biff.daemon.session_methods import SessionMethods
     from biff.daemon.sessions import Session
 

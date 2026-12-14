@@ -2,9 +2,6 @@
   "biff.cli_app": [
     "biff.daemon.app"
   ],
-  "biff.cli_daemon_wire": [
-    "biff.commands"
-  ],
   "biff.cli_direct_wall": [
     "biff.cli_context",
     "biff.commands",
@@ -64,9 +61,6 @@
   "biff.daemon.spill": [
     "biff.daemon.seed_key",
     "biff.daemon.spill_file"
-  ],
-  "biff.dispatch": [
-    "biff.commands"
   ],
   "biff.doctor": [
     "biff._stdlib",

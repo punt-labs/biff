@@ -10,7 +10,7 @@ from biff.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext
-    from biff.commands import CommandResult
+    from biff.command_result import CommandResult
     from biff.daemon.params import Params
 
 __all__ = ["PlanMethod"]

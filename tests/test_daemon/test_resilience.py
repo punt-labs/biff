@@ -14,7 +14,7 @@ from biff.client.connection import (
     DaemonClient,
     DaemonError,
 )
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.frame_reply import ErrorCode
 from biff.models import UnreadSummary, UserSession
 from biff.relay import LocalRelay
