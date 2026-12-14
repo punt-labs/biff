@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
@@ -10,7 +9,7 @@ from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
 from biff.channel_check_messages import CheckRequest
 from biff.channel_check_port import CheckRefusedError
 from biff.daemon.check_hop import CheckHop, ForeignReplyError
-from biff.daemon.tasks import spawn_supervised
+from biff.daemon.reconcile_loop import ReconcileLoop
 from biff.daemon.wakes import Wakes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_latch import TalkNotifyLatch
@@ -80,12 +79,11 @@ class PushFeed:
         "_checks",
         "_generation",
         "_handles",
-        "_interval",
         "_latch",
+        "_loop",
         "_relay",
         "_repo",
         "_session_key",
-        "_task",
         "_user",
         "_wakes",
     )
@@ -96,11 +94,10 @@ class PushFeed:
     _repo: str
     _wakes: Wakes
     _checks: CheckHop
-    _interval: float
     _handles: list[TalkSubscription]
     _generation: int
     _latch: TalkNotifyLatch
-    _task: asyncio.Task[None] | None
+    _loop: ReconcileLoop
 
     def __new__(
         cls,
@@ -119,11 +116,12 @@ class PushFeed:
         self._repo = repo
         self._wakes = Wakes()
         self._checks = CheckHop()
-        self._interval = interval
         self._handles = []
         self._generation = 0
         self._latch = TalkNotifyLatch.for_resubscribe(logger)
-        self._task = None
+        self._loop = ReconcileLoop(
+            f"push {session_key}", interval, self._reconcile, self._unsubscribe
+        )
         return self
 
     @classmethod
@@ -151,25 +149,11 @@ class PushFeed:
         """Begin feeding, unless running or the relay pushes nothing."""
         if not isinstance(self._relay, PushTransport):
             return
-        if self._task is None or self._task.done():
-            self._task = spawn_supervised(self._run(), f"push {self._session_key}")
+        self._loop.start()
 
     def stop(self) -> None:
         """Stop feeding and release the subscriptions."""
-        if self._task is not None:
-            self._task.cancel()
-            self._task = None
-
-    async def _run(self) -> None:
-        try:
-            while True:
-                try:
-                    await self._reconcile()
-                except Exception:
-                    logger.exception("push subscription check failed")
-                await asyncio.sleep(self._interval)
-        finally:
-            await self._unsubscribe()
+        self._loop.stop()
 
     async def _reconcile(self) -> None:
         relay = self._relay

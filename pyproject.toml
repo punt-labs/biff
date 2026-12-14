@@ -565,6 +565,7 @@ prefixes = [
     "daemon.plan_method",
     "daemon.presence",
     "daemon.push_feed",
+    "daemon.reconcile_loop",
     "daemon.read_steps",
     "daemon.relay_identity",
     "daemon.relays",
@@ -910,7 +911,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 28
+allow = 27
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

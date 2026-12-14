@@ -68,6 +68,7 @@
     "biff.daemon.push_feed",
     "biff.daemon.read_batch",
     "biff.daemon.read_steps",
+    "biff.daemon.reconcile_loop",
     "biff.daemon.refusal",
     "biff.daemon.relay_identity",
     "biff.daemon.relay_wiring",
