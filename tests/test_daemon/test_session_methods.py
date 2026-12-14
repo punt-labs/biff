@@ -10,12 +10,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import (
-    ClientIdentity,
-    ConnectionLostError,
-    DaemonClient,
-    DaemonError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError, DaemonError
+from biff.client.identity import ClientIdentity
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_host import LEASE, RETENTION, SessionHost
 from biff.daemon.session_key import SessionKey

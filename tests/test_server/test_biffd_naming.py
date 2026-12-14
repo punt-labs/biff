@@ -10,7 +10,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.server.app import UNNAMED_AFTER_CALLS
 from biff.server.process_session import PROCESS_SESSION

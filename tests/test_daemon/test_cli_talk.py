@@ -16,7 +16,7 @@ from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
-from biff.client.connection import RequestTimeoutError
+from biff.client.errors import RequestTimeoutError
 from biff.line_report import LineReport
 from biff.repl_display import ReplDisplay
 from biff.unreadable_reply import UnreadableReplyError

@@ -8,7 +8,7 @@ from contextvars import Context
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.frame_reply import ErrorCode
 from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
@@ -17,7 +17,7 @@ from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
-    from biff.client.connection import DaemonClient
+    from biff.client.connection_port import DaemonConnection
     from biff.frames import Event
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
@@ -330,7 +330,7 @@ class DaemonChannelFeed:
         finally:
             await client.close()
 
-    async def _events(self, client: DaemonClient) -> None:
+    async def _events(self, client: DaemonConnection) -> None:
         while True:
             event = await client.next_event()
             self._take(event)
@@ -352,7 +352,7 @@ class DaemonChannelFeed:
         else:
             self._arrivals.count(event)
 
-    async def _refresh(self, client: DaemonClient) -> None:
+    async def _refresh(self, client: DaemonConnection) -> None:
         ticket = self._hub.ticket()
         data = cast("dict[str, object]", await self._data(client, "arrivals"))
         try:
@@ -368,14 +368,14 @@ class DaemonChannelFeed:
         await self._hub.show(snapshot, ticket)
 
     @staticmethod
-    async def _data(client: DaemonClient, method: str) -> object:
+    async def _data(client: DaemonConnection, method: str) -> object:
         reply = await client.request(method)
         if not isinstance(reply, dict) or not isinstance(reply.get("data"), dict):
             msg = f"biffd answered {method} without its data"
             raise ConnectionError(msg)
         return reply["data"]
 
-    async def _passes(self, client: DaemonClient) -> None:
+    async def _passes(self, client: DaemonConnection) -> None:
         """Run the emitter once per poke; pokes that arrive together are one pass.
 
         Each pass starts from a fresh snapshot, read from biffd each time: a

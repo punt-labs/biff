@@ -12,7 +12,9 @@ import pytest
 
 from biff._stdlib import active_dir
 from biff.active_marker import ActiveMarker
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook_daemon import HookDaemon

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.commands.inbox import Inbox
 from biff.daemon import connection as connection_module
 from biff.daemon.connection import ConnectionHandler

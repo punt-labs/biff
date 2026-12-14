@@ -19,12 +19,9 @@ from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
 from biff._stdlib import biff_data_dir, get_repo_common_root
-from biff.client.connection import (
-    ClientIdentity,
-    ConnectionLostError,
-    DaemonClient,
-    DaemonUnreachableError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError, DaemonUnreachableError
+from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.markers import (
     clear_plan_marker,

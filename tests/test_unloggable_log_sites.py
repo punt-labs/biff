@@ -14,7 +14,8 @@ from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_view import TalkView
-from biff.client.connection import ClientIdentity, DaemonError
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser

@@ -74,7 +74,7 @@ from typing import final
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
 

@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING
 
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from tests.test_daemon.claude_seats import LoggingRelay, logging_relay, seat, until
 
 if TYPE_CHECKING:

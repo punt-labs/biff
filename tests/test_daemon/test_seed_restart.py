@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_end import RETENTION_SECONDS

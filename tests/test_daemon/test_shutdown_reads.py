@@ -7,7 +7,8 @@ import contextlib
 import shutil
 from typing import TYPE_CHECKING, cast
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.handback import Handback
 from biff.daemon.server import BiffDaemon
 from biff.run_dir import RunDir

@@ -12,7 +12,7 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from biff.caller_identity import CallerIdentity
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.client.held_reply import HeldReply
 from biff.frame_reply import ErrorCode
 from biff.marker_error import UnreadableMarkerError
@@ -32,7 +32,8 @@ from tests._state import create_state
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.client.connection import ClientIdentity, DaemonClient
+    from biff.client.connection import DaemonClient
+    from biff.client.identity import ClientIdentity
 
 __all__ = ["rig"]
 

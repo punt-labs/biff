@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import DaemonClient, DaemonUnreachableError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonUnreachableError
 from biff.plugins.claude_code.channel_check_ask import (
     CheckNotSentError,
     DaemonAsk,

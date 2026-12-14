@@ -66,15 +66,6 @@
   "biff.server.channel_emitter": [
     "biff.relay_errors"
   ],
-  "biff.server.daemon_channel": [
-    "biff.client.connection"
-  ],
-  "biff.server.mcp_link": [
-    "biff.client.connection"
-  ],
-  "biff.server.mcp_looks": [
-    "biff.client.connection"
-  ],
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
   ],

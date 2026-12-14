@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.daemon.durable_file import replace_durably
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.resolver import ResolveError

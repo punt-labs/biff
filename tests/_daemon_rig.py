@@ -33,7 +33,8 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.caller_identity import CALLER_KEY
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import ATTACH_SECONDS, REQUEST_SECONDS, BiffDaemon
 from biff.daemon.session_store import CliSessionStore

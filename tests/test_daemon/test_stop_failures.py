@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.outbox import Outbox
 from biff.daemon.relay_identity import RelayIdentity
 from biff.daemon.seed_key import SeedKey

@@ -14,7 +14,7 @@ from biff._formatting import HEADER_PREFIX
 from biff.cli_daemon import Answer, DaemonCommand
 from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.talk_reading import TalkReading
 from biff.unreadable_reply import UnreadableReplyError

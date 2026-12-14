@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import ClientIdentity, ConnectionLostError, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError
+from biff.client.identity import ClientIdentity
 from biff.server.mcp_link import McpLink
 
 if TYPE_CHECKING:

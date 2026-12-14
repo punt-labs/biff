@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 
 _TOKEN: Final = "tok-client-0123456789"

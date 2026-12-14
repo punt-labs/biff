@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook import _open_session

@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Final, Self, final
 import psutil
 
 from biff._stdlib import active_dir, biff_data_dir
-from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
+from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from biff.session_handle import SessionHandleStore
 from biff.session_routing import SessionIdError, SessionRouting

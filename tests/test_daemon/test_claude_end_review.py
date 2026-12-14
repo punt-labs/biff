@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.daemon.session_key import SessionKey
 from biff.frame_reply import ErrorCode
 from biff.models import Message

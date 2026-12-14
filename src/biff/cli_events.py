@@ -7,7 +7,7 @@ import logging
 from contextlib import suppress
 from typing import TYPE_CHECKING, Self, final
 
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:

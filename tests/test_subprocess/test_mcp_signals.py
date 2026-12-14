@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, cast
 import psutil
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from tests.test_subprocess.test_channel_mode import _Server  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:

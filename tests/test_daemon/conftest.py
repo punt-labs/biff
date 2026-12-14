@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, final
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.resolver import ResolveError
 from biff.daemon.server import BiffDaemon

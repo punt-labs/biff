@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastmcp.exceptions import ToolError
 
 from biff.biffd_refused import BiffdRefusedError
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.unloggable import UnloggableError
 

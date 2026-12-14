@@ -10,7 +10,7 @@ from typing import Final
 import pytest
 
 from biff import relay_seed
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.config import resolve_relay_config
 from biff.frame_reply import ErrorCode
 

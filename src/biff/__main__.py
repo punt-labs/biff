@@ -42,6 +42,7 @@ from biff.client.environment import ClientEnvironment
 from biff.config import find_git_root
 from biff.doctor import installed_plugin_version
 from biff.marker_paths import Scope
+from biff.safe_lines import SafeLines
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +180,7 @@ async def _repl() -> None:
     except KeyboardInterrupt:
         print()
     except DaemonCommand.FAILURES as exc:
-        ResultPrinter.failed(exc)
+        SafeLines.failed(exc)
         raise typer.Exit(code=1) from None
 
 
@@ -220,7 +221,7 @@ def _drive[C](
             if _json_output:
                 _print_json({"error": str(exc)})
             else:
-                ResultPrinter.failed(exc)
+                SafeLines.failed(exc)
             raise typer.Exit(code=1) from None
         if answer.result.error:
             raise typer.Exit(code=1)
@@ -618,7 +619,7 @@ def talk(
     except KeyboardInterrupt:
         print("\nTalk session ended.")
     except DaemonCommand.FAILURES as exc:
-        ResultPrinter.failed(exc)
+        SafeLines.failed(exc)
         raise typer.Exit(code=1) from None
     if not talked:
         raise typer.Exit(code=1)

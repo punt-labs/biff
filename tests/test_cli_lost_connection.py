@@ -22,7 +22,7 @@ from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.cli_talk_view import TalkView
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
 from biff.talk_reading import TalkReading
