@@ -166,7 +166,7 @@ class Methods:
         return await Uncancellable.holding(session, self._read_locked, "read")
 
     async def _read_locked(self, session: Session) -> Outcome:
-        if session.is_ended:
+        if session.life.is_ended:
             msg = "session ended; start a new session"
             raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
         inbox = await ReadSteps.unread(session)

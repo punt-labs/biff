@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import TextIO
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _FAILURE = re.compile(
@@ -153,6 +154,12 @@ def _refusals(args: argparse.Namespace) -> list[str]:
     return refusals
 
 
+def _emit(text: str, stream: TextIO) -> None:
+    """Write *text* to *stream* now, so the gate's log interleaves in order."""
+    stream.write(text)
+    stream.flush()
+
+
 def _report_timeout(log_path: Path, exc: subprocess.TimeoutExpired) -> int:
     """Log a timed-out checker run, keeping its raw bytes; return the failure."""
     # TimeoutExpired.output can be bytes even with text=True. Retain the
@@ -163,9 +170,7 @@ def _report_timeout(log_path: Path, exc: subprocess.TimeoutExpired) -> int:
     explanation = f"ProB execution timed out: {exc}\n".encode()
     combined = raw + separator + explanation
     log_path.write_bytes(combined)
-    print(  # noqa: T201
-        combined.decode(errors="replace"), file=sys.stderr, end="", flush=True
-    )
+    _emit(combined.decode(errors="replace"), sys.stderr)
     return 1
 
 
@@ -175,10 +180,10 @@ def _check_translation(translation_path: Path) -> int:
         translation_path.read_text()
     ):
         return 0
-    print(  # noqa: T201
+    _emit(
         "ProB translation FAILED: missing full session invariant; "
-        f"inspect {translation_path}",
-        file=sys.stderr,
+        f"inspect {translation_path}\n",
+        sys.stderr,
     )
     return 1
 
@@ -191,7 +196,7 @@ def _run_step(
 ) -> int:
     """Run one checker step and return its shell exit status."""
     name, operation, proof = step
-    print(f"--- {name} ---", flush=True)  # noqa: T201
+    _emit(f"--- {name} ---\n", sys.stdout)
     log_path = args.log_dir / f"{Path(args.spec).stem}-{name}.log"
     try:
         result = subprocess.run(  # noqa: S603
@@ -206,14 +211,14 @@ def _run_step(
         return _report_timeout(log_path, exc)
     except OSError as exc:
         log_path.write_text(f"ProB execution failed: {exc}\n")
-        print(log_path.read_text(), file=sys.stderr, end="")  # noqa: T201
+        _emit(log_path.read_text(), sys.stderr)
         return 1
     log_path.write_text(result.stdout)
-    print(result.stdout, end="", flush=True)  # noqa: T201
+    _emit(result.stdout, sys.stdout)
     if not check_output(result.stdout, result.returncode, proof):
-        print(  # noqa: T201
-            f"ProB {name} FAILED (exit {result.returncode}); full output: {log_path}",
-            file=sys.stderr,
+        _emit(
+            f"ProB {name} FAILED (exit {result.returncode}); full output: {log_path}\n",
+            sys.stderr,
         )
         return 1
     if name == "translation":

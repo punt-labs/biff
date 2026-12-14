@@ -138,7 +138,7 @@ class SessionRestore:
             return True
         since = kept.dormant_since or datetime.now(UTC)
         attachment.detach()
-        attachment.session.rest_for((datetime.now(UTC) - since).total_seconds())
+        attachment.session.life.rest_for((datetime.now(UTC) - since).total_seconds())
         self._records.mark(SessionKey(hello.session_id, CLAUDE_CODE_ROLE), since)
         return True
 

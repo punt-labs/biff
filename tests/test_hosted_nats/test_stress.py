@@ -39,6 +39,7 @@ from nats.js.errors import NotFoundError
 from biff.models import Message, RelayAuth, SessionEvent, UserSession, WallPost
 from biff.nats_relay import NatsRelay
 from biff.tty import build_session_key
+from tests._report import say
 
 pytestmark = [
     pytest.mark.stress,
@@ -1068,14 +1069,14 @@ class TestAccountCapacity:
             kv_consumer_limit = "stream not found"
 
         # Report (visible in pytest -v -s output)
-        print(f"\n{'=' * 60}")
-        print("Synadia Cloud Account Capacity Report")
-        print(f"{'=' * 60}")
-        print(f"  Connections opened:         {_N_RELAYS}")
-        print(f"  Inbox max_consumers:        {inbox_consumer_limit}")
-        print(f"  KV max_consumers:           {kv_consumer_limit}")
-        print(f"  Account consumer/stream:    {_CONSUMERS_PER_STREAM}")
-        print("  Steady-state consumers/user: 0 (DES-015)")
-        print("  Bottleneck:                 connections (300)")
-        print("  Target (243 users):         OK")
-        print(f"{'=' * 60}")
+        say(f"\n{'=' * 60}")
+        say("Synadia Cloud Account Capacity Report")
+        say(f"{'=' * 60}")
+        say(f"  Connections opened:         {_N_RELAYS}")
+        say(f"  Inbox max_consumers:        {inbox_consumer_limit}")
+        say(f"  KV max_consumers:           {kv_consumer_limit}")
+        say(f"  Account consumer/stream:    {_CONSUMERS_PER_STREAM}")
+        say("  Steady-state consumers/user: 0 (DES-015)")
+        say("  Bottleneck:                 connections (300)")
+        say("  Target (243 users):         OK")
+        say(f"{'=' * 60}")

@@ -65,6 +65,7 @@ domain = [
     "biff.relay_errors",
     "biff.relay_port",
     "biff.relay_seed",
+    "biff.relay_url",
     "biff.repo_label",
     "biff.repl_display",
     "biff.repl_notify",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Self, final
 
@@ -98,3 +99,41 @@ class SessionHold:
     def abort_end(self) -> None:
         """Accept requests again: the end failed, and the session goes on."""
         self._ending = False
+
+
+@final
+class SessionLife:
+    """When a session ended, and how long it has had no connection."""
+
+    __slots__ = ("_ended", "_idle_since")
+
+    _ended: bool
+    _idle_since: float
+
+    def __new__(cls) -> Self:
+        """Start not ended, with the idle clock at now."""
+        self = super().__new__(cls)
+        self._ended = False
+        self._idle_since = time.monotonic()
+        return self
+
+    @property
+    def is_ended(self) -> bool:
+        """Whether the session was ended; it answers no more reads."""
+        return self._ended
+
+    def mark_ended(self) -> None:
+        """Record that the session was ended."""
+        self._ended = True
+
+    def mark_idle(self) -> None:
+        """Start counting the session's dormancy from now."""
+        self._idle_since = time.monotonic()
+
+    def rest_for(self, seconds: float) -> None:
+        """Count the session as dormant for *seconds* already: a restored one is."""
+        self._idle_since = time.monotonic() - seconds
+
+    def idle_for(self) -> float:
+        """Return the seconds since the last connection left, or since the start."""
+        return time.monotonic() - self._idle_since

@@ -175,8 +175,7 @@ class _Rig:
             wake,
             arrivals=self.arrivals,
             gate=_Gate(DaemonGate(self.arrivals.inner)),
-            limit=limit,
-            clock=self.clock,
+            tuning=ChannelEmitter.Tuning(limit=limit, clock=self.clock),
         )
 
     def mail(self, n: int = 1) -> None:
@@ -259,7 +258,10 @@ def rig() -> _Rig:
     clock = _Clock()
     check = ChannelCheck(clock)
     emitter = ChannelEmitter(
-        lambda: wakes.append(1), arrivals=flaky, gate=gate, clock=clock, check=check
+        lambda: wakes.append(1),
+        arrivals=flaky,
+        gate=gate,
+        tuning=ChannelEmitter.Tuning(clock=clock, check=check),
     )
     sink = _Sink()
     link = ChannelLink()
@@ -727,7 +729,9 @@ class TestTimer:
             lambda: None,
             arrivals=rig.arrivals,
             gate=_Gate(DaemonGate(rig.arrivals.inner)),
-            limit=RateLimit(per_kind=1.0, limit=10, span=60),
+            tuning=ChannelEmitter.Tuning(
+                limit=RateLimit(per_kind=1.0, limit=10, span=60)
+            ),
         )
         real.serve(rig.link)
         real.initialized()

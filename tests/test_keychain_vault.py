@@ -158,8 +158,8 @@ def test_mac_vault_refuses_a_secret_that_is_not_hex() -> None:
 
 def test_mac_vault_quotes_a_keychain_path_with_spaces_and_quotes() -> None:
     run = _Security()
-    _mac(run, Path('/tmp/a b/"x".keychain')).put(VaultKey("s", "a"), SECRET)
-    assert (run.calls[0][1] or "").endswith(' "/tmp/a b/\\"x\\".keychain"\n')
+    _mac(run, Path('/srv/a b/"x".keychain')).put(VaultKey("s", "a"), SECRET)
+    assert (run.calls[0][1] or "").endswith(' "/srv/a b/\\"x\\".keychain"\n')
 
 
 def test_mac_vault_reads_back_what_it_stored() -> None:
@@ -270,9 +270,9 @@ def test_put_over_an_item_that_now_trusts_an_application_is_refused() -> None:
 
 def test_the_acl_dump_is_scoped_to_the_chosen_keychain() -> None:
     run = _Security()
-    _mac(run, Path("/tmp/k.keychain-db")).put(VaultKey("s", "a"), SECRET)
+    _mac(run, Path("/srv/k.keychain-db")).put(VaultKey("s", "a"), SECRET)
     dumps = [args for args, _ in run.calls if args[0] == "dump-keychain"]
-    assert dumps == [["dump-keychain", "-a", "/tmp/k.keychain-db"]]
+    assert dumps == [["dump-keychain", "-a", "/srv/k.keychain-db"]]
 
 
 @pytest.mark.parametrize(

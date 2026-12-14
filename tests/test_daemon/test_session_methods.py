@@ -173,9 +173,10 @@ async def sweeping(
         run_dir=run_dir,
         port=0,
         sessions=store,
-        resolver=FakeResolver(tmp_path / "relays"),
-        relay_factory=factory,
-        session_sweep_interval=0.05,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(tmp_path / "relays"), relay_factory=factory
+        ),
+        timings=BiffDaemon.Timings(session_sweep_interval=0.05),
     )
     yield daemon, store, factory
     await daemon.stop()
@@ -297,7 +298,7 @@ async def _parked(harness: Harness, session_id: str, count: int) -> None:
     """Wait until *count* callers hold or wait for the session's exclusive hold."""
     held = harness.daemon._core.sessions.holding(session_id)
     assert held is not None
-    await _eventually(lambda: held.queued == count)
+    await _eventually(lambda: held.hold.queued == count)
 
 
 async def _bodies_a_new_session_reads(harness: Harness) -> list[str]:
@@ -505,9 +506,9 @@ async def test_the_sweep_waits_for_a_session_with_a_read_in_flight(
     )
     held = daemon._core.sessions.holding(stale.session_id)
     assert held is not None
-    async with held.exclusive():
+    async with held.hold.exclusive():
         sweep = asyncio.create_task(daemon.sweep_sessions())
-        await _eventually(lambda: held.queued == 2)  # this hold, and the sweep
+        await _eventually(lambda: held.hold.queued == 2)  # this hold, and the sweep
         assert not sweep.done()
     await asyncio.wait_for(sweep, timeout=_WAIT)
     await client.close()

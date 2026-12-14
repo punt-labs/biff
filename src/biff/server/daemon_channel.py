@@ -118,10 +118,9 @@ class DaemonChannelFeed:
         self._hub = hub or SnapshotHub()
         self._emitter = ChannelEmitter(
             self.poke,
-            check=check,
-            limit=limit,
             arrivals=self._arrivals,
             gate=DaemonGate(self._arrivals),
+            tuning=ChannelEmitter.Tuning(check=check, limit=limit),
         )
         self._retry = pacing.retry
         self._slow = pacing.slow

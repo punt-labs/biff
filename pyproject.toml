@@ -131,7 +131,7 @@ ignore = [
 "tools/test_changed.py" = ["S603", "S607"]
 "tests/test_python_docs.py" = ["S603"]
 "tests/test_hooks_registration.py" = ["S603"]
-"tests/*" = ["S101", "S105", "S106", "S108", "T20", "SLF001", "ARG", "FBT", "PLC0415", "A002"]
+"tests/*" = ["S101", "S105", "S106", "SLF001", "ARG", "FBT", "PLC0415", "A002"]
 "src/biff/__main__.py" = ["T20", "FBT", "PLC0415"]
 "src/biff/doctor.py" = ["T20", "FBT", "S603", "PLC0415"]
 "src/biff/supervision/runner.py" = ["S603"]
@@ -439,6 +439,7 @@ prefixes = [
     "presence_liveness",
     "relay_config_error",
     "relay_seed",
+    "relay_url",
     "repo_label",
     "role_entry",
     "safe_lines",
@@ -882,16 +883,16 @@ mode = "advise"
 allow = 70
 
 [tool.oo-ratchet.goal.design]
-allow = 13
+allow = 8
 
 [tool.oo-ratchet.goal.oo]
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 68
+allow = 65
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 125
+allow = 113
 
 [tool.pytest.ini_options]
 minversion = "8.0"

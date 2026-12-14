@@ -90,15 +90,19 @@ async def _next_daemon(harness: Harness, tmp_path: Path) -> BiffDaemon:
         run_dir=harness.run_dir,
         port=0,
         sessions=CliSessionStore(biff_home / "sessions"),
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=5.0,
-        request_timeout=5.0,
-        read_budget=4000,
-        org_refresh_interval=0.05,
-        relay_seed=RelaySeed.of({}),
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir),
+            relay_factory=harness.factory,
+            relay_seed=RelaySeed.of({}),
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05,
+            poll_interval=0.02,
+            attach_timeout=5.0,
+            request_timeout=5.0,
+            read_budget=4000,
+            org_refresh_interval=0.05,
+        ),
     )
     await daemon.start()
     return daemon

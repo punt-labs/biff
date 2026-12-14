@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING
 import nats
 import pytest
 
+from tests._report import say
+
 if TYPE_CHECKING:
     from nats.aio.client import Client as NatsClient
 
@@ -146,7 +148,7 @@ class TestNotificationLatency:
             assert not missed, f"KV watch missed {len(missed)}/{_TRIALS} notifications"
             avg_ms = sum(latencies) * 1000 / len(latencies)
             max_ms = max(latencies) * 1000
-            print(f"\nKV watch: avg={avg_ms:.1f}ms  max={max_ms:.1f}ms")
+            say(f"\nKV watch: avg={avg_ms:.1f}ms  max={max_ms:.1f}ms")
             assert max_ms < 500, f"KV watch too slow: max {max_ms:.1f}ms"
         finally:
             await nc1.close()
@@ -162,7 +164,7 @@ class TestNotificationLatency:
             assert not missed, f"Core NATS missed {len(missed)}/{_TRIALS} notifications"
             avg_ms = sum(latencies) * 1000 / len(latencies)
             max_ms = max(latencies) * 1000
-            print(f"\nCore NATS: avg={avg_ms:.1f}ms  max={max_ms:.1f}ms")
+            say(f"\nCore NATS: avg={avg_ms:.1f}ms  max={max_ms:.1f}ms")
             assert max_ms < 500, f"Core NATS too slow: max {max_ms:.1f}ms"
         finally:
             await nc1.close()
@@ -182,17 +184,17 @@ class TestNotificationLatency:
             kv_valid = [t for t in kv if t >= 0]
             core_valid = [t for t in core if t >= 0]
 
-            print(f"\n{'Channel':<12} {'Avg (ms)':>10} {'Max (ms)':>10} {'Missed':>8}")
-            print("-" * 44)
+            say(f"\n{'Channel':<12} {'Avg (ms)':>10} {'Max (ms)':>10} {'Missed':>8}")
+            say("-" * 44)
             if kv_valid:
-                print(
+                say(
                     f"{'KV watch':<12} "
                     f"{sum(kv_valid) * 1000 / len(kv_valid):>10.1f} "
                     f"{max(kv_valid) * 1000:>10.1f} "
                     f"{kv_missed:>8}"
                 )
             if core_valid:
-                print(
+                say(
                     f"{'Core NATS':<12} "
                     f"{sum(core_valid) * 1000 / len(core_valid):>10.1f} "
                     f"{max(core_valid) * 1000:>10.1f} "

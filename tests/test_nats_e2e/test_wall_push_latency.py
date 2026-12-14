@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from biff.models import WallPost
+from tests._report import say
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -119,10 +120,10 @@ def _print_latencies(push: list[float]) -> None:
     push_valid = [t for t in push if t >= 0]
     push_missed = sum(1 for t in push if t < 0)
 
-    print(f"\n{'Path':<8} {'Avg (ms)':>10} {'Max (ms)':>10} {'Missed':>8}")
-    print("-" * 40)
+    say(f"\n{'Path':<8} {'Avg (ms)':>10} {'Max (ms)':>10} {'Missed':>8}")
+    say("-" * 40)
     if push_valid:
-        print(
+        say(
             f"{'push':<8} "
             f"{sum(push_valid) * 1000 / len(push_valid):>10.1f} "
             f"{max(push_valid) * 1000:>10.1f} "

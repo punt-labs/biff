@@ -141,7 +141,7 @@ class Handback:
         async with AsyncExitStack() as held:
             try:
                 async with asyncio.timeout(Handback.LOCK_SECONDS):
-                    await held.enter_async_context(session.exclusive())
+                    await held.enter_async_context(session.hold.exclusive())
             except TimeoutError:
                 logger.warning(
                     "a read of session %s is still fetching; its held mail is not "

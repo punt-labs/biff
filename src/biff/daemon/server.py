@@ -71,6 +71,33 @@ class DaemonStatus:
 class BiffDaemon:
     """One per-user daemon: owns the listener, the relays and the sessions."""
 
+    @dataclass(frozen=True, slots=True)
+    class Relays:
+        """Where the daemon's relays and session resolution come from.
+
+        The resolver and relay factory default to the repository configuration on
+        disk and the relay it selects; tests inject their own.  *relay_seed* names
+        the ``BIFF_RELAY_*`` settings the daemon was started with, which sessions
+        resolve from and clients may not differ from; ``biffd`` passes those of its
+        environment.
+        """
+
+        resolver: SessionResolver | None = None
+        relay_factory: RelayFactory | None = None
+        relay_seed: RelaySeed = NO_RELAY_SETTINGS
+
+    @dataclass(frozen=True, slots=True)
+    class Timings:
+        """The intervals and timeouts, in seconds, and the read budget, in bytes."""
+
+        heartbeat_interval: float = HEARTBEAT_SECONDS
+        poll_interval: float = POLL_SECONDS
+        attach_timeout: float = ATTACH_SECONDS
+        request_timeout: float = REQUEST_SECONDS
+        read_budget: int = READ_BUDGET_BYTES
+        org_refresh_interval: float = ORG_REFRESH_SECONDS
+        session_sweep_interval: float = SESSION_SWEEP_SECONDS
+
     __slots__ = (
         "_core",
         "_port",
@@ -105,33 +132,25 @@ class BiffDaemon:
         run_dir: RunDir,
         port: int,
         sessions: CliSessionStore,
-        resolver: SessionResolver | None = None,
-        relay_factory: RelayFactory | None = None,
-        heartbeat_interval: float = HEARTBEAT_SECONDS,
-        poll_interval: float = POLL_SECONDS,
-        attach_timeout: float = ATTACH_SECONDS,
-        request_timeout: float = REQUEST_SECONDS,
-        read_budget: int = READ_BUDGET_BYTES,
-        org_refresh_interval: float = ORG_REFRESH_SECONDS,
-        session_sweep_interval: float = SESSION_SWEEP_SECONDS,
-        relay_seed: RelaySeed = NO_RELAY_SETTINGS,
+        relays: Relays = Relays(),
+        timings: Timings = Timings(),
     ) -> Self:
         """Create a daemon that will listen on *port* (0 picks a free one).
 
         *sessions* holds the CLI session records the daemon owns; it sweeps them
-        once at start and every *session_sweep_interval* seconds after.
+        once at start and every ``timings.session_sweep_interval`` seconds after.
 
-        The resolver and relay factory default to the repository configuration
-        on disk and the relay it selects; tests inject their own.  *relay_seed*
-        names the ``BIFF_RELAY_*`` settings the daemon was started with, which
-        sessions resolve from and clients may not differ from; ``biffd`` passes
-        those of its environment.
+        *relays* says where relays and sessions come from; *timings* sets the
+        intervals, timeouts and read budget the daemon runs with.
         """
         self = super().__new__(cls)
         self._run_dir = run_dir
         self._port = port
-        resolver = CredentialsHomeResolver(resolver or DiskResolver(), relay_seed)
-        pool = RelayPool(relay_factory or RelayPool.selecting())
+        relay_seed = relays.relay_seed
+        resolver = CredentialsHomeResolver(
+            relays.resolver or DiskResolver(), relay_seed
+        )
+        pool = RelayPool(relays.relay_factory or RelayPool.selecting())
         records = HarnessRecords(sessions.root.parent / "harness-sessions", relay_seed)
         spill = Spill(
             sessions.root.parent / "handback-spill.json",
@@ -139,8 +158,8 @@ class BiffDaemon:
             SeedKey(run_dir.path / "relay-seed.key"),
         )
         live = SessionTable(
-            heartbeat_interval=heartbeat_interval,
-            org_refresh_interval=org_refresh_interval,
+            heartbeat_interval=timings.heartbeat_interval,
+            org_refresh_interval=timings.org_refresh_interval,
             records=records,
         )
         self._core = DaemonCore(
@@ -149,13 +168,13 @@ class BiffDaemon:
             sessions=live,
             methods=Methods(
                 SessionMethods(sessions, live),
-                read_budget,
+                timings.read_budget,
                 annotate_status=spill.annotate,
             ),
             seq=count(1),
-            poll_interval=poll_interval,
-            attach_timeout=attach_timeout,
-            request_timeout=request_timeout,
+            poll_interval=timings.poll_interval,
+            attach_timeout=timings.attach_timeout,
+            request_timeout=timings.request_timeout,
             relay_seed=relay_seed,
         )
         self._restore = SessionRestore(records, self._core)
@@ -165,7 +184,7 @@ class BiffDaemon:
         self._server = None
         self._started = 0.0
         self._sweeper = SessionSweeper(sessions, resolver, pool, live)
-        self._sweep_interval = session_sweep_interval
+        self._sweep_interval = timings.session_sweep_interval
         self._sweep_task = None
         return self
 

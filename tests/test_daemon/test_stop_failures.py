@@ -45,9 +45,10 @@ async def _start(harness: Harness, tmp_path: Path) -> BiffDaemon:
         run_dir=RunDir(tmp_path / "run-restarted"),
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=factory,
-        request_timeout=0.5,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=factory
+        ),
+        timings=BiffDaemon.Timings(request_timeout=0.5),
     )
     await daemon.start()
     return daemon

@@ -17,8 +17,10 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeGuard
 
 from biff._stdlib import BIFF_DATA_DIR
 from biff.atomic_file import AtomicFile
@@ -57,6 +59,11 @@ class UninstallResult:
     message: str
 
 
+def _is_json_object(value: object) -> TypeGuard[dict[str, object]]:
+    """Check whether *value* is a parsed JSON object (string keys always)."""
+    return isinstance(value, dict)
+
+
 # Settings I/O -------------------------------------------------------------
 
 
@@ -64,7 +71,11 @@ def read_settings(path: Path) -> dict[str, object]:
     """Read Claude Code ``settings.json``, returning ``{}`` if absent."""
     if not path.exists():
         return {}
-    return json.loads(path.read_text())  # type: ignore[no-any-return]
+    data: object = json.loads(path.read_text())
+    if not _is_json_object(data):
+        msg = f"{path} must hold a JSON object, found {type(data).__name__}"
+        raise ValueError(msg)
+    return data
 
 
 def write_settings(path: Path, settings: dict[str, object]) -> None:
@@ -82,10 +93,41 @@ def read_stash(path: Path) -> str | dict[str, object] | None:
     statusline command never crashes.
     """
     try:
-        data = json.loads(path.read_text())
-        return data.get("original")  # type: ignore[no-any-return]
+        return _load_stash(path)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
+    except ValueError as exc:
+        logger.warning("ignoring stash %s: %s", path, exc)
+        return None
+
+
+def _load_stash(path: Path) -> str | dict[str, object] | None:
+    """Return the stashed original, or raise when the file cannot hold one.
+
+    Raises:
+        OSError: The file cannot be read.
+        ValueError: The file is not JSON, is not an object, or holds an original
+            that is not a string, an object or null.
+    """
+    data: object = json.loads(path.read_text())
+    if not _is_json_object(data):
+        msg = f"{path} must hold a JSON object, found {type(data).__name__}"
+        raise ValueError(msg)
+    return _stashable(data.get("original"))
+
+
+def _stashable(value: object) -> str | dict[str, object] | None:
+    """Return *value* typed as a ``statusLine`` setting, or raise.
+
+    Claude Code accepts a command string or an object; anything else in a
+    hand-edited file is not a setting biff can stash or restore.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if not _is_json_object(value):
+        msg = f"statusLine must be a string or an object, found {type(value).__name__}"
+        raise ValueError(msg)
+    return value
 
 
 def write_stash(path: Path, value: str | dict[str, object] | None) -> None:
@@ -124,8 +166,11 @@ def install(
     if stash_path.exists():
         return InstallResult(installed=False, message="Already installed.")
 
-    settings = read_settings(settings_path)
-    original = settings.get("statusLine")
+    try:
+        settings = read_settings(settings_path)
+        original = _stashable(settings.get("statusLine"))
+    except ValueError as exc:
+        return InstallResult(installed=False, message=str(exc))
     if _is_biff_statusline(original):
         logger.warning(
             "install: current statusLine is already biff; stashing null "
@@ -133,7 +178,7 @@ def install(
             original,
         )
         original = None
-    write_stash(stash_path, original)  # type: ignore[arg-type]
+    write_stash(stash_path, original)
 
     settings["statusLine"] = _biff_statusline_setting()
     write_settings(settings_path, settings)
@@ -158,8 +203,15 @@ def uninstall(
     if not stash_path.exists():
         return UninstallResult(uninstalled=False, message="Not installed.")
 
-    original = read_stash(stash_path)
-    settings = read_settings(settings_path)
+    try:
+        original = _load_stash(stash_path)
+        settings = read_settings(settings_path)
+    except (OSError, ValueError) as exc:
+        return UninstallResult(
+            uninstalled=False,
+            message=f"Cannot restore the original status line: {exc}. "
+            f"Fix or remove {stash_path}, then run this again.",
+        )
 
     if original is None:
         settings.pop("statusLine", None)
@@ -460,8 +512,6 @@ def _display_segment(items: tuple[DisplayItemView, ...]) -> str:
     """
     if not items:
         return ""
-    import time  # noqa: PLC0415
-
     index = int(time.time() / _TURN_DURATION) % len(items)
     item = items[index]
     if not item.text:

@@ -67,12 +67,14 @@ async def _start(harness: Harness, *, seeded: bool) -> BiffDaemon:
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=_SeedAwareResolver(harness.relays_dir, seeded=seeded),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.3,
-        relay_seed=RelaySeed.of(_SEEDED) if seeded else NO_RELAY_SETTINGS,
+        relays=BiffDaemon.Relays(
+            resolver=_SeedAwareResolver(harness.relays_dir, seeded=seeded),
+            relay_factory=harness.factory,
+            relay_seed=RelaySeed.of(_SEEDED) if seeded else NO_RELAY_SETTINGS,
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05, poll_interval=0.02, attach_timeout=0.3
+        ),
     )
     await daemon.start()
     return daemon
@@ -198,12 +200,14 @@ async def _restart_on_another_relay_with_the_same_names(
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=_SeedAwareResolver(harness.relays_dir, seeded=False),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.3,
-        relay_seed=RelaySeed.of(_OTHER),
+        relays=BiffDaemon.Relays(
+            resolver=_SeedAwareResolver(harness.relays_dir, seeded=False),
+            relay_factory=harness.factory,
+            relay_seed=RelaySeed.of(_OTHER),
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05, poll_interval=0.02, attach_timeout=0.3
+        ),
     )
     await daemon.start()
     return daemon
@@ -318,12 +322,14 @@ async def _start_with(harness: Harness, seed: RelaySeed, where: str) -> BiffDaem
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=_SeedAwareResolver(harness.relays_dir, seeded=where == "seeded"),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.3,
-        relay_seed=seed,
+        relays=BiffDaemon.Relays(
+            resolver=_SeedAwareResolver(harness.relays_dir, seeded=where == "seeded"),
+            relay_factory=harness.factory,
+            relay_seed=seed,
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05, poll_interval=0.02, attach_timeout=0.3
+        ),
     )
     await daemon.start()
     return daemon

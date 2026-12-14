@@ -920,9 +920,10 @@ async def test_a_daemon_started_before_the_network_files_the_spill_when_it_retur
         run_dir=run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=factory,
-        request_timeout=0.5,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=factory
+        ),
+        timings=BiffDaemon.Timings(request_timeout=0.5),
     )
     await daemon.start()  # the relay refuses everything: no network yet
     try:
@@ -1489,8 +1490,9 @@ async def test_a_start_that_fails_leaves_no_retry_task_behind(
         run_dir=RunDir(tmp_path / "run-fail"),
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=factory,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=factory
+        ),
     )
 
     def retrying() -> set[asyncio.Task[object]]:

@@ -35,10 +35,12 @@ async def test_a_schemeless_relay_url_in_a_repository_is_not_shown_as_a_host(
         run_dir=run_dir,
         port=0,
         sessions=CliSessionStore(home / ".punt-labs" / "biff" / "sessions"),
-        resolver=DiskResolver(),
-        relay_factory=RelayPool.selecting(),
-        attach_timeout=5.0,
-        relay_seed=RelaySeed.of({}),
+        relays=BiffDaemon.Relays(
+            resolver=DiskResolver(),
+            relay_factory=RelayPool.selecting(),
+            relay_seed=RelaySeed.of({}),
+        ),
+        timings=BiffDaemon.Timings(attach_timeout=5.0),
     )
     await daemon.start()
     try:

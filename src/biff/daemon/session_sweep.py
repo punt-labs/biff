@@ -125,7 +125,7 @@ class SessionSweeper:
         if held is None:
             await self._judge(record)
             return
-        async with held.exclusive():
+        async with held.hold.exclusive():
             if not held.is_dormant and record.state != "ended":
                 await self._renew(record)
                 return
@@ -134,7 +134,7 @@ class SessionSweeper:
             try:
                 self._store.read(record.session_id)
             except FileNotFoundError:  # the judgement expired it
-                held.mark_ended()
+                held.life.mark_ended()
                 self._live.retire(record.session_id)
 
     async def _renew(self, record: CliSessionRecord) -> None:

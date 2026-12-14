@@ -53,7 +53,7 @@ _STATE = create_state(BiffConfig(user="kai", repo_name="myrepo"), dormant=True)
 
 _RESOLVED = ResolvedConfig(
     config=BiffConfig(user="kai", repo_name="myrepo"),
-    data_dir=Path("/tmp/biff/myrepo"),
+    data_dir=Path("/srv/biff/myrepo"),
     repo_root=Path("/proj/myrepo"),
     repo_common_root=Path("/proj/myrepo"),
 )

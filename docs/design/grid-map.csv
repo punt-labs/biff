@@ -251,6 +251,7 @@ biff.relay_config,daemon,adapters,yes,picks the relay from config files and loca
 biff.relay_errors,daemon,domain,yes,an exception vocabulary built from nats classes; it does no IO of its own
 biff.relay_port,daemon,domain,yes,the relay protocol and its session lifetime constant; structural types only, so application code depends on it instead of the adapters
 biff.relay_seed,core,domain,yes,"reads the process environment to build digests, which makes it less pure than the frame types beside it"
+biff.relay_url,core,domain,yes,"pure string handling of a configured URL; shown and compared without its userinfo"
 biff.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
 biff.repl_display,cli,domain,no,
 biff.repl_notify,cli,domain,no,

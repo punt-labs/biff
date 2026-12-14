@@ -179,15 +179,19 @@ async def harness(
         run_dir=run_dir,
         port=0,
         sessions=sessions,
-        resolver=FakeResolver(tmp_path / "relays"),
-        relay_factory=factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=deadline,
-        request_timeout=deadline,
-        read_budget=4000,
-        org_refresh_interval=0.05,
-        relay_seed=relay_seed,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(tmp_path / "relays"),
+            relay_factory=factory,
+            relay_seed=relay_seed,
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05,
+            poll_interval=0.02,
+            attach_timeout=deadline,
+            request_timeout=deadline,
+            read_budget=4000,
+            org_refresh_interval=0.05,
+        ),
     )
     await daemon.start()
     env = Harness(
