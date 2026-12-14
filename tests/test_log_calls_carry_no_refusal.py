@@ -303,9 +303,7 @@ _ALLOWED: dict[_Key, str] = {
         "StartupWarning._closed",
         "exc_info=True",
     ): ("local policy checks"),
-    ("plugins/claude_code/unread_file.py", "write_unread_file", "exc_info=True"): (
-        "writes a local file"
-    ),
+    ("unread_file.py", "write_unread_file", "exc_info=True"): ("writes a local file"),
     ("plugins/claude_code/warning_claim.py", "WarningClaim.take", "exc_info=True"): (
         "a local marker file"
     ),

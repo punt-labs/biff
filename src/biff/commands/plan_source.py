@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 from pydantic import ValidationError
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._session import update_current_session
 from biff.formatting import format_talk_echo
 from biff.models import PLAN_MAX_LENGTH, validate_plan

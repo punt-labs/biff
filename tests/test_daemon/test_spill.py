@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.handback import Handback
 from biff.daemon.outbox import Outbox

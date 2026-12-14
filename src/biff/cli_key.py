@@ -10,7 +10,7 @@ from typing import Annotated, Self, final
 
 import typer
 
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.commands.key import KeyCommands
 from biff.config import find_git_root
 from biff.deferred_vault import deferred_vaults

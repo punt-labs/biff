@@ -28,7 +28,7 @@ from biff.talk_types import TalkPhase
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.commands._result import CommandResult
+    from biff.command_result import CommandResult
 
 _KAI = "kai:kaihex01"
 _ZED = "zed:zzzhex01"  # above kai's key: kai does not auto-accept zed's invite

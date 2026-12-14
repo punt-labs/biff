@@ -20,7 +20,7 @@ import pytest
 import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
 from biff.cli_context import CliContext
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._talk_target import TalkTarget
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.params import Params

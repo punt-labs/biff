@@ -8,14 +8,15 @@ from typing import TYPE_CHECKING
 
 from biff.client.host import HostConnector
 from biff.config import ResolvedConfig, is_enabled
+from biff.repo_toggle_port import RepoToggle
 from biff.run_dir import RunDir
 from biff.server.mcp_link import McpLink
-from biff.server.state import RepoToggle, ServerState
+from biff.server.state import ServerState
 from biff.server.state_factory import StateBlueprint
 from biff.unread_dir import UNREAD_DIR
 
 if TYPE_CHECKING:
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

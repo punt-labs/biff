@@ -10,8 +10,8 @@ from biff.server import entrypoints
 from biff.server.entrypoints import McpServerOptions
 
 if TYPE_CHECKING:
-    from biff.server.state import RepoToggle
-    from biff.server.status_display import StatusDisplay
+    from biff.repo_toggle_port import RepoToggle
+    from biff.status_display import StatusDisplay
 
 
 class _Builder:

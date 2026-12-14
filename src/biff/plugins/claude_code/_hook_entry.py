@@ -38,7 +38,7 @@ def main() -> None:
     args = sys.argv[1:]
     if len(args) < 2:
         # Fall back to full typer CLI for help, errors, etc.
-        from biff.plugins.claude_code.hook import hook_app  # noqa: PLC0415
+        from biff.plugins.claude_code.hook import hook_app
 
         hook_app()
         return
@@ -58,40 +58,40 @@ def main() -> None:
 
 
 def _cc_session_start() -> None:
-    from biff.plugins.claude_code import hook  # noqa: PLC0415
+    from biff.plugins.claude_code import hook
 
     hook._session_gate(resume=False)
 
 
 def _cc_session_resume() -> None:
-    from biff.plugins.claude_code import hook  # noqa: PLC0415
+    from biff.plugins.claude_code import hook
 
     hook._session_gate(resume=True)
 
 
 def _cc_session_end() -> None:
-    from biff.plugins.claude_code.hook import run_session_end  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import run_session_end
 
     if run_session_end():
         sys.exit(1)
 
 
 def _cc_pre_tool_use() -> None:
-    from biff.plugins.claude_code import hook  # noqa: PLC0415
+    from biff.plugins.claude_code import hook
 
     hook.cc_pre_tool_use()
 
 
 def _cc_pre_tool_stamp() -> None:
-    import os  # noqa: PLC0415
+    import os
 
-    from biff.caller_stamp import (  # noqa: PLC0415
+    from biff.caller_stamp import (
         BIFF_TOOL_RE,
         CallerStamper,
         main_agent_id,
         stamp_failure,
     )
-    from biff.plugins.claude_code.hook import _emit, _read_hook_input  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import _emit, _read_hook_input
 
     data = _read_hook_input()
     try:
@@ -106,7 +106,7 @@ def _cc_pre_tool_stamp() -> None:
 
 
 def _cc_post_bash() -> None:
-    from biff.plugins.claude_code.hook import (  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import (
         _emit,
         _post_tool_use_context,
         _read_hook_input,
@@ -120,7 +120,7 @@ def _cc_post_bash() -> None:
 
 
 def _cc_post_pr() -> None:
-    from biff.plugins.claude_code.hook import (  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import (
         _emit,
         _post_tool_use_context,
         _read_hook_input,
@@ -134,7 +134,7 @@ def _cc_post_pr() -> None:
 
 
 def _cc_pre_compact() -> None:
-    from biff.plugins.claude_code import hook  # noqa: PLC0415
+    from biff.plugins.claude_code import hook
 
     result = hook.handle_pre_compact(hook._read_hook_input())
     hook._emit(hook._hook_context("PreCompact", result))
@@ -170,7 +170,7 @@ def _dispatch_cc(event: str) -> None:
         sys.exit(f"Unknown claude-code event: {event}")
 
     # Gate: skip if biff not enabled in this repo.
-    from biff.plugins.claude_code.hook import _is_biff_enabled  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import _is_biff_enabled
 
     if event not in UNGATED_CC_EVENTS and not _is_biff_enabled():
         return
@@ -183,7 +183,7 @@ def _dispatch_cc(event: str) -> None:
 
 def _dispatch_git(event: str, extra: list[str]) -> None:
     """Dispatch git lifecycle hooks."""
-    from biff.plugins.claude_code.hook import (  # noqa: PLC0415
+    from biff.plugins.claude_code.hook import (
         _is_biff_enabled,
     )
 

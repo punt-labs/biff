@@ -18,7 +18,7 @@ from biff.client.failures import FAILURES
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
-from biff.plugins.claude_code.unread_file import write_unread_file
+from biff.unread_file import write_unread_file
 from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:

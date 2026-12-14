@@ -8,50 +8,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
 from biff.checkout import Checkout
-from biff.marker_paths import Scope
+from biff.display_queue import DisplayQueue
 from biff.models import BiffConfig
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
-from biff.server.display_queue import DisplayQueue
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from biff.server.status_display import StatusDisplay
-
-
-class RepoToggle(Protocol):
-    """Turn biff on or off for a repo and report what changed as text.
-
-    ``cli`` builds the concrete toggle, so the MCP server needs no install
-    code of its own.
-    """
-
-    def enable(
-        self,
-        root: Path,
-        *,
-        scope: Scope = Scope.LOCAL,
-        refresh: bool = False,
-        clear_opt_out: bool = False,
-        replace_workflow: bool = False,
-    ) -> str:
-        """Enable biff in *root* and return the report."""
-        ...
-
-    def disable(
-        self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
-    ) -> str:
-        """Disable biff in *root* and return the report."""
-        ...
+    from biff.repo_toggle_port import RepoToggle
+    from biff.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.line_notes import LineNotes
 from biff.pending_invites import Restored
 from biff.relay_errors import RELAY_ERRORS

@@ -12,7 +12,7 @@ from biff.talk_frame import Handoff, TalkFrame
 from biff.talk_types import TalkPhase
 
 if TYPE_CHECKING:
-    from biff.commands._result import CommandResult
+    from biff.command_result import CommandResult
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
 

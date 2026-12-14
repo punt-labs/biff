@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from biff.integration.wall_voice import VoxWallVoice
-from biff.plugins.claude_code.unread_file import write_unread_file
-from biff.server.status_display import StatusDisplay
+from biff.status_display import StatusDisplay
+from biff.unread_file import write_unread_file
 
 __all__ = ["status_display"]
 

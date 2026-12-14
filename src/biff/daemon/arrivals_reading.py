@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import terminal_safe
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.daemon.session_standing import SessionStanding
 
 if TYPE_CHECKING:

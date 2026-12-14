@@ -12,6 +12,7 @@ biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for h
 biff._vendored_guide,setup,adapters,no,
 biff.active_marker,core,adapters,no,
 biff.atomic_file,core,adapters,no,
+biff.unread_file,core,adapters,no,
 biff.biffd_refused,mcp,domain,no,
 biff.caller_identity,core,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
@@ -52,7 +53,7 @@ biff.commands,daemon,application,no,
 biff.commands._messaging,daemon,application,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.commands._relay_counters,daemon,application,no,
 biff.commands._relay_line,daemon,application,no,
-biff.commands._result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
+biff.command_result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
 biff.commands._session,daemon,application,no,
 biff.commands._status_report,daemon,application,no,
 biff.commands._talk_accept,daemon,application,no,
@@ -176,6 +177,7 @@ biff.integration.wall_voice,cli,application,no,
 biff.invite_expiry,core,domain,no,
 biff.marker_error,core,domain,no,
 biff.marker_paths,core,domain,no,
+biff.repo_toggle_port,core,domain,no,
 biff.relay_config_error,core,domain,no,
 biff.key_store,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.key_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
@@ -240,8 +242,8 @@ biff.plugins.claude_code.session_output,plugins,adapters,no,
 biff.plugins.claude_code.settings_rules,plugins,adapters,no,
 biff.plugins.claude_code.startup_warning,plugins,adapters,no,
 biff.plugins.claude_code.statusline,plugins,adapters,no,
-biff.plugins.claude_code.unread_file,plugins,adapters,no,
 biff.plugins.claude_code.warning_claim,plugins,adapters,no,
+biff.plugins.claude_code.warning_wording,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
@@ -290,7 +292,6 @@ biff.server.daemon_descriptions,mcp,adapters,no,
 biff.server.daemon_talk_tools,mcp,adapters,no,
 biff.server.daemon_tools,mcp,adapters,no,
 biff.server.daemon_write_tools,mcp,adapters,no,
-biff.server.display_queue,mcp,domain,no,
 biff.server.dormant_guard,mcp,application,no,
 biff.server.entrypoints,mcp,entry,no,
 biff.server.handshake_delivery,mcp,adapters,no,
@@ -306,7 +307,6 @@ biff.server.server_instructions,mcp,domain,no,
 biff.server.session_capture,mcp,adapters,no,
 biff.server.state,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the MCP process's frozen state container; it holds no relay because biffd serves the messaging tools"
 biff.server.state_factory,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: builds the MCP process's state from configuration"
-biff.server.status_display,mcp,domain,no,
 biff.server.talk_description,mcp,application,no,
 biff.server.tool_list_send,mcp,adapters,no,
 biff.server.tools,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest"
@@ -360,6 +360,8 @@ biff.typed_yaml,core,adapters,no,
 biff.unloggable,core,domain,no,
 biff.unread,core,domain,no,
 biff.unread_dir,core,adapters,no,
+biff.display_queue,core,domain,no,
+biff.status_display,core,domain,no,
 biff.unread_status,core,domain,no,
 biff.unreadable_reply,core,domain,no,
 biff.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"

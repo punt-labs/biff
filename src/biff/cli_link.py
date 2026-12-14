@@ -81,7 +81,7 @@ class DaemonLink:
         Raises:
             UnreadableReplyError: biffd's ``status`` data is not a record.
         """
-        data = (await self._ask("status")).data
+        data = (await self._ask(self._client, "status")).data
         if not isinstance(data, dict):
             msg = "biffd sent a status this biff cannot read"
             raise UnreadableReplyError(msg)
@@ -89,7 +89,9 @@ class DaemonLink:
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
         """Invite *to*, accept their invite, or send *message* in a live talk."""
-        return TalkOutcome.of(await self._ask("talk", to=to, message=message))
+        return TalkOutcome.of(
+            await self._ask(self._client, "talk", to=to, message=message)
+        )
 
     async def talk_line(self, to: str, line: str) -> TalkOutcome:
         """Send *line* in the live talk with *to*; never invite or accept.
@@ -97,7 +99,9 @@ class DaemonLink:
         biffd refuses the line when that talk is over, so a line typed after
         the partner hung up never becomes a new invite.
         """
-        return TalkOutcome.of(await self._ask("talk", to=to, message=line, line=True))
+        return TalkOutcome.of(
+            await self._ask(self._client, "talk", to=to, message=line, line=True)
+        )
 
     async def talk_read(self) -> TalkReading:
         """Drain what the session's talk state holds.
@@ -107,7 +111,7 @@ class DaemonLink:
             UnreadableReplyError: The reading lacks a field biffd always sends;
                 the message carries biffd's text, which holds the lines it took.
         """
-        wire = await self._ask("talk_read")
+        wire = await self._ask(self._client, "talk_read")
         if wire.error:
             raise TalkUnavailableError(wire.text)
         return TalkReading.parse(wire.data, wire.text)
@@ -118,7 +122,7 @@ class DaemonLink:
         Raises:
             UnreadableReplyError: The reply's notes are not text.
         """
-        return TalkEnded.of(await self._ask("talk_end"))
+        return TalkEnded.of(await self._ask(self._client, "talk_end"))
 
     async def set_plan(self, text: str) -> None:
         """Set the plan shown in ``who``; a failure is logged, not raised.
@@ -126,7 +130,7 @@ class DaemonLink:
         A cosmetic presence line must never end a conversation.
         """
         try:
-            await self._ask("plan", message=text)
+            await self._ask(self._client, "plan", message=text)
         except (OSError, TimeoutError, ValueError, DaemonError) as exc:
             logger.debug(
                 "could not set the talk plan: %s",
@@ -134,5 +138,8 @@ class DaemonLink:
                 exc_info=UnloggableError.traceable(exc),
             )
 
-    async def _ask(self, method: str, **params: JsonValue) -> WireResult:
-        return WireResult.parse(await self._client.request(method, **params))
+    @staticmethod
+    async def _ask(
+        client: DaemonClient, method: str, **params: JsonValue
+    ) -> WireResult:
+        return WireResult.parse(await client.request(method, **params))

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 import biff.commands.talk as talk_commands
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
 from biff.line_notes import LineNotes
 from biff.line_report import LineReport

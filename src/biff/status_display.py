@@ -9,8 +9,8 @@ from biff.models import UnreadSummary
 from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:
+    from biff.display_queue import DisplayQueue
     from biff.models import BiffConfig, WallPost
-    from biff.server.display_queue import DisplayQueue
 
 __all__ = ["StatusDisplay", "StatusFileWriter", "StatusSubject", "WallVoice"]
 

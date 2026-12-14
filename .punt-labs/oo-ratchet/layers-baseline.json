@@ -1,13 +1,6 @@
 {
-  "biff._cli_runtime": [
-    "biff.server.state",
-    "biff.server.status_display"
-  ],
   "biff.cli_app": [
     "biff.daemon.app"
-  ],
-  "biff.cli_daemon": [
-    "biff.commands"
   ],
   "biff.cli_daemon_wire": [
     "biff.commands"
@@ -19,18 +12,8 @@
     "biff.relay_errors",
     "biff.relay_select"
   ],
-  "biff.cli_display": [
-    "biff.plugins.claude_code.unread_file",
-    "biff.server.status_display"
-  ],
   "biff.cli_install": [
     "biff.daemon.lifecycle"
-  ],
-  "biff.cli_key": [
-    "biff.commands"
-  ],
-  "biff.cli_repl": [
-    "biff.commands"
   ],
   "biff.cli_talk_view": [
     "biff.commands.talk_read"

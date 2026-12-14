@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.formatting import format_last, pair_events
 from biff.tty import build_session_key
 

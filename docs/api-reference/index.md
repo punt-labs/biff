@@ -16,7 +16,7 @@ for usage examples.
 
 ::: biff.cli_context.CliContext
 
-::: biff.commands._result.CommandResult
+::: biff.command_result.CommandResult
 
 ::: biff.commands.who.who
 

@@ -329,24 +329,22 @@ This is the same ratchet Lux uses (`lux/tools/layer_contract.py`,
 
 ## Where biff stands today
 
-350 modules, and 95 imports that break the grid
+369 modules, and 63 imports that break the grid
 (`.punt-labs/oo-ratchet/layers-baseline.json`). The imports that cross from
 one program into another are the ones that make a client carry code it does not
 use:
 
 | From | To | Count | What it is |
 |------|----|------:|------------|
-| `cli` | `daemon` | 13 | `biff daemon` mounts biffd's own commands; `cli_install` imports the service lifecycle; the REPL, `biff key`, the REPL parser and the CLI's reply reading import `commands` for `CommandResult` and talk rendering; the CI direct wall imports the relay |
-| `cli` | `mcp` | 3 | The CLI reads `server.state` and `server.status_display` |
-| `cli_adapters` | `plugins_claude_code` | 1 | `cli_display` reads the Claude Code unread file; only `cli_entry` may import a plugin |
-| `mcp` | `daemon` | 3 | Channel acknowledgement text, talk state and relay errors |
-| `setup` | `daemon` | 3 | `biff doctor` probes NATS; `relay_check` reads the relay config |
-| `mcp_entry` | `cli_entry`, `plugins_claude_code` | 2 | `biff mcp` starts through the CLI runtime and the Claude Code status line |
+| `cli` | `daemon` | 10 | `biff daemon` mounts biffd's own commands; `cli_install` imports the service lifecycle; the CLI's reply reading, talk view and dispatch import `commands`; the CI direct wall imports the relay and `commands` |
+| `mcp` | `daemon` | 2 | The channel emitter reads relay errors; the talk description reads talk state |
+| `setup` | `daemon` | 2 | `biff doctor` probes NATS; `relay_check` reads the relay config |
+| `mcp_entry` | `cli_entry` | 1 | `biff mcp` starts through the CLI runtime |
 
 The rest are ring breaks inside one component: application code importing adapters, and the like.
 
-What each program can reach is in `tests/entry_reach.json`: `biff` 121 modules
-outside its components, `biff mcp` 79, `biff-hook` 47, `import biff` 47, and
+What each program can reach is in `tests/entry_reach.json`: `biff` 123 modules
+outside its components, `biff mcp` 79, `biff-hook` 49, `import biff` 49, and
 `biffd` none.
 
 ## Migration

@@ -11037,7 +11037,7 @@ component and `core`.
    `link`, `setup` and `core`. `cli_entry` may also import the plugins and
    `mcp_entry` (`biff mcp` is a `biff` subcommand). **Nothing imports `daemon`
    but `daemon`.**
-3. **Code two programs share is `core`.** `CommandResult` (`commands._result`),
+3. **Code two programs share is `core`.** `CommandResult` (`command_result`),
    the stored session records (`daemon.session_store`, `session_select`,
    `session_pointer`, `session_lock`) move to `core`; `checkout` and
    `checkout_reading`, which only `biff mcp` uses, move to `mcp`.

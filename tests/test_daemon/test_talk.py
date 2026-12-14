@@ -12,7 +12,7 @@ import pytest
 from biff._formatting import HEADER_PREFIX
 from biff.cli_daemon_wire import WireResult
 from biff.cli_talk_outcome import TalkOutcome
-from biff.commands._result import CommandResult
+from biff.command_result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
 from biff.formatting import format_talk_end
