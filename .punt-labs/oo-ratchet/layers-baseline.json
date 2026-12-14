@@ -73,9 +73,6 @@
   "biff.daemon.heartbeat": [
     "biff.daemon.activity_stamp"
   ],
-  "biff.daemon.relay_identity": [
-    "biff.nats_connection"
-  ],
   "biff.daemon.relays": [
     "biff.relay_select"
   ],
@@ -102,7 +99,6 @@
     "biff.ci_workflow",
     "biff.config",
     "biff.git_hooks",
-    "biff.nats_connection",
     "biff.nats_relay",
     "biff.relay_check"
   ],

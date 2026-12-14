@@ -256,6 +256,7 @@ biff.repo_toggle,setup,application,no,
 biff.role_entry,core,domain,no,
 biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
+biff.scrub,core,domain,no,
 biff.sender_text,core,domain,no,
 biff.server,mcp,entry,no,
 biff.server.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"

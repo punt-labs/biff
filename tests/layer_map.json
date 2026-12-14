@@ -258,6 +258,7 @@
   "biff.role_entry": "core_domain",
   "biff.run_dir": "core_adapters",
   "biff.safe_lines": "core_domain",
+  "biff.scrub": "core_domain",
   "biff.sender_text": "core_domain",
   "biff.server": "mcp_entry",
   "biff.server.app": "mcp_application",

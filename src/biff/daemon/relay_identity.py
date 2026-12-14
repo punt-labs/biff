@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast, final
 from urllib.parse import urlsplit
 
-from biff.nats_connection import Scrub
+from biff.scrub import Scrub
 
 if TYPE_CHECKING:
     from biff.models import BiffConfig, RelayAuth

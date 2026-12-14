@@ -11,9 +11,9 @@ from nats.js.api import ConsumerConfig
 from pydantic import ValidationError
 
 from biff.models import Message
-from biff.nats_connection import Scrub
 from biff.nats_session_rows import SessionRows
 from biff.relay_errors import RELAY_ERRORS
+from biff.scrub import Scrub
 from biff.wtmp_reader import CONSUMER_INACTIVE_THRESHOLD, FETCH_BATCH, FETCH_TIMEOUT
 
 if TYPE_CHECKING:

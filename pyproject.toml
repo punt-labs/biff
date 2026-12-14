@@ -441,6 +441,7 @@ prefixes = [
     "repo_label",
     "role_entry",
     "safe_lines",
+    "scrub",
     "sender_text",
     "session_id",
     "session_record",
@@ -875,7 +876,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 75
+allow = 73
 
 [tool.oo-ratchet.goal.design]
 allow = 50
