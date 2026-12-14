@@ -385,6 +385,7 @@ prefixes = [
     "supervision.starter",
     "supervision.systemd",
     "typed_yaml",
+    "unread_dir",
     "usage",
 ]
 imports = [
@@ -878,7 +879,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 71
+allow = 70
 
 [tool.oo-ratchet.goal.design]
 allow = 50

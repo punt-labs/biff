@@ -340,6 +340,7 @@ adapters = [
     "biff.supervision.systemd",
     "biff.talk_frame",
     "biff.typed_yaml",
+    "biff.unread_dir",
     "biff.usage",
     "biff.wtmp_reader",
 ]
