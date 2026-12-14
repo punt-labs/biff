@@ -65,6 +65,7 @@
     "biff.daemon.orgs",
     "biff.daemon.outbox",
     "biff.daemon.params",
+    "biff.daemon.periodic_sweep",
     "biff.daemon.plan_method",
     "biff.daemon.presence",
     "biff.daemon.push_feed",

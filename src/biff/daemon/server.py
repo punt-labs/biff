@@ -20,11 +20,11 @@ from biff.daemon.connection import ConnectionHandler, DaemonCore
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import Methods
+from biff.daemon.periodic_sweep import PeriodicSweep
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore
-from biff.daemon.session_sweep import SessionSweeper
 from biff.daemon.sessions import SessionTable
 from biff.daemon.spill_wiring import SpillWiring
 from biff.daemon.tasks import spawn_supervised
@@ -106,8 +106,6 @@ class BiffDaemon:
         "_spill",
         "_spill_task",
         "_started",
-        "_sweep_interval",
-        "_sweep_task",
         "_sweeper",
     )
 
@@ -120,9 +118,7 @@ class BiffDaemon:
     _seed_note: str
     _server: Server | None
     _started: float
-    _sweeper: SessionSweeper
-    _sweep_interval: float
-    _sweep_task: asyncio.Task[None] | None
+    _sweeper: PeriodicSweep
 
     def __new__(
         cls,
@@ -176,9 +172,9 @@ class BiffDaemon:
         self._seed_note = ""
         self._server = None
         self._started = 0.0
-        self._sweeper = SessionSweeper(sessions, resolver, pool, live)
-        self._sweep_interval = timings.session_sweep_interval
-        self._sweep_task = None
+        self._sweeper = PeriodicSweep(
+            sessions, resolver, pool, live, timings.session_sweep_interval
+        )
         return self
 
     @property
@@ -232,12 +228,8 @@ class BiffDaemon:
         self._port = self._server.sockets[0].getsockname()[1]
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
-        self._sweep_task = spawn_supervised(self._sweep_forever(), "session sweep")
+        self._sweeper.start()
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
-
-    async def sweep_sessions(self) -> None:
-        """Lapse stale stored sessions and expire those past retention, once."""
-        await self._sweeper.sweep()
 
     async def stop(self) -> None:
         """Stop listening, close the relays and remove this daemon's port file.
@@ -248,12 +240,11 @@ class BiffDaemon:
         """
         await self._restore.stop()
         server, self._server = self._server, None
-        sweep, self._sweep_task = self._sweep_task, None
+        self._sweeper.stop()
         refiling, self._spill_task = self._spill_task, None
-        for task in (sweep, refiling):
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        if refiling is not None:
+            refiling.cancel()
+            await asyncio.gather(refiling, return_exceptions=True)
         try:
             if server is not None:
                 server.close()
@@ -301,12 +292,6 @@ class BiffDaemon:
         """Say which signal asked biffd to stop, then let it shut down."""
         logger.info("biffd stopping: signal=%s pid=%d", sig.name, os.getpid())
         stop.set()
-
-    async def _sweep_forever(self) -> None:
-        """Sweep at start, then every interval, for as long as the daemon runs."""
-        while True:
-            await self.sweep_sessions()
-            await asyncio.sleep(self._sweep_interval)
 
     def _process_request(
         self, connection: ServerConnection, request: Request

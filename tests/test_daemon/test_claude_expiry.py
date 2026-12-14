@@ -37,7 +37,7 @@ async def _sweep(
     harness: Harness, monkeypatch: pytest.MonkeyPatch, retention: float
 ) -> None:
     monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", retention)
-    await harness.daemon.sweep_sessions()
+    await harness.daemon._sweeper.sweep()
 
 
 def _is_dormant(harness: Harness) -> bool:

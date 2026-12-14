@@ -68,3 +68,13 @@ async def test_starting_twice_runs_one_loop() -> None:
     await asyncio.sleep(0.02)
     assert calls.checks == 1
     assert calls.released == 1
+
+
+async def test_a_loop_with_nothing_to_release_stops_cleanly() -> None:
+    calls = _Calls()
+    loop = ReconcileLoop("t", 0.01, calls.check)
+    loop.start()
+    await asyncio.wait_for(calls.ticked.wait(), 2)
+    loop.stop()
+    await asyncio.sleep(0.02)
+    assert (loop.running, calls.released) == (False, 0)

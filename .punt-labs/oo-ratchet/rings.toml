@@ -167,6 +167,7 @@ application = [
     "biff.daemon.mail_transfer",
     "biff.daemon.methods",
     "biff.daemon.orgs",
+    "biff.daemon.periodic_sweep",
     "biff.daemon.plan_method",
     "biff.daemon.presence",
     "biff.daemon.push_feed",

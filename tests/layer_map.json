@@ -121,6 +121,7 @@
   "biff.daemon.orgs": "daemon_application",
   "biff.daemon.outbox": "daemon_domain",
   "biff.daemon.params": "daemon_domain",
+  "biff.daemon.periodic_sweep": "daemon_application",
   "biff.daemon.plan_method": "daemon_application",
   "biff.daemon.presence": "daemon_application",
   "biff.daemon.push_feed": "daemon_application",

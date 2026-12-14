@@ -81,7 +81,7 @@ async def test_an_expiry_forgets_the_session_once_and_does_not_retry_forever(
     await until(lambda: harness.daemon.status().sessions[0].attached == 0)
     monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
 
-    await harness.daemon.sweep_sessions()
+    await harness.daemon._sweeper.sweep()
     harness.unread_dir.chmod(0o700) if harness.unread_dir.is_dir() else None
 
     logouts = [e.session_key for e in LoggingRelay.events if e.event == "logout"]

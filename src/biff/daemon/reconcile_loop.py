@@ -37,14 +37,14 @@ class ReconcileLoop:
         name: str,
         interval: float,
         check: Callable[[], Awaitable[None]],
-        release: Callable[[], Awaitable[None]],
+        release: Callable[[], Awaitable[None]] | None = None,
     ) -> Self:
         """Create a stopped loop that checks every *interval* seconds."""
         self = super().__new__(cls)
         self._name = name
         self._interval = interval
         self._check = check
-        self._release = release
+        self._release = release or ReconcileLoop._nothing
         self._task = None
         return self
 
@@ -74,3 +74,7 @@ class ReconcileLoop:
                 await asyncio.sleep(self._interval)
         finally:
             await self._release()
+
+    @staticmethod
+    async def _nothing() -> None:
+        """Release nothing: the default for a loop that holds nothing."""
