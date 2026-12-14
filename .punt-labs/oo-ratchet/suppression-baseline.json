@@ -1,8 +1,8 @@
 {
-  "total": 119,
+  "total": 115,
   "by_category": {
-    "noqa": 68,
-    "type_ignore": 3,
+    "noqa": 67,
+    "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 13,
     "file_level": 1,
@@ -56,8 +56,7 @@
       "noqa": 12
     },
     "src/biff/plugins/claude_code/statusline.py": {
-      "noqa": 2,
-      "type_ignore": 3,
+      "noqa": 1,
       "per_file_ignores": 2
     },
     "src/biff/prob_gate.py": {
@@ -118,5 +117,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-14T13:03:46Z"
+  "updated_at": "2026-12-14T13:05:01Z"
 }

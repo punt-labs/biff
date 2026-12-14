@@ -17,8 +17,10 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from biff._stdlib import BIFF_DATA_DIR
 from biff.atomic_file import AtomicFile
@@ -64,7 +66,7 @@ def read_settings(path: Path) -> dict[str, object]:
     """Read Claude Code ``settings.json``, returning ``{}`` if absent."""
     if not path.exists():
         return {}
-    return json.loads(path.read_text())  # type: ignore[no-any-return]
+    return cast("dict[str, object]", json.loads(path.read_text()))
 
 
 def write_settings(path: Path, settings: dict[str, object]) -> None:
@@ -83,7 +85,7 @@ def read_stash(path: Path) -> str | dict[str, object] | None:
     """
     try:
         data = json.loads(path.read_text())
-        return data.get("original")  # type: ignore[no-any-return]
+        return cast("str | dict[str, object] | None", data.get("original"))
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
 
@@ -133,7 +135,7 @@ def install(
             original,
         )
         original = None
-    write_stash(stash_path, original)  # type: ignore[arg-type]
+    write_stash(stash_path, cast("str | dict[str, object] | None", original))
 
     settings["statusLine"] = _biff_statusline_setting()
     write_settings(settings_path, settings)
@@ -460,8 +462,6 @@ def _display_segment(items: tuple[DisplayItemView, ...]) -> str:
     """
     if not items:
         return ""
-    import time  # noqa: PLC0415
-
     index = int(time.time() / _TURN_DURATION) % len(items)
     item = items[index]
     if not item.text:
