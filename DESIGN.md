@@ -8350,7 +8350,7 @@ the sender did not name.
   a stale local row or an arbitrary remote repo would report a successful forward
   to a mailbox nobody drains — the cross-repo silent-drop the local review and
   Qodo both caught before merge.
-- **Structured delivery result.** `deliver_with_retry` returns
+- **Structured delivery result.** `Courier.deliver` returns
   `Delivery(text, ok, parts)`; the sender-facing text is chosen on `delivery.ok`,
   not by matching a success string, so a failed send is never reported as a
   forward.

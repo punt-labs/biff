@@ -107,11 +107,18 @@ class Courier:
             # deterministic — retrying it wastes a round trip and always
             # fails identically, so it is not caught here and propagates as
             # a real error instead of being reported as "failed twice".
+            # The log keeps this first failure even when the retry succeeds.
+            _log.info(
+                "Message delivery failed at part %d/%d; retrying",
+                delivered + 1,
+                len(chunks),
+                exc_info=True,
+            )
             try:
                 for msg in messages[delivered:]:
                     await _deliver_one(msg)
                     delivered += 1
-            except Exception:  # noqa: BLE001 — MCP tool / CLI boundary, reported to caller
+            except (TimeoutError, NatsError, OSError):
                 # Never interpolate str(exc) into the returned text: this
                 # string reaches the model / chat transcript verbatim
                 # (/biff:write echoes it), and NatsRelay's own docstrings

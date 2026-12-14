@@ -1,7 +1,7 @@
 {
-  "total": 126,
+  "total": 125,
   "by_category": {
-    "noqa": 75,
+    "noqa": 74,
     "type_ignore": 3,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -13,9 +13,6 @@
       "noqa": 5
     },
     "src/biff/caller_stamp.py": {
-      "noqa": 1
-    },
-    "src/biff/commands/_messaging.py": {
       "noqa": 1
     },
     "src/biff/config.py": {
@@ -115,5 +112,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-14T01:41:17Z"
+  "updated_at": "2026-12-14T01:49:18Z"
 }
