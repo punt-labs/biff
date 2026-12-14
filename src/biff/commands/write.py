@@ -4,10 +4,19 @@ from __future__ import annotations
 
 from biff.chunking import chunk_message
 from biff.cli_context import CliContext
-from biff.commands._messaging import deliver_with_retry
+from biff.commands._messaging import Courier
 from biff.commands._result import CommandResult
 from biff.commands.write_routing import WriteRouter
 from biff.tty import parse_address
+
+
+def _failed(to: str, error: str) -> CommandResult:
+    """Return the failed result that reports *error* for the address *to*."""
+    return CommandResult(
+        text=error,
+        json_data={"status": "error", "to": to, "error": error},
+        error=True,
+    )
 
 
 async def write(ctx: CliContext, to: str, message: str) -> CommandResult:
@@ -15,49 +24,34 @@ async def write(ctx: CliContext, to: str, message: str) -> CommandResult:
     try:
         bare_user, tty = parse_address(to)
     except ValueError as exc:
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
     try:
         target = await WriteRouter(
             local_repo=ctx.config.repo_name, visible_repos=ctx.visible_repos
         ).find(ctx.relay, bare_user, tty)
     except ValueError as exc:
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
 
     chunks = chunk_message(message)
     try:
-        delivery = await deliver_with_retry(
+        delivery = await Courier(
             ctx.relay,
             from_user=ctx.user,
             from_tty=ctx.tty_name,
             session_key=ctx.session_key,
+        ).deliver(
             to_user=target.relay_key,
             target_repo=target.target_repo,
             chunks=chunks,
             display=target.display,
         )
     except ValueError as exc:
-        # A deterministic validation failure (deliver_with_retry does not
+        # A deterministic validation failure (Courier.deliver does not
         # retry these) — same reporting shape as the recipient-resolution
         # errors above.
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
     if not delivery.ok:
-        return CommandResult(
-            text=delivery.text,
-            json_data={"status": "error", "to": to, "error": delivery.text},
-            error=True,
-        )
+        return _failed(to, delivery.text)
     return CommandResult(
         text=target.report(delivery),
         json_data={

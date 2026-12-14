@@ -208,7 +208,7 @@ _ALLOWED: dict[_Key, str] = {
     ("client/host.py", "HostConnector._discover.work", "exc_info=True"): (
         "starting biffd asks it nothing"
     ),
-    ("commands/_messaging.py", "deliver_with_retry", "exc_info=True"): (
+    ("commands/_messaging.py", "Courier.deliver", "exc_info=True"): (
         "delivery over a relay, not biffd"
     ),
     ("commands/talk_read.py", "TalkReadout.take", "exception()"): (

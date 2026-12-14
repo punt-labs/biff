@@ -80,19 +80,30 @@ class ClientEnvironment:
             return _UNPARSEABLE_URL
         view = SecretText(text)
         for secret, setting in secrets.items():
-            if UNPROTECTED_BELOW <= len(secret) < MIN_SECRET_LENGTH and (
-                view.shows_as_word(secret) or view.ends_in_start_of(secret, 3)
-            ):
+            if ClientEnvironment._shows_short(view, secret):
                 return _WITHHELD.format(setting=setting, floor=MIN_SECRET_LENGTH)
         long = [s for s in secrets if len(s) >= MIN_SECRET_LENGTH]
-        for secret in long:
-            # Four to seven characters of a long secret cannot be masked without
-            # showing them; eight or more are masked, so only a shorter tail withholds.
-            if view.ends_in_start_of(
-                secret, UNPROTECTED_BELOW, MIN_SECRET_LENGTH - 1
-            ) and not view.ends_in_start_of(secret, MIN_SECRET_LENGTH):
-                return _WITHHELD_START
+        if any(ClientEnvironment._ends_in_unmaskable_start(view, s) for s in long):
+            return _WITHHELD_START
         return view.masked(long)
+
+    @staticmethod
+    def _shows_short(view: SecretText, secret: str) -> bool:
+        """Return whether *view* shows a secret too short to mask, as a word or cut."""
+        return UNPROTECTED_BELOW <= len(secret) < MIN_SECRET_LENGTH and (
+            view.shows_as_word(secret) or view.ends_in_start_of(secret, 3)
+        )
+
+    @staticmethod
+    def _ends_in_unmaskable_start(view: SecretText, secret: str) -> bool:
+        """Return whether *view* ends in four to seven characters of a long secret.
+
+        Those cannot be masked without showing them; eight or more are masked, so
+        only a shorter tail withholds.
+        """
+        return view.ends_in_start_of(
+            secret, UNPROTECTED_BELOW, MIN_SECRET_LENGTH - 1
+        ) and not view.ends_in_start_of(secret, MIN_SECRET_LENGTH)
 
     @staticmethod
     def _secrets(environ: Mapping[str, str]) -> tuple[dict[str, str], bool]:

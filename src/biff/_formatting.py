@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, Self, final
 
 from wcwidth import wcwidth
 
@@ -207,6 +207,62 @@ def _break_long_word(word: str, width: int) -> list[str]:
     return chunks
 
 
+@final
+class _CellWrapper:
+    """Fills lines of at most *width* terminal cells from a stream of tokens."""
+
+    __slots__ = ("_line", "_line_width", "_lines", "_width")
+
+    _width: int
+    _lines: list[str]
+    _line: list[str]
+    _line_width: int
+
+    def __new__(cls, width: int) -> Self:
+        """Start with no lines, wrapping at *width* cells."""
+        self = super().__new__(cls)
+        self._width = width
+        self._lines = []
+        self._line = []
+        self._line_width = 0
+        return self
+
+    def add(self, tok: str) -> None:
+        """Place *tok* on the current line, breaking before it when it won't fit."""
+        is_ws = tok.isspace()
+        if is_ws and not self._line:
+            return  # never start a line with whitespace
+        tok_width = visible_width(tok)
+        if self._line and self._line_width + tok_width > self._width:
+            self._break_line()
+            if is_ws:
+                return  # whitespace landing on the break is dropped
+        if tok_width > self._width and not is_ws:
+            self._add_long_word(tok)
+            return
+        self._line.append(tok)
+        self._line_width += tok_width
+
+    def finish(self) -> list[str]:
+        """Close the last line and return every line."""
+        if self._line:
+            self._break_line()
+        return self._lines
+
+    def _break_line(self) -> None:
+        """Close the current line, which holds at least one token."""
+        self._lines.append("".join(self._line))
+        self._line = []
+        self._line_width = 0
+
+    def _add_long_word(self, word: str) -> None:
+        """Hard-break *word*; its last chunk starts the next line."""
+        chunks = _break_long_word(word, self._width)
+        self._lines.extend(chunks[:-1])
+        self._line = [chunks[-1]]
+        self._line_width = visible_width(chunks[-1])
+
+
 def wrap_cells(
     text: str, width: int, *, preserve_whitespace: bool = False
 ) -> list[str]:
@@ -227,41 +283,13 @@ def wrap_cells(
     boundary is always dropped, regardless of *preserve_whitespace* — only
     whitespace *within* a line survives.
     """
-    width = max(width, 1)
     tokens = _WORD_OR_WHITESPACE_RE.findall(text)
     if not preserve_whitespace:
         tokens = [" " if tok.isspace() else tok for tok in tokens]
-
-    lines: list[str] = []
-    line: list[str] = []
-    line_width = 0
-
-    def flush() -> None:
-        if line:
-            lines.append("".join(line))
-
+    wrapper = _CellWrapper(max(width, 1))
     for tok in tokens:
-        is_ws = tok.isspace()
-        if is_ws and not line:
-            continue  # never start a line with whitespace
-        tok_width = visible_width(tok)
-        if line and line_width + tok_width > width:
-            flush()
-            line = []
-            line_width = 0
-            if is_ws:
-                continue  # whitespace landing on the break is dropped
-        if tok_width > width and not is_ws:
-            word_chunks = _break_long_word(tok, width)
-            lines.extend(word_chunks[:-1])
-            line = [word_chunks[-1]]
-            line_width = visible_width(word_chunks[-1])
-            continue
-        line.append(tok)
-        line_width += tok_width
-
-    flush()
-    return lines
+        wrapper.add(tok)
+    return wrapper.finish()
 
 
 def _render_rows(
@@ -299,6 +327,41 @@ def _render_rows(
     return output
 
 
+def _variable_index(specs: list[ColumnSpec]) -> int | None:
+    """Return the index of the one variable column, or None when all are fixed.
+
+    Raises:
+        ValueError: More than one column is variable.
+    """
+    var_idx: int | None = None
+    for i, spec in enumerate(specs):
+        if not spec.fixed:
+            if var_idx is not None:
+                msg = "format_table: at most one variable column allowed"
+                raise ValueError(msg)
+            var_idx = i
+    return var_idx
+
+
+def _column_widths(
+    specs: list[ColumnSpec], rows: list[list[str]], var_idx: int | None
+) -> list[int]:
+    """Measure each column, then give the variable one the remaining budget."""
+    col_widths: list[int] = []
+    for i, spec in enumerate(specs):
+        content_max = max(
+            (visible_width(row[i]) for row in rows),
+            default=0,
+        )
+        col_widths.append(max(spec.min_width, len(spec.header), content_max))
+    if var_idx is not None:
+        sep_total = len(_COL_SEP) * (len(specs) - 1)
+        fixed_total = sum(w for i, w in enumerate(col_widths) if i != var_idx)
+        budget = TABLE_WIDTH - _PREFIX_LEN - fixed_total - sep_total
+        col_widths[var_idx] = max(specs[var_idx].min_width, budget)
+    return col_widths
+
+
 def format_table(specs: list[ColumnSpec], rows: list[list[str]]) -> str:
     r"""Render a constrained-width table with header and data rows.
 
@@ -311,46 +374,21 @@ def format_table(specs: list[ColumnSpec], rows: list[list[str]]) -> str:
     Returns ``▶  HEADER\\n   row\\n   row...`` format matching BSD
     ``w(1)`` style.
     """
-    n = len(specs)
+    var_idx = _variable_index(specs)
+    col_widths = _column_widths(specs, rows, var_idx)
 
-    # Identify the variable column (at most one).
-    var_idx: int | None = None
-    for i, spec in enumerate(specs):
-        if not spec.fixed:
-            if var_idx is not None:
-                msg = "format_table: at most one variable column allowed"
-                raise ValueError(msg)
-            var_idx = i
-
-    # Step 1: measure content widths for every column.
-    col_widths: list[int] = []
-    for i, spec in enumerate(specs):
-        content_max = max(
-            (visible_width(row[i]) for row in rows),
-            default=0,
-        )
-        col_widths.append(max(spec.min_width, len(spec.header), content_max))
-
-    # Step 2: constrain the variable column to the remaining budget.
-    sep_total = len(_COL_SEP) * (n - 1)
-    if var_idx is not None:
-        fixed_total = sum(w for i, w in enumerate(col_widths) if i != var_idx)
-        budget = TABLE_WIDTH - _PREFIX_LEN - fixed_total - sep_total
-        budget = max(specs[var_idx].min_width, budget)
-        col_widths[var_idx] = budget
-
-    # Step 3: variable column start offset for continuation indentation.
+    # The variable column start offset for continuation indentation.
     if var_idx is not None:
         var_offset = _PREFIX_LEN + sum(col_widths[:var_idx]) + len(_COL_SEP) * var_idx
     else:
         var_offset = 0
 
-    # Step 4: render header.
+    # Render the header.
     header_cells = [
         fmt_cell(spec.header, col_widths[i], spec.align) for i, spec in enumerate(specs)
     ]
     header = HEADER_PREFIX + _COL_SEP.join(header_cells)
 
-    # Step 5: render rows with wrapping on the variable column.
+    # Render the rows with wrapping on the variable column.
     body = _render_rows(specs, rows, col_widths, var_idx, var_offset)
     return "\n".join([header, *body])

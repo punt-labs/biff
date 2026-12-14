@@ -882,16 +882,16 @@ mode = "advise"
 allow = 70
 
 [tool.oo-ratchet.goal.design]
-allow = 46
+allow = 41
 
 [tool.oo-ratchet.goal.oo]
-allow = 25
+allow = 15
 
 [tool.oo-ratchet.goal.coupling]
 allow = 68
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 126
+allow = 125
 
 [tool.pytest.ini_options]
 minversion = "8.0"
