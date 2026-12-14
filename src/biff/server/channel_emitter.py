@@ -18,7 +18,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Hashable
-from typing import Self
+from typing import Self, final
 
 from biff.channel_unavailable import ChannelUnavailableError
 from biff.relay_errors import RelayLog
@@ -42,6 +42,128 @@ class RetriesExhaustedError(TimeoutError):
     """The relay did not answer within the deferred retries."""
 
 
+@final
+class _HeldKinds:
+    """The kinds held for a later try, each with the time it is due.
+
+    It lives here, not in its own module: the layer table classes a new
+    ``server`` module as the outermost ring, which this ring may not import.
+    """
+
+    _clock: Callable[[], float]
+    _give_up: Callable[[EventKind, RetriesExhaustedError], None]
+    _due: dict[EventKind, float]
+    _retried: set[EventKind]
+    _misses: dict[EventKind, int]
+    _dormant: dict[EventKind, Hashable]
+
+    def __new__(
+        cls,
+        clock: Callable[[], float],
+        give_up: Callable[[EventKind, RetriesExhaustedError], None],
+    ) -> Self:
+        """Create an empty set of held kinds that reads time from *clock*.
+
+        *give_up* is told when a kind's failed reads reach the cap, so the owner
+        decides how that is reported.
+        """
+        self = super().__new__(cls)
+        self._clock = clock
+        self._give_up = give_up
+        self._due = {}
+        self._retried = set()
+        self._misses = {}
+        self._dormant = {}
+        return self
+
+    def __contains__(self, kind: object) -> bool:
+        """Whether *kind* is held."""
+        return kind in self._due
+
+    @property
+    def kinds(self) -> frozenset[EventKind]:
+        """The kinds held now."""
+        return frozenset(self._due)
+
+    @property
+    def is_empty(self) -> bool:
+        """Whether nothing is held."""
+        return not self._due
+
+    def hold_for(self, kind: EventKind, seconds: float) -> None:
+        """Hold *kind* until *seconds* from now."""
+        self._due[kind] = self._clock() + seconds
+
+    def due(self, now: float) -> list[EventKind]:
+        """Return the held kinds whose time has come by *now*."""
+        return [kind for kind, due in self._due.items() if due <= now]
+
+    def next_delay(self) -> float:
+        """Seconds until the earliest held kind is due, never negative.
+
+        Raises:
+            ValueError: Nothing is held.
+        """
+        return max(min(self._due.values()) - self._clock(), 0.0)
+
+    def release(self, kind: EventKind) -> None:
+        """Stop holding *kind* and forget its retries; its record is unchanged."""
+        self._due.pop(kind, None)
+        self._retried.discard(kind)
+        self._misses.pop(kind, None)
+
+    def read_succeeded(self, kind: EventKind) -> None:
+        """Forget the failed reads of *kind*: the relay answered."""
+        self._misses.pop(kind, None)
+
+    def read_failed(self, kind: EventKind) -> None:
+        """Hold *kind* for one more try after a failed read; then give up.
+
+        The cap keeps a persistent failure from becoming a cadence; the next
+        arrival, tool call or reconnect tries again.
+        """
+        misses = self._misses.get(kind, 0) + 1
+        if misses > MAX_READ_RETRIES:
+            self.release(kind)  # forgets the misses: the next episode starts afresh
+            self._give_up(
+                kind,
+                RetriesExhaustedError(f"gave up after {MAX_READ_RETRIES} failed reads"),
+            )
+            return
+        self._misses[kind] = misses
+        self.hold_for(kind, RETRY_SECONDS)
+
+    def send_timed_out(self, kind: EventKind, fingerprint: Hashable) -> None:
+        """Hold *kind* for one more try; a second timeout puts it to sleep."""
+        if kind in self._retried:
+            self.release(kind)
+            self._dormant[kind] = fingerprint
+        else:
+            self._retried.add(kind)
+            self.hold_for(kind, RETRY_SECONDS)
+
+    def is_asleep(self, kind: EventKind, fingerprint: Hashable, *, frees: bool) -> bool:
+        """Whether *kind* timed out twice and nothing has woken it.
+
+        *frees* is set when a reconnect or tool call frees sleeping kinds, and a
+        changed *fingerprint* wakes the kind too.
+        """
+        if frees or self._dormant.get(kind, fingerprint) != fingerprint:
+            self._dormant.pop(kind, None)
+        return kind in self._dormant
+
+    def forget_schedule(self) -> None:
+        """Drop what is held and retried; the connection ended."""
+        self._due.clear()
+        self._retried.clear()
+
+    def clear(self) -> None:
+        """Forget everything: the session this serves has changed."""
+        self.forget_schedule()
+        self._misses.clear()
+        self._dormant.clear()
+
+
 class ChannelEmitter:
     """Turn arrivals into rate-limited ``notifications/claude/channel`` events.
 
@@ -54,16 +176,13 @@ class ChannelEmitter:
     _arrivals: ArrivalReader
     _wake: Callable[[], None]
     _link: EventSink | None
-    _rate: RateWindow
     _clock: Callable[[], float]
+    _rate: RateWindow
     _check: ChannelCheck
     _log: RelayLog
-    _misses: dict[EventKind, int]
     _lock: asyncio.Lock
     _gate: ReadinessGate
-    _due: dict[EventKind, float]
-    _retried: set[EventKind]
-    _dormant: dict[EventKind, Hashable]
+    _held: _HeldKinds
     _frees_dormant: bool
     _timer: asyncio.TimerHandle | None
     _timer_task: asyncio.Task[None] | None
@@ -96,12 +215,12 @@ class ChannelEmitter:
         self._rate = RateWindow(limit or RateLimit(), clock)
         self._check = check or ChannelCheck(clock)
         self._log = RelayLog(logger)
-        self._misses = {}
         self._lock = asyncio.Lock()
         self._gate = gate
-        self._due = {}
-        self._retried = set()
-        self._dormant = {}
+        self._held = _HeldKinds(
+            clock,
+            lambda kind, exc: self._log.failed(f"channel retry ({kind.value})", exc),
+        )
         self._frees_dormant = False
         self._timer = None
         self._timer_task = None
@@ -121,7 +240,7 @@ class ChannelEmitter:
     @property
     def held(self) -> frozenset[EventKind]:
         """The kinds the rate limit is holding back."""
-        return frozenset(self._due)
+        return self._held.kinds
 
     @property
     def instructions(self) -> str:
@@ -214,16 +333,16 @@ class ChannelEmitter:
         for kind in EventKind:
             reading = await self._read(kind)
             if reading is None:
-                self._retry(kind)
-            elif not self._is_asleep(reading, frees=frees):
+                self._held.read_failed(kind)
+            elif not self._held.is_asleep(kind, reading.fingerprint, frees=frees):
                 await self._consider(reading)
 
     async def _retry_owed(self) -> None:
         """Retry what is owed or held, nothing else; the gate could not be read."""
         for kind in EventKind:
             reading = await self._read(kind)
-            if reading is None or reading.is_owed or kind in self._due:
-                self._retry(kind)
+            if reading is None or reading.is_owed or kind in self._held:
+                self._held.read_failed(kind)
 
     async def close(self) -> None:
         """Stop for good: cancel the timer, end a firing in progress, drop the link.
@@ -246,10 +365,7 @@ class ChannelEmitter:
             task.cancel()
             # Not a suppress: a cancellation aimed at the caller must reach it.
             await asyncio.gather(task, return_exceptions=True)
-        self._due.clear()
-        self._retried.clear()
-        self._misses.clear()
-        self._dormant.clear()
+        self._held.clear()
 
     async def deferred_send(self) -> None:
         """Handle the one-shot timer: send, drop or release each kind that is due.
@@ -261,73 +377,39 @@ class ChannelEmitter:
         """
         async with self._lock:
             if self._link is None or not self._link.is_open:
-                self._due.clear()  # the connection ended; nothing to read or send
-                self._retried.clear()
+                self._held.forget_schedule()  # the connection ended
                 return
             gate = await self._gate.state()
             now = self._clock()
-            for kind in [k for k, due in self._due.items() if due <= now]:
+            for kind in self._held.due(now):
                 reading = await self._read(kind) if gate is Gate.OPEN else None
                 if gate is Gate.CLOSED:
                     logger.info("channel event (%s) released, still owed", kind.value)
-                    self._release(kind)  # mesg off or not initialised: stays owed
+                    self._held.release(kind)  # mesg off or not initialised: stays owed
                 elif reading is None:
-                    self._retry(kind)
+                    self._held.read_failed(kind)
                 else:
                     await self._consider(reading)
             self._rearm()
-
-    def _retry(self, kind: EventKind) -> None:
-        """Hold *kind* for one more deferred try after a failed read; then give up.
-
-        The cap keeps a persistent failure from becoming a cadence; the next
-        arrival, tool call or reconnect tries again.
-        """
-        misses = self._misses.get(kind, 0) + 1
-        if misses > MAX_READ_RETRIES:
-            self._release(kind)  # forgets the misses: the next episode starts afresh
-            self._log.failed(
-                f"channel retry ({kind.value})",
-                RetriesExhaustedError(f"gave up after {MAX_READ_RETRIES} failed reads"),
-            )
-            return
-        self._misses[kind] = misses
-        self._due[kind] = self._clock() + RETRY_SECONDS
-
-    def _is_asleep(self, reading: Reading, *, frees: bool) -> bool:
-        """Whether *reading*'s kind timed out twice and nothing has woken it."""
-        asleep = self._dormant.get(reading.kind)
-        if asleep is None:
-            return False
-        if frees or asleep != reading.fingerprint:
-            del self._dormant[reading.kind]
-            return False
-        return True
 
     async def _consider(self, reading: Reading) -> None:
         """Send, hold or drop one kind according to the rate window."""
         if not reading.is_owed:
             if reading.is_newer:
                 reading.commit()  # nothing is owed: read, expired or withdrawn
-            self._release(reading.kind)
+            self._held.release(reading.kind)
             return
         wait = self._rate.opens_in(reading.kind)
         if wait > 0:
-            if reading.kind not in self._due:
+            if reading.kind not in self._held:
                 logger.info(
                     "channel event (%s) held %.0fs by the rate limit",
                     reading.kind.value,
                     wait,
                 )
-            self._due[reading.kind] = self._clock() + wait
+            self._held.hold_for(reading.kind, wait)
             return
         await self._send(reading)
-
-    def _release(self, kind: EventKind) -> None:
-        """Stop holding *kind*; its record is unchanged."""
-        self._due.pop(kind, None)
-        self._retried.discard(kind)
-        self._misses.pop(kind, None)
 
     async def _send(self, reading: Reading) -> None:
         """Send *reading*'s event; the record advances once it is handed to the writer.
@@ -344,14 +426,14 @@ class ChannelEmitter:
             await link.send(event.content, event.meta)
         except TimeoutError as exc:
             self._log.failed(label, exc)
-            self._timed_out(reading)
+            self._held.send_timed_out(kind, reading.fingerprint)
         except ChannelUnavailableError:
             logger.warning("%s not sent: the client connection is closed", label)
-            self._release(kind)
+            self._held.release(kind)
         except Exception as exc:  # a bug in the sender logs at ERROR
             logger.debug("%s failed", label, exc_info=True)
             self._log.failed(label, exc)
-            self._release(kind)
+            self._held.release(kind)
         else:
             logger.info(
                 "channel event (%s) queued, count=%s; display not confirmed",
@@ -360,18 +442,8 @@ class ChannelEmitter:
             )
             reading.commit()
             self._rate.record(kind)
-            self._release(kind)
+            self._held.release(kind)
             self._log.recovered(label)
-
-    def _timed_out(self, reading: Reading) -> None:
-        """Hold the kind for one more try; a second timeout puts it to sleep."""
-        kind = reading.kind
-        if kind in self._retried:
-            self._release(kind)
-            self._dormant[kind] = reading.fingerprint
-        else:
-            self._retried.add(kind)
-            self._due[kind] = self._clock() + RETRY_SECONDS
 
     # -- The one timer -------------------------------------------------------
 
@@ -384,9 +456,9 @@ class ChannelEmitter:
     def _rearm(self) -> None:
         """Arm the deferred send for the earliest held kind; cancel it if none."""
         self._cancel_timer()
-        if not self._due or self._link is None or not self._link.is_open:
+        if self._held.is_empty or self._link is None or not self._link.is_open:
             return
-        delay = max(min(self._due.values()) - self._clock(), 0.0)
+        delay = self._held.next_delay()
         self._timer = asyncio.get_running_loop().call_later(delay, self._fire)
 
     def _fire(self) -> None:
@@ -415,5 +487,5 @@ class ChannelEmitter:
             return None
         self._log.recovered(label)
         self._log.recovered(f"channel retry ({kind.value})")
-        self._misses.pop(kind, None)
+        self._held.read_succeeded(kind)
         return reading

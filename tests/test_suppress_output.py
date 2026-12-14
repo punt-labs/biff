@@ -17,6 +17,7 @@ from typing import cast
 import biff.commands.talk as talk_commands
 from biff.cli_context import CliContext
 from biff.commands._messaging import Delivery
+from biff.commands._talk_target import TalkTarget
 from biff.commands.write_routing import WriteRouter
 from biff.formatting import (
     format_talk_echo,
@@ -195,10 +196,13 @@ async def _real_invite_confirmation(tmp_path: Path) -> str:
     )
     result = await talk_commands.invite(
         kai,
-        user="eric",
-        relay_key="eric:erichex1",
-        display="eric:tty6",
-        resolve_tty="tty6",
+        TalkTarget(
+            user="eric",
+            relay_key="eric:erichex1",
+            display="eric:tty6",
+            resolve_tty="tty6",
+            pending=None,
+        ),
         message="",
     )
     assert not result.error

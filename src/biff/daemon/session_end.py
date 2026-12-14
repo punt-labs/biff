@@ -8,7 +8,7 @@ from contextlib import AsyncExitStack, nullcontext
 from typing import TYPE_CHECKING, Self, cast, final
 
 from biff.commands._result import CommandResult
-from biff.daemon.held_mail import HeldMail
+from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
@@ -223,7 +223,7 @@ class SessionEnd:
                 msg = f"session {ref} changed while waiting; nothing was ended"
                 raise ValueError(msg)
             if held is not None:
-                await HeldMail.refile(held)
+                await refile_held_mail(held)
             result = await verbs.end(target)
             if held is not None:
                 held.mark_ended()

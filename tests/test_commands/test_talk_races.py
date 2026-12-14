@@ -16,6 +16,7 @@ import pytest
 import biff.commands.talk as talk_commands
 from biff.cli_context import CliContext
 from biff.commands._talk_accept import Acceptance
+from biff.commands._talk_target import TalkTarget
 from biff.commands.talk import TalkEnding
 from biff.commands.talk_read import TalkReadout
 from biff.line_report import LineReport
@@ -358,10 +359,13 @@ async def test_a_read_waits_for_an_ended_talks_line_and_sends_its_own(
 async def _invite_zed(kai: CliContext) -> None:
     await talk_commands.invite(
         kai,
-        user="zed",
-        relay_key=_ZED,
-        display="zed:tty9",
-        resolve_tty="tty9",
+        TalkTarget(
+            user="zed",
+            relay_key=_ZED,
+            display="zed:tty9",
+            resolve_tty="tty9",
+            pending=None,
+        ),
         message="hello",
     )
 
@@ -401,10 +405,13 @@ async def _invite_held(
     task = asyncio.create_task(
         talk_commands.invite(
             kai,
-            user=to,
-            relay_key=key,
-            display=f"{to}:tty9",
-            resolve_tty="tty9",
+            TalkTarget(
+                user=to,
+                relay_key=key,
+                display=f"{to}:tty9",
+                resolve_tty="tty9",
+                pending=None,
+            ),
             message=f"hello {to}",
         )
     )
@@ -531,11 +538,13 @@ async def test_a_line_typed_while_an_accept_dials_waits_when_the_accept_fails(
     accept = asyncio.create_task(
         talk_commands.accept_invite(
             kai,
-            user="zed",
-            pending=pending,
-            relay_key=_ZED,
-            display="zed:tty9",
-            resolve_tty="tty9",
+            TalkTarget(
+                user="zed",
+                relay_key=_ZED,
+                display="zed:tty9",
+                resolve_tty="tty9",
+                pending=pending,
+            ),
             message="m",
         )
     )

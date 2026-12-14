@@ -8,7 +8,7 @@ import logging
 from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
 
 from biff.daemon.talk_notices import TalkNotice
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_latch import TalkNotifyLatch
 from biff.talk_types import TalkNotification
@@ -138,7 +138,7 @@ class TalkFeed:
         if not isinstance(self._relay, TalkTransport):
             return
         if self._task is None or self._task.done():
-            self._task = Supervised.spawn(self._run(), f"talk {self._session_key}")
+            self._task = spawn_supervised(self._run(), f"talk {self._session_key}")
 
     async def ready(self) -> None:
         """Return once the subscription exists, or at once if there is no talk.
@@ -232,7 +232,7 @@ class TalkFeed:
         if self._talk.accepted_by(notif):
             # Its own task: a publish that must dial would hold every later
             # frame, and a resubscribe cancelling this callback would cancel it.
-            Supervised.spawn(self._talk.lines.sending(), "talk lines on accept")
+            spawn_supervised(self._talk.lines.sending(), "talk lines on accept")
         if TalkNotice.is_noticed(notif):
             self._notices.publish(TalkNotice.of(notif, pending=self._talk.queued))
 

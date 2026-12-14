@@ -42,13 +42,12 @@ class McpServerBuilder:
         ).server()
 
 
-class McpLifecycle:
-    """Record the stdio server's start and normal stop without paths or payloads."""
+@contextmanager
+def stdio_lifecycle() -> Generator[None]:
+    """Record the stdio server's start and normal stop without paths or payloads.
 
-    @staticmethod
-    @contextmanager
-    def stdio() -> Generator[None]:
-        """Report completion only on normal return, not on a crash or exit."""
-        _logger.info("Starting Biff MCP server (stdio)")
-        yield
-        _logger.info("stdio MCP shutdown outcome=completed")
+    Completion is reported only on normal return, not on a crash or exit.
+    """
+    _logger.info("Starting Biff MCP server (stdio)")
+    yield
+    _logger.info("stdio MCP shutdown outcome=completed")

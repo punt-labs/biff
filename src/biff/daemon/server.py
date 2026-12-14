@@ -30,7 +30,7 @@ from biff.daemon.session_restore import SessionRestore
 from biff.daemon.session_sweep import SessionSweeper
 from biff.daemon.sessions import SessionTable
 from biff.daemon.spill import Spill
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.frame_base import MAX_FRAME_BYTES
 from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
@@ -187,7 +187,7 @@ class BiffDaemon:
     async def start(self) -> None:
         """Create the token, bind the loopback listener and record its port."""
         await self._spill.resume(self._core)  # mail the last stop could not file
-        self._spill_task = Supervised.spawn(
+        self._spill_task = spawn_supervised(
             self._spill.keep_filing(self._core), "spill retry"
         )
         try:
@@ -220,7 +220,7 @@ class BiffDaemon:
         self._port = self._server.sockets[0].getsockname()[1]
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
-        self._sweep_task = Supervised.spawn(self._sweep_forever(), "session sweep")
+        self._sweep_task = spawn_supervised(self._sweep_forever(), "session sweep")
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
 
     async def sweep_sessions(self) -> None:

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from biff.daemon.held_mail import HeldMail
+from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.resolver import ResolveError
 from biff.daemon.session_end import RETENTION_SECONDS, SessionEnd
 from biff.daemon.session_host import SessionHost
@@ -129,7 +129,7 @@ class SessionSweeper:
             if not held.is_dormant and record.state != "ended":
                 await self._renew(record)
                 return
-            await HeldMail.refile(held)
+            await refile_held_mail(held)
             await self._judge(record)
             try:
                 self._store.read(record.session_id)

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 from biff.client.environment import ClientEnvironment
 from biff.config import ResolvedConfig
 from biff.daemon import resolver as resolver_module
-from biff.daemon.environment import DaemonEnvironment
+from biff.daemon.environment import scrub_session_settings
 from biff.daemon.resolver import DiskResolver, ResolveError
 from biff.frame_client import Hello
 from biff.models import BiffConfig
@@ -33,7 +33,7 @@ def test_scrub_removes_the_identity_variables_and_keeps_the_relay_ones() -> None
         "BIFF_TELEMETRY": "off",
         "HOME": "/h",
     }
-    removed = DaemonEnvironment.scrub(environ)
+    removed = scrub_session_settings(environ)
     assert removed == ("BIFF_OWNER", "BIFF_USER")
     assert environ == {
         "BIFF_RELAY_URL": "nats://x",
@@ -47,7 +47,7 @@ def test_scrub_removes_the_identity_variables_and_keeps_the_relay_ones() -> None
 
 
 def test_scrub_of_a_clean_environment_removes_nothing() -> None:
-    assert DaemonEnvironment.scrub({"HOME": "/h"}) == ()
+    assert scrub_session_settings({"HOME": "/h"}) == ()
 
 
 def test_the_clients_user_variable_is_carried_when_no_user_is_given() -> None:

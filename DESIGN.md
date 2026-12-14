@@ -8642,7 +8642,7 @@ durable-file tests exercise each deployed Git command and disabled-repo silence.
 
 ## DES-086: Stdio MCP Completion Uses the Transport Event Allowlist
 
-**Superseded:** `McpLifecycleHandler` and the uvicorn allowlist were deleted with `biff serve`; `McpLifecycle.stdio()` logs the same stdio completion line directly (PR 699, PL-1670 part 3); see DES-103.
+**Superseded:** `McpLifecycleHandler` and the uvicorn allowlist were deleted with `biff serve`; `stdio_lifecycle()` logs the same stdio completion line directly (PR 699, PL-1670 part 3); see DES-103.
 
 **Decision.** Generalize the HTTP lifecycle handler to `McpLifecycleHandler`.
 Its stdio context reports a fixed internal transport-return event through the
@@ -10022,7 +10022,7 @@ second group of daemon additions for PL-1670. Model:
 (`GracefulStop`, `BiffDaemon.stop` calling `Handback.close_relays`) first lets
 the reads running finish: `Uncancellable.settle` waits at most 5 s
 (`Handback.SETTLE_SECONDS`) and only logs a warning for any that outlive it.
-It then gives every session's held outbox back (`HeldMail.refile`, by address:
+It then gives every session's held outbox back (`refile_held_mail`, by address:
 a broadcast message into the user's mailbox, a session message into the
 session's inbox) within 15 s in all (`Handback.REFILE_SECONDS`), and closes the
 relays in a `finally`. Both budgets sit inside the 30 s the restart command
@@ -10250,7 +10250,7 @@ part 3).
 `biff mcp` is the one command that starts the MCP server. With it go
 `McpServerOptions.transport`, the `uses_biffd` stdio guard, the transport argument
 of `CallerPolicy.for_launch`, and the uvicorn log forwarder; the stdio completion
-line is logged directly by `McpLifecycle.stdio()` with the same text and logger.
+line is logged directly by `stdio_lifecycle()` with the same text and logger.
 
 **Why.** Nothing launched it: the plugin, the hooks and the docs use `biff mcp`.
 DES-101 already recorded that the HTTP server has no caller identity to give biffd.

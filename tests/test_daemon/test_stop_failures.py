@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.client.connection import ClientIdentity, DaemonClient
-from biff.daemon.held_mail import HeldMail
 from biff.daemon.outbox import Outbox
 from biff.daemon.relay_identity import RelayIdentity
 from biff.daemon.seed_key import SeedKey
@@ -122,7 +121,7 @@ async def test_an_error_in_the_hand_back_still_spills_the_mail_it_did_not_file(
         raise RuntimeError(msg)
 
     with monkeypatch.context() as patch:
-        patch.setattr(HeldMail, "refile", staticmethod(failing))
+        patch.setattr("biff.daemon.handback.refile_held_mail", failing)
         with pytest.raises(RuntimeError, match="a bug in the hand-back"):
             await harness.daemon.stop()  # the first failure still propagates
 

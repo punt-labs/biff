@@ -34,7 +34,7 @@ from pydantic import ValidationError
 
 from biff.atomic_file import AtomicFile
 from biff.local_tty_names import LocalTtyNames
-from biff.mailbox_line import MailboxLine
+from biff.mailbox_line import parse_mailbox_line
 from biff.models import (
     Message,
     SessionEvent,
@@ -198,7 +198,7 @@ class LocalRelay:
     @staticmethod
     def _marked(line: str, ids: set[uuid.UUID]) -> str:
         """Return *line* with its message marked read if it is one of *ids*."""
-        msg = MailboxLine.parse(line)
+        msg = parse_mailbox_line(line)
         if msg and msg.id in ids:
             return msg.model_copy(update={"read": True}).model_dump_json()
         return line
@@ -402,7 +402,7 @@ class LocalRelay:
     def _read_inbox_file(path: Path) -> list[Message]:
         """Read all messages from an inbox file."""
         lines = LocalRelay._lines(path)
-        return [m for m in map(MailboxLine.parse, lines) if m is not None]
+        return [m for m in map(parse_mailbox_line, lines) if m is not None]
 
     def _read_inbox(self, session_key: str) -> list[Message]:
         """Read all messages from a session's TTY inbox."""

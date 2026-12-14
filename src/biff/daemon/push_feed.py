@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
 from biff.channel_check_messages import CheckRequest
 from biff.channel_check_port import CheckRefusedError
 from biff.daemon.check_hop import CheckHop, ForeignReplyError
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.daemon.wakes import Wakes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_latch import TalkNotifyLatch
@@ -152,7 +152,7 @@ class PushFeed:
         if not isinstance(self._relay, PushTransport):
             return
         if self._task is None or self._task.done():
-            self._task = Supervised.spawn(self._run(), f"push {self._session_key}")
+            self._task = spawn_supervised(self._run(), f"push {self._session_key}")
 
     def stop(self) -> None:
         """Stop feeding and release the subscriptions."""

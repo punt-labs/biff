@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from biff.daemon.durable_file import DurableFile, UnsyncedError
+from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
 from biff.frame_client import ClientType, Hello
@@ -235,7 +235,7 @@ class HarnessRecords:
         """Replace the session's record with *stored*, durably."""
         name = f"{session_id}{_SUFFIX}"
         try:
-            DurableFile.replace(self._root, name, stored.model_dump_json(indent=2))
+            replace_durably(self._root, name, stored.model_dump_json(indent=2))
         except UnsyncedError:
             logger.warning("record %s written; its directory entry is not synced", name)
 
