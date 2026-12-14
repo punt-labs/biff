@@ -53,6 +53,10 @@ class HarnessRecordStore(Protocol):
         """Forget the session *key* names; a session never kept is fine."""
         ...
 
+    def remove_status_files(self, session_id: str) -> None:
+        """Remove the files the session's hook left; one that cannot go is logged."""
+        ...
+
     def load(self) -> tuple[KeptSession, ...]:
         """Return every kept session; an unreadable record is skipped."""
         ...

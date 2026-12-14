@@ -538,6 +538,8 @@ class SessionTable:
         if session is not None and session is not spare:
             session.end_attachments()
         if key.role != CLI_ROLE:
+            # A hook that never ran leaves status files; an ended session needs none.
+            self._records.remove_status_files(key.session_id)
             self._records.remove(key)  # last: it logs a failure, never raises
 
     def snapshot(self) -> dict[SessionKey, Session]:

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
+from biff.daemon.unread_files import UnreadFiles
 from biff.frame_client import ClientType, Hello
 from biff.frame_reply import ErrorCode
 from biff.harness_record_port import KeptSession
@@ -181,6 +182,11 @@ class HarnessRecords:
             logger.exception(
                 "could not delete the record of session %s at %s", key.session_id, path
             )
+
+    @staticmethod
+    def remove_status_files(session_id: str) -> None:
+        """Remove the files the session's hook left; one that cannot go is logged."""
+        UnreadFiles(session_id).remove()
 
     def load(self) -> tuple[KeptSession, ...]:
         """Return every kept session; an unreadable record is skipped and logged."""
