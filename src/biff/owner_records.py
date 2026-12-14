@@ -40,11 +40,11 @@ class OwnerRecords:
 
     def has(self, handle: str) -> bool:
         """Return whether *handle*'s public key is recorded."""
-        return self._path(handle).exists()
+        return self._path(self._directory, handle).exists()
 
     def get(self, handle: str) -> str | None:
         """Return the recorded hex public key, or ``None`` when none is recorded."""
-        path = self._path(handle)
+        path = self._path(self._directory, handle)
         try:
             return path.read_text(encoding="ascii").strip()
         except FileNotFoundError:
@@ -62,7 +62,7 @@ class OwnerRecords:
         Written beside the live file and renamed over it, so a failure never
         leaves a truncated record.
         """
-        path = self._path(handle)
+        path = self._path(self._directory, handle)
         tmp = ""
         try:
             self._directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -76,6 +76,7 @@ class OwnerRecords:
             msg = f"could not record the owner key for {handle}: {exc}"
             raise VaultError(msg) from exc
 
-    def _path(self, handle: str) -> Path:
+    @staticmethod
+    def _path(directory: Path, handle: str) -> Path:
         key = VaultKey(_SERVICE, handle)
-        return self._directory / f"{key.account}.pub"
+        return directory / f"{key.account}.pub"
