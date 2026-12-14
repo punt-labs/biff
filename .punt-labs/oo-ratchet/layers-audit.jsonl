@@ -88,3 +88,4 @@
 {"ts":"2026-12-14T14:38:23Z","commit":"9f15e0af","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T14:39:54Z","commit":"c4ba5b2e","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T14:45:15Z","commit":"fce208aa","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T15:07:51Z","commit":"d20a3d40","source":null,"modules_scanned":370,"violations":55,"verdict":"pass","added":[],"removed":["biff.server.talk_description -> biff.talk_state"]}

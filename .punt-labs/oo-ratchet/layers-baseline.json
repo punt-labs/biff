@@ -108,9 +108,6 @@
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
   ],
-  "biff.server.talk_description": [
-    "biff.talk_state"
-  ],
   "biff.server.tools.biff_relay": [
     "biff.config"
   ],
