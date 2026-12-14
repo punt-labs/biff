@@ -439,6 +439,7 @@ prefixes = [
     "presence_liveness",
     "relay_config_error",
     "relay_seed",
+    "relay_url",
     "repo_label",
     "role_entry",
     "safe_lines",
@@ -882,7 +883,7 @@ mode = "advise"
 allow = 70
 
 [tool.oo-ratchet.goal.design]
-allow = 13
+allow = 12
 
 [tool.oo-ratchet.goal.oo]
 allow = 4

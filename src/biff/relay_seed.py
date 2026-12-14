@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, Self, final
 
 from biff.config_failure import ConfigFailure, FileProblem
+from biff.relay_url import RelayUrl
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -69,8 +70,6 @@ RELAY_VARIABLES: Final[tuple[RelayVariable, ...]] = (
 _TLS_TRUE_VALUES: Final = frozenset({"1", "true", "yes"})
 _TLS_FALSE_VALUES: Final = frozenset({"0", "false", "no"})
 
-_HOST: Final = re.compile(r"[a-z0-9.\-:\[\]]+")
-_SCHEME: Final = re.compile(r"[a-z][a-z0-9+.\-]*")
 _IDENTITY: Final = re.compile(
     r"(?P<names>none|BIFF_RELAY_[A-Z_]+(?:, BIFF_RELAY_[A-Z_]+)*)"
     r"(?: \(relay (?P<relay>[a-z][a-z0-9+.\-]*://[a-z0-9.\-:\[\]]+|unparseable)\))?"
@@ -194,42 +193,10 @@ class RelaySeed:
         }
         return cls(
             digests,
-            relay=cls._display_of(environ.get("BIFF_RELAY_URL", "")),
+            relay=RelayUrl(environ.get("BIFF_RELAY_URL", "")).display(),
             files=files,
             settings=cls._settings_of(environ, key) if key and digests else "",
         )
-
-    @staticmethod
-    def _display_of(url: str) -> str:
-        """Return *url* as shown: ``scheme://host[:port]``, or ``unparseable``.
-
-        Built from the text after the last ``@`` only, so userinfo cannot reach it.
-        A ``/``, ``?`` or ``#`` before that ``@`` makes the split ambiguous, and a
-        host or scheme with any character outside the plain set is not shown, so a
-        control character cannot reach a log or a terminal.  Empty for no URL.
-        """
-        scheme, sep, rest = url.strip().partition("://")
-        if not sep:
-            return "unparseable" if url.strip() else ""
-        head, at, tail = rest.rpartition("@")
-        host = re.split("[/?#]", tail, maxsplit=1)[0].casefold()
-        if (at and re.search("[/?#]", head)) or not _HOST.fullmatch(host):
-            return "unparseable"
-        if not _SCHEME.fullmatch(scheme.casefold()):
-            return "unparseable"
-        return f"{scheme.casefold()}://{host}"
-
-    @staticmethod
-    def _normalised(url: str) -> str:
-        """Return *url* with its scheme and host case folded and no final ``/``."""
-        scheme, sep, rest = url.strip().partition("://")
-        if not sep:
-            return url.strip()
-        userinfo, at, tail = rest.rpartition("@")
-        cut = re.search("[/?#]", tail)
-        host, after = (tail[: cut.start()], tail[cut.start() :]) if cut else (tail, "")
-        folded = f"{scheme.casefold()}://{userinfo}{at}{host.casefold()}{after}"
-        return folded.rstrip("/")
 
     @classmethod
     def _settings_of(cls, environ: Mapping[str, str], key: bytes) -> str:
@@ -241,7 +208,7 @@ class RelaySeed:
         a low-entropy token cannot be guessed from what biffd keeps.
         """
         fields = [
-            f"url={cls._normalised(environ.get('BIFF_RELAY_URL', ''))}",
+            f"url={RelayUrl(environ.get('BIFF_RELAY_URL', '')).normalised()}",
             f"token={environ.get('BIFF_RELAY_TOKEN', '')}",
             f"tls={cls.tls_value(environ.get('BIFF_RELAY_TLS_HANDSHAKE_FIRST', ''))}",
             *(
