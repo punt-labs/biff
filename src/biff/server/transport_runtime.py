@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.entrypoints import McpServerOptions
     from biff.server.state import RepoToggle, ServerState
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 _logger = logging.getLogger(__name__)
 

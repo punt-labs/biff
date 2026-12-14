@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.enablement import EnablementChange
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 _ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
 

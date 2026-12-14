@@ -15,7 +15,7 @@ from biff.server.state_factory import StateBlueprint
 from biff.unread_dir import UNREAD_DIR
 
 if TYPE_CHECKING:
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

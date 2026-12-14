@@ -15,7 +15,7 @@ from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
     from biff.server.state import RepoToggle, ServerState
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 _User = Annotated[
     str | None, typer.Option(help="Your username. Auto-detected from GitHub CLI.")

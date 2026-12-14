@@ -337,7 +337,7 @@ use:
 | From | To | Count | What it is |
 |------|----|------:|------------|
 | `cli` | `daemon` | 13 | `biff daemon` mounts biffd's own commands; `cli_install` imports the service lifecycle; the REPL, `biff key`, the REPL parser and the CLI's reply reading import `commands` for `CommandResult` and talk rendering; the CI direct wall imports the relay |
-| `cli` | `mcp` | 3 | The CLI reads `server.state` and `server.status_display` |
+| `cli` | `mcp` | 3 | The CLI reads `server.state` and `status_display` |
 | `cli_adapters` | `plugins_claude_code` | 1 | `cli_display` reads the Claude Code unread file; only `cli_entry` may import a plugin |
 | `mcp` | `daemon` | 3 | Channel acknowledgement text, talk state and relay errors |
 | `setup` | `daemon` | 3 | `biff doctor` probes NATS; `relay_check` reads the relay config |

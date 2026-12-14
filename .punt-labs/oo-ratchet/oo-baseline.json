@@ -1776,6 +1776,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/biff/display_queue.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.78,
+    "max_complexity": 5.0,
+    "avg_complexity": 3.11,
+    "module_size": 97.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/biff/doctor.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.44,
@@ -3266,16 +3276,6 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/biff/server/display_queue.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.78,
-    "max_complexity": 5.0,
-    "avg_complexity": 3.11,
-    "module_size": 97.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
   "src/biff/server/dormant_guard.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.67,
@@ -3434,16 +3434,6 @@
     "max_complexity": 3.0,
     "avg_complexity": 2.5,
     "module_size": 45.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/biff/server/status_display.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.64,
-    "max_complexity": 4.0,
-    "avg_complexity": 1.29,
-    "module_size": 83.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3622,6 +3612,16 @@
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 35.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/status_display.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.64,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.29,
+    "module_size": 83.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

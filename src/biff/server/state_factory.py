@@ -14,7 +14,7 @@ from biff.tty import generate_tty
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

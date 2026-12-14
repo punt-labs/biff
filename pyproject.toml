@@ -463,6 +463,8 @@ prefixes = [
     "tty",
     "unloggable",
     "unread",
+    "display_queue",
+    "status_display",
     "unread_status",
     "unreadable_reply",
     "who_columns",
@@ -737,10 +739,8 @@ prefixes = [
     "server.channel_instructions",
     "server.channel_rate",
     "server.client_summary",
-    "server.display_queue",
     "server.invite_clock",
     "server.server_instructions",
-    "server.status_display",
     "server.wall_description",
 ]
 imports = [
@@ -882,7 +882,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 67
+allow = 65
 
 [tool.oo-ratchet.goal.design]
 allow = 8

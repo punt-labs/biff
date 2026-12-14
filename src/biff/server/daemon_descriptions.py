@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 from fastmcp.exceptions import ToolError
 
 from biff.biffd_refused import BiffdRefusedError
+from biff.display_queue import DisplayItem
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.background_work import BackgroundWork
 from biff.server.daemon_calls import DaemonCalls
-from biff.server.display_queue import DisplayItem
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription

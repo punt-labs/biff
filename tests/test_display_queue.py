@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.server.display_queue import MAX_QUEUE_SIZE, DisplayItem, DisplayQueue
+from biff.display_queue import MAX_QUEUE_SIZE, DisplayItem, DisplayQueue
 
 
 class _FakeClock:

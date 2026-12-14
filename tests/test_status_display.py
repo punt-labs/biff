@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from biff.display_queue import DisplayQueue
 from biff.models import BiffConfig, UnreadSummary, WallPost
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.display_queue import DisplayQueue
-from biff.server.status_display import StatusDisplay
+from biff.status_display import StatusDisplay
 from biff.unread_status import UnreadStatus
 from tests._arrivals import QUIET_ARRIVALS
 

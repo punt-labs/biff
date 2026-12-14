@@ -14,18 +14,18 @@ from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
 from biff.checkout import Checkout
+from biff.display_queue import DisplayQueue
 from biff.marker_paths import Scope
 from biff.models import BiffConfig
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
-from biff.server.display_queue import DisplayQueue
 from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from biff.server.status_display import StatusDisplay
+    from biff.status_display import StatusDisplay
 
 
 class RepoToggle(Protocol):
