@@ -243,6 +243,7 @@
   "biff.plugins.claude_code.statusline": "plugins_claude_code",
   "biff.plugins.claude_code.unread_file": "plugins_claude_code",
   "biff.plugins.claude_code.warning_claim": "plugins_claude_code",
+  "biff.plugins.claude_code.warning_wording": "plugins_claude_code",
   "biff.plugins.contract": "setup_domain",
   "biff.presence_liveness": "core_domain",
   "biff.prob_gate": "setup_adapters",

@@ -307,6 +307,7 @@ adapters = [
     "biff.plugins.claude_code.statusline",
     "biff.plugins.claude_code.unread_file",
     "biff.plugins.claude_code.warning_claim",
+    "biff.plugins.claude_code.warning_wording",
     "biff.prob_gate",
     "biff.relay",
     "biff.relay_check",

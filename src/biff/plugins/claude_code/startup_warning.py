@@ -13,6 +13,7 @@ from biff.plugins.claude_code.launch_flag import LaunchFlagGate
 from biff.plugins.claude_code.managed_policy import ManagedPolicy, ManagedPolicyGate
 from biff.plugins.claude_code.poll_command import PollCommand
 from biff.plugins.claude_code.warning_claim import WarningClaim
+from biff.plugins.claude_code.warning_wording import WarningWording
 
 __all__ = ["StartupWarning"]
 
@@ -30,10 +31,10 @@ class StartupWarning:
     a server-managed policy, tells only the model that channels may be off.
     """
 
-    __slots__ = ("_command", "_gates")
+    __slots__ = ("_gates", "_wording")
 
-    _command: PollCommand
     _gates: tuple[ChannelGate, ...]
+    _wording: WarningWording
 
     def __new__(
         cls,
@@ -43,7 +44,9 @@ class StartupWarning:
         """Check *gates*, in order, naming *command* as the way to poll."""
         self = super().__new__(cls)
         self._gates = gates
-        self._command = PollCommand.for_env({}) if command is None else command
+        self._wording = WarningWording(
+            PollCommand.for_env({}) if command is None else command
+        )
         return self
 
     @classmethod
@@ -99,7 +102,7 @@ class StartupWarning:
         *once* says another plugin already warned.
         """
         closed = self._closed()
-        text = self._render(closed, user=False)
+        text = self._wording.render(closed, user=False)
         if text is None or (once is not None and not once()):
             return output
         specific = cast("dict[str, object]", output["hookSpecificOutput"])
@@ -108,7 +111,7 @@ class StartupWarning:
             **output,
             "hookSpecificOutput": {**specific, "additionalContext": context},
         }
-        user_text = self._render(closed, user=True)
+        user_text = self._wording.render(closed, user=True)
         if data.get("source") == "startup" and user_text is not None:
             result["systemMessage"] = user_text
         return result
@@ -118,30 +121,7 @@ class StartupWarning:
 
         With *user*, gates the user cannot act on are left out.
         """
-        return self._render(self._closed(), user=user)
-
-    def _render(self, closed: list[ClosedGate], *, user: bool) -> str | None:
-        shown = [gate for gate in closed if gate.notify_user or not user]
-        known = [gate for gate in shown if not gate.unknown]
-        if known:
-            return self._known(known)
-        return self._uncertain(shown) if shown else None
-
-    def _known(self, gates: list[ClosedGate]) -> str:
-        reasons = "; ".join(gate.reason for gate in gates)
-        fixes = " ".join(gate.fix for gate in gates if gate.fix)
-        return (
-            f"biff: channels are not live in this session ({reasons}). "
-            "New messages will not arrive on their own. "
-            f"If you are not already polling, run {self._command.text}. {fixes}"
-        ).rstrip()
-
-    def _uncertain(self, gates: list[ClosedGate]) -> str:
-        reasons = "; ".join(gate.reason for gate in gates)
-        return (
-            f"biff: channels may not be live in this session ({reasons}). "
-            f"If new messages do not arrive on their own, run {self._command.text}."
-        )
+        return self._wording.render(self._closed(), user=user)
 
     def _closed(self) -> list[ClosedGate]:
         """Return what every gate reports.
