@@ -11229,12 +11229,12 @@ change.
 
 **Rejected.**
 
-- *Moving `talk_frame` out of `daemon_adapters` only in its own pull request,
-  as DES-114 deferred.* It is renamed `talk_outgoing` and placed in
-  `daemon_application`. A new top-level name is unassigned under the base-ref
-  config, so `layers-ratchet` accepts it, and the ring entries ship in the same
-  four files as the code. The cost DES-114 named, a wider ring, is real: the
-  module still imports `nats.aio.client` under `TYPE_CHECKING` only.
+- *Renaming `talk_frame` and placing it in `daemon_application`.* A new
+  top-level name is unassigned under the base-ref config, so `layers-ratchet`
+  would accept it, but that moves a module between rings without the labelled
+  policy-change pull request DES-114 requires. The round was reverted;
+  `talk_frame` stays in `daemon_adapters` and its 5 gaps stay in the baseline
+  until that pull request.
 - *A yaml-config protocol threaded through `ServerState`* (`mcp_application`
   to `config`, 2 gaps) and *file operations behind a port in `RepoEnablement`*
   (`setup_application` to `ci_workflow` and `git_hooks`, 5 gaps). Each touches
@@ -11242,5 +11242,7 @@ change.
 - *Splitting `client.connection`.* It raised coupling, so the round was
   reverted.
 
-**Outcome.** Layers 95 to 72, design 53 to 52, coupling allow 69 to 68, OO and
-suppressions (126) unchanged.
+**Outcome.** Layers 95 to 77, design 53 to 51, OO 36 to 33, coupling allow 69
+to 68, suppressions (126) unchanged. `repl_notify.NotifyState` became a sealed
+class with private fields, which gives the merge-base OO check its required
+improved metric.

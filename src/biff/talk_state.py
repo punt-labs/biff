@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.invite_expiry import PENDING_INVITE_TTL, InviteExpiry
 from biff.pending_invites import PendingInvites, Restoration
+from biff.talk_frame import Handoff, TalkFrame
 from biff.talk_lines import TalkLines
-from biff.talk_outgoing import Handoff, TalkFrame
 from biff.talk_queue import MAX_TALK_QUEUE, TalkQueue
 from biff.talk_types import AgentDrain, TalkNotification, TalkPhase
 

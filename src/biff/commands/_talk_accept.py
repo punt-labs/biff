@@ -16,7 +16,7 @@ from biff.commands._result import CommandResult
 from biff.line_notes import LineNotes
 from biff.pending_invites import Restored
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_outgoing import Handoff, TalkFrame
+from biff.talk_frame import Handoff, TalkFrame
 from biff.talk_types import TalkPhase
 
 if TYPE_CHECKING:

@@ -210,7 +210,6 @@ application = [
     "biff.supervision.biffd",
     "biff.talk_lines",
     "biff.talk_outbox",
-    "biff.talk_outgoing",
     "biff.talk_state",
 ]
 adapters = [
@@ -334,6 +333,7 @@ adapters = [
     "biff.supervision.runner",
     "biff.supervision.starter",
     "biff.supervision.systemd",
+    "biff.talk_frame",
     "biff.typed_yaml",
     "biff.usage",
     "biff.wtmp_reader",

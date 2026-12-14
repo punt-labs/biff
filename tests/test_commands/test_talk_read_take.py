@@ -17,7 +17,7 @@ from biff.cli_context import CliContext
 from biff.commands.talk_read import TalkReadout
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.talk_outgoing import Handoff
+from biff.talk_frame import Handoff
 from biff.talk_state import TalkState
 
 if TYPE_CHECKING:

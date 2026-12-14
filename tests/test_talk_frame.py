@@ -11,7 +11,7 @@ import pytest
 
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.talk_outgoing import Handoff, TalkFrame
+from biff.talk_frame import Handoff, TalkFrame
 from biff.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
