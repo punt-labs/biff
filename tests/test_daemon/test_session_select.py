@@ -12,6 +12,7 @@ from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionStore
 from biff.session_record import CliSessionRecord, SessionOwner
+from biff.session_selector_factory import SessionSelectorFactory
 
 T0 = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 
@@ -192,12 +193,12 @@ class TestFromResolvedUsesTheCommonRoot:
         worktree.mkdir()
         config = BiffConfig(user="kai", repo_name="biff")
 
-        from_main = SessionSelector.from_resolved(
+        from_main = SessionSelectorFactory.default().selector(
             ResolvedConfig(
                 config=config, data_dir=tmp_path, repo_root=main, repo_common_root=main
             )
         )
-        from_worktree = SessionSelector.from_resolved(
+        from_worktree = SessionSelectorFactory.default().selector(
             ResolvedConfig(
                 config=config,
                 data_dir=tmp_path,

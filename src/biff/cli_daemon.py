@@ -15,7 +15,6 @@ from biff.cli_daemon_wire import WireResult
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
 from biff.client.nudge import DaemonNudge
 from biff.config import load_cli_config
-from biff.daemon.session_select import SessionSelector
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.safe_lines import SafeLines
@@ -24,6 +23,7 @@ from biff.session_record import (
     CliSessionRecord,
     SessionOwner,
 )
+from biff.session_selector_factory import SessionSelectorFactory
 from biff.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     from biff.client.held_reply import HeldReply
     from biff.command_result import CommandResult
+    from biff.daemon.session_select import SessionSelector
 
 __all__ = ["Answer", "DaemonCommand", "Delivery", "ResultPrinter"]
 
@@ -190,7 +191,7 @@ class DaemonCommand:
         """
         self = super().__new__(cls)
         resolved = load_cli_config(user_override=user_override, start=repo)
-        self._selector = SessionSelector.from_resolved(resolved)
+        self._selector = SessionSelectorFactory.default().selector(resolved)
         self._ref = session_ref
         self._cwd = str((repo or Path.cwd()).absolute())
         self._run_dir = run_dir

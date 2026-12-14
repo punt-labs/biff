@@ -9,7 +9,7 @@ import pytest
 
 from biff.cli_daemon import DaemonCommand
 from biff.config import load_cli_config
-from biff.daemon.session_select import SessionSelector
+from biff.session_selector_factory import SessionSelectorFactory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +29,9 @@ def _command(harness: Harness, repo: Path | None = None) -> DaemonCommand:
 
 def _pointed_id() -> str | None:
     """The session id the current repository points at, read as the CLI does."""
-    selector = SessionSelector.from_resolved(load_cli_config(user_override="kai"))
+    selector = SessionSelectorFactory.default().selector(
+        load_cli_config(user_override="kai")
+    )
     return selector.pointer.read(selector.repo_root)
 
 

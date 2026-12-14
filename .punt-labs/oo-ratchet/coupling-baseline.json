@@ -966,7 +966,7 @@
     "avg_lcom": 0.472
   },
   "src/biff/daemon/session_select.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 3.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2270,6 +2270,13 @@
   "src/biff/session_routing.py": {
     "efferent_coupling": 2.0,
     "public_names": 4.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/session_selector_factory.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
