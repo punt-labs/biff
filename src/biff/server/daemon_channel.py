@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextvars import Context
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff.client.connection import DaemonError
@@ -58,6 +59,14 @@ class DaemonChannelFeed:
     id (``/clear``, a resume) moves the feed to that session.
     """
 
+    @dataclass(frozen=True, slots=True)
+    class Pacing:
+        """How soon the feed opens a lost subscription again, in seconds."""
+
+        retry: float = RETRY_SECONDS
+        stable: float = STABLE_SECONDS
+        slow: float = SLOW_RETRY_SECONDS
+
     __slots__ = (
         "_arrivals",
         "_emitter",
@@ -93,16 +102,15 @@ class DaemonChannelFeed:
         *,
         link: McpLink,
         check: ChannelCheck,
-        retry_seconds: float = RETRY_SECONDS,
         limit: RateLimit | None = None,
-        stable_seconds: float = STABLE_SECONDS,
         hub: SnapshotHub | None = None,
-        slow_retry_seconds: float = SLOW_RETRY_SECONDS,
+        pacing: Pacing = Pacing(),
     ) -> Self:
         """Feed an emitter, made here, from the subscriptions *link* opens.
 
         *check* is the session's channel check, which the emitter owes tokens to;
-        *limit* is the emitter's rate limit, the design's by default.
+        *limit* is the emitter's rate limit, the design's by default; *pacing*
+        is how soon a lost subscription is opened again.
         """
         self = super().__new__(cls)
         self._link = link
@@ -115,12 +123,12 @@ class DaemonChannelFeed:
             arrivals=self._arrivals,
             gate=DaemonGate(self._arrivals),
         )
-        self._retry = retry_seconds
-        self._slow = slow_retry_seconds
+        self._retry = pacing.retry
+        self._slow = pacing.slow
         self._logged = set()
         self._told = set()
-        self._wait = retry_seconds
-        self._stable = stable_seconds
+        self._wait = pacing.retry
+        self._stable = pacing.stable
         self._up_since = None
         self._pass = asyncio.Event()
         self._task = None
