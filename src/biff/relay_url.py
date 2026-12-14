@@ -19,6 +19,10 @@ class RelayUrl:
 
     text: str
 
+    def __repr__(self) -> str:
+        """Show the display form, so formatting the object never prints userinfo."""
+        return f"RelayUrl({self.display()!r})"
+
     def display(self) -> str:
         """Return the URL as shown: ``scheme://host[:port]``, or ``unparseable``.
 

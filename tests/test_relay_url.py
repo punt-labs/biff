@@ -37,3 +37,10 @@ def test_normalised_folds_scheme_and_host_and_drops_the_final_slash(
     raw: str, folded: str
 ) -> None:
     assert RelayUrl(raw).normalised() == folded
+
+
+def test_repr_and_str_never_show_userinfo() -> None:
+    url = RelayUrl("tls://user:secret@relay.example:4222")
+    assert "secret" not in repr(url)
+    assert "secret" not in str(url)
+    assert repr(url) == "RelayUrl('tls://relay.example:4222')"
