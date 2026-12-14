@@ -21,6 +21,8 @@ __all__ = ["SpillFile"]
 
 logger = logging.getLogger(__name__)
 
+_SHELF_SUFFIX = ".undeliverable"
+
 
 @dataclass(frozen=True, slots=True)
 class _Snapshot:
@@ -177,7 +179,7 @@ class SpillFile:
 
     def take_shelf(self) -> list[Spilled]:
         """Return what the shelf holds, for another try; the shelf is left as is."""
-        return self._read_one(self._shelf())
+        return self._read_one(self._path.with_suffix(_SHELF_SUFFIX))
 
     def set_shelf(self, items: Sequence[Spilled]) -> bool:
         """Make *items* the whole shelf, none removing it; say whether it was done."""
@@ -185,7 +187,7 @@ class SpillFile:
             self.clear_shelf()
             return True
         try:
-            self._replace(self._shelf(), list(items), 0)
+            self._replace(self._path.with_suffix(_SHELF_SUFFIX), list(items), 0)
         except OSError:
             logger.exception("could not rewrite the shelf")
             return False
@@ -193,7 +195,7 @@ class SpillFile:
 
     def clear_shelf(self) -> None:
         """Remove the shelf, whose mail is in the spill again."""
-        self._drop(self._shelf())
+        self._drop(self._path.with_suffix(_SHELF_SUFFIX))
 
     def write(self, entries: Mapping[SpillKey, Spilled]) -> None:
         """Make the spill hold *entries*, as the newest snapshot.
@@ -245,7 +247,7 @@ class SpillFile:
         (or that never replays) stays beside it, so the shelf may hold several
         entries for one session.
         """
-        shelf = self._shelf()
+        shelf = self._path.with_suffix(_SHELF_SUFFIX)
         held = self._read_one(shelf)
         for i, earlier in enumerate(held):
             if earlier.key == item.key and earlier.can_merge(item):
@@ -273,11 +275,8 @@ class SpillFile:
 
     def shelved(self) -> int:
         """Return how many messages are on the shelf; a read that moves nothing."""
-        held = self._read_one(self._shelf(), repair=False)
+        held = self._read_one(self._path.with_suffix(_SHELF_SUFFIX), repair=False)
         return sum(len(item.held) for item in held)
-
-    def _shelf(self) -> Path:
-        return self._path.with_suffix(".undeliverable")
 
     @staticmethod
     def _replace(
@@ -302,7 +301,8 @@ class SpillFile:
         except UnsyncedError:
             logger.warning("%s is written; its directory is not synced", path)
 
-    def _drop(self, path: Path) -> bool:
+    @staticmethod
+    def _drop(path: Path) -> bool:
         """Delete *path*; say whether it is gone.  One that stays is logged."""
         try:
             path.unlink(missing_ok=True)
@@ -417,9 +417,10 @@ class SpillFile:
         self._carried = []
         self._carried_to = None
 
-    def _set_aside(self, path: Path, kind: str) -> None:
+    @classmethod
+    def _set_aside(cls, path: Path, kind: str) -> None:
         """Move the whole file out of the way, under a name no file has had."""
-        aside = self._unique(path, kind)
+        aside = cls._unique(path, kind)
         try:
             path.replace(aside)
         except OSError:
