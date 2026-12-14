@@ -1461,3 +1461,4 @@
 {"ts":"2026-12-14T15:10:01Z","commit":"08866d3f","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/cli_watch.py":{"avg_params":[1.1,1.11],"avg_complexity":[2.4,2.56],"module_size":[121.0,119.0]}},"removed":[]}
 {"ts":"2026-12-14T15:10:57Z","commit":"257aad31","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/owner_records.py":{"avg_params":[1.0,1.17],"module_size":[49.0,50.0]}},"removed":[]}
 {"ts":"2026-12-14T15:13:35Z","commit":"4a37965a","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/run_dir.py":{"module_size":[118.0,124.0]}},"removed":[]}
+{"ts":"2026-12-14T15:14:32Z","commit":"e8d61d2e","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/local_tty_names.py":{"avg_params":[2.27,2.64],"module_size":[75.0,91.0]}},"removed":[]}
