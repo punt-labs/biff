@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.cli_app import CliApp
-from biff.daemon.environment import DaemonEnvironment
+from biff.daemon.environment import scrub_session_settings
 from biff.log_hint import LOG_HINT, LOG_PATH
 from biff.supervision.biffd import BIFFD_SPEC
 
@@ -23,7 +23,7 @@ PERMANENT_EXIT = BIFFD_SPEC.permanent_exit_status
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(tmp_path))
-    for name in DaemonEnvironment.scrub(dict(os.environ)):
+    for name in scrub_session_settings(dict(os.environ)):
         monkeypatch.delenv(name)
     return tmp_path
 

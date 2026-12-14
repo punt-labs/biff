@@ -12,7 +12,7 @@ from typing import Final, NamedTuple
 
 import pytest
 
-from biff.daemon.environment import DaemonEnvironment
+from biff.daemon.environment import scrub_session_settings
 
 _PATIENCE_SECONDS: Final = 60.0
 
@@ -33,7 +33,7 @@ def _foreground_biffd(home: Path) -> subprocess.Popen[bytes]:
     env = {
         name: value
         for name, value in os.environ.items()
-        if name not in DaemonEnvironment.scrub(dict(os.environ))
+        if name not in scrub_session_settings(dict(os.environ))
     }
     env["HOME"] = str(home)
     env.pop("XDG_CONFIG_HOME", None)

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 import pytest
 
-from biff.daemon.environment import DaemonEnvironment
+from biff.daemon.environment import scrub_session_settings
 from biff.run_dir import RunDir
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def biffd(tmp_path: Path) -> Iterator[Biffd]:
     env = {
         name: value
         for name, value in os.environ.items()
-        if name not in DaemonEnvironment.scrub(dict(os.environ))
+        if name not in scrub_session_settings(dict(os.environ))
     }
     env["HOME"] = str(tmp_path)
     env.pop("XDG_CONFIG_HOME", None)

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, NoReturn, Self, cast, final
 import typer
 from punt_observe.logging import Role
 
-from biff.daemon.environment import DaemonEnvironment
+from biff.daemon.environment import scrub_session_settings
 from biff.daemon.handshake_log import HandshakeLog
 from biff.daemon.seed_key import SeedKey
 from biff.daemon.session_store import CliSessionStore
@@ -69,7 +69,7 @@ class Foreground:
             run_dir.path,
             sys.executable,
         )
-        removed = DaemonEnvironment.scrub(os.environ)
+        removed = scrub_session_settings(os.environ)
         if removed:
             typer.echo(
                 f"biffd: ignoring {', '.join(removed)} from its environment; "
