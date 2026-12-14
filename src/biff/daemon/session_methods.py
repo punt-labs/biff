@@ -10,7 +10,6 @@ from biff.daemon.arrivals_reading import ArrivalsReading
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.session_end import SessionEnd
 from biff.daemon.session_host import SessionHost
-from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_verbs import SessionVerbs
 from biff.tty import get_hostname
@@ -19,8 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.daemon.params import Params
-    from biff.daemon.session_store import CliSessionStore
     from biff.daemon.sessions import Session, SessionTable
+    from biff.session_store_port import SessionStore
 
 __all__ = ["SessionMethods"]
 
@@ -39,12 +38,12 @@ class SessionMethods:
 
     __slots__ = ("_ender", "_live", "_store", "_table")
 
-    _store: CliSessionStore
+    _store: SessionStore
     _ender: SessionEnd
     _live: SessionTable
     _table: dict[str, Handler]
 
-    def __new__(cls, store: CliSessionStore, live: SessionTable) -> Self:
+    def __new__(cls, store: SessionStore, live: SessionTable) -> Self:
         """Serve the verbs over the records in *store*.
 
         *live* holds the sessions connections are attached to; ending a session
@@ -87,7 +86,7 @@ class SessionMethods:
         hostname = get_hostname()
         selector = SessionSelector(
             store=self._store,
-            pointer=CurrentPointer(self._store.root.parent / "current"),
+            pointer=self._store.current_pointer(),
             user=ctx.user,
             repo=ctx.config.repo_name,
             repo_root=ctx.repo_root or Path(session.cwd),

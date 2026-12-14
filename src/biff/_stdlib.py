@@ -17,11 +17,11 @@ import os
 import re
 import shutil
 import subprocess
-from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
 from biff._entry import Entry
+from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 
 logger = logging.getLogger(__name__)
 
@@ -226,34 +226,7 @@ def get_repo_owner(repo_root: Path) -> str | None:
 
 def yaml_config_dir(repo_root: Path) -> Path:
     """Return ``.punt-labs/biff/`` inside *repo_root*."""
-    return repo_root / ".punt-labs" / "biff"
-
-
-class Scope(StrEnum):
-    """The deployment scope of an explicit repository toggle."""
-
-    PROJECT = "project"
-    LOCAL = "local"
-
-
-def scope_dir(repo_root: Path, scope: Scope) -> Path:
-    """Return the shared or checkout-private biff directory."""
-    return (
-        yaml_config_dir(repo_root)
-        if scope == Scope.PROJECT
-        else repo_root / ".punt-labs" / "local" / "biff"
-    )
-
-
-def enabled_marker_path(repo_root: Path) -> Path:
-    """Path to the committed enablement marker ``.punt-labs/biff/enabled``.
-
-    Enablement is repo policy (tool-enable-disable.md §2.7): the marker
-    is a git-tracked file that travels with the repo, not a per-user
-    setting.  Its presence is the single source of truth for "biff is
-    on for this repo."
-    """
-    return yaml_config_dir(repo_root) / "enabled"
+    return scope_dir(repo_root, Scope.PROJECT)
 
 
 def biff_on_path() -> bool:

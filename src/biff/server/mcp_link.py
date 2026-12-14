@@ -16,7 +16,6 @@ from biff.client.connection import (
     DaemonError,
 )
 from biff.client.failures import FAILURES
-from biff.client.host import HostConnector
 from biff.server.mcp_looks import McpLooks
 from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
@@ -157,11 +156,6 @@ class McpLink:
         self._settlements = set()
         self._lock = asyncio.Lock()
         return self
-
-    @classmethod
-    def for_host(cls, *, user: str, cwd: str) -> Self:
-        """Return the link that starts biffd on this host when it is down."""
-        return cls(user=user, cwd=cwd, connect=HostConnector.for_host().connect)
 
     async def open(self, session_id: str) -> DaemonClient:
         """Open a connection of its own to *session_id*, which the caller closes.

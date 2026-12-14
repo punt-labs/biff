@@ -10,7 +10,6 @@ import pytest
 import yaml
 
 from biff._stdlib import (
-    enabled_marker_path,
     get_repo_owner,
     is_enabled,
     remove_enabled_marker,
@@ -28,6 +27,7 @@ from biff.config import (
 )
 from biff.config_error import ConfigFileError
 from biff.identity import GitHubIdentity
+from biff.marker_paths import enabled_marker_path
 from biff.models import RelayAuth
 
 # ── get_repo_owner ──────────────────────────────────────────────────

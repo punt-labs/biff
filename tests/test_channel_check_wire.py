@@ -8,12 +8,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.channel_check_pending import (
-    CheckLostError,
-    CheckRefusal,
-    CheckRefusedError,
-    PendingCheck,
-)
+from biff.channel_check_pending import CheckRefusal, PendingCheck
+from biff.channel_check_port import CheckLostError, CheckRefusedError
 from biff.channel_check_wire import CheckAck
 
 if TYPE_CHECKING:

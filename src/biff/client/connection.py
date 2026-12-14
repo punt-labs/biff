@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from biff.run_dir import RunDir
+    from biff.run_dir_port import RunFiles
 
 __all__ = [
     "ClientIdentity",
@@ -161,7 +161,7 @@ class DaemonClient:
     async def connect(
         cls,
         *,
-        run_dir: RunDir,
+        run_dir: RunFiles,
         identity: ClientIdentity,
         port: int | None = None,
         proof_timeout: float = _HANDSHAKE_TIMEOUT_SECONDS,
@@ -243,7 +243,7 @@ class DaemonClient:
         return self._relay_seed
 
     @staticmethod
-    def _port(run_dir: RunDir, port: int | None) -> int:
+    def _port(run_dir: RunFiles, port: int | None) -> int:
         """Return the port to dial: *port*, else the daemon's recorded one."""
         if port is not None:
             return port

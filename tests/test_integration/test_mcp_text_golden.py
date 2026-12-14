@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.commands.channel_ack_text import NOT_ACCEPTED
+from biff.channel_ack_text import NOT_ACCEPTED
 from biff.models import BiffConfig
 from biff.nostr_directory import NostrDirectory
 from biff.relay import LocalRelay

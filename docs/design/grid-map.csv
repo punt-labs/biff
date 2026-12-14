@@ -15,7 +15,9 @@ biff.atomic_file,core,adapters,no,
 biff.caller_identity,core,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
+biff.channel_check_port,daemon,domain,no,
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
+biff.channel_ack_text,core,domain,no,
 biff.chunking,core,domain,no,
 biff.ci_workflow,setup,adapters,no,
 biff.cli_app,cli,entry,no,
@@ -54,7 +56,6 @@ biff.commands._talk_accept,daemon,application,no,
 biff.commands._talk_invite,daemon,application,no,
 biff.commands._talk_target,daemon,application,no,
 biff.commands.attestation_verdict,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
-biff.commands.channel_ack_text,daemon,domain,no,
 biff.commands.finger,daemon,application,no,
 biff.commands.inbox,daemon,application,no,
 biff.commands.key,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
@@ -149,6 +150,7 @@ biff.daemon.uncancellable,daemon,application,no,
 biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through the stdlib helpers
 biff.daemon.wakes,daemon,domain,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
+biff.default_port,core,domain,yes,the loopback port biffd listens on by default
 biff.deferred_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.dispatch,cli,application,yes,parses a REPL line and runs it in-process through the commands
 biff.doctor,setup,application,yes,"orchestrates every environment check; it also probes NATS, which a setup-application module may not import"
@@ -163,12 +165,14 @@ biff.frame_proof,core,domain,no,
 biff.frame_reply,core,domain,no,
 biff.frames,core,domain,no,
 biff.git_hooks,setup,adapters,no,
+biff.harness_record_port,daemon,application,no,
 biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,no,
 biff.integration.wall_voice,cli,application,no,
 biff.invite_expiry,core,domain,no,
 biff.marker_error,core,domain,no,
+biff.marker_paths,core,domain,no,
 biff.relay_config_error,core,domain,no,
 biff.key_store,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.key_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
@@ -306,8 +310,12 @@ biff.server.wall_description,mcp,domain,no,
 biff.session_edit,daemon,domain,no,
 biff.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
 biff.session_id,core,domain,no,
+biff.session_record,core,domain,yes,"one stored CLI session record, read by the CLI and by biffd"
 biff.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.session_routing,core,domain,no,
+biff.run_dir_port,core,application,yes,"what the client asks of the files a running biffd leaves in its run directory, so it does not import the filesystem adapter"
+biff.session_pointer_port,core,application,yes,"what the session verbs ask of the per-repo session pointer, so they do not import the filesystem pointer"
+biff.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.supervision,core,domain,no,
 biff.supervision.backend,core,domain,no,
 biff.supervision.biffd,core,application,no,

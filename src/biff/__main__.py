@@ -31,7 +31,6 @@ from typing import Annotated
 import typer
 
 from biff._cli_runtime import CliInvocation
-from biff._stdlib import Scope
 from biff.cli_app import CliApp
 from biff.cli_daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli_direct_wall import DirectWall
@@ -42,6 +41,7 @@ from biff.cli_watch import WatchCommand
 from biff.client.environment import ClientEnvironment
 from biff.config import find_git_root
 from biff.doctor import installed_plugin_version
+from biff.marker_paths import Scope
 
 logger = logging.getLogger(__name__)
 

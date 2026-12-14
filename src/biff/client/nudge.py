@@ -23,7 +23,7 @@ from biff.supervision.health import HealthProbes
 from biff.supervision.starter import HostStarter
 
 if TYPE_CHECKING:
-    from biff.run_dir import RunDir
+    from biff.run_dir_port import RunFiles
     from biff.supervision.spec import ServiceSpec
     from biff.supervision.starter import StartOutcome
 
@@ -117,7 +117,7 @@ class DaemonNudge:
         return self
 
     @classmethod
-    def for_host(cls, run_dir: RunDir, spec: ServiceSpec = BIFFD_SPEC) -> Self:
+    def for_host(cls, run_dir: RunFiles, spec: ServiceSpec = BIFFD_SPEC) -> Self:
         """Return the nudge for this host's service manager.
 
         The recorded port in *run_dir* is tried first, so a ``--port`` override

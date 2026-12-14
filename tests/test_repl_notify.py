@@ -138,17 +138,16 @@ class TestNotifyState:
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
         state.sync(5, wall)
-        assert state.last_unread == 5
-        assert state.last_wall_key != ""
         # Next check with same values → no notifications.
         lines = state.check(5, wall)
         assert lines == []
+        # The synced count is the baseline: one more message is exactly one.
+        assert "1 new message" in state.check(6, wall)[0]
 
     def test_sync_at_zero_unread(self) -> None:
         """Partition 26: boundary unread=0 after sync."""
         state = NotifyState()
         state.sync(0, None)
-        assert state.last_unread == 0
         lines = state.check(0, None)
         assert lines == []
 
@@ -156,9 +155,9 @@ class TestNotifyState:
         """Partition 27: boundary unread=100 after sync."""
         state = NotifyState()
         state.sync(100, None)
-        assert state.last_unread == 100
         lines = state.check(100, None)
         assert lines == []
+        assert "1 new message" in state.check(101, None)[0]
 
     def test_sync_wall_key_updated(self) -> None:
         """Partition 28: sync updates wall key, no re-notification."""
@@ -180,7 +179,8 @@ class TestNotifyState:
         state.check(5, None)
         lines = state.check(3, None)
         assert lines == []
-        assert state.last_unread == 3  # Updated silently
+        # Updated silently: the next arrival counts from 3.
+        assert "1 new message" in state.check(4, None)[0]
 
     def test_poll_count_same_no_notification(self) -> None:
         """Partition 44: unread same → no notification."""

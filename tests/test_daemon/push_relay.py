@@ -7,11 +7,8 @@ import logging
 import uuid
 from typing import TYPE_CHECKING, final
 
-from biff.channel_check_pending import (
-    CheckLostError,
-    CheckRefusal,
-    CheckRefusedError,
-)
+from biff.channel_check_pending import CheckRefusal
+from biff.channel_check_port import CheckLostError, CheckRefusedError
 from biff.channel_check_wire import CheckAck, CheckRequest
 from tests.test_daemon.talk_bus import TalkBusRelay
 

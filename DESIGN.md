@@ -11203,3 +11203,46 @@ without changing behavior.
 **Outcome.** Layers 128 to 95, design 59 to 53, OO 40 to 36, suppressions 127
 to 126, coupling unchanged at 69. `chunk_message` also stopped counting a
 separator after a flush, so chunks now fill to the 512-character limit.
+
+## DES-115: Layer Gaps Are Cleared by Ports and by Renames to Unassigned Names
+
+**Date:** 2026-12-13
+**Status:** SETTLED (directed by Jim, 2026-12-13: one pull request per ten rounds)
+**Topic:** Ten more oo-ratchet rounds on DES-114's method, with no behavior
+change.
+
+**Decision.**
+
+1. **A consumer in an inner ring is typed against a `Protocol` in its own ring;
+   the adapter stays where it was.** New port modules: `session_store_port`
+   (`SessionStore`), `channel_check_port` (the check errors and
+   `CheckConfirmation`), `harness_record_port` (`KeptSession`,
+   `HarnessRecordStore`), `session_pointer_port` (`SessionPointer`) and
+   `run_dir_port` (`RunFiles`). Each has a test that the adapter defines what
+   the port asks for.
+2. **A value or constant an inner ring needs moves to its own top-level
+   module**: `session_record` (the kept-session record), `marker_paths`
+   (`Scope`, `scope_dir`, `enabled_marker_path`), `default_port`
+   (`DEFAULT_PORT`) and `channel_ack_text`.
+3. **`HostConnector` is built by its callers**, not by `McpLink.for_host`;
+   `McpLaunch.link` builds the MCP link.
+
+**Rejected.**
+
+- *Renaming `talk_frame` and placing it in `daemon_application`.* A new
+  top-level name is unassigned under the base-ref config, so `layers-ratchet`
+  would accept it, but that moves a module between rings without the labelled
+  policy-change pull request DES-114 requires. The round was reverted;
+  `talk_frame` stays in `daemon_adapters` and its 5 gaps stay in the baseline
+  until that pull request.
+- *A yaml-config protocol threaded through `ServerState`* (`mcp_application`
+  to `config`, 2 gaps) and *file operations behind a port in `RepoEnablement`*
+  (`setup_application` to `ci_workflow` and `git_hooks`, 5 gaps). Each touches
+  about eight constructors, so each is its own round.
+- *Splitting `client.connection`.* It raised coupling, so the round was
+  reverted.
+
+**Outcome.** Layers 95 to 77, design 53 to 51, OO 36 to 33, coupling allow 69
+to 68, suppressions (126) unchanged. `repl_notify.NotifyState` became a sealed
+class with private fields, which gives the merge-base OO check its required
+improved metric.

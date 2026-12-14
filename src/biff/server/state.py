@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Protocol
 from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
-from biff._stdlib import Scope
 from biff.checkout import Checkout
+from biff.marker_paths import Scope
 from biff.models import BiffConfig
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck

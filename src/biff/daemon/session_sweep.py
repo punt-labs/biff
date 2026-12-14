@@ -11,7 +11,6 @@ from biff.daemon.held_mail import HeldMail
 from biff.daemon.resolver import ResolveError
 from biff.daemon.session_end import RETENTION_SECONDS, SessionEnd
 from biff.daemon.session_host import SessionHost
-from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.frame_client import Hello
 from biff.relay_errors import RELAY_ERRORS
@@ -21,8 +20,9 @@ from biff.tty import get_hostname
 if TYPE_CHECKING:
     from biff.daemon.relays import RelayPool
     from biff.daemon.resolver import SessionResolver
-    from biff.daemon.session_store import CliSessionRecord, CliSessionStore
     from biff.daemon.sessions import SessionTable
+    from biff.session_record import CliSessionRecord
+    from biff.session_store_port import SessionStore
 
 __all__ = ["SessionSweeper"]
 
@@ -45,7 +45,7 @@ class SessionSweeper:
 
     __slots__ = ("_completed", "_live", "_pool", "_resolver", "_store")
 
-    _store: CliSessionStore
+    _store: SessionStore
     _resolver: SessionResolver
     _pool: RelayPool
     _live: SessionTable
@@ -53,7 +53,7 @@ class SessionSweeper:
 
     def __new__(
         cls,
-        store: CliSessionStore,
+        store: SessionStore,
         resolver: SessionResolver,
         pool: RelayPool,
         live: SessionTable,
@@ -152,7 +152,7 @@ class SessionSweeper:
         resolved = await self._resolver.resolve(hello)
         selector = SessionSelector(
             store=self._store,
-            pointer=CurrentPointer(self._store.root.parent / "current"),
+            pointer=self._store.current_pointer(),
             user=record.user,
             repo=record.repo,
             repo_root=Path(record.repo_root),

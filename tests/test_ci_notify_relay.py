@@ -59,8 +59,8 @@ class TestNotifyWarning:
 
     def test_doctor_flags_the_deployed_workflow(self, tmp_path: Path) -> None:
         from biff._cli_runtime import CliInvocation
-        from biff._stdlib import Scope
         from biff.enablement import RepoEnablement
+        from biff.marker_paths import Scope
 
         repo = _repo(tmp_path)
         RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT).enable()
@@ -75,7 +75,7 @@ class TestEnableWarns:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         from biff.__main__ import enable
-        from biff._stdlib import Scope
+        from biff.marker_paths import Scope
 
         repo = _repo(tmp_path)
         enable(start=repo, scope=Scope.PROJECT)

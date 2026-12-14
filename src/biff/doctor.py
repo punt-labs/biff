@@ -15,9 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from biff._stdlib import effective_marker, enabled_marker_path, enablement_status
+from biff._stdlib import effective_marker, enablement_status
 from biff.config import find_git_root, is_enabled, resolve_relay_config
 from biff.config_failure import ConfigFailure
+from biff.marker_paths import enabled_marker_path
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
 

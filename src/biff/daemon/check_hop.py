@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from biff.channel_check_pending import CheckRefusedError
+from biff.channel_check_port import CheckRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

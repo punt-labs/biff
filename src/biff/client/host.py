@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.client.connection import DaemonClient
 from biff.client.nudge import DaemonNudge
-from biff.run_dir import RunDir
 
 if TYPE_CHECKING:
     from biff.client.connection import ClientIdentity
+    from biff.run_dir_port import RunFiles
 
 __all__ = ["HostConnector"]
 
@@ -26,18 +26,13 @@ class HostConnector:
 
     __slots__ = ("_run_dir",)
 
-    _run_dir: RunDir
+    _run_dir: RunFiles
 
-    def __new__(cls, run_dir: RunDir) -> Self:
+    def __new__(cls, run_dir: RunFiles) -> Self:
         """Connect through the daemon whose files are in *run_dir*."""
         self = super().__new__(cls)
         self._run_dir = run_dir
         return self
-
-    @classmethod
-    def for_host(cls) -> Self:
-        """Return the connector for this user's default run directory."""
-        return cls(RunDir.default())
 
     async def connect(self, identity: ClientIdentity) -> DaemonClient:
         """Start biffd if it is down, then say hello as *identity*.

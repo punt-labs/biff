@@ -9,10 +9,9 @@ import stat
 from pathlib import Path
 from typing import Self, final
 
-__all__ = ["DEFAULT_PORT", "RunDir"]
+from biff.default_port import DEFAULT_PORT
 
-DEFAULT_PORT = 8424
-"""Loopback port of the daemon; the next free one in the 8420 to 8430 block."""
+__all__ = ["RunDir"]
 
 _TOKEN_BYTES = 32
 _TOKEN_LENGTH = 43  # token_urlsafe(32): ceil(32 * 4 / 3) characters

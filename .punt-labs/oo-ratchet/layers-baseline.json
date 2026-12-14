@@ -36,11 +36,9 @@
     "biff.commands.talk_read"
   ],
   "biff.client.host": [
-    "biff.client.connection",
-    "biff.run_dir"
+    "biff.client.connection"
   ],
   "biff.client.nudge": [
-    "biff.run_dir",
     "biff.supervision.starter"
   ],
   "biff.commands._status_report": [
@@ -72,17 +70,10 @@
   "biff.config": [
     "biff.relay_config"
   ],
-  "biff.daemon.channel_check_methods": [
-    "biff.channel_check_pending"
-  ],
-  "biff.daemon.check_hop": [
-    "biff.channel_check_pending"
-  ],
   "biff.daemon.heartbeat": [
     "biff.daemon.activity_stamp"
   ],
   "biff.daemon.push_feed": [
-    "biff.channel_check_pending",
     "biff.channel_check_wire"
   ],
   "biff.daemon.relay_identity": [
@@ -97,30 +88,10 @@
   "biff.daemon.session_end": [
     "biff.daemon.unread_files"
   ],
-  "biff.daemon.session_host": [
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_methods": [
-    "biff.daemon.session_pointer",
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_restore": [
-    "biff.daemon.harness_records"
-  ],
   "biff.daemon.session_select": [
     "biff.config",
     "biff.daemon.session_pointer",
     "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_sweep": [
-    "biff.daemon.session_pointer",
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.session_verbs": [
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.sessions": [
-    "biff.daemon.harness_records"
   ],
   "biff.daemon.spill": [
     "biff.daemon.seed_key",
@@ -142,7 +113,6 @@
     "biff._enablement_artifacts",
     "biff._enablement_rollback",
     "biff._enablement_rollback.undo",
-    "biff._stdlib",
     "biff.ci_workflow",
     "biff.git_hooks",
     "biff.personal_targets"
@@ -157,7 +127,6 @@
     "biff.relay_config"
   ],
   "biff.repo_toggle": [
-    "biff._stdlib",
     "biff.git_hooks"
   ],
   "biff.server.app": [
@@ -174,9 +143,6 @@
   "biff.server.daemon_channel": [
     "biff.client.connection"
   ],
-  "biff.server.daemon_channel_tools": [
-    "biff.commands.channel_ack_text"
-  ],
   "biff.server.entrypoints": [
     "biff._cli_runtime"
   ],
@@ -192,9 +158,6 @@
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
   ],
-  "biff.server.state": [
-    "biff._stdlib"
-  ],
   "biff.server.talk_description": [
     "biff.talk_state"
   ],
@@ -206,9 +169,6 @@
   ],
   "biff.server.tools.poll_config": [
     "biff.config"
-  ],
-  "biff.supervision.biffd": [
-    "biff.run_dir"
   ],
   "biff.talk_outbox": [
     "biff.talk_frame"

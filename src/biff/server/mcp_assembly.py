@@ -17,10 +17,10 @@ from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.daemon_tools import DaemonReadTools
 from biff.server.daemon_write_tools import DaemonWriteTools
 from biff.server.launch import McpLaunch
-from biff.server.mcp_link import McpLink
 
 if TYPE_CHECKING:
     from biff.server.channel_server import ChannelServer
+    from biff.server.mcp_link import McpLink
     from biff.server.state import RepoToggle, ServerState
     from biff.server.status_display import StatusDisplay
 
@@ -45,11 +45,12 @@ class McpAssembly:
 
     def server(self) -> ChannelServer[ServerState]:
         """Create the server; biffd answers every tool and holds the session."""
-        state = McpLaunch(self.resolved, self.toggle, self.display).state()
+        launch = McpLaunch(self.resolved, self.toggle, self.display)
+        state = launch.state()
         # Only a --user name goes to biffd. Without one biffd resolves the user,
         # as it does for the session's hooks, so the two cannot name different
         # users for one session and have every call refused.
-        link = McpLink.for_host(user=self.named_user or "", cwd=str(Path.cwd()))
+        link = launch.link(user=self.named_user or "", cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
         server = create_server(state, default_caller=caller)
