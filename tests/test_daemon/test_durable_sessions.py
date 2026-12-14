@@ -111,12 +111,16 @@ async def _start(
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=resolver or FakeResolver(harness.relays_dir),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
-        attach_timeout=0.3,
-        session_sweep_interval=sweep_interval or SESSION_SWEEP_SECONDS,
+        relays=BiffDaemon.Relays(
+            resolver=resolver or FakeResolver(harness.relays_dir),
+            relay_factory=harness.factory,
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05,
+            poll_interval=0.02,
+            attach_timeout=0.3,
+            session_sweep_interval=sweep_interval or SESSION_SWEEP_SECONDS,
+        ),
     )
     await daemon.start()
     return daemon

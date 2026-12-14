@@ -67,14 +67,17 @@ async def rig(harness: Harness, tmp_path: Path) -> AsyncIterator[Rig]:
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=30.0,
-        attach_timeout=2.0,
-        request_timeout=2.0,
-        read_budget=4000,
-        org_refresh_interval=0.05,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=harness.factory
+        ),
+        timings=BiffDaemon.Timings(
+            heartbeat_interval=0.05,
+            poll_interval=30.0,
+            attach_timeout=2.0,
+            request_timeout=2.0,
+            read_budget=4000,
+            org_refresh_interval=0.05,
+        ),
     )
     await daemon.start()
     yield Rig(harness, bus, daemon)

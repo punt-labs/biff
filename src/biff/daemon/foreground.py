@@ -95,7 +95,7 @@ class Foreground:
                 run_dir=run_dir,
                 port=self._port,
                 sessions=CliSessionStore.default(),
-                relay_seed=seed,
+                relays=server.BiffDaemon.Relays(relay_seed=seed),
             ),
         )
         try:

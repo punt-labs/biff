@@ -173,9 +173,10 @@ async def sweeping(
         run_dir=run_dir,
         port=0,
         sessions=store,
-        resolver=FakeResolver(tmp_path / "relays"),
-        relay_factory=factory,
-        session_sweep_interval=0.05,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(tmp_path / "relays"), relay_factory=factory
+        ),
+        timings=BiffDaemon.Timings(session_sweep_interval=0.05),
     )
     yield daemon, store, factory
     await daemon.stop()

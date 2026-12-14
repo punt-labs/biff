@@ -197,10 +197,10 @@ async def test_a_daemon_restart_keeps_the_mail_a_read_held(
         run_dir=harness.run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=harness.factory,
-        heartbeat_interval=0.05,
-        poll_interval=0.02,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=harness.factory
+        ),
+        timings=BiffDaemon.Timings(heartbeat_interval=0.05, poll_interval=0.02),
     )
     await revived.start()
     try:

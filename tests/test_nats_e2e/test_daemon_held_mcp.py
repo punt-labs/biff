@@ -234,11 +234,13 @@ async def rig(
         run_dir=run_dir,
         port=0,
         sessions=CliSessionStore(tmp_path / "sessions"),
-        resolver=_Resolver(nats.url, repo, tmp_path / "relay"),
-        relay_factory=_daemon_relay(nats.url),
-        read_budget=4000,
-        attach_timeout=_WITHIN,
-        request_timeout=_WITHIN,
+        relays=BiffDaemon.Relays(
+            resolver=_Resolver(nats.url, repo, tmp_path / "relay"),
+            relay_factory=_daemon_relay(nats.url),
+        ),
+        timings=BiffDaemon.Timings(
+            read_budget=4000, attach_timeout=_WITHIN, request_timeout=_WITHIN
+        ),
     )
     await daemon.start()
     stack = AsyncExitStack()

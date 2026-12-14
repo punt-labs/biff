@@ -78,10 +78,10 @@ async def nats_daemon(
         run_dir=run_dir,
         port=0,
         sessions=CliSessionStore.default(),
-        resolver=_Resolver(nats_server, tmp_path / "data"),
-        read_budget=4000,
-        attach_timeout=_WAIT,
-        request_timeout=_WAIT,
+        relays=BiffDaemon.Relays(resolver=_Resolver(nats_server, tmp_path / "data")),
+        timings=BiffDaemon.Timings(
+            read_budget=4000, attach_timeout=_WAIT, request_timeout=_WAIT
+        ),
     )
     await daemon.start()
     env = _Daemon(daemon, run_dir)

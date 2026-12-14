@@ -515,14 +515,15 @@ async def running(
             run_dir=run_dir,
             port=0,
             sessions=CliSessionStore(tmp_path / "home" / "sessions"),
-            resolver=resolver,
-            relay_factory=relay_factory,
-            heartbeat_interval=0.05,
-            poll_interval=poll_interval,
-            attach_timeout=ATTACH_SECONDS if remote else 2.0,
-            request_timeout=REQUEST_SECONDS if remote else 5.0,
-            read_budget=4000,
-            org_refresh_interval=0.05,
+            relays=BiffDaemon.Relays(resolver=resolver, relay_factory=relay_factory),
+            timings=BiffDaemon.Timings(
+                heartbeat_interval=0.05,
+                poll_interval=poll_interval,
+                attach_timeout=ATTACH_SECONDS if remote else 2.0,
+                request_timeout=REQUEST_SECONDS if remote else 5.0,
+                read_budget=4000,
+                org_refresh_interval=0.05,
+            ),
         )
         await daemon.start()
         env = DaemonRig(

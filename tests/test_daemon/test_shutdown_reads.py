@@ -176,9 +176,10 @@ async def _read_after_restart(harness: Harness, tmp_path: Path) -> list[str]:
         run_dir=run_dir,
         port=0,
         sessions=harness.sessions,
-        resolver=FakeResolver(harness.relays_dir),
-        relay_factory=factory,
-        request_timeout=0.5,
+        relays=BiffDaemon.Relays(
+            resolver=FakeResolver(harness.relays_dir), relay_factory=factory
+        ),
+        timings=BiffDaemon.Timings(request_timeout=0.5),
     )
     await restarted.start()
     try:
