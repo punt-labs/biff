@@ -18,11 +18,11 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 
 from biff.daemon.connection import ConnectionHandler, DaemonCore
 from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
+from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import READ_BUDGET_BYTES, Methods
 from biff.daemon.relays import RelayPool
-from biff.daemon.resolver import DiskResolver
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore

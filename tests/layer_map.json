@@ -148,6 +148,7 @@
   "biff.daemon.spill_entry": "daemon_application",
   "biff.daemon.spill_file": "daemon_adapters",
   "biff.daemon.spill_wiring": "daemon_adapters",
+  "biff.daemon.disk_resolver": "daemon_adapters",
   "biff.daemon.subscription": "daemon_application",
   "biff.daemon.talk_channel": "daemon_application",
   "biff.daemon.talk_feed": "daemon_application",

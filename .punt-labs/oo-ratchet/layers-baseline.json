@@ -41,9 +41,6 @@
   "biff.daemon.relays": [
     "biff.relay_select"
   ],
-  "biff.daemon.resolver": [
-    "biff.config"
-  ],
   "biff.doctor": [
     "biff._stdlib",
     "biff.ci_workflow",

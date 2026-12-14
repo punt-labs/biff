@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.relays import RelayPool
-from biff.daemon.resolver import DiskResolver
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
 from biff.relay_seed import RelaySeed

@@ -11,9 +11,10 @@ from pydantic import BaseModel, ValidationError
 
 from biff.client.environment import ClientEnvironment
 from biff.config import ResolvedConfig
-from biff.daemon import resolver as resolver_module
+from biff.daemon import disk_resolver as resolver_module
+from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.environment import scrub_session_settings
-from biff.daemon.resolver import DiskResolver, ResolveError
+from biff.daemon.resolver import ResolveError
 from biff.frame_client import Hello
 from biff.models import BiffConfig
 
