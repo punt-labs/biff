@@ -1,4 +1,4 @@
-"""A background loop that re-checks a subscription on a fixed interval."""
+"""A background loop that runs a check on a fixed interval."""
 
 from __future__ import annotations
 
@@ -63,6 +63,13 @@ class ReconcileLoop:
         if self._task is not None:
             self._task.cancel()
             self._task = None
+
+    async def halt(self) -> None:
+        """Stop looping and wait until the task, and its release, have finished."""
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _run(self) -> None:
         try:

@@ -12,7 +12,7 @@ from biff.daemon.activity_count import count_activity
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.params import Params
 from biff.daemon.plan_method import PlanMethod
-from biff.daemon.read_method import READ_BUDGET_BYTES, Outcome, ReadMethod
+from biff.daemon.read_method import Outcome, ReadMethod
 from biff.daemon.refusal import RefusalError
 from biff.daemon.talk_methods import TalkMethods
 from biff.frame_reply import ErrorCode
@@ -42,9 +42,6 @@ class Methods:
 
     __slots__ = ("_annotate_status", "_read", "_sessions", "_table")
 
-    READ_BUDGET = READ_BUDGET_BYTES
-    """The default most one ``read`` reply carries, in bytes."""
-
     _table: dict[str, Handler]
     _sessions: SessionMethods
     _read: ReadMethod
@@ -53,7 +50,7 @@ class Methods:
     def __new__(
         cls,
         sessions: SessionMethods,
-        read_budget: int = READ_BUDGET_BYTES,
+        read_budget: int | None = None,
         *,
         annotate_status: Callable[[CommandResult], CommandResult],
     ) -> Self:

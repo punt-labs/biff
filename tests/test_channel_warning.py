@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.git_repo import find_git_root
+from biff.git_root import find_git_root
 from biff.plugins.claude_code import _hook_entry, hook
 from biff.plugins.claude_code.channel_gates import ChannelGate, ClosedGate, EnvGate
 from biff.plugins.claude_code.launch_flag import LaunchFlagGate

@@ -24,15 +24,6 @@ def yaml_config_dir(repo_root: Path) -> Path:
     return scope_dir(repo_root, Scope.PROJECT)
 
 
-def find_git_root(start: Path | None = None) -> Path | None:
-    """Walk up from *start* (default: cwd) to find the git repo root."""
-    path = (start or Path.cwd()).resolve()
-    for parent in (path, *path.parents):
-        if (parent / ".git").exists():
-            return parent
-    return None
-
-
 _SLUG_RE = re.compile(
     r"(?:https://git-manager\.devin\.ai/proxy/github\.com/"
     r"|(?:https?|ssh)://"
@@ -159,7 +150,7 @@ def get_repo_common_root(cwd: str | None = None) -> str:
     "root-resolution failure -- fail-open with observability").  Missing
     git is debug (the common benign case on a fresh machine); every
     other failure -- timeout, non-zero git exit, OS error -- is warning
-    with the specific reason and git's ``stderr`` included.
+    with the specific reason; git's ``stderr`` is never logged.
     """
     try:
         result = subprocess.run(

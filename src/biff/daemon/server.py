@@ -92,7 +92,7 @@ class BiffDaemon:
         poll_interval: float = POLL_SECONDS
         attach_timeout: float = ATTACH_SECONDS
         request_timeout: float = REQUEST_SECONDS
-        read_budget: int = Methods.READ_BUDGET
+        read_budget: int | None = None  # None: the read method's own default
         org_refresh_interval: float = ORG_REFRESH_SECONDS
         session_sweep_interval: float = SESSION_SWEEP_SECONDS
 
@@ -240,7 +240,7 @@ class BiffDaemon:
         """
         await self._restore.stop()
         server, self._server = self._server, None
-        self._sweeper.stop()
+        await self._sweeper.stop()
         refiling, self._spill_task = self._spill_task, None
         if refiling is not None:
             refiling.cancel()

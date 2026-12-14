@@ -443,6 +443,7 @@ prefixes = [
     "logging_config",
     "marker_error",
     "marker_paths",
+    "git_root",
     "repo_toggle_port",
     "config_files_port",
     "models",

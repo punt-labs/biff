@@ -47,7 +47,7 @@ async def test_a_started_sweep_repeats_until_stopped(tmp_path: Path) -> None:
     while sweep._sweeper.completed < 3:
         assert asyncio.get_running_loop().time() < deadline, "never swept again"
         await asyncio.sleep(0.01)
-    sweep.stop()
+    await sweep.stop()
     await asyncio.sleep(0.05)
     settled = sweep._sweeper.completed
     await asyncio.sleep(0.05)

@@ -17,7 +17,7 @@ import pytest
 from mcp.types import JSONRPCNotification, JSONRPCResponse
 
 from biff.caller_identity import CALLER_KEY
-from biff.config import get_repo_slug, sanitize_repo_name
+from biff.git_repo import get_repo_slug, sanitize_repo_name
 from biff.nats_relay import NatsRelay
 from tests.test_subprocess.test_channel_mode import _Server
 

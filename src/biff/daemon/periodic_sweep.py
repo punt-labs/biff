@@ -47,6 +47,6 @@ class PeriodicSweep:
         """Sweep at once and then every interval, until ``stop``."""
         self._loop.start()
 
-    def stop(self) -> None:
+    async def stop(self) -> None:
         """End the periodic sweep."""
-        self._loop.stop()
+        await self._loop.halt()

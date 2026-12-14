@@ -257,18 +257,14 @@ def _main_checkout(repo_root: Path) -> Path:
     return Path(head.removeprefix("worktree "))
 
 
-def is_lux_enabled(repo_root: Path | None = None) -> bool:
-    """Check whether lux display mode is enabled.
+def is_lux_enabled(repo_root: Path) -> bool:
+    """Check whether lux display mode is enabled in the checkout at *repo_root*.
 
     Reads Lux's personal preference in the main checkout.
     Returns ``False`` if the file is absent, malformed, or display is off.
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
     """
-    if repo_root is None:
-        repo_root = git_repo.find_git_root()
-    if repo_root is None:
-        return False
     main = _main_checkout(repo_root)
     config = main / ".punt-labs" / "local" / "lux" / "display.local.md"
     try:

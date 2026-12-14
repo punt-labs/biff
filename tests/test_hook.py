@@ -532,7 +532,7 @@ class TestHandlePreCompact:
     def test_no_git_root(self) -> None:
         """When not in a git repo, returns generic compaction message."""
         with (
-            patch("biff.git_repo.find_git_root", return_value=None),
+            patch("biff.git_root.find_git_root", return_value=None),
             patch("biff.markers.read_plan_marker", return_value=None),
         ):
             result = handle_pre_compact()
@@ -1014,7 +1014,7 @@ class TestZSpecSessionEndCleanup:
 
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.git_repo.find_git_root", return_value=fake_root),
+            patch("biff.git_root.find_git_root", return_value=fake_root),
             patch("biff.git_repo.get_repo_slug", return_value=None),
         ):
             count = handle_session_end()
@@ -1190,7 +1190,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is True
@@ -1200,14 +1200,14 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "n"\n---\n')
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
 
     def test_lux_no_config_file(self, tmp_path: Path) -> None:
         """No display.local.md means lux is off."""
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1216,7 +1216,7 @@ class TestIsLuxEnabled:
         (tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md").mkdir(
             parents=True
         )
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1226,7 +1226,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('display: "y"\n')
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1236,7 +1236,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n')
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1246,7 +1246,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: y\n---\n")
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is True
@@ -1256,14 +1256,14 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: 'y'\n---\n")
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is True
 
     def test_lux_no_git_root(self) -> None:
         """No git root means lux is off."""
-        with patch("biff.git_repo.find_git_root", return_value=None):
+        with patch("biff.git_root.find_git_root", return_value=None):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1273,7 +1273,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text(content)
-        with patch("biff.git_repo.find_git_root", return_value=tmp_path):
+        with patch("biff.git_root.find_git_root", return_value=tmp_path):
             from biff.plugins.claude_code.hook import _is_lux_enabled
 
             assert _is_lux_enabled() is False
@@ -1283,7 +1283,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
         with (
-            patch("biff.git_repo.find_git_root", return_value=tmp_path),
+            patch("biff.git_root.find_git_root", return_value=tmp_path),
             patch.object(Path, "read_text", side_effect=OSError("unreadable")),
         ):
             from biff.plugins.claude_code.hook import _is_lux_enabled

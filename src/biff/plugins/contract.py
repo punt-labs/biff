@@ -15,7 +15,7 @@ own result type, moved down so installers can return it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 if TYPE_CHECKING:
@@ -102,12 +102,12 @@ class Installer(Protocol):
         ...
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class _Registered:
     """What ``cli`` has registered so far."""
 
     installers: dict[str, Installer]
-    deployments: list[CheckoutDeployments]
+    deployments: CheckoutDeployments | None  # None until ``cli`` registers one
 
 
 @final
@@ -121,7 +121,7 @@ class PluginRegistry:
     def __new__(cls) -> Self:
         """Create an empty registry."""
         self = super().__new__(cls)
-        self._registered = _Registered(installers={}, deployments=[])
+        self._registered = _Registered(installers={}, deployments=None)
         return self
 
     def register(self, name: str, installer: Installer) -> None:
@@ -146,20 +146,19 @@ class PluginRegistry:
         Raises:
             ValueError: one is already registered.
         """
-        registered = self._registered.deployments
-        if registered:
+        if self._registered.deployments is not None:
             msg = "Checkout deployments already registered"
             raise ValueError(msg)
-        registered.append(deployments)
+        self._registered = replace(self._registered, deployments=deployments)
 
     def deployments(self) -> CheckoutDeployments:
         """Return the registered CI workflow and git hook writer.
 
         Raises:
-            ValueError: none is registered.
+            LookupError: none is registered.
         """
         registered = self._registered.deployments
-        if not registered:
+        if registered is None:
             msg = "No checkout deployments registered"
-            raise ValueError(msg)
-        return registered[0]
+            raise LookupError(msg)
+        return registered

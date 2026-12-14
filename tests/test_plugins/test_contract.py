@@ -113,7 +113,7 @@ class TestRegistry:
         assert PluginRegistry().installers() == ()
 
     def test_deployments_refused_until_registered(self) -> None:
-        with pytest.raises(ValueError, match="No checkout deployments registered"):
+        with pytest.raises(LookupError, match="No checkout deployments registered"):
             PluginRegistry().deployments()
 
     def test_deployments_come_back_as_registered(self) -> None:

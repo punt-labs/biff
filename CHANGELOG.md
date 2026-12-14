@@ -11,6 +11,12 @@
   check from 59 to 53 findings and the OO check from 40 to 36. New modules:
   `relay_port` (the `Relay` protocol), `atomic_file`, `repo_label`,
   `active_marker` and `unread_status`. No command or tool changes.
+- The daemon's periodic session sweep now logs a failing sweep and tries
+  again on the next interval, where the first failure used to end it. Stopping
+  the daemon waits for the sweep to finish before the relays close. The git
+  helpers moved from `biff._stdlib` to `biff.git_repo`, and `biff.config` no
+  longer re-exports `is_enabled` or the marker writers; import them from
+  `biff._stdlib`.
 
 ### Fixed
 

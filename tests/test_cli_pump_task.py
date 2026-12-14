@@ -29,7 +29,16 @@ class _Replay:
 async def test_the_task_feeds_its_pump_until_stopped() -> None:
     event = Event.model_validate({"seq": 1, "kind": "mail"})
     task = PumpTask(EventPump(cast("DaemonClient", _Replay([event]))))
+    task.start()
     await asyncio.wait_for(task.events.wake.wait(), timeout=2.0)
     assert [e.kind for e in task.events.take()] == ["mail"]
     await task.stop()
     assert task.events.lost == ""
+
+
+async def test_a_task_not_started_reads_nothing_and_stops_cleanly() -> None:
+    event = Event.model_validate({"seq": 1, "kind": "mail"})
+    task = PumpTask(EventPump(cast("DaemonClient", _Replay([event]))))
+    await asyncio.sleep(0.05)
+    assert task.events.take() == []
+    await task.stop()

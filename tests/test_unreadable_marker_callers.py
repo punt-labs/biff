@@ -31,7 +31,7 @@ def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
     (directory / "enabled").write_text("")
     directory.chmod(0)
     monkeypatch.setattr(doctor, "find_git_root", lambda: tmp_path)
-    monkeypatch.setattr("biff.git_repo.find_git_root", lambda: tmp_path)
+    monkeypatch.setattr("biff.git_root.find_git_root", lambda: tmp_path)
     yield tmp_path
     directory.chmod(0o700)
 

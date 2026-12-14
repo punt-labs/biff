@@ -12,8 +12,8 @@ import typer
 
 from biff.command_result import CommandResult
 from biff.commands.key import KeyCommands
-from biff.config import find_git_root
 from biff.deferred_vault import deferred_vaults
+from biff.git_root import find_git_root
 from biff.identity import resolve_human_identity
 from biff.key_store import CallerKind, KeyStore
 from biff.key_wiring import machine_vaults

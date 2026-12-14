@@ -15,55 +15,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff._stdlib import is_lux_enabled
 from biff.git_repo import get_repo_common_root
+from tests.git_checkout import make_repo, run_git
 
 if TYPE_CHECKING:
     import pytest
-
-
-def _git(repo: Path, *args: str) -> None:
-    """Run a git command in *repo*, raising on failure."""
-    subprocess.run(  # noqa: S603
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-
-def _make_repo(tmp_path: Path) -> Path:
-    """Initialise a real git repo with one commit under tmp_path."""
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "test@example.com")
-    _git(tmp_path, "config", "user.name", "Test")
-    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
-    return tmp_path
 
 
 class TestGetRepoCommonRoot:
     """``git rev-parse --git-common-dir``'s parent, unifying worktrees."""
 
     def test_main_checkout(self, tmp_path: Path) -> None:
-        repo = _make_repo(tmp_path / "repo")
+        repo = make_repo(tmp_path / "repo")
         assert get_repo_common_root(str(repo)) == str(repo.resolve())
-
-    def test_lux_display_prefers_main_personal_setting(self, tmp_path: Path) -> None:
-        repo = _make_repo(tmp_path / "repo")
-        worktree = tmp_path / "linked worktree"
-        _git(repo, "worktree", "add", "--detach", str(worktree))
-
-        local = repo / ".punt-labs" / "local" / "lux" / "display.local.md"
-        local.parent.mkdir(parents=True)
-
-        local.write_text('---\ndisplay: "n"\n---\n')
-        assert not is_lux_enabled(worktree)
-        local.write_text('---\ndisplay: "y"\n---\n')
-        assert is_lux_enabled(repo)
-        assert is_lux_enabled(worktree)
-        local.unlink()
-        assert not is_lux_enabled(worktree)
 
     def test_linked_worktree_resolves_to_main_root(self, tmp_path: Path) -> None:
         """A linked worktree's common root is the MAIN repo's path, not its own.
@@ -72,9 +36,9 @@ class TestGetRepoCommonRoot:
         ``--git-common-dir``'s parent is identical whether resolved from the
         main checkout or from any of its linked worktrees.
         """
-        repo = _make_repo(tmp_path / "repo")
+        repo = make_repo(tmp_path / "repo")
         worktree = tmp_path / "repo-wt"
-        _git(repo, "worktree", "add", str(worktree), "-b", "wt-branch", "HEAD")
+        run_git(repo, "worktree", "add", str(worktree), "-b", "wt-branch", "HEAD")
 
         main_root = get_repo_common_root(str(repo))
         wt_root = get_repo_common_root(str(worktree))
@@ -100,7 +64,7 @@ class TestGetRepoCommonRoot:
         """Omitting *cwd* falls back to the process's own working directory."""
         import os
 
-        repo = _make_repo(tmp_path / "repo")
+        repo = make_repo(tmp_path / "repo")
         cwd_before = Path.cwd()
         try:
             os.chdir(repo)
@@ -111,7 +75,7 @@ class TestGetRepoCommonRoot:
     def test_relative_git_common_dir_resolved_against_cwd(self, tmp_path: Path) -> None:
         """git prints a relative ``.git`` for the main checkout -- must resolve
         against *cwd*, not the process's own ambient cwd."""
-        repo = _make_repo(tmp_path / "repo")
+        repo = make_repo(tmp_path / "repo")
         # From the repo root itself, git prints the bare relative ".git".
         result = subprocess.run(  # noqa: S603
             ["git", "-C", str(repo), "rev-parse", "--git-common-dir"],  # noqa: S607
@@ -133,7 +97,7 @@ class TestGetRepoCommonRoot:
         fail-open contract DES-054 records under "Amendment:
         root-resolution failure".
         """
-        repo = _make_repo(tmp_path / "repo")
+        repo = make_repo(tmp_path / "repo")
 
         def _raise_timeout(*_args: object, **_kwargs: object) -> object:
             raise subprocess.TimeoutExpired(cmd=["git"], timeout=5)

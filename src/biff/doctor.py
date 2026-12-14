@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from biff._stdlib import effective_marker, enablement_status, is_enabled
-from biff.config import find_git_root, resolve_relay_config
+from biff.config import resolve_relay_config
 from biff.config_failure import ConfigFailure
+from biff.git_root import find_git_root
 from biff.marker_paths import enabled_marker_path
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck

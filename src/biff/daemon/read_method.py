@@ -54,10 +54,13 @@ class ReadMethod:
 
     _budget: int
 
-    def __new__(cls, budget: int) -> Self:
-        """Serve batches of at most *budget* bytes of JSON; the rest stays unread."""
+    def __new__(cls, budget: int | None = None) -> Self:
+        """Serve batches of at most *budget* bytes of JSON; the rest stays unread.
+
+        Without a *budget* a batch is capped at :data:`READ_BUDGET_BYTES`.
+        """
         self = super().__new__(cls)
-        self._budget = budget
+        self._budget = READ_BUDGET_BYTES if budget is None else budget
         return self
 
     async def read(self, session: Session, p: Params) -> Outcome:

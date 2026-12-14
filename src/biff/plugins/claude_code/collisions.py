@@ -30,9 +30,9 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
     Returns an empty list when there is no git root or no active dir.
     """
-    from biff import _stdlib, git_repo  # noqa: PLC0415
+    from biff import _stdlib, git_repo, git_root  # noqa: PLC0415
 
-    repo_root = git_repo.find_git_root(_payload_cwd(data))
+    repo_root = git_root.find_git_root(_payload_cwd(data))
     if repo_root is None:
         return []
     current_repo = git_repo.sanitize_repo_name(

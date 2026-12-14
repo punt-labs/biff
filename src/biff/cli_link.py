@@ -62,7 +62,9 @@ class DaemonLink:
         except BaseException:
             await client.close()
             raise
-        return cls(client)
+        link = cls(client)
+        link._pump.start()
+        return link
 
     @property
     def pump(self) -> EventPump:

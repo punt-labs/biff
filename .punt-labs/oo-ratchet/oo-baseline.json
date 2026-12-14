@@ -112,8 +112,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.77,
     "max_complexity": 9.0,
-    "avg_complexity": 3.92,
-    "module_size": 143.0,
+    "avg_complexity": 3.77,
+    "module_size": 139.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -419,17 +419,17 @@
     "avg_params": 0.82,
     "max_complexity": 2.0,
     "avg_complexity": 1.36,
-    "module_size": 77.0,
+    "module_size": 79.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/biff/cli_pump_task.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.33,
+    "avg_params": 0.4,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 24.0,
+    "module_size": 28.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -949,10 +949,10 @@
   },
   "src/biff/config.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.41,
+    "avg_params": 1.33,
     "max_complexity": 10.0,
-    "avg_complexity": 3.45,
-    "module_size": 392.0,
+    "avg_complexity": 3.59,
+    "module_size": 375.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1270,7 +1270,7 @@
     "avg_params": 1.92,
     "max_complexity": 7.0,
     "avg_complexity": 1.5,
-    "module_size": 127.0,
+    "module_size": 125.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1365,7 +1365,7 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
     "max_complexity": 5.0,
-    "avg_complexity": 2.33,
+    "avg_complexity": 2.67,
     "module_size": 60.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
@@ -1386,10 +1386,10 @@
   },
   "src/biff/daemon/reconcile_loop.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.57,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 53.0,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1879,7 +1879,7 @@
     "avg_params": 0.56,
     "max_complexity": 9.0,
     "avg_complexity": 3.83,
-    "module_size": 284.0,
+    "module_size": 285.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1899,7 +1899,7 @@
     "avg_params": 1.22,
     "max_complexity": 9.0,
     "avg_complexity": 4.22,
-    "module_size": 110.0,
+    "module_size": 111.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2013,8 +2013,18 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 8.0,
-    "avg_complexity": 3.09,
-    "module_size": 103.0,
+    "avg_complexity": 3.0,
+    "module_size": 97.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/git_root.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 4.0,
+    "avg_complexity": 4.0,
+    "module_size": 9.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2529,7 +2539,7 @@
     "avg_params": 2.0,
     "max_complexity": 4.0,
     "avg_complexity": 4.0,
-    "module_size": 27.0,
+    "module_size": 28.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2621,7 +2631,7 @@
     "avg_params": 1.5,
     "max_complexity": 4.0,
     "avg_complexity": 2.17,
-    "module_size": 90.0,
+    "module_size": 86.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2660,8 +2670,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.66,
     "max_complexity": 10.0,
-    "avg_complexity": 3.21,
-    "module_size": 392.0,
+    "avg_complexity": 3.24,
+    "module_size": 393.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2859,7 +2869,7 @@
     "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.19,
-    "module_size": 76.0,
+    "module_size": 75.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2919,7 +2929,7 @@
     "avg_params": 0.5,
     "max_complexity": 10.0,
     "avg_complexity": 4.1,
-    "module_size": 204.0,
+    "module_size": 205.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4235,7 +4245,7 @@
     "avg_params": 2.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 31.0,
+    "module_size": 35.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

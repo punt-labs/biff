@@ -78,3 +78,21 @@ async def test_a_loop_with_nothing_to_release_stops_cleanly() -> None:
     loop.stop()
     await asyncio.sleep(0.02)
     assert (loop.running, calls.released) == (False, 0)
+
+
+async def test_halt_waits_for_the_release_to_finish() -> None:
+    released: list[str] = []
+
+    async def check() -> None:
+        return None
+
+    async def release() -> None:
+        await asyncio.sleep(0)
+        released.append("done")
+
+    loop = ReconcileLoop("t", 3600, check, release)
+    loop.start()
+    await asyncio.sleep(0)
+    await loop.halt()
+    assert released == ["done"]
+    assert not loop.running
