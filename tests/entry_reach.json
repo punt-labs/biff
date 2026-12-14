@@ -190,7 +190,6 @@
     "biff.plugins.claude_code.permission_change",
     "biff.plugins.claude_code.settings_rules",
     "biff.plugins.claude_code.statusline",
-    "biff.plugins.claude_code.unread_file",
     "biff.plugins.contract",
     "biff.relay",
     "biff.relay_check",

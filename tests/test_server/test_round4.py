@@ -127,7 +127,7 @@ class TestOnlyAPlausibleRetryIsArmed:
 class TestTheStatusFileIsNotRewrittenWhenUnchanged:
     def test_an_identical_write_leaves_the_file_alone(self, tmp_path: Path) -> None:
         from biff.models import UnreadSummary
-        from biff.plugins.claude_code.unread_file import write_unread_file
+        from biff.unread_file import write_unread_file
         from biff.unread_status import UnreadStatus
 
         path = tmp_path / "unread.json"

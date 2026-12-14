@@ -366,6 +366,7 @@ prefixes = [
     "_stdlib",
     "active_marker",
     "atomic_file",
+    "unread_file",
     "config",
     "daemon.session_lock",
     "daemon.session_pointer",
@@ -883,7 +884,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 64
+allow = 63
 
 [tool.oo-ratchet.goal.design]
 allow = 8

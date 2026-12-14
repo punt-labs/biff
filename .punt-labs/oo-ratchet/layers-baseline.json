@@ -12,9 +12,6 @@
     "biff.relay_errors",
     "biff.relay_select"
   ],
-  "biff.cli_display": [
-    "biff.plugins.claude_code.unread_file"
-  ],
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
