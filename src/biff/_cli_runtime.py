@@ -89,6 +89,16 @@ class CliInvocation:
         if enabling and not change.git_hooks_resolved:
             typer.echo(HOOKS_DIR_UNRESOLVED_NOTICE)
             raise typer.Exit(code=1)
+        CliInvocation.echo_changes(change, enabling=enabling)
+        if enabling:
+            typer.echo(LocalRelayCheck.enable_note(root), nl=False)
+        CliInvocation.echo_incomplete(change)
+        if change.failed:
+            raise typer.Exit(code=1)
+
+    @staticmethod
+    def echo_changes(change: EnablementChange, *, enabling: bool) -> None:
+        """Say which CI workflow and git hooks a toggle changed, then its report."""
         removed = "" if enabling else " removed"
         if change.ci_workflow_changed:
             workflow = (
@@ -99,11 +109,6 @@ class CliInvocation:
             typer.echo(f"Git hooks{removed}: {', '.join(change.git_hooks_changed)}")
         for line in change.enable_report() if enabling else change.disable_report():
             typer.echo(line)
-        if enabling:
-            typer.echo(LocalRelayCheck.enable_note(root), nl=False)
-        CliInvocation.echo_incomplete(change)
-        if change.failed:
-            raise typer.Exit(code=1)
 
     @staticmethod
     def echo_incomplete(change: EnablementChange) -> None:

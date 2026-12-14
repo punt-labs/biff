@@ -20,14 +20,11 @@
     "future_annotations": 1.0
   },
   "src/biff/_cli_runtime.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.38,
-    "max_complexity": 11.0,
-    "avg_complexity": 3.62,
-    "module_size": 96.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "avg_params": 1.44,
+    "max_complexity": 7.0,
+    "avg_complexity": 3.33,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
