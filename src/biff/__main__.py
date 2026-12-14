@@ -76,22 +76,14 @@ class _EofReceivedFilter(logging.Filter):
         return "eof_received" not in msg
 
 
-_eof_filter_installed = False
-
-
-def _install_eof_received_filter() -> None:
-    """Add the filter to the asyncio logger exactly once."""
-    global _eof_filter_installed
-    if _eof_filter_installed:
-        return
-    logging.getLogger("asyncio").addFilter(_EofReceivedFilter())
-    _eof_filter_installed = True
+# One shared instance: ``Logger.addFilter`` skips a filter it already holds.
+_EOF_FILTER = _EofReceivedFilter()
 
 
 def _suppress_nats_noise() -> None:
     """Suppress upstream deprecation and known disconnect warnings."""
     warnings.filterwarnings("ignore", category=DeprecationWarning, module="nats")
-    _install_eof_received_filter()
+    logging.getLogger("asyncio").addFilter(_EOF_FILTER)
 
 
 app = CliApp.build()

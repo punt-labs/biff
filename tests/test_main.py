@@ -640,6 +640,25 @@ class TestProductCommandErrorHandling:
         assert "\x1b" not in result.output
 
 
+class TestSuppressNatsNoiseIsIdempotent:
+    """Calling the suppressor again must not stack a second asyncio filter."""
+
+    def test_repeat_calls_install_one_eof_filter(self) -> None:
+        asyncio_logger = logging.getLogger("asyncio")
+        saved = asyncio_logger.filters[:]
+        try:
+            _suppress_nats_noise()
+            _suppress_nats_noise()
+            added = [f for f in asyncio_logger.filters if f not in saved]
+            ours = [
+                f for f in asyncio_logger.filters if "eof" in type(f).__name__.lower()
+            ]
+            assert len(ours) == 1
+            assert len(added) <= 1
+        finally:
+            asyncio_logger.filters[:] = saved
+
+
 class TestNatsErrorStaysOffTerminal:
     """A transient NATS error_cb reaches biff.log but never the REPL.
 
