@@ -12,13 +12,9 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
-from biff.client.connection import (
-    ClientIdentity,
-    ConnectionLostError,
-    DaemonClient,
-    DaemonError,
-    DaemonUnreachableError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError, DaemonError, DaemonUnreachableError
+from biff.client.identity import ClientIdentity
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import RelayPool, ResolvedSession

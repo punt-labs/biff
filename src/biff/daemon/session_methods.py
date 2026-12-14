@@ -101,23 +101,20 @@ class SessionMethods:
         )
         return SessionVerbs(host)
 
-    async def _new(
-        self, _session: Session, verbs: SessionVerbs, p: Params
-    ) -> CommandResult:
+    @staticmethod
+    async def _new(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
         tty = p.text("tty", "")
         p.done()
         return await verbs.new(tty or None)
 
-    async def _ls(
-        self, _session: Session, verbs: SessionVerbs, p: Params
-    ) -> CommandResult:
+    @staticmethod
+    async def _ls(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
         include_ended = p.flag("include_ended", default=False)
         p.done()
         return await verbs.ls(include_ended=include_ended)
 
-    async def _use(
-        self, _session: Session, verbs: SessionVerbs, p: Params
-    ) -> CommandResult:
+    @staticmethod
+    async def _use(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
         ref = p.text("ref")
         p.done()
         return await verbs.use(ref)

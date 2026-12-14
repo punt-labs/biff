@@ -6,12 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import (
-    ClientIdentity,
-    ConnectionLostError,
-    DaemonClient,
-    DaemonError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError, DaemonError
+from biff.client.identity import ClientIdentity
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon

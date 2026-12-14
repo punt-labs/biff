@@ -10,14 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff._stdlib import expand_bead_id
 from biff.cli_daemon_wire import WireResult
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNudge
-from biff.config import load_cli_config
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
-from biff.safe_lines import SafeLines
 from biff.session_record import (
     CliSessionEndedError,
     CliSessionRecord,
@@ -79,15 +78,6 @@ class ResultPrinter:
         elif not self._quiet:
             sys.stdout.write(result.text + "\n")
         sys.stdout.flush()
-
-    @staticmethod
-    def failed(exc: BaseException) -> None:
-        """Print why the command failed, each line cleaned for the terminal.
-
-        A failure can carry biffd's own text over several lines.
-        """
-        sys.stderr.write(f"{SafeLines(f'Error: {exc}')}\n")
-        sys.stderr.flush()
 
 
 @final
@@ -190,8 +180,7 @@ class DaemonCommand:
         It runs in *repo* when given, else in the current directory.
         """
         self = super().__new__(cls)
-        resolved = load_cli_config(user_override=user_override, start=repo)
-        self._selector = SessionSelectorFactory.default().selector(resolved)
+        self._selector = SessionSelectorFactory.cli_selector(user_override, repo)
         self._ref = session_ref
         self._cwd = str((repo or Path.cwd()).absolute())
         self._run_dir = run_dir
@@ -240,7 +229,7 @@ class DaemonCommand:
         written the plan is already published; the error says the edit gate will
         deny until it can be.
         """
-        message = expand_bead_id(message)
+        message = PlanMarker.expanded(message)
         answer = await self.call("plan", message=message)
         try:
             if not answer.result.error:

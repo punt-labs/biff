@@ -58,14 +58,14 @@ class TestExpandBranchPlan:
 
     def test_plain_branch(self) -> None:
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             assert expand_branch_plan("feature/auth") == "→ feature/auth"
 
     def test_bead_id_in_branch(self) -> None:
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             return_value="biff-ka4: post-checkout hook",
         ):
             result = expand_branch_plan("jmf/biff-ka4")
@@ -73,7 +73,7 @@ class TestExpandBranchPlan:
 
     def test_bead_id_at_start(self) -> None:
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             return_value="biff-ka4: hook",
         ):
             result = expand_branch_plan("biff-ka4-description")
@@ -81,7 +81,7 @@ class TestExpandBranchPlan:
 
     def test_no_bead_id(self) -> None:
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             assert expand_branch_plan("main") == "→ main"
@@ -89,7 +89,7 @@ class TestExpandBranchPlan:
     def test_expansion_failure_uses_raw_branch(self) -> None:
         """If expand_bead_id returns the ID unchanged, use the full branch."""
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             result = expand_branch_plan("jmf/biff-xyz")
@@ -98,7 +98,7 @@ class TestExpandBranchPlan:
     def test_no_false_positive_on_common_branch(self) -> None:
         """Branch names like my-feature must not be truncated to my-feat."""
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             result = expand_branch_plan("my-feature")
@@ -107,7 +107,7 @@ class TestExpandBranchPlan:
     def test_no_false_positive_fix_tests(self) -> None:
         """fix-tests must not match as a bead ID."""
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             result = expand_branch_plan("fix-tests")
@@ -115,7 +115,7 @@ class TestExpandBranchPlan:
 
     def test_no_false_positive_add_logging(self) -> None:
         with patch(
-            "biff._stdlib.expand_bead_id",
+            "biff.plan_marker.expand_bead_id",
             side_effect=_identity,
         ):
             result = expand_branch_plan("add-logging")
@@ -159,7 +159,7 @@ class TestHandlePostCheckout:
                 return_value="jmf/biff-ka4",
             ),
             patch(
-                "biff._stdlib.expand_bead_id",
+                "biff.plan_marker.expand_bead_id",
                 return_value="biff-ka4: post-checkout hook",
             ),
             home_mock,

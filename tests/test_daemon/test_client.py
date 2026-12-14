@@ -11,15 +11,15 @@ from typing import TYPE_CHECKING
 import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
-from biff.client.connection import (
-    ClientIdentity,
+from biff.client.connection import DaemonClient
+from biff.client.errors import (
     ConnectionLostError,
-    DaemonClient,
     DaemonError,
     DaemonUnreachableError,
     RequestTimeoutError,
     UnprovenDaemonError,
 )
+from biff.client.identity import ClientIdentity
 from biff.frame_base import PROTOCOL_VERSION
 from biff.frame_client import Hello
 from biff.frame_proof import Challenge, Handshake, Proof

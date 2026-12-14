@@ -19,7 +19,7 @@ from punt_observe.logging import Role
 from typer.testing import CliRunner
 
 from biff.__main__ import _suppress_nats_noise, app
-from biff.client.connection import DaemonError, DaemonUnreachableError
+from biff.client.errors import DaemonError, DaemonUnreachableError
 from biff.command_result import CommandResult
 from biff.config import ResolvedConfig
 from biff.doctor import installed_plugin_version

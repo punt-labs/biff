@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 from biff.integration import vox
 from biff.models import BiffConfig

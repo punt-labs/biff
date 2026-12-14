@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from websockets import client as ws_client
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:

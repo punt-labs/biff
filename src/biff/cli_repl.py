@@ -13,7 +13,7 @@ from biff.cli_link import DaemonLink
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkUnavailableError
 from biff.cli_talk_view import TalkView
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from biff.command_result import CommandResult
 from biff.dispatch import Call, available_commands, parse
 from biff.models import WallPost

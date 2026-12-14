@@ -14,7 +14,6 @@ Library callers can import and await these directly::
 
 from __future__ import annotations
 
-from biff.command_result import CommandResult
 from biff.commands.finger import finger
 from biff.commands.last import last
 from biff.commands.mesg import mesg
@@ -33,7 +32,6 @@ from biff.commands.write import write
 # is deliberately left out of the package namespace (PL-MD-3 narrow interface).
 
 __all__ = [
-    "CommandResult",
     "finger",
     "last",
     "mesg",

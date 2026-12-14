@@ -12,12 +12,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import (
-    ClientIdentity,
-    DaemonClient,
-    DaemonError,
-    RequestTimeoutError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError, RequestTimeoutError
+from biff.client.identity import ClientIdentity
 from biff.daemon.connection import ConnectionHandler
 from biff.frame_reply import Reply
 from biff.frames import Frames

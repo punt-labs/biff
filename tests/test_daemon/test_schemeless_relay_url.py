@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.server import BiffDaemon

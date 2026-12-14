@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.server import BiffDaemon
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.push_relay import PushRelay

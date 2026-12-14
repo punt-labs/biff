@@ -17,12 +17,9 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.typing import Origin
 
-from biff.client.connection import (
-    ClientIdentity,
-    DaemonClient,
-    DaemonError,
-    UnprovenDaemonError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError, UnprovenDaemonError
+from biff.client.identity import ClientIdentity
 from biff.frame_base import PROTOCOL_VERSION
 from biff.frame_client import Hello, Request
 from biff.frame_proof import Challenge, Handshake, Proof

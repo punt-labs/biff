@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from biff import session_selector_factory as selector_factory
 from biff.config import ResolvedConfig
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_store import CliSessionStore
@@ -12,6 +13,8 @@ from biff.session_selector_factory import SessionSelectorFactory
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def test_selector_carries_identity_repo_and_common_root(tmp_path: Path) -> None:
@@ -46,3 +49,27 @@ def test_default_factory_wires_the_default_adapters(tmp_path: Path) -> None:
 
     assert isinstance(selector.store, CliSessionStore)
     assert isinstance(selector.pointer, CurrentPointer)
+
+
+def test_the_cli_selector_loads_the_user_and_repo_from_the_start_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    resolved = ResolvedConfig(
+        config=BiffConfig(user="kai", repo_name="biff"),
+        data_dir=tmp_path,
+        repo_root=tmp_path,
+        repo_common_root=tmp_path,
+    )
+    seen: dict[str, object] = {}
+
+    def load(*, user_override: str | None, start: Path | None) -> ResolvedConfig:
+        seen.update(user_override=user_override, start=start)
+        return resolved
+
+    monkeypatch.setattr(selector_factory, "load_cli_config", load)
+
+    selector = SessionSelectorFactory.cli_selector("eric", tmp_path)
+
+    assert seen == {"user_override": "eric", "start": tmp_path}
+    assert selector.user == "kai"
+    assert selector.repo == "biff"

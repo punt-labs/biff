@@ -18,13 +18,14 @@ from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
 from biff.relay_check import LocalRelayCheck
 from biff.repo_toggle import EnablementToggle
-from biff.repo_toggle_port import RepoToggle
 from biff.usage import UsageCapture
+from biff.yaml_config_files import YamlConfigFiles
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.enablement import EnablementChange
+    from biff.repo_toggle_port import RepoToggle
 
 _ROLES = {"mcp": Role.MCP, "hook": Role.HOOK}
 
@@ -54,7 +55,11 @@ class CliInvocation:
         ctx.call_on_close(usage.telemetry.shutdown)
         if role is Role.MCP:
             ctx.obj = McpInvocation(
-                self.user, usage, self.repo_toggle(), status_display()
+                self.user,
+                usage,
+                self.repo_toggle(),
+                YamlConfigFiles(),
+                status_display(),
             )
         else:
             usage.record_cli_invocation(command)

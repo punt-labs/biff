@@ -7,7 +7,7 @@ import os
 import sys
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
 from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.hook_daemon import HookDaemon

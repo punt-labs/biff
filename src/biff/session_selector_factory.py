@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from biff.config import load_cli_config
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionStore
 from biff.tty import get_hostname
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from biff.config import ResolvedConfig
     from biff.session_pointer_port import SessionPointer
     from biff.session_store_port import SessionStore
@@ -37,6 +40,14 @@ class SessionSelectorFactory:
     def default(cls) -> Self:
         """Return the factory over the stores this host keeps on disk."""
         return cls(CliSessionStore.default(), CurrentPointer.default())
+
+    @classmethod
+    def cli_selector(
+        cls, user_override: str | None, start: Path | None
+    ) -> SessionSelector:
+        """Load the CLI's configuration from *start* and build its selector."""
+        resolved = load_cli_config(user_override=user_override, start=start)
+        return cls.default().selector(resolved)
 
     def selector(self, resolved: ResolvedConfig) -> SessionSelector:
         """Build the selector for the identity and repo *resolved* names."""

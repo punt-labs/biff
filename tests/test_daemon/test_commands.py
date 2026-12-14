@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.frame_base import MAX_FRAME_BYTES
 from biff.frame_reply import ErrorCode
 from biff.plan_marker import PlanMarker

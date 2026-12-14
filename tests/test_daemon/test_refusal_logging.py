@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import RelayPool
 from biff.frame_reply import ErrorCode

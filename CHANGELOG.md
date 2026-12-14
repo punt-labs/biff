@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `biff.commands` no longer re-exports `CommandResult`; import it from
+  `biff.command_result`. The channel emitter now logs a `NatsError` at ERROR
+  rather than WARNING; it never receives one today.
 - Internal refactors cut the layer baseline from 128 to 95 rows, the design
   check from 59 to 53 findings and the OO check from 40 to 36. New modules:
   `relay_port` (the `Relay` protocol), `atomic_file`, `repo_label`,

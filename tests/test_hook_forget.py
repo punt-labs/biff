@@ -19,7 +19,8 @@ from biff.session_routing import SessionRouting
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.client.connection import ClientIdentity, DaemonClient
+    from biff.client.connection import DaemonClient
+    from biff.client.identity import ClientIdentity
 
 _PAYLOAD: dict[str, object] = {"session_id": "sess-1", "cwd": "/work/repo"}
 _ROUTING = SessionRouting("sess-1")

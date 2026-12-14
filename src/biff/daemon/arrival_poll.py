@@ -104,28 +104,25 @@ class ArrivalPoll:
     async def run(self) -> None:
         """Send the current summary, then each arrival, until the client leaves."""
         try:
-            await self._announce_forever()
+            seen = await self._baseline()
+            await self._emit("unread", {"count": seen.count})
+            if seen.wall is not None:
+                await self._emit("wall", seen.wall.model_dump(mode="json"))
+            self._summarized.set()
+            while True:
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(self._wake.wait(), self._interval)
+                self._wake.clear()
+                try:
+                    reading = await self._read(seen)
+                except RELAY_ERRORS as exc:
+                    await self._outage(exc)
+                    continue
+                await self._recovered()
+                await self._announce(reading, seen)
+                seen = reading
         except ClientGoneError:
             logger.debug("client left; the arrival poll ends")
-
-    async def _announce_forever(self) -> None:
-        seen = await self._baseline()
-        await self._emit("unread", {"count": seen.count})
-        if seen.wall is not None:
-            await self._emit("wall", seen.wall.model_dump(mode="json"))
-        self._summarized.set()
-        while True:
-            with suppress(TimeoutError):
-                await asyncio.wait_for(self._wake.wait(), self._interval)
-            self._wake.clear()
-            try:
-                reading = await self._read(seen)
-            except RELAY_ERRORS as exc:
-                await self._outage(exc)
-                continue
-            await self._recovered()
-            await self._announce(reading, seen)
-            seen = reading
 
     async def _baseline(self) -> _Reading:
         """Read the starting point, retrying through an outage."""

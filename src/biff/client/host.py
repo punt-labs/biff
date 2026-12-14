@@ -12,7 +12,7 @@ from biff.client.connection import DaemonClient
 from biff.client.nudge import DaemonNudge
 
 if TYPE_CHECKING:
-    from biff.client.connection import ClientIdentity
+    from biff.client.identity import ClientIdentity
     from biff.run_dir_port import RunFiles
 
 __all__ = ["HostConnector"]

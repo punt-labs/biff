@@ -22,9 +22,10 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.connection import DaemonClient
+    from biff.command_result import CommandResult
     from tests.test_daemon.conftest import Harness
 
-type InProcess = Callable[[CliContext], Awaitable[commands.CommandResult]]
+type InProcess = Callable[[CliContext], Awaitable[CommandResult]]
 
 
 async def _both(harness: Harness) -> tuple[DaemonClient, CliContext]:

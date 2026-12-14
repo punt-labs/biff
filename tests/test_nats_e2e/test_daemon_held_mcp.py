@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING, Final, cast
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore

@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
 from biff.models import BiffConfig, WallPost
 from biff.server.app import create_server
 from biff.server.arrivals_snapshot import ArrivalsSnapshot

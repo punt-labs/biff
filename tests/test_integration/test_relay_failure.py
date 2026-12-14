@@ -10,12 +10,9 @@ from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CallerIdentity
-from biff.client.connection import (
-    ClientIdentity,
-    DaemonClient,
-    DaemonError,
-    DaemonUnreachableError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError, DaemonUnreachableError
+from biff.client.identity import ClientIdentity
 from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig
 from biff.server.app import create_server

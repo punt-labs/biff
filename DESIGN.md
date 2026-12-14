@@ -2114,7 +2114,9 @@ visibility, and session independence.
 - `__main__.py`: −298 lines (366 deleted, 68 added — `_run()` + one-liners)
 - `src/biff/commands/`: +208 lines across 12 modules
 - `tests/test_commands/`: +71 tests running in 0.15s
-- Library API: `from biff.commands import who, CommandResult`
+- Library API: `from biff.commands import who`; the result type is
+  `from biff.command_result import CommandResult` (the package no longer
+  re-exports it, so `biff.commands` imports ten modules, the coupling limit)
 - MCP tools: unchanged (they call the relay directly, not the CLI commands)
 
 ## DES-023: E2E Test Harness — Status Line Polling Gap

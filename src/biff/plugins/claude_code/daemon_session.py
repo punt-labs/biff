@@ -13,7 +13,7 @@ from biff._stdlib import (
     sanitize_repo_name,
 )
 from biff.active_marker import ActiveMarker
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser

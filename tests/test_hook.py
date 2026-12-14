@@ -349,7 +349,7 @@ class TestHandleSessionStart:
                 return_value="jmf/biff-ka4",
             ),
             patch(
-                "biff._stdlib.expand_bead_id",
+                "biff.plan_marker.expand_bead_id",
                 return_value="biff-ka4: post-checkout hook",
             ),
         ):

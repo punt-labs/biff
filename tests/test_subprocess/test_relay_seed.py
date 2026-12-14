@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 
 if TYPE_CHECKING:
     from tests._biffd_process import Biffd

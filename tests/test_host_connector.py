@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import ClientIdentity
 from biff.client.host import HostConnector
+from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNudge
 from biff.run_dir import RunDir
 

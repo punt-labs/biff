@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonError
+from biff.client.identity import ClientIdentity
 from biff.daemon.server import BiffDaemon
 from tests.test_daemon.claude_seats import (
     ConsumingLogging,

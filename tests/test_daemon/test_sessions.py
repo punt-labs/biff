@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import ConnectionLostError, DaemonError
+from biff.client.errors import ConnectionLostError, DaemonError
 from biff.frame_reply import ErrorCode
 from biff.models import SessionEvent, UserSession
 from biff.relay import LocalRelay

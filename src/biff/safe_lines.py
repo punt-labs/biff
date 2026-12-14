@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Self, final
 
 from biff._formatting import terminal_safe
@@ -27,6 +28,15 @@ class SafeLines:
         self = super().__new__(cls)
         self._text = text
         return self
+
+    @staticmethod
+    def failed(exc: BaseException) -> None:
+        """Print why a command failed to stderr, each line cleaned for the terminal.
+
+        A failure can carry biffd's own text over several lines.
+        """
+        sys.stderr.write(f"{SafeLines(f'Error: {exc}')}\n")
+        sys.stderr.flush()
 
     def __str__(self) -> str:
         """Return the text with each line cleaned and the breaks kept."""

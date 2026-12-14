@@ -9,13 +9,10 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-from biff.client.connection import (
-    ClientIdentity,
-    ConnectionLostError,
-    DaemonClient,
-    DaemonError,
-)
+from biff.client.connection_port import DaemonConnection
+from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.failures import FAILURES
+from biff.client.identity import ClientIdentity
 from biff.server.mcp_looks import McpLooks
 from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError
@@ -32,7 +29,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-type Connect = Callable[[ClientIdentity], Awaitable[DaemonClient]]
+type Connect = Callable[[ClientIdentity], Awaitable[DaemonConnection]]
 type Action = Callable[[], Awaitable[None]]
 
 SETTLE_SECONDS: Final = 5.0
@@ -130,7 +127,7 @@ class McpLink:
     _cwd: str
     _connect: Connect
     _settle_seconds: float
-    _clients: dict[str, DaemonClient]
+    _clients: dict[str, DaemonConnection]
     _looks: McpLooks
     _pending: dict[str, _Pending]
     _settlements: set[asyncio.Task[None]]
@@ -157,7 +154,7 @@ class McpLink:
         self._lock = asyncio.Lock()
         return self
 
-    async def open(self, session_id: str) -> DaemonClient:
+    async def open(self, session_id: str) -> DaemonConnection:
         """Open a connection of its own to *session_id*, which the caller closes.
 
         It attaches to the session beside the connection the tools use, so a
@@ -261,7 +258,7 @@ class McpLink:
             logger.info("connection to biffd lost; opening it again")
             return await (await self._client(session_id)).request_held(method, **params)
 
-    async def _client(self, session_id: str) -> DaemonClient:
+    async def _client(self, session_id: str) -> DaemonConnection:
         async with self._lock:
             for other in [sid for sid in self._clients if sid != session_id]:
                 await self._settle(other)

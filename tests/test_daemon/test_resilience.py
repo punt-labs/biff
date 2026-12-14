@@ -9,11 +9,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff import commands
-from biff.client.connection import (
-    ConnectionLostError,
-    DaemonClient,
-    DaemonError,
-)
+from biff.client.connection import DaemonClient
+from biff.client.errors import ConnectionLostError, DaemonError
 from biff.command_result import CommandResult
 from biff.frame_reply import ErrorCode
 from biff.models import UnreadSummary, UserSession

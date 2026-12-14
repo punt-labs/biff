@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness

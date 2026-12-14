@@ -6,7 +6,6 @@ import asyncio
 import itertools
 import logging
 import os
-from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Self, final
 
@@ -14,32 +13,31 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from biff.client.environment import ClientEnvironment
+from biff.client.errors import (
+    ConnectionLostError,
+    DaemonError,
+    DaemonUnreachableError,
+    RequestTimeoutError,
+    UnprovenDaemonError,
+)
 from biff.client.held_reply import HeldReply
 from biff.frame_ack import Ack
 from biff.frame_base import MAX_FRAME_BYTES, PROTOCOL_VERSION
-from biff.frame_client import ClientType, Hello, Request, Subscribe
+from biff.frame_client import Hello, Request, Subscribe
 from biff.frame_proof import Challenge, Handshake, Proof
 from biff.frame_reply import ErrorCode, Reply
 from biff.frames import AnyFrame, Event, FrameError, Frames
 from biff.log_hint import LOG_HINT
-from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pydantic import JsonValue
 
+    from biff.client.identity import ClientIdentity
     from biff.run_dir_port import RunFiles
 
-__all__ = [
-    "ClientIdentity",
-    "ConnectionLostError",
-    "DaemonClient",
-    "DaemonError",
-    "DaemonUnreachableError",
-    "RequestTimeoutError",
-    "UnprovenDaemonError",
-]
+__all__ = ["DaemonClient"]
 
 logger = logging.getLogger(__name__)
 
@@ -51,75 +49,187 @@ _VERSION_FIX: Final = (
 )
 
 
-@dataclass(frozen=True)
-class ClientIdentity:
-    """Who a client is and where it runs: the caller facts of a hello."""
+@final
+class DaemonDialer:
+    """Opens a socket to biffd, checks its proof of the token and says hello."""
 
-    client: ClientType
-    session_id: str
-    cwd: str
-    main_agent_id: str = ""
-    user: str = ""
-    ends: bool = False
+    __slots__ = ("_identity", "_port", "_proof_timeout", "_run_dir")
 
-    def hello(self, mac: str) -> Hello:
-        """Return the hello that carries *mac* and these caller facts.
+    _run_dir: RunFiles
+    _identity: ClientIdentity
+    _port: int | None
+    _proof_timeout: float
+
+    def __new__(
+        cls,
+        run_dir: RunFiles,
+        identity: ClientIdentity,
+        port: int | None,
+        proof_timeout: float,
+    ) -> Self:
+        """Dial the daemon of *run_dir* on *port* (its recorded one when ``None``)."""
+        self = super().__new__(cls)
+        self._run_dir = run_dir
+        self._identity = identity
+        self._port = port
+        self._proof_timeout = proof_timeout
+        return self
+
+    async def open(self) -> tuple[ClientConnection, str]:
+        """Return the open socket and what biffd says it was seeded with.
 
         Raises:
-            ValueError: A caller fact is not one a hello accepts.
+            FileNotFoundError: No daemon has created a token.
+            PermissionError: The run directory or token file is not private.
+            ValueError: The token file does not hold a token.
+            DaemonUnreachableError: Nothing answers on the port, or the port
+                file is corrupt.
+            UnprovenDaemonError: The listener did not prove it holds the token.
+            ConnectionLostError: The daemon closed the connection, or did not
+                answer the hello in time.
+            DaemonError: The daemon refused the hello.
         """
-        return Hello(
-            mac=mac,
-            client=self.client,
-            session_id=self.session_id,
-            main_agent_id=self.main_agent_id,
-            cwd=self.cwd,
-            user=ClientEnvironment.user(self.user, os.environ),
-            ends=self.ends,
-            relay=ClientEnvironment.relay_seed(os.environ).to_wire(),
+        token = self._run_dir.read_token()
+        bound = self._bound_port()
+        ws = await self._connect(bound)
+        try:
+            mac = await self._handshake(ws, token, bound, self._proof_timeout)
+            hello = self._identity.hello(mac)
+            seeded = await self._say_hello(ws, hello, bound, self._proof_timeout)
+        except BaseException:
+            # Any exit, a cancellation included, that does not hand the socket to
+            # a client closes it: the daemon may already have attached the session.
+            await ws.close()
+            raise
+        return ws, seeded
+
+    def _bound_port(self) -> int:
+        """Return the port to dial: the one given, else the daemon's recorded one."""
+        if self._port is not None:
+            return self._port
+        try:
+            return self._run_dir.read_port()
+        except ValueError as exc:
+            msg = f"{exc}; remove it and start biffd with: biff daemon serve"
+            raise DaemonUnreachableError(msg) from exc
+
+    @staticmethod
+    async def _say_hello(
+        ws: ClientConnection, hello: Hello, port: int, timeout: float
+    ) -> str:
+        """Send *hello*, read the reply, and return what biffd says it was seeded with.
+
+        The caller closes *ws*.
+        """
+        try:
+            await ws.send(Frames.encode(hello))
+            frame = DaemonDialer._decode(
+                await asyncio.wait_for(ws.recv(), timeout=timeout)
+            )
+        except TimeoutError as exc:
+            msg = (
+                f"biffd did not answer the hello within {timeout:g}s; check "
+                f"it with: curl -s http://{_LOOPBACK}:{port}/health"
+            )
+            raise ConnectionLostError(msg) from exc
+        except ConnectionClosed as exc:
+            raise ConnectionLostError(DaemonDialer.why(exc)) from exc
+        except (FrameError, UnicodeDecodeError) as exc:
+            msg = "biffd sent an unreadable reply to the hello"
+            raise ConnectionLostError(msg) from exc
+        if not isinstance(frame, Reply):
+            msg = f"biffd answered hello with a {frame.type} frame"
+            raise ConnectionLostError(msg)
+        if frame.error is not None:
+            raise DaemonError(frame.error.code, frame.error.message)
+        result = frame.result
+        seeded = result.get("relay_seed") if isinstance(result, dict) else None
+        return seeded if isinstance(seeded, str) else ""
+
+    @staticmethod
+    async def _connect(port: int) -> ClientConnection:
+        """Open the WebSocket, telling a missing daemon from a wrong listener."""
+        try:
+            # proxy=None: the daemon is on this machine, never behind a proxy that
+            # the environment's HTTP_PROXY or WS_PROXY would otherwise name.
+            return await connect(
+                f"ws://{_LOOPBACK}:{port}/",
+                open_timeout=_OPEN_TIMEOUT_SECONDS,
+                max_size=MAX_FRAME_BYTES,
+                proxy=None,
+            )
+        except InvalidHandshake as exc:
+            msg = (
+                f"the listener on {_LOOPBACK}:{port} is not biffd (it did not "
+                "complete a WebSocket handshake); no credential was sent"
+            )
+            raise UnprovenDaemonError(msg) from exc
+        except (OSError, TimeoutError) as exc:
+            msg = (
+                f"biffd is not answering on {_LOOPBACK}:{port}; start it with: "
+                "biff daemon serve"
+            )
+            raise DaemonUnreachableError(msg) from exc
+
+    @staticmethod
+    def _decode(raw: str | bytes) -> AnyFrame:
+        """Decode a frame from the daemon, naming a protocol version mismatch.
+
+        Raises:
+            DaemonError: The daemon speaks another protocol version, whatever
+                shape its frame has.
+            FrameError: The frame is not valid.
+            UnicodeDecodeError: A binary frame is not UTF-8.
+        """
+        text = raw if isinstance(raw, str) else raw.decode()
+        version = Frames.version_of(text)
+        if version is not None and version != PROTOCOL_VERSION:
+            msg = (
+                f"biffd speaks protocol {version}, this client speaks "
+                f"{PROTOCOL_VERSION}; {_VERSION_FIX}"
+            )
+            raise DaemonError(ErrorCode.UNSUPPORTED_VERSION, msg)
+        return Frames.decode(text)
+
+    @staticmethod
+    def why(exc: ConnectionClosed) -> str:
+        """Describe a close with its code and reason."""
+        if exc.rcvd is None:
+            return "biffd closed the connection without a close frame"
+        return DaemonDialer.closed_text(exc.rcvd.code, exc.rcvd.reason)
+
+    @staticmethod
+    def closed_text(code: int | None, reason: str | None) -> str:
+        why = ClientEnvironment.without_secrets(reason or "no reason given", os.environ)
+        return f"biffd closed the connection (code {code}: {why})"
+
+    @staticmethod
+    async def _handshake(
+        ws: ClientConnection, token: str, port: int, timeout: float
+    ) -> str:
+        """Verify the daemon's proof of *token*; return the MAC for the hello.
+
+        Raises unless the peer proves it holds *token*; the caller closes *ws*.
+        Only a MAC bound to this connection's two nonces leaves the process.
+        """
+        challenge = Challenge.fresh()
+        failure = (
+            f"the listener on {_LOOPBACK}:{port} did not prove it is biffd; no "
+            "credential was sent. See what owns the port with: "
+            f"lsof -nP -iTCP:{port} -sTCP:LISTEN"
         )
-
-
-# Not frozen: raising sets ``__traceback__``, which a frozen dataclass rejects.
-@dataclass(eq=False)
-class DaemonError(UnloggableError):
-    """The daemon refused a frame; ``code`` says why."""
-
-    code: ErrorCode
-    _message: str
-
-    def __post_init__(self) -> None:
-        """Mask relay secrets in the daemon's message; set the log code."""
-        self._message = ClientEnvironment.without_secrets(self._message, os.environ)
-        self._log_code = f"biffd answered {self.code.value}"
-        # BaseException keeps the constructor arguments, so a pickle or a handler
-        # that formats ``args`` would otherwise carry the unmasked message.
-        super().__init__(self.code, self._message)
-
-    @property
-    def message(self) -> str:
-        """The daemon's words, with relay secrets masked."""
-        return self._message
-
-    def __str__(self) -> str:
-        """Return the daemon's message."""
-        return self._message
-
-
-class UnprovenDaemonError(ConnectionError):
-    """The listener did not prove it holds the biffd token; no credential was sent."""
-
-
-class DaemonUnreachableError(ConnectionError):
-    """Nothing answers where biffd should be, or its port record is unusable."""
-
-
-class ConnectionLostError(ConnectionError):
-    """The daemon closed the connection, or answered with something unreadable."""
-
-
-class RequestTimeoutError(TimeoutError):
-    """The daemon did not answer a request in time."""
+        try:
+            await ws.send(Frames.encode(challenge))
+            proof = DaemonDialer._decode(
+                await asyncio.wait_for(ws.recv(), timeout=timeout)
+            )
+        except (TimeoutError, ConnectionClosed, FrameError, UnicodeDecodeError) as exc:
+            raise UnprovenDaemonError(failure) from exc
+        if isinstance(proof, Reply) and proof.error is not None:
+            raise DaemonError(proof.error.code, proof.error.message)
+        if not isinstance(proof, Proof) or not proof.valid_for(challenge, token):
+            raise UnprovenDaemonError(failure)
+        return Handshake.client_mac(token, proof.daemon_nonce, challenge.client_nonce)
 
 
 @final
@@ -197,50 +307,9 @@ class DaemonClient:
                 ``BIFF_RELAY_*`` settings differ from the ones biffd was started
                 with, or it speaks another protocol version.
         """
-        token = run_dir.read_token()
-        bound = cls._port(run_dir, port)
-        ws = await cls._open(bound)
-        try:
-            mac = await cls._handshake(ws, token, bound, proof_timeout)
-            hello = identity.hello(mac)
-            seeded = await cls._say_hello(ws, hello, bound, proof_timeout)
-        except BaseException:
-            # Any exit, a cancellation included, that does not hand the socket to
-            # a client closes it: the daemon may already have attached the session.
-            await ws.close()
-            raise
+        dialer = DaemonDialer(run_dir, identity, port, proof_timeout)
+        ws, seeded = await dialer.open()
         return cls(ws, request_timeout, seeded)
-
-    @classmethod
-    async def _say_hello(
-        cls, ws: ClientConnection, hello: Hello, port: int, timeout: float
-    ) -> str:
-        """Send *hello*, read the reply, and return what biffd says it was seeded with.
-
-        The caller closes *ws*.
-        """
-        try:
-            await ws.send(Frames.encode(hello))
-            frame = cls._decode(await asyncio.wait_for(ws.recv(), timeout=timeout))
-        except TimeoutError as exc:
-            msg = (
-                f"biffd did not answer the hello within {timeout:g}s; check "
-                f"it with: curl -s http://{_LOOPBACK}:{port}/health"
-            )
-            raise ConnectionLostError(msg) from exc
-        except ConnectionClosed as exc:
-            raise ConnectionLostError(cls._why(exc)) from exc
-        except (FrameError, UnicodeDecodeError) as exc:
-            msg = "biffd sent an unreadable reply to the hello"
-            raise ConnectionLostError(msg) from exc
-        if not isinstance(frame, Reply):
-            msg = f"biffd answered hello with a {frame.type} frame"
-            raise ConnectionLostError(msg)
-        if frame.error is not None:
-            raise DaemonError(frame.error.code, frame.error.message)
-        result = frame.result
-        seeded = result.get("relay_seed") if isinstance(result, dict) else None
-        return seeded if isinstance(seeded, str) else ""
 
     @property
     def relay_seed(self) -> str:
@@ -249,102 +318,6 @@ class DaemonClient:
         Empty from a biffd that does not say.  It names variables, never values.
         """
         return self._relay_seed
-
-    @staticmethod
-    def _port(run_dir: RunFiles, port: int | None) -> int:
-        """Return the port to dial: *port*, else the daemon's recorded one."""
-        if port is not None:
-            return port
-        try:
-            return run_dir.read_port()
-        except ValueError as exc:
-            msg = f"{exc}; remove it and start biffd with: biff daemon serve"
-            raise DaemonUnreachableError(msg) from exc
-
-    @staticmethod
-    async def _open(port: int) -> ClientConnection:
-        """Open the WebSocket, telling a missing daemon from a wrong listener."""
-        try:
-            # proxy=None: the daemon is on this machine, never behind a proxy that
-            # the environment's HTTP_PROXY or WS_PROXY would otherwise name.
-            return await connect(
-                f"ws://{_LOOPBACK}:{port}/",
-                open_timeout=_OPEN_TIMEOUT_SECONDS,
-                max_size=MAX_FRAME_BYTES,
-                proxy=None,
-            )
-        except InvalidHandshake as exc:
-            msg = (
-                f"the listener on {_LOOPBACK}:{port} is not biffd (it did not "
-                "complete a WebSocket handshake); no credential was sent"
-            )
-            raise UnprovenDaemonError(msg) from exc
-        except (OSError, TimeoutError) as exc:
-            msg = (
-                f"biffd is not answering on {_LOOPBACK}:{port}; start it with: "
-                "biff daemon serve"
-            )
-            raise DaemonUnreachableError(msg) from exc
-
-    @staticmethod
-    def _decode(raw: str | bytes) -> AnyFrame:
-        """Decode a frame from the daemon, naming a protocol version mismatch.
-
-        Raises:
-            DaemonError: The daemon speaks another protocol version, whatever
-                shape its frame has.
-            FrameError: The frame is not valid.
-            UnicodeDecodeError: A binary frame is not UTF-8.
-        """
-        text = raw if isinstance(raw, str) else raw.decode()
-        version = Frames.version_of(text)
-        if version is not None and version != PROTOCOL_VERSION:
-            msg = (
-                f"biffd speaks protocol {version}, this client speaks "
-                f"{PROTOCOL_VERSION}; {_VERSION_FIX}"
-            )
-            raise DaemonError(ErrorCode.UNSUPPORTED_VERSION, msg)
-        return Frames.decode(text)
-
-    @staticmethod
-    def _why(exc: ConnectionClosed) -> str:
-        """Describe a close with its code and reason."""
-        if exc.rcvd is None:
-            return "biffd closed the connection without a close frame"
-        return DaemonClient._closed_text(exc.rcvd.code, exc.rcvd.reason)
-
-    @staticmethod
-    def _closed_text(code: int | None, reason: str | None) -> str:
-        why = ClientEnvironment.without_secrets(reason or "no reason given", os.environ)
-        return f"biffd closed the connection (code {code}: {why})"
-
-    @staticmethod
-    async def _handshake(
-        ws: ClientConnection, token: str, port: int, timeout: float
-    ) -> str:
-        """Verify the daemon's proof of *token*; return the MAC for the hello.
-
-        Raises unless the peer proves it holds *token*; the caller closes *ws*.
-        Only a MAC bound to this connection's two nonces leaves the process.
-        """
-        challenge = Challenge.fresh()
-        failure = (
-            f"the listener on {_LOOPBACK}:{port} did not prove it is biffd; no "
-            "credential was sent. See what owns the port with: "
-            f"lsof -nP -iTCP:{port} -sTCP:LISTEN"
-        )
-        try:
-            await ws.send(Frames.encode(challenge))
-            proof = DaemonClient._decode(
-                await asyncio.wait_for(ws.recv(), timeout=timeout)
-            )
-        except (TimeoutError, ConnectionClosed, FrameError, UnicodeDecodeError) as exc:
-            raise UnprovenDaemonError(failure) from exc
-        if isinstance(proof, Reply) and proof.error is not None:
-            raise DaemonError(proof.error.code, proof.error.message)
-        if not isinstance(proof, Proof) or not proof.valid_for(challenge, token):
-            raise UnprovenDaemonError(failure)
-        return Handshake.client_mac(token, proof.daemon_nonce, challenge.client_nonce)
 
     @property
     def pending_events(self) -> int:
@@ -454,7 +427,7 @@ class DaemonClient:
             try:
                 await self._ws.send(Frames.encode(build(request_id)))
             except ConnectionClosed as exc:
-                raise ConnectionLostError(self._why(exc)) from exc
+                raise ConnectionLostError(DaemonDialer.why(exc)) from exc
             # The reader may have stopped while the frame was sent, after it
             # failed the waiters that existed then.
             self._require_open()
@@ -492,9 +465,11 @@ class DaemonClient:
                     self._events.put_nowait(frame)
                 else:
                     logger.warning("ignoring a %s frame from biffd", frame.type)
-            reason = self._closed_text(self._ws.close_code, self._ws.close_reason)
+            reason = DaemonDialer.closed_text(
+                self._ws.close_code, self._ws.close_reason
+            )
         except ConnectionClosed as exc:
-            reason = self._why(exc)
+            reason = DaemonDialer.why(exc)
         except (FrameError, UnicodeDecodeError) as exc:
             reason = f"biffd sent a frame this client cannot read ({exc})"
             logger.warning("%s", reason)

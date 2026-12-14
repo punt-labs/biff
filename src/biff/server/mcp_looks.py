@@ -5,14 +5,14 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from pydantic import JsonValue
 
-    from biff.client.connection import DaemonClient
+    from biff.client.connection_port import DaemonConnection
 
 __all__ = ["McpLooks"]
 
@@ -31,13 +31,15 @@ class McpLooks:
 
     __slots__ = ("_clients", "_closed", "_generation", "_lock", "_open")
 
-    _open: Callable[[str], Awaitable[DaemonClient]]
-    _clients: dict[str, DaemonClient]
+    _open: Callable[[str], Awaitable[DaemonConnection]]
+    _clients: dict[str, DaemonConnection]
     _generation: int
     _closed: bool
     _lock: asyncio.Lock
 
-    def __new__(cls, open_session: Callable[[str], Awaitable[DaemonClient]]) -> Self:
+    def __new__(
+        cls, open_session: Callable[[str], Awaitable[DaemonConnection]]
+    ) -> Self:
         """Look through the connections *open_session* opens."""
         self = super().__new__(cls)
         self._open = open_session

@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast
 
 from biff.cli_events import EventPump
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from biff.frames import Event
 
 if TYPE_CHECKING:

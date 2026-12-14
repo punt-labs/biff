@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from biff._stdlib import expand_bead_id
+from biff.plan_marker import PlanMarker
 
 
 class TestExpandBeadId:
@@ -121,3 +122,15 @@ class TestExpandBeadId:
     )
     def test_non_matching_patterns(self, message: str) -> None:
         assert expand_bead_id(message) == message
+
+
+def test_plan_marker_expands_a_bead_id_to_its_title() -> None:
+    bd_output = json.dumps([{"title": "Marker title"}])
+    with patch("biff._stdlib.subprocess.run") as mock_run:
+        mock_run.return_value.returncode = 0
+        mock_run.return_value.stdout = bd_output
+        assert PlanMarker.expanded("biff-ka4") == "biff-ka4: Marker title"
+
+
+def test_plan_marker_leaves_other_text_alone() -> None:
+    assert PlanMarker.expanded("reviewing PR #64") == "reviewing PR #64"

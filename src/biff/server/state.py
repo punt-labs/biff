@@ -24,6 +24,7 @@ from biff.session_routing import SessionRouting
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from biff.config_files_port import ConfigFiles
     from biff.repo_toggle_port import RepoToggle
     from biff.status_display import StatusDisplay
 
@@ -51,6 +52,9 @@ class ServerState:
     # What the ``biff`` enable/disable tool runs.  Required: ``cli`` builds it
     # with every tool's installer, so a state cannot skip their permissions.
     toggle: RepoToggle
+    # The repo's config files, read and written by the relay and poll tools.
+    # Required for the same reason: ``cli`` builds the concrete files.
+    config_files: ConfigFiles
     # Whether biff is off in this checkout, and where the checkout is.
     checkout: Checkout
     # Writes the status file and speaks walls.  Required: ``cli`` builds it with

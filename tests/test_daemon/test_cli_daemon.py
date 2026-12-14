@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from biff.__main__ import app
 from biff._stdlib import biff_data_dir
 from biff.cli_daemon import DaemonCommand
-from biff.client.connection import DaemonUnreachableError
+from biff.client.errors import DaemonUnreachableError
 from biff.client.nudge import DaemonNudge
 from biff.command_result import CommandResult
 from biff.daemon import methods as methods_module

@@ -71,11 +71,11 @@ def expand_branch_plan(branch: str) -> str:
     the title.  Otherwise return the branch name as-is, prefixed
     with ``→`` to indicate automatic provenance.
     """
-    from biff._stdlib import expand_bead_id
     from biff.models import truncate_plan
+    from biff.plan_marker import PlanMarker
 
     m = _BEAD_BRANCH_RE.search(branch)
-    return truncate_plan(f"→ {expand_bead_id(m.group()) if m else branch}")
+    return truncate_plan(f"→ {PlanMarker.expanded(m.group()) if m else branch}")
 
 
 def repo_common_root(data: dict[str, object] | None = None) -> str:

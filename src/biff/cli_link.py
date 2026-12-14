@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 from biff.cli_daemon_wire import WireResult
 from biff.cli_events import EventPump
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
-from biff.client.connection import DaemonError
+from biff.client.errors import DaemonError
 from biff.talk_reading import TalkReading
 from biff.unloggable import UnloggableError
 from biff.unreadable_reply import UnreadableReplyError

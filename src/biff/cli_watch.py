@@ -11,7 +11,7 @@ import sys
 from typing import TYPE_CHECKING, Self, final
 
 from biff.cli_daemon import DaemonCommand
-from biff.client.connection import ConnectionLostError
+from biff.client.errors import ConnectionLostError
 from biff.safe_lines import SafeLines
 
 if TYPE_CHECKING:
