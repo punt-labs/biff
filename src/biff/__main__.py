@@ -31,7 +31,7 @@ from typing import Annotated
 import typer
 
 from biff._cli_runtime import CliInvocation
-from biff.cli_app import CliApp
+from biff.cli_app import build_app
 from biff.cli_daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli_direct_wall import DirectWall
 from biff.cli_key import KeyCli
@@ -86,7 +86,7 @@ def _suppress_nats_noise() -> None:
     logging.getLogger("asyncio").addFilter(_EOF_FILTER)
 
 
-app = CliApp.build()
+app = build_app()
 session_app = typer.Typer(help="Create, list, select and end named CLI sessions.")
 app.add_typer(session_app, name="session")
 
