@@ -32,32 +32,35 @@ class AttestationVerdict:
     standing: str
     text: str
 
+    @final
+    @dataclass(frozen=True, slots=True)
+    class Signer:
+        """The owner a verified attestation names, and what this machine knows."""
+
+        owner: str
+        who: str
+        standing: str
+        pinned: bool
+
     @classmethod
     def signed(
-        cls,
-        owner: str,
-        who: str,
-        standing: str,
-        expiry: str,
-        *,
-        live: bool,
-        pinned: bool,
+        cls, signer: AttestationVerdict.Signer, expiry: str, *, live: bool
     ) -> AttestationVerdict:
         """Judge a signature that verifies: live or expired, pinned or not."""
         outcome = f"valid until {expiry}" if live else f"expired {expiry}"
-        if pinned:
+        if signer.pinned:
             return cls(
-                owner,
+                signer.owner,
                 "valid" if live else "expired",
-                standing,
-                f"authorized by {who}: {outcome}",
+                signer.standing,
+                f"authorized by {signer.who}: {outcome}",
             )
         text = (
-            f"authorized by {who}: signature verifies against the key published "
-            f"under that name; nothing local confirms that key; {outcome}"
+            f"authorized by {signer.who}: signature verifies against the key "
+            f"published under that name; nothing local confirms that key; {outcome}"
         )
         state = "unpinned" if live else "unpinned-expired"
-        return cls(owner, state, standing, text)
+        return cls(signer.owner, state, signer.standing, text)
 
     def as_json(self) -> dict[str, str]:
         """Return the verdict as ``biff --json key show`` reports it."""
