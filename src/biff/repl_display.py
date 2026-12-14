@@ -41,7 +41,7 @@ class ReplDisplay:
         """Render a local ``[HH:MM] `` prefix, or ``""`` when timestamps are off.
 
         *when* is the instant to render (the caller passes the current time
-        per message); it is normalized to the local timezone before
+        for each render pass); it is normalized to the local timezone before
         formatting.  Kept as a parameter so the renderer is a pure function
         of its input and can be tested deterministically.
         """
