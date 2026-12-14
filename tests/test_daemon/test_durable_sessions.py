@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
-from biff.daemon.durable_file import DurableFile
+from biff.daemon.durable_file import replace_durably
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.resolver import ResolveError
 from biff.daemon.server import SESSION_SWEEP_SECONDS, BiffDaemon
@@ -612,13 +612,13 @@ async def test_a_first_hello_writes_its_record_once(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writes: list[Path] = []
-    write = DurableFile.replace
+    write = replace_durably
 
     def counting(directory: Path, name: str, text: str) -> None:
         writes.append(directory / name)
         write(directory, name, text)
 
-    monkeypatch.setattr(DurableFile, "replace", staticmethod(counting))
+    monkeypatch.setattr("biff.daemon.harness_records.replace_durably", counting)
 
     await _connect(harness, harness.daemon, "s-once")
 

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 from pydantic import ValidationError
 
-from biff.daemon.durable_file import DurableFile, UnsyncedError
+from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.spill_entry import Spilled, SpillKey
 
 if TYPE_CHECKING:
@@ -266,7 +266,7 @@ class SpillFile:
             snapshot["supersedes"] = supersedes
         text = json.dumps(snapshot)
         try:
-            DurableFile.replace(path.parent, path.name, text)
+            replace_durably(path.parent, path.name, text)
         except UnsyncedError:
             logger.warning("%s is written; its directory is not synced", path)
 
@@ -359,7 +359,7 @@ class SpillFile:
             "; ".join(self._describe(item) for item in bad),
         )
         try:
-            DurableFile.replace(aside.parent, aside.name, json.dumps({"spilled": bad}))
+            replace_durably(aside.parent, aside.name, json.dumps({"spilled": bad}))
         except OSError:
             self._carried.extend(bad)
             self._carried_to = aside
@@ -379,7 +379,7 @@ class SpillFile:
             return
         try:
             text = json.dumps({"spilled": self._carried})
-            DurableFile.replace(aside.parent, aside.name, text)
+            replace_durably(aside.parent, aside.name, text)
         except OSError:
             return
         self._carried = []

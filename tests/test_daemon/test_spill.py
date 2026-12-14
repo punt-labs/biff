@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from biff.commands._result import CommandResult
-from biff.daemon.durable_file import DurableFile, UnsyncedError
+from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.handback import Handback
 from biff.daemon.outbox import Outbox
 from biff.daemon.relay_identity import RelayIdentity
@@ -269,7 +269,7 @@ async def test_a_spill_whose_directory_could_not_be_synced_is_a_written_spill(
         msg = "no sync"
         raise OSError(msg)
 
-    monkeypatch.setattr(DurableFile, "_sync_directory", staticmethod(failing))
+    monkeypatch.setattr("biff.daemon.durable_file._sync_directory", failing)
     with caplog.at_level(logging.WARNING):
         _spill(tmp_path).hold(session, [_message("m1")])
 
@@ -283,9 +283,9 @@ def test_a_failed_directory_sync_is_told_apart_from_a_failed_write(
         msg = "no sync"
         raise OSError(msg)
 
-    monkeypatch.setattr(DurableFile, "_sync_directory", staticmethod(failing))
+    monkeypatch.setattr("biff.daemon.durable_file._sync_directory", failing)
     with pytest.raises(UnsyncedError):
-        DurableFile.replace(tmp_path, "f.json", "text")
+        replace_durably(tmp_path, "f.json", "text")
 
     assert (tmp_path / "f.json").read_text() == "text"
 
@@ -391,8 +391,8 @@ async def test_a_session_made_after_the_seal_is_sealed_too(harness: Harness) -> 
 def test_a_durable_file_is_replaced_whole_and_private(tmp_path: Path) -> None:
     directory = tmp_path / "private"
 
-    DurableFile.replace(directory, "file.json", "one")
-    DurableFile.replace(directory, "file.json", "two")
+    replace_durably(directory, "file.json", "one")
+    replace_durably(directory, "file.json", "two")
 
     path = directory / "file.json"
     assert (
@@ -406,7 +406,7 @@ def test_a_durable_file_is_replaced_whole_and_private(tmp_path: Path) -> None:
 def test_a_failed_replace_leaves_the_old_file_and_no_temporary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    DurableFile.replace(tmp_path, "file.json", "old")
+    replace_durably(tmp_path, "file.json", "old")
 
     def failing(_fd: int) -> None:
         msg = "disk full"
@@ -414,7 +414,7 @@ def test_a_failed_replace_leaves_the_old_file_and_no_temporary(
 
     monkeypatch.setattr("os.fsync", failing)
     with pytest.raises(OSError, match="disk full"):
-        DurableFile.replace(tmp_path, "file.json", "new")
+        replace_durably(tmp_path, "file.json", "new")
 
     left = [p.name for p in tmp_path.iterdir()]
     assert ((tmp_path / "file.json").read_text(), left) == ("old", ["file.json"])
@@ -1315,7 +1315,7 @@ def test_a_clock_behind_the_unread_file_still_ranks_new_snapshots_above_it(
 
     assert sorted(m.body for item in got.values() for m in item.messages) == ["FRESH"]
 
-    DurableFile.replace(
+    replace_durably(
         primary.parent,
         primary.name,
         json.dumps(
@@ -1392,14 +1392,14 @@ def test_entries_that_could_not_be_set_aside_are_not_lost_by_the_next_write(
     data = json.loads(primary.read_text())
     data["spilled"].append({"session_id": "s-bad-marker", "held": [{}]})
     primary.write_text(json.dumps(data))
-    real = DurableFile.replace
+    real = replace_durably
 
     def refusing(directory: pathlib.Path, name: str, text: str) -> None:
         if ".corrupt-" in name:
             raise OSError(errno.ENOSPC, "no space left")
         real(directory, name, text)
 
-    monkeypatch.setattr(DurableFile, "replace", staticmethod(refusing))
+    monkeypatch.setattr("biff.daemon.spill_file.replace_durably", refusing)
     spill = SpillFile(primary, fallback)
     kept = spill.read()
     spill.write(kept)  # the next write must not drop the entry it could not set aside
