@@ -72,7 +72,7 @@ def __getattr__(name: str) -> object:
     # Attribute re-exports (import from a submodule).
     attrs: dict[str, tuple[str, str]] = {
         "CliContext": ("biff.cli_context", "CliContext"),
-        "CommandResult": ("biff.commands", "CommandResult"),
+        "CommandResult": ("biff.command_result", "CommandResult"),
         "load_cli_config": ("biff.config", "load_cli_config"),
         "load_mcp_config": ("biff.config", "load_mcp_config"),
         "BiffConfig": ("biff.models", "BiffConfig"),
