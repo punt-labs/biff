@@ -73,3 +73,4 @@
 {"ts":"2026-12-14T13:24:53Z","commit":"97f18087","source":null,"modules_scanned":367,"violations":67,"verdict":"pass","added":[],"removed":["biff.cli_daemon -> biff.commands","biff.cli_key -> biff.commands","biff.cli_repl -> biff.commands"]}
 {"ts":"2026-12-14T13:37:50Z","commit":"2f4e7625","source":null,"modules_scanned":368,"violations":67,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T13:42:42Z","commit":"90471e49","source":null,"modules_scanned":368,"violations":65,"verdict":"pass","added":[],"removed":["biff._cli_runtime -> biff.server.status_display","biff.cli_display -> biff.server.status_display"]}
+{"ts":"2026-12-14T13:44:33Z","commit":"a6c71b58","source":null,"modules_scanned":369,"violations":64,"verdict":"pass","added":[],"removed":["biff._cli_runtime -> biff.server.state"]}

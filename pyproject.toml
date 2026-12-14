@@ -433,6 +433,7 @@ prefixes = [
     "logging_config",
     "marker_error",
     "marker_paths",
+    "repo_toggle_port",
     "models",
     "nostr_attest",
     "nostr_bech32",
@@ -882,7 +883,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 65
+allow = 64
 
 [tool.oo-ratchet.goal.design]
 allow = 8

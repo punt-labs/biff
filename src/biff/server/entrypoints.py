@@ -13,8 +13,9 @@ from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
 
 if TYPE_CHECKING:
+    from biff.repo_toggle_port import RepoToggle
     from biff.server.channel_server import ChannelServer
-    from biff.server.state import RepoToggle, ServerState
+    from biff.server.state import ServerState
     from biff.status_display import StatusDisplay
 
 _User = Annotated[

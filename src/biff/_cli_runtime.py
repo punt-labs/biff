@@ -17,7 +17,7 @@ from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry
 from biff.relay_check import LocalRelayCheck
 from biff.repo_toggle import EnablementToggle
-from biff.server.state import RepoToggle
+from biff.repo_toggle_port import RepoToggle
 from biff.usage import UsageCapture
 
 if TYPE_CHECKING:

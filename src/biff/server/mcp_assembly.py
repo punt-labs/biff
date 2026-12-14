@@ -19,9 +19,10 @@ from biff.server.daemon_write_tools import DaemonWriteTools
 from biff.server.launch import McpLaunch
 
 if TYPE_CHECKING:
+    from biff.repo_toggle_port import RepoToggle
     from biff.server.channel_server import ChannelServer
     from biff.server.mcp_link import McpLink
-    from biff.server.state import RepoToggle, ServerState
+    from biff.server.state import ServerState
     from biff.status_display import StatusDisplay
 
 __all__ = ["McpAssembly"]

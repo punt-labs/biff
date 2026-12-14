@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from biff.checkout import Checkout
 from biff.models import BiffConfig
-from biff.server.state import RepoToggle, ServerState
+from biff.repo_toggle_port import RepoToggle
+from biff.server.state import ServerState
 from biff.tty import generate_tty
 
 if TYPE_CHECKING:

@@ -1,7 +1,4 @@
 {
-  "biff._cli_runtime": [
-    "biff.server.state"
-  ],
   "biff.cli_app": [
     "biff.daemon.app"
   ],
