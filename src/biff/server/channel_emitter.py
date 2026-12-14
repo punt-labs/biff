@@ -44,7 +44,11 @@ class RetriesExhaustedError(TimeoutError):
 
 @final
 class _HeldKinds:
-    """The kinds held for a later try, each with the time it is due."""
+    """The kinds held for a later try, each with the time it is due.
+
+    It lives here, not in its own module: the layer table classes a new
+    ``server`` module as the outermost ring, which this ring may not import.
+    """
 
     _clock: Callable[[], float]
     _give_up: Callable[[EventKind, RetriesExhaustedError], None]
