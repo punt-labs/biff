@@ -137,6 +137,7 @@ biff.daemon.session_pointer,core,adapters,yes,"the repo's pointed session, read 
 biff.daemon.session_restore,daemon,application,no,
 biff.daemon.session_select,core,application,yes,chooses a stored session; the CLI and biffd both call it
 biff.daemon.session_standing,daemon,application,no,
+biff.session_selector_factory,core,adapters,yes,"builds the selector over the stored-session adapters for the CLI"
 biff.daemon.session_store,core,adapters,yes,the stored session records are one file the CLI and biffd both read and write
 biff.daemon.session_sweep,daemon,application,no,
 biff.daemon.session_verbs,daemon,application,no,
@@ -144,6 +145,9 @@ biff.daemon.sessions,daemon,application,no,
 biff.daemon.spill,daemon,application,no,
 biff.daemon.spill_entry,daemon,application,no,
 biff.daemon.spill_file,daemon,adapters,yes,owns durable files on disk through durable_file
+biff.daemon.spill_wiring,daemon,adapters,yes,builds the spill over its files and relay-seed key
+biff.daemon.relay_wiring,daemon,adapters,yes,chooses the daemon's session resolver and relay pool
+biff.daemon.disk_resolver,daemon,adapters,yes,reads a hello's session configuration from the repository on disk
 biff.daemon.subscription,daemon,application,no,
 biff.daemon.talk_channel,daemon,application,no,
 biff.daemon.talk_feed,daemon,application,no,
@@ -155,6 +159,8 @@ biff.daemon.unread_files,daemon,adapters,yes,writes per-session files through th
 biff.daemon.wakes,daemon,domain,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
 biff.default_port,core,domain,yes,the loopback port biffd listens on by default
+biff.mcp_invocation,core,adapters,yes,"what the root CLI hands the MCP entry: user, usage pipeline, toggle, display"
+biff.hooks_notice,core,domain,yes,the notice every surface prints when no git hooks directory resolves
 biff.deferred_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.dispatch,cli,application,yes,parses a REPL line and runs it in-process through the commands
 biff.doctor,setup,application,yes,"orchestrates every environment check; it also probes NATS, which a setup-application module may not import"
@@ -170,6 +176,7 @@ biff.frame_reply,core,domain,no,
 biff.frames,core,domain,no,
 biff.git_hooks,setup,adapters,no,
 biff.harness_record_port,daemon,application,no,
+biff.stamp_reader,daemon,application,no,
 biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,no,

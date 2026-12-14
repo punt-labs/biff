@@ -17,19 +17,16 @@ from typing import TYPE_CHECKING, Self, final
 from websockets.asyncio.server import Server, ServerConnection, serve
 
 from biff.daemon.connection import ConnectionHandler, DaemonCore
-from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import READ_BUDGET_BYTES, Methods
-from biff.daemon.relays import RelayPool
-from biff.daemon.resolver import DiskResolver
-from biff.daemon.seed_key import SeedKey
+from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.seed_record import SeedRecord
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore
 from biff.daemon.session_sweep import SessionSweeper
 from biff.daemon.sessions import SessionTable
-from biff.daemon.spill import Spill
+from biff.daemon.spill_wiring import SpillWiring
 from biff.daemon.tasks import spawn_supervised
 from biff.frame_base import MAX_FRAME_BYTES
 from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
@@ -41,6 +38,7 @@ if TYPE_CHECKING:
     from biff.daemon.resolver import SessionResolver
     from biff.daemon.session_store import CliSessionStore
     from biff.daemon.sessions import SessionStatus
+    from biff.daemon.spill import Spill
     from biff.run_dir import RunDir
 
 __all__ = ["BiffDaemon", "DaemonStatus"]
@@ -147,16 +145,11 @@ class BiffDaemon:
         self._run_dir = run_dir
         self._port = port
         relay_seed = relays.relay_seed
-        resolver = CredentialsHomeResolver(
-            relays.resolver or DiskResolver(), relay_seed
-        )
-        pool = RelayPool(relays.relay_factory or RelayPool.selecting())
+        wiring = RelayWiring(relays.resolver, relays.relay_factory, relay_seed)
+        resolver = wiring.resolver()
+        pool = wiring.pool()
         records = HarnessRecords(sessions.root.parent / "harness-sessions", relay_seed)
-        spill = Spill(
-            sessions.root.parent / "handback-spill.json",
-            run_dir.path / "handback-spill.json",
-            SeedKey(run_dir.path / "relay-seed.key"),
-        )
+        spill = SpillWiring(sessions.root.parent, run_dir.path).build()
         live = SessionTable(
             heartbeat_interval=timings.heartbeat_interval,
             org_refresh_interval=timings.org_refresh_interval,

@@ -369,7 +369,9 @@ prefixes = [
     "unread_file",
     "config",
     "daemon.session_lock",
+    "mcp_invocation",
     "daemon.session_pointer",
+    "session_selector_factory",
     "daemon.session_store",
     "ethos_team",
     "identity",
@@ -419,6 +421,7 @@ prefixes = [
     "config_failure",
     "data",
     "default_port",
+    "hooks_notice",
     "failure_log",
     "formatting",
     "frame_ack",
@@ -486,6 +489,9 @@ prefixes = [
     "daemon.seed_record",
     "daemon.server",
     "daemon.spill_file",
+    "daemon.spill_wiring",
+    "daemon.relay_wiring",
+    "daemon.disk_resolver",
     "daemon.unread_files",
     "local_tty_names",
     "nats_connection",
@@ -578,6 +584,7 @@ prefixes = [
     "daemon.talk_methods",
     "daemon.uncancellable",
     "harness_record_port",
+    "stamp_reader",
     "session_registry",
     "talk_lines",
     "talk_outbox",
@@ -885,7 +892,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 55
+allow = 43
 
 [tool.oo-ratchet.goal.design]
 allow = 8
@@ -894,7 +901,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 38
+allow = 37
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

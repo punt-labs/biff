@@ -38,27 +38,6 @@
   "biff.config": [
     "biff.relay_config"
   ],
-  "biff.daemon.heartbeat": [
-    "biff.daemon.activity_stamp"
-  ],
-  "biff.daemon.relays": [
-    "biff.relay_select"
-  ],
-  "biff.daemon.resolver": [
-    "biff.config"
-  ],
-  "biff.daemon.session_end": [
-    "biff.daemon.unread_files"
-  ],
-  "biff.daemon.session_select": [
-    "biff.config",
-    "biff.daemon.session_pointer",
-    "biff.daemon.session_store"
-  ],
-  "biff.daemon.spill": [
-    "biff.daemon.seed_key",
-    "biff.daemon.spill_file"
-  ],
   "biff.doctor": [
     "biff._stdlib",
     "biff.ci_workflow",
@@ -75,14 +54,8 @@
     "biff.git_hooks",
     "biff.personal_targets"
   ],
-  "biff.integration.wall_voice": [
-    "biff.integration.vox"
-  ],
   "biff.relay_check": [
     "biff.relay_config"
-  ],
-  "biff.repo_toggle": [
-    "biff.git_hooks"
   ],
   "biff.server.app": [
     "biff.server.caller_middleware",
@@ -95,9 +68,6 @@
   ],
   "biff.server.daemon_channel": [
     "biff.client.connection"
-  ],
-  "biff.server.entrypoints": [
-    "biff._cli_runtime"
   ],
   "biff.server.mcp_link": [
     "biff.client.connection"

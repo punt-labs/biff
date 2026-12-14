@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from biff.client.connection import ClientIdentity, DaemonClient, DaemonError
-from biff.daemon.relays import RelayPool
-from biff.daemon.resolver import DiskResolver
+from biff.daemon.disk_resolver import DiskResolver
+from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
 from biff.relay_seed import RelaySeed
@@ -37,7 +37,7 @@ async def test_a_schemeless_relay_url_in_a_repository_is_not_shown_as_a_host(
         sessions=CliSessionStore(home / ".punt-labs" / "biff" / "sessions"),
         relays=BiffDaemon.Relays(
             resolver=DiskResolver(),
-            relay_factory=RelayPool.selecting(),
+            relay_factory=RelayWiring.selecting(),
             relay_seed=RelaySeed.of({}),
         ),
         timings=BiffDaemon.Timings(attach_timeout=5.0),

@@ -4,15 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
 
-from biff.config import ResolvedConfig
-from biff.daemon.session_pointer import CurrentPointer
-from biff.daemon.session_store import CliSessionStore
 from biff.session_pointer_port import SessionPointer
 from biff.session_record import CliSessionRecord
 from biff.session_store_port import SessionStore
-from biff.tty import get_hostname
 
 
 class SessionSelectionError(ValueError):
@@ -33,20 +28,6 @@ class SessionSelector:
     repo: str
     repo_root: Path
     hostname: str
-
-    @classmethod
-    def from_resolved(cls, resolved: ResolvedConfig) -> Self:
-        """Build the selector for the identity and repo *resolved* names."""
-        return cls(
-            store=CliSessionStore.default(),
-            pointer=CurrentPointer.default(),
-            user=resolved.config.user,
-            repo=resolved.config.repo_name,
-            # Common root, so a linked worktree and the main checkout share one
-            # default session.
-            repo_root=resolved.repo_common_root,
-            hostname=get_hostname(),
-        )
 
     def lookup(self, ref: str) -> CliSessionRecord:
         """Return this user's record named *ref* (tty name or id) on this host.

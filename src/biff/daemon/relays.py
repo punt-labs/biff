@@ -12,7 +12,6 @@ from biff.daemon.refusal import RefusalError
 from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
-from biff.relay_select import RelaySelector
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -95,13 +94,6 @@ class RelayPool:
         self._relays = {}
         self._closed = False
         return self
-
-    @staticmethod
-    def selecting() -> RelayFactory:
-        """Return the factory that builds the relay a session's config selects."""
-        return lambda resolved: RelaySelector(
-            resolved.config, resolved.data_dir
-        ).select()
 
     @property
     def connection_count(self) -> int:

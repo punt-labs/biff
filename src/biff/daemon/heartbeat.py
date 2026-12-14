@@ -6,7 +6,6 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff.daemon.activity_stamp import ActivityStamp
 from biff.failure_log import EpisodeLog
 from biff.relay_errors import RELAY_ERRORS, RelayLog
 
@@ -15,6 +14,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from biff.relay_port import Relay
+    from biff.stamp_reader import StampReader
 
 __all__ = ["Heartbeat"]
 
@@ -39,20 +39,22 @@ class Heartbeat:
 
     _relay: Relay
     _key: str
-    _stamp: ActivityStamp
+    _stamp: StampReader
     _interval: float
     _log: RelayLog
     _stamp_log: EpisodeLog
 
-    def __new__(cls, relay: Relay, key: str, session_id: str, interval: float) -> Self:
+    def __new__(
+        cls, relay: Relay, key: str, stamp: StampReader, interval: float
+    ) -> Self:
         """Beat the row *key* of *relay* every *interval* seconds.
 
-        The stamp is the one named by *session_id*.
+        *stamp* says when the plugin hook last saw the session busy.
         """
         self = super().__new__(cls)
         self._relay = relay
         self._key = key
-        self._stamp = ActivityStamp(session_id)
+        self._stamp = stamp
         self._interval = interval
         self._log = RelayLog(logger)
         self._stamp_log = EpisodeLog(logger, (OSError,))

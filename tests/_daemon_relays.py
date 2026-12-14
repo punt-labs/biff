@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.relays import RelayPool
+from biff.daemon.relay_wiring import RelayWiring
 from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ class DaemonRelays:
 
     def __call__(self, resolved: ResolvedSession) -> Relay:
         """Build the relay *resolved* selects, and remember it."""
-        relay = RelayPool.selecting()(resolved)
+        relay = RelayWiring.selecting()(resolved)
         self.built[resolved.config.repo_name] = relay
         return relay
 

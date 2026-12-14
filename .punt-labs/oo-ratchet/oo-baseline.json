@@ -24,7 +24,7 @@
     "avg_params": 1.44,
     "max_complexity": 7.0,
     "avg_complexity": 3.33,
-    "module_size": 99.0,
+    "module_size": 93.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -319,7 +319,7 @@
     "avg_params": 1.31,
     "max_complexity": 5.0,
     "avg_complexity": 2.03,
-    "module_size": 286.0,
+    "module_size": 287.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -359,7 +359,7 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 7.0,
+    "module_size": 8.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1074,6 +1074,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/biff/daemon/disk_resolver.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 6.0,
+    "avg_complexity": 3.5,
+    "module_size": 41.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/biff/daemon/durable_file.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 2.0,
@@ -1129,10 +1139,10 @@
   },
   "src/biff/daemon/harness_records.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.57,
+    "avg_params": 1.5,
     "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 159.0,
+    "avg_complexity": 1.88,
+    "module_size": 167.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1142,7 +1152,7 @@
     "avg_params": 1.67,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 50.0,
+    "module_size": 52.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1296,12 +1306,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/biff/daemon/relays.py": {
+  "src/biff/daemon/relay_wiring.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.75,
+    "max_complexity": 2.0,
+    "avg_complexity": 1.5,
+    "module_size": 37.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/daemon/relays.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.86,
     "max_complexity": 5.0,
-    "avg_complexity": 2.25,
-    "module_size": 110.0,
+    "avg_complexity": 2.43,
+    "module_size": 104.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1309,9 +1329,9 @@
   "src/biff/daemon/resolver.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
-    "max_complexity": 6.0,
-    "avg_complexity": 2.67,
-    "module_size": 44.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 10.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1359,8 +1379,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.83,
     "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 258.0,
+    "avg_complexity": 1.83,
+    "module_size": 251.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1393,7 +1413,7 @@
     "avg_params": 1.82,
     "max_complexity": 5.0,
     "avg_complexity": 2.91,
-    "module_size": 155.0,
+    "module_size": 153.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1492,10 +1512,10 @@
   },
   "src/biff/daemon/session_select.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.12,
+    "avg_params": 1.14,
     "max_complexity": 7.0,
-    "avg_complexity": 4.0,
-    "module_size": 93.0,
+    "avg_complexity": 4.43,
+    "module_size": 78.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1545,17 +1565,17 @@
     "avg_params": 0.92,
     "max_complexity": 9.0,
     "avg_complexity": 2.0,
-    "module_size": 373.0,
+    "module_size": 379.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/biff/daemon/spill.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.54,
+    "avg_params": 1.22,
     "max_complexity": 10.0,
-    "avg_complexity": 4.12,
-    "module_size": 375.0,
+    "avg_complexity": 3.34,
+    "module_size": 391.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1579,6 +1599,16 @@
     "max_complexity": 8.0,
     "avg_complexity": 3.81,
     "module_size": 332.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/daemon/spill_wiring.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 26.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1859,17 +1889,27 @@
     "avg_params": 1.18,
     "max_complexity": 8.0,
     "avg_complexity": 4.36,
-    "module_size": 126.0,
+    "module_size": 122.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/biff/harness_record_port.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.25,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 33.0,
+    "module_size": 38.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/hooks_notice.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 10.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1906,10 +1946,10 @@
   },
   "src/biff/integration/wall_voice.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.83,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 18.0,
+    "module_size": 29.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1964,14 +2004,11 @@
     "future_annotations": 1.0
   },
   "src/biff/keychain_vault.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.46,
+    "avg_params": 1.69,
     "max_complexity": 8.0,
     "avg_complexity": 3.0,
-    "module_size": 159.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 171.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2071,6 +2108,16 @@
     "max_complexity": 7.0,
     "avg_complexity": 2.95,
     "module_size": 164.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/mcp_invocation.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 14.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3528,12 +3575,32 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/biff/session_selector_factory.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 33.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/biff/session_store_port.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 35.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/stamp_reader.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 8.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
