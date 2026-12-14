@@ -254,6 +254,7 @@
   "biff.repl_notify": "cli_domain",
   "biff.repl_readline": "cli_adapters",
   "biff.repo_toggle": "setup_application",
+  "biff.role_entry": "core_domain",
   "biff.run_dir": "core_adapters",
   "biff.safe_lines": "core_domain",
   "biff.sender_text": "core_domain",

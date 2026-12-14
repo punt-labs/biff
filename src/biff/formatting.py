@@ -29,10 +29,10 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
-from biff.ethos_team import RoleEntry
 from biff.models import Message, SessionEvent, UserSession, WallPost
 from biff.presence_liveness import dead_sessions
 from biff.repo_label import RepoLabel
+from biff.role_entry import RoleEntry
 from biff.sender_text import SenderText
 from biff.tty import format_address, is_talk_address
 from biff.who_columns import WhoColumns

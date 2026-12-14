@@ -117,9 +117,6 @@
     "biff.git_hooks",
     "biff.personal_targets"
   ],
-  "biff.formatting": [
-    "biff.ethos_team"
-  ],
   "biff.integration.wall_voice": [
     "biff.integration.vox"
   ],

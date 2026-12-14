@@ -65,6 +65,7 @@ domain = [
     "biff.repo_label",
     "biff.repl_display",
     "biff.repl_notify",
+    "biff.role_entry",
     "biff.safe_lines",
     "biff.sender_text",
     "biff.server.channel_content",

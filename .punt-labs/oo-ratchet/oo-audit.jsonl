@@ -1364,3 +1364,4 @@
 {"ts":"2026-12-13T23:47:46Z","commit":"3c5e0bce","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/repl_notify.py":{"avg_params":[1.11,1.71],"avg_complexity":[2.0,2.29],"module_size":[64.0,62.0]}},"removed":[]}
 {"ts":"2026-12-13T23:58:23Z","commit":"d45ed747","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-14T00:08:48Z","commit":"97bb99cd","source":null,"files_scored":358,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-14T00:40:17Z","commit":"99494501","source":null,"files_scored":359,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/ethos_team.py":{"module_size":[116.0,110.0]}},"removed":[],"backfilled":["src/biff/role_entry.py"]}

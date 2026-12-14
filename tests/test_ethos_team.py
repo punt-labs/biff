@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.ethos_team import EthosTeams, RoleEntry
+from biff.ethos_team import EthosTeams
+from biff.role_entry import RoleEntry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
