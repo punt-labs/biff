@@ -20,7 +20,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import TypeGuard
 
 from biff._stdlib import BIFF_DATA_DIR
 from biff.atomic_file import AtomicFile
@@ -59,6 +59,11 @@ class UninstallResult:
     message: str
 
 
+def _is_json_object(value: object) -> TypeGuard[dict[str, object]]:
+    """Check whether *value* is a parsed JSON object (string keys always)."""
+    return isinstance(value, dict)
+
+
 # Settings I/O -------------------------------------------------------------
 
 
@@ -66,7 +71,11 @@ def read_settings(path: Path) -> dict[str, object]:
     """Read Claude Code ``settings.json``, returning ``{}`` if absent."""
     if not path.exists():
         return {}
-    return cast("dict[str, object]", json.loads(path.read_text()))
+    data: object = json.loads(path.read_text())
+    if not _is_json_object(data):
+        msg = f"{path} must hold a JSON object, found {type(data).__name__}"
+        raise ValueError(msg)
+    return data
 
 
 def write_settings(path: Path, settings: dict[str, object]) -> None:
@@ -84,10 +93,31 @@ def read_stash(path: Path) -> str | dict[str, object] | None:
     statusline command never crashes.
     """
     try:
-        data = json.loads(path.read_text())
-        return cast("str | dict[str, object] | None", data.get("original"))
+        data: object = json.loads(path.read_text())
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
+    if not _is_json_object(data):
+        logger.warning("stash %s is not a JSON object; ignoring it", path)
+        return None
+    try:
+        return _stashable(data.get("original"))
+    except ValueError:
+        logger.warning("stash %s holds an unusable original; ignoring it", path)
+        return None
+
+
+def _stashable(value: object) -> str | dict[str, object] | None:
+    """Return *value* typed as a ``statusLine`` setting, or raise.
+
+    Claude Code accepts a command string or an object; anything else in a
+    hand-edited file is not a setting biff can stash or restore.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if not _is_json_object(value):
+        msg = f"statusLine must be a string or an object, found {type(value).__name__}"
+        raise ValueError(msg)
+    return value
 
 
 def write_stash(path: Path, value: str | dict[str, object] | None) -> None:
@@ -127,7 +157,7 @@ def install(
         return InstallResult(installed=False, message="Already installed.")
 
     settings = read_settings(settings_path)
-    original = settings.get("statusLine")
+    original = _stashable(settings.get("statusLine"))
     if _is_biff_statusline(original):
         logger.warning(
             "install: current statusLine is already biff; stashing null "
@@ -135,7 +165,7 @@ def install(
             original,
         )
         original = None
-    write_stash(stash_path, cast("str | dict[str, object] | None", original))
+    write_stash(stash_path, original)
 
     settings["statusLine"] = _biff_statusline_setting()
     write_settings(settings_path, settings)

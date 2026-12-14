@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
-
-if TYPE_CHECKING:
-    import pytest
 
 from biff.__main__ import app
 from biff.plugins.claude_code.statusline import (
@@ -1144,3 +1141,35 @@ def test_a_dead_sessions_unread_file_is_not_shown_to_another_session(
     live = _read_unread({"session_id": "a-different-live-session"}, unread_dir)
 
     assert live is None
+
+
+class TestStatuslineFilesHoldingTheWrongJsonShape:
+    """A hand-edited file must be reported, not crash or return a wrong type."""
+
+    def test_stash_holding_a_list_reads_as_none(self, tmp_path: Path) -> None:
+        stash = tmp_path / "stash.json"
+        stash.write_text("[1, 2]")
+        assert read_stash(stash) is None
+
+    def test_stash_whose_original_is_a_number_reads_as_none(
+        self, tmp_path: Path
+    ) -> None:
+        stash = tmp_path / "stash.json"
+        stash.write_text('{"original": 42}')
+        assert read_stash(stash) is None
+
+    def test_settings_holding_a_list_raises_naming_the_file(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "settings.json"
+        path.write_text("[]")
+        with pytest.raises(ValueError, match=r"settings\.json.*list"):
+            read_settings(path)
+
+    def test_install_refuses_a_status_line_that_is_a_number(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "settings.json"
+        path.write_text('{"statusLine": 7}')
+        with pytest.raises(ValueError, match="statusLine"):
+            install(path, tmp_path / "stash.json")
