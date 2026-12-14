@@ -105,6 +105,7 @@
   "biff.daemon.check_requests": "daemon_application",
   "biff.daemon.cli": "daemon_entry",
   "biff.daemon.connection": "daemon_application",
+  "biff.daemon.connection_hold": "daemon_application",
   "biff.daemon.credentials_home_resolver": "daemon_application",
   "biff.daemon.durable_file": "daemon_adapters",
   "biff.daemon.environment": "daemon_domain",

@@ -48,6 +48,7 @@
     "biff.daemon.check_requests",
     "biff.daemon.cli",
     "biff.daemon.connection",
+    "biff.daemon.connection_hold",
     "biff.daemon.credentials_home_resolver",
     "biff.daemon.disk_resolver",
     "biff.daemon.durable_file",

@@ -159,6 +159,7 @@ application = [
     "biff.daemon.check_requests",
     "biff.daemon.check_hop",
     "biff.daemon.connection",
+    "biff.daemon.connection_hold",
     "biff.daemon.credentials_home_resolver",
     "biff.daemon.handback",
     "biff.daemon.heartbeat",
