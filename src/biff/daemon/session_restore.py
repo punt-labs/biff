@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 from biff.daemon.resolver import ResolveError
 from biff.daemon.session_end import RETENTION_SECONDS
 from biff.daemon.session_key import SessionKey
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_seed import RelayConflictError, RelaySeed
 from biff.session_id import CLAUDE_CODE_ROLE
@@ -75,7 +75,7 @@ class SessionRestore:
         )
         failed = [k for k in failed if not self._count_failure(k)]
         if failed:
-            self._retry = Supervised.spawn(self._retry_later(failed), "session restore")
+            self._retry = spawn_supervised(self._retry_later(failed), "session restore")
 
     async def stop(self) -> None:
         """Stop trying the sessions that have not come back."""

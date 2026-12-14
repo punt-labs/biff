@@ -14,7 +14,7 @@ from biff.daemon.acks import Acknowledgements
 from biff.daemon.refusal import ClientGoneError, HandshakeRefusedError, RefusalError
 from biff.daemon.resolver import ResolveError
 from biff.daemon.subscription import Subscription
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.frame_ack import Ack
 from biff.frame_base import MAX_FRAME_BYTES, PROTOCOL_VERSION
 from biff.frame_client import Hello, Request, Subscribe
@@ -259,7 +259,7 @@ class ConnectionHandler:
                     await self._close(ws, _POLICY_VIOLATION, "malformed frame")
                     return
                 if isinstance(frame, Request):
-                    task = Supervised.spawn(
+                    task = spawn_supervised(
                         self._reply(ws, attachment, frame, acks),
                         f"request {frame.method}",
                     )
@@ -402,12 +402,12 @@ class ConnectionHandler:
 
         def died(_exc: BaseException) -> None:
             reason = f"subscription failed in biffd; {LOG_HINT}"
-            Supervised.spawn(self._close(ws, _INTERNAL_ERROR, reason), "close")
+            spawn_supervised(self._close(ws, _INTERNAL_ERROR, reason), "close")
 
         subscription = Subscription(
             attachment.session, send, core.seq, core.poll_interval
         )
-        task = Supervised.spawn(subscription.run(), "subscription", died)
+        task = spawn_supervised(subscription.run(), "subscription", died)
         if not attachment.hold_subscription(task):
             task.cancel()
             msg = "this connection is already subscribed"
@@ -418,13 +418,13 @@ class ConnectionHandler:
 
     def _end_replaced(self, ws: ServerConnection) -> None:
         """Close the connection of a run a newer run has replaced."""
-        Supervised.spawn(
+        spawn_supervised(
             self._close(ws, _POLICY_VIOLATION, _REPLACED_REASON), "close replaced run"
         )
 
     def _end_ended(self, ws: ServerConnection) -> None:
         """Close the connection of a session that was ended."""
-        Supervised.spawn(
+        spawn_supervised(
             self._close(ws, _POLICY_VIOLATION, _ENDED_REASON), "close ended session"
         )
 

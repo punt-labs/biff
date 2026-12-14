@@ -23,7 +23,7 @@ from biff.daemon.run_ledger import RunLedger
 from biff.daemon.session_hold import SessionHold
 from biff.daemon.session_key import SessionKey
 from biff.daemon.talk_channel import TalkChannel
-from biff.daemon.tasks import Supervised
+from biff.daemon.tasks import spawn_supervised
 from biff.frame_reply import ErrorCode
 from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
 from biff.session_routing import SessionRouting
@@ -362,7 +362,7 @@ class Session:
         self._talk.start()
         self._push.start()
         if self._beat is None or self._beat.done():
-            self._beat = Supervised.spawn(
+            self._beat = spawn_supervised(
                 self._pulse.run(self._refresh_orgs), f"heartbeat {self._session_id}"
             )
         return attachment
@@ -378,7 +378,7 @@ class Session:
             self._idle_since = time.monotonic()
             self._talk.stop()
             self._push.stop()
-            Supervised.spawn(self._hang_up(), f"talk hang-up {self._session_id}")
+            spawn_supervised(self._hang_up(), f"talk hang-up {self._session_id}")
             if self._beat is not None:
                 self._beat.cancel()
                 self._beat = None
