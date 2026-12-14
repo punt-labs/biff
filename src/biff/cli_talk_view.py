@@ -50,12 +50,13 @@ class TalkView:
 
     def conversation(self, messages: tuple[WireMessage, ...]) -> list[str]:
         """Render the lines of a live conversation, and its hangup."""
+        stamp = self._display.stamp(datetime.now(UTC))
         lines: list[str] = []
         for message in messages:
             if message.kind == "end":
                 lines.append(f"{_DIM}{format_talk_end(message.label)}{_RESET}")
             elif message.body:
-                lines.extend(self._lines(message, _CYAN))
+                lines.extend(self._lines(message, _CYAN, stamp))
         return lines
 
     @staticmethod
@@ -100,6 +101,7 @@ class TalkView:
 
     def invites(self, reading: TalkReading) -> list[str]:
         """Render the invites not yet announced, one banner each."""
+        stamp = self._display.stamp(datetime.now(UTC))
         self._announced &= {(i.sender, i.tty, i.key) for i in reading.invites}
         lines: list[str] = []
         for invite in reading.invites:
@@ -113,7 +115,7 @@ class TalkView:
                 else "its address is not one `talk` accepts: run who"
             )
             body = f"wants to talk — {how}"
-            shown = format_talk_line(invite.label, body, stamp=self._stamp())
+            shown = format_talk_line(invite.label, body, stamp=stamp)
             lines.extend(f"{_YELLOW}{line}{_RESET}" for line in shown)
         return lines
 
@@ -123,11 +125,12 @@ class TalkView:
         The read took its line reports out of biffd, so they show here or
         nowhere.
         """
+        stamp = self._display.stamp(datetime.now(UTC))
         stray = [
             line
             for message in reading.messages
             if message.kind == "message" and message.body
-            for line in self._lines(message, _YELLOW)
+            for line in self._lines(message, _YELLOW, stamp)
         ]
         return [
             *self.dropped(reading),
@@ -136,9 +139,7 @@ class TalkView:
             *self.line_notes(reading),
         ]
 
-    def _lines(self, message: WireMessage, colour: str) -> list[str]:
-        shown = format_talk_line(message.label, message.body, stamp=self._stamp())
+    @staticmethod
+    def _lines(message: WireMessage, colour: str, stamp: str) -> list[str]:
+        shown = format_talk_line(message.label, message.body, stamp=stamp)
         return [f"{colour}{line}{_RESET}" for line in shown]
-
-    def _stamp(self) -> str:
-        return self._display.stamp(datetime.now(UTC))
