@@ -10,26 +10,27 @@ from biff.commands.write_routing import WriteRouter
 from biff.tty import parse_address
 
 
+def _failed(to: str, error: str) -> CommandResult:
+    """Return the failed result that reports *error* for the address *to*."""
+    return CommandResult(
+        text=error,
+        json_data={"status": "error", "to": to, "error": error},
+        error=True,
+    )
+
+
 async def write(ctx: CliContext, to: str, message: str) -> CommandResult:
     """Send a message to a teammate's inbox."""
     try:
         bare_user, tty = parse_address(to)
     except ValueError as exc:
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
     try:
         target = await WriteRouter(
             local_repo=ctx.config.repo_name, visible_repos=ctx.visible_repos
         ).find(ctx.relay, bare_user, tty)
     except ValueError as exc:
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
 
     chunks = chunk_message(message)
     try:
@@ -47,17 +48,9 @@ async def write(ctx: CliContext, to: str, message: str) -> CommandResult:
         # A deterministic validation failure (deliver_with_retry does not
         # retry these) — same reporting shape as the recipient-resolution
         # errors above.
-        return CommandResult(
-            text=str(exc),
-            json_data={"status": "error", "to": to, "error": str(exc)},
-            error=True,
-        )
+        return _failed(to, str(exc))
     if not delivery.ok:
-        return CommandResult(
-            text=delivery.text,
-            json_data={"status": "error", "to": to, "error": delivery.text},
-            error=True,
-        )
+        return _failed(to, delivery.text)
     return CommandResult(
         text=target.report(delivery),
         json_data={
