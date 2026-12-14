@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TypedDict, Unpack
 
 from biff._cli_runtime import CliInvocation
-from biff.cli_display import CliDisplay
+from biff.cli_display import status_display
 from biff.models import BiffConfig
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
@@ -41,7 +41,7 @@ def create_state(config: BiffConfig, **fields: Unpack[StateFields]) -> ServerSta
     state = StateBlueprint(
         config,
         CliInvocation.repo_toggle(),
-        CliDisplay.status_display(),
+        status_display(),
         **fields,
     ).build()
     # ``McpAssembly.feed_channel_from`` gives the product's state its emitter; a
