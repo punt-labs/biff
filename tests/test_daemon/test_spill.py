@@ -96,7 +96,7 @@ def _files(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _spill(tmp_path: Path) -> Spill:
-    return Spill(*_files(tmp_path), SeedKey(tmp_path / "relay-seed.key"))
+    return Spill(SpillFile(*_files(tmp_path)), SeedKey(tmp_path / "relay-seed.key"))
 
 
 def _ours(key_dir: Path) -> str:
@@ -219,8 +219,7 @@ async def test_a_spill_that_cannot_be_written_in_the_first_place_goes_to_the_sec
     first.mkdir()
     first.chmod(stat.S_IRUSR | stat.S_IXUSR)
     spill = Spill(
-        first / "spill.json",
-        tmp_path / "run" / "spill.json",
+        SpillFile(first / "spill.json", tmp_path / "run" / "spill.json"),
         SeedKey(tmp_path / "relay-seed.key"),
     )
     try:
@@ -230,8 +229,7 @@ async def test_a_spill_that_cannot_be_written_in_the_first_place_goes_to_the_sec
 
     assert (tmp_path / "run" / "spill.json").exists()
     again = Spill(
-        first / "spill.json",
-        tmp_path / "run" / "spill.json",
+        SpillFile(first / "spill.json", tmp_path / "run" / "spill.json"),
         SeedKey(tmp_path / "relay-seed.key"),
     )
     assert again.pending() == 1  # the next start finds it there
@@ -519,7 +517,7 @@ async def test_mail_spilled_while_the_key_is_unreadable_never_replays_once_it_re
     harness: Harness, tmp_path: Path
 ) -> None:
     session = await _session(harness)
-    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+    blind = Spill(SpillFile(*_files(tmp_path)), _unreadable_key(tmp_path))
     blind.hold(session, [_message("m1")])
 
     (recorded,) = SpillFile(*_files(tmp_path)).read().values()
@@ -539,7 +537,7 @@ async def test_a_key_unreadable_at_replay_delivers_nothing_and_keeps_the_mail(
 ) -> None:
     session = await _session(harness)
     _spill(tmp_path).hold(session, [_message("m1")])
-    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+    blind = Spill(SpillFile(*_files(tmp_path)), _unreadable_key(tmp_path))
 
     with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
         await blind.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
@@ -559,7 +557,7 @@ async def test_two_unidentified_relays_never_match_even_when_shelving_fails(
     monkeypatch.setattr(SpillFile, "shelve", refuse)
     entry = _spilled("s-moved", "stays").model_copy(update={"relay": "no-scheme"})
     _seed(tmp_path, entry)
-    blind = Spill(*_files(tmp_path), _unreadable_key(tmp_path))
+    blind = Spill(SpillFile(*_files(tmp_path)), _unreadable_key(tmp_path))
 
     await blind.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
@@ -607,7 +605,9 @@ async def test_later_mail_never_takes_an_unidentified_entrys_place_or_identity(
     harness: Harness, tmp_path: Path
 ) -> None:
     session = await _session(harness)
-    Spill(*_files(tmp_path), _unreadable_key(tmp_path)).hold(session, [_message("old")])
+    Spill(SpillFile(*_files(tmp_path)), _unreadable_key(tmp_path)).hold(
+        session, [_message("old")]
+    )
 
     sighted = _spill(tmp_path)
     sighted.hold(session, [_message("new")])
@@ -753,7 +753,8 @@ async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_no
     (elsewhere / "spill.json").write_text(json.dumps({"spilled": []}))
     primary = tmp_path / "spill.json"
     spill = Spill(
-        primary, elsewhere / "spill.json", SeedKey(tmp_path / "relay-seed.key")
+        SpillFile(primary, elsewhere / "spill.json"),
+        SeedKey(tmp_path / "relay-seed.key"),
     )
     elsewhere.chmod(stat.S_IRUSR | stat.S_IXUSR)  # the stale fallback stays
     try:
@@ -764,7 +765,8 @@ async def test_a_stale_fallback_that_cannot_be_deleted_costs_the_next_session_no
 
     assert (
         Spill(
-            primary, elsewhere / "spill.json", SeedKey(tmp_path / "relay-seed.key")
+            SpillFile(primary, elsewhere / "spill.json"),
+            SeedKey(tmp_path / "relay-seed.key"),
         ).pending()
         == 2
     )
@@ -1515,6 +1517,8 @@ def test_a_status_call_does_not_set_a_corrupt_shelf_aside(tmp_path: Path) -> Non
     shelf = primary.with_suffix(".undeliverable")
     shelf.write_text("{corrupt")
 
-    Spill(primary, fallback, SeedKey(tmp_path / "relay-seed.key")).undeliverable()
+    Spill(
+        SpillFile(primary, fallback), SeedKey(tmp_path / "relay-seed.key")
+    ).undeliverable()
 
     assert (shelf.exists(), list(tmp_path.glob("spill.unreadable-*"))) == (True, [])

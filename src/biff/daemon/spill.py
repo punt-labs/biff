@@ -6,13 +6,12 @@ import asyncio
 import logging
 import time
 from datetime import timedelta
-from typing import TYPE_CHECKING, ClassVar, Self, cast, final
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, cast, final
 
 from biff.command_result import CommandResult
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.relay_identity import NO_IDENTITY, RelayIdentity
 from biff.daemon.spill_entry import Held, Spilled, SpillKey, Tries
-from biff.daemon.spill_file import SpillFile
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_seed import RelayConflictError
 
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.daemon.connection import DaemonCore
-    from biff.daemon.seed_key import SeedKey
     from biff.daemon.sessions import Session
     from biff.models import BiffConfig, Message
     from biff.relay_port import Relay
@@ -35,6 +33,46 @@ _STATUS_LINES = {
     "undeliverable_messages": "undeliverable: {} spilled messages are shelved",
     "spill_files_set_aside": "set aside: {} spill files hold mail that needs a person",
 }
+
+
+class _SpillFile(Protocol):
+    """The spill file, its shelf and its set-aside files, as the spill uses them."""
+
+    def read(self) -> dict[SpillKey, Spilled]:
+        """Return the newest snapshot, setting aside what cannot be parsed."""
+        ...
+
+    def write(self, entries: Mapping[SpillKey, Spilled]) -> None:
+        """Make the spill hold *entries*, as the newest snapshot."""
+        ...
+
+    def shelve(self, item: Spilled) -> bool:
+        """Keep *item* on the shelf for good; say whether it was."""
+        ...
+
+    def shelved(self) -> int:
+        """Return how many messages are on the shelf."""
+        ...
+
+    def take_shelf(self) -> list[Spilled]:
+        """Return what the shelf holds, for another try."""
+        ...
+
+    def set_shelf(self, items: Sequence[Spilled]) -> bool:
+        """Make *items* the whole shelf; say whether it was done."""
+        ...
+
+    def asides(self, *kinds: str) -> list[Path]:
+        """Return the files set aside as *kinds* (every kind if none)."""
+        ...
+
+
+class _SeedKey(Protocol):
+    """The key that keys the identity of a relay."""
+
+    def load(self) -> bytes:
+        """Return the key, creating it when none exists."""
+        ...
 
 
 @final
@@ -73,24 +111,24 @@ class Spill:
     """Mail goes to the shelf only after this many failed tries, spread over this
     much time the daemon spent failing (time it was not running does not count)."""
 
-    _file: SpillFile
+    _file: _SpillFile
     _pending: dict[SpillKey, Spilled] | None
     _unsaved: bool
     _unshelved_at: float
     _told: set[str]
     _why: dict[str, str]
-    _seed_key: SeedKey
+    _seed_key: _SeedKey
     _identity: RelayIdentity | None
 
-    def __new__(cls, path: Path, fallback: Path, seed_key: SeedKey) -> Self:
-        """Keep the spill in *path*, and in *fallback* if *path* cannot be written.
+    def __new__(cls, file: _SpillFile, seed_key: _SeedKey) -> Self:
+        """Keep the spill in *file*, which falls back when its path cannot be written.
 
         *seed_key* keys the identity of the relay each session's mail came from.
         """
         self = super().__new__(cls)
         self._seed_key = seed_key
         self._identity = None
-        self._file = SpillFile(path, fallback)
+        self._file = file
         self._pending = None
         self._unsaved = False
         self._unshelved_at = time.monotonic()
@@ -315,7 +353,7 @@ class Spill:
 
     @staticmethod
     def _same_relay(
-        file: SpillFile, earlier: Spilled | None, relay: str
+        file: _SpillFile, earlier: Spilled | None, relay: str
     ) -> Spilled | None:
         """Return *earlier* if new mail may join it, else set it aside and say none.
 
@@ -447,7 +485,7 @@ class Spill:
 
     @classmethod
     def _shelve_old(
-        cls, file: SpillFile, item: Spilled, left: tuple[Held, ...]
+        cls, file: _SpillFile, item: Spilled, left: tuple[Held, ...]
     ) -> tuple[Held, ...]:
         """Move what has failed often enough, for long enough, to the shelf.
 
@@ -509,7 +547,7 @@ class Spill:
 
     @staticmethod
     def _read(
-        file: SpillFile, held: dict[SpillKey, Spilled] | None
+        file: _SpillFile, held: dict[SpillKey, Spilled] | None
     ) -> dict[SpillKey, Spilled]:
         """Return *held*, or what the file holds when nothing was read yet."""
         return file.read() if held is None else held

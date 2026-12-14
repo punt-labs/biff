@@ -253,6 +253,7 @@ adapters = [
     "biff.session_selector_factory",
     "biff.daemon.session_store",
     "biff.daemon.spill_file",
+    "biff.daemon.spill_wiring",
     "biff.daemon.unread_files",
     "biff.deferred_vault",
     "biff.ethos_team",

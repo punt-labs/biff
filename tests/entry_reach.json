@@ -91,6 +91,7 @@
     "biff.daemon.spill",
     "biff.daemon.spill_entry",
     "biff.daemon.spill_file",
+    "biff.daemon.spill_wiring",
     "biff.daemon.subscription",
     "biff.daemon.talk_channel",
     "biff.daemon.talk_feed",

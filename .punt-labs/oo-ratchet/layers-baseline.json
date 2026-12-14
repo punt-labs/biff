@@ -50,10 +50,6 @@
   "biff.daemon.session_end": [
     "biff.daemon.unread_files"
   ],
-  "biff.daemon.spill": [
-    "biff.daemon.seed_key",
-    "biff.daemon.spill_file"
-  ],
   "biff.doctor": [
     "biff._stdlib",
     "biff.ci_workflow",

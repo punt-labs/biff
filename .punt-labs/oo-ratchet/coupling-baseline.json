@@ -882,7 +882,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/daemon/server.py": {
-    "efferent_coupling": 17.0,
+    "efferent_coupling": 16.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.556,
@@ -1008,7 +1008,7 @@
     "avg_lcom": 0.472
   },
   "src/biff/daemon/spill.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.444,
@@ -1027,6 +1027,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.493,
     "avg_lcom": 0.493
+  },
+  "src/biff/daemon/spill_wiring.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/biff/daemon/subscription.py": {
     "efferent_coupling": 2.0,
