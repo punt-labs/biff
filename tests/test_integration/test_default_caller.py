@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.config import is_enabled
+from biff._stdlib import is_enabled
 from biff.models import BiffConfig
 from biff.server.caller_policy import CallerPolicy
 from biff.testing import RecordingClient, Transcript

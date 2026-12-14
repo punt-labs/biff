@@ -243,6 +243,7 @@ adapters = [
     "biff._vendored_guide",
     "biff.active_marker",
     "biff.atomic_file",
+    "biff.git_repo",
     "biff.unread_file",
     "biff.caller_stamp",
     "biff.channel_check_pending",

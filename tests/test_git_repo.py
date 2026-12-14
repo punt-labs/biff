@@ -1,4 +1,4 @@
-"""Tests for ``biff._stdlib.get_repo_common_root``.
+"""Tests for ``biff.git_repo.get_repo_common_root``.
 
 Uses real ``git init``/``git worktree add`` under ``tmp_path`` -- the same
 approach ``test_git_hooks.py`` uses -- so these tests exercise the actual
@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff._stdlib import get_repo_common_root, is_lux_enabled
+from biff._stdlib import is_lux_enabled
+from biff.git_repo import get_repo_common_root
 
 if TYPE_CHECKING:
     import pytest
@@ -159,12 +160,12 @@ class TestGetRepoCommonRootLogging:
             raise FileNotFoundError(2, "No such file or directory", "git")
 
         with (
-            caplog.at_level(logging.DEBUG, logger="biff._stdlib"),
+            caplog.at_level(logging.DEBUG, logger="biff.git_repo"),
             patch("subprocess.run", side_effect=_raise_fnf),
         ):
             assert get_repo_common_root(str(tmp_path)) == ""
 
-        records = [r for r in caplog.records if r.name == "biff._stdlib"]
+        records = [r for r in caplog.records if r.name == "biff.git_repo"]
         assert len(records) == 1
         assert records[0].levelno == logging.DEBUG
         assert "git not on PATH" in records[0].getMessage()
@@ -178,12 +179,12 @@ class TestGetRepoCommonRootLogging:
             raise subprocess.TimeoutExpired(cmd=["git"], timeout=5)
 
         with (
-            caplog.at_level(logging.DEBUG, logger="biff._stdlib"),
+            caplog.at_level(logging.DEBUG, logger="biff.git_repo"),
             patch("subprocess.run", side_effect=_raise_timeout),
         ):
             assert get_repo_common_root(str(tmp_path)) == ""
 
-        records = [r for r in caplog.records if r.name == "biff._stdlib"]
+        records = [r for r in caplog.records if r.name == "biff.git_repo"]
         assert len(records) == 1
         assert records[0].levelno == logging.WARNING
         assert "timed out" in records[0].getMessage()
@@ -195,10 +196,10 @@ class TestGetRepoCommonRootLogging:
         not_a_repo = tmp_path / "not-a-repo"
         not_a_repo.mkdir()
 
-        with caplog.at_level(logging.DEBUG, logger="biff._stdlib"):
+        with caplog.at_level(logging.DEBUG, logger="biff.git_repo"):
             assert get_repo_common_root(str(not_a_repo)) == ""
 
-        records = [r for r in caplog.records if r.name == "biff._stdlib"]
+        records = [r for r in caplog.records if r.name == "biff.git_repo"]
         assert len(records) == 1
         assert records[0].levelno == logging.WARNING
         msg = records[0].getMessage()
@@ -214,12 +215,12 @@ class TestGetRepoCommonRootLogging:
             raise PermissionError(13, "Permission denied", "git")
 
         with (
-            caplog.at_level(logging.DEBUG, logger="biff._stdlib"),
+            caplog.at_level(logging.DEBUG, logger="biff.git_repo"),
             patch("subprocess.run", side_effect=_raise_os),
         ):
             assert get_repo_common_root(str(tmp_path)) == ""
 
-        records = [r for r in caplog.records if r.name == "biff._stdlib"]
+        records = [r for r in caplog.records if r.name == "biff.git_repo"]
         assert len(records) == 1
         assert records[0].levelno == logging.WARNING
         assert "OSError" in records[0].getMessage()

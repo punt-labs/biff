@@ -367,6 +367,7 @@ prefixes = [
     "_entry",
     "_stdlib",
     "active_marker",
+    "git_repo",
     "atomic_file",
     "unread_file",
     "config",
@@ -916,7 +917,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 22
+allow = 21
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

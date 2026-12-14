@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from biff._stdlib import git_query
 from biff.checkout_deployments import GitCheckoutDeployments
 from biff.git_hooks import GIT_HOOKS
+from biff.git_repo import git_query
 
 _WORKFLOW = Path(".github") / "workflows" / "biff-notify.yml"
 

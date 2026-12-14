@@ -53,7 +53,7 @@ class TestWorktreeVsMainRootMismatch:
         self, tmp_path: Path
     ) -> None:
         """A worktree writer and main-rooted reader share the common-root bucket."""
-        from biff._stdlib import get_repo_common_root
+        from biff.git_repo import get_repo_common_root
 
         main = _make_repo(tmp_path / "main")
         worktree = tmp_path / "wt"
@@ -87,7 +87,7 @@ class TestSubagentCwdDiffersFromAmbientCwd:
         outer_repo = _make_repo(tmp_path / "outer-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
@@ -111,7 +111,7 @@ class TestSubagentCwdDiffersFromAmbientCwd:
         subagent_repo = _make_repo(tmp_path / "subagent-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
@@ -129,7 +129,7 @@ class TestConcurrentSessionStartDoesNotClearSibling:
         repo = _make_repo(tmp_path / "repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             root = get_repo_common_root(str(repo))
             write_plan_marker(root, "sid-sibling", "sibling's plan")
@@ -248,7 +248,7 @@ class TestSharedBucketDoesNotAuthorizeASession:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
             result = handle_pre_tool_use(
@@ -261,7 +261,7 @@ class TestSharedBucketDoesNotAuthorizeASession:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             write_plan_marker(get_repo_common_root(str(repo)), None, "headless")
             assert handle_pre_tool_use({"cwd": str(repo)}) is None
@@ -280,7 +280,7 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
             patch("pathlib.Path.cwd", return_value=repo),
         ):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             root = get_repo_common_root(str(repo))
             PlanMarker.sync("cli plan")
@@ -307,7 +307,7 @@ class TestSkippedSharedPlanIsDiagnosable:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff._stdlib import get_repo_common_root
+            from biff.git_repo import get_repo_common_root
 
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
             with caplog.at_level("INFO", logger="biff.markers"):
@@ -381,7 +381,7 @@ class TestPlanWrittenByAnOlderMcpServer:
     def test_legacy_marker_is_still_denied_with_a_reconnect_reason(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from biff._stdlib import get_repo_common_root
+        from biff.git_repo import get_repo_common_root
 
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):

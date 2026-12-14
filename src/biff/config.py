@@ -26,33 +26,26 @@ from typing import cast
 
 from biff import identity
 from biff._entry import Entry
-from biff._stdlib import (
+from biff.atomic_file import AtomicFile
+from biff.config_error import ConfigFileError
+from biff.config_failure import ConfigFailure, FileProblem
+from biff.git_repo import (
     find_git_root,
     get_repo_common_root,
     get_repo_owner,
     get_repo_slug,
-    is_enabled,
-    remove_enabled_marker,
     sanitize_repo_name,
-    write_enabled_marker,
     yaml_config_dir,
 )
-from biff.atomic_file import AtomicFile
-from biff.config_error import ConfigFileError
-from biff.config_failure import ConfigFailure, FileProblem
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_config_error import RelayConfigError
 from biff.relay_seed import RelaySeed, SecretStrength
 from biff.typed_yaml import PYYAML
 
-# Re-export stdlib functions so existing callers of biff.config still work.
 __all__ = [
     "find_git_root",
     "get_repo_slug",
-    "is_enabled",
-    "remove_enabled_marker",
     "sanitize_repo_name",
-    "write_enabled_marker",
 ]
 
 logger = logging.getLogger(__name__)

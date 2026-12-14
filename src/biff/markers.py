@@ -7,7 +7,7 @@ bridge this gap: MCP tools write markers as side effects, hooks check
 
 Markers are scoped per-repo via SHA-256 hash of the repo-common-root
 (the main checkout's path, shared by every linked worktree -- see
-``_stdlib.get_repo_common_root``), matching the existing hint-file
+``git_repo.get_repo_common_root``), matching the existing hint-file
 architecture (DES-017).  The plan marker is keyed differently: an
 identified session's plan-active file lives at
 ``~/.punt-labs/biff/plans/{identity}`` with no repo in the key, because the

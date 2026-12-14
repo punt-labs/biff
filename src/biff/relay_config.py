@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, cast
 
-from biff._stdlib import find_git_root, get_repo_common_root
+from biff.git_repo import find_git_root, get_repo_common_root
 from biff.models import RelayAuth
 from biff.relay_config_error import RelayConfigError
 

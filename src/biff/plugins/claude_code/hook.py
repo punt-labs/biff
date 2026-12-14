@@ -63,7 +63,8 @@ def _biff_enablement() -> bool:
     Raises:
         OSError: A marker's directory cannot be searched.
     """
-    from biff._stdlib import find_git_root, is_enabled
+    from biff._stdlib import is_enabled
+    from biff.git_repo import find_git_root
 
     return (root := find_git_root()) is not None and is_enabled(root)
 
@@ -79,7 +80,7 @@ def _is_biff_enabled() -> bool:
 
 def _has_beads() -> bool:
     """Check whether beads is available (``.beads/`` exists in git root)."""
-    from biff._stdlib import find_git_root
+    from biff.git_repo import find_git_root
 
     return (root := find_git_root()) is not None and (root / ".beads").is_dir()
 

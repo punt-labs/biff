@@ -10,11 +10,8 @@ import pytest
 import yaml
 
 from biff._stdlib import (
-    get_repo_owner,
     is_enabled,
-    remove_enabled_marker,
     write_enabled_marker,
-    yaml_config_dir,
 )
 from biff.config import (
     _deep_merge,
@@ -26,6 +23,7 @@ from biff.config import (
     write_yaml_config,
 )
 from biff.config_error import ConfigFileError
+from biff.git_repo import get_repo_owner, yaml_config_dir
 from biff.identity import GitHubIdentity
 from biff.marker_paths import enabled_marker_path
 from biff.models import RelayAuth
@@ -34,24 +32,24 @@ from biff.models import RelayAuth
 
 
 class TestGetRepoOwner:
-    @patch("biff._stdlib.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.git_repo.get_repo_slug", return_value="punt-labs/biff")
     def test_extracts_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "punt-labs"
 
-    @patch("biff._stdlib.get_repo_slug", return_value=None)
+    @patch("biff.git_repo.get_repo_slug", return_value=None)
     def test_no_remote_returns_none(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) is None
 
-    @patch("biff._stdlib.get_repo_slug", return_value="jmf-pobox/biff")
+    @patch("biff.git_repo.get_repo_slug", return_value="jmf-pobox/biff")
     def test_fork_returns_fork_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "jmf-pobox"
 
-    @patch("biff._stdlib.get_repo_slug", return_value="my.org/repo")
+    @patch("biff.git_repo.get_repo_slug", return_value="my.org/repo")
     def test_dots_sanitized(self, _mock: object, tmp_path: Path) -> None:
         """Dots in owner name are replaced with dashes for NATS safety."""
         assert get_repo_owner(tmp_path) == "my-org"
 
-    @patch("biff._stdlib.get_repo_slug", return_value="UPPER/repo")
+    @patch("biff.git_repo.get_repo_slug", return_value="UPPER/repo")
     def test_preserves_case(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "UPPER"
 
@@ -129,20 +127,11 @@ class TestEnabledMarker:
         write_enabled_marker(tmp_path)
         assert enabled_marker_path(tmp_path).exists()
 
-    def test_remove_deletes_marker(self, tmp_path: Path) -> None:
-        write_enabled_marker(tmp_path)
-        remove_enabled_marker(tmp_path)
-        assert not enabled_marker_path(tmp_path).exists()
-
-    def test_remove_missing_is_idempotent(self, tmp_path: Path) -> None:
-        remove_enabled_marker(tmp_path)  # no error when absent
-        assert not enabled_marker_path(tmp_path).exists()
-
     def test_roundtrip_with_is_enabled(self, tmp_path: Path) -> None:
         with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
             write_enabled_marker(tmp_path)
             assert is_enabled(tmp_path) is True
-            remove_enabled_marker(tmp_path)
+            enabled_marker_path(tmp_path).unlink()
             assert is_enabled(tmp_path) is False
 
 

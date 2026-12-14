@@ -10,7 +10,7 @@
   },
   "by_file": {
     "src/biff/_stdlib.py": {
-      "noqa": 5
+      "noqa": 2
     },
     "src/biff/caller_stamp.py": {
       "noqa": 1
@@ -25,6 +25,9 @@
     },
     "src/biff/git_hooks.py": {
       "noqa": 2
+    },
+    "src/biff/git_repo.py": {
+      "noqa": 3
     },
     "src/biff/identity.py": {
       "noqa": 2
@@ -116,5 +119,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-14T18:40:20Z"
+  "updated_at": "2026-12-14T18:50:02Z"
 }

@@ -56,8 +56,8 @@ def _collision_mocks(
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
         _worktree_is(worktree),
-        patch("biff._stdlib.find_git_root", return_value=fake_root),
-        patch("biff._stdlib.get_repo_slug", return_value=repo_slug),
+        patch("biff.git_repo.find_git_root", return_value=fake_root),
+        patch("biff.git_repo.get_repo_slug", return_value=repo_slug),
     )
 
 
@@ -175,7 +175,7 @@ class TestDetectCollisions:
         """No git root → empty list."""
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=None),
+            patch("biff.git_repo.find_git_root", return_value=None),
         ):
             assert detect_collisions() == []
 
@@ -255,7 +255,7 @@ class TestPayloadCwdNamesTheRepo:
             m_wt,
             m_slug,
             patch(
-                "biff._stdlib.find_git_root", return_value=tmp_path / "my-repo"
+                "biff.git_repo.find_git_root", return_value=tmp_path / "my-repo"
             ) as find_root,
         ):
             detect_collisions({"cwd": str(payload_repo)})

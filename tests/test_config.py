@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from biff._stdlib import _parse_repo_slug
 from biff.config import (
     _apply_env_relay_overrides,
     _ConfigFields,
@@ -21,6 +20,7 @@ from biff.config import (
     load_mcp_config,
     sanitize_repo_name,
 )
+from biff.git_repo import _parse_repo_slug
 from biff.identity import GitHubIdentity
 from biff.models import RelayAuth
 

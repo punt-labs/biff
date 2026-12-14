@@ -81,7 +81,7 @@ def expand_branch_plan(branch: str) -> str:
 def repo_common_root(data: dict[str, object] | None = None) -> str:
     """Resolve this repo's common root for the current hook invocation.
 
-    Delegates to :func:`biff._stdlib.get_repo_common_root` — the parent
+    Delegates to :func:`biff.git_repo.get_repo_common_root` — the parent
     of ``git rev-parse --git-common-dir``, which resolves to the same
     absolute path from the main checkout and every linked worktree,
     unlike ``git rev-parse --show-toplevel``'s nearest-worktree view.
@@ -94,7 +94,7 @@ def repo_common_root(data: dict[str, object] | None = None) -> str:
     against the process's own cwd, which for a git hook subprocess is
     always correct.
     """
-    from biff._stdlib import get_repo_common_root
+    from biff.git_repo import get_repo_common_root
 
     cwd = data.get("cwd") if data else None
     return get_repo_common_root(cwd if isinstance(cwd, str) and cwd else None)

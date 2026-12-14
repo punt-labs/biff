@@ -10,12 +10,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from biff._entry import Entry
-from biff._stdlib import (
-    ensure_real_dir,
-    git_query,
-    write_enabled_marker,
-)
+from biff._stdlib import ensure_real_dir, write_enabled_marker
 from biff._vendored_guide import VendoredGuide
+from biff.git_repo import git_query
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
 

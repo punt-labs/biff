@@ -8,10 +8,11 @@ biff._enablement_rollback.undo,setup,adapters,no,
 biff._entry,core,adapters,no,
 biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
-biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"
+biff._stdlib,core,adapters,yes,"path, enablement-marker and process helpers for hooks in one module; the IO helpers decide the ring"
 biff._vendored_guide,setup,adapters,no,
 biff.active_marker,core,adapters,no,
 biff.atomic_file,core,adapters,no,
+biff.git_repo,core,adapters,no,
 biff.unread_file,core,adapters,no,
 biff.biffd_refused,mcp,domain,no,
 biff.caller_identity,core,domain,no,
