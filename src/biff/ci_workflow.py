@@ -111,10 +111,12 @@ class NotifyWorkflow:
                 "template and _WORKFLOWS_PLACEHOLDER have drifted. Refusing to "
                 "deposit a workflow that would watch nothing."
             )
-        rendered = template.replace(_WORKFLOWS_PLACEHOLDER, self._workflows_block())
-        return self._with_deployed_setup_uv(rendered)
+        block = self._workflows_block(self._watched_names())
+        rendered = template.replace(_WORKFLOWS_PLACEHOLDER, block)
+        return self._with_deployed_setup_uv(rendered, self._deployed_setup_uv_line())
 
-    def _with_deployed_setup_uv(self, rendered: str) -> str:
+    @classmethod
+    def _with_deployed_setup_uv(cls, rendered: str, deployed: str | None) -> str:
         """Graft the deployed ``setup-uv`` pin onto ``rendered``.
 
         The one line in the file another system (Dependabot) maintains.  A
@@ -136,10 +138,9 @@ class NotifyWorkflow:
                 "graft the deployed pin onto; the bundled template drifted."
             )
             raise ValueError(msg)
-        deployed = self._deployed_setup_uv_line()
         if deployed is None:
             return rendered
-        if not self._deployed_pin_is_newer(deployed, template_match.group(0)):
+        if not cls._deployed_pin_is_newer(deployed, template_match.group(0)):
             # Older, equal-but-stale, or unversioned deployed pin: let the
             # template repair it. (Equal SHAs are a no-op either way.)
             return rendered
@@ -185,9 +186,9 @@ class NotifyWorkflow:
         match = _SETUP_UV_LINE.search(text)
         return match.group(0) if match else None
 
-    def _workflows_block(self) -> str:
+    @staticmethod
+    def _workflows_block(names: tuple[str, ...]) -> str:
         """Render the ``workflows:`` line (with a comment when nothing to watch)."""
-        names = self._watched_names()
         if not names:
             return _NO_WORKFLOWS
         # json.dumps yields a JSON array of double-quoted strings, which is a
@@ -224,7 +225,8 @@ class NotifyWorkflow:
                 names.add(name)
         return tuple(sorted(names))
 
-    def _workflow_name(self, path: Path) -> str | None:
+    @staticmethod
+    def _workflow_name(path: Path) -> str | None:
         """Return a workflow file's top-level ``name:`` field, or ``None``.
 
         ``None`` is the documented contract for "no watchable name": a

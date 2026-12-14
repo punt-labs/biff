@@ -751,3 +751,4 @@
 {"ts":"2026-12-14T13:05:00Z","commit":"c6b22f4a","source":null,"files_scored":367,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T13:06:42Z","commit":"0e8aa27a","source":null,"files_scored":367,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T13:08:04Z","commit":"33142f30","source":null,"files_scored":367,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-14T13:11:01Z","commit":"0164e5d0","source":null,"files_scored":367,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/ci_workflow.py":{"max_lcom":[0.857,0.5],"avg_lcom":[0.857,0.5]}}}

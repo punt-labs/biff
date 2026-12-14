@@ -185,8 +185,8 @@
     "efferent_coupling": 3.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.857,
-    "avg_lcom": 0.857
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
   },
   "src/biff/cli_app.py": {
     "efferent_coupling": 3.0,
