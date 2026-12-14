@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from biff.relay_port import Relay
 
-__all__ = ["CountingRelay", "RelayCounters"]
+__all__ = ["CountingRelay", "relay_counters_json"]
 
 
 @runtime_checkable
@@ -28,14 +28,11 @@ class CountingRelay(Protocol):
         raise NotImplementedError
 
 
-class RelayCounters:
-    """How ``biff status`` reports a relay's counters."""
+def relay_counters_json(relay: Relay) -> dict[str, int] | None:
+    """Return ``{"attempts", "timeouts"}`` for a counting *relay*, else ``None``.
 
-    __slots__ = ()
-
-    @staticmethod
-    def json_of(relay: Relay) -> dict[str, int] | None:
-        """Return ``{"attempts", "timeouts"}`` for a counting *relay*, else ``None``."""
-        if isinstance(relay, CountingRelay):
-            return {"attempts": relay.total_attempts, "timeouts": relay.total_timeouts}
-        return None
+    This is how ``biff status`` reports a relay's counters.
+    """
+    if isinstance(relay, CountingRelay):
+        return {"attempts": relay.total_attempts, "timeouts": relay.total_timeouts}
+    return None
