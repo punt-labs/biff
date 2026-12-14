@@ -16,7 +16,6 @@ from biff.frame_reply import ErrorCode
 from biff.models import SessionEvent
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_port import SESSION_TTL_SECONDS
-from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE
 from biff.tty import get_hostname
 
 if TYPE_CHECKING:
@@ -73,7 +72,7 @@ class SessionEnd:
         if not session.is_agent:
             msg = "end applies to a harness session; shell sessions use session_end"
             raise RefusalError.of(ErrorCode.INVALID_PARAMS, msg)
-        key = SessionKey(session.session_id, CLAUDE_CODE_ROLE)
+        key = SessionKey.for_agent(session.session_id)
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(self._live.guard(key))
             if (
@@ -122,7 +121,7 @@ class SessionEnd:
         and is tried again by the next sweep.
         """
         for key, session in self._live.snapshot().items():
-            if key.role != CLI_ROLE and self._is_expired(session, retention):
+            if not key.is_cli and self._is_expired(session, retention):
                 try:
                     await self._expire_one(key, session, retention)
                 except RELAY_ERRORS:

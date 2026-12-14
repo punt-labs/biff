@@ -31,3 +31,13 @@ class SessionKey:
         """Return the key of the session *hello* names."""
         role = CLI_ROLE if hello.client == "cli" else CLAUDE_CODE_ROLE
         return cls(hello.session_id, role)
+
+    @classmethod
+    def for_agent(cls, session_id: str) -> Self:
+        """Return the key of the agent-side session *session_id*."""
+        return cls(session_id, CLAUDE_CODE_ROLE)
+
+    @property
+    def is_cli(self) -> bool:
+        """Whether this is a shell's session, not an agent's."""
+        return self.role == CLI_ROLE
