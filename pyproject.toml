@@ -554,6 +554,7 @@ prefixes = [
     "daemon.attachment",
     "daemon.channel_check_methods",
     "daemon.check_hop",
+    "daemon.check_requests",
     "daemon.connection",
     "daemon.credentials_home_resolver",
     "daemon.handback",
@@ -565,6 +566,7 @@ prefixes = [
     "daemon.plan_method",
     "daemon.presence",
     "daemon.push_feed",
+    "daemon.wake_pokes",
     "daemon.reconcile_loop",
     "daemon.read_steps",
     "daemon.relay_identity",
@@ -911,7 +913,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 27
+allow = 26
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

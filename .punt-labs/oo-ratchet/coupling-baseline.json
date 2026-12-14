@@ -727,6 +727,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/biff/daemon/check_requests.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
+  },
   "src/biff/daemon/cli.py": {
     "efferent_coupling": 2.0,
     "public_names": 1.0,
@@ -868,11 +875,11 @@
     "avg_lcom": 0.2
   },
   "src/biff/daemon/push_feed.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 5.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.636,
-    "avg_lcom": 0.636
+    "max_lcom": 0.476,
+    "avg_lcom": 0.476
   },
   "src/biff/daemon/read_batch.py": {
     "efferent_coupling": 1.0,
@@ -1155,6 +1162,13 @@
     "avg_lcom": 0.0
   },
   "src/biff/daemon/unread_files.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/daemon/wake_pokes.py": {
     "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
