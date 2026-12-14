@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.plugins.claude_code.statusline import (
     _LINE2_IDLE,
     InstallResult,
@@ -1166,10 +1167,38 @@ class TestStatuslineFilesHoldingTheWrongJsonShape:
         with pytest.raises(ValueError, match=r"settings\.json.*list"):
             read_settings(path)
 
-    def test_install_refuses_a_status_line_that_is_a_number(
+
+class TestAnUnusableFileIsReportedNotRaised:
+    """A hand-edited stash or settings file stops install and uninstall cleanly."""
+
+    def test_uninstall_keeps_everything_when_the_stash_is_not_an_object(
         self, tmp_path: Path
     ) -> None:
-        path = tmp_path / "settings.json"
-        path.write_text('{"statusLine": 7}')
-        with pytest.raises(ValueError, match="statusLine"):
-            install(path, tmp_path / "stash.json")
+        settings_path = tmp_path / "settings.json"
+        stash_path = tmp_path / "stash.json"
+        biff_line: dict[str, object] = {"type": "command", "command": "biff statusline"}
+        write_settings(settings_path, {"statusLine": biff_line})
+        stash_path.write_text("[1, 2]")
+        result = uninstall(settings_path, stash_path)
+        assert not result.uninstalled
+        assert str(stash_path) in result.message
+        assert stash_path.exists()
+        assert read_settings(settings_path) == {"statusLine": biff_line}
+
+    def test_install_reports_a_status_line_that_is_a_number(
+        self, tmp_path: Path
+    ) -> None:
+        settings_path = tmp_path / "settings.json"
+        settings_path.write_text('{"statusLine": 7}')
+        result = install(settings_path, tmp_path / "stash.json")
+        assert not result.installed
+        assert "statusLine" in result.message
+
+    def test_doctor_reports_settings_that_are_not_an_object(
+        self, tmp_path: Path
+    ) -> None:
+        settings_path = tmp_path / "settings.json"
+        settings_path.write_text("[]")
+        check = DoctorChecks(settings_path, {}).statusline()
+        assert not check.passed
+        assert "settings.json" in check.message

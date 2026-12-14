@@ -93,17 +93,27 @@ def read_stash(path: Path) -> str | dict[str, object] | None:
     statusline command never crashes.
     """
     try:
-        data: object = json.loads(path.read_text())
+        return _load_stash(path)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
+    except ValueError as exc:
+        logger.warning("ignoring stash %s: %s", path, exc)
+        return None
+
+
+def _load_stash(path: Path) -> str | dict[str, object] | None:
+    """Return the stashed original, or raise when the file cannot hold one.
+
+    Raises:
+        OSError: The file cannot be read.
+        ValueError: The file is not JSON, is not an object, or holds an original
+            that is not a string, an object or null.
+    """
+    data: object = json.loads(path.read_text())
     if not _is_json_object(data):
-        logger.warning("stash %s is not a JSON object; ignoring it", path)
-        return None
-    try:
-        return _stashable(data.get("original"))
-    except ValueError:
-        logger.warning("stash %s holds an unusable original; ignoring it", path)
-        return None
+        msg = f"{path} must hold a JSON object, found {type(data).__name__}"
+        raise ValueError(msg)
+    return _stashable(data.get("original"))
 
 
 def _stashable(value: object) -> str | dict[str, object] | None:
@@ -156,8 +166,11 @@ def install(
     if stash_path.exists():
         return InstallResult(installed=False, message="Already installed.")
 
-    settings = read_settings(settings_path)
-    original = _stashable(settings.get("statusLine"))
+    try:
+        settings = read_settings(settings_path)
+        original = _stashable(settings.get("statusLine"))
+    except ValueError as exc:
+        return InstallResult(installed=False, message=str(exc))
     if _is_biff_statusline(original):
         logger.warning(
             "install: current statusLine is already biff; stashing null "
@@ -190,8 +203,15 @@ def uninstall(
     if not stash_path.exists():
         return UninstallResult(uninstalled=False, message="Not installed.")
 
-    original = read_stash(stash_path)
-    settings = read_settings(settings_path)
+    try:
+        original = _load_stash(stash_path)
+        settings = read_settings(settings_path)
+    except (OSError, ValueError) as exc:
+        return UninstallResult(
+            uninstalled=False,
+            message=f"Cannot restore the original status line: {exc}. "
+            f"Fix or remove {stash_path}, then run this again.",
+        )
 
     if original is None:
         settings.pop("statusLine", None)

@@ -8,7 +8,6 @@ informational: polling still delivers messages.
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Self, final
 
@@ -75,7 +74,7 @@ class DoctorChecks:
         """Report whether biff's status line is configured."""
         try:
             settings = read_settings(self._settings)
-        except (json.JSONDecodeError, OSError):
+        except (OSError, ValueError):  # JSONDecodeError is a ValueError
             return self._result("Status line", "could not read settings.json")
         status_line = settings.get("statusLine")
         if isinstance(status_line, dict):
