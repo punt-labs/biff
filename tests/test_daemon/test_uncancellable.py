@@ -100,7 +100,7 @@ async def test_a_read_that_gave_up_before_taking_the_session_never_runs(
 
     async def parked(count: int) -> None:
         async with asyncio.timeout(_WAIT):
-            while session.queued < count:
+            while session.hold.queued < count:
                 await asyncio.sleep(0.005)
 
     slow = asyncio.create_task(Uncancellable.holding(session, reading("slow"), "r"))

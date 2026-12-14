@@ -1004,8 +1004,8 @@
     "efferent_coupling": 16.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.738,
-    "avg_lcom": 0.514
+    "max_lcom": 0.652,
+    "avg_lcom": 0.472
   },
   "src/biff/daemon/spill.py": {
     "efferent_coupling": 7.0,

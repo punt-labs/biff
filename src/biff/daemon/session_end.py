@@ -77,11 +77,13 @@ class SessionEnd:
         key = SessionKey(session.session_id, CLAUDE_CODE_ROLE)
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(self._live.guard(key))
-            if not session.is_ended:  # another end may have finished while this waited
+            if (
+                not session.life.is_ended
+            ):  # another end may have finished while this waited
                 try:
-                    await session.begin_end()
+                    await session.hold.begin_end()
                 except BaseException:
-                    session.abort_end()
+                    session.hold.abort_end()
                     raise
                 # From here the effects run as a task of their own, holding the
                 # guard: a caller that goes away part way (a hook killed by its
@@ -104,7 +106,7 @@ class SessionEnd:
             try:
                 await self._finish(session)
             except BaseException:
-                session.abort_end()
+                session.hold.abort_end()
                 raise
             self._live.forget(key, spare=session)
 
@@ -131,7 +133,7 @@ class SessionEnd:
 
     @staticmethod
     def _is_expired(session: Session, retention: float) -> bool:
-        return session.is_dormant and session.idle_for() >= retention
+        return session.is_dormant and session.life.idle_for() >= retention
 
     async def _expire_one(
         self, key: SessionKey, session: Session, retention: float
@@ -146,7 +148,7 @@ class SessionEnd:
 
     async def _finish(self, session: Session) -> None:
         """Run the four effects of an end, then mark the session ended."""
-        async with session.exclusive():
+        async with session.hold.exclusive():
             ctx = session.context
             await self._forward(session)
             await ctx.relay.delete_session(ctx.session_key)  # no new mail routes here
@@ -155,7 +157,7 @@ class SessionEnd:
             # after the check is never freed.
             await ctx.relay.release_tty_name_if(ctx.user, ctx.tty_name, ctx.session_key)
             await self._logout(session)
-            session.mark_ended()
+            session.life.mark_ended()
             # A hook that never ran leaves these; an ended session needs none.
             UnreadFiles(session.session_id).remove()
 
@@ -216,7 +218,7 @@ class SessionEnd:
         selector = verbs.host.selector
         target = selector.lookup(ref).session_id
         held = self._live.holding(target)
-        async with held.exclusive() if held is not None else nullcontext():
+        async with held.hold.exclusive() if held is not None else nullcontext():
             # A name can change hands while this waits for a read: end the session
             # the caller named, and nothing else.
             if selector.lookup(ref).session_id != target:
@@ -226,7 +228,7 @@ class SessionEnd:
                 await refile_held_mail(held)
             result = await verbs.end(target)
             if held is not None:
-                held.mark_ended()
+                held.life.mark_ended()
         row = cast("dict[str, str]", result.json_data)
         self._live.retire(row["id"], spare=session)
         return result

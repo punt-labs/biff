@@ -60,7 +60,7 @@ class Uncancellable:
         held until then, so the next read waits and finds the mail.
         """
         held = AsyncExitStack()
-        await held.enter_async_context(session.exclusive())
+        await held.enter_async_context(session.hold.exclusive())
 
         async def under_lock() -> T:
             async with held:

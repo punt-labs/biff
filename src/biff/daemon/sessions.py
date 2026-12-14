@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -20,7 +19,7 @@ from biff.daemon.presence import PresenceRow
 from biff.daemon.push_feed import PushFeed
 from biff.daemon.refusal import RefusalError
 from biff.daemon.run_ledger import RunLedger
-from biff.daemon.session_hold import SessionHold
+from biff.daemon.session_hold import SessionHold, SessionLife
 from biff.daemon.session_key import SessionKey
 from biff.daemon.talk_channel import TalkChannel
 from biff.daemon.tasks import spawn_supervised
@@ -68,8 +67,7 @@ class Session:
         "_context",
         "_cwd",
         "_hold",
-        "_idle_since",
-        "_is_ended",
+        "_life",
         "_orgs",
         "_outbox",
         "_presence",
@@ -101,9 +99,8 @@ class Session:
     _attachments: set[Attachment]
     _pulse: Heartbeat
     _beat: asyncio.Task[None] | None
-    _is_ended: bool
-    _idle_since: float
     _hold: SessionHold
+    _life: SessionLife
 
     def __new__(
         cls,
@@ -137,9 +134,8 @@ class Session:
             context.relay, context.session_key, session_id, heartbeat_interval
         )
         self._beat = None
-        self._is_ended = False
-        self._idle_since = time.monotonic()
         self._hold = SessionHold()
+        self._life = SessionLife()
         return self
 
     @classmethod
@@ -217,6 +213,16 @@ class Session:
         return self._push
 
     @property
+    def hold(self) -> SessionHold:
+        """The session's holds: requests running, the end, mail moving."""
+        return self._hold
+
+    @property
+    def life(self) -> SessionLife:
+        """When the session ended, and how long it has been dormant."""
+        return self._life
+
+    @property
     def is_dormant(self) -> bool:
         """Whether no connection is attached."""
         return not self._attachments
@@ -229,7 +235,7 @@ class Session:
         the shell's own command, which goes on.
         """
         return self._hold.requests(
-            counted=method != "end", refuse=self.is_agent and self._is_ended
+            counted=method != "end", refuse=self.is_agent and self._life.is_ended
         )
 
     @property
@@ -238,22 +244,6 @@ class Session:
         return self._context.tty == derive_routing_id(
             self._session_id, CLAUDE_CODE_ROLE
         )
-
-    async def begin_end(self) -> None:
-        """Refuse new requests, and wait for those running to finish."""
-        await self._hold.begin_end()
-
-    def abort_end(self) -> None:
-        """Accept requests again: the end failed, and the session goes on."""
-        self._hold.abort_end()
-
-    def rest_for(self, seconds: float) -> None:
-        """Count the session as dormant for *seconds* already: a restored one is."""
-        self._idle_since = time.monotonic() - seconds
-
-    def idle_for(self) -> float:
-        """Return the seconds since the last connection left, or since the start."""
-        return time.monotonic() - self._idle_since
 
     @property
     def status(self) -> SessionStatus:
@@ -310,24 +300,6 @@ class Session:
         """Count a command from a shell as activity on the session's presence row."""
         await self._presence.touch()
 
-    def exclusive(self) -> AbstractAsyncContextManager[None]:
-        """Hold the session while mail moves in or out of its outbox."""
-        return self._hold.exclusive()
-
-    @property
-    def queued(self) -> int:
-        """How many callers hold :meth:`exclusive` or wait for it."""
-        return self._hold.queued
-
-    @property
-    def is_ended(self) -> bool:
-        """Whether the session was ended; it answers no more reads."""
-        return self._is_ended
-
-    def mark_ended(self) -> None:
-        """Record that the session was ended."""
-        self._is_ended = True
-
     def end_attachments(self) -> None:
         """Tell every connection attached that the session ended."""
         for held in tuple(self._attachments):
@@ -377,7 +349,7 @@ class Session:
         """
         self._attachments.discard(attachment)
         if not self._attachments:
-            self._idle_since = time.monotonic()
+            self._life.mark_idle()
             self._talk.stop()
             self._push.stop()
             spawn_supervised(self._hang_up(), f"talk hang-up {self._session_id}")

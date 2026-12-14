@@ -241,7 +241,7 @@ async def test_a_shell_session_that_ended_is_still_refused_by_end(
 ) -> None:
     shell = await harness.connect("s-shell-over", "kai", client="cli")
     for session in harness.daemon._core.sessions.snapshot().values():
-        session.mark_ended()  # the shell's own session_end did this
+        session.life.mark_ended()  # the shell's own session_end did this
     with pytest.raises(DaemonError) as caught:
         await shell.request("end")
     assert caught.value.code is ErrorCode.INVALID_PARAMS
