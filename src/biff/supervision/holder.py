@@ -6,11 +6,11 @@ import re
 import subprocess
 from dataclasses import dataclass
 from ipaddress import IPv4Address, ip_address
-from typing import ClassVar, Final, final
+from typing import ClassVar, Final
 
 from biff.supervision.runner import Supervisor
 
-__all__ = ["Holder", "PortHolder"]
+__all__ = ["Holder"]
 
 _LOOKUP_SECONDS: Final = 2.0
 _LOOPBACK: Final = IPv4Address("127.0.0.1")
@@ -18,7 +18,14 @@ _LOOPBACK: Final = IPv4Address("127.0.0.1")
 
 @dataclass(frozen=True, slots=True)
 class Holder:
-    """A program that listens on a port."""
+    """A program that listens on a port.
+
+    A guess is worse than silence, so a tool that is missing, hangs, is refused,
+    prints a name that does not decode, or names no listener on 127.0.0.1's port
+    gives no holder, and nothing here raises.  ``lsof`` is tried first, then ``ss``.
+    """
+
+    _SS_USER: ClassVar[re.Pattern[str]] = re.compile(r'users:\(\("([^"]+)",pid=(\d+)')
 
     command: str
     pid: int
@@ -27,20 +34,8 @@ class Holder:
         """Return the holder as ``command (pid N)``."""
         return f"{self.command} (pid {self.pid})"
 
-
-@final
-class PortHolder:
-    """Finds the listener on 127.0.0.1's port with ``lsof``, else ``ss``.
-
-    A guess is worse than silence, so a tool that is missing, hangs, is refused,
-    prints a name that does not decode, or names no listener on that address gives
-    no holder, and nothing here raises.
-    """
-
-    _SS_USER: ClassVar[re.Pattern[str]] = re.compile(r'users:\(\("([^"]+)",pid=(\d+)')
-
     @classmethod
-    def find(cls, port: int) -> Holder | None:
+    def on_port(cls, port: int) -> Holder | None:
         """Return the program listening on *port*, or ``None`` when it is not known."""
         attempts = (
             (
@@ -85,7 +80,7 @@ class PortHolder:
             tag, value = line[:1], line[1:]
             if tag == "p":
                 if covers and command and pid.isdecimal():
-                    return Holder(command, int(pid))
+                    return cls(command, int(pid))
                 pid, command, covers = value, "", False
             elif tag == "c" and not command:
                 command = value
@@ -100,5 +95,5 @@ class PortHolder:
             fields = line.split()
             found = cls._SS_USER.search(line)
             if len(fields) > 3 and cls._covers(fields[3]) and found:
-                return Holder(found.group(1), int(found.group(2)))
+                return cls(found.group(1), int(found.group(2)))
         return None

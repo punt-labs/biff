@@ -1420,3 +1420,4 @@
 {"ts":"2026-12-14T03:01:27Z","commit":"9833acf8","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/daemon/tasks.py":{"module_size":[31.0,28.0]}},"removed":[]}
 {"ts":"2026-12-14T03:02:35Z","commit":"cd7fb250","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/daemon/durable_file.py":{"module_size":[35.0,30.0]}},"removed":[]}
 {"ts":"2026-12-14T03:03:51Z","commit":"fd5d627e","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/server/transport_runtime.py":{"module_size":[36.0,34.0]}},"removed":[]}
+{"ts":"2026-12-14T03:04:56Z","commit":"5e6ea67c","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/supervision/holder.py":{"module_size":[71.0,69.0]},"src/biff/supervision/port.py":{"module_size":[59.0,58.0]}},"removed":[]}
