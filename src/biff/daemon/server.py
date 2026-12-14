@@ -248,7 +248,7 @@ class BiffDaemon:
                 await self._wait_closed(server)
         finally:
             try:
-                await Handback.close_relays(self._core, self._spill)
+                await Handback(self._core, self._spill).close_relays()
             finally:
                 self._run_dir.remove_port(owned_by=self._port)
 

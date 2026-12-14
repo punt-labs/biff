@@ -43,11 +43,17 @@
       "noqa": 14,
       "file_level": 1
     },
+    "src/biff/plugins/claude_code/collisions.py": {
+      "noqa": 1
+    },
     "src/biff/plugins/claude_code/doctor_checks.py": {
       "pyright_ignore": 1
     },
+    "src/biff/plugins/claude_code/hints.py": {
+      "noqa": 7
+    },
     "src/biff/plugins/claude_code/hook.py": {
-      "noqa": 20
+      "noqa": 12
     },
     "src/biff/plugins/claude_code/statusline.py": {
       "noqa": 2,
@@ -112,5 +118,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-14T03:04:58Z"
+  "updated_at": "2026-12-14T05:38:30Z"
 }

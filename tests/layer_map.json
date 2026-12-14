@@ -227,6 +227,8 @@
   "biff.plugins.claude_code.hook_daemon": "plugins_claude_code",
   "biff.plugins.claude_code.installer": "plugins_claude_code",
   "biff.plugins.claude_code.launch_flag": "plugins_claude_code",
+  "biff.plugins.claude_code.collisions": "plugins_claude_code",
+  "biff.plugins.claude_code.hints": "plugins_claude_code",
   "biff.plugins.claude_code.managed_policy": "plugins_claude_code",
   "biff.plugins.claude_code.managed_sources": "plugins_claude_code",
   "biff.plugins.claude_code.marker_note": "plugins_claude_code",

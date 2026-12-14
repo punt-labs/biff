@@ -6,7 +6,7 @@ from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Self, final
 
 from biff._stdlib import enablement_status
-from biff.commands._relay_counters import RelayCounters
+from biff.commands._relay_counters import relay_counters_json
 from biff.commands._relay_line import RelayLine
 from biff.commands._result import CommandResult
 from biff.formatting import format_idle, format_wall_status_line
@@ -79,7 +79,7 @@ class StatusReport:
             "version": pkg_version("punt-biff"),
             "relay": relay.name,
             "relay_dir": relay.directory,
-            "relay_counters": RelayCounters.json_of(ctx.relay),
+            "relay_counters": relay_counters_json(ctx.relay),
             "user": ctx.user,
             "session_key": ctx.session_key,
             "tty_name": tty_name,

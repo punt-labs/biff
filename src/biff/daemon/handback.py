@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import AsyncExitStack
-from typing import TYPE_CHECKING, ClassVar, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.uncancellable import Uncancellable
@@ -56,43 +56,53 @@ class Handback:
     LOCK_SECONDS: ClassVar[float] = 2.0
     """How long to wait for a read of a session to let go of it before spilling."""
 
-    @staticmethod
-    async def close_relays(core: DaemonCore, spill: Spill) -> None:
+    __slots__ = ("_core", "_spill")
+
+    _core: DaemonCore
+    _spill: Spill
+
+    def __new__(cls, core: DaemonCore, spill: Spill) -> Self:
+        """Bind the stop to the daemon core whose mail it gives back and *spill*."""
+        self = super().__new__(cls)
+        self._core = core
+        self._spill = spill
+        return self
+
+    async def close_relays(self) -> None:
         """Let started reads finish, give back held mail, and close the relays.
 
         Reads get :attr:`SETTLE_SECONDS` to finish; those still running after
         that are left, and the mail held so far is given back, within
         :attr:`REFILE_SECONDS` in all.  Whatever could not be given back, or
-        arrives from a read that ends later, goes to *spill* for the next start.
+        arrives from a read that ends later, goes to the spill for the next start.
         The relays are closed even if giving the mail back raised, within
         :attr:`POOL_CLOSE_SECONDS`: a relay on a half-open network must not keep
         the stop past the supervisor's deadline.
         """
         try:
             await Uncancellable.settle(Handback.SETTLE_SECONDS)
-            await Handback._give_back(core, spill)
+            await self._give_back()
         finally:
             try:
                 async with asyncio.timeout(Handback.POOL_CLOSE_SECONDS):
-                    await core.pool.close()
+                    await self._core.pool.close()
             except TimeoutError:
                 logger.warning(
                     "the relays did not close within %g s; stopping anyway",
                     Handback.POOL_CLOSE_SECONDS,
                 )
 
-    @staticmethod
-    async def _give_back(core: DaemonCore, spill: Spill) -> None:
+    async def _give_back(self) -> None:
         """Spill everything held, then file it back and remove what was filed."""
-        core.sessions.seal(spill.hold)  # after the wait; sessions made later too
-        sessions = core.sessions.snapshot()
+        self._core.sessions.seal(self._spill.hold)  # after the wait; later ones too
+        sessions = self._core.sessions.snapshot()
         # The durable copy first.
-        unspilled = Handback._spill_all(sessions.values(), spill)
+        unspilled = self._spill_all(sessions.values(), self._spill)
         try:
             async with asyncio.timeout(Handback.REFILE_SECONDS):
                 for key, session in sessions.items():
                     try:
-                        await Handback._refile_one(session, spill, unspilled)
+                        await self._refile_one(session, self._spill, unspilled)
                     except RELAY_ERRORS:
                         logger.warning(
                             "could not give back the mail held for session %s",
@@ -104,7 +114,7 @@ class Handback:
                 "%d held messages were not given back within %g s; %s",
                 sum(len(s.outbox) for s in sessions.values()),
                 Handback.REFILE_SECONDS,
-                Handback._where(unspilled),
+                self._where(unspilled),
             )
 
     @staticmethod

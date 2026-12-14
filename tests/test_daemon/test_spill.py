@@ -1032,10 +1032,10 @@ async def test_closing_the_relays_is_bounded_at_stop(
     monkeypatch.setattr(Handback, "SETTLE_SECONDS", 0.05)
 
     async with asyncio.timeout(3.0):
-        await Handback.close_relays(
+        await Handback(
             harness.daemon._core,  # pyright: ignore[reportPrivateUsage]
             _spill(tmp_path),
-        )
+        ).close_relays()
 
 
 async def test_relays_close_at_the_same_time_not_one_after_another(

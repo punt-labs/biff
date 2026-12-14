@@ -34,6 +34,38 @@ class _Snapshot:
 
 
 @final
+@dataclass(frozen=True, slots=True)
+class _RawEntry:
+    """One stored entry as found on disk, before it is known to be well formed."""
+
+    item: object
+
+    def describe(self) -> str:
+        """Return a session id and message ids, as far as the entry has them."""
+        item = self.item
+        if not isinstance(item, dict):
+            return repr(item)[:200]
+        entry = cast("dict[str, object]", item)
+        ids: list[str] = []
+        held = entry.get("held")
+        for one in cast("list[object]", held) if isinstance(held, list) else ():
+            if not isinstance(one, dict):
+                continue
+            message = cast("dict[str, object]", one).get("message")
+            if isinstance(message, dict):
+                ids.append(str(cast("dict[str, object]", message).get("id")))
+        return f"session {entry.get('session_id')!r} messages {ids}"
+
+    def message_count(self) -> int:
+        """Return how many messages the entry claims to hold, if it says."""
+        item = self.item
+        if not isinstance(item, dict):
+            return 0
+        held = cast("dict[str, object]", item).get("held", [])
+        return len(cast("list[object]", held)) if isinstance(held, list) else 0
+
+
+@final
 class SpillFile:
     """The spill file, a second place to write it, and the shelf beside it.
 
@@ -347,7 +379,7 @@ class SpillFile:
         If they cannot be set aside they are kept in memory and written with every
         snapshot until they are, so that no write drops them.
         """
-        messages = sum(self._messages_in(item) for item in bad)
+        messages = sum(_RawEntry(item).message_count() for item in bad)
         aside = self._unique(path, "corrupt")
         logger.error(
             "%d spilled sessions (%d messages) in %s cannot be read; set aside in "
@@ -356,7 +388,7 @@ class SpillFile:
             messages,
             path,
             aside,
-            "; ".join(self._describe(item) for item in bad),
+            "; ".join(_RawEntry(item).describe() for item in bad),
         )
         try:
             replace_durably(aside.parent, aside.name, json.dumps({"spilled": bad}))
@@ -384,30 +416,6 @@ class SpillFile:
             return
         self._carried = []
         self._carried_to = None
-
-    @staticmethod
-    def _describe(item: object) -> str:
-        """Return a session id and message ids of a raw entry, as far as it has them."""
-        if not isinstance(item, dict):
-            return repr(item)[:200]
-        entry = cast("dict[str, object]", item)
-        ids: list[str] = []
-        held = entry.get("held")
-        for one in cast("list[object]", held) if isinstance(held, list) else ():
-            if not isinstance(one, dict):
-                continue
-            message = cast("dict[str, object]", one).get("message")
-            if isinstance(message, dict):
-                ids.append(str(cast("dict[str, object]", message).get("id")))
-        return f"session {entry.get('session_id')!r} messages {ids}"
-
-    @staticmethod
-    def _messages_in(item: object) -> int:
-        """Return how many messages a raw entry claims to hold, if it says."""
-        if not isinstance(item, dict):
-            return 0
-        held = cast("dict[str, object]", item).get("held", [])
-        return len(cast("list[object]", held)) if isinstance(held, list) else 0
 
     def _set_aside(self, path: Path, kind: str) -> None:
         """Move the whole file out of the way, under a name no file has had."""

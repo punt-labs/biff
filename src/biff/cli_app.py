@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING
 
 from biff.daemon.app import DaemonApps
 from biff.plugins.claude_code._hook_cli import HookAwareCli
@@ -11,17 +11,15 @@ from biff.server.entrypoints import McpServerOptions
 if TYPE_CHECKING:
     import typer
 
-__all__ = ["CliApp"]
+__all__ = ["build_app"]
 
 
-@final
-class CliApp:
-    """Assembles the root app; the one place that names the attached groups."""
+def build_app() -> typer.Typer:
+    """Return the root app with the ``mcp`` command and ``daemon`` group.
 
-    @staticmethod
-    def build() -> typer.Typer:
-        """Return the root app with the ``mcp`` command and ``daemon`` group."""
-        app = HookAwareCli.create_app()
-        app.command()(McpServerOptions.mcp)
-        app.add_typer(DaemonApps.group(), name="daemon")
-        return app
+    This is the one place that names the attached groups.
+    """
+    app = HookAwareCli.create_app()
+    app.command()(McpServerOptions.mcp)
+    app.add_typer(DaemonApps.group(), name="daemon")
+    return app

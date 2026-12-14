@@ -67,10 +67,10 @@ _SCENARIOS = {
         "import json, sys\n"
         "import biff.__main__\n"
         "from biff._cli_runtime import CliInvocation\n"
-        "from biff.cli_display import CliDisplay\n"
+        "from biff.cli_display import status_display\n"
         "from biff.server.entrypoints import McpServerOptions\n"
         "McpServerOptions(user='rmh').create_server(\n"
-        "    CliInvocation.repo_toggle(), CliDisplay.status_display()\n"
+        "    CliInvocation.repo_toggle(), status_display()\n"
         ")\n"
         f"{_REPORT}\n"
     ),

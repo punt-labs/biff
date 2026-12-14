@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from punt_observe.logging import LoggingSetupError, Role
 
 from biff.logging_config import configure_logging
-from biff.plugins.claude_code._hook_dispatch import HookDispatch
+from biff.plugins.claude_code._hook_dispatch import run_hook
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +29,7 @@ class HookInvocation:
         except LoggingSetupError as exc:
             # A diagnostic outage must not bypass the edit gate or caller stamping.
             sys.stderr.write(f"biff-hook: {exc}\n")
-        HookDispatch.run(detached=self.detached)
+        run_hook(detached=self.detached)
 
 
 main = HookInvocation.main

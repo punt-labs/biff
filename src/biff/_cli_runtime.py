@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import typer
 from punt_observe.logging import Role
 
-from biff.cli_display import CliDisplay
+from biff.cli_display import status_display
 from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
@@ -64,7 +64,7 @@ class CliInvocation:
         ctx.call_on_close(usage.telemetry.shutdown)
         if role is Role.MCP:
             ctx.obj = McpInvocation(
-                self.user, usage, self.repo_toggle(), CliDisplay.status_display()
+                self.user, usage, self.repo_toggle(), status_display()
             )
         else:
             usage.record_cli_invocation(command)

@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
 from biff.caller_identity import CallerIdentity
-from biff.cli_display import CliDisplay
+from biff.cli_display import status_display
 from biff.models import BiffConfig
 from biff.server.caller_policy import CallerPolicy
 from biff.server.entrypoints import McpServerOptions
@@ -30,7 +30,7 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory(
 ) -> None:
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(
-            CliInvocation.repo_toggle(), CliDisplay.status_display()
+            CliInvocation.repo_toggle(), status_display()
         )
     state = server.call_args.args[0]
     assert state.bound_session_id is None
@@ -41,12 +41,12 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory(
 def test_factory_hands_the_cli_toggle_to_the_server_state(tmp_path: Path) -> None:
     toggle = CliInvocation.repo_toggle()
     with patch("biff.server.mcp_assembly.create_server") as server:
-        McpServerOptions(user="rmh").create_server(toggle, CliDisplay.status_display())
+        McpServerOptions(user="rmh").create_server(toggle, status_display())
     assert server.call_args.args[0].toggle is toggle
 
 
 def test_factory_hands_the_cli_display_to_the_server_state(tmp_path: Path) -> None:
-    display = CliDisplay.status_display()
+    display = status_display()
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(CliInvocation.repo_toggle(), display)
     assert server.call_args.args[0].display is display
@@ -65,7 +65,7 @@ def test_default_caller_uses_startup_session_and_explicit_user(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "startup-session")
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="devin").create_server(
-            CliInvocation.repo_toggle(), CliDisplay.status_display()
+            CliInvocation.repo_toggle(), status_display()
         )
     assert server.call_args.kwargs["default_caller"] == CallerIdentity(
         "startup-session", "devin"
@@ -79,7 +79,7 @@ def test_default_caller_requires_valid_startup_session(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     with pytest.raises(typer.BadParameter, match="CLAUDE_CODE_SESSION_ID"):
         McpServerOptions(user="devin").create_server(
-            CliInvocation.repo_toggle(), CliDisplay.status_display()
+            CliInvocation.repo_toggle(), status_display()
         )
 
 
@@ -97,9 +97,9 @@ def test_default_caller_has_no_new_flag() -> None:
 def test_explicit_user_gets_fresh_session_without_environment(tmp_path: Path) -> None:
     with patch("biff.server.mcp_assembly.create_server") as server:
         options = McpServerOptions(user="devin")
-        options.create_server(CliInvocation.repo_toggle(), CliDisplay.status_display())
+        options.create_server(CliInvocation.repo_toggle(), status_display())
         first = server.call_args.kwargs["default_caller"]
-        options.create_server(CliInvocation.repo_toggle(), CliDisplay.status_display())
+        options.create_server(CliInvocation.repo_toggle(), status_display())
         second = server.call_args.kwargs["default_caller"]
     assert isinstance(first, CallerIdentity) and isinstance(second, CallerIdentity)
     assert first.agent_id == second.agent_id == "devin"
@@ -110,7 +110,7 @@ def test_inferred_default_user_does_not_enable_unstamped_calls(tmp_path: Path) -
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user=None).create_server(
             CliInvocation.repo_toggle(),
-            CliDisplay.status_display(),
+            status_display(),
             default_user="devin",
         )
     assert server.call_args.kwargs["default_caller"] is None

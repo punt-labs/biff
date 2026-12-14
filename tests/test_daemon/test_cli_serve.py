@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from biff.cli_app import CliApp
+from biff.cli_app import build_app
 from biff.daemon.environment import scrub_session_settings
 from biff.log_hint import LOG_HINT, LOG_PATH
 from biff.supervision.biffd import BIFFD_SPEC
 
 runner = CliRunner()
-app = CliApp.build()
+app = build_app()
 PERMANENT_EXIT = BIFFD_SPEC.permanent_exit_status
 
 

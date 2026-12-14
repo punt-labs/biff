@@ -13,16 +13,26 @@ from __future__ import annotations
 import json
 import logging
 import os
-import pathlib
 import re
 import select
-import subprocess
 import sys
 from typing import TYPE_CHECKING, cast
 
 import typer
 
 from biff.markers import PlanGate
+from biff.plugins.claude_code.collisions import detect_collisions
+from biff.plugins.claude_code.hints import (
+    check_plan_hint,
+    check_wall_hint,
+    expand_branch_plan,
+    git_branch,
+    handle_post_checkout,
+    handle_post_commit,
+    handle_pre_push,
+    read_pre_push_refs,
+    repo_common_root,
+)
 from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.unloggable import UnloggableError
@@ -247,7 +257,7 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
     if not _has_active_session():
         return None
 
-    root = _repo_common_root(data)
+    root = repo_common_root(data)
     gate = PlanGate.for_payload(root, data)
     if not root and gate.is_identity_less:
         logger.warning(
@@ -382,7 +392,7 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
     # Check if a wall is already active to avoid redundant suggestions.
     from biff.markers import read_wall_marker  # noqa: PLC0415
 
-    wall_active = read_wall_marker(_repo_common_root(data)) is not None
+    wall_active = read_wall_marker(repo_common_root(data)) is not None
 
     parts: list[str] = []
 
@@ -398,280 +408,6 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
         )
 
     return " ".join(parts) if parts else None
-
-
-def _get_git_branch() -> str:
-    """Return the current git branch name, or empty string on failure."""
-    try:
-        result = subprocess.run(
-            ["git", "branch", "--show-current"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        pass
-    return ""
-
-
-_BEAD_BRANCH_RE = re.compile(r"\b[a-z]+-[a-z0-9]{2,4}\b")
-
-
-def _expand_branch_plan(branch: str) -> str:
-    """Build a plan string from a branch name.
-
-    If the branch contains a task identifier, resolve
-    the title.  Otherwise return the branch name as-is, prefixed
-    with ``→`` to indicate automatic provenance.
-    """
-    from biff._stdlib import expand_bead_id  # noqa: PLC0415
-    from biff.models import truncate_plan  # noqa: PLC0415
-
-    m = _BEAD_BRANCH_RE.search(branch)
-    return truncate_plan(f"→ {expand_bead_id(m.group()) if m else branch}")
-
-
-def _repo_common_root(data: dict[str, object] | None = None) -> str:
-    """Resolve this repo's common root for the current hook invocation.
-
-    Delegates to :func:`biff._stdlib.get_repo_common_root` — the parent
-    of ``git rev-parse --git-common-dir``, which resolves to the same
-    absolute path from the main checkout and every linked worktree,
-    unlike ``git rev-parse --show-toplevel``'s nearest-worktree view.
-
-    Prefers the hook's own delivered ``cwd`` (``data["cwd"]``) over the
-    ambient process cwd when *data* is given: a dispatched subagent's
-    hook subprocess does not always inherit its own assigned worktree as
-    its ambient cwd, even when its own shell commands do.  With no *data*
-    (a git hook, which never receives a Claude Code payload), resolves
-    against the process's own cwd, which for a git hook subprocess is
-    always correct.
-    """
-    from biff._stdlib import get_repo_common_root  # noqa: PLC0415
-
-    cwd = data.get("cwd") if data else None
-    return get_repo_common_root(cwd if isinstance(cwd, str) and cwd else None)
-
-
-def _hint_dir(data: dict[str, object] | None = None) -> pathlib.Path:
-    """Repo-scoped hint directory: ``~/.punt-labs/biff/hints/{hash}/``.
-
-    Every linked worktree of a repo shares one hint directory (keyed on
-    the repo-common-root, not the nearest worktree toplevel) — a repo and
-    its worktrees are one coordination unit, not isolated islands.
-    """
-    from biff.markers import hint_dir as _markers_hint_dir  # noqa: PLC0415
-
-    return _markers_hint_dir(_repo_common_root(data))
-
-
-def _plan_hint_path(data: dict[str, object] | None = None) -> pathlib.Path:
-    """Repo-scoped plan hint file path."""
-    return _hint_dir(data) / "plan-hint"
-
-
-def handle_post_checkout(branch_flag: str) -> str | None:
-    """Process git post-checkout — write plan hint for branch switches.
-
-    Writes ``~/.punt-labs/biff/plan-hint`` with the expanded branch plan.
-    The PostToolUse Bash handler picks up the hint on the next
-    tool call and nudges Claude to set the plan.
-
-    Returns the plan hint text, or ``None`` for file checkouts.
-    """
-    if branch_flag != "1":
-        return None  # File checkout, not branch switch
-
-    branch = _get_git_branch()
-    if not branch:
-        return None
-
-    hint = "" if branch in ("main", "master") else _expand_branch_plan(branch)
-
-    hint_path = _plan_hint_path()
-    hint_path.parent.mkdir(parents=True, exist_ok=True)
-    hint_path.write_text(f"{hint}\n")
-    return hint or None
-
-
-def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
-    """Check for a plan hint written by a git hook.
-
-    Reads and deletes ``~/.punt-labs/biff/plan-hint``.  Returns an
-    ``additionalContext`` string, or ``None`` if no hint exists.
-    """
-    hint_path = _plan_hint_path(data)
-    if not hint_path.exists():
-        return None
-    try:
-        content = hint_path.read_text().strip()
-        hint_path.unlink(missing_ok=True)
-    except OSError:
-        return None
-
-    if not content:
-        return (
-            "You switched to the default branch. "
-            'Clear your plan: /plan with message="" and source="auto".'
-        )
-    safe = json.dumps(content, ensure_ascii=False)[1:-1]  # escape " and \
-    return (
-        "Your branch changed. Set your plan: "
-        f'/plan with message="{safe}" and source="auto".'
-    )
-
-
-def _get_commit_subject() -> str:
-    """Return the most recent commit's subject line, or empty on failure."""
-    try:
-        result = subprocess.run(
-            ["git", "log", "-1", "--format=%s"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        pass
-    return ""
-
-
-def handle_post_commit() -> str | None:
-    """Process git post-commit — write plan hint with commit subject.
-
-    Writes ``~/.punt-labs/biff/plan-hint`` with ``✓ <subject>``.  The PostToolUse
-    Bash handler picks up the hint and nudges Claude to set the plan.
-
-    Returns the plan hint text, or ``None`` if no subject found.
-    """
-    subject = _get_commit_subject()
-    if not subject:
-        return None
-
-    from biff.models import truncate_plan  # noqa: PLC0415
-
-    hint = truncate_plan(f"✓ {subject}")
-    hint_path = _plan_hint_path()
-    hint_path.parent.mkdir(parents=True, exist_ok=True)
-    hint_path.write_text(f"{hint}\n")
-    return hint
-
-
-def _wall_hint_path(data: dict[str, object] | None = None) -> pathlib.Path:
-    """Repo-scoped wall hint file path."""
-    return _hint_dir(data) / "wall-hint"
-
-
-def _read_pre_push_refs() -> list[str]:
-    """Read pre-push ref lines from stdin (git provides these)."""
-    try:
-        raw = sys.stdin.read()
-        return raw.strip().splitlines() if raw.strip() else []
-    except OSError:
-        return []
-
-
-def handle_pre_push(ref_lines: list[str]) -> str | None:
-    """Process git pre-push — suggest /wall for default branch pushes.
-
-    Writes ``~/.punt-labs/biff/wall-hint`` when pushing to main/master.
-    The PostToolUse Bash handler picks up the hint.
-
-    Returns the wall hint text, or ``None`` for feature branch pushes.
-    """
-    for line in ref_lines:
-        parts = line.split()
-        if len(parts) >= 3:
-            remote_ref = parts[2]
-            if remote_ref in ("refs/heads/main", "refs/heads/master"):
-                hint_path = _wall_hint_path()
-                hint_path.parent.mkdir(parents=True, exist_ok=True)
-                hint_path.write_text("Pushed to default branch\n")
-                return "Pushed to default branch"
-    return None
-
-
-def check_wall_hint(data: dict[str, object] | None = None) -> str | None:
-    """Check for a wall hint written by a git hook.
-
-    Reads and deletes ``~/.punt-labs/biff/wall-hint``.  Returns an
-    ``additionalContext`` string, or ``None`` if no hint exists.
-    """
-    hint_path = _wall_hint_path(data)
-    if not hint_path.exists():
-        return None
-    try:
-        hint_path.unlink(missing_ok=True)
-    except OSError:
-        return None
-    return (
-        "You just pushed to the default branch. "
-        "Consider announcing to the team: "
-        '/wall "<summary of what shipped>" 10m'
-    )
-
-
-def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
-    """Find other active sessions in the same repo (main checkout or any worktree).
-
-    Reads ``~/.punt-labs/biff/active/`` files and returns session keys whose
-    repo_name matches AND whose worktree_root matches (or is absent,
-    which conservatively counts as a collision).  ``worktree_root``
-    comparison is a plain string match — the current side is the
-    repo-common-root, so two sessions in *different* linked worktrees of
-    the same repo are treated as one coordination unit, matching
-    ``_hint_dir()``'s scope. A stored row containing the nearest worktree
-    toplevel instead of the common root cannot match a linked worktree's
-    common-root coordinate.
-
-    Returns an empty list when there is no git root or no active dir.
-    """
-    from biff._stdlib import (  # noqa: PLC0415
-        active_dir,
-        find_git_root,
-        get_repo_slug,
-        sanitize_repo_name,
-    )
-
-    repo_root = find_git_root()
-    if repo_root is None:
-        return []
-    current_repo = sanitize_repo_name(get_repo_slug(repo_root) or repo_root.name)
-    current_worktree = _repo_common_root(data)
-
-    adir = active_dir()
-    if not adir.is_dir():
-        return []
-
-    try:
-        rows = [r for f in adir.iterdir() if f.is_file() and (r := _active_lines(f))]
-    except OSError:
-        return []
-    return [
-        row[0] for row in rows if _is_collision(row, current_repo, current_worktree)
-    ]
-
-
-def _active_lines(active_file: pathlib.Path) -> list[str]:
-    """Return an active-session file's lines, or none if unreadable or short."""
-    try:
-        lines = active_file.read_text().strip().splitlines()
-    except (OSError, UnicodeDecodeError):
-        return []
-    return lines if len(lines) >= 2 else []
-
-
-def _is_collision(row: list[str], repo: str, worktree: str) -> bool:
-    """Whether a row names this repo and worktree; a missing worktree matches."""
-    file_worktree = row[2] if len(row) >= 3 else ""
-    return row[1] == repo and not (
-        file_worktree and worktree and file_worktree != worktree
-    )
 
 
 def _lifecycle(data: dict[str, object]) -> SessionLifecycle:
@@ -722,7 +458,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     from biff.markers import read_wall_marker  # noqa: PLC0415
 
     data = data or {}
-    worktree = _repo_common_root(data)
+    worktree = repo_common_root(data)
     PlanGate.clear(worktree, _resolve_identity(data))
 
     parts: list[str] = [
@@ -730,9 +466,9 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
         "Call /tty to name this session (auto-assigns ttyN).",
     ]
 
-    branch = _get_git_branch()
+    branch = git_branch()
     if branch:
-        plan_text = _expand_branch_plan(branch)
+        plan_text = expand_branch_plan(branch)
         safe = json.dumps(plan_text, ensure_ascii=False)[1:-1]  # escape " and \
         parts.append(
             f"Set your plan from the current branch: "
@@ -750,7 +486,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     if wall_text:
         parts.append(f"Active wall: {wall_text}")
 
-    collisions = _detect_collisions()
+    collisions = detect_collisions(data)
     if collisions:
         keys = ", ".join(collisions)
         n = len(collisions)
@@ -785,7 +521,7 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
 
     data = data or {}
     identity = _resolve_identity(data)
-    root = _repo_common_root(data)
+    root = repo_common_root(data)
     # Only the identity-less shared bucket is repo-scoped; an identified plan is
     # readable whether or not the root resolved.
     if root or identity is not None:
@@ -812,7 +548,7 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
     """
     data = data or {}
     if ended := _lifecycle(data).end():
-        PlanGate.clear(_repo_common_root(data), _resolve_identity(data))
+        PlanGate.clear(repo_common_root(data), _resolve_identity(data))
     return ended
 
 
@@ -877,14 +613,14 @@ def cc_post_pr() -> None:
 
 
 def _run_session_start(*, resume: bool) -> None:
-    from biff.plugins.claude_code.session_output import SessionOutput  # noqa: PLC0415
+    from biff.plugins.claude_code.session_output import with_channel_warning  # noqa: PLC0415
 
     data = _read_hook_input()
     note = _open_session(data)
     context = handle_session_resume() if resume else handle_session_start(data)
     if note:
         context = f"{context} {note}"
-    _emit(SessionOutput.warned(_hook_context("SessionStart", context), data))
+    _emit(with_channel_warning(_hook_context("SessionStart", context), data))
 
 
 def _session_gate(*, resume: bool) -> None:
@@ -975,4 +711,4 @@ def git_pre_push(
 ) -> None:
     """pre-push — suggest /wall for default branch pushes."""
     if _is_biff_enabled():
-        handle_pre_push(_read_pre_push_refs())
+        handle_pre_push(read_pre_push_refs())

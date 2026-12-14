@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.plugins.claude_code._hook_dispatch import HookDispatch
+from biff.plugins.claude_code._hook_dispatch import run_hook
 
 
 def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
@@ -17,7 +17,7 @@ def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
         patch("biff.plugins.claude_code._hook_foreground._dispatch", side_effect=error),
         pytest.raises(RuntimeError) as raised,
     ):
-        HookDispatch.run(detached=False)
+        run_hook(detached=False)
     assert raised.value is error
     assert len(caplog.records) == 1
     record = caplog.records[0]
@@ -35,7 +35,7 @@ def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
 def test_foreground_success(caplog: pytest.LogCaptureFixture) -> None:
     """Successful foreground dispatch is silent."""
     with patch("biff.plugins.claude_code._hook_foreground._dispatch") as dispatch:
-        HookDispatch.run(detached=False)
+        run_hook(detached=False)
     dispatch.assert_called_once_with()
     assert not caplog.records
 
@@ -49,7 +49,7 @@ def test_foreground_exit(caplog: pytest.LogCaptureFixture) -> None:
         ),
         pytest.raises(SystemExit) as raised,
     ):
-        HookDispatch.run(detached=False)
+        run_hook(detached=False)
     assert raised.value.code == 2
     assert not caplog.records
 
@@ -67,7 +67,7 @@ def test_detached_failure_unchanged(caplog: pytest.LogCaptureFixture) -> None:
         ) as foreground,
         pytest.raises(RuntimeError),
     ):
-        HookDispatch.run(detached=True)
+        run_hook(detached=True)
     foreground.assert_not_called()
     assert [record.levelno for record in caplog.records] == [
         logging.INFO,

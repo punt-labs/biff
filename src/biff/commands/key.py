@@ -353,7 +353,10 @@ class KeyCommands:
                 fields["auth_sig"],
             )
             agent = Bech32Key.PUBLIC.decode(fields["npub"]).hex()
-            timed = self._timeliness(attestation, agent, (owner, who, standing))
+            signer = AttestationVerdict.Signer(
+                owner, who, standing, pinned=standing == _MATCHES_PIN
+            )
+            timed = self._timeliness(attestation, agent, signer)
             if timed is not None:
                 return timed
         except (KeyError, ValueError):
@@ -363,24 +366,17 @@ class KeyCommands:
         )
 
     def _timeliness(
-        self, attestation: OwnerAttestation, agent: str, parts: tuple[str, str, str]
+        self,
+        attestation: OwnerAttestation,
+        agent: str,
+        signer: AttestationVerdict.Signer,
     ) -> AttestationVerdict | None:
-        """Return the verdict for a signed attestation, else ``None``.
-
-        *parts* is the owner handle, how the owner is shown and the owner key's
-        standing.  Only a match with the local pin counts as pinned.
-        """
-        owner, who, standing = parts
+        """Return the verdict for a signed attestation, else ``None``."""
         live = attestation.is_live(agent, now=int(self._clock()))
         if not live and not attestation.signature_is_valid(agent):
             return None
         return AttestationVerdict.signed(
-            owner,
-            who,
-            standing,
-            _iso(attestation.expires_at()),
-            live=live,
-            pinned=standing == _MATCHES_PIN,
+            signer, _iso(attestation.expires_at()), live=live
         )
 
 

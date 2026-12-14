@@ -108,10 +108,10 @@ class Rig:
         self.feed = DaemonChannelFeed(
             link=self.link,
             check=ChannelCheck(),
-            retry_seconds=0.05,
             limit=limit,
-            stable_seconds=stable_seconds,
-            slow_retry_seconds=0.15,
+            pacing=DaemonChannelFeed.Pacing(
+                retry=0.05, stable=stable_seconds, slow=0.15
+            ),
         )
         self.opens = 0
         self.refuse_first = 0
