@@ -25,6 +25,9 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
     toplevel instead of the common root cannot match a linked worktree's
     common-root coordinate.
 
+    The repo name and the worktree root both come from the payload's ``cwd``
+    when *data* carries one, else from the process's own cwd.
+
     Returns an empty list when there is no git root or no active dir.
     """
     from biff._stdlib import (  # noqa: PLC0415
@@ -34,7 +37,7 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
         sanitize_repo_name,
     )
 
-    repo_root = find_git_root()
+    repo_root = find_git_root(_payload_cwd(data))
     if repo_root is None:
         return []
     current_repo = sanitize_repo_name(get_repo_slug(repo_root) or repo_root.name)
@@ -49,6 +52,12 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
         for row in _rows(adir)
         if _is_collision(row, current_repo, current_worktree)
     ]
+
+
+def _payload_cwd(data: dict[str, object] | None) -> pathlib.Path | None:
+    """Return the hook payload's ``cwd`` as a path, or None to use the process's."""
+    cwd = data.get("cwd") if data else None
+    return pathlib.Path(cwd) if isinstance(cwd, str) and cwd else None
 
 
 def _rows(adir: pathlib.Path) -> list[list[str]]:

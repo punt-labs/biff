@@ -241,3 +241,22 @@ class TestUnreadableActiveFilesAreLogged:
         ):
             assert detect_collisions() == []
         assert "is unreadable: UnicodeDecodeError" in caplog.text
+
+
+class TestPayloadCwdNamesTheRepo:
+    """The repo name comes from the payload's cwd, as the worktree root does."""
+
+    def test_find_git_root_starts_at_payload_cwd(self, tmp_path: Path) -> None:
+        payload_repo = tmp_path / "payload-repo"
+        payload_repo.mkdir()
+        m_home, m_wt, _, m_slug = _collision_mocks(tmp_path)
+        with (
+            m_home,
+            m_wt,
+            m_slug,
+            patch(
+                "biff._stdlib.find_git_root", return_value=tmp_path / "my-repo"
+            ) as find_root,
+        ):
+            detect_collisions({"cwd": str(payload_repo)})
+        find_root.assert_called_once_with(payload_repo)
