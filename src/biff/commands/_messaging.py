@@ -140,7 +140,17 @@ class Courier:
                     ok=False,
                     parts=len(chunks),
                 )
-        parts = len(chunks)
+            except Exception as exc:
+                # Not a transport failure, so a bug: let it surface, but keep
+                # the sender's count of what did arrive (a count, never the
+                # exception's own text).
+                exc.add_note(f"{delivered}/{len(chunks)} part(s) confirmed sent.")
+                raise
+        return Courier._sent(display, len(chunks))
+
+    @staticmethod
+    def _sent(display: str, parts: int) -> Delivery:
+        """Return the success result for *parts* chunks delivered to *display*."""
         suffix = f" ({parts} parts)" if parts > 1 else ""
         return Delivery(
             text=f"Message sent to {display}.{suffix}", ok=True, parts=parts

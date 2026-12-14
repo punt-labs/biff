@@ -66,10 +66,13 @@ class TestCourierRetry:
         assert "failed twice" in delivery.text
         assert "pw@host" not in delivery.text
 
-    async def test_a_non_transport_error_on_the_retry_propagates(self) -> None:
+    async def test_a_non_transport_error_on_the_retry_propagates_with_the_count(
+        self,
+    ) -> None:
         relay = _ScriptedRelay(TimeoutError(), KeyError("bug"))
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError) as raised:
             await _deliver(relay, ["a"])
+        assert raised.value.__notes__ == ["0/1 part(s) confirmed sent."]
 
     async def test_a_validation_error_on_the_first_try_propagates(self) -> None:
         relay = _ScriptedRelay(ValueError("bad repo"))
