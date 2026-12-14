@@ -675,8 +675,8 @@
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.556,
-    "avg_lcom": 0.556
+    "max_lcom": 0.429,
+    "avg_lcom": 0.429
   },
   "src/biff/daemon/arrivals_reading.py": {
     "efferent_coupling": 3.0,
