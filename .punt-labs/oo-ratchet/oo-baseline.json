@@ -2584,9 +2584,9 @@
   },
   "src/biff/plugins/claude_code/hook.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.64,
-    "max_complexity": 13.0,
-    "avg_complexity": 3.4,
+    "avg_params": 0.72,
+    "max_complexity": 10.0,
+    "avg_complexity": 3.24,
     "module_size": 527.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,

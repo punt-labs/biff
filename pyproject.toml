@@ -882,10 +882,10 @@ mode = "advise"
 allow = 70
 
 [tool.oo-ratchet.goal.design]
-allow = 36
+allow = 34
 
 [tool.oo-ratchet.goal.oo]
-allow = 6
+allow = 5
 
 [tool.oo-ratchet.goal.coupling]
 allow = 68
