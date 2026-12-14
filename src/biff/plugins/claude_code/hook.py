@@ -333,8 +333,7 @@ def _parse_pr_event(data: dict[str, object]) -> tuple[str, str, object] | None:
     if not isinstance(tool_name, str):
         return None
     bare = tool_name.rsplit("__", maxsplit=1)[-1]
-    tool_input = data.get("tool_input")
-    if not isinstance(tool_input, dict):
+    if not isinstance(tool_input := data.get("tool_input"), dict):
         return None
     ti = cast("dict[str, object]", tool_input)
 
@@ -348,16 +347,17 @@ def _parse_pr_event(data: dict[str, object]) -> tuple[str, str, object] | None:
 def _created_pr_event(
     ti: dict[str, object], data: dict[str, object]
 ) -> tuple[str, str, object] | None:
-    """Return the event for a ``create_pull_request`` call, or ``None`` if unusable."""
+    """Return the event for a ``create_pull_request`` call, or ``None``."""
     title = ti.get("title", "")
-    pr_num = _parse_tool_response(data.get("tool_response")).get("number")
-    if not isinstance(title, str) or not title or pr_num is None:
+    if not isinstance(title, str) or not title:
         return None
-    return "create_pull_request", f"Created PR #{pr_num}: {title}", pr_num
+    pr_num = _parse_tool_response(data.get("tool_response")).get("number")
+    event = "create_pull_request", f"Created PR #{pr_num}: {title}", pr_num
+    return None if pr_num is None else event
 
 
 def _merged_pr_event(ti: dict[str, object]) -> tuple[str, str, object] | None:
-    """Return the event for a ``merge_pull_request`` call, or ``None`` if unusable."""
+    """Return the event for a ``merge_pull_request`` call, or ``None``."""
     pr_num = ti.get("pullNumber") or ti.get("pull_number")
     if not pr_num:
         return None
@@ -649,7 +649,7 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
         return []
 
     try:
-        rows = [row for f in adir.iterdir() if (row := _active_lines(f))]
+        rows = [r for f in adir.iterdir() if f.is_file() and (r := _active_lines(f))]
     except OSError:
         return []
     return [
@@ -658,13 +658,10 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
 
 def _active_lines(active_file: pathlib.Path) -> list[str]:
-    """Return an active-session file's lines, or none if unreadable or short.
-
-    A directory entry is not a session file, so it yields none as well.
-    """
+    """Return an active-session file's lines, or none if unreadable or short."""
     try:
         lines = active_file.read_text().strip().splitlines()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return []
     return lines if len(lines) >= 2 else []
 
