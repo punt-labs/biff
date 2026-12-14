@@ -6,11 +6,9 @@ without I/O — no stdin/stdout mocking, no git repo, no config files.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
-import threading
 from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, patch
@@ -18,20 +16,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from biff.plugins.claude_code.hook import (
-    _detect_collisions,
-    _expand_branch_plan,
     _has_active_session,
     _read_hook_input,
     cc_pre_tool_use,
     cc_session_end,
-    check_plan_hint,
-    check_wall_hint,
     handle_post_bash,
-    handle_post_checkout,
-    handle_post_commit,
     handle_post_pr,
     handle_pre_compact,
-    handle_pre_push,
     handle_pre_tool_use,
     handle_session_end,
     handle_session_resume,
@@ -40,7 +31,6 @@ from biff.plugins.claude_code.hook import (
 
 # Deterministic worktree root for hint file tests.
 _FAKE_WORKTREE = "/test/worktree"
-_FAKE_HINT_HASH = hashlib.sha256(_FAKE_WORKTREE.encode()).hexdigest()[:16]
 
 
 def _hint_mocks(tmp_path: Path):
@@ -48,19 +38,10 @@ def _hint_mocks(tmp_path: Path):
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
         patch(
-            "biff.plugins.claude_code.hook._repo_common_root",
+            "biff.plugins.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
     )
-
-
-def _hint_path(tmp_path: Path, name: str) -> Path:
-    """Expected hint file path for tests."""
-    return tmp_path / ".punt-labs" / "biff" / "hints" / _FAKE_HINT_HASH / name
-
-
-def _identity(s: str) -> str:
-    return s
 
 
 # ── handle_post_bash ─────────────────────────────────────────────────
@@ -344,18 +325,18 @@ class TestHandleSessionStart:
     """SessionStart(startup) handler — branch detection and nudges."""
 
     def test_includes_tty_nudge(self) -> None:
-        with patch("biff.plugins.claude_code.hook._get_git_branch", return_value=""):
+        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "/tty" in result
 
     def test_includes_read_nudge(self) -> None:
-        with patch("biff.plugins.claude_code.hook._get_git_branch", return_value=""):
+        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "/read" in result
 
     def test_branch_included_in_plan_nudge(self) -> None:
         with patch(
-            "biff.plugins.claude_code.hook._get_git_branch", return_value="feature/auth"
+            "biff.plugins.claude_code.hook.git_branch", return_value="feature/auth"
         ):
             result = handle_session_start()
         assert "→ feature/auth" in result
@@ -364,7 +345,7 @@ class TestHandleSessionStart:
     def test_bead_branch_expanded(self) -> None:
         with (
             patch(
-                "biff.plugins.claude_code.hook._get_git_branch",
+                "biff.plugins.claude_code.hook.git_branch",
                 return_value="jmf/biff-ka4",
             ),
             patch(
@@ -376,21 +357,19 @@ class TestHandleSessionStart:
         assert "→ biff-ka4: post-checkout hook" in result
 
     def test_no_branch_still_returns_context(self) -> None:
-        with patch("biff.plugins.claude_code.hook._get_git_branch", return_value=""):
+        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "Biff session starting" in result
         assert "/plan" in result
 
     def test_main_branch_included(self) -> None:
-        with patch(
-            "biff.plugins.claude_code.hook._get_git_branch", return_value="main"
-        ):
+        with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
             result = handle_session_start()
         assert "→ main" in result
 
     def test_quotes_in_branch_escaped(self) -> None:
         with patch(
-            "biff.plugins.claude_code.hook._get_git_branch",
+            "biff.plugins.claude_code.hook.git_branch",
             return_value='feature/"quotes"',
         ):
             result = handle_session_start()
@@ -408,7 +387,7 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.plugins.claude_code.hook._get_git_branch", return_value="main"),
+            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
         ):
             write_wall_marker(_FAKE_WORKTREE, "deploy freeze", future)
             result = handle_session_start()
@@ -420,7 +399,7 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.plugins.claude_code.hook._get_git_branch", return_value="main"),
+            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
         ):
             result = handle_session_start()
         assert "Active wall" not in result
@@ -529,14 +508,14 @@ class TestHandlePreCompact:
 
     def test_without_plan_marker(self) -> None:
         """When no plan marker, returns generic compaction message."""
-        with patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""):
+        with patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""):
             result = handle_pre_compact({"session_id": "sid-1"})
         assert "resumed after compaction" in result
         assert "/read" in result
 
     def test_no_data_returns_generic_message(self) -> None:
         """Called with no payload at all (defensive default) still works."""
-        with patch("biff.plugins.claude_code.hook._repo_common_root", return_value=""):
+        with patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""):
             result = handle_pre_compact()
         assert "resumed after compaction" in result
 
@@ -558,78 +537,6 @@ class TestHandlePreCompact:
         ):
             result = handle_pre_compact()
         assert "resumed after compaction" in result
-
-
-# ── _expand_branch_plan ─────────────────────────────────────────────
-
-
-class TestExpandBranchPlan:
-    """Branch name to plan string conversion."""
-
-    def test_plain_branch(self) -> None:
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            assert _expand_branch_plan("feature/auth") == "→ feature/auth"
-
-    def test_bead_id_in_branch(self) -> None:
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            return_value="biff-ka4: post-checkout hook",
-        ):
-            result = _expand_branch_plan("jmf/biff-ka4")
-        assert result == "→ biff-ka4: post-checkout hook"
-
-    def test_bead_id_at_start(self) -> None:
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            return_value="biff-ka4: hook",
-        ):
-            result = _expand_branch_plan("biff-ka4-description")
-        assert result == "→ biff-ka4: hook"
-
-    def test_no_bead_id(self) -> None:
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            assert _expand_branch_plan("main") == "→ main"
-
-    def test_expansion_failure_uses_raw_branch(self) -> None:
-        """If expand_bead_id returns the ID unchanged, use the full branch."""
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = _expand_branch_plan("jmf/biff-xyz")
-        assert result == "→ biff-xyz"
-
-    def test_no_false_positive_on_common_branch(self) -> None:
-        """Branch names like my-feature must not be truncated to my-feat."""
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = _expand_branch_plan("my-feature")
-        assert result == "→ my-feature"
-
-    def test_no_false_positive_fix_tests(self) -> None:
-        """fix-tests must not match as a bead ID."""
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = _expand_branch_plan("fix-tests")
-        assert result == "→ fix-tests"
-
-    def test_no_false_positive_add_logging(self) -> None:
-        with patch(
-            "biff._stdlib.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = _expand_branch_plan("add-logging")
-        assert result == "→ add-logging"
 
 
 # ── handle_session_end ──────────────────────────────────────────────
@@ -735,508 +642,6 @@ class TestHandleSessionEnd:
         )
 
 
-# ── handle_post_checkout ───────────────────────────────────────────
-
-
-class TestHandlePostCheckout:
-    """Git post-checkout handler — plan hint file writing."""
-
-    def test_branch_checkout_writes_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_git_branch",
-                return_value="feature/auth",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is not None
-        assert "→ feature/auth" in result
-        hint = _hint_path(tmp_path, "plan-hint").read_text().strip()
-        assert "→ feature/auth" in hint
-
-    def test_file_checkout_ignored(self) -> None:
-        assert handle_post_checkout("0") is None
-
-    def test_empty_branch_flag_ignored(self) -> None:
-        assert handle_post_checkout("") is None
-
-    def test_bead_branch_expanded(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_git_branch",
-                return_value="jmf/biff-ka4",
-            ),
-            patch(
-                "biff._stdlib.expand_bead_id",
-                return_value="biff-ka4: post-checkout hook",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is not None
-        assert "biff-ka4: post-checkout hook" in result
-
-    def test_main_branch_writes_empty_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch("biff.plugins.claude_code.hook._get_git_branch", return_value="main"),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is None  # Empty hint returns None
-        hint = _hint_path(tmp_path, "plan-hint").read_text().strip()
-        assert hint == ""
-
-    def test_master_branch_writes_empty_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_git_branch", return_value="master"
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is None
-
-    def test_no_branch_returns_none(self) -> None:
-        with patch("biff.plugins.claude_code.hook._get_git_branch", return_value=""):
-            assert handle_post_checkout("1") is None
-
-
-# ── check_plan_hint ────────────────────────────────────────────────
-
-
-class TestCheckPlanHint:
-    """Plan hint file reading and cleanup."""
-
-    def test_reads_and_deletes_hint(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "plan-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text("→ feature/auth\n")
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "→ feature/auth" in result
-        assert 'source="auto"' in result
-        assert not hp.exists()
-
-    def test_empty_hint_clears_plan(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "plan-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text("\n")
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "default branch" in result
-        assert 'message=""' in result
-
-    def test_no_hint_returns_none(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            assert check_plan_hint() is None
-
-    def test_bead_expanded_hint(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "plan-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text("→ biff-ka4: post-checkout hook\n")
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "biff-ka4: post-checkout hook" in result
-
-    def test_quotes_in_content_escaped(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "plan-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text('→ feature/"quoted"\n')
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_plan_hint()
-
-        assert result is not None
-        # Escaped quotes don't break the message="..." syntax
-        assert r"feature/\"quoted\"" in result
-        assert 'source="auto"' in result
-
-
-# ── handle_post_commit ─────────────────────────────────────────────
-
-
-class TestHandlePostCommit:
-    """Git post-commit handler — plan hint with commit subject."""
-
-    def test_writes_hint_with_checkmark(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_commit_subject",
-                return_value="feat: auto-assign TTY",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_commit()
-
-        assert result == "✓ feat: auto-assign TTY"
-        hint = _hint_path(tmp_path, "plan-hint").read_text().strip()
-        assert hint == "✓ feat: auto-assign TTY"
-
-    def test_empty_subject_returns_none(self) -> None:
-        with patch(
-            "biff.plugins.claude_code.hook._get_commit_subject", return_value=""
-        ):
-            assert handle_post_commit() is None
-
-    def test_hint_picked_up_by_check(self, tmp_path: Path) -> None:
-        """End-to-end: post-commit writes hint, check_plan_hint reads it."""
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_commit_subject",
-                return_value="fix: status bar height",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            handle_post_commit()
-
-        home_mock2, wt_mock2 = _hint_mocks(tmp_path)
-        with home_mock2, wt_mock2:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "✓ fix: status bar height" in result
-        assert 'source="auto"' in result
-
-
-# ── handle_pre_push ────────────────────────────────────────────────
-
-
-class TestHandlePrePush:
-    """Git pre-push handler — wall hint for default branch pushes."""
-
-    def test_main_branch_writes_hint(self, tmp_path: Path) -> None:
-        lines = ["abc123 def456 refs/heads/main 000000"]
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = handle_pre_push(lines)
-
-        assert result is not None
-        assert "default branch" in result
-        assert _hint_path(tmp_path, "wall-hint").exists()
-
-    def test_master_branch_writes_hint(self, tmp_path: Path) -> None:
-        lines = ["abc123 def456 refs/heads/master 000000"]
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = handle_pre_push(lines)
-
-        assert result is not None
-
-    def test_feature_branch_ignored(self) -> None:
-        lines = ["abc123 def456 refs/heads/feature/auth 000000"]
-        assert handle_pre_push(lines) is None
-
-    def test_empty_refs_ignored(self) -> None:
-        assert handle_pre_push([]) is None
-
-    def test_multiple_refs_detects_main(self, tmp_path: Path) -> None:
-        lines = [
-            "abc123 def456 refs/heads/feature/auth 000000",
-            "abc123 def456 refs/heads/main 000000",
-        ]
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = handle_pre_push(lines)
-
-        assert result is not None
-
-
-# ── check_wall_hint ────────────────────────────────────────────────
-
-
-class TestCheckWallHint:
-    """Wall hint file reading and cleanup."""
-
-    def test_reads_and_deletes_hint(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "wall-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text("Pushed to default branch\n")
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_wall_hint()
-
-        assert result is not None
-        assert "/wall" in result
-        assert '" 10m' in result
-        assert not hp.exists()
-
-    def test_no_hint_returns_none(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            assert check_wall_hint() is None
-
-    def test_end_to_end(self, tmp_path: Path) -> None:
-        """Pre-push writes hint, check_wall_hint reads it."""
-        lines = ["abc123 def456 refs/heads/main 000000"]
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            handle_pre_push(lines)
-
-        home_mock2, wt_mock2 = _hint_mocks(tmp_path)
-        with home_mock2, wt_mock2:
-            result = check_wall_hint()
-
-        assert result is not None
-        assert "/wall" in result
-
-
-# ── Worktree isolation ────────────────────────────────────────────
-
-
-class TestWorktreeIsolation:
-    """Hint files are scoped by worktree — no cross-session races."""
-
-    def test_different_worktrees_isolated(self, tmp_path: Path) -> None:
-        """Hint written in worktree A is invisible from worktree B."""
-        wt_a = "/repo/worktree-a"
-        wt_b = "/repo/worktree-b"
-        hash_a = hashlib.sha256(wt_a.encode()).hexdigest()[:16]
-
-        # Write hint in worktree A
-        hp = tmp_path / ".punt-labs" / "biff" / "hints" / hash_a / "plan-hint"
-        hp.parent.mkdir(parents=True)
-        hp.write_text("→ feature/auth\n")
-
-        # Read from worktree B — should see nothing
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.plugins.claude_code.hook._repo_common_root", return_value=wt_b),
-        ):
-            result = check_plan_hint()
-
-        assert result is None
-        assert hp.exists()  # Not consumed by B
-
-    def test_same_worktree_shares_hints(self, tmp_path: Path) -> None:
-        """Two sessions in the same worktree share hints (by design)."""
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.plugins.claude_code.hook._get_git_branch",
-                return_value="feature/auth",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            handle_post_checkout("1")
-
-        home_mock2, wt_mock2 = _hint_mocks(tmp_path)
-        with home_mock2, wt_mock2:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "feature/auth" in result
-
-
-# ── _detect_collisions ─────────────────────────────────────────────
-
-
-def _collision_mocks(
-    tmp_path: Path,
-    *,
-    worktree: str = _FAKE_WORKTREE,
-    repo_root: Path | None = None,
-    repo_slug: str | None = None,
-):
-    """Build mock context managers for collision detection tests."""
-    fake_root = repo_root or tmp_path / "my-repo"
-    return (
-        patch("pathlib.Path.home", return_value=tmp_path),
-        patch("biff.plugins.claude_code.hook._repo_common_root", return_value=worktree),
-        patch("biff._stdlib.find_git_root", return_value=fake_root),
-        patch("biff._stdlib.get_repo_slug", return_value=repo_slug),
-    )
-
-
-class TestDetectCollisions:
-    """Collision detection for concurrent sessions in the same worktree."""
-
-    def test_no_active_dir(self, tmp_path: Path) -> None:
-        """No ~/.punt-labs/biff/active/ directory → empty list."""
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            assert _detect_collisions() == []
-
-    def test_empty_active_dir(self, tmp_path: Path) -> None:
-        """Empty active directory → empty list."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            assert _detect_collisions() == []
-
-    def test_different_repo_ignored(self, tmp_path: Path) -> None:
-        """Active session in a different repo → not a collision."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text(f"kai:abc\nother-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            assert _detect_collisions() == []
-
-    def test_different_worktree_ignored(self, tmp_path: Path) -> None:
-        """Same repo but different worktree → not a collision."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text("kai:abc\nmy-repo\n/other/worktree\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            assert _detect_collisions() == []
-
-    def test_same_repo_same_worktree_detected(self, tmp_path: Path) -> None:
-        """Same repo AND same worktree → collision."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            result = _detect_collisions()
-        assert result == ["kai:abc"]
-
-    def test_fifo_in_active_dir_is_skipped_not_read(self, tmp_path: Path) -> None:
-        """A named pipe is not a session file; reading it would block forever."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        os.mkfifo(active_dir / "stray-pipe")
-        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        results: list[list[str]] = []
-        with m_home, m_wt, m_git, m_slug:
-            worker = threading.Thread(
-                target=lambda: results.append(_detect_collisions()), daemon=True
-            )
-            worker.start()
-            worker.join(timeout=5)
-        assert results == [["kai:abc"]]
-
-    def test_non_utf8_file_is_skipped(self, tmp_path: Path) -> None:
-        """A session file that is not UTF-8 is unreadable, not a crash."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "junk").write_bytes(b"\xff\xfe\n\xff\n")
-        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            assert _detect_collisions() == ["kai:abc"]
-
-    def test_old_format_no_worktree_conservative(self, tmp_path: Path) -> None:
-        """Old 2-line format (no worktree) → treated as collision."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text("kai:abc\nmy-repo\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            result = _detect_collisions()
-        assert result == ["kai:abc"]
-
-    def test_multiple_collisions(self, tmp_path: Path) -> None:
-        """Multiple sessions in same repo+worktree → all returned."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
-        (active_dir / "eric-def").write_text(f"eric:def\nmy-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with m_home, m_wt, m_git, m_slug:
-            result = _detect_collisions()
-        assert sorted(result) == ["eric:def", "kai:abc"]
-
-    def test_no_git_root(self, tmp_path: Path) -> None:
-        """No git root → empty list."""
-        with (
-            patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff._stdlib.find_git_root", return_value=None),
-        ):
-            assert _detect_collisions() == []
-
-    def test_session_start_includes_advisory(self, tmp_path: Path) -> None:
-        """Collision advisory includes coordination guidance."""
-        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
-        active_dir.mkdir(parents=True)
-        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with (
-            patch("biff.plugins.claude_code.hook._get_git_branch", return_value="main"),
-            m_home,
-            m_wt,
-            m_git,
-            m_slug,
-        ):
-            result = handle_session_start()
-        assert "\u26a0" in result
-        assert "kai:abc" in result
-        assert "/who" in result
-        assert "/plan" in result
-        assert "/write" in result
-        assert "worktree" in result
-
-    def test_session_start_no_collision_no_advisory(self, tmp_path: Path) -> None:
-        """handle_session_start() without collisions has no advisory."""
-        fake_root = tmp_path / "my-repo"
-        fake_root.mkdir()
-        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
-        with (
-            patch("biff.plugins.claude_code.hook._get_git_branch", return_value="main"),
-            m_home,
-            m_wt,
-            m_git,
-            m_slug,
-        ):
-            result = handle_session_start()
-        assert "\u26a0" not in result
-
-
 # ── handle_pre_tool_use ──────────────────────────────────────────────
 
 
@@ -1249,7 +654,7 @@ def _gate_mocks(*, plan: bool):
     return (
         patch("biff.plugins.claude_code.hook._has_active_session", return_value=True),
         patch(
-            "biff.plugins.claude_code.hook._repo_common_root",
+            "biff.plugins.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
         patch("biff.markers.PlanGate.has", return_value=plan),
@@ -1381,7 +786,7 @@ class TestHandlePreToolUse:
                 "biff.plugins.claude_code.hook._has_active_session", return_value=True
             ),
             patch(
-                "biff.plugins.claude_code.hook._repo_common_root",
+                "biff.plugins.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch(
@@ -1429,7 +834,7 @@ class TestHandlePreToolUse:
                 "biff.plugins.claude_code.hook._has_active_session", return_value=True
             ),
             patch(
-                "biff.plugins.claude_code.hook._repo_common_root",
+                "biff.plugins.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch("biff.markers.PlanGate.has", side_effect=_plan_by_identity),
@@ -1460,7 +865,7 @@ class TestPreToolUseFailsClosed:
                 "biff.plugins.claude_code.hook._has_active_session", return_value=True
             ),
             patch(
-                "biff.plugins.claude_code.hook._repo_common_root",
+                "biff.plugins.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch("biff.markers.PlanGate.has", side_effect=OSError("boom")),
@@ -1507,9 +912,7 @@ class TestZSpecPlanConsistency:
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-1", "stale plan")
             assert PlanGate.has(_FAKE_WORKTREE, "sid-1")
-            with patch(
-                "biff.plugins.claude_code.hook._get_git_branch", return_value="main"
-            ):
+            with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
                 handle_session_start({"session_id": "sid-1"})
             assert not PlanGate.has(_FAKE_WORKTREE, "sid-1")
 
@@ -1528,9 +931,7 @@ class TestZSpecPlanConsistency:
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-sibling", "sibling's plan")
-            with patch(
-                "biff.plugins.claude_code.hook._get_git_branch", return_value="main"
-            ):
+            with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
                 handle_session_start({"session_id": "sid-new"})
             assert PlanGate.has(_FAKE_WORKTREE, "sid-sibling")
 

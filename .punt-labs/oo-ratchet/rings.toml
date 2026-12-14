@@ -290,6 +290,8 @@ adapters = [
     "biff.plugins.claude_code.hook_daemon",
     "biff.plugins.claude_code.installer",
     "biff.plugins.claude_code.launch_flag",
+    "biff.plugins.claude_code.collisions",
+    "biff.plugins.claude_code.hints",
     "biff.plugins.claude_code.managed_policy",
     "biff.plugins.claude_code.managed_sources",
     "biff.plugins.claude_code.marker_note",

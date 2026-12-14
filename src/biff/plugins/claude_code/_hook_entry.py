@@ -22,6 +22,15 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+from biff.plugins.claude_code.hints import (
+    check_plan_hint,
+    check_wall_hint,
+    handle_post_checkout,
+    handle_post_commit,
+    handle_pre_push,
+    read_pre_push_refs,
+)
+
 
 def main() -> None:
     """Dispatch hook commands via sys.argv — no typer overhead for simple cases."""
@@ -100,8 +109,6 @@ def _cc_post_bash() -> None:
         _emit,
         _post_tool_use_context,
         _read_hook_input,
-        check_plan_hint,
-        check_wall_hint,
         handle_post_bash,
     )
 
@@ -177,10 +184,6 @@ def _dispatch_git(event: str, extra: list[str]) -> None:
     """Dispatch git lifecycle hooks."""
     from biff.plugins.claude_code.hook import (  # noqa: PLC0415
         _is_biff_enabled,
-        _read_pre_push_refs,
-        handle_post_checkout,
-        handle_post_commit,
-        handle_pre_push,
     )
 
     if not _is_biff_enabled():
@@ -194,7 +197,7 @@ def _dispatch_git(event: str, extra: list[str]) -> None:
         handle_post_commit()
 
     elif event == "pre-push":
-        ref_lines = _read_pre_push_refs()
+        ref_lines = read_pre_push_refs()
         handle_pre_push(ref_lines)
 
     else:

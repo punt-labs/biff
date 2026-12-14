@@ -1,0 +1,193 @@
+"""Tests for detecting concurrent sessions in the same repo."""
+
+from __future__ import annotations
+
+import os
+import threading
+from pathlib import Path
+from unittest.mock import patch
+
+from biff.plugins.claude_code.collisions import detect_collisions
+from biff.plugins.claude_code.hook import handle_session_start
+
+_FAKE_WORKTREE = "/test/worktree"
+
+
+# ── detect_collisions ─────────────────────────────────────────────
+
+
+def _collision_mocks(
+    tmp_path: Path,
+    *,
+    worktree: str = _FAKE_WORKTREE,
+    repo_root: Path | None = None,
+    repo_slug: str | None = None,
+):
+    """Build mock context managers for collision detection tests."""
+    fake_root = repo_root or tmp_path / "my-repo"
+    return (
+        patch("pathlib.Path.home", return_value=tmp_path),
+        patch(
+            "biff.plugins.claude_code.collisions.repo_common_root",
+            return_value=worktree,
+        ),
+        patch("biff._stdlib.find_git_root", return_value=fake_root),
+        patch("biff._stdlib.get_repo_slug", return_value=repo_slug),
+    )
+
+
+class TestDetectCollisions:
+    """Collision detection for concurrent sessions in the same worktree."""
+
+    def test_no_active_dir(self, tmp_path: Path) -> None:
+        """No ~/.punt-labs/biff/active/ directory → empty list."""
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert detect_collisions() == []
+
+    def test_empty_active_dir(self, tmp_path: Path) -> None:
+        """Empty active directory → empty list."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert detect_collisions() == []
+
+    def test_different_repo_ignored(self, tmp_path: Path) -> None:
+        """Active session in a different repo → not a collision."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text(f"kai:abc\nother-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert detect_collisions() == []
+
+    def test_different_worktree_ignored(self, tmp_path: Path) -> None:
+        """Same repo but different worktree → not a collision."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text("kai:abc\nmy-repo\n/other/worktree\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert detect_collisions() == []
+
+    def test_same_repo_same_worktree_detected(self, tmp_path: Path) -> None:
+        """Same repo AND same worktree → collision."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            result = detect_collisions()
+        assert result == ["kai:abc"]
+
+    def test_fifo_in_active_dir_is_skipped_not_read(self, tmp_path: Path) -> None:
+        """A named pipe is not a session file; reading it would block forever."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        os.mkfifo(active_dir / "stray-pipe")
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        results: list[list[str]] = []
+        with m_home, m_wt, m_git, m_slug:
+            worker = threading.Thread(
+                target=lambda: results.append(detect_collisions()), daemon=True
+            )
+            worker.start()
+            worker.join(timeout=5)
+        assert results == [["kai:abc"]]
+
+    def test_non_utf8_file_is_skipped(self, tmp_path: Path) -> None:
+        """A session file that is not UTF-8 is unreadable, not a crash."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "junk").write_bytes(b"\xff\xfe\n\xff\n")
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert detect_collisions() == ["kai:abc"]
+
+    def test_old_format_no_worktree_conservative(self, tmp_path: Path) -> None:
+        """Old 2-line format (no worktree) → treated as collision."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text("kai:abc\nmy-repo\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            result = detect_collisions()
+        assert result == ["kai:abc"]
+
+    def test_multiple_collisions(self, tmp_path: Path) -> None:
+        """Multiple sessions in same repo+worktree → all returned."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        (active_dir / "eric-def").write_text(f"eric:def\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            result = detect_collisions()
+        assert sorted(result) == ["eric:def", "kai:abc"]
+
+    def test_no_git_root(self, tmp_path: Path) -> None:
+        """No git root → empty list."""
+        with (
+            patch("pathlib.Path.home", return_value=tmp_path),
+            patch("biff._stdlib.find_git_root", return_value=None),
+        ):
+            assert detect_collisions() == []
+
+    def test_session_start_includes_advisory(self, tmp_path: Path) -> None:
+        """Collision advisory includes coordination guidance."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with (
+            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            m_home,
+            m_wt,
+            m_git,
+            m_slug,
+        ):
+            result = handle_session_start()
+        assert "\u26a0" in result
+        assert "kai:abc" in result
+        assert "/who" in result
+        assert "/plan" in result
+        assert "/write" in result
+        assert "worktree" in result
+
+    def test_session_start_no_collision_no_advisory(self, tmp_path: Path) -> None:
+        """handle_session_start() without collisions has no advisory."""
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with (
+            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            m_home,
+            m_wt,
+            m_git,
+            m_slug,
+        ):
+            result = handle_session_start()
+        assert "\u26a0" not in result
