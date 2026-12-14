@@ -327,41 +327,43 @@ def _lux_beads_nudge() -> str | None:
     return _LUX_BEADS_REFRESH if _has_beads() and _is_lux_enabled() else None
 
 
-def _parse_pr_event(
-    data: dict[str, object],
-) -> tuple[str, str, object] | None:
-    """Extract (bare_tool, message, pr_number) from a PR tool call.
-
-    Returns ``None`` if the data doesn't represent a valid PR event.
-    """
+def _parse_pr_event(data: dict[str, object]) -> tuple[str, str, object] | None:
+    """Extract (bare_tool, message, pr_number) from a PR call, else ``None``."""
     tool_name = data.get("tool_name", "")
     if not isinstance(tool_name, str):
         return None
-    bare = tool_name.rsplit("__", maxsplit=1)[-1] if "__" in tool_name else tool_name
-    tool_input = data.get("tool_input")
-    if not isinstance(tool_input, dict):
+    bare = tool_name.rsplit("__", maxsplit=1)[-1]
+    if not isinstance(tool_input := data.get("tool_input"), dict):
         return None
     ti = cast("dict[str, object]", tool_input)
 
     if bare == "create_pull_request":
-        title = ti.get("title", "")
-        if not isinstance(title, str) or not title:
-            return None
-        response = _parse_tool_response(data.get("tool_response"))
-        pr_num = response.get("number")
-        if pr_num is None:
-            return None
-        return bare, f"Created PR #{pr_num}: {title}", pr_num
-
+        return _created_pr_event(ti, data)
     if bare == "merge_pull_request":
-        pr_num = ti.get("pullNumber") or ti.get("pull_number")
-        if not pr_num:
-            return None
-        title = ti.get("commit_title", "")
-        named = f": {title}" if isinstance(title, str) and title else ""
-        return bare, f"Merged PR #{pr_num}{named}", pr_num
-
+        return _merged_pr_event(ti)
     return None
+
+
+def _created_pr_event(
+    ti: dict[str, object], data: dict[str, object]
+) -> tuple[str, str, object] | None:
+    """Return the event for a ``create_pull_request`` call, or ``None``."""
+    title = ti.get("title", "")
+    if not isinstance(title, str) or not title:
+        return None
+    pr_num = _parse_tool_response(data.get("tool_response")).get("number")
+    event = "create_pull_request", f"Created PR #{pr_num}: {title}", pr_num
+    return None if pr_num is None else event
+
+
+def _merged_pr_event(ti: dict[str, object]) -> tuple[str, str, object] | None:
+    """Return the event for a ``merge_pull_request`` call, or ``None``."""
+    pr_num = ti.get("pullNumber") or ti.get("pull_number")
+    if not pr_num:
+        return None
+    title = ti.get("commit_title", "")
+    named = f": {title}" if isinstance(title, str) and title else ""
+    return "merge_pull_request", f"Merged PR #{pr_num}{named}", pr_num
 
 
 def handle_post_pr(data: dict[str, object]) -> str | None:
@@ -646,31 +648,30 @@ def _detect_collisions(data: dict[str, object] | None = None) -> list[str]:
     if not adir.is_dir():
         return []
 
-    collisions: list[str] = []
     try:
-        for f in filter(pathlib.Path.is_file, adir.iterdir()):
-            try:
-                lines = f.read_text().strip().splitlines()
-                if len(lines) < 2:
-                    continue
-                session_key, repo_name = lines[0], lines[1]
-            except OSError:
-                continue
-
-            if repo_name != current_repo:
-                continue
-
-            # Third line is worktree_root (optional — old format lacks it).
-            file_worktree = lines[2] if len(lines) >= 3 else ""
-
-            # Conservative: if either side has no worktree info, assume collision.
-            if file_worktree and current_worktree and file_worktree != current_worktree:
-                continue
-
-            collisions.append(session_key)
+        rows = [r for f in adir.iterdir() if f.is_file() and (r := _active_lines(f))]
     except OSError:
         return []
-    return collisions
+    return [
+        row[0] for row in rows if _is_collision(row, current_repo, current_worktree)
+    ]
+
+
+def _active_lines(active_file: pathlib.Path) -> list[str]:
+    """Return an active-session file's lines, or none if unreadable or short."""
+    try:
+        lines = active_file.read_text().strip().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return lines if len(lines) >= 2 else []
+
+
+def _is_collision(row: list[str], repo: str, worktree: str) -> bool:
+    """Whether a row names this repo and worktree; a missing worktree matches."""
+    file_worktree = row[2] if len(row) >= 3 else ""
+    return row[1] == repo and not (
+        file_worktree and worktree and file_worktree != worktree
+    )
 
 
 def _lifecycle(data: dict[str, object]) -> SessionLifecycle:

@@ -16,7 +16,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, Self, final
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ Corresponds to ``maxQueueSize`` in the Z specification
 """
 
 
+@final
 class DisplayQueue:
     """Rotation queue for status bar line 2 display items.
 
@@ -66,17 +67,26 @@ class DisplayQueue:
 
     __slots__ = ("_clock", "_current_index", "_items", "_slot_start", "_turn_duration")
 
-    def __init__(
-        self,
+    _items: list[DisplayItem]
+    _current_index: int
+    _clock: ClockFn
+    _slot_start: float
+    _turn_duration: float
+
+    def __new__(
+        cls,
         turn_duration: float = 15.0,
         *,
         clock: ClockFn = time.monotonic,
-    ) -> None:
-        self._items: list[DisplayItem] = []
-        self._current_index: int = 0
-        self._clock: ClockFn = clock
-        self._slot_start: float = clock()
-        self._turn_duration: float = turn_duration
+    ) -> Self:
+        """Start empty, giving each item *turn_duration* seconds on *clock*."""
+        self = super().__new__(cls)
+        self._items = []
+        self._current_index = 0
+        self._clock = clock
+        self._slot_start = clock()
+        self._turn_duration = turn_duration
+        return self
 
     def add(self, item: DisplayItem, *, lifetime: float | None = None) -> bool:
         """Add an item if its ``source_key`` is not already present.

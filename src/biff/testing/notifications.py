@@ -7,7 +7,7 @@ subprocess — wherever a ``fastmcp.Client`` accepts a ``message_handler``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
 from fastmcp.client.messages import MessageHandler
 
@@ -15,11 +15,17 @@ if TYPE_CHECKING:
     from mcp import types as mcp_types
 
 
+@final
 class NotificationTracker(MessageHandler):
     """Message handler that counts ``tools/list_changed`` notifications."""
 
-    def __init__(self) -> None:
+    _tool_list_changed_count: int
+
+    def __new__(cls) -> Self:
+        """Start counting from zero."""
+        self = super().__new__(cls)
         self._tool_list_changed_count = 0
+        return self
 
     @property
     def tool_list_changed_count(self) -> int:

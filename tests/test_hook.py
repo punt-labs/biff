@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, patch
@@ -155,6 +156,15 @@ class TestHandlePostBash:
 
 class TestHandlePostPr:
     """PR create/merge detection in PostToolUse GitHub handler."""
+
+    def test_create_pr_without_title_never_parses_the_response(self) -> None:
+        """A missing title is rejected before the response is decoded."""
+        data: dict[str, object] = {
+            "tool_name": "mcp__github__create_pull_request",
+            "tool_input": {},
+            "tool_response": "[" * 200_000,
+        }
+        assert handle_post_pr(data) is None
 
     @patch("biff.markers.read_wall_marker", return_value=None)
     def test_create_pr_github_prefix(self, _mock: object) -> None:
@@ -1124,6 +1134,36 @@ class TestDetectCollisions:
         with m_home, m_wt, m_git, m_slug:
             result = _detect_collisions()
         assert result == ["kai:abc"]
+
+    def test_fifo_in_active_dir_is_skipped_not_read(self, tmp_path: Path) -> None:
+        """A named pipe is not a session file; reading it would block forever."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        os.mkfifo(active_dir / "stray-pipe")
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        results: list[list[str]] = []
+        with m_home, m_wt, m_git, m_slug:
+            worker = threading.Thread(
+                target=lambda: results.append(_detect_collisions()), daemon=True
+            )
+            worker.start()
+            worker.join(timeout=5)
+        assert results == [["kai:abc"]]
+
+    def test_non_utf8_file_is_skipped(self, tmp_path: Path) -> None:
+        """A session file that is not UTF-8 is unreadable, not a crash."""
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "junk").write_bytes(b"\xff\xfe\n\xff\n")
+        (active_dir / "kai-abc").write_text(f"kai:abc\nmy-repo\n{_FAKE_WORKTREE}\n")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with m_home, m_wt, m_git, m_slug:
+            assert _detect_collisions() == ["kai:abc"]
 
     def test_old_format_no_worktree_conservative(self, tmp_path: Path) -> None:
         """Old 2-line format (no worktree) → treated as collision."""

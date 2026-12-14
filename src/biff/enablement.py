@@ -261,14 +261,9 @@ class RepoEnablement:
             )
         permissions = tuple(c for _, c in grants)
         try:
-            ci_changed = False if local else deploy_ci_workflow(self._root)
-            hooks_changed = () if local else tuple(deploy_git_hooks(self._root))
-            changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
-            if local:
-                disabled = artifacts.disabled
-                writes.apply(lambda: disabled.unlink(missing_ok=True), disabled)
-            if clear is not None:
-                clear.unlink(missing_ok=True)
+            ci_changed, hooks_changed, changes = self._deploy(
+                artifacts, writes, refresh=refresh, clear=clear
+            )
         except BaseException:
             # Journaled, so the revoke is undone before the grant it follows.
             writes.apply_locked(lambda: self._plugins.rollback(grants), *files)
@@ -294,6 +289,30 @@ class RepoEnablement:
                 else ""
             ),
         )
+
+    def _deploy(
+        self,
+        artifacts: CheckoutArtifacts,
+        writes: ActivationWrites,
+        *,
+        refresh: bool,
+        clear: Path | None,
+    ) -> tuple[bool, tuple[str, ...], dict[str, bool]]:
+        """Write the CI workflow, hooks and artifacts a grant is followed by.
+
+        Returns whether the workflow changed, the hooks that changed, and what
+        each artifact reported.
+        """
+        local = self._plugins.local
+        ci_changed = False if local else deploy_ci_workflow(self._root)
+        hooks_changed = () if local else tuple(deploy_git_hooks(self._root))
+        changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
+        if local:
+            disabled = artifacts.disabled
+            writes.apply(lambda: disabled.unlink(missing_ok=True), disabled)
+        if clear is not None:
+            clear.unlink(missing_ok=True)
+        return ci_changed, hooks_changed, changes
 
     def _check_enable_policy(
         self, opt_out: Path, *, clear_opt_out: bool, replace_workflow: bool

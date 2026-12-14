@@ -103,6 +103,17 @@ class _Unreadable:
 
     exc: OSError | UnicodeDecodeError
 
+    def warn(self, bad_utf8: str, other: str, subject: Path) -> None:
+        """Log *bad_utf8* or *other* by how the read failed, naming *subject*.
+
+        Each message takes the path first and the exception last.
+        """
+        logger.warning(
+            bad_utf8 if isinstance(self.exc, UnicodeDecodeError) else other,
+            subject,
+            self.exc,
+        )
+
 
 def _read_text_or_fail_closed(path: Path) -> str | _Unreadable | None:
     """Return *path*'s UTF-8 text, distinguishing absence from unreadability.
@@ -140,10 +151,11 @@ def _read_identity_yaml(path: Path) -> dict[str, object] | None:
         # gone by the time it's read. Not worth a warning.
         return None
     if isinstance(text, _Unreadable):
-        if isinstance(text.exc, UnicodeDecodeError):
-            logger.warning("Identity YAML %s is not valid UTF-8: %s", path, text.exc)
-        else:
-            logger.warning("Failed to read identity YAML %s: %s", path, text.exc)
+        text.warn(
+            "Identity YAML %s is not valid UTF-8: %s",
+            "Failed to read identity YAML %s: %s",
+            path,
+        )
         return None
     try:
         raw: object = yaml.safe_load(text)
@@ -327,20 +339,13 @@ def _ethos_submodule_declared(repo_root: Path) -> _SubmoduleDeclaration:
     if text is None:
         return _SubmoduleDeclaration.ABSENT
     if isinstance(text, _Unreadable):
-        if isinstance(text.exc, UnicodeDecodeError):
-            logger.warning(
-                "%s is not valid UTF-8 -- treating the ethos submodule "
-                "declaration as unverifiable: %s",
-                gitmodules,
-                text.exc,
-            )
-        else:
-            logger.warning(
-                "%s exists but could not be read -- treating the ethos "
-                "submodule declaration as unverifiable: %s",
-                gitmodules,
-                text.exc,
-            )
+        text.warn(
+            "%s is not valid UTF-8 -- treating the ethos submodule "
+            "declaration as unverifiable: %s",
+            "%s exists but could not be read -- treating the ethos "
+            "submodule declaration as unverifiable: %s",
+            gitmodules,
+        )
         return _SubmoduleDeclaration.UNVERIFIABLE
     # ``\r?`` before the end anchor: a .gitmodules checked out with CRLF
     # line endings leaves a trailing \r that [ \t]*$ alone would not
