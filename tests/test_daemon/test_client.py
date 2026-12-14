@@ -255,8 +255,8 @@ async def test_a_daemon_of_another_protocol_version_is_named_not_garbled(
         with pytest.raises(DaemonError) as caught:
             await DaemonClient.connect(run_dir=run_dir, identity=_identity(), port=port)
     assert caught.value.code is ErrorCode.UNSUPPORTED_VERSION
-    assert str(PROTOCOL_VERSION) in caught.value.message
-    assert str(PROTOCOL_VERSION + 1) in caught.value.message
+    assert str(PROTOCOL_VERSION) in str(caught.value)
+    assert str(PROTOCOL_VERSION + 1) in str(caught.value)
 
 
 async def test_a_biffd_whose_talk_reading_lacks_the_first_line_fields_is_refused(
@@ -280,7 +280,7 @@ async def test_a_biffd_whose_talk_reading_lacks_the_first_line_fields_is_refused
         with pytest.raises(DaemonError) as caught:
             await DaemonClient.connect(run_dir=run_dir, identity=_identity(), port=port)
     assert caught.value.code is ErrorCode.UNSUPPORTED_VERSION
-    assert "biffd speaks protocol 2" in caught.value.message
+    assert "biffd speaks protocol 2" in str(caught.value)
 
 
 async def test_an_unsupported_version_reply_to_the_challenge_is_surfaced(

@@ -50,7 +50,7 @@ def test_a_refusal_never_repeats_the_clients_relay_secrets(
 
     refused = DaemonError(ErrorCode.INTERNAL, said)
 
-    assert (secret in str(refused), secret in refused.message) == (False, False)
+    assert (secret in str(refused), secret in repr(refused)) == (False, False)
 
 
 def test_a_refusal_without_a_secret_is_unchanged(
