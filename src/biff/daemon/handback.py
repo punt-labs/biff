@@ -7,7 +7,7 @@ import logging
 from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING, ClassVar, final
 
-from biff.daemon.held_mail import HeldMail
+from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.uncancellable import Uncancellable
 from biff.relay_errors import RELAY_ERRORS
 
@@ -144,7 +144,7 @@ class Handback:
                 return
             before = session.outbox.held()
             try:
-                await HeldMail.refile(session)
+                await refile_held_mail(session)
             finally:
                 still = {m.id for m in session.outbox.held()}
                 spill.release(session, [m for m in before if m.id not in still])
