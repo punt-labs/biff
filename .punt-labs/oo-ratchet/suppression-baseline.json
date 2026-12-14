@@ -1,7 +1,7 @@
 {
-  "total": 125,
+  "total": 119,
   "by_category": {
-    "noqa": 74,
+    "noqa": 68,
     "type_ignore": 3,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -61,7 +61,7 @@
       "per_file_ignores": 2
     },
     "src/biff/prob_gate.py": {
-      "noqa": 7
+      "noqa": 1
     },
     "src/biff/relay.py": {
       "noqa": 7
@@ -118,5 +118,5 @@
       "per_file_ignores": 4
     }
   },
-  "updated_at": "2026-12-14T05:53:49Z"
+  "updated_at": "2026-12-14T13:03:46Z"
 }
