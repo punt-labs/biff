@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 from fastmcp.exceptions import ToolError
 
-from biff._stdlib import expand_bead_id
 from biff.markers import clear_wall_marker, write_wall_marker
 from biff.models import WallPost
 from biff.plan_marker import PlanMarker
@@ -121,7 +120,7 @@ class DaemonWriteTools:
                 the message names the cause and the command that repairs it.
         """
         reply = await self._descriptions.ask(
-            "plan", message=expand_bead_id(message), source=source
+            "plan", message=PlanMarker.expanded(message), source=source
         )
         data = reply.data
         if isinstance(data, dict) and "error" not in data:
