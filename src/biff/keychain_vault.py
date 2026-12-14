@@ -72,10 +72,11 @@ class MacKeychainVault:
         Refuses, without asking for the secret, an item whose access list
         trusts an application.
         """
-        if self._attributes(key) is None:
+        if self._attributes(self._run, self._keychain, key) is None:
             return None
         self._require_closed_access_list(key)
         out = self._call(
+            self._run,
             [
                 "find-generic-password",
                 "-s",
@@ -92,7 +93,7 @@ class MacKeychainVault:
 
     def has(self, key: VaultKey) -> bool:
         """Return whether the item exists; attributes are read, not the secret."""
-        return self._attributes(key) is not None
+        return self._attributes(self._run, self._keychain, key) is not None
 
     def put(self, key: VaultKey, secret: str) -> None:
         """Create or replace the item with an empty access list.
@@ -112,12 +113,12 @@ class MacKeychainVault:
             + "".join(f" {self._quote(path)}" for path in self._keychain)
             + "\n"
         )
-        output = self._call(["-i"], where=where, stdin=line)
+        output = self._call(self._run, ["-i"], where=where, stdin=line)
         refused = [ln.strip() for ln in output.splitlines() if "security:" in ln]
         if refused:
             msg = f"keychain write of {where} was refused: {refused[0]}"
             raise VaultError(msg)
-        attributes = self._attributes(key)
+        attributes = self._attributes(self._run, self._keychain, key)
         if attributes is None or f'"icmt"<blob>="{comment}"' not in attributes:
             msg = f"keychain write of {where} did not land: not the item just written"
             raise VaultError(msg)
@@ -128,13 +129,19 @@ class MacKeychainVault:
         """Double-quote *word* for one line of ``security -i`` input."""
         return '"' + word.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-    def _call(self, args: list[str], stdin: str | None = None, where: str = "") -> str:
-        """Run ``security``, turning every failure into a ``VaultError``.
+    @staticmethod
+    def _call(
+        run: Callable[[list[str], str | None], str],
+        args: list[str],
+        stdin: str | None = None,
+        where: str = "",
+    ) -> str:
+        """Run ``security`` through *run*, turning every failure into a ``VaultError``.
 
         An item that is not in the keychain is the ``ItemNotFoundError`` subclass.
         """
         try:
-            return self._run(args, stdin)
+            return run(args, stdin)
         except subprocess.CalledProcessError as exc:
             msg = f"keychain access for {where} failed (exit {exc.returncode})"
             if exc.returncode == _KEYCHAIN_NOT_FOUND:
@@ -144,7 +151,12 @@ class MacKeychainVault:
             msg = f"keychain access for {where} failed: {exc}"
             raise VaultError(msg) from exc
 
-    def _attributes(self, key: VaultKey) -> str | None:
+    @staticmethod
+    def _attributes(
+        run: Callable[[list[str], str | None], str],
+        keychain: tuple[str, ...],
+        key: VaultKey,
+    ) -> str | None:
         """Return the item's attribute text, or ``None`` when it does not exist."""
         args = [
             "find-generic-password",
@@ -152,10 +164,10 @@ class MacKeychainVault:
             key.service,
             "-a",
             key.account,
-            *self._keychain,
+            *keychain,
         ]
         try:
-            return self._call(args, None, key.where)
+            return MacKeychainVault._call(run, args, None, key.where)
         except ItemNotFoundError:
             return None
 
@@ -163,7 +175,7 @@ class MacKeychainVault:
         """Raise unless the item's access list trusts no application."""
         where = key.where
         keychain = self._keychain or (self._default_keychain(where),)
-        dump = self._call(["dump-keychain", "-a", *keychain], None, where)
+        dump = self._call(self._run, ["dump-keychain", "-a", *keychain], None, where)
         entries = self._releasing_entries(dump, key)
         if not entries:
             msg = f"cannot read the access list of {where}; refusing to release it"
@@ -179,7 +191,7 @@ class MacKeychainVault:
             raise VaultError(msg)
 
     def _default_keychain(self, where: str) -> str:
-        out = self._call(["default-keychain"], None, where)
+        out = self._call(self._run, ["default-keychain"], None, where)
         return out.strip().strip('"')
 
     @staticmethod
