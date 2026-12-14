@@ -770,3 +770,4 @@
 {"ts":"2026-12-14T14:39:52Z","commit":"c4ba5b2e","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/daemon/lifecycle.py":{"max_lcom":[0.8,0.0],"avg_lcom":[0.8,0.0]}}}
 {"ts":"2026-12-14T14:45:14Z","commit":"fce208aa","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T15:07:49Z","commit":"d20a3d40","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-14T15:10:02Z","commit":"08866d3f","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/cli_watch.py":{"max_lcom":[0.667,0.333],"avg_lcom":[0.667,0.333]}}}
