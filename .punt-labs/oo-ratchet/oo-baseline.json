@@ -1980,9 +1980,9 @@
   },
   "src/biff/identity.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.12,
+    "avg_params": 1.22,
     "max_complexity": 9.0,
-    "avg_complexity": 5.06,
+    "avg_complexity": 4.78,
     "module_size": 351.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
