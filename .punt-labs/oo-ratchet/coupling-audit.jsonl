@@ -772,3 +772,4 @@
 {"ts":"2026-12-14T15:07:49Z","commit":"d20a3d40","source":null,"files_scored":370,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-14T15:10:02Z","commit":"08866d3f","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/cli_watch.py":{"max_lcom":[0.667,0.333],"avg_lcom":[0.667,0.333]}}}
 {"ts":"2026-12-14T15:10:58Z","commit":"257aad31","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/owner_records.py":{"max_lcom":[0.6,0.0],"avg_lcom":[0.6,0.0]}}}
+{"ts":"2026-12-14T15:13:36Z","commit":"4a37965a","source":null,"files_scored":370,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/run_dir.py":{"max_lcom":[0.578,0.0],"avg_lcom":[0.578,0.0]}}}
