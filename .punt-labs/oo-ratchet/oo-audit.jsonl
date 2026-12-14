@@ -1428,3 +1428,4 @@
 {"ts":"2026-12-14T03:17:25Z","commit":"40088841","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/plugins/claude_code/_hook_dispatch.py":{"module_size":[27.0,25.0]}},"removed":[]}
 {"ts":"2026-12-14T03:18:17Z","commit":"ed515c79","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/commands/_relay_counters.py":{"module_size":[20.0,17.0]}},"removed":[]}
 {"ts":"2026-12-14T03:20:04Z","commit":"b1231ec1","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/commands/attestation_verdict.py":{"avg_params":[3.0,1.5]}},"removed":[]}
+{"ts":"2026-12-14T03:23:41Z","commit":"19c1688a","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/daemon/spill_file.py":{"avg_params":[1.39,1.32],"module_size":[327.0,331.0]}},"removed":[]}
