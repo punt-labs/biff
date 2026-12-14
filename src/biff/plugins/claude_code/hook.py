@@ -689,11 +689,12 @@ def cc_pre_compact() -> None:
 
 @_git_app.command("post-checkout")
 def git_post_checkout(
-    prev_head: str = typer.Argument("", help="Previous HEAD ref"),  # noqa: ARG001
-    new_head: str = typer.Argument("", help="New HEAD ref"),  # noqa: ARG001
+    prev_head: str = typer.Argument("", help="Previous HEAD ref"),
+    new_head: str = typer.Argument("", help="New HEAD ref"),
     branch_flag: str = typer.Argument("", help="1=branch checkout, 0=file"),
 ) -> None:
     """post-checkout — write plan hint from branch name."""
+    del prev_head, new_head  # git passes them; only the branch flag matters
     if _is_biff_enabled():
         handle_post_checkout(branch_flag)
 
@@ -707,8 +708,9 @@ def git_post_commit() -> None:
 
 @_git_app.command("pre-push")
 def git_pre_push(
-    remote: str = typer.Argument("", help="Remote name"),  # noqa: ARG001
+    remote: str = typer.Argument("", help="Remote name"),
 ) -> None:
     """pre-push — suggest /wall for default branch pushes."""
+    del remote  # git passes it; the refs come from stdin
     if _is_biff_enabled():
         handle_pre_push(read_pre_push_refs())
