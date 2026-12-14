@@ -63,7 +63,7 @@ def _biff_enablement() -> bool:
     Raises:
         OSError: A marker's directory cannot be searched.
     """
-    from biff._stdlib import find_git_root, is_enabled  # noqa: PLC0415
+    from biff._stdlib import find_git_root, is_enabled
 
     return (root := find_git_root()) is not None and is_enabled(root)
 
@@ -79,14 +79,14 @@ def _is_biff_enabled() -> bool:
 
 def _has_beads() -> bool:
     """Check whether beads is available (``.beads/`` exists in git root)."""
-    from biff._stdlib import find_git_root  # noqa: PLC0415
+    from biff._stdlib import find_git_root
 
     return (root := find_git_root()) is not None and (root / ".beads").is_dir()
 
 
 def _is_lux_enabled() -> bool:
     """Check whether lux display mode is enabled (delegates to _stdlib)."""
-    from biff._stdlib import is_lux_enabled  # noqa: PLC0415
+    from biff._stdlib import is_lux_enabled
 
     return is_lux_enabled()
 
@@ -186,7 +186,7 @@ def _pre_tool_use_deny(reason: str) -> dict[str, object]:
 
 def _has_active_session() -> bool:
     """Check whether any biff MCP server session is active."""
-    from biff._stdlib import active_dir  # noqa: PLC0415
+    from biff._stdlib import active_dir
 
     adir = active_dir()
     return adir.is_dir() and any(f.is_file() for f in adir.iterdir())
@@ -390,7 +390,7 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
     escaped_msg = json.dumps(msg, ensure_ascii=False)[1:-1]
 
     # Check if a wall is already active to avoid redundant suggestions.
-    from biff.markers import read_wall_marker  # noqa: PLC0415
+    from biff.markers import read_wall_marker
 
     wall_active = read_wall_marker(repo_common_root(data)) is not None
 
@@ -412,7 +412,7 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
 
 def _lifecycle(data: dict[str, object]) -> SessionLifecycle:
     """Return the handler of a session hook payload (lazy: it loads biffd's client)."""
-    from biff.plugins.claude_code.session_lifecycle import (  # noqa: PLC0415
+    from biff.plugins.claude_code.session_lifecycle import (
         SessionLifecycle,
     )
 
@@ -455,7 +455,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     for om9's core mechanism ("one session's start wipes every session's
     marker").
     """
-    from biff.markers import read_wall_marker  # noqa: PLC0415
+    from biff.markers import read_wall_marker
 
     data = data or {}
     worktree = repo_common_root(data)
@@ -517,7 +517,7 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
     identified session's plan is read by identity alone; an identity-less
     caller's shared-bucket plan needs a resolved repo root.
     """
-    from biff.markers import read_plan_marker  # noqa: PLC0415
+    from biff.markers import read_plan_marker
 
     data = data or {}
     identity = _resolve_identity(data)
@@ -613,7 +613,7 @@ def cc_post_pr() -> None:
 
 
 def _run_session_start(*, resume: bool) -> None:
-    from biff.plugins.claude_code.session_output import with_channel_warning  # noqa: PLC0415
+    from biff.plugins.claude_code.session_output import with_channel_warning
 
     data = _read_hook_input()
     note = _open_session(data)

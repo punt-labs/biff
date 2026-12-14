@@ -139,6 +139,9 @@ ignore = [
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602", "T20"]
+"src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
+"src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
+"src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
 "spike/list_changed_server.py" = ["S101", "T20", "PLW0603", "F811"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -892,7 +895,7 @@ allow = 4
 allow = 65
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 113
+allow = 89
 
 [tool.pytest.ini_options]
 minversion = "8.0"

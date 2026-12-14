@@ -71,8 +71,8 @@ def expand_branch_plan(branch: str) -> str:
     the title.  Otherwise return the branch name as-is, prefixed
     with ``→`` to indicate automatic provenance.
     """
-    from biff._stdlib import expand_bead_id  # noqa: PLC0415
-    from biff.models import truncate_plan  # noqa: PLC0415
+    from biff._stdlib import expand_bead_id
+    from biff.models import truncate_plan
 
     m = _BEAD_BRANCH_RE.search(branch)
     return truncate_plan(f"→ {expand_bead_id(m.group()) if m else branch}")
@@ -94,7 +94,7 @@ def repo_common_root(data: dict[str, object] | None = None) -> str:
     against the process's own cwd, which for a git hook subprocess is
     always correct.
     """
-    from biff._stdlib import get_repo_common_root  # noqa: PLC0415
+    from biff._stdlib import get_repo_common_root
 
     cwd = data.get("cwd") if data else None
     return get_repo_common_root(cwd if isinstance(cwd, str) and cwd else None)
@@ -107,7 +107,7 @@ def _hint_dir(data: dict[str, object] | None = None) -> pathlib.Path:
     the repo-common-root, not the nearest worktree toplevel) — a repo and
     its worktrees are one coordination unit, not isolated islands.
     """
-    from biff.markers import hint_dir as _markers_hint_dir  # noqa: PLC0415
+    from biff.markers import hint_dir as _markers_hint_dir
 
     return _markers_hint_dir(repo_common_root(data))
 
@@ -199,7 +199,7 @@ def handle_post_commit() -> str | None:
     if not subject:
         return None
 
-    from biff.models import truncate_plan  # noqa: PLC0415
+    from biff.models import truncate_plan
 
     hint = truncate_plan(f"✓ {subject}")
     hint_path = _plan_hint_path()
