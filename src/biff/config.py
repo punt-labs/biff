@@ -432,6 +432,45 @@ def _tls_env_override() -> bool | None:
     return RelaySeed.tls_value(os.environ.get("BIFF_RELAY_TLS_HANDSHAKE_FIRST", ""))
 
 
+def _fired_auth_vars() -> list[str]:
+    """Return the auth env vars that are set, refusing more than one.
+
+    Reads only names, never values, so a ``SystemExit`` here cannot leave a
+    dict of raw credential values in a frame for a traceback to retain.
+    """
+    fired_auth = [name for name in _AUTH_ENV_FIELDS if _env_or_none(name) is not None]
+    if len(fired_auth) > 1:
+        names = ", ".join(sorted(fired_auth))
+        raise SystemExit(
+            f"Conflicting relay auth env vars: {names}\n"
+            "Set at most one of BIFF_RELAY_TOKEN, BIFF_RELAY_NKEYS_SEED, "
+            "or BIFF_RELAY_USER_CREDENTIALS."
+        )
+    return fired_auth
+
+
+def _lacks_private_relay(
+    cf: _ConfigFields, relay_url: str | None, url_env: str | None
+) -> bool:
+    """Whether no private relay URL resolved: none at all, or the demo default."""
+    return relay_url is None or (cf.relay_demo and url_env is None)
+
+
+def _no_relay_url_message(auth_var: str) -> str:
+    """Explain why an auth override with no private relay URL is refused.
+
+    Without a URL the override would fall through to the local relay, which
+    ignores it, or to the public demo relay, which must never receive
+    credentials.
+    """
+    return (
+        f"{auth_var} is set but no private relay URL is configured -- set "
+        "BIFF_RELAY_URL as well. An auth override with no relay URL "
+        "would otherwise be ignored by the local relay or sent to the "
+        "public demo relay."
+    )
+
+
 def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:
     """Layer ``BIFF_RELAY_*`` env vars over file-resolved relay fields.
 
@@ -455,18 +494,7 @@ def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:
     if cf.relay_committed and not cf.relay_allow_env_override:
         return cf
 
-    # Conflict check reads only names, never values, before deciding
-    # whether to fetch the one fired var's value -- a SystemExit here must
-    # never leave a dict of raw credential values sitting in this frame's
-    # locals for a traceback to retain.
-    fired_auth = [name for name in _AUTH_ENV_FIELDS if _env_or_none(name) is not None]
-    if len(fired_auth) > 1:
-        names = ", ".join(sorted(fired_auth))
-        raise SystemExit(
-            f"Conflicting relay auth env vars: {names}\n"
-            "Set at most one of BIFF_RELAY_TOKEN, BIFF_RELAY_NKEYS_SEED, "
-            "or BIFF_RELAY_USER_CREDENTIALS."
-        )
+    fired_auth = _fired_auth_vars()
 
     fired: list[str] = []
     relay_url = cf.relay_url
@@ -495,18 +523,8 @@ def _apply_env_relay_overrides(cf: _ConfigFields) -> _ConfigFields:
         # set together), reopening the #383 footgun.
         tls_handshake_first = False
 
-    if fired_auth and (relay_url is None or (cf.relay_demo and url_env is None)):
-        # An auth override with nothing to authenticate against would
-        # otherwise fall through to the local relay, which ignores it (a
-        # missing or misspelled BIFF_RELAY_URL would pass unnoticed), or to
-        # the public demo relay, which must never receive your credentials.
-        (auth_var,) = fired_auth
-        raise SystemExit(
-            f"{auth_var} is set but no private relay URL is configured -- set "
-            "BIFF_RELAY_URL as well. An auth override with no relay URL "
-            "would otherwise be ignored by the local relay or sent to the "
-            "public demo relay."
-        )
+    if fired_auth and _lacks_private_relay(cf, relay_url, url_env):
+        raise SystemExit(_no_relay_url_message(fired_auth[0]))
 
     tls_override = _tls_env_override()
     if tls_override is not None:
