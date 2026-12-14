@@ -77,3 +77,4 @@
 {"ts":"2026-12-14T13:49:12Z","commit":"68359791","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":["biff.cli_display -> biff.plugins.claude_code.unread_file"]}
 {"ts":"2026-12-14T13:50:23Z","commit":"6f9c4a1d","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T14:03:43Z","commit":"70c95a4a","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:14:30Z","commit":"8da977bc","source":null,"modules_scanned":370,"violations":59,"verdict":"pass","added":[],"removed":["biff.commands._talk_accept -> biff.talk_frame","biff.commands._talk_invite -> biff.talk_frame","biff.commands.talk -> biff.talk_frame","biff.talk_outbox -> biff.talk_frame"]}

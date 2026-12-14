@@ -345,6 +345,7 @@ biff.supervision.systemd,core,adapters,no,
 biff.talk_frame,daemon,adapters,yes,"one talk frame and how it goes out over the relay, which uses nats"
 biff.talk_latch,daemon,domain,no,
 biff.talk_lines,daemon,application,yes,owns a session's outgoing talk outboxes and awaits their sends
+biff.talk_handoff,daemon,domain,yes,"whether a talk frame reached the connection and how a failed send is worded"
 biff.talk_outbox,daemon,application,yes,"sends lines in order through talk_frame, so it is orchestration over an adapter"
 biff.talk_queue,daemon,domain,no,
 biff.talk_reading,core,domain,no,

@@ -169,7 +169,7 @@ _WORDS_OF_A_FAILURE = frozenset(
         "UnloggableError.loggable",
         "RefusalError.place_of",
         "DaemonCommand.words_of",
-        "TalkFrame.failure",
+        "Handoff.failure",
         "isinstance",
         "type",
     }

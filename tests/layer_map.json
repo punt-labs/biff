@@ -343,6 +343,7 @@
   "biff.supervision.starter": "core_adapters",
   "biff.supervision.systemd": "core_adapters",
   "biff.talk_frame": "daemon_adapters",
+  "biff.talk_handoff": "daemon_domain",
   "biff.talk_latch": "daemon_domain",
   "biff.talk_lines": "daemon_application",
   "biff.talk_outbox": "daemon_application",

@@ -32,7 +32,8 @@ from biff.log_hint import LOG_HINT
 from biff.models import BiffConfig, UserSession
 from biff.pending_invites import MAX_PENDING_INVITES
 from biff.relay import LocalRelay
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_frame import TalkFrame
+from biff.talk_handoff import Handoff
 from biff.talk_outbox import Outgoing
 from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkPhase

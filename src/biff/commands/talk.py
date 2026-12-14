@@ -25,7 +25,7 @@ from biff.commands._talk_target import TalkTarget
 from biff.formatting import format_talk_echo
 from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_handoff import Handoff
 from biff.talk_types import TalkPhase
 from biff.tty import parse_address
 
@@ -365,7 +365,7 @@ async def end_talk(ctx: TalkContext) -> bool:
         logger.info(
             "talk %s failed: %s",
             "withdraw" if was_inviting else "hangup",
-            TalkFrame.failure(exc),
+            Handoff.failure(exc),
         )
         return False
     return True
@@ -390,7 +390,7 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
             logger.info(
                 "talk auto-accept failed (attempt=%d/2): %s",
                 attempt,
-                TalkFrame.failure(exc),
+                Handoff.failure(exc),
             )
         else:
             return True

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 from biff.commands._talk_accept import Acceptance
 from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_handoff import Handoff
 from biff.talk_types import TalkPhase
 
 if TYPE_CHECKING:
@@ -66,12 +66,12 @@ class Invitation:
         try:
             await self._talk.send_invite(to_key=self._key, handoff=handoff)
         except RELAY_ERRORS as exc:
-            logger.info("talk invite not sent: %s", TalkFrame.failure(exc))
+            logger.info("talk invite not sent: %s", Handoff.failure(exc))
             return self._refused()
         except BaseException as exc:
             if not handoff.marked and self._ours():
                 logger.info(
-                    "talk invite cut off and rolled back: %s", TalkFrame.failure(exc)
+                    "talk invite cut off and rolled back: %s", Handoff.failure(exc)
                 )
                 self._talk.reset()
             raise

@@ -16,7 +16,7 @@ from biff.command_result import CommandResult
 from biff.line_notes import LineNotes
 from biff.pending_invites import Restored
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_handoff import Handoff
 from biff.talk_types import TalkPhase
 
 if TYPE_CHECKING:
@@ -159,7 +159,7 @@ class Acceptance:
         except BaseException as exc:
             if not held:
                 logger.info(
-                    "talk accept cut off and rolled back: %s", TalkFrame.failure(exc)
+                    "talk accept cut off and rolled back: %s", Handoff.failure(exc)
                 )
                 # Its line joins this talk's outbox, so the rollback reports it:
                 # not sent when the talk closes, waiting when our invite resumes.
@@ -214,12 +214,12 @@ class Acceptance:
         try:
             await self._talk.send_accept(to_key=relay_key, handoff=handoff)
         except RELAY_ERRORS as exc:
-            logger.info("talk accept not sent: %s", TalkFrame.failure(exc))
+            logger.info("talk accept not sent: %s", Handoff.failure(exc))
             restoration = self._talk.restore_pending_invite(consumed)
             self._crossed = self._undo()
             return restoration
         except BaseException as exc:
-            failure = TalkFrame.failure(exc)
+            failure = Handoff.failure(exc)
             if handoff.marked:
                 logger.info("talk accept cut off, may have gone: %s", failure)
             else:
@@ -358,7 +358,7 @@ class Acceptance:
                 await talk.send_end(to_key=relay_key)
                 text += "; told them it ended."
             except RELAY_ERRORS as exc:
-                logger.info("talk end after accept failed: %s", TalkFrame.failure(exc))
+                logger.info("talk end after accept failed: %s", Handoff.failure(exc))
                 text += "; reaching them failed, so ask them to run talk_end."
         notes, _trouble = self._notes()
         return self.reply(text, notes, error=True)

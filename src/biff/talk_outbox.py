@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.line_report import LineReport
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_frame import Handoff, TalkFrame
+from biff.talk_handoff import Handoff
 from biff.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
@@ -230,7 +230,7 @@ class Outbox:
             try:
                 await publish(entry, handoff)
             except RELAY_ERRORS as exc:
-                logger.info("talk line not sent: %s", TalkFrame.failure(exc))
+                logger.info("talk line not sent: %s", Handoff.failure(exc))
                 self._refused(entry)
                 return
             except BaseException as exc:  # cut off, or a bug
@@ -240,7 +240,7 @@ class Outbox:
 
     def _cut_off(self, entry: Outgoing, handoff: Handoff, exc: BaseException) -> None:
         """Settle a line whose publish stopped short, by whether it left."""
-        logger.info("talk line cut off: %s", TalkFrame.failure(exc))
+        logger.info("talk line cut off: %s", Handoff.failure(exc))
         if handoff.marked:
             self._settle(entry, "maybe_sent")
         else:
