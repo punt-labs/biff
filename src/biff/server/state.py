@@ -68,7 +68,7 @@ class ServerState:
     # Parent of ``git rev-parse --git-common-dir``: the same absolute path from
     # the main checkout and every linked worktree.  Used for cross-worktree
     # coordination (wall marker path, ``ActiveMarker`` third line so
-    # ``_detect_collisions`` matches across linked worktrees) — the per-worktree
+    # ``detect_collisions`` matches across linked worktrees) — the per-worktree
     # ``repo_root`` stays as-is for write-through to per-worktree files
     # (DES-054).  Required: ``StateBlueprint.build`` resolves
     # ``None`` inputs to ``repo_root`` (matching the loader's fallback), so the

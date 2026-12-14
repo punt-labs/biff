@@ -6294,18 +6294,18 @@ dispatched worker shares its leader's OS `claude` PID), making
 verified (design §2a, and `tests/test_stdlib.py`): the parent of
 `--git-common-dir`'s output is the same absolute path from a repo's main
 checkout and every linked worktree, where `--show-toplevel` reports each
-worktree's own nearest root and isolates them. `hook.py`'s own
-`_repo_common_root(data)` wrapper additionally threads the hook's
+worktree's own nearest root and isolates them. `hints.py`'s own
+`repo_common_root(data)` wrapper additionally threads the hook's
 delivered `data["cwd"]` through to the subprocess call instead of
 trusting the ambient process cwd — the second, independent half of the
 ar1/biff-if2 fix; git-flag-switching alone does not close the
 manifestation where the hook process's ambient cwd never reflects the
 invoking subagent's directory at all.
 
-**Broad scope, per the operator's ratification**: `_hint_dir()` (backing
+**Broad scope, per the operator's ratification**: `hints._hint_dir()` (backing
 both plan and wall *hints* — the git-hook-driven `/plan`/`/wall`
 suggestion text, distinct from the plan/wall *markers*) and
-`_detect_collisions()` now resolve "worktree" as repo-common-root too — a
+`collisions.detect_collisions()` now resolve "worktree" as repo-common-root too — a
 repo's linked worktrees are one coordination unit, not isolated islands.
 
 **Identity: `agent_id` preferred over `session_id`.**
@@ -6505,9 +6505,9 @@ destructive. No migration code was written; none is needed.
 
 ### Full detail
 
-See `_stdlib.get_repo_common_root`, `hook.py`'s `_repo_common_root`,
+See `_stdlib.get_repo_common_root`, `hints.py`'s `repo_common_root`,
 `_resolve_identity`, `_capture_subagent_hint`, `cc_subagent_start`, and
-the updated `_detect_collisions`/`handle_session_start`/
+the updated `collisions.detect_collisions`/`handle_session_start`/
 `handle_pre_compact`/`handle_pre_tool_use`; `markers.py`'s
 `_identity_component`/`_plan_marker_path` and the four plan-marker
 functions' new `identity` parameter; `session_id.py`'s

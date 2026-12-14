@@ -8,10 +8,14 @@ the agent to set its plan or announce a push.
 from __future__ import annotations
 
 import json
+import logging
 import pathlib
 import re
 import subprocess
 import sys
+from collections.abc import Callable
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "check_plan_hint",
@@ -26,21 +30,35 @@ __all__ = [
 ]
 
 
+def _git_output(name: str, run: Callable[[], subprocess.CompletedProcess[str]]) -> str:
+    """Return the stripped stdout of the git command *run* starts, or empty.
+
+    A hook must never block the session, so a failure gives an empty answer; the
+    warning is what says the answer is empty because git failed.
+    """
+    try:
+        result = run()
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+        logger.warning("git %s could not run: %s", name, type(exc).__name__)
+        return ""
+    if result.returncode != 0:
+        logger.warning("git %s exited %d", name, result.returncode)
+        return ""
+    return result.stdout.strip()
+
+
 def git_branch() -> str:
     """Return the current git branch name, or empty string on failure."""
-    try:
-        result = subprocess.run(
+    return _git_output(
+        "branch",
+        lambda: subprocess.run(
             ["git", "branch", "--show-current"],  # noqa: S607
             capture_output=True,
             text=True,
             check=False,
             timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        pass
-    return ""
+        ),
+    )
 
 
 _BEAD_BRANCH_RE = re.compile(r"\b[a-z]+-[a-z0-9]{2,4}\b")
@@ -135,7 +153,12 @@ def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
     try:
         content = hint_path.read_text().strip()
         hint_path.unlink(missing_ok=True)
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "plan hint %s could not be read and removed: %s",
+            hint_path,
+            type(exc).__name__,
+        )
         return None
 
     if not content:
@@ -152,19 +175,16 @@ def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
 
 def _get_commit_subject() -> str:
     """Return the most recent commit's subject line, or empty on failure."""
-    try:
-        result = subprocess.run(
+    return _git_output(
+        "log",
+        lambda: subprocess.run(
             ["git", "log", "-1", "--format=%s"],  # noqa: S607
             capture_output=True,
             text=True,
             check=False,
             timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        pass
-    return ""
+        ),
+    )
 
 
 def handle_post_commit() -> str | None:
@@ -198,7 +218,10 @@ def read_pre_push_refs() -> list[str]:
     try:
         raw = sys.stdin.read()
         return raw.strip().splitlines() if raw.strip() else []
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "pre-push refs could not be read from stdin: %s", type(exc).__name__
+        )
         return []
 
 
@@ -233,7 +256,10 @@ def check_wall_hint(data: dict[str, object] | None = None) -> str | None:
         return None
     try:
         hint_path.unlink(missing_ok=True)
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "wall hint %s could not be removed: %s", hint_path, type(exc).__name__
+        )
         return None
     return (
         "You just pushed to the default branch. "

@@ -2,18 +2,41 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
+from collections.abc import Generator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from biff.plugins.claude_code.collisions import detect_collisions
 from biff.plugins.claude_code.hook import handle_session_start
 
+if TYPE_CHECKING:
+    import pytest
+
 _FAKE_WORKTREE = "/test/worktree"
 
 
 # ── detect_collisions ─────────────────────────────────────────────
+
+
+@contextmanager
+def _worktree_is(worktree: str) -> Generator[None]:
+    """Make collision detection and session start agree on the worktree root."""
+    with (
+        patch(
+            "biff.plugins.claude_code.collisions.repo_common_root",
+            return_value=worktree,
+        ),
+        patch(
+            "biff.plugins.claude_code.hook.repo_common_root",
+            return_value=worktree,
+        ),
+    ):
+        yield
 
 
 def _collision_mocks(
@@ -22,15 +45,17 @@ def _collision_mocks(
     worktree: str = _FAKE_WORKTREE,
     repo_root: Path | None = None,
     repo_slug: str | None = None,
-):
+) -> tuple[
+    AbstractContextManager[object],
+    AbstractContextManager[object],
+    AbstractContextManager[object],
+    AbstractContextManager[object],
+]:
     """Build mock context managers for collision detection tests."""
     fake_root = repo_root or tmp_path / "my-repo"
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
-        patch(
-            "biff.plugins.claude_code.collisions.repo_common_root",
-            return_value=worktree,
-        ),
+        _worktree_is(worktree),
         patch("biff._stdlib.find_git_root", return_value=fake_root),
         patch("biff._stdlib.get_repo_slug", return_value=repo_slug),
     )
@@ -191,3 +216,28 @@ class TestDetectCollisions:
         ):
             result = handle_session_start()
         assert "\u26a0" not in result
+
+
+class TestUnreadableActiveFilesAreLogged:
+    """An active-session file that cannot be read is skipped with a warning."""
+
+    def test_non_utf8_file_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        active_dir = tmp_path / ".punt-labs" / "biff" / "active"
+        active_dir.mkdir(parents=True)
+        (active_dir / "kai-abc").write_bytes(b"\xff\xfe\x00")
+        fake_root = tmp_path / "my-repo"
+        fake_root.mkdir()
+        m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
+        with (
+            m_home,
+            m_wt,
+            m_git,
+            m_slug,
+            caplog.at_level(
+                logging.WARNING, logger="biff.plugins.claude_code.collisions"
+            ),
+        ):
+            assert detect_collisions() == []
+        assert "is unreadable: UnicodeDecodeError" in caplog.text

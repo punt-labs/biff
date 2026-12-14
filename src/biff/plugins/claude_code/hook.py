@@ -486,7 +486,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     if wall_text:
         parts.append(f"Active wall: {wall_text}")
 
-    collisions = detect_collisions()
+    collisions = detect_collisions(data)
     if collisions:
         keys = ", ".join(collisions)
         n = len(collisions)

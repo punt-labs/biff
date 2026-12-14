@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import pathlib
 
 from biff.plugins.claude_code.hints import repo_common_root
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["detect_collisions"]
 
@@ -52,7 +55,8 @@ def _rows(adir: pathlib.Path) -> list[list[str]]:
     """Return every readable active-session file's lines; none if unlistable."""
     try:
         return [r for f in adir.iterdir() if f.is_file() and (r := _active_lines(f))]
-    except OSError:
+    except OSError as exc:
+        logger.warning("active sessions in %s unlistable: %s", adir, type(exc).__name__)
         return []
 
 
@@ -60,7 +64,10 @@ def _active_lines(active_file: pathlib.Path) -> list[str]:
     """Return an active-session file's lines, or none if unreadable or short."""
     try:
         lines = active_file.read_text().strip().splitlines()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning(
+            "active session file %s is unreadable: %s", active_file, type(exc).__name__
+        )
         return []
     return lines if len(lines) >= 2 else []
 

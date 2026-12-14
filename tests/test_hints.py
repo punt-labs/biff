@@ -3,24 +3,34 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+import subprocess
+from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from biff.plugins.claude_code.hints import (
     check_plan_hint,
     check_wall_hint,
     expand_branch_plan,
+    git_branch,
     handle_post_checkout,
     handle_post_commit,
     handle_pre_push,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 # Deterministic worktree root for hint file tests.
 _FAKE_WORKTREE = "/test/worktree"
 _FAKE_HINT_HASH = hashlib.sha256(_FAKE_WORKTREE.encode()).hexdigest()[:16]
 
 
-def _hint_mocks(tmp_path: Path):
+def _hint_mocks(
+    tmp_path: Path,
+) -> tuple[AbstractContextManager[object], AbstractContextManager[object]]:
     """Context manager stack mocking Path.home and repo-common-root."""
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
@@ -433,3 +443,40 @@ class TestWorktreeIsolation:
 
         assert result is not None
         assert "feature/auth" in result
+
+
+class TestGitFailureIsLogged:
+    """A git hook failure gives an empty answer and a warning that says why."""
+
+    def test_missing_git_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
+        with (
+            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            patch("subprocess.run", side_effect=FileNotFoundError("git")),
+        ):
+            assert git_branch() == ""
+        assert "git branch could not run: FileNotFoundError" in caplog.text
+
+    def test_nonzero_exit_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
+        failed = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="")
+        with (
+            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            patch("subprocess.run", return_value=failed),
+        ):
+            assert git_branch() == ""
+        assert "git branch exited 128" in caplog.text
+
+    def test_unremovable_wall_hint_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        m_home, m_wt = _hint_mocks(tmp_path)
+        hint = _hint_path(tmp_path, "wall-hint")
+        hint.parent.mkdir(parents=True)
+        hint.write_text("Pushed to default branch\n")
+        with (
+            m_home,
+            m_wt,
+            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            patch("pathlib.Path.unlink", side_effect=PermissionError("denied")),
+        ):
+            assert check_wall_hint() is None
+        assert "could not be removed: PermissionError" in caplog.text
