@@ -33,17 +33,17 @@ class _TalkReading(Protocol):
 
     @property
     def partner(self) -> str:
-        """The connected partner, or the empty string."""
+        """The partner user, or this session's own user when idle."""
         ...
 
     @property
     def partner_tty(self) -> str:
-        """The connected partner's tty, or the empty string."""
+        """The partner's tty, or this session's own tty when idle."""
         ...
 
     @property
     def pending_invites(self) -> Mapping[str, PendingInvite]:
-        """The invites already drained, by sender."""
+        """The invites awaiting a response, by sender."""
         ...
 
     @property
