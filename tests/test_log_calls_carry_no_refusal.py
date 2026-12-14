@@ -254,7 +254,7 @@ _ALLOWED: dict[_Key, str] = {
     ): ("failure_location gives the place, never the text"),
     (
         "plugins/claude_code/_hook_dispatch.py",
-        "HookDispatch._run_detached",
+        "_run_detached",
         "message: ForegroundHook.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
     (

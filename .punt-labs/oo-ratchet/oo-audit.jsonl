@@ -1425,3 +1425,4 @@
 {"ts":"2026-12-14T03:14:29Z","commit":"528723ab","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/daemon/handback.py":{"avg_params":[2.0,1.33],"avg_complexity":[3.8,3.33],"module_size":[109.0,115.0]}},"removed":[]}
 {"ts":"2026-12-14T03:15:36Z","commit":"1cdc6655","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/plugins/claude_code/session_output.py":{"module_size":[35.0,34.0]}},"removed":[]}
 {"ts":"2026-12-14T03:16:30Z","commit":"ae2f3691","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/cli_app.py":{"module_size":[16.0,13.0]}},"removed":[]}
+{"ts":"2026-12-14T03:17:25Z","commit":"40088841","source":null,"files_scored":364,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/plugins/claude_code/_hook_dispatch.py":{"module_size":[27.0,25.0]}},"removed":[]}
