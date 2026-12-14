@@ -17,39 +17,32 @@ class DeferredVault:
     that cannot reach the vault the machine chose.
     """
 
-    __slots__ = ("_resolve", "_vault")
+    __slots__ = ("_real",)
 
-    _resolve: Callable[[], SecretVault]
-    _vault: SecretVault | None
+    _real: Callable[[], SecretVault]
 
     def __new__(cls, resolve: Callable[[], SecretVault]) -> Self:
         """Call *resolve* for the real vault at the first get, has, put or label."""
         self = super().__new__(cls)
-        self._resolve = resolve
-        self._vault = None
+        self._real = functools.cache(resolve)
         return self
 
     @property
     def label(self) -> str:
         """Name the real vault for a message to the user."""
-        return self._open().label
+        return self._real().label
 
     def get(self, key: VaultKey) -> str | None:
         """Return the secret from the real vault."""
-        return self._open().get(key)
+        return self._real().get(key)
 
     def has(self, key: VaultKey) -> bool:
         """Return whether the real vault holds the secret."""
-        return self._open().has(key)
+        return self._real().has(key)
 
     def put(self, key: VaultKey, secret: str) -> None:
         """Store *secret* in the real vault."""
-        self._open().put(key, secret)
-
-    def _open(self) -> SecretVault:
-        if self._vault is None:
-            self._vault = self._resolve()
-        return self._vault
+        self._real().put(key, secret)
 
 
 def deferred_vaults(

@@ -100,7 +100,7 @@ class PassphraseFileVault:
 
     def get(self, key: VaultKey) -> str | None:
         """Decrypt the secret after asking for the passphrase."""
-        path = self._path(key)
+        path = self._path(self._directory, key)
         where = key.where
         try:
             text = path.read_text(encoding="utf-8")
@@ -122,7 +122,7 @@ class PassphraseFileVault:
 
     def has(self, key: VaultKey) -> bool:
         """Return whether the encrypted file exists; no passphrase is asked."""
-        return self._path(key).exists()
+        return self._path(self._directory, key).exists()
 
     def put(self, key: VaultKey, secret: str) -> None:
         """Encrypt *secret* under a confirmed passphrase and write it, mode 0600.
@@ -130,7 +130,7 @@ class PassphraseFileVault:
         The file is written beside the live one and renamed over it, so a
         failure never leaves a truncated key behind.
         """
-        path = self._path(key)
+        path = self._path(self._directory, key)
         where = key.where
         passphrase = self._prompt(f"new passphrase for {where}: ", where)
         if len(passphrase) < _MIN_PASSPHRASE:
@@ -173,8 +173,9 @@ class PassphraseFileVault:
             msg = f"could not write the key file for {where}: {exc}"
             raise VaultError(msg) from exc
 
-    def _path(self, key: VaultKey) -> Path:
-        return self._directory / f"{key.service}.{key.account}.enc"
+    @staticmethod
+    def _path(directory: Path, key: VaultKey) -> Path:
+        return directory / f"{key.service}.{key.account}.enc"
 
     @staticmethod
     def _parse(text: str, where: str) -> _SealedFile:

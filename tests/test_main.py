@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import _suppress_nats_noise, app
 from biff.client.connection import DaemonError, DaemonUnreachableError
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.config import ResolvedConfig
 from biff.doctor import installed_plugin_version
 from biff.frame_reply import ErrorCode

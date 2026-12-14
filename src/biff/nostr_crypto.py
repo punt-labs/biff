@@ -67,7 +67,8 @@ class NostrCrypto:
         self._sdk = sdk
         return self
 
-    def generate_secret(self) -> bytes:
+    @staticmethod
+    def generate_secret() -> bytes:
         """Return a fresh random 32-byte secret key."""
         while True:
             secret = secrets.token_bytes(32)
@@ -76,16 +77,17 @@ class NostrCrypto:
 
     def public_key(self, secret: bytes) -> bytes:
         """Return the 32-byte x-only public key of *secret*."""
-        return bytes.fromhex(self._keys(secret).public_key().to_hex())
+        return bytes.fromhex(self._keys(self._sdk, secret).public_key().to_hex())
 
     def sign(self, secret: bytes, message: bytes) -> bytes:
         """Return the 64-byte BIP-340 signature of the 32-byte *message*."""
         if len(message) != 32:
             msg = f"message must be 32 bytes, got {len(message)}"
             raise ValueError(msg)
-        return bytes.fromhex(self._keys(secret).sign_schnorr(message))
+        return bytes.fromhex(self._keys(self._sdk, secret).sign_schnorr(message))
 
-    def verify(self, public: bytes, message: bytes, signature: bytes) -> bool:
+    @classmethod
+    def verify(cls, public: bytes, message: bytes, signature: bytes) -> bool:
         """Return whether *signature* is a valid BIP-340 signature.
 
         Malformed input is an invalid signature, never an exception: a
@@ -93,21 +95,22 @@ class NostrCrypto:
         """
         if len(public) != 32 or len(message) != 32 or len(signature) != 64:
             return False
-        point = self._lift_x(int.from_bytes(public, "big"))
+        point = cls._lift_x(int.from_bytes(public, "big"))
         r = int.from_bytes(signature[:32], "big")
         s = int.from_bytes(signature[32:], "big")
         if point is None or r >= _P or s >= _N:
             return False
-        e = self._challenge(signature[:32], public, message)
-        r_point = self._add(self._mul(_G, s), self._mul(point, _N - e))
+        e = cls._challenge(signature[:32], public, message)
+        r_point = cls._add(cls._mul(_G, s), cls._mul(point, _N - e))
         return r_point is not None and r_point[1] % 2 == 0 and r_point[0] == r
 
-    def _keys(self, secret: bytes) -> _NativeKeys:
+    @staticmethod
+    def _keys(sdk: _NativeSdk, secret: bytes) -> _NativeKeys:
         """Return the native key pair for *secret*, rejecting a malformed one."""
         if len(secret) != 32 or not 1 <= int.from_bytes(secret, "big") < _N:
             msg = "secret key must be 32 bytes and a valid secp256k1 scalar"
             raise ValueError(msg)
-        return self._sdk.Keys(self._sdk.SecretKey.from_bytes(secret))
+        return sdk.Keys(sdk.SecretKey.from_bytes(secret))
 
     @staticmethod
     def _tagged(tag: str, data: bytes) -> bytes:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.commands import CommandResult
+from biff.command_result import CommandResult
 from biff.dispatch import Call, available_commands, parse
 
 

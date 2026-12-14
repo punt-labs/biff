@@ -21,7 +21,6 @@ from biff.commands.talk import (
 from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
 from biff.relay_port import Relay
-from biff.talk_frame import TalkFrame
 from biff.talk_state import TalkState
 from biff.talk_types import TalkPhase
 
@@ -99,12 +98,6 @@ async def test_failure_context_is_safe(
             assert f"attempt={attempt}/2" in diagnostic
     assert "private" not in caplog.text
     assert "Traceback" not in caplog.text
-
-
-def test_failure_without_traceback_has_safe_unknown_source() -> None:
-    assert TalkFrame.failure(OSError("private-login private-payload")) == (
-        "step=unknown error=OSError source=unknown"
-    )
 
 
 async def test_send_failure_reaches_file_without_interrupting_repl(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 import biff.commands.talk as talk_commands
 from biff.command_result import CommandResult
@@ -38,8 +38,6 @@ class TalkReadout:
     joined.  ``broken`` is ``True`` when a fault in biff, not the relay, stopped
     the read's sends; the text says so and names the log.
     """
-
-    NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
 
     drain: AgentDrain
     accept_published: bool = True
@@ -173,7 +171,7 @@ class TalkReadout:
         """
         shown = self.rendered()
         return "\n".join(
-            [shown or self.NO_ACTIVITY, *self._notes(self._reading(shown))]
+            [shown or LineNotes.NO_ACTIVITY, *self._notes(self._reading(shown))]
         )
 
     def _notes(self, reading: TalkReading) -> list[str]:

@@ -36,7 +36,7 @@ from tests.test_daemon.consuming import ConsumingRelay
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
-    from biff.commands import CommandResult
+    from biff.command_result import CommandResult
     from biff.session_record import SessionState
     from tests.test_daemon.conftest import Harness
 

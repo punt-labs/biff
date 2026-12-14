@@ -107,9 +107,10 @@ class DaemonChecks:
             "biffd port", lambda: self._port_owner(port, installed=installed)
         )
         yield self._guard("biffd health", lambda: self._health_result(health, port))
-        yield self._guard("biffd token", self._token)
+        yield self._guard("biffd token", lambda: self._token(self._run_dir))
         yield self._guard(
-            "biffd version", lambda: self._version(health, installed=installed)
+            "biffd version",
+            lambda: self._version(health, self._client_version, installed=installed),
         )
         yield self._guard("biffd relay", lambda: self._relay_result(health))
 
@@ -120,12 +121,13 @@ class DaemonChecks:
         except OSError:
             return False
 
-    def _guard(self, name: str, check: Callable[[], CheckResult]) -> CheckResult:
+    @classmethod
+    def _guard(cls, name: str, check: Callable[[], CheckResult]) -> CheckResult:
         """Run *check*; a failing supervisor or file is a failed line, not a crash."""
         try:
             return check()
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            return self._fail(name, f"could not check ({exc})")
+            return cls._fail(name, f"could not check ({exc})")
 
     @staticmethod
     def _pass(name: str, message: str, *, required: bool = False) -> CheckResult:
@@ -184,74 +186,83 @@ class DaemonChecks:
             return self._pass(name, "running")
         return self._fail(name, f"not running ({_START})")
 
-    def _port_owner(self, port: int, *, installed: bool) -> CheckResult:
+    @classmethod
+    def _port_owner(cls, port: int, *, installed: bool) -> CheckResult:
         name = "biffd port"
         state = PortProbe(port).state()
         if state == "ours":
-            return self._pass(name, f"{port} is held by biffd", required=installed)
+            return cls._pass(name, f"{port} is held by biffd", required=installed)
         if state == "free":
-            return self._fail(
+            return cls._fail(
                 name, f"{port} is free, so biffd is not listening ({_START})"
             )
         lsof = f"lsof -nP -iTCP:{port} -sTCP:LISTEN"
         if state == "unresponsive":
-            return self._fail(
+            return cls._fail(
                 name,
                 f"{port} is held but does not answer /health; {_RESTART}, or see "
                 f"what holds it with: {lsof}",
             )
-        return self._fail(
+        return cls._fail(
             name,
             f"{port} is held by another program; see what holds it with: {lsof}",
             required=installed,
         )
 
+    @classmethod
     def _health_result(
-        self, health: Health | HealthUnavailableError, port: int
+        cls, health: Health | HealthUnavailableError, port: int
     ) -> CheckResult:
         name = "biffd health"
         if isinstance(health, Health):
-            return self._pass(
+            return cls._pass(
                 name, f"answers on {port} (up {health.uptime_seconds:.0f}s)"
             )
-        return self._fail(
+        return cls._fail(
             name,
             f"no answer within {_HEALTH_SECONDS:g}s ({health}); {_RESTART}; "
             f"see {LOG_PATH}",
         )
 
-    def _token(self) -> CheckResult:
+    @classmethod
+    def _token(cls, run_dir: RunDir) -> CheckResult:
         name = "biffd token"
-        path = self._run_dir.token_path
+        path = run_dir.token_path
         try:
-            self._run_dir.read_token()
+            run_dir.read_token()
         except FileNotFoundError:
-            return self._fail(
+            return cls._fail(
                 name, f"missing at {path}; biffd creates it at startup ({_RESTART})"
             )
         except (PermissionError, ValueError) as exc:
-            return self._fail(name, str(exc))
-        return self._pass(name, f"{path} is private (mode 0600)")
+            return cls._fail(name, str(exc))
+        return cls._pass(name, f"{path} is private (mode 0600)")
 
+    @classmethod
     def _version(
-        self, health: Health | HealthUnavailableError, *, installed: bool
+        cls,
+        health: Health | HealthUnavailableError,
+        client_version: str,
+        *,
+        installed: bool,
     ) -> CheckResult:
         name = "biffd version"
         if not isinstance(health, Health):
-            return self._fail(
+            return cls._fail(
                 name,
                 f"cannot read the daemon's version: it is not answering ({_START})",
             )
-        comparable = installed and self._client_version != _UNKNOWN_VERSION
-        if health.version == self._client_version:
-            return self._pass(name, health.version, required=comparable)
-        return self._fail(
+        comparable = installed and client_version != _UNKNOWN_VERSION
+        if health.version == client_version:
+            return cls._pass(name, health.version, required=comparable)
+        return cls._fail(
             name,
-            f"daemon {health.version}, client {self._client_version}; {_RESTART}",
+            f"daemon {health.version}, client {client_version}; {_RESTART}",
             required=comparable,
         )
 
-    def _relay_result(self, health: Health | HealthUnavailableError) -> CheckResult:
+    @classmethod
+    def _relay_result(cls, health: Health | HealthUnavailableError) -> CheckResult:
         """Say the relay is not reported yet; asking would register a session.
 
         biffd has no method that returns its relay connections without opening a
@@ -259,7 +270,7 @@ class DaemonChecks:
         """
         name = "biffd relay"
         if not isinstance(health, Health):
-            return self._fail(
+            return cls._fail(
                 name, f"cannot check the relay: biffd is not answering ({_START})"
             )
         seeded = (
@@ -273,7 +284,7 @@ class DaemonChecks:
             if health.relay_seed_note
             else ""
         )
-        return self._pass(
+        return cls._pass(
             name,
             "connections not reported by biffd yet: no daemon method returns them "
             f"without registering a session{seeded}{changed}",

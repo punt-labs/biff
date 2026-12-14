@@ -88,7 +88,7 @@ class BiffdService:
 
     def install(self) -> Outcome:
         """Register biffd, start it, and prove it answers."""
-        return self._act(lambda manager: manager.install())
+        return self._act(self._manager, self._host, lambda manager: manager.install())
 
     def uninstall(self) -> Outcome:
         """Remove biffd's service.
@@ -107,19 +107,19 @@ class BiffdService:
                     f"be removed from here ({why}). Run, from a session that "
                     f"reaches the service manager: biff daemon uninstall",
                 )
-        return self._act(lambda manager: manager.uninstall())
+        return self._act(self._manager, self._host, lambda manager: manager.uninstall())
 
     def start(self) -> Outcome:
         """Start the installed service."""
-        return self._act(lambda manager: manager.start())
+        return self._act(self._manager, self._host, lambda manager: manager.start())
 
     def stop(self) -> Outcome:
         """Stop the service, leaving it installed."""
-        return self._act(lambda manager: manager.stop())
+        return self._act(self._manager, self._host, lambda manager: manager.stop())
 
     def restart(self) -> Outcome:
         """Restart the installed service."""
-        return self._act(lambda manager: manager.restart())
+        return self._act(self._manager, self._host, lambda manager: manager.restart())
 
     def status(self) -> Outcome:
         """Report whether the service is installed and running, and biffd's health.
@@ -127,7 +127,7 @@ class BiffdService:
         ``done`` means biffd answers ``/health``; ``failed`` means it does not.
         """
         try:
-            lines = self._manager_lines()
+            lines = self._manager_lines(self._manager, self._host)
             recorded = RunDir.default().read_port()
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             return Outcome("failed", f"status could not be read: {exc}")
@@ -152,10 +152,13 @@ class BiffdService:
         lines.append(f"attached clients: {NOT_REPORTED}")
         return Outcome("done", "\n".join(lines))
 
-    def _manager_lines(self) -> list[str]:
-        if self._manager is None:
-            return [f"service manager: none ({self._absence()})"]
-        backend = self._manager.backend
+    @classmethod
+    def _manager_lines(
+        cls, manager: ServiceManager | None, host: Detection
+    ) -> list[str]:
+        if manager is None:
+            return [f"service manager: none ({cls._absence(host)})"]
+        backend = manager.backend
         installed = backend.config_path().exists()
         running = backend.is_active()
         # launchd's stop boots the job out and keeps the plist: installed, not loaded.
@@ -174,18 +177,24 @@ class BiffdService:
             f"unit: {backend.config_path()}{note}",
         ]
 
-    def _absence(self) -> str:
+    @staticmethod
+    def _absence(host: Detection) -> str:
         """Say why there is no manager: the reason, or that a detached biffd serves."""
-        return self._host.reason or "a detached biffd serves clients"
+        return host.reason or "a detached biffd serves clients"
 
-    def _act(self, action: Callable[[ServiceManager], str]) -> Outcome:
+    @staticmethod
+    def _act(
+        manager: ServiceManager | None,
+        host: Detection,
+        action: Callable[[ServiceManager], str],
+    ) -> Outcome:
         """Run *action* on the manager, folding any failure into the outcome."""
-        if self._manager is None:
-            if self._host.status == "unreachable":
-                return Outcome("unreachable", f"{NO_MANAGER} [{self._host.reason}]")
+        if manager is None:
+            if host.status == "unreachable":
+                return Outcome("unreachable", f"{NO_MANAGER} [{host.reason}]")
             return Outcome("no_manager", NO_MANAGER)
         try:
-            return Outcome("done", action(self._manager))
+            return Outcome("done", action(manager))
         except ServiceStillStartingError as exc:
             return Outcome("starting", str(exc))
         except (

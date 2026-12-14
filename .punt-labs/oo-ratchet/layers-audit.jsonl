@@ -77,3 +77,14 @@
 {"ts":"2026-12-14T13:49:12Z","commit":"68359791","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":["biff.cli_display -> biff.plugins.claude_code.unread_file"]}
 {"ts":"2026-12-14T13:50:23Z","commit":"6f9c4a1d","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T14:03:43Z","commit":"70c95a4a","source":null,"modules_scanned":369,"violations":63,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:14:30Z","commit":"8da977bc","source":null,"modules_scanned":370,"violations":59,"verdict":"pass","added":[],"removed":["biff.commands._talk_accept -> biff.talk_frame","biff.commands._talk_invite -> biff.talk_frame","biff.commands.talk -> biff.talk_frame","biff.talk_outbox -> biff.talk_frame"]}
+{"ts":"2026-12-14T14:19:01Z","commit":"718e9636","source":null,"modules_scanned":370,"violations":57,"verdict":"pass","added":[],"removed":["biff.cli_daemon_wire -> biff.commands","biff.dispatch -> biff.commands"]}
+{"ts":"2026-12-14T14:25:04Z","commit":"8bfffffd","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":["biff.cli_talk_view -> biff.commands.talk_read"]}
+{"ts":"2026-12-14T14:30:19Z","commit":"65ccb5b9","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:31:29Z","commit":"fa5119ce","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:33:40Z","commit":"ff91ec07","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:35:44Z","commit":"c5c17646","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:37:27Z","commit":"0b7af37c","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:38:23Z","commit":"9f15e0af","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:39:54Z","commit":"c4ba5b2e","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T14:45:15Z","commit":"fce208aa","source":null,"modules_scanned":370,"violations":56,"verdict":"pass","added":[],"removed":[]}

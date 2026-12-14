@@ -612,6 +612,7 @@ prefixes = [
     "relay_errors",
     "relay_port",
     "session_edit",
+    "talk_handoff",
     "talk_latch",
     "talk_queue",
 ]
@@ -884,7 +885,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 63
+allow = 56
 
 [tool.oo-ratchet.goal.design]
 allow = 8
@@ -893,7 +894,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 59
+allow = 48
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

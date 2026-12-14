@@ -2,9 +2,6 @@
   "biff.cli_app": [
     "biff.daemon.app"
   ],
-  "biff.cli_daemon_wire": [
-    "biff.commands"
-  ],
   "biff.cli_direct_wall": [
     "biff.cli_context",
     "biff.commands",
@@ -15,9 +12,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.cli_talk_view": [
-    "biff.commands.talk_read"
-  ],
   "biff.client.host": [
     "biff.client.connection"
   ],
@@ -27,12 +21,6 @@
   "biff.commands._status_report": [
     "biff._stdlib"
   ],
-  "biff.commands._talk_accept": [
-    "biff.talk_frame"
-  ],
-  "biff.commands._talk_invite": [
-    "biff.talk_frame"
-  ],
   "biff.commands.finger": [
     "biff.ethos_team"
   ],
@@ -40,9 +28,6 @@
     "biff.key_store",
     "biff.key_vault",
     "biff.nostr_directory"
-  ],
-  "biff.commands.talk": [
-    "biff.talk_frame"
   ],
   "biff.commands.wall_broadcast": [
     "biff.nats_relay"
@@ -73,9 +58,6 @@
   "biff.daemon.spill": [
     "biff.daemon.seed_key",
     "biff.daemon.spill_file"
-  ],
-  "biff.dispatch": [
-    "biff.commands"
   ],
   "biff.doctor": [
     "biff._stdlib",
@@ -137,9 +119,6 @@
   ],
   "biff.server.tools.poll_config": [
     "biff.config"
-  ],
-  "biff.talk_outbox": [
-    "biff.talk_frame"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

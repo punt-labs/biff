@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff._formatting import terminal_safe
 from biff.formatting import visible_text
@@ -30,6 +30,8 @@ class LineNotes:
     went to the peer it is showing as ``you> <line>``, because the talk on
     screen already names that peer.
     """
+
+    NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
 
     _mark: str
     _capital: bool
