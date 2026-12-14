@@ -92,6 +92,9 @@ class DaemonError(UnloggableError):
         """Mask relay secrets in the daemon's message; set the log code."""
         self._message = ClientEnvironment.without_secrets(self._message, os.environ)
         self._log_code = f"biffd answered {self.code.value}"
+        # BaseException keeps the constructor arguments, so a pickle or a handler
+        # that formats ``args`` would otherwise carry the unmasked message.
+        self.args = (self.code, self._message)
 
     @property
     def message(self) -> str:

@@ -501,13 +501,13 @@
     "future_annotations": 1.0
   },
   "src/biff/client/connection.py": {
-    "encapsulation_ratio": 1.0,
+    "encapsulation_ratio": 0.917,
     "avg_params": 1.33,
     "max_complexity": 10.0,
     "avg_complexity": 2.59,
-    "module_size": 343.0,
+    "module_size": 344.0,
     "init_violations": 0.0,
-    "public_attr_violations": 0.0,
+    "public_attr_violations": 1.0,
     "future_annotations": 1.0
   },
   "src/biff/client/environment.py": {

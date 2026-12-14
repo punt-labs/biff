@@ -53,8 +53,8 @@ class TranscriptEntry:
         slash = render(self.arguments) if render else None
         if slash is None:
             arg_str = " ".join(f"{k}={v!r}" for k, v in self.arguments.items())
-            slash = f"/{self.tool} {arg_str}"
-        return f"{prefix}> {slash}".rstrip()
+            slash = f"/{self.tool} {arg_str}".rstrip()
+        return f"{prefix}> {slash}"
 
 
 @dataclass
