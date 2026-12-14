@@ -10,7 +10,7 @@ from pydantic import JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
 
 from biff import commands
-from biff.daemon.activity_count import ActivityCount
+from biff.daemon.activity_count import count_activity
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.params import Params
 from biff.daemon.plan_method import PlanMethod
@@ -128,7 +128,7 @@ class Methods:
             if method == "read":
                 return await self._read(session, Params(method, raw))
             if method not in _POLLS:
-                await ActivityCount.of(session)
+                await count_activity(session)
             if method in self._sessions.names:
                 result = await self._sessions.call(session, method, Params(method, raw))
                 return self._outcome(result)
@@ -187,7 +187,7 @@ class Methods:
         if left > 0:
             result["more"] = left
         if batch:
-            await ActivityCount.of(session)
+            await count_activity(session)
         ack = partial(ReadSteps.delivered, session, inbox, batch) if batch else None
         return Outcome(result, ack)
 

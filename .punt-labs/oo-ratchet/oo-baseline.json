@@ -1013,14 +1013,11 @@
     "future_annotations": 1.0
   },
   "src/biff/daemon/activity_count.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 2.0,
-    "module_size": 17.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 13.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1265,14 +1262,11 @@
     "future_annotations": 1.0
   },
   "src/biff/daemon/methods.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.86,
     "max_complexity": 7.0,
     "avg_complexity": 1.71,
     "module_size": 165.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
