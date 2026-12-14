@@ -147,8 +147,9 @@ class ConnectionHandler:
         await self._send(ws, Reply(id=_HELLO_ID, result=result))
         return attachment
 
+    @staticmethod
     async def _read[F: Challenge | Hello](
-        self, ws: ServerConnection, kind: type[F], why: str
+        ws: ServerConnection, kind: type[F], why: str
     ) -> F:
         """Read one *kind* frame, checking its protocol version first.
 
@@ -174,8 +175,10 @@ class ConnectionHandler:
             raise HandshakeRefusedError(why) from exc
         version = Frames.version_of(text)
         if version is not None and version != PROTOCOL_VERSION:
-            refusal = self._version_refusal(version)
-            await self._send(ws, Reply(id=_HELLO_ID, error=refusal.reply_error))
+            refusal = ConnectionHandler._version_refusal(version)
+            await ConnectionHandler._send(
+                ws, Reply(id=_HELLO_ID, error=refusal.reply_error)
+            )
             raise HandshakeRefusedError(f"client speaks protocol {version}")
         try:
             frame = Frames.decode(text)
@@ -416,16 +419,20 @@ class ConnectionHandler:
             return already
         return Reply(id=request.id, result={"subscribed": True})
 
-    def _end_replaced(self, ws: ServerConnection) -> None:
+    @staticmethod
+    def _end_replaced(ws: ServerConnection) -> None:
         """Close the connection of a run a newer run has replaced."""
         spawn_supervised(
-            self._close(ws, _POLICY_VIOLATION, _REPLACED_REASON), "close replaced run"
+            ConnectionHandler._close(ws, _POLICY_VIOLATION, _REPLACED_REASON),
+            "close replaced run",
         )
 
-    def _end_ended(self, ws: ServerConnection) -> None:
+    @staticmethod
+    def _end_ended(ws: ServerConnection) -> None:
         """Close the connection of a session that was ended."""
         spawn_supervised(
-            self._close(ws, _POLICY_VIOLATION, _ENDED_REASON), "close ended session"
+            ConnectionHandler._close(ws, _POLICY_VIOLATION, _ENDED_REASON),
+            "close ended session",
         )
 
     @staticmethod
