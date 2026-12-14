@@ -7,6 +7,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Protocol
 
 from biff.server.channel import ChannelLink
+from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_reading import EventSink
 from biff.server.process_session import PROCESS_SESSION
 
@@ -40,11 +41,6 @@ class Instructed(Protocol):
 class ClientGate(Protocol):
     """What the server tells the channel's sender about the client."""
 
-    @property
-    def instructions(self) -> str:
-        """The paragraph the server instructions gain in channel mode."""
-        ...
-
     def serve(self, link: EventSink) -> None:
         """Turn channel mode on for the connection *link* carries."""
 
@@ -72,8 +68,8 @@ class ChannelHandshake:
         if emitter is not None:
             emitter.serve(link)
             base = (server.instructions or "").partition(PASSIVE_MARKER)[0].rstrip()
-            if emitter.instructions not in base:  # once, however often this runs
-                server.instructions = f"{base}\n\n{emitter.instructions}"
+            if INSTRUCTIONS not in base:  # once, however often this runs
+                server.instructions = f"{base}\n\n{INSTRUCTIONS}"
 
     @staticmethod
     def watch(

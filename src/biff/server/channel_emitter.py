@@ -26,7 +26,6 @@ from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
 from biff.server.channel_gate import Gate, ReadinessGate
-from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit, RateWindow
 from biff.server.channel_reading import ArrivalReader, EventSink, Reading
 
@@ -247,11 +246,6 @@ class ChannelEmitter:
     def held(self) -> frozenset[EventKind]:
         """The kinds the rate limit is holding back."""
         return self._held.kinds
-
-    @property
-    def instructions(self) -> str:
-        """The paragraph the server instructions gain in channel mode."""
-        return INSTRUCTIONS
 
     def serve(self, link: EventSink) -> None:
         """Turn channel mode on for the connection *link* carries.

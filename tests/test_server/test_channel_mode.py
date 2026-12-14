@@ -487,9 +487,7 @@ class TestWatchTellsTheEmitter:
 
         monkeypatch.setattr(channel_server, "stdio_server", stdio)
         server = ChannelServer[object]("biff", instructions="base")
-        server.attach_emitter(
-            MagicMock(instructions="CHANNEL-PARAGRAPH", close=AsyncMock())
-        )
+        server.attach_emitter(MagicMock(close=AsyncMock()))
         reply = None
         async with anyio.create_task_group() as tg:
             tg.start_soon(server.serve_channel_stdio)
@@ -511,25 +509,25 @@ class TestWatchTellsTheEmitter:
 
         assert reply is not None
         result = reply.model_dump(by_alias=True)["result"]
-        assert result["instructions"] == "base\n\nCHANNEL-PARAGRAPH"
+        assert result["instructions"] == f"base\n\n{INSTRUCTIONS}"
 
     async def test_the_instructions_the_client_receives_carry_no_trust_phrase(
         self, kai: DaemonCaller
     ) -> None:
         """The real base instructions plus the real channel paragraph."""
         mcp = kai.server
-        emitter = MagicMock(instructions=INSTRUCTIONS)
+        emitter = MagicMock()
         ChannelHandshake.open(mcp, mcp.channel_link, emitter)
         assert INSTRUCTIONS in (mcp.instructions or "")
         assert_no_trust_phrase(mcp.instructions or "")
 
     async def test_opening_twice_adds_the_paragraph_once(self) -> None:
         server = ChannelServer[object]("biff", instructions="base")
-        emitter = MagicMock(instructions="CHANNEL-PARAGRAPH")
+        emitter = MagicMock()
         link = server.channel_link
         ChannelHandshake.open(server, link, emitter)
         ChannelHandshake.open(server, link, emitter)
-        assert server.instructions == "base\n\nCHANNEL-PARAGRAPH"
+        assert server.instructions == f"base\n\n{INSTRUCTIONS}"
 
 
 class TestServeChannelStdio:

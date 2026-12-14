@@ -69,8 +69,9 @@ _SCENARIOS = {
         "from biff._cli_runtime import CliInvocation\n"
         "from biff.cli_display import status_display\n"
         "from biff.server.entrypoints import McpServerOptions\n"
+        "from biff.yaml_config_files import YamlConfigFiles\n"
         "McpServerOptions(user='rmh').create_server(\n"
-        "    CliInvocation.repo_toggle(), status_display()\n"
+        "    CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()\n"
         ")\n"
         f"{_REPORT}\n"
     ),
