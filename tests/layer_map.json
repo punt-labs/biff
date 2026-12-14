@@ -14,6 +14,7 @@
   "biff.atomic_file": "core_adapters",
   "biff.caller_identity": "core_domain",
   "biff.caller_stamp": "setup_adapters",
+  "biff.channel_check_messages": "daemon_domain",
   "biff.channel_check_pending": "daemon_adapters",
   "biff.channel_check_port": "daemon_domain",
   "biff.channel_check_wire": "daemon_adapters",

@@ -7,8 +7,8 @@ import json
 import logging
 from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
 
+from biff.channel_check_messages import CheckRequest
 from biff.channel_check_port import CheckRefusedError
-from biff.channel_check_wire import CheckRequest
 from biff.daemon.check_hop import CheckHop, ForeignReplyError
 from biff.daemon.tasks import Supervised
 from biff.daemon.wakes import Wakes

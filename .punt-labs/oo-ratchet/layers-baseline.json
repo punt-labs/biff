@@ -73,9 +73,6 @@
   "biff.daemon.heartbeat": [
     "biff.daemon.activity_stamp"
   ],
-  "biff.daemon.push_feed": [
-    "biff.channel_check_wire"
-  ],
   "biff.daemon.relay_identity": [
     "biff.nats_connection"
   ],

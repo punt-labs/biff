@@ -8,8 +8,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast
 
+from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.channel_check_port import CheckLostError, CheckRefusedError
-from biff.channel_check_wire import CheckAck, CheckRequest
 
 if TYPE_CHECKING:
     from nats.aio.subscription import Subscription

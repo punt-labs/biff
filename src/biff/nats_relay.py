@@ -49,7 +49,7 @@ from nats.js.errors import (
 from pydantic import ValidationError
 
 from biff.channel_check_pending import CheckRefusal, PendingCheck
-from biff.channel_check_wire import CheckAck, CheckWire
+from biff.channel_check_wire import CheckWire
 from biff.models import (
     Message,
     RelayAuth,
@@ -1217,7 +1217,7 @@ class NatsRelay(InboxFetch):
     ) -> None:
         """Tell the doctor listening on *reply* that *session_key* saw the check."""
         wire = CheckWire(await self._live_nc_or_reconnect())
-        await wire.acknowledge(reply, CheckAck(session_key, token))
+        await wire.acknowledge(reply, session_key, token)
 
     async def publish_channel_check_refusal(self, reply: str, reason: str) -> None:
         """Tell the doctor listening on *reply* why its request was refused."""
