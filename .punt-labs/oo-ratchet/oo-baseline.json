@@ -4040,14 +4040,11 @@
     "future_annotations": 1.0
   },
   "src/biff/testing/transcript.py": {
-    "method_ratio": 0.75,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.75,
-    "max_complexity": 15.0,
-    "avg_complexity": 7.5,
-    "module_size": 93.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.75,
+    "avg_params": 1.5,
+    "max_complexity": 10.0,
+    "avg_complexity": 5.0,
+    "module_size": 95.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
