@@ -37,6 +37,7 @@
   "biff.cli_enablement_report": "cli_entry",
   "biff.cli_display": "cli_adapters",
   "biff.cli_events": "cli_entry",
+  "biff.cli_pump_task": "cli_entry",
   "biff.cli_install": "cli_entry",
   "biff.cli_key": "cli_entry",
   "biff.cli_link": "cli_entry",

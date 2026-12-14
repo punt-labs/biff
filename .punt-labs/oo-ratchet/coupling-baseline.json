@@ -262,8 +262,8 @@
     "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.536,
-    "avg_lcom": 0.536
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "src/biff/cli_install.py": {
     "efferent_coupling": 2.0,
@@ -280,11 +280,18 @@
     "avg_lcom": 0.333
   },
   "src/biff/cli_link.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.167,
     "avg_lcom": 0.167
+  },
+  "src/biff/cli_pump_task.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "src/biff/cli_repl.py": {
     "efferent_coupling": 16.0,

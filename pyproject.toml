@@ -337,6 +337,7 @@ prefixes = [
     "cli_direct_wall",
     "cli_enablement_report",
     "cli_events",
+    "cli_pump_task",
     "cli_install",
     "cli_key",
     "cli_link",
@@ -909,7 +910,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 29
+allow = 28
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

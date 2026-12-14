@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 
 from biff.cli_events import EventPump
@@ -25,10 +26,10 @@ class _Client:
 
 async def _lost_with(failure: BaseException) -> tuple[str, bool]:
     pump = EventPump(cast("DaemonClient", _Client(failure)))
-    pump.start()
+    reader = asyncio.create_task(pump.read())
     await asyncio.wait_for(pump.wake.wait(), timeout=2.0)
     reason = pump.lost
-    await pump.stop()
+    await reader
     return reason, pump.wake.is_set()
 
 
@@ -65,8 +66,10 @@ async def test_talk_events_can_be_discarded_while_mail_and_wall_events_stay() ->
         Event.model_validate({"seq": n + 1, "kind": k}) for n, k in enumerate(kinds)
     ]
     pump = EventPump(cast("DaemonClient", _Replay(events)))
-    pump.start()
+    reader = asyncio.create_task(pump.read())
     await asyncio.sleep(0.1)  # the replayed events are all in
     pump.discard_talk()
     assert [e.kind for e in pump.take()] == ["mail", "wall"]
-    await pump.stop()
+    reader.cancel()
+    with suppress(asyncio.CancelledError):
+        await reader

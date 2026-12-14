@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.cli_daemon_wire import WireResult
 from biff.cli_events import EventPump
+from biff.cli_pump_task import PumpTask
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.errors import DaemonError
 from biff.talk_reading import TalkReading
@@ -37,13 +38,13 @@ class DaemonLink:
     __slots__ = ("_client", "_pump")
 
     _client: DaemonClient
-    _pump: EventPump
+    _pump: PumpTask
 
     def __new__(cls, client: DaemonClient) -> Self:
         """Wrap *client*, a connection that has subscribed."""
         self = super().__new__(cls)
         self._client = client
-        self._pump = EventPump(client)
+        self._pump = PumpTask(EventPump(client))
         return self
 
     @classmethod
@@ -61,14 +62,12 @@ class DaemonLink:
         except BaseException:
             await client.close()
             raise
-        link = cls(client)
-        link._pump.start()
-        return link
+        return cls(client)
 
     @property
     def pump(self) -> EventPump:
         """The events biffd pushes to this session."""
-        return self._pump
+        return self._pump.events
 
     async def close(self) -> None:
         """Stop reading and close the connection; the session stays in biffd."""

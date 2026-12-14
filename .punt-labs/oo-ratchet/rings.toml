@@ -373,6 +373,7 @@ entry = [
     "biff.cli_direct_wall",
     "biff.cli_enablement_report",
     "biff.cli_events",
+    "biff.cli_pump_task",
     "biff.cli_install",
     "biff.cli_key",
     "biff.cli_link",
