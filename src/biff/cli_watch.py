@@ -84,26 +84,23 @@ class WatchCommand:
         except DaemonCommand.FAILURES as exc:
             return self._failed(f"Error: {exc}")
         try:
-            return await self._watch(client)
+            try:
+                await client.subscribe()
+            except DaemonCommand.FAILURES as exc:
+                return self._failed(f"Error: {exc}")
+            stop = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            for sig in _STOP_SIGNALS:
+                loop.add_signal_handler(sig, stop.set)
+            stopped = asyncio.create_task(stop.wait())
+            try:
+                return await self._print_until(client, stopped)
+            finally:
+                for sig in _STOP_SIGNALS:
+                    loop.remove_signal_handler(sig)
+                stopped.cancel()
         finally:
             await client.close()
-
-    async def _watch(self, client: DaemonClient) -> int:
-        try:
-            await client.subscribe()
-        except DaemonCommand.FAILURES as exc:
-            return self._failed(f"Error: {exc}")
-        stop = asyncio.Event()
-        loop = asyncio.get_running_loop()
-        for sig in _STOP_SIGNALS:
-            loop.add_signal_handler(sig, stop.set)
-        stopped = asyncio.create_task(stop.wait())
-        try:
-            return await self._print_until(client, stopped)
-        finally:
-            for sig in _STOP_SIGNALS:
-                loop.remove_signal_handler(sig)
-            stopped.cancel()
 
     async def _print_until(
         self, client: DaemonClient, stopped: asyncio.Task[bool]

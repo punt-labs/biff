@@ -13,6 +13,8 @@ from biff.default_port import DEFAULT_PORT
 
 __all__ = ["RunDir"]
 
+_BEARER_FILE = "serve.token"
+_PORT_FILE = "serve.port"
 _TOKEN_BYTES = 32
 _TOKEN_LENGTH = 43  # token_urlsafe(32): ceil(32 * 4 / 3) characters
 _TOKEN_SHAPE = re.compile(rf"[A-Za-z0-9_-]{{{_TOKEN_LENGTH}}}")
@@ -49,12 +51,12 @@ class RunDir:
     @property
     def token_path(self) -> Path:
         """The bearer token file."""
-        return self._path / "serve.token"
+        return self._path / _BEARER_FILE
 
     @property
     def port_path(self) -> Path:
         """The file naming the port a running daemon listens on."""
-        return self._path / "serve.port"
+        return self._path / _PORT_FILE
 
     def ensure(self) -> None:
         """Create the directory private to the user, or refuse one that is not.
@@ -79,13 +81,14 @@ class RunDir:
                 private to the current user.
             ValueError: An existing token file does not hold a token.
         """
+        token_path = self._path / _BEARER_FILE
         self.ensure()
-        if self.token_path.exists():
+        if token_path.exists():
             return self.read_token()
         token = secrets.token_urlsafe(_TOKEN_BYTES)
-        temp = self._write_private_temp(self.token_path, token)
+        temp = self._write_private_temp(token_path, token)
         try:
-            os.link(temp, self.token_path)
+            os.link(temp, token_path)
         except FileExistsError:
             return self.read_token()
         finally:
@@ -103,7 +106,7 @@ class RunDir:
                 biffd creates; an empty or short one would make every MAC
                 computable by anyone.
         """
-        path = self.token_path
+        path = self._path / _BEARER_FILE
         if not path.exists():
             msg = f"no token at {path}: biffd has never run here"
             raise FileNotFoundError(msg)
@@ -121,9 +124,10 @@ class RunDir:
 
     def write_port(self, port: int) -> None:
         """Record the port the running daemon listens on, replacing the file whole."""
+        port_path = self._path / _PORT_FILE
         self.ensure()
-        temp = self._write_private_temp(self.port_path, f"{port}\n")
-        temp.replace(self.port_path)
+        temp = self._write_private_temp(port_path, f"{port}\n")
+        temp.replace(port_path)
 
     def read_port(self) -> int:
         """Return the recorded port, or the default when no daemon recorded one.
@@ -131,14 +135,15 @@ class RunDir:
         Raises:
             ValueError: The port file does not hold a port number.
         """
+        port_path = self._path / _PORT_FILE
         try:
-            text = self.port_path.read_text().strip()
+            text = port_path.read_text().strip()
         except FileNotFoundError:
             return DEFAULT_PORT
         try:
             return int(text)
         except ValueError as exc:
-            msg = f"{self.port_path} holds {text!r}, not a port number"
+            msg = f"{port_path} holds {text!r}, not a port number"
             raise ValueError(msg) from exc
 
     def remove_port(self, *, owned_by: int | None = None) -> None:
@@ -148,14 +153,15 @@ class RunDir:
         daemon that stops late does not erase the record of the one that replaced
         it.
         """
+        port_path = self._path / _PORT_FILE
         if owned_by is not None:
             try:
-                recorded = self.read_port() if self.port_path.exists() else None
+                recorded = self.read_port() if port_path.exists() else None
             except ValueError:
                 recorded = None
             if recorded != owned_by:
                 return
-        self.port_path.unlink(missing_ok=True)
+        port_path.unlink(missing_ok=True)
 
     @staticmethod
     def _write_private_temp(target: Path, text: str) -> Path:

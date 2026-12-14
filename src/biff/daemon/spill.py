@@ -100,7 +100,8 @@ class Spill:
 
     def pending(self) -> int:
         """Return how many spilled messages wait to be filed back."""
-        return sum(len(item.held) for item in self._load().values())
+        self._pending = self._read(self._file, self._pending)
+        return sum(len(item.held) for item in self._pending.values())
 
     def undeliverable(self) -> int:
         """Return how many spilled messages are shelved as undeliverable."""
@@ -151,7 +152,7 @@ class Spill:
             key = (session.session_id, session.is_agent)
             config = session.context.config
             relay = self._relay_of(config)
-            spilled = self._same_relay(merged.get(key), relay) or Spilled(
+            spilled = self._same_relay(self._file, merged.get(key), relay) or Spilled(
                 session_id=session.session_id,
                 agent=session.is_agent,
                 cwd=session.cwd,
@@ -188,10 +189,11 @@ class Spill:
     def release(self, session: Session, filed: Sequence[Message]) -> None:
         """Forget *filed*, which was given back to the relay."""
         key = (session.session_id, session.is_agent)
-        item = self._load().get(key)
+        self._pending = self._read(self._file, self._pending)
+        item = self._pending.get(key)
         if item is None or not filed:
             return
-        merged = dict(self._load())
+        merged = dict(self._pending)
         rest = item.without(filed)
         if rest.held:
             merged[key] = rest
@@ -232,7 +234,8 @@ class Spill:
         duplicate window, so a refile that landed but was reported failed can be
         delivered twice by a later try.
         """
-        pending = dict(self._load())
+        self._pending = self._read(self._file, self._pending)
+        pending = dict(self._pending)
         if not pending:
             return
         logger.warning(
@@ -310,7 +313,10 @@ class Spill:
             earlier is not None and not earlier.can_merge(item)
         )
 
-    def _same_relay(self, earlier: Spilled | None, relay: str) -> Spilled | None:
+    @staticmethod
+    def _same_relay(
+        file: SpillFile, earlier: Spilled | None, relay: str
+    ) -> Spilled | None:
         """Return *earlier* if new mail may join it, else set it aside and say none.
 
         Mail never joins an entry recorded under another relay identity: it would
@@ -320,7 +326,7 @@ class Spill:
         """
         if earlier is None or earlier.relay == relay:
             return earlier
-        if self._file.shelve(earlier):
+        if file.shelve(earlier):
             return None
         return earlier.model_copy(update={"relay": NO_IDENTITY})
 
@@ -428,7 +434,7 @@ class Spill:
             for h in item.held
             if h.message.id not in tries.filed
         )
-        left = self._shelve_old(item, left)
+        left = self._shelve_old(self._file, item, left)
         if not left:
             return None
         logger.error(
@@ -439,7 +445,10 @@ class Spill:
         )
         return item.keeping(left)
 
-    def _shelve_old(self, item: Spilled, left: tuple[Held, ...]) -> tuple[Held, ...]:
+    @classmethod
+    def _shelve_old(
+        cls, file: SpillFile, item: Spilled, left: tuple[Held, ...]
+    ) -> tuple[Held, ...]:
         """Move what has failed often enough, for long enough, to the shelf.
 
         How long is the time the daemon spent failing, not the time since the mail
@@ -448,10 +457,10 @@ class Spill:
         old = [
             h
             for h in left
-            if h.attempts >= self.UNDELIVERABLE_ATTEMPTS
-            and h.failing() > self.UNDELIVERABLE_AFTER
+            if h.attempts >= cls.UNDELIVERABLE_ATTEMPTS
+            and h.failing() > cls.UNDELIVERABLE_AFTER
         ]
-        if not old or not self._file.shelve(item.keeping(old)):
+        if not old or not file.shelve(item.keeping(old)):
             return left
         logger.error(
             "%d spilled messages of session %s failed %d times over %s: shelved "
@@ -495,6 +504,12 @@ class Spill:
 
     def _load(self) -> dict[SpillKey, Spilled]:
         """Return what the files hold, read once."""
-        if self._pending is None:
-            self._pending = self._file.read()
+        self._pending = self._read(self._file, self._pending)
         return self._pending
+
+    @staticmethod
+    def _read(
+        file: SpillFile, held: dict[SpillKey, Spilled] | None
+    ) -> dict[SpillKey, Spilled]:
+        """Return *held*, or what the file holds when nothing was read yet."""
+        return file.read() if held is None else held

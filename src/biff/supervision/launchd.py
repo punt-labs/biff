@@ -162,7 +162,7 @@ class LaunchdBackend:
         temp.write_bytes(content)
         temp.replace(self._plist_path)
         try:
-            self._unload()
+            self._unload(self._spec, self._target)
             self._require("install", "bootstrap", self._domain(), str(self._plist_path))
         except (ServiceActionFailedError, OSError, subprocess.TimeoutExpired):
             self._plist_path.unlink(missing_ok=True)
@@ -177,7 +177,7 @@ class LaunchdBackend:
         Raises:
             ServiceActionFailedError: launchctl refused, or the job is still loaded.
         """
-        self._unload()
+        self._unload(self._spec, self._target)
         self._plist_path.unlink(missing_ok=True)
 
     def start(self) -> bool:
@@ -197,7 +197,7 @@ class LaunchdBackend:
         Raises:
             ServiceActionFailedError: launchctl refused, or the job is still loaded.
         """
-        self._unload()
+        self._unload(self._spec, self._target)
         return True
 
     def restart(self) -> bool:
@@ -210,7 +210,7 @@ class LaunchdBackend:
         Raises:
             ServiceActionFailedError: launchctl refused; the error carries its stderr.
         """
-        self._unload()
+        self._unload(self._spec, self._target)
         return self.start()
 
     def is_active(self) -> bool:
@@ -234,7 +234,8 @@ class LaunchdBackend:
         pid = Supervisor.top_level_fields(result.stdout).get("pid", "")
         return int(pid) if pid.isdecimal() else None
 
-    def linger_warning(self) -> str:
+    @staticmethod
+    def linger_warning() -> str:
         """Return no warning: a LaunchAgent survives logout of the shell."""
         return ""
 
@@ -244,23 +245,33 @@ class LaunchdBackend:
 
     def is_loaded(self) -> bool:
         """Return whether launchd has the job loaded, running or not."""
-        return Supervisor.run("launchctl", "print", self._target).returncode == 0
+        return self._loaded(self._target)
 
-    def _unload(self) -> None:
+    @staticmethod
+    def _loaded(target: str) -> bool:
+        return Supervisor.run("launchctl", "print", target).returncode == 0
+
+    @classmethod
+    def _unload(cls, spec: ServiceSpec, target: str) -> None:
         """Boot the job out if it is loaded, and wait until launchd has let it go."""
-        if not self.is_loaded():
+        if not cls._loaded(target):
             return
-        self._require(
-            "stop", "bootout", self._target, timeout=Supervisor.STOP_TIMEOUT_SECONDS
+        Supervisor.require(
+            spec,
+            "stop",
+            "launchctl",
+            "bootout",
+            target,
+            timeout=Supervisor.STOP_TIMEOUT_SECONDS,
         )
-        deadline = time.monotonic() + self.UNLOAD_WAIT_SECONDS
-        while self.is_loaded():
+        deadline = time.monotonic() + cls.UNLOAD_WAIT_SECONDS
+        while cls._loaded(target):
             if time.monotonic() >= deadline:
-                msg = self._spec.failure_message(
-                    "stop", f"{self._target} is still loaded after bootout"
+                msg = spec.failure_message(
+                    "stop", f"{target} is still loaded after bootout"
                 )
                 raise ServiceActionFailedError(msg)
-            time.sleep(self.UNLOAD_POLL_SECONDS)
+            time.sleep(cls.UNLOAD_POLL_SECONDS)
 
     def _read_installed(self) -> bytes:
         try:

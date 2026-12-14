@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Protocol, final
 
 from biff.sender_text import SenderText
 from biff.talk_types import TalkPhase
 from biff.tty import format_address, is_talk_address
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from biff.server.arrivals_snapshot import ArrivalsSnapshot
-    from biff.talk_state import TalkState
+    from biff.talk_types import PendingInvite
 
 __all__ = ["TALK_BASE_DESCRIPTION", "TalkDescription"]
 
@@ -21,6 +23,40 @@ TALK_BASE_DESCRIPTION = (
 )
 
 
+class _TalkReading(Protocol):
+    """What a description reads of a session's held talk state."""
+
+    @property
+    def phase(self) -> TalkPhase:
+        """The conversation's phase."""
+        ...
+
+    @property
+    def partner(self) -> str:
+        """The partner user, or this session's own user when idle."""
+        ...
+
+    @property
+    def partner_tty(self) -> str:
+        """The partner's tty, or this session's own tty when idle."""
+        ...
+
+    @property
+    def pending_invites(self) -> Mapping[str, PendingInvite]:
+        """The invites awaiting a response, by sender."""
+        ...
+
+    @property
+    def queued(self) -> int:
+        """How many undrained lines are waiting."""
+        ...
+
+    @property
+    def queued_invite_users(self) -> tuple[str, ...]:
+        """The senders of undrained invites."""
+        ...
+
+
 @final
 class TalkDescription:
     """The ``talk`` description the held state calls for, and when it changes."""
@@ -28,7 +64,7 @@ class TalkDescription:
     __slots__ = ()
 
     @staticmethod
-    def of(talk: TalkState) -> str:
+    def of(talk: _TalkReading) -> str:
         """Build the ``talk`` tool description from the held ephemeral state.
 
         Prompts the model to call ``talk_read`` when there is undrained
@@ -101,7 +137,7 @@ class TalkDescription:
         return TALK_BASE_DESCRIPTION
 
     @staticmethod
-    def signal(talk: TalkState) -> tuple[tuple[str, ...], int, str]:
+    def signal(talk: _TalkReading) -> tuple[tuple[str, ...], int, str]:
         """Return a change key for the held talk state (pending, queued, phase).
 
         The pending element is each invite's session key, not a bare count, so a

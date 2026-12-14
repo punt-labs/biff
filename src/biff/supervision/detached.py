@@ -46,7 +46,8 @@ class DetachedDaemon:
         except BinaryNotFoundError:
             return None
 
-    def launch(self, binary: Path, port: int) -> Child:
+    @staticmethod
+    def launch(binary: Path, port: int) -> Child:
         """Start *binary* on *port*, detached from this process and its terminal.
 
         Raises:

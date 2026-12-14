@@ -101,7 +101,7 @@ class HarnessRecords:
             relay_seed=self._seed,
         )
         try:
-            self._write(hello.session_id, stored)
+            self._write(self._root, hello.session_id, stored)
         except OSError as exc:
             msg = f"cannot keep the session record in {self._root}: {exc}"
             raise RefusalError.of(ErrorCode.INTERNAL, msg) from exc
@@ -135,6 +135,7 @@ class HarnessRecords:
     def mark(self, key: SessionKey, dormant_since: datetime | None) -> None:
         """Record when the session's last connection left (``None``: one is on it)."""
         self._change(
+            self._root,
             key,
             lambda s: s.model_copy(
                 update={"dormant_since": dormant_since, "failed_starts": 0}
@@ -155,12 +156,14 @@ class HarnessRecords:
                 update={"hello": hello, "dormant_since": None, "failed_starts": 0}
             )
 
-        self._change(key, step)
+        self._change(self._root, key, step)
 
     def failed(self, key: SessionKey) -> int:
         """Count one more start that could not build the session; return the count."""
         stored = self._change(
-            key, lambda s: s.model_copy(update={"failed_starts": s.failed_starts + 1})
+            self._root,
+            key,
+            lambda s: s.model_copy(update={"failed_starts": s.failed_starts + 1}),
         )
         return 1 if stored is None else stored.failed_starts
 
@@ -171,7 +174,7 @@ class HarnessRecords:
         this has already happened, and a restart would restore the session until
         retention ends it again.
         """
-        path = self._path(key.session_id)
+        path = self._path(self._root, key.session_id)
         try:
             path.unlink(missing_ok=True)
         except OSError:
@@ -193,18 +196,19 @@ class HarnessRecords:
                 )
         return tuple(kept)
 
+    @classmethod
     def _change(
-        self, key: SessionKey, step: Callable[[_Stored], _Stored]
+        cls, root: Path, key: SessionKey, step: Callable[[_Stored], _Stored]
     ) -> _Stored | None:
         """Rewrite one record with *step* applied; ``None``: it could not be.
 
         A failure is logged, never raised: the record is a promise for a restart,
         and the session in memory is fine without it.
         """
-        path = self._path(key.session_id)
+        path = cls._path(root, key.session_id)
         try:
-            changed = step(self._read(path))
-            self._write(key.session_id, changed)
+            changed = step(cls._read(path))
+            cls._write(root, key.session_id, changed)
         except FileNotFoundError:
             # The session ended and its record went with it; a connection that
             # leaves afterwards has nothing to mark.
@@ -231,14 +235,16 @@ class HarnessRecords:
     def _read(path: Path) -> _Stored:
         return _Stored.model_validate_json(path.read_text())
 
-    def _write(self, session_id: str, stored: _Stored) -> None:
+    @staticmethod
+    def _write(root: Path, session_id: str, stored: _Stored) -> None:
         """Replace the session's record with *stored*, durably."""
         name = f"{session_id}{_SUFFIX}"
         try:
-            replace_durably(self._root, name, stored.model_dump_json(indent=2))
+            replace_durably(root, name, stored.model_dump_json(indent=2))
         except UnsyncedError:
             logger.warning("record %s written; its directory entry is not synced", name)
 
-    def _path(self, session_id: str) -> Path:
+    @staticmethod
+    def _path(root: Path, session_id: str) -> Path:
         # A session id has passed the id charset (``Hello``), so it cannot climb out.
-        return self._root / f"{session_id}{_SUFFIX}"
+        return root / f"{session_id}{_SUFFIX}"
