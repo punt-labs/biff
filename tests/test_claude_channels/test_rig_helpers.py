@@ -106,9 +106,9 @@ class TestFindStrays:
     def test_file_naming_a_marker_is_a_stray(self, tmp_path: Path) -> None:
         (tmp_path / "active").mkdir()
         leak = tmp_path / "active" / "handle"
-        leak.write_text("repo=/tmp/biff-channels-abc/repo")
+        leak.write_text("repo=/srv/biff-channels-abc/repo")
 
-        assert find_strays(tmp_path, 0.0, ("/tmp/biff-channels-abc",)) == [leak]
+        assert find_strays(tmp_path, 0.0, ("/srv/biff-channels-abc",)) == [leak]
 
     def test_file_named_for_a_marker_is_a_stray(self, tmp_path: Path) -> None:
         leak = tmp_path / "alice123-session"

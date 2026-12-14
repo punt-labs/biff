@@ -415,8 +415,8 @@ class TestBaseSegments:
     def test_full_session(self) -> None:
         session: dict[str, object] = {
             "workspace": {
-                "project_dir": "/tmp/test-repo",
-                "current_dir": "/tmp/test-repo",
+                "project_dir": "/srv/test-repo",
+                "current_dir": "/srv/test-repo",
             },
             "context_window": {"used_percentage": 25},
             "cost": {"total_cost_usd": 0.50},
@@ -840,8 +840,8 @@ class TestRunStatusline:
             {
                 "session_id": _SESSION_ID,
                 "workspace": {
-                    "project_dir": "/tmp/my-repo",
-                    "current_dir": "/tmp/my-repo",
+                    "project_dir": "/srv/my-repo",
+                    "current_dir": "/srv/my-repo",
                 },
                 "context_window": {
                     "used_percentage": 25,
@@ -868,8 +868,8 @@ class TestRunStatusline:
             {
                 "session_id": _SESSION_ID,
                 "workspace": {
-                    "project_dir": "/tmp/my-repo",
-                    "current_dir": "/tmp/my-repo",
+                    "project_dir": "/srv/my-repo",
+                    "current_dir": "/srv/my-repo",
                 },
                 "cost": {"total_cost_usd": 1.50},
             }
@@ -965,8 +965,8 @@ class TestRunStatusline:
             {
                 "session_id": _SESSION_ID,
                 "workspace": {
-                    "project_dir": "/tmp/my-repo",
-                    "current_dir": "/tmp/my-repo",
+                    "project_dir": "/srv/my-repo",
+                    "current_dir": "/srv/my-repo",
                 },
                 "context_window": {"used_percentage": 25},
                 "cost": {"total_cost_usd": 1.50},
