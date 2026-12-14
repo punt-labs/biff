@@ -76,9 +76,6 @@
   "biff.relay_check": [
     "biff.relay_config"
   ],
-  "biff.repo_toggle": [
-    "biff.git_hooks"
-  ],
   "biff.server.app": [
     "biff.server.caller_middleware",
     "biff.server.caller_policy",

@@ -16,14 +16,6 @@ from biff.config import find_git_root
 
 logger = logging.getLogger(__name__)
 
-# One notice, emitted verbatim by every caller that cannot resolve a hooks
-# directory (``biff install`` and both ``enable`` surfaces), so the failure
-# never manifests as a silent "success with zero hooks".
-HOOKS_DIR_UNRESOLVED_NOTICE = (
-    "NOTICE: could not resolve a git hooks directory "
-    "(not a git repository, or git is not on PATH); no git hooks were deployed."
-)
-
 # Marker comments bracket the biff dispatch line so we can
 # identify and remove our additions without touching other hooks.
 _MARKER_START = "# >>> biff hook dispatcher (DES-017)"

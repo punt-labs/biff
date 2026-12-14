@@ -420,6 +420,7 @@ prefixes = [
     "config_failure",
     "data",
     "default_port",
+    "hooks_notice",
     "failure_log",
     "formatting",
     "frame_ack",
@@ -886,7 +887,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 52
+allow = 51
 
 [tool.oo-ratchet.goal.design]
 allow = 8

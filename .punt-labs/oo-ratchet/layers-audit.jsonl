@@ -102,3 +102,4 @@
 {"ts":"2026-12-14T15:48:35Z","commit":"9efa5705","source":null,"modules_scanned":371,"violations":52,"verdict":"pass","added":[],"removed":["biff.daemon.session_select -> biff.config","biff.daemon.session_select -> biff.daemon.session_pointer","biff.daemon.session_select -> biff.daemon.session_store"]}
 {"ts":"2026-12-14T15:49:01Z","commit":"9efa5705","source":null,"modules_scanned":371,"violations":52,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-14T15:49:52Z","commit":"9efa5705","source":null,"modules_scanned":371,"violations":52,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-14T15:51:26Z","commit":"bd2649bc","source":null,"modules_scanned":372,"violations":51,"verdict":"pass","added":[],"removed":["biff.repo_toggle -> biff.git_hooks"]}

@@ -11,7 +11,7 @@ import typer
 from punt_observe.logging import Role
 
 from biff.cli_display import status_display
-from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.plugins.contract import PluginRegistry

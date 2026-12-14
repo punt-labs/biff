@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from biff._cli_runtime import CliInvocation
 from biff.enablement import RepoEnablement
-from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.marker_paths import Scope
 from biff.repo_toggle import EnablementToggle
 

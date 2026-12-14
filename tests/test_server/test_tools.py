@@ -240,7 +240,7 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """A non-git repo_root → hooks unresolvable → NOTICE, no marker, no success."""
-        from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
+        from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
         repo = tmp_path / "not-a-repo"  # exists in state but never `git init`ed
         repo.mkdir()

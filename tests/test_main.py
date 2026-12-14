@@ -386,7 +386,7 @@ class TestEnableCommand:
         walk into the real repo, so ``resolve_hooks_dir`` returns ``None``.
         Enable must NOT claim success or write the marker.
         """
-        from biff.git_hooks import HOOKS_DIR_UNRESOLVED_NOTICE
+        from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
         mock_root.return_value = tmp_path
         result = runner.invoke(app, ["enable", "--scope", "project"])

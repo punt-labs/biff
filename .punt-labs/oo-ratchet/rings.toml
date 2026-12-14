@@ -36,6 +36,7 @@ domain = [
     "biff.daemon.wakes",
     "biff.data",
     "biff.default_port",
+    "biff.hooks_notice",
     "biff.failure_log",
     "biff.formatting",
     "biff.frame_ack",
