@@ -142,7 +142,6 @@ ignore = [
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
-"spike/list_changed_server.py" = ["S101", "T20", "PLW0603", "F811"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "logging.basicConfig".msg = "Configure process logging through punt-observe."
@@ -895,7 +894,7 @@ allow = 4
 allow = 65
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 86
+allow = 82
 
 [tool.pytest.ini_options]
 minversion = "8.0"
