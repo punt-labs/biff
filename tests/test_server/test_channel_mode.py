@@ -609,7 +609,7 @@ class TestMcpEntry:
 
         with (
             patch(
-                "biff.server.mcp_assembly.create_server",
+                "biff.server.mcp_assembly.ServerFactory.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),
@@ -1146,7 +1146,7 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
 
         with (
             patch(
-                "biff.server.mcp_assembly.create_server",
+                "biff.server.mcp_assembly.ServerFactory.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
             patch("biff.server.launch.StateBlueprint.build"),

@@ -15,9 +15,9 @@ from biff.client.errors import DaemonError, DaemonUnreachableError
 from biff.client.identity import ClientIdentity
 from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig
-from biff.server.app import create_server
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
+from biff.server.server_factory import ServerFactory
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from tests._state import create_state
 
@@ -58,7 +58,7 @@ async def test_biffd_failure_allows_discovery_and_reports_tool_error(
     connect, cause = _LINKS[how]
     state = create_state(BiffConfig(user="kai", repo_name="test"))
     default_caller = CallerIdentity("fixed-startup", "kai") if explicit_user else None
-    server = create_server(state, default_caller=default_caller)
+    server = ServerFactory.create_server(state, default_caller=default_caller)
     McpAssembly.answer_from(
         McpLink(user="kai", cwd="/w", connect=connect, settle_seconds=0.1),
         server,

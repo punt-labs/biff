@@ -13,8 +13,8 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.models import BiffConfig
-from biff.server.app import create_server
 from biff.server.mcp_assembly import McpAssembly
+from biff.server.server_factory import ServerFactory
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.session_routing import SessionRouting
@@ -66,7 +66,7 @@ async def _idle(
     )
     link = rig.link("kai")
     feed = McpAssembly.feed_channel_from(link, state)
-    server = create_server(state)
+    server = ServerFactory.create_server(state)
     McpAssembly.answer_from(link, server, state)
     extra: dict[str, object] = (
         {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
@@ -139,7 +139,7 @@ async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
         BiffConfig(user="kai", repo_name=REPO),
     )
     link = rig.link("kai")
-    shown = McpAssembly.answer_from(link, create_server(state), state)
+    shown = McpAssembly.answer_from(link, ServerFactory.create_server(state), state)
     state.bind(SessionRouting("kai-session"), off=state.checkout.off)
 
     async def nothing() -> None:

@@ -41,9 +41,9 @@ from biff.daemon.session_store import CliSessionStore
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
-from biff.server.app import create_server
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
+from biff.server.server_factory import ServerFactory
 from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to, caller_for
@@ -374,7 +374,7 @@ class DaemonRig:
         if feed:  # the emitter is replaced before the server is created
             channel = McpAssembly.feed_channel_from(link, state)
             self.stack.push_async_callback(channel.close)
-        server = create_server(state, default_caller=default_caller)
+        server = ServerFactory.create_server(state, default_caller=default_caller)
         McpAssembly.answer_from(link, server, state)
         legacy: dict[str, object] = (
             {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}

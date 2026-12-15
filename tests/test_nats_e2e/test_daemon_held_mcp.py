@@ -31,11 +31,11 @@ from biff.daemon.session_store import CliSessionStore
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.run_dir import RunDir
-from biff.server.app import create_server
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
+from biff.server.server_factory import ServerFactory
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
@@ -165,7 +165,7 @@ class _Rig:
         )
         link = self.link(user)
         feed = McpAssembly.feed_channel_from(link, state)
-        server = create_server(state)
+        server = ServerFactory.create_server(state)
         McpAssembly.answer_from(link, server, state)
         stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session_id))
         await self.stack.enter_async_context(stamped)

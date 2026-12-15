@@ -33,12 +33,12 @@ from biff.markers import (
 )
 from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
-from biff.server.app import create_server
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
+from biff.server.server_factory import ServerFactory
 from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
@@ -149,7 +149,7 @@ async def test_activation_detach_closes_daemon_tool_connection(rig: DaemonRig) -
 async def test_channel_ack_asks_biffd(rig: DaemonRig) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO))
     state.bind(SessionRouting("s-ack"), off=state.checkout.off)
-    ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
+    ack = DaemonChannelAck(ServerFactory.create_server(state), state, rig.link("kai"))
 
     text = await ack.channel_ack("0" * 32)
 
@@ -163,7 +163,7 @@ async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), dormant=True)
     state.bind(SessionRouting("s-ack-dormant"), off=state.checkout.off)
-    ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
+    ack = DaemonChannelAck(ServerFactory.create_server(state), state, rig.link("kai"))
 
     text = await ack.channel_ack("0" * 32)
 
@@ -179,7 +179,7 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
         BiffConfig(user="kai", repo_name=REPO),
         unread_dir=unread,
     )
-    server = create_server(state)
+    server = ServerFactory.create_server(state)
     link = rig.link("kai")
     McpAssembly.answer_from(link, server, state)
 
@@ -212,7 +212,7 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
         BiffConfig(user="kai", repo_name=REPO),
         unread_dir=unread,
     )
-    server = create_server(state)
+    server = ServerFactory.create_server(state)
     link = rig.link("kai")
     McpAssembly.answer_from(link, server, state)
 

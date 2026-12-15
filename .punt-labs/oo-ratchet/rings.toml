@@ -408,5 +408,6 @@ entry = [
     "biff.server.entrypoints",
     "biff.server.launch",
     "biff.server.mcp_assembly",
+    "biff.server.server_factory",
     "biff.server.transport_runtime",
 ]

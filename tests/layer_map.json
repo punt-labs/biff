@@ -333,6 +333,7 @@
   "biff.server.invite_clock": "mcp_domain",
   "biff.server.launch": "mcp_entry",
   "biff.server.mcp_assembly": "mcp_entry",
+  "biff.server.server_factory": "mcp_entry",
   "biff.server.mcp_link": "mcp_application",
   "biff.server.mcp_looks": "mcp_application",
   "biff.server.mcp_protocol": "mcp_adapters",
