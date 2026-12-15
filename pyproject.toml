@@ -137,7 +137,7 @@ ignore = [
 "tests/test_supervision/test_container_path.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
-"src/biff/plugins/claude_code/statusline.py" = ["S602", "T20"]
+"src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
@@ -929,7 +929,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 68
+allow = 67
 
 [tool.pytest.ini_options]
 minversion = "8.0"

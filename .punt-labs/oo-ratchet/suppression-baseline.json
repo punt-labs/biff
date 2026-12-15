@@ -1,12 +1,12 @@
 {
-  "total": 68,
+  "total": 67,
   "by_category": {
     "noqa": 27,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 11,
     "file_level": 1,
-    "per_file_ignores": 29
+    "per_file_ignores": 28
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -93,7 +93,7 @@
       "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/statusline.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/hints.py": {
       "per_file_ignores": 1
@@ -102,5 +102,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T01:58:12Z"
+  "updated_at": "2026-12-15T01:59:03Z"
 }
