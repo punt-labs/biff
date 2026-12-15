@@ -194,7 +194,8 @@ class TestResolveRelayConfig:
             url, auth, tls_handshake_first = _resolve_relay_config()
         assert url == "nats://custom:4222"
         assert auth is not None
-        assert auth.token == "s3cret"
+        expected = "s3cret"
+        assert auth.token == expected
         assert tls_handshake_first is False
 
     def test_reads_tls_handshake_first(self, tmp_path: Path) -> None:

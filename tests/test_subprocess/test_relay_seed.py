@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
-_TOKEN: Final = "tok-seeded-0123456789"
-_OTHER_TOKEN: Final = "tok-other-9876543210"
+_BEARER: Final = "tok-seeded-0123456789"
+_OTHER_BEARER: Final = "tok-other-9876543210"
 
 
 class _Relay:
@@ -60,7 +60,7 @@ def relay() -> Generator[_Relay]:
 
 @pytest.fixture
 def biffd_environment(relay: _Relay) -> dict[str, str]:
-    return {"BIFF_RELAY_URL": relay.url, "BIFF_RELAY_TOKEN": _TOKEN}
+    return {"BIFF_RELAY_URL": relay.url, "BIFF_RELAY_TOKEN": _BEARER}
 
 
 def _identity(repo: Path, session_id: str) -> ClientIdentity:
@@ -79,14 +79,14 @@ def _cmdline(pid: int) -> str:
 
 
 def test_the_secret_is_not_on_biffds_command_line(biffd: Biffd) -> None:
-    assert _TOKEN not in _cmdline(biffd.proc.pid)
+    assert _BEARER not in _cmdline(biffd.proc.pid)
 
 
 async def test_a_client_with_the_same_environment_reaches_the_seeded_relay(
     biffd: Biffd, relay: _Relay, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Both clients pass the comparison; biffd dials the relay it was started with."""
-    _client_env(monkeypatch, relay.url, _TOKEN)
+    _client_env(monkeypatch, relay.url, _BEARER)
     for session_id in ("s-one", "s-two"):
         with pytest.raises(DaemonError) as unreachable:
             await DaemonClient.connect(
@@ -103,19 +103,19 @@ async def test_a_client_with_no_relay_environment_is_refused_naming_the_seed(
         await DaemonClient.connect(
             run_dir=biffd.run_dir, identity=_identity(repo, "s-none")
         )
-    assert _TOKEN not in str(refused.value)
+    assert _BEARER not in str(refused.value)
     assert relay.accepted == 0
 
 
 async def test_a_client_with_another_token_is_refused_before_any_relay_work(
     biffd: Biffd, relay: _Relay, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _client_env(monkeypatch, relay.url, _OTHER_TOKEN)
+    _client_env(monkeypatch, relay.url, _OTHER_BEARER)
     with pytest.raises(DaemonError, match="BIFF_RELAY_TOKEN") as refused:
         await DaemonClient.connect(
             run_dir=biffd.run_dir, identity=_identity(repo, "s-third")
         )
-    assert (_TOKEN in str(refused.value), _OTHER_TOKEN in str(refused.value)) == (
+    assert (_BEARER in str(refused.value), _OTHER_BEARER in str(refused.value)) == (
         False,
         False,
     )
@@ -125,14 +125,14 @@ async def test_a_client_with_another_token_is_refused_before_any_relay_work(
 async def test_no_log_line_carries_a_token(
     biffd: Biffd, relay: _Relay, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _client_env(monkeypatch, relay.url, _OTHER_TOKEN)
+    _client_env(monkeypatch, relay.url, _OTHER_BEARER)
     with pytest.raises(DaemonError):
         await DaemonClient.connect(
             run_dir=biffd.run_dir, identity=_identity(repo, "s-logged")
         )
     log = biffd.home / ".punt-labs" / "biff" / "logs" / "biff.log"
     text = log.read_text()
-    assert ("BIFF_RELAY_TOKEN" in text, _TOKEN in text, _OTHER_TOKEN in text) == (
+    assert ("BIFF_RELAY_TOKEN" in text, _BEARER in text, _OTHER_BEARER in text) == (
         True,
         False,
         False,

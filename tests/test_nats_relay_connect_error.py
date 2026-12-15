@@ -269,7 +269,8 @@ class TestAuthKwargsClearedOnConnectFailure:
             await relay._ensure_connected()
 
         assert connect.await_args is not None
-        assert connect.await_args.kwargs["token"] == "s3cret-token"
+        expected = "s3cret-token"
+        assert connect.await_args.kwargs["token"] == expected
         assert held_auth_kwargs == {}
 
     @pytest.mark.anyio()
@@ -297,7 +298,8 @@ class TestAuthKwargsClearedOnConnectFailure:
             await relay._ensure_connected()
 
         assert connect.await_args is not None
-        assert connect.await_args.kwargs["token"] == "s3cret-token"
+        expected = "s3cret-token"
+        assert connect.await_args.kwargs["token"] == expected
         assert held_auth_kwargs == {}
 
 

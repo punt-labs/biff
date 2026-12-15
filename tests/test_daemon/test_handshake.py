@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from biff.daemon.wire import Wire
     from tests.test_daemon.conftest import Harness
 
-_TOKEN_MARKER = "impostor-must-never-see-this-token-AAAAAAAA"  # a valid shape
+_MARKER = "impostor-must-never-see-this-token-AAAAAAAA"  # a valid shape
 
 
 @dataclass
@@ -347,7 +347,7 @@ class Impostor:
 def _run_dir_with_token(tmp_path: Path) -> RunDir:
     run_dir = RunDir(tmp_path / "run")
     run_dir.ensure()
-    run_dir.token_path.write_text(_TOKEN_MARKER)
+    run_dir.token_path.write_text(_MARKER)
     run_dir.token_path.chmod(0o600)
     return run_dir
 
@@ -368,7 +368,7 @@ async def test_an_impostor_with_a_wrong_proof_never_receives_a_hello(
             await DaemonClient.connect(run_dir=run_dir, identity=_identity(), port=port)
     assert len(impostor.received) == 1  # only the challenge
     assert all('"hello"' not in frame for frame in impostor.received)
-    assert _TOKEN_MARKER not in "".join(impostor.received)
+    assert _MARKER not in "".join(impostor.received)
 
 
 async def test_an_impostor_that_stays_silent_never_receives_a_hello(
@@ -383,7 +383,7 @@ async def test_an_impostor_that_stays_silent_never_receives_a_hello(
                 run_dir=run_dir, identity=_identity(), port=port, proof_timeout=0.2
             )
     assert len(impostor.received) == 1
-    assert _TOKEN_MARKER not in "".join(impostor.received)
+    assert _MARKER not in "".join(impostor.received)
 
 
 async def test_an_impostor_that_echoes_the_challenge_gets_no_hello(

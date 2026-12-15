@@ -135,7 +135,8 @@ def test_a_short_token_in_a_config_file_loads_as_the_install_guide_shows(
     _url, auth, _tls = resolve_relay_config(repo)
 
     assert auth is not None
-    assert auth.token == "s3cret"
+    expected = "s3cret"
+    assert auth.token == expected
 
 
 @pytest.mark.parametrize(

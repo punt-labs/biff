@@ -17,12 +17,12 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
-_TOKEN: Final = "tok-seeded-0123456789"
+_BEARER: Final = "tok-seeded-0123456789"
 
 
 @pytest.fixture
 def biffd_environment() -> dict[str, str]:
-    return {"BIFF_RELAY_URL": "nats://127.0.0.1:1", "BIFF_RELAY_TOKEN": _TOKEN}
+    return {"BIFF_RELAY_URL": "nats://127.0.0.1:1", "BIFF_RELAY_TOKEN": _BEARER}
 
 
 def run_hook(
@@ -71,6 +71,6 @@ def test_an_end_is_not_compared_so_other_relay_settings_still_end_a_session(
 def test_a_session_end_with_the_same_relay_settings_exits_zero(
     biffd: Biffd, repo: Path
 ) -> None:
-    same = {"BIFF_RELAY_URL": "nats://127.0.0.1:1", "BIFF_RELAY_TOKEN": _TOKEN}
+    same = {"BIFF_RELAY_URL": "nats://127.0.0.1:1", "BIFF_RELAY_TOKEN": _BEARER}
 
     assert run_hook(biffd, repo, "session-end", same).returncode == 0

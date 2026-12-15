@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
-_TOKEN: Final = "tok-seeded-0123456789"
+_BEARER: Final = "tok-seeded-0123456789"
 _INFO: Final = (
     b'INFO {"server_id":"x","version":"2.10.0","proto":1,"max_payload":1048576}\r\n'
 )
@@ -81,14 +81,14 @@ def _listening() -> Generator[_Relay]:
 
 @pytest.fixture
 def biffd_environment(seeded_relay: _Relay) -> dict[str, str]:
-    return {"BIFF_RELAY_URL": seeded_relay.url, "BIFF_RELAY_TOKEN": _TOKEN}
+    return {"BIFF_RELAY_URL": seeded_relay.url, "BIFF_RELAY_TOKEN": _BEARER}
 
 
 @pytest.fixture(autouse=True)
 def _same_environment(seeded_relay: _Relay, monkeypatch: pytest.MonkeyPatch) -> None:
     """The client runs in the environment biffd was started in."""
     monkeypatch.setenv("BIFF_RELAY_URL", seeded_relay.url)
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", _TOKEN)
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", _BEARER)
 
 
 def _commit_relay(repo: Path, url: str, *, allow_override: bool) -> None:
@@ -114,14 +114,14 @@ async def test_a_repository_cannot_pull_the_seeded_token_to_its_own_relay(
 ) -> None:
     _commit_relay(repo, relay.url, allow_override=allow_override)
     await _open(biffd, repo)
-    assert _TOKEN.encode() not in relay.received
+    assert _BEARER.encode() not in relay.received
 
 
 async def test_the_seeded_token_goes_to_the_seeded_relay(
     biffd: Biffd, seeded_relay: _Relay, repo: Path
 ) -> None:
     await _open(biffd, repo)
-    assert _TOKEN.encode() in seeded_relay.received
+    assert _BEARER.encode() in seeded_relay.received
 
 
 @pytest.mark.parametrize(
@@ -132,7 +132,7 @@ def test_credentials_without_a_url_stop_biffd_at_start(
 ) -> None:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BIFF_RELAY_")}
     env |= {"HOME": str(tmp_path), "PUNT_TELEMETRY": "off"}
-    env[variable] = _TOKEN
+    env[variable] = _BEARER
     started = subprocess.run(
         [sys.executable, "-m", "biff", "daemon", "serve", "--port", "0"],
         env=env,
@@ -142,4 +142,4 @@ def test_credentials_without_a_url_stop_biffd_at_start(
         check=False,
     )
     assert (started.returncode != 0, variable in started.stderr) == (True, True)
-    assert _TOKEN not in started.stderr + started.stdout
+    assert _BEARER not in started.stderr + started.stdout

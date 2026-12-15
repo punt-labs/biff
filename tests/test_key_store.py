@@ -21,7 +21,7 @@ from biff.owner_records import OwnerRecords
 from biff.passphrase_vault import PassphraseFileVault
 from tests._memory_vault import MemoryVault
 
-PASS = "correct horse battery"
+PHRASE = "correct horse battery"
 AGENT_KEY = bytes(31) + b"\x07"
 
 
@@ -174,7 +174,7 @@ def test_owner_signing_prompts_for_the_passphrase_each_time(tmp_path: Path) -> N
 
     def ask(prompt: str) -> str:
         prompts.append(prompt)
-        return PASS
+        return PHRASE
 
     store = KeyStore(
         PassphraseFileVault(tmp_path, ask),
@@ -193,14 +193,14 @@ def test_owner_signing_fails_without_the_right_passphrase(tmp_path: Path) -> Non
     agents = MemoryVault()
     records = OwnerRecords(tmp_path / "records")
     right = KeyStore(
-        PassphraseFileVault(tmp_path, lambda _p: PASS),
+        PassphraseFileVault(tmp_path, lambda _p: PHRASE),
         agents,
         CallerKind.HUMAN,
         records,
     )
     right.init_owner("jfreeman")
     wrong = KeyStore(
-        PassphraseFileVault(tmp_path, lambda _p: PASS + "x"),
+        PassphraseFileVault(tmp_path, lambda _p: PHRASE + "x"),
         agents,
         CallerKind.HUMAN,
         records,

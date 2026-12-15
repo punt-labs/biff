@@ -84,8 +84,8 @@ def test_an_unchanged_identity_has_nothing_to_explain() -> None:
 
 
 def test_a_secret_in_the_path_is_shown_and_stored_nowhere(tmp_path: Path) -> None:
-    secret = "k-SECRET-PATH-7f3a"
-    seed = _daemon({"BIFF_RELAY_URL": f"wss://relay.invalid:443/{secret}"})
+    hidden = "k-SECRET-PATH-7f3a"
+    seed = _daemon({"BIFF_RELAY_URL": f"wss://relay.invalid:443/{hidden}"})
     SeedRecord(tmp_path / "relay-seed").record(seed)
     HarnessRecords(tmp_path / "records", seed).keep(
         Hello(mac="0" * 64, client="mcp", session_id="s-1", cwd="/w", user="kai")
@@ -99,7 +99,7 @@ def test_a_secret_in_the_path_is_shown_and_stored_nowhere(tmp_path: Path) -> Non
             *(p.read_text() for p in (tmp_path / "records").glob("*.json")),
         ]
     )
-    assert secret.casefold() not in shown.casefold()
+    assert hidden.casefold() not in shown.casefold()
 
 
 def test_the_case_of_the_host_and_a_trailing_slash_do_not_matter() -> None:

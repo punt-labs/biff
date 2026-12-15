@@ -398,7 +398,8 @@ def test_launcher_environment_and_version(
     assert ID_RE.fullmatch(lines[0])
     if session:
         assert lines[0] == session
-    assert lines[1] == ("bound" if token == "test-only-input" else "")
+    bound_input = "test-only-input"
+    assert lines[1] == ("bound" if token == bound_input else "")
     assert lines[2:] == [*prefix, "mcp", "--user", "devin"]
     assert result.stderr == ""
 

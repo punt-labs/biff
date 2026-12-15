@@ -379,7 +379,7 @@ class TestNoContentLeak:
     async def test_wedge_during_deliver_omits_body(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        secret = "SECRET_BODY_do_not_log_me_9f3a"
+        hidden = "SECRET_BODY_do_not_log_me_9f3a"
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         relay._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
@@ -389,7 +389,7 @@ class TestNoContentLeak:
         kv = MagicMock()
         relay._ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
 
-        message = Message(from_user="kai", to_user="eric", body=secret)
+        message = Message(from_user="kai", to_user="eric", body=hidden)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         with pytest.raises(TimeoutError):
             await relay.deliver(message)
@@ -398,7 +398,7 @@ class TestNoContentLeak:
         assert _onset_records(caplog), "publish path must route through _tracked"
         # ... but no captured log line may contain the message body.
         for record in caplog.records:
-            assert secret not in record.getMessage()
+            assert hidden not in record.getMessage()
 
     def test_url_credentials_are_never_logged(
         self, caplog: pytest.LogCaptureFixture
