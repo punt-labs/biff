@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from biff.relay import LocalRelay
@@ -366,3 +368,24 @@ class TestRenameTty:
         # Original session tries to re-reserve — should fail.
         with pytest.raises(ValueError, match="already in use"):
             await rename_tty(relay, "kai", "kai:aaa1", "deploy", preferred="deploy")
+
+
+class _FailingRelease(LocalRelay):
+    """A relay whose release of an old name always fails."""
+
+    async def release_tty_name(self, user: str, name: str) -> None:
+        msg = f"cannot release {user}:{name}"
+        raise OSError(msg)
+
+
+class TestRenameReleaseFailure:
+    """A failed release of the old name keeps the new name and logs why."""
+
+    async def test_the_new_name_stands_and_the_cause_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        relay = _FailingRelease(tmp_path)
+        await claim_tty_name(relay, "kai", "kai:aaa1", preferred="old")
+        name = await rename_tty(relay, "kai", "kai:aaa1", "old", preferred="new")
+        record = next(r for r in caplog.records if "release old TTY" in r.message)
+        assert (name, record.exc_info is not None) == ("new", True)

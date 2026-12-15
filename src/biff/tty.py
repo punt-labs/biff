@@ -275,8 +275,8 @@ async def rename_tty(
     if old_name:
         try:
             await relay.release_tty_name(user, old_name)
-        except Exception:  # noqa: BLE001
-            logger.warning("Failed to release old TTY name %s", old_name)
+        except Exception:
+            logger.warning("Failed to release old TTY name %s", old_name, exc_info=True)
 
     return new_name
 
