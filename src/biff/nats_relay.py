@@ -30,7 +30,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import suppress
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, Unpack
 from uuid import UUID
 
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
@@ -421,6 +421,15 @@ class _ConnectionHealth:
         return f"{time.monotonic() - self._last_ok:.0f}s"
 
 
+class _RelayOptions(TypedDict, total=False):
+    """The keyword options of :class:`NatsRelay`, each with a default."""
+
+    tls_handshake_first: bool
+    name: str
+    repo_name: str
+    stream_prefix: str
+
+
 class NatsRelay(InboxFetch):
     """NATS-backed relay with JetStream messages and KV sessions.
 
@@ -435,16 +444,17 @@ class NatsRelay(InboxFetch):
         self,
         url: str = "nats://localhost:4222",
         auth: RelayAuth | None = None,
-        *,
-        tls_handshake_first: bool = False,
-        name: str = "biff",
-        repo_name: str = "_default",
-        stream_prefix: str = _DEFAULT_STREAM_PREFIX,
+        **options: Unpack[_RelayOptions],
     ) -> None:
+        if unknown := options.keys() - _RelayOptions.__annotations__.keys():
+            msg = f"NatsRelay() got unexpected keyword options: {sorted(unknown)}"
+            raise TypeError(msg)
+        stream_prefix = options.get("stream_prefix", _DEFAULT_STREAM_PREFIX)
+        repo_name = options.get("repo_name", "_default")
         self._url = url
         self._auth = auth
-        self._tls_handshake_first = tls_handshake_first
-        self._name = name
+        self._tls_handshake_first = options.get("tls_handshake_first", False)
+        self._name = options.get("name", "biff")
         self._repo_name = repo_name
         # Validate stream_prefix — must be a simple alphanumeric-dash token.
         # Dots, wildcards, or spaces would break NATS subject routing.
@@ -1072,6 +1082,14 @@ class NatsRelay(InboxFetch):
                 self._nc = self._js = self._kv = self._names_kv = None
 
     @staticmethod
+    def _subject_safe(value: str, what: str) -> str:
+        """Return *value* unless it is empty or holds a NATS subject metacharacter."""
+        if not value or any(c in value for c in (".", "*", ">", " ", ":")):
+            msg = f"Invalid {what}: {value!r}"
+            raise ValueError(msg)
+        return value
+
+    @staticmethod
     def _validate_user(user: str) -> str:
         """Reject usernames that could escape NATS subject boundaries.
 
@@ -1082,18 +1100,12 @@ class NatsRelay(InboxFetch):
         ``user:tty`` fourth token, and :meth:`inbox_notify_subject`'s
         disjointness from it depends on a bare user never containing one.
         """
-        if not user or any(c in user for c in (".", "*", ">", " ", ":")):
-            msg = f"Invalid username: {user!r}"
-            raise ValueError(msg)
-        return user
+        return NatsRelay._subject_safe(user, "username")
 
     @staticmethod
     def _validate_tty(tty: str) -> str:
         """Reject TTY values that would break NATS subjects or KV keys."""
-        if not tty or any(c in tty for c in (".", "*", ">", " ", ":")):
-            msg = f"Invalid tty: {tty!r}"
-            raise ValueError(msg)
-        return tty
+        return NatsRelay._subject_safe(tty, "tty")
 
     @staticmethod
     def _validate_repo(repo: str) -> str:
@@ -1106,20 +1118,13 @@ class NatsRelay(InboxFetch):
         a future subject that does key on repo names the same way is not
         the one place the family's rejected-character sets disagree.
         """
-        if not repo or any(c in repo for c in (".", "*", ">", " ", ":")):
-            msg = f"Invalid repo name: {repo!r}"
-            raise ValueError(msg)
-        return repo
+        return NatsRelay._subject_safe(repo, "repo name")
 
     @staticmethod
     def _validated_sender_key(sender_key: str, from_user: str) -> str:
         """Return *sender_key* if well-formed and consistent, else ``""``."""
-        if not sender_key:
-            return ""
-        parts = sender_key.split(":", maxsplit=1)
-        if len(parts) != 2 or not parts[0] or not parts[1]:
-            return ""
-        return sender_key if parts[0] == from_user else ""
+        user, _, tty = sender_key.partition(":")
+        return sender_key if user and tty and user == from_user else ""
 
     def _subject_for_key(
         self, session_key: str, *, target_repo: str | None = None
