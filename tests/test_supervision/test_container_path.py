@@ -19,6 +19,7 @@ import pytest
 from biff.run_dir import RunDir
 from biff.supervision.health import HealthProbe
 from tests._biffd_process import stop_biffd_on_port
+from tests._run import run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -59,13 +60,8 @@ def _run(home: Path, port: int) -> subprocess.CompletedProcess[str]:
         "XDG_RUNTIME_DIR": str(home / "no-bus"),
         "PUNT_TELEMETRY": "off",
     }
-    return subprocess.run(
-        [sys.executable, "-c", _NUDGE, str(port)],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
+    return run(
+        [sys.executable, "-c", _NUDGE, str(port)], env=env, check=False, timeout=60
     )
 
 
@@ -112,11 +108,5 @@ def test_the_biffd_executable_loads_the_relay_stack_after_it_logs() -> None:
         "import sys, biff.daemon.app;"
         "print('biff.daemon.server' in sys.modules, 'nats' in sys.modules)"
     )
-    result = subprocess.run(
-        [sys.executable, "-c", probe],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=60,
-    )
+    result = run([sys.executable, "-c", probe], timeout=60)
     assert result.stdout.split() == ["False", "False"]
