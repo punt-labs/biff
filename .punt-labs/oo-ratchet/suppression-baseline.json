@@ -1,7 +1,7 @@
 {
-  "total": 56,
+  "total": 55,
   "by_category": {
-    "noqa": 27,
+    "noqa": 26,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 11,
@@ -56,9 +56,6 @@
     "src/biff/repl_readline.py": {
       "noqa": 1
     },
-    "src/biff/server/handshake_delivery.py": {
-      "noqa": 1
-    },
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
     },
@@ -99,5 +96,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T14:34:26Z"
+  "updated_at": "2026-12-15T14:40:38Z"
 }

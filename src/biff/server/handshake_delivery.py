@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Self, cast
 
+from fastmcp.server.dependencies import get_context
 from mcp.types import ToolListChangedNotification
 from mcp.types.version import MODERN_PROTOCOL_VERSIONS
 
@@ -69,8 +70,6 @@ class HandshakeDelivery:
         Args:
             bus: Server event bus, or None to send the handshake notification only.
         """
-        from fastmcp.server.dependencies import get_context  # noqa: PLC0415
-
         try:
             ctx = get_context()
         except RuntimeError:

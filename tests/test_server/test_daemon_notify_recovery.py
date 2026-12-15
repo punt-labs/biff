@@ -73,7 +73,7 @@ class _InRequest:
 
 def _in_request(monkeypatch: pytest.MonkeyPatch) -> _InRequest:
     context = _InRequest()
-    monkeypatch.setattr("fastmcp.server.dependencies.get_context", lambda: context)
+    monkeypatch.setattr("biff.server.handshake_delivery.get_context", lambda: context)
     return context
 
 
