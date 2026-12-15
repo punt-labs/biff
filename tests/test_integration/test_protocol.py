@@ -20,7 +20,7 @@ from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
@@ -96,7 +96,7 @@ class TestSessionCapture(_TrackedKai):
 
         # No tool call has been made — only initialize has fired.
         # The middleware should have captured the session.
-        assert PROCESS_SESSION.handshake_delivery._session is not None
+        assert HandshakeDelivery.for_process()._session is not None
 
     async def test_suspenders_path_before_first_tool_call(
         self,
@@ -111,7 +111,7 @@ class TestSessionCapture(_TrackedKai):
         _, tracker = tracked_client
         before = tracker.tool_list_changed_count
         # Simulate what biffd's arrival feed does: notify outside a tool context
-        await PROCESS_SESSION.handshake_delivery.notify()
+        await HandshakeDelivery.for_process().notify()
         await asyncio.sleep(0.05)
         assert tracker.tool_list_changed_count > before
 
@@ -451,8 +451,8 @@ class TestPendingNotifyRecoveryProtocol:
         mcp = transport.server
         try:
             await first.call("who")  # biffd keeps mail of a session it knows
-            assert PROCESS_SESSION.handshake_delivery._session is not None
-            live_session = PROCESS_SESSION.handshake_delivery._session
+            assert HandshakeDelivery.for_process()._session is not None
+            live_session = HandshakeDelivery.for_process()._session
 
             await LocalRelay(shared_data_dir).deliver(
                 Message(from_user="eric", to_user=state.config.user, body="hi")
@@ -471,7 +471,7 @@ class TestPendingNotifyRecoveryProtocol:
                     ArrivalsSnapshot.of(cast("dict[str, object]", arrivals)),
                     state.snapshots.ticket(),
                 )
-            assert PROCESS_SESSION.handshake_delivery._pending_notify
+            assert HandshakeDelivery.for_process()._pending_notify
 
             tracker = NotificationTracker()
             async with StampedClient(
@@ -487,6 +487,6 @@ class TestPendingNotifyRecoveryProtocol:
                     "reconnect must flush the notification the first "
                     "client's session never received"
                 )
-                assert not PROCESS_SESSION.handshake_delivery._pending_notify
+                assert not HandshakeDelivery.for_process()._pending_notify
         finally:
             reset_session()

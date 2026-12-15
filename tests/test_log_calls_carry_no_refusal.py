@@ -324,7 +324,7 @@ _ALLOWED: dict[_Key, str] = {
     ("repl_readline.py", "setup._save_history", "exc_info=True"): (
         "a local history file"
     ),
-    ("server/app.py", "_LiveSession._say_unanswered", "exc_info=trace"): (
+    ("server/app.py", "LiveSession._say_unanswered", "exc_info=trace"): (
         "trace is the account's, None for a refusal"
     ),
     ("server/background_work.py", "BackgroundWork._after", "exc_info=True"): (
@@ -1896,9 +1896,9 @@ def test_a_handler_for_a_base_class_holds_what_its_body_can_raise(
 
 def test_a_function_that_can_raise_is_followed_across_modules() -> None:
     source = (
-        "from biff.client.host import connect_running\n"
+        "from biff.client.host_link import connect\n"
         "async def f():\n"
-        "    try:\n        await connect_running()\n"
+        "    try:\n        await connect()\n"
         "    except OSError as exc:\n        logger.warning('x %s', exc)\n"
     )
 

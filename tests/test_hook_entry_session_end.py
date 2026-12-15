@@ -27,7 +27,9 @@ def test_the_installed_session_end_hook_ends_the_saved_daemon_session(
         patch("pathlib.Path.home", return_value=tmp_path),
         patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=enabled),
         patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
-        patch("biff.client.host.DaemonClient.connect", return_value=client) as connect,
+        patch(
+            "biff.client.connection.DaemonClient.connect", return_value=client
+        ) as connect,
         patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
     ):
         _hook_entry._dispatch_cc("session-end")

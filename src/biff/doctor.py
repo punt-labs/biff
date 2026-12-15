@@ -17,11 +17,9 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.config import resolve_relay_config
 from biff.config_failure import ConfigFailure
 from biff.git_root import find_git_root
-from biff.marker_paths import enabled_marker_path
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
 from biff.scrub import Scrub
@@ -275,25 +273,16 @@ def _check_biff_file() -> CheckResult:
     return LocalRelayCheck.config_file(repo_root)
 
 
-def _project_scope_active(repo_root: Path) -> bool:
-    """Whether the shared marker is what enables biff here.
-
-    Raises:
-        OSError: A marker's directory cannot be searched.
-    """
-    return is_enabled(repo_root) and effective_marker(repo_root)[
-        1
-    ] == enabled_marker_path(repo_root)
-
-
-def _skipped_unless_project_scope(name: str, repo_root: Path) -> CheckResult | None:
+def _skipped_unless_project_scope(
+    name: str, repo_root: Path, deployments: CheckoutDeployments
+) -> CheckResult | None:
     """Return the skip result for a check that needs the project scope, or ``None``.
 
     A marker biff cannot read is a failure of the ``Enabled`` check; these say
     only that they could not tell, and why.
     """
     try:
-        if _project_scope_active(repo_root):
+        if deployments.project_scope_active(repo_root):
             return None
         reason = "project scope not active"
     except OSError as exc:
@@ -301,7 +290,7 @@ def _skipped_unless_project_scope(name: str, repo_root: Path) -> CheckResult | N
     return CheckResult(name, True, f"skipped ({reason})", required=False)
 
 
-def _check_enabled() -> CheckResult:
+def _check_enabled(deployments: CheckoutDeployments) -> CheckResult:
     """Report effective checkout activation and the marker that decided it."""
     repo_root = find_git_root()
     if repo_root is None:
@@ -309,8 +298,8 @@ def _check_enabled() -> CheckResult:
     try:
         return CheckResult(
             "Enabled",
-            effective_marker(repo_root)[0],
-            enablement_status(repo_root),
+            deployments.marker_decision(repo_root)[0],
+            deployments.activation_status(repo_root),
             required=False,
         )
     except OSError as exc:
@@ -325,7 +314,7 @@ def _check_git_hooks(deployments: CheckoutDeployments) -> CheckResult:
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Git hooks", False, "not in a git repo", required=False)
-    if skipped := _skipped_unless_project_scope("Git hooks", repo_root):
+    if skipped := _skipped_unless_project_scope("Git hooks", repo_root, deployments):
         return skipped
     missing = deployments.missing_hooks(repo_root)
     if not missing:
@@ -348,7 +337,7 @@ def _check_ci_workflow(deployments: CheckoutDeployments) -> CheckResult:
             "not in a git repo",
             required=False,
         )
-    if skipped := _skipped_unless_project_scope("CI workflow", repo_root):
+    if skipped := _skipped_unless_project_scope("CI workflow", repo_root, deployments):
         return skipped
     if deployments.workflow_current(repo_root):
         return LocalRelayCheck.ci_workflow(repo_root)
@@ -398,10 +387,10 @@ class Diagnostics:
             _check_user_commands,
             _check_relay,
             _check_biff_file,
-            _check_enabled,
         ):
             yield check()
         deployments = self._plugins.deployments()
+        yield _check_enabled(deployments)
         yield _check_git_hooks(deployments)
         yield _check_ci_workflow(deployments)
         for installer in self._plugins.installers():

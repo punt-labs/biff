@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING, Literal, Protocol, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.supervision.detached import DetachedDaemon
 from biff.supervision.errors import ServiceActionFailedError
@@ -15,10 +15,9 @@ if TYPE_CHECKING:
     from biff.supervision.backend import ServiceBackend
     from biff.supervision.detached import Child
     from biff.supervision.spec import ServiceSpec
+    from biff.supervision.start_outcome import StartOutcome
 
-__all__ = ["Detacher", "HostStarter", "StartOutcome"]
-
-type StartOutcome = Literal["not_installed", "launched"]
+__all__ = ["Detacher", "HostStarter"]
 
 
 class Detacher(Protocol):

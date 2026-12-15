@@ -20,7 +20,7 @@ from biff.server.channel import ChannelLink
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.channel_handshake import ChannelHandshake
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.state import ServerState
 from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state
@@ -83,8 +83,8 @@ class TestSecondInitializeWithADebt:
         session = MagicMock(
             protocol_version="2025-06-18", send_tool_list_changed=AsyncMock()
         )
-        await PROCESS_SESSION.handshake_delivery.capture_session(session)
-        PROCESS_SESSION.handshake_delivery._pending_notify = True
+        await HandshakeDelivery.for_process().capture_session(session)
+        HandshakeDelivery.for_process()._pending_notify = True
         wired.arrivals.refresh(
             ArrivalsSnapshot.of({**QUIET_ARRIVALS, "mark": 1, "unread": 1})
         )
@@ -92,7 +92,7 @@ class TestSecondInitializeWithADebt:
         request, notify = ChannelHandshake.watch(state.emitter, on_request, on_notify)
 
         await request(MagicMock(), "initialize", {})
-        await PROCESS_SESSION.handshake_delivery.capture_session(session)
+        await HandshakeDelivery.for_process().capture_session(session)
         await state.emitter.check()
         assert wired.sink.frames == []
 

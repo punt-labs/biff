@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 import psutil
 
 from biff._stdlib import active_dir, biff_data_dir
-from biff.client.host import HostConnector
+from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from biff.session_handle import SessionHandleStore
@@ -20,7 +20,7 @@ from biff.unread import SessionUnread
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
-    from biff.client.connection import DaemonClient
+    from biff.client.connection_port import DaemonConnection
 
 __all__ = ["DEADLINE_SECONDS", "HookDaemon"]
 
@@ -49,7 +49,7 @@ class HookDaemon:
 
     __slots__ = ("_connect", "_deadline", "_handles", "_started", "_unread_dir")
 
-    _connect: Callable[[ClientIdentity], Awaitable[DaemonClient]]
+    _connect: Callable[[ClientIdentity], Awaitable[DaemonConnection]]
     _unread_dir: Path
     _handles: SessionHandleStore
     _deadline: float
@@ -58,7 +58,7 @@ class HookDaemon:
     def __new__(
         cls,
         *,
-        connect: Callable[[ClientIdentity], Awaitable[DaemonClient]],
+        connect: Callable[[ClientIdentity], Awaitable[DaemonConnection]],
         unread_dir: Path,
         handles: SessionHandleStore,
         deadline: float,
@@ -81,7 +81,7 @@ class HookDaemon:
     def for_host(cls, *, start: bool = True) -> Self:
         """Return the hook's access to this host's biffd."""
         data_root = biff_data_dir()
-        connector = HostConnector(RunDir.default())
+        connector = HostLink.connector(RunDir.default())
         return cls(
             connect=connector.connect if start else connector.connect_running,
             unread_dir=data_root / "unread",
@@ -116,7 +116,7 @@ class HookDaemon:
         *,
         ends: bool = False,
         run: str = "",
-    ) -> DaemonClient:
+    ) -> DaemonConnection:
         """Say hello to biffd as a hook of *routing*'s session, working in *cwd*."""
         identity = ClientIdentity(
             client="hook",

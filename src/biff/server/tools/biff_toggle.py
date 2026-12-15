@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from biff._stdlib import enablement_status
 from biff.marker_paths import Scope
 
 if TYPE_CHECKING:
@@ -68,7 +67,7 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         """Report Biff's effective activation in this checkout."""
         root = state.checkout.repo_root
         return (
-            enablement_status(root)
+            state.toggle.status(root)
             if root
             else "Biff checkout: not in a git repository."
         )

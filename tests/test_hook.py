@@ -962,11 +962,11 @@ class TestZSpecSessionEndCleanup:
             patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
             patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
             patch(
-                "biff.client.host.DaemonClient.connect",
+                "biff.client.connection.DaemonClient.connect",
                 return_value=client,
                 side_effect=None if daemon_running else FileNotFoundError("no token"),
             ) as connect,
-            patch("biff.client.host.DaemonNudge.for_host") as nudge,
+            patch("biff.client.host_link.DaemonNudge.for_host") as nudge,
             patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
         ):
             cc_session_end()

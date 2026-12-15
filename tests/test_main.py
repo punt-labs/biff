@@ -224,7 +224,7 @@ def test_help_lists_mcp_but_not_serve() -> None:
 class TestMcpCommand:
     """``biff mcp`` starts the MCP server with stdio transport."""
 
-    @patch("biff.server.mcp_assembly.create_server")
+    @patch("biff.server.mcp_assembly.ServerFactory.create_server")
     @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
     @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
     def test_stdio_transport(
@@ -239,7 +239,7 @@ class TestMcpCommand:
         assert result.exit_code == 0
         mock_mcp.run_stdio.assert_called_once_with(channel=False)
 
-    @patch("biff.server.mcp_assembly.create_server")
+    @patch("biff.server.mcp_assembly.ServerFactory.create_server")
     @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
     @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
     def test_passes_user_override(
@@ -253,7 +253,7 @@ class TestMcpCommand:
         mock_config.assert_called_once()
         assert mock_config.call_args.kwargs["user_override"] == "kai"
 
-    @patch("biff.server.mcp_assembly.create_server")
+    @patch("biff.server.mcp_assembly.ServerFactory.create_server")
     @patch("biff.server.launch.StateBlueprint.build", return_value=_STATE)
     @patch("biff.server.entrypoints.load_mcp_config", return_value=_RESOLVED)
     def test_no_user_delegates_to_config(

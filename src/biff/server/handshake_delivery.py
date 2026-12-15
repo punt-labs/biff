@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, Self, cast
 
+from fastmcp.server.dependencies import get_context
 from mcp.types import ToolListChangedNotification
 from mcp.types.version import MODERN_PROTOCOL_VERSIONS
 
@@ -28,6 +29,10 @@ _GIVE_UP_AFTER = 3
 class HandshakeDelivery:
     """Track legacy notification debt under one lock (DES-061)."""
 
+    # The one delivery this process owes its client; built on first use so a test
+    # can drop it with ``reset``.
+    _process: ClassVar[HandshakeDelivery | None] = None
+
     _session: ServerSession | None = None
     _pending_notify: bool = False
     # Channel mode serves one connection for the process's life: a failed send
@@ -37,6 +42,18 @@ class HandshakeDelivery:
     _misses: int = 0
     # Hold across send and debt update so a concurrent success cannot erase a drop.
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    @classmethod
+    def for_process(cls) -> Self:
+        """Return the delivery this process owes, creating it on first use."""
+        if cls._process is None:
+            cls._process = cls()
+        return cast("Self", cls._process)
+
+    @classmethod
+    def reset(cls) -> None:
+        """Forget the process's delivery and its debt, for test isolation."""
+        cls._process = None
 
     async def capture_session(self, session: ServerSession) -> None:
         """Capture the handshake session and flush any notification owed."""
@@ -53,8 +70,6 @@ class HandshakeDelivery:
         Args:
             bus: Server event bus, or None to send the handshake notification only.
         """
-        from fastmcp.server.dependencies import get_context  # noqa: PLC0415
-
         try:
             ctx = get_context()
         except RuntimeError:

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from biff.supervision.starter import StartOutcome
+    from biff.supervision.start_outcome import StartOutcome
 
 NOT_INSTALLED: Final = "biffd is not installed. Run: biff install"
 DID_NOT_START: Final = (
@@ -103,6 +103,10 @@ class ScriptedStarter:
         return self._note
 
 
+def _launched() -> ScriptedStarter:
+    return ScriptedStarter("launched")
+
+
 def nudge(probe: ScriptedProbe, starter: ScriptedStarter) -> DaemonNudge:
     return DaemonNudge(probe, starter, patience=0.3, interval=0.01)
 
@@ -149,12 +153,29 @@ class TestEnsureRunning:
             DaemonNudge(probe, starter, patience=30.0, interval=0.01).ensure_running()
         assert time.monotonic() - started < 2.0
 
+    def test_a_corrupt_port_file_is_reported_before_the_starter_is_built(
+        self, tmp_path: Path
+    ) -> None:
+        run_dir = RunDir(tmp_path / "run")
+        run_dir.ensure()
+        run_dir.port_path.write_text("not a port\n")
+        built: list[ScriptedStarter] = []
+
+        def make() -> ScriptedStarter:
+            built.append(ScriptedStarter("launched"))
+            return built[0]
+
+        with pytest.raises(DaemonPortFileError):
+            DaemonNudge.for_host(run_dir, make)
+
+        assert built == []
+
     def test_a_corrupt_port_file_is_a_connection_error(self, tmp_path: Path) -> None:
         run_dir = RunDir(tmp_path / "run")
         run_dir.ensure()
         run_dir.port_path.write_text("not a port\n")
         with pytest.raises(DaemonPortFileError, match=r"serve\.port"):
-            DaemonNudge.for_host(run_dir)
+            DaemonNudge.for_host(run_dir, _launched)
 
     def test_a_stale_recorded_port_falls_back_to_the_unit_port(
         self, tmp_path: Path, health_port: int
@@ -162,7 +183,7 @@ class TestEnsureRunning:
         run_dir = RunDir(tmp_path / "run")
         run_dir.write_port(1)  # a crash left a port nothing listens on
         spec = dataclasses.replace(BIFFD_SPEC, health_port=health_port)
-        DaemonNudge.for_host(run_dir, spec).ensure_running()
+        DaemonNudge.for_host(run_dir, _launched, spec).ensure_running()
 
     def test_it_returns_the_port_that_answered_not_the_stale_record(
         self, tmp_path: Path, health_port: int
@@ -170,7 +191,10 @@ class TestEnsureRunning:
         run_dir = RunDir(tmp_path / "run")
         run_dir.write_port(1)  # a custom port nothing listens on any more
         spec = dataclasses.replace(BIFFD_SPEC, health_port=health_port)
-        assert DaemonNudge.for_host(run_dir, spec).ensure_running() == health_port
+        assert (
+            DaemonNudge.for_host(run_dir, _launched, spec).ensure_running()
+            == health_port
+        )
 
     def test_it_returns_the_recorded_port_when_that_one_answers(
         self, tmp_path: Path, health_port: int
@@ -178,7 +202,10 @@ class TestEnsureRunning:
         run_dir = RunDir(tmp_path / "run")
         run_dir.write_port(health_port)  # a --port override that is healthy
         spec = dataclasses.replace(BIFFD_SPEC, health_port=1)
-        assert DaemonNudge.for_host(run_dir, spec).ensure_running() == health_port
+        assert (
+            DaemonNudge.for_host(run_dir, _launched, spec).ensure_running()
+            == health_port
+        )
 
     def test_a_daemon_that_comes_up_after_a_start_returns_its_port(self) -> None:
         probe = ScriptedProbe(after=3, port=9001)
@@ -362,7 +389,11 @@ class TestForHost:
     ) -> None:
         run_dir = RunDir(tmp_path / "run")
         run_dir.write_port(health_port)
-        assert DaemonNudge.for_host(run_dir).ensure_running() == health_port
+        starter = ScriptedStarter("launched")
+        assert (
+            DaemonNudge.for_host(run_dir, lambda: starter).ensure_running()
+            == health_port
+        )
 
     def test_health_probe_reads_version_and_uptime(self, health_port: int) -> None:
         health = HealthProbe(health_port).fetch(1.0)

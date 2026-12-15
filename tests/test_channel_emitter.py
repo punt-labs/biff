@@ -35,7 +35,7 @@ from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit
 from biff.server.channel_reading import Reading
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
@@ -979,7 +979,7 @@ class TestSessionIndependence:
     ) -> None:
         """O13: the sender reads no handshake session."""
 
-        PROCESS_SESSION.handshake_delivery._session = None
+        HandshakeDelivery.for_process()._session = None
         rig.open()
         rig.mail()
         await rig.emitter.check()

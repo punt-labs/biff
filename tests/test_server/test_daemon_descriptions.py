@@ -12,12 +12,12 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.models import BiffConfig, WallPost
-from biff.server.app import create_server
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
+from biff.server.server_factory import ServerFactory
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from biff.unread import read_session_unread
@@ -49,7 +49,7 @@ class _Rig:
             BiffConfig(user="kai", repo_name="_test-shown"),
             unread_path=self.unread,
         )
-        self.server: FastMCP[ServerState] = create_server(self.state)
+        self.server: FastMCP[ServerState] = ServerFactory.create_server(self.state)
         link = McpLink(user="kai", cwd="/w", connect=_no_biffd)
         # The server the product serves: biffd's tools, and the descriptions
         # that show biffd's snapshots on them.

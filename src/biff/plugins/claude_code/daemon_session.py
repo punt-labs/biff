@@ -18,7 +18,7 @@ from biff.unread_file import write_unread_file
 from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:
-    from biff.client.connection import DaemonClient
+    from biff.client.connection_port import DaemonConnection
     from biff.session_routing import SessionRouting
 
 __all__ = ["DaemonSessionOpener"]
@@ -117,7 +117,7 @@ class DaemonSessionOpener:
         await DaemonSessionCloser(self._daemon).end(data)
 
     @staticmethod
-    async def _status(client: DaemonClient) -> dict[str, object]:
+    async def _status(client: DaemonConnection) -> dict[str, object]:
         try:
             reply = await client.request("status")
         finally:

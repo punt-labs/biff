@@ -20,7 +20,7 @@ async def _watch(
     outcomes: list[Exception | None], monkeypatch: pytest.MonkeyPatch
 ) -> int:
     """Run the watcher through *outcomes*, one per tick; return the passes made."""
-    live = app._LiveSession()  # pyright: ignore[reportPrivateUsage]
+    live = app.LiveSession()
     passes: list[int] = []
     done = asyncio.Event()
 

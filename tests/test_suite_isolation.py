@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import psutil
 import pytest
 
-from biff.client.host import HostConnector
+from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from tests._biffd_guard import BiffdGuard
@@ -247,7 +247,7 @@ def test_what_counts_as_a_biffd(
 async def test_a_client_that_would_start_biffd_only_reaches_a_running_one(
     tmp_path: Path, biffd_guard: BiffdGuard
 ) -> None:
-    connector = HostConnector(RunDir(tmp_path / "run"))
+    connector = HostLink.connector(RunDir(tmp_path / "run"))
     identity = ClientIdentity(client="hook", session_id="s1", cwd=str(tmp_path))
 
     with pytest.raises(ConnectionError):

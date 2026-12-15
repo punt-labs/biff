@@ -34,7 +34,8 @@ class NotificationTracker(MessageHandler):
 
     async def on_tool_list_changed(
         self,
-        message: mcp_types.ToolListChangedNotification,  # noqa: ARG002
+        message: mcp_types.ToolListChangedNotification,
     ) -> None:
         """Record a tool-list change notification."""
+        del message  # the count is the whole record
         self._tool_list_changed_count += 1

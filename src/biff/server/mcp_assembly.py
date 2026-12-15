@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from biff.config import ResolvedConfig
-from biff.server.app import create_server
 from biff.server.caller_policy import CallerPolicy
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
@@ -17,6 +16,7 @@ from biff.server.daemon_talk_tools import DaemonTalkTools
 from biff.server.daemon_tools import DaemonReadTools
 from biff.server.daemon_write_tools import DaemonWriteTools
 from biff.server.launch import McpLaunch
+from biff.server.server_factory import ServerFactory
 
 if TYPE_CHECKING:
     from biff.config_files_port import ConfigFiles
@@ -56,7 +56,7 @@ class McpAssembly:
         link = launch.link(user=self.named_user or "", cwd=str(Path.cwd()))
         self.feed_channel_from(link, state)
         caller = CallerPolicy.for_launch(self.user)
-        server = create_server(state, default_caller=caller)
+        server = ServerFactory.create_server(state, default_caller=caller)
         self.answer_from(link, server, state)
         return server
 

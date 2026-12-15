@@ -22,7 +22,6 @@ from mcp.server.session import ServerSession
 
 from biff.server import handshake_delivery
 from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.process_session import PROCESS_SESSION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
 from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 
@@ -32,7 +31,7 @@ if TYPE_CHECKING:
 
 def _delivery() -> HandshakeDelivery:
     """The process's debt; each test starts with a fresh one."""
-    return PROCESS_SESSION.handshake_delivery
+    return HandshakeDelivery.for_process()
 
 
 @pytest.fixture
@@ -74,7 +73,7 @@ class _InRequest:
 
 def _in_request(monkeypatch: pytest.MonkeyPatch) -> _InRequest:
     context = _InRequest()
-    monkeypatch.setattr("fastmcp.server.dependencies.get_context", lambda: context)
+    monkeypatch.setattr("biff.server.handshake_delivery.get_context", lambda: context)
     return context
 
 

@@ -164,7 +164,7 @@ class TestCheckGitHooks:
         # Enabled repo (marker present) but no hooks deployed for this clone.
         with (
             patch("biff.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.doctor.is_enabled", return_value=True),
+            patch("biff.checkout_deployments.is_enabled", return_value=True),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is False
@@ -175,7 +175,7 @@ class TestCheckGitHooks:
     def test_skipped_when_not_enabled(self, tmp_path: Path) -> None:
         with (
             patch("biff.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.doctor.is_enabled", return_value=False),
+            patch("biff.checkout_deployments.is_enabled", return_value=False),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is True

@@ -16,6 +16,7 @@ from biff.display_queue import DisplayItem
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.background_work import BackgroundWork
 from biff.server.daemon_calls import DaemonCalls
+from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.invite_clock import InviteClock
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.talk_description import TalkDescription
@@ -241,8 +242,8 @@ class DaemonDescriptions:
             if epoch != self._epoch:
                 return  # a new session began while this one was drawn: draw no more
             if changed:
-                await PROCESS_SESSION.handshake_delivery.notify(self._state.tool_events)
-            await PROCESS_SESSION.handshake_delivery.flush_owed()
+                await HandshakeDelivery.for_process().notify(self._state.tool_events)
+            await HandshakeDelivery.for_process().flush_owed()
             self._watch_owed()
             self._state.display.announce(snapshot.wall)
             self._write_status(snapshot)
@@ -333,7 +334,7 @@ class DaemonDescriptions:
         if self._retry is not None:
             self._retry.cancel()
             self._retry = None
-        wait = PROCESS_SESSION.handshake_delivery.seconds_until_retry()
+        wait = HandshakeDelivery.for_process().seconds_until_retry()
         if wait is not None:
             self._retry = asyncio.get_running_loop().call_later(
                 max(wait, _MIN_WAIT), self._flush
@@ -344,7 +345,7 @@ class DaemonDescriptions:
         self.run_later(self._send_owed())
 
     async def _send_owed(self) -> None:
-        await PROCESS_SESSION.handshake_delivery.flush_owed()
+        await HandshakeDelivery.for_process().flush_owed()
         self._watch_owed()
 
     def run_later(self, work: Coroutine[object, object, None]) -> None:

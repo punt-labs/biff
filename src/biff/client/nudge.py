@@ -1,8 +1,9 @@
 """Start biffd when a client finds it down, and say why when it cannot.
 
-A caller runs ``DaemonNudge.for_host(run_dir).ensure_running()`` before it
-connects, and connects to the port that returns.  The call is blocking.
-``for_host`` asks the service manager whether it answers; ``ensure_running``
+A caller runs ``DaemonNudge.for_host(run_dir, make_starter).ensure_running()``
+before it connects, and connects to the port that returns.  The call is blocking.
+``for_host`` reads the port file and only then calls ``make_starter``, which asks
+the service manager whether it answers; ``ensure_running``
 spends one second to see that biffd is down, then the supervisor's answer to
 "start", then five seconds waiting for ``/health``.  That is about six seconds
 when the supervisor answers at once.  A hung ``systemctl`` is cut off after 30
@@ -20,12 +21,13 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.errors import ServiceActionFailedError
 from biff.supervision.health import HealthProbes
-from biff.supervision.starter import HostStarter
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from biff.run_dir_port import RunFiles
     from biff.supervision.spec import ServiceSpec
-    from biff.supervision.starter import StartOutcome
+    from biff.supervision.start_outcome import StartOutcome
 
 __all__ = [
     "DaemonDidNotStartError",
@@ -117,8 +119,16 @@ class DaemonNudge:
         return self
 
     @classmethod
-    def for_host(cls, run_dir: RunFiles, spec: ServiceSpec = BIFFD_SPEC) -> Self:
-        """Return the nudge for this host's service manager.
+    def for_host(
+        cls,
+        run_dir: RunFiles,
+        make_starter: Callable[[], Starter],
+        spec: ServiceSpec = BIFFD_SPEC,
+    ) -> Self:
+        """Return the nudge that starts biffd with the starter *make_starter* builds.
+
+        *make_starter* runs after the port file is read, so a bad file is reported
+        without waiting on the service manager.
 
         The recorded port in *run_dir* is tried first, so a ``--port`` override
         reaches every client, then the port *spec* starts biffd on, so a stale
@@ -135,7 +145,7 @@ class DaemonNudge:
         except OSError as exc:
             msg = f"cannot read {run_dir.port_path}: {exc}"
             raise DaemonPortFileError(msg) from exc
-        return cls(HealthProbes(recorded, spec.health_port), HostStarter.for_host(spec))
+        return cls(HealthProbes(recorded, spec.health_port), make_starter())
 
     def ensure_running(self) -> int:
         """Return the port biffd answers on, starting biffd if it does not.

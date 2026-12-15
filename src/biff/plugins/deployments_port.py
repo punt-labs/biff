@@ -1,4 +1,4 @@
-"""The port for the CI workflow and git hooks ``enable`` writes into a checkout."""
+"""The port for what ``enable`` writes into a checkout and whether it is on."""
 
 from __future__ import annotations
 
@@ -11,7 +11,11 @@ __all__ = ["CheckoutDeployments"]
 
 
 class CheckoutDeployments(Protocol):
-    """The CI workflow and git hooks ``enable`` writes into a checkout."""
+    """The CI workflow and git hooks ``enable`` writes into a checkout.
+
+    It also says whether biff is on there: the markers ``enable`` and
+    ``disable`` write decide that.
+    """
 
     def hooks_dir_resolved(self, root: Path) -> bool:
         """Return whether git names a hooks directory for *root*."""
@@ -47,4 +51,28 @@ class CheckoutDeployments(Protocol):
 
     def workflow_current(self, root: Path) -> bool:
         """Return whether the CI workflow matches biff's render for *root*."""
+        ...
+
+    def marker_decision(self, root: Path) -> tuple[bool, Path]:
+        """Return whether biff is on for *root* and the marker that decided it.
+
+        Raises:
+            OSError: A marker's directory cannot be searched.
+        """
+        ...
+
+    def activation_status(self, root: Path) -> str:
+        """Describe the effective marker and the separate shared guide.
+
+        Raises:
+            OSError: A marker's directory cannot be searched.
+        """
+        ...
+
+    def project_scope_active(self, root: Path) -> bool:
+        """Return whether the shared marker is what enables biff in *root*.
+
+        Raises:
+            OSError: A marker's directory cannot be searched.
+        """
         ...

@@ -64,3 +64,7 @@ class EnablementToggle:
         """Disable biff in *root* and return the report."""
         change = RepoEnablement(root, self._plugins, scope).disable(opt_out=opt_out)
         return "\n".join(change.tell_incomplete(change.disable_report()))
+
+    def status(self, root: Path) -> str:
+        """Describe whether biff is on in *root* and which marker decided it."""
+        return self._plugins.deployments().activation_status(root)

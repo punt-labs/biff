@@ -13,7 +13,7 @@ from fastmcp.client.transports import FastMCPTransport
 
 from biff._stdlib import is_enabled
 from biff.models import BiffConfig
-from biff.server.app import create_server
+from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient
 from tests._state import create_state
 
@@ -41,7 +41,7 @@ async def test_startup_names_the_marker_and_does_not_blame_biffd(
     )
 
     with caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"):
-        async with StampedClient(FastMCPTransport(create_server(state))):
+        async with StampedClient(FastMCPTransport(ServerFactory.create_server(state))):
             pass
 
     assert (

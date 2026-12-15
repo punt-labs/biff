@@ -11444,3 +11444,59 @@ Rejected.
 
 **Outcome.** Suppressions 64 to 56. Layers 33, design 7, oo 4 and coupling 14
 are unchanged.
+
+## DES-120: Layer Edges Fall by Moving Construction to a Ring That May Import the Adapters
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** Six oo-ratchet rounds (161 to 166). Layers fall from 33 to 24 and
+suppressions from 56 to 54. No behavior changes. The batch stops at six: the
+remaining layer causes need a module to move between rings, which takes its
+own labelled `layers-policy-change` configuration PR.
+
+**Decisions.**
+
+1. **A module that builds an adapter moves to the ring that may import it.**
+   `create_server` left `server.app` (mcp_application) for `ServerFactory` in
+   `server.server_factory` (mcp_entry), which may import the four middleware
+   and channel adapters. `server.app` keeps `LiveSession`, now public so the
+   factory can use it. Four layer edges clear.
+2. **A ring that needs a collaborator in a lower ring takes it as a Protocol
+   or a callable.** `HostConnector` (link_application) receives a `Dialer`
+   and a `Callable[[RunFiles], DaemonNudge]`; `HostLink` in
+   `client.host_link` (link_adapters) supplies the concrete ones. The
+   `StartOutcome` alias moved to `supervision.start_outcome` (core_domain) so
+   `client.nudge` imports no starter. Two layer edges clear.
+3. **Activation questions go through the existing deployments port.**
+   `CheckoutDeployments` gains `marker_decision`, `activation_status` and
+   `project_scope_active`; `RepoToggle` gains `status`. `doctor` and the MCP
+   `status` tool no longer import `biff._stdlib`. Two layer edges clear.
+4. **The process-wide tool-list debt is reached through
+   `HandshakeDelivery.for_process()`.** `ProcessSession` (mcp_application)
+   keeps only the tty name, so it no longer imports an adapters module. One
+   layer edge clears.
+5. **A noqa that guards an import or an unused argument is removed.**
+   `handshake_delivery` imports `get_context` at the top; the test
+   notification handler deletes its unused argument.
+
+**Behavior changes.** None. Tests that patched `fastmcp.server.dependencies.get_context`,
+`biff.server.mcp_assembly.create_server` and `biff.doctor.is_enabled` patch the
+new owner of that name.
+
+**Rejected.**
+
+- *A new module in a ring for a lower-ring caller.* `make check-layers`
+  compares against the base configuration, which has no ring for the new
+  module, so every edge into it reads as a violation. A new module is only
+  usable by an importer in a ring the base configuration already lets import
+  anything it builds, which is why the debt holder became a class method.
+- *Splitting the `biff` tool's `register.biff` to clear its size cap.* The
+  seven tool parameters are the MCP schema; the cap counts them.
+- *Making `local` keyword-only in the `biff_relay` tool.* A test pins
+  positional calls.
+- *Wiring the `doctor` relay probes through a port.* The adapter has to import
+  `nats_relay` and `relay_check`, and no ring the CLI wiring sits in may import
+  both. This needs a ring move.
+
+**Outcome.** Layers 33 to 24. Suppressions 56 to 54. Design 7, oo 4 and
+coupling 14 are unchanged.

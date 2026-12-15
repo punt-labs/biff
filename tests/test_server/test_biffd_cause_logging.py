@@ -23,6 +23,7 @@ from biff.server.daemon_descriptions import DaemonDescriptions
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink, Reply
 from biff.server.relay_lifecycle import RelayLifecycle
+from biff.server.server_factory import ServerFactory
 from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
 from biff.unloggable import UnloggableError
@@ -78,7 +79,7 @@ async def test_a_refusal_in_the_watcher_is_logged_once_per_cause_without_its_wor
 ) -> None:
     """The real ``_sync_activation`` runs: a refusal reaches the watcher's log."""
     asks = _wire(kai.state, _refused())
-    live = app._LiveSession()  # pyright: ignore[reportPrivateUsage]
+    live = app.LiveSession()
     live._last_caller = CallerIdentity("s-1", "a-1")  # pyright: ignore[reportPrivateUsage]
 
     async def quick(delay: float) -> None:
@@ -142,7 +143,7 @@ async def test_a_status_reply_that_is_not_an_object_is_logged_once(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
-    server = app.create_server(state)
+    server = ServerFactory.create_server(state)
     link = McpLink(user="kai", cwd="/w", connect=_no_connection)
     shown: DaemonDescriptions = McpAssembly.answer_from(link, server, state)
 
@@ -182,7 +183,7 @@ def _bound_descriptions(
     unused(tmp_path)
     state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
     state.bind(SessionRouting("s-1"), off=state.checkout.off)
-    server = app.create_server(state)
+    server = ServerFactory.create_server(state)
     return McpAssembly.answer_from(link, server, state), state
 
 
@@ -372,7 +373,7 @@ async def test_biffds_words_reach_no_log_from_any_daemon_calling_path(
     """Every path that asks biffd runs against a biffd that refuses with a name."""
     monkeypatch.setattr(McpLink, "look", _always_refused_look, raising=True)
     asks = _wire(kai.state, _refused())
-    live = app._LiveSession()  # pyright: ignore[reportPrivateUsage]
+    live = app.LiveSession()
     live._last_caller = CallerIdentity("s-1", "a-1")  # pyright: ignore[reportPrivateUsage]
 
     async def quick(delay: float) -> None:

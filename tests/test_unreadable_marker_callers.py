@@ -37,7 +37,7 @@ def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
 
 
 def test_doctor_names_the_marker_it_cannot_read(unreadable: Path) -> None:
-    result = doctor._check_enabled()
+    result = doctor._check_enabled(GitCheckoutDeployments())
 
     assert (
         result.passed,
@@ -53,7 +53,7 @@ def test_doctor_fails_the_required_enabled_check_on_an_unreadable_marker(
 ) -> None:
     del unreadable
 
-    assert doctor._check_enabled().required is True
+    assert doctor._check_enabled(GitCheckoutDeployments()).required is True
 
 
 @pytest.mark.parametrize("check", [doctor._check_git_hooks, doctor._check_ci_workflow])
