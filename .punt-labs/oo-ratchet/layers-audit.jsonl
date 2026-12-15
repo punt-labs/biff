@@ -184,3 +184,4 @@
 {"ts":"2026-12-15T14:51:47Z","commit":"a453d7f2","source":null,"modules_scanned":407,"violations":24,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-15T15:08:45Z","commit":"7c836452","source":null,"modules_scanned":407,"violations":21,"verdict":"pass","added":[],"removed":["biff.cli_direct_wall -> biff.relay_errors","biff.config -> biff.relay_config","biff.relay_check -> biff.relay_config"],"moved":{"biff.relay_config":["daemon_adapters","core_adapters"],"biff.relay_errors":["daemon_domain","core_domain"]}}
 {"ts":"2026-12-15T21:29:42Z","commit":"c59589e2","source":null,"modules_scanned":408,"violations":20,"verdict":"pass","added":[],"removed":["biff.commands.finger -> biff.ethos_team"]}
+{"ts":"2026-12-15T21:31:30Z","commit":"749e6b24","source":null,"modules_scanned":409,"violations":19,"verdict":"pass","added":[],"removed":["biff.commands.who -> biff.nostr_directory"]}

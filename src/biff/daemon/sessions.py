@@ -177,6 +177,7 @@ class Session:
             org_repos=orgs.current,
             repo_root=resolved.repo_root,
             roles=resolved.roles,
+            keys=resolved.keys,
         )
         return cls(
             hello=hello,

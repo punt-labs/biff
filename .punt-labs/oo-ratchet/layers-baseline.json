@@ -22,9 +22,6 @@
   "biff.commands.wall_broadcast": [
     "biff.nats_relay"
   ],
-  "biff.commands.who": [
-    "biff.nostr_directory"
-  ],
   "biff.doctor": [
     "biff.config",
     "biff.nats_relay",

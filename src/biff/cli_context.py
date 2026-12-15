@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Self
 
+from biff.key_source import KeySource, KeyTable
 from biff.models import BiffConfig
 from biff.relay_port import Relay
 from biff.role_source import RoleSource, RoleTable
@@ -25,6 +26,7 @@ class CliContext:
     org_repos: frozenset[str] = frozenset()
     repo_root: Path | None = None
     roles: RoleSource = field(default_factory=RoleTable.empty)
+    keys: KeySource = field(default_factory=KeyTable.empty)
     talk: TalkState = field(init=False)
 
     def __post_init__(self) -> None:

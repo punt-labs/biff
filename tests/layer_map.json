@@ -209,6 +209,7 @@
   "biff.integration.vox": "cli_adapters",
   "biff.integration.wall_voice": "cli_application",
   "biff.invite_expiry": "core_domain",
+  "biff.key_source": "core_domain",
   "biff.key_store": "setup_adapters",
   "biff.key_vault": "setup_adapters",
   "biff.key_wiring": "setup_adapters",

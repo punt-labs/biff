@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.refusal import RefusalError
 from biff.frame_reply import ErrorCode
+from biff.key_source import KeySource, KeyTable
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
 from biff.role_source import RoleSource, RoleTable
@@ -50,6 +51,7 @@ class ResolvedSession:
     data_dir: Path
     repo_root: Path | None
     roles: RoleSource = field(default_factory=RoleTable.empty)
+    keys: KeySource = field(default_factory=KeyTable.empty)
 
     @property
     def target(self) -> RelayTarget:

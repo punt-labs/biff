@@ -13,9 +13,13 @@ from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.resolver import ResolveError
 from biff.ethos_team import EthosTeams
+from biff.nostr_directory import SessionKeys
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from biff.frame_client import Hello
+    from biff.models import UserSession
     from biff.role_entry import RoleEntry
 
 __all__ = ["DiskResolver"]
@@ -62,6 +66,7 @@ class DiskResolver:
             data_dir=resolved.data_dir,
             repo_root=resolved.repo_root,
             roles=_RepoRoles(resolved.repo_root),
+            keys=_RepoKeys(resolved.repo_root),
         )
 
     @staticmethod
@@ -91,3 +96,26 @@ class _RepoRoles:
     def roles_of(self, handle: str) -> tuple[RoleEntry, ...]:
         """Return the roles *handle* holds in this repository's teams."""
         return EthosTeams.for_repo_root(self._repo_root).roles_of(handle)
+
+
+@final
+class _RepoKeys:
+    """Looks published keys up on this machine each time a table is listed.
+
+    The directory is built on every lookup so installing ``ethos`` while a
+    session runs shows in the next ``who`` without restarting it.
+    """
+
+    __slots__ = ("_repo_root",)
+
+    _repo_root: Path | None
+
+    def __new__(cls, repo_root: Path | None) -> Self:
+        """Look keys up for a session in *repo_root*, none when it is unknown."""
+        self = super().__new__(cls)
+        self._repo_root = repo_root
+        return self
+
+    async def lookup(self, sessions: Iterable[UserSession]) -> dict[str, str]:
+        """Return the published key of each session user that has one."""
+        return await SessionKeys.for_repo(self._repo_root).lookup(sessions)

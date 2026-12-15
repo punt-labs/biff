@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -11,7 +12,9 @@ import pytest
 
 from biff.cli_context import CliContext
 from biff.commands.who import who
+from biff.key_source import KeyTable
 from biff.models import UserSession
+from biff.nostr_directory import SessionKeys
 from biff.relay import LocalRelay
 from biff.typed_yaml import PYYAML
 
@@ -168,7 +171,7 @@ class TestWhoKeyColumn:
         npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         self._publish(home, "kai", npub)
         await relay.update_session(UserSession(user="kai", tty="abc12345"))
-        result = await who(ctx)
+        result = await who(replace(ctx, keys=SessionKeys.for_repo(None)))
         assert "NPUB" in result.text
         assert "KEY" not in result.text
         assert "npub180cvv…jh6w6" in result.text
@@ -183,5 +186,17 @@ class TestWhoKeyColumn:
     ) -> None:
         monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
         await relay.update_session(UserSession(user="kai", tty="abc12345"))
-        result = await who(ctx)
+        result = await who(replace(ctx, keys=SessionKeys.for_repo(None)))
         assert "NPUB" not in result.text
+
+
+class TestWhoKeys:
+    async def test_keys_come_from_the_context(
+        self, ctx: CliContext, relay: LocalRelay
+    ) -> None:
+        await relay.update_session(
+            UserSession(user="kai", tty="abc12345", tty_name="tty1")
+        )
+        npub = "npub1" + "q" * 58
+        result = await who(replace(ctx, keys=KeyTable({"kai": npub})))
+        assert "NPUB" in result.text
