@@ -55,7 +55,9 @@ def test_git_hook_fault_is_durable(
         "[ERROR] biff.plugins.claude_code._hook_cli: "
         "hook_cli_failed error=RuntimeError at " in records[0]
     )
-    assert f"biff.plugins.claude_code.hook.git_{event.replace('-', '_')}:" in records[0]
+    assert (
+        f"biff.plugins.claude_code.hook._git_{event.replace('-', '_')}:" in records[0]
+    )
     assert "secret-payload" not in records[0]
     assert durable_log.stat().st_mode & 0o777 == 0o600
 

@@ -99,11 +99,7 @@ def test_doctor_reports_channel_live_for_a_session_that_acknowledges(
 
         results: list[CheckResult] = []
         doctor = threading.Thread(
-            target=lambda: results.extend(
-                DoctorChecks(
-                    biffd.home / "settings.json", {}, None, handles
-                ).channel_check()
-            )
+            target=lambda: results.extend(DoctorChecks.channel_check(handles(None)))
         )
         doctor.start()
 
@@ -139,9 +135,7 @@ def test_doctor_reports_not_confirmed_when_channels_are_off(
         def handles(_override: str | None) -> tuple[str, ...]:
             return (server.user,)
 
-        (line,) = DoctorChecks(
-            biffd.home / "settings.json", {}, None, handles
-        ).channel_check()
+        (line,) = DoctorChecks.channel_check(handles(None))
 
         assert not line.passed
         assert not line.required  # doctor never fails on a channel

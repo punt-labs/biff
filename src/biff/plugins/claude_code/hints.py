@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import pathlib
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+
+from biff.git_repo import git_query
 
 logger = logging.getLogger(__name__)
 
@@ -30,35 +32,26 @@ __all__ = [
 ]
 
 
-def _git_output(name: str, run: Callable[[], subprocess.CompletedProcess[str]]) -> str:
-    """Return the stripped stdout of the git command *run* starts, or empty.
+def _git_output(name: str, *args: str) -> str:
+    """Return the stripped stdout of ``git *args`` run here, or empty.
 
     A hook must never block the session, so a failure gives an empty answer; the
     warning is what says the answer is empty because git failed.
     """
     try:
-        result = run()
+        result = git_query(pathlib.Path(), *args)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
         logger.warning("git %s could not run: %s", name, type(exc).__name__)
         return ""
     if result.returncode != 0:
         logger.warning("git %s exited %d", name, result.returncode)
         return ""
-    return result.stdout.strip()
+    return os.fsdecode(result.stdout).strip()
 
 
 def git_branch() -> str:
     """Return the current git branch name, or empty string on failure."""
-    return _git_output(
-        "branch",
-        lambda: subprocess.run(
-            ["git", "branch", "--show-current"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        ),
-    )
+    return _git_output("branch", "branch", "--show-current")
 
 
 _BEAD_BRANCH_RE = re.compile(r"\b[a-z]+-[a-z0-9]{2,4}\b")
@@ -175,16 +168,7 @@ def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
 
 def _get_commit_subject() -> str:
     """Return the most recent commit's subject line, or empty on failure."""
-    return _git_output(
-        "log",
-        lambda: subprocess.run(
-            ["git", "log", "-1", "--format=%s"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        ),
-    )
+    return _git_output("log", "log", "-1", "--format=%s")
 
 
 def handle_post_commit() -> str | None:

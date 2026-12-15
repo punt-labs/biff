@@ -19,7 +19,7 @@ from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
-    from biff.daemon.connection import DaemonCore
+    from biff.daemon.core import DaemonCore
     from biff.frame_client import Hello
     from biff.harness_record_port import HarnessRecordStore, KeptSession
 

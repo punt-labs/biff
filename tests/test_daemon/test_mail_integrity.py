@@ -15,7 +15,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, RequestTimeoutError
 from biff.client.identity import ClientIdentity
-from biff.daemon.connection import ConnectionHandler
+from biff.daemon.wire import Wire
 from biff.frame_reply import Reply
 from biff.frames import Frames
 from biff.relay import LocalRelay
@@ -24,8 +24,6 @@ from tests.test_daemon.consuming import ConsumingRelay
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    from websockets.asyncio.server import ServerConnection
 
     from biff.frame_proof import Proof
     from biff.frames import AnyFrame, Event
@@ -122,11 +120,11 @@ async def test_mail_held_in_the_outbox_is_in_a_reconnecting_clients_unread_count
     for n in range(3):
         await eric.request("write", to="kai", message=f"held {n}")
 
-    async def failing_send(_ws: object, _frame: object) -> bool:
+    async def failing_send(_wire: object, _frame: object) -> bool:
         return False  # the connection went away before the reply left
 
     with monkeypatch.context() as patch:
-        patch.setattr(ConnectionHandler, "_send", staticmethod(failing_send))
+        patch.setattr(Wire, "send", failing_send)
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(kai.request("read"), 0.3)
     reconnected = await harness.connect("s-kai", "kai")
@@ -157,12 +155,10 @@ async def test_a_reply_the_client_gave_up_on_does_not_consume_the_mail(
     harness.factory.relay_type = relay_type
     carried: list[Reply] = []
     written = asyncio.Event()
-    send = ConnectionHandler._send  # pyright: ignore[reportPrivateUsage]
+    send = Wire.send
 
-    async def recording_send(
-        ws: ServerConnection, frame: Reply | Event | Proof
-    ) -> bool:
-        sent = await send(ws, frame)
+    async def recording_send(wire: Wire, frame: Reply | Event | Proof) -> bool:
+        sent = await send(wire, frame)
         if sent and isinstance(frame, Reply) and frame.needs_ack:
             carried.append(frame)  # a success reply that carries mail
             written.set()
@@ -181,7 +177,7 @@ async def test_a_reply_the_client_gave_up_on_does_not_consume_the_mail(
     eric = await harness.connect("s-eric", "eric")
     await eric.request("write", to="kai", message="do not lose me")
     monkeypatch.setattr(relay_type, "delay", 0.25)
-    monkeypatch.setattr(ConnectionHandler, "_send", staticmethod(recording_send))
+    monkeypatch.setattr(Wire, "send", recording_send)
     monkeypatch.setattr(Frames, "decode", staticmethod(recording_decode))
     with pytest.raises(RequestTimeoutError):
         await kai.request("read")  # the daemon replies after the client left

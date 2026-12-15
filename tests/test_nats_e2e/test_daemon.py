@@ -15,10 +15,10 @@ import pytest
 from biff.cli_daemon import DaemonCommand
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.connection import ConnectionHandler
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
+from biff.daemon.wire import Wire
 from biff.models import BiffConfig
 from biff.run_dir import RunDir
 from tests._biffd_process import enabled_repo
@@ -132,12 +132,12 @@ async def test_mail_the_client_never_received_survives_on_nats(
 
     attempted = asyncio.Event()
 
-    async def failing_send(_ws: object, _frame: object) -> bool:
+    async def failing_send(_wire: object, _frame: object) -> bool:
         attempted.set()  # the daemon fetched, and its reply was lost in transit
         return False
 
     with monkeypatch.context() as patch:
-        patch.setattr(ConnectionHandler, "_send", staticmethod(failing_send))
+        patch.setattr(Wire, "send", failing_send)
         for _ in range(2):
             attempted.clear()
             lost = asyncio.create_task(kai.request("read"))

@@ -342,6 +342,8 @@ prefixes = [
     "cli_key",
     "cli_link",
     "cli_repl",
+    "repl_guard",
+    "repl_inbox",
     "cli_talk",
     "cli_watch",
 ]
@@ -561,6 +563,11 @@ prefixes = [
     "daemon.check_requests",
     "daemon.connection",
     "daemon.connection_hold",
+    "daemon.subscribing",
+    "daemon.core",
+    "daemon.handshake",
+    "daemon.request_answerer",
+    "daemon.wire",
     "daemon.credentials_home_resolver",
     "daemon.handback",
     "daemon.heartbeat",
@@ -920,10 +927,10 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 20
+allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 82
+allow = 75
 
 [tool.pytest.ini_options]
 minversion = "8.0"

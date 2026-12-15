@@ -93,13 +93,15 @@ def _git_lines(repo_root: Path, *args: str) -> list[str]:
     return os.fsdecode(result.stdout).splitlines()
 
 
-def git_query(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+def git_query(
+    repo_root: Path, *args: str, timeout: float = 5
+) -> subprocess.CompletedProcess[bytes]:
     """Run a read-only Git query from *repo_root*, preserving raw path bytes."""
     return subprocess.run(  # noqa: S603
         ["git", "-C", str(repo_root), *args],  # noqa: S607
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=timeout,
     )
 
 
@@ -153,14 +155,7 @@ def get_repo_common_root(cwd: str | None = None) -> str:
     with the specific reason; git's ``stderr`` is never logged.
     """
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--git-common-dir"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-            cwd=cwd or None,
-        )
+        result = git_query(Path(cwd or "."), "rev-parse", "--git-common-dir")
     except FileNotFoundError:
         logger.debug("git not on PATH; repo-common-root unresolved (cwd=%s)", cwd)
         return ""
@@ -184,7 +179,7 @@ def get_repo_common_root(cwd: str | None = None) -> str:
             cwd,
         )
         return ""
-    common_dir = Path(result.stdout.strip())
+    common_dir = Path(os.fsdecode(result.stdout).strip())
     if not common_dir.is_absolute():
         common_dir = Path(cwd or Path.cwd()) / common_dir
     return str(common_dir.resolve().parent)

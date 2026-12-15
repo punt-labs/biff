@@ -78,15 +78,18 @@ class ReadMethod:
         consumed mail runs on to where the mail is held.
         """
         p.done()
-        return await Uncancellable.holding(session, self._fetch, "read")
+        return await Uncancellable.holding(
+            session, partial(self._fetch, self._budget), "read"
+        )
 
-    async def _fetch(self, session: Session) -> Outcome:
+    @staticmethod
+    async def _fetch(budget: int, session: Session) -> Outcome:
         if session.life.is_ended:
             msg = "session ended; start a new session"
             raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
         inbox = await ReadSteps.unread(session)
         pending = session.outbox.merge(inbox.messages)
-        fitted = ReadBatcher(self._budget).fit(pending)
+        fitted = ReadBatcher(budget).fit(pending)
         batch = fitted.messages
         result: dict[str, JsonValue] = {
             "data": fitted.data,

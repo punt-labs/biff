@@ -14,9 +14,8 @@ from importlib.metadata import version as pkg_version
 from itertools import count
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.asyncio.server import Server, ServerConnection, serve
-
-from biff.daemon.connection import ConnectionHandler, DaemonCore
+from biff.daemon.connection import ConnectionHandler
+from biff.daemon.core import DaemonCore
 from biff.daemon.handback import Handback
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import Methods
@@ -28,10 +27,10 @@ from biff.daemon.session_restore import SessionRestore
 from biff.daemon.sessions import SessionTable
 from biff.daemon.spill_wiring import SpillWiring
 from biff.daemon.tasks import spawn_supervised
-from biff.frame_base import MAX_FRAME_BYTES
 from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
 if TYPE_CHECKING:
+    from websockets.asyncio.server import Server, ServerConnection
     from websockets.http11 import Request, Response
 
     from biff.daemon.relays import RelayFactory
@@ -216,14 +215,8 @@ class BiffDaemon:
         )
         if self._seed_note:
             logger.warning("biffd %s", self._seed_note)
-        self._server = await serve(
-            handler.handle,
-            _LOOPBACK,
-            self._port,
-            process_request=self._process_request,
-            # A browser always sends Origin; no page may reach the daemon.
-            origins=[None],
-            max_size=MAX_FRAME_BYTES,
+        self._server = await ConnectionHandler.listen(
+            handler, _LOOPBACK, self._port, self._process_request
         )
         self._port = self._server.sockets[0].getsockname()[1]
         self._started = time.monotonic()

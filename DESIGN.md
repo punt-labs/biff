@@ -11288,3 +11288,45 @@ no behavior change except where listed.
   Callers changed instead.
 
 **Outcome.** Coupling allow 29 to 20; layers 37 to 33.
+
+## DES-117: The Daemon Connection Splits by Phase, and Git Runs Through One Query
+
+**Date:** 2026-12-14
+**Status:** SETTLED
+**Topic:** Ten more oo-ratchet rounds (131 to 140) that lower coupling and
+suppressions. One refactor changes a runtime path (decision 1); the rest
+preserve behavior.
+
+**Decisions.**
+
+1. **`ConnectionHandler` hands each phase of a connection to its own class.**
+   `Wire` owns the socket (send, receive, close, listen), `ServerHandshake`
+   proves the token and attaches the session, `RequestAnswerer` answers
+   requests and acknowledgements, and `ArrivalSubscriber` starts a
+   subscription. `DaemonCore`, the frozen bundle of collaborators a connection
+   needs, moves to `daemon/core.py`. `ConnectionHandler` keeps the order of the
+   phases and the two ways a connection ends.
+2. **One function runs read-only git.** `git_query` takes a timeout (default 5
+   seconds). `repo_common_root`, `resolve_hooks_dir`, `owner_name`, the hint
+   hooks and the status line call it instead of each building a subprocess
+   call with a lint suppression. The status line keeps its 2 second limit.
+3. **The REPL's arrivals and its failure guard leave `ReplSession`** as
+   `ReplInbox` and `ReplGuard`.
+4. **Typer commands in `hook.py` that nothing imports are private**, which
+   brings its public names under the limit.
+
+**Behavior changes.**
+
+- `resolve_hooks_dir` now bounds git at 5 seconds. A stalled git raises
+  `subprocess.TimeoutExpired`; it does not read as "no hooks", which would let
+  uninstall report success with the hooks still in place.
+
+**Rejected.**
+
+- *Moving `SessionTable` out of `daemon/sessions.py`.* The remaining classes
+  in that file would have a higher average lack of cohesion than the file had
+  before, so the ratchet refuses it.
+- *`del` statements in place of `# noqa: ARG002` in `LocalRelay`.* They add
+  statements to a file where no metric improves.
+
+**Outcome.** Coupling allow 20 to 14; suppressions 82 to 75.

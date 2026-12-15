@@ -11,7 +11,6 @@ import pytest
 
 from biff.cli_events import EventPump
 from biff.cli_link import DaemonLink
-from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_view import TalkView
 from biff.client.errors import DaemonError
@@ -21,6 +20,7 @@ from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.repl_display import ReplDisplay
+from biff.repl_inbox import ReplInbox
 from biff.server.channel_server import _HandshakeOnly  # pyright: ignore[reportPrivateUsage]
 from biff.session_handle import SessionHandleStore
 
@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from mcp.shared.transport_context import TransportContext
 
     from biff.cli_console import Console
-    from biff.cli_daemon import DaemonCommand
     from biff.client.connection import DaemonClient
 
 _OTHER = "private-login"
@@ -241,13 +240,11 @@ class _TalkRefused:
 async def test_the_repl_logs_a_refused_talk_read_by_its_code(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    session = ReplSession(
-        command=cast("DaemonCommand", None),
-        link=cast("DaemonLink", _TalkRefused()),
-        console=cast("Console", _Console()),
+    inbox = ReplInbox(
+        cast("DaemonLink", _TalkRefused()), cast("Console", _Console()), ReplDisplay()
     )
     with caplog.at_level(logging.DEBUG):
-        await session._pull_talk()  # pyright: ignore[reportPrivateUsage]
+        await inbox._pull_talk()  # pyright: ignore[reportPrivateUsage]
 
     assert "session_conflict" in caplog.text
     assert _OTHER not in _said(caplog)

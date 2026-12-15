@@ -41,6 +41,8 @@ biff.cli_key,cli,entry,yes,"a `biff` subcommand implementation that wires the cl
 biff.cli_link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_pump_task,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_repl,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.repl_guard,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.repl_inbox,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk_outcome,cli,domain,no,
 biff.cli_talk_view,cli,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering
@@ -105,6 +107,11 @@ biff.daemon.check_requests,daemon,application,no,
 biff.daemon.cli,daemon,entry,no,
 biff.daemon.connection,daemon,application,no,
 biff.daemon.connection_hold,daemon,application,no,
+biff.daemon.subscribing,daemon,application,no,
+biff.daemon.core,daemon,application,no,
+biff.daemon.handshake,daemon,application,no,
+biff.daemon.request_answerer,daemon,application,no,
+biff.daemon.wire,daemon,application,no,
 biff.daemon.credentials_home_resolver,daemon,application,no,
 biff.daemon.durable_file,daemon,adapters,no,
 biff.daemon.environment,daemon,domain,no,

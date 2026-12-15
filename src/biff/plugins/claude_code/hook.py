@@ -593,7 +593,7 @@ def cc_pre_tool_use() -> None:
 
 
 @_cc_app.command("post-bash")
-def cc_post_bash() -> None:
+def _cc_post_bash() -> None:
     """PostToolUse Bash — bead claims and git checkout nudges."""
     if not _is_biff_enabled():
         return
@@ -604,7 +604,7 @@ def cc_post_bash() -> None:
 
 
 @_cc_app.command("post-pr")
-def cc_post_pr() -> None:
+def _cc_post_pr() -> None:
     """PostToolUse GitHub PR — suggest /wall for create/merge."""
     if not _is_biff_enabled():
         return
@@ -680,7 +680,7 @@ def cc_session_end() -> None:
 
 
 @_cc_app.command("pre-compact")
-def cc_pre_compact() -> None:
+def _cc_pre_compact() -> None:
     """PreCompact — inject plan into additionalContext before compaction."""
     if _is_biff_enabled():
         _emit(_hook_context("PreCompact", handle_pre_compact(_read_hook_input())))
@@ -690,7 +690,7 @@ def cc_pre_compact() -> None:
 
 
 @_git_app.command("post-checkout")
-def git_post_checkout(
+def _git_post_checkout(
     prev_head: str = typer.Argument("", help="Previous HEAD ref"),
     new_head: str = typer.Argument("", help="New HEAD ref"),
     branch_flag: str = typer.Argument("", help="1=branch checkout, 0=file"),
@@ -702,14 +702,14 @@ def git_post_checkout(
 
 
 @_git_app.command("post-commit")
-def git_post_commit() -> None:
+def _git_post_commit() -> None:
     """post-commit — write plan hint with commit subject."""
     if _is_biff_enabled():
         handle_post_commit()
 
 
 @_git_app.command("pre-push")
-def git_pre_push(
+def _git_pre_push(
     remote: str = typer.Argument("", help="Remote name"),
 ) -> None:
     """pre-push — suggest /wall for default branch pushes."""

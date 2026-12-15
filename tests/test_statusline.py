@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.git_repo import git_query
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.plugins.claude_code.statusline import (
     _LINE2_IDLE,
@@ -20,6 +22,7 @@ from biff.plugins.claude_code.statusline import (
     _context_segment,
     _cost_segment,
     _display_segment,
+    _git_branch,
     _git_segment,
     _int_field,
     _is_biff_statusline,
@@ -236,6 +239,27 @@ class TestIntField:
 
 
 # --- Base Segments (repo, context, cost) ------------------------------------
+
+
+class TestGitBranch:
+    def test_names_the_checked_out_branch(self, tmp_path: Path) -> None:
+        git_query(tmp_path, "init", "-q", "-b", "trunk")
+        committed = git_query(
+            tmp_path,
+            *("-c", "user.name=t", "-c", "user.email=t@example.com"),
+            *("-c", "commit.gpgsign=false"),
+            *("commit", "-q", "--allow-empty", "-m", "first"),
+        )
+        assert committed.returncode == 0
+        assert _git_branch(str(tmp_path)) == "trunk"
+
+    def test_outside_a_repository_is_empty(self, tmp_path: Path) -> None:
+        assert _git_branch(str(tmp_path / "missing")) == ""
+
+    def test_a_stalled_git_is_empty(self, tmp_path: Path) -> None:
+        stalled = subprocess.TimeoutExpired(cmd="git", timeout=2)
+        with patch("biff.git_repo.subprocess.run", side_effect=stalled):
+            assert _git_branch(str(tmp_path)) == ""
 
 
 class TestGitSegment:

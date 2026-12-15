@@ -11,6 +11,7 @@ from biff.config import load_mcp_config
 from biff.mcp_invocation import McpInvocation
 from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
+from biff.usage import McpUsageMiddleware
 
 if TYPE_CHECKING:
     from biff.config_files_port import ConfigFiles
@@ -59,7 +60,7 @@ class McpServerOptions:
             invocation.display,
             default_user=invocation.user,
         )
-        server.observe_usage(invocation.usage)
+        server.add_middleware(McpUsageMiddleware(invocation.usage))
         return server
 
     @classmethod

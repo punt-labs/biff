@@ -24,6 +24,7 @@ from typing import TypeGuard
 
 from biff._stdlib import BIFF_DATA_DIR
 from biff.atomic_file import AtomicFile
+from biff.git_repo import git_query
 from biff.session_routing import SessionIdError, SessionRouting
 from biff.unread import (
     DisplayItemView,
@@ -347,18 +348,12 @@ def _git_segment(session: dict[str, object]) -> str:
 def _git_branch(workspace: str) -> str:
     """Get the current git branch name, or empty string on failure."""
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            timeout=2,
-            cwd=workspace,
+        result = git_query(
+            Path(workspace), "rev-parse", "--abbrev-ref", "HEAD", timeout=2
         )
-        if result.returncode == 0:
-            return result.stdout.strip()
     except (subprocess.TimeoutExpired, OSError):
-        pass
-    return ""
+        return ""
+    return os.fsdecode(result.stdout).strip() if result.returncode == 0 else ""
 
 
 def _context_segment(session: dict[str, object]) -> str:

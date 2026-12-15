@@ -17,11 +17,11 @@ import pytest
 
 from biff.client.errors import DaemonError
 from biff.commands.inbox import Inbox
-from biff.daemon import connection as connection_module
-from biff.daemon.connection import ConnectionHandler
+from biff.daemon import request_answerer as answerer_module
 from biff.daemon.outbox import Outbox
 from biff.daemon.read_steps import ReadSteps
 from biff.daemon.session_drain import InboxDrain
+from biff.daemon.wire import Wire
 from biff.frame_reply import ErrorCode
 from biff.models import Message
 from biff.relay import LocalRelay
@@ -84,11 +84,11 @@ async def _lose_replies(
     """Make *client_reads* reads whose replies never leave the daemon."""
     kai = harness.clients[0]
 
-    async def failing_send(_ws: object, _frame: object) -> bool:
+    async def failing_send(_wire: object, _frame: object) -> bool:
         return False  # the connection went away before the reply left
 
     with monkeypatch.context() as patch:
-        patch.setattr(ConnectionHandler, "_send", staticmethod(failing_send))
+        patch.setattr(Wire, "send", failing_send)
         for _ in range(client_reads):
             with pytest.raises(TimeoutError):
                 await asyncio.wait_for(kai.request("read"), 0.3)
@@ -215,7 +215,7 @@ async def test_a_reply_over_the_frame_limit_is_a_named_error_and_loses_nothing(
         await eric.request("write", to="kai", message=f"big {n} " + "q" * 300)
     harness.daemon._core.methods._read._budget = 10_000_000
     with monkeypatch.context() as patch:
-        patch.setattr(connection_module, "MAX_FRAME_BYTES", 1500)
+        patch.setattr(answerer_module, "MAX_FRAME_BYTES", 1500)
         with pytest.raises(DaemonError, match=r"frame limit") as caught:
             await kai.request("read")
     assert caught.value.code is ErrorCode.INTERNAL
@@ -238,7 +238,7 @@ async def test_a_batch_filled_to_the_budget_fits_one_frame_with_its_text(
     the budget would leave the table text, about as large again, to overflow.
     """
     frame_limit = 20_000
-    monkeypatch.setattr(connection_module, "MAX_FRAME_BYTES", frame_limit)
+    monkeypatch.setattr(answerer_module, "MAX_FRAME_BYTES", frame_limit)
     harness.daemon._core.methods._read._budget = frame_limit // 2
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")

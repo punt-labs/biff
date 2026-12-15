@@ -16,6 +16,7 @@ from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
 from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
+from biff.repl_guard import ReplGuard
 from biff.talk_reading import TalkReading
 from biff.unreadable_reply import UnreadableReplyError
 from tests.test_daemon.terminal import Screen, Typist, eventually
@@ -551,16 +552,11 @@ async def test_a_refusal_is_shown_line_by_line_without_escapes() -> None:
     console = MagicMock()
     complaints: list[str] = []
     console.complain = complaints.append
-    session = ReplSession(
-        command=cast("DaemonCommand", MagicMock()),
-        link=cast("DaemonLink", MagicMock()),
-        console=console,
-    )
 
     async def refused() -> None:
         raise UnreadableReplyError.carrying(_REASON, "▶ eric: hi\x1b[2J")
 
-    await session._guarded(refused())
+    await ReplGuard(console).run(refused())
 
     assert complaints == [f"Error: {_REASON}\n\n▶ eric: hi[2J"]
 
