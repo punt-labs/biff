@@ -130,7 +130,7 @@ ignore = [
 "tools/check_python_docs.py" = ["S603", "S607"]
 "tools/test_changed.py" = ["S603", "S607"]
 "tests/test_hooks_registration.py" = ["S603"]
-"tests/*" = ["S101", "S105", "S106", "SLF001", "ARG", "FBT", "PLC0415", "A002"]
+"tests/*" = ["S101", "S105", "S106", "SLF001", "ARG", "FBT", "PLC0415"]
 "src/biff/__main__.py" = ["FBT", "PLC0415"]
 "src/biff/doctor.py" = ["FBT", "S603", "PLC0415"]
 "src/biff/supervision/runner.py" = ["S603"]
@@ -929,7 +929,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 65
+allow = 64
 
 [tool.pytest.ini_options]
 minversion = "8.0"
