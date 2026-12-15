@@ -8,10 +8,12 @@ appending/removing a marked block rather than overwriting.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 
 from biff._stdlib import ensure_real_dir, is_regular_file
+from biff.git_repo import git_query
 from biff.git_root import find_git_root
 
 logger = logging.getLogger(__name__)
@@ -41,18 +43,13 @@ def resolve_hooks_dir(repo_root: Path) -> Path | None:
     or ``git`` is not on ``PATH``.
     """
     try:
-        result = subprocess.run(  # noqa: S603
-            ["git", "-C", str(repo_root), "rev-parse", "--git-path", "hooks"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
+        result = git_query(repo_root, "rev-parse", "--git-path", "hooks")
+    except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
         return None
 
-    hooks = Path(result.stdout.strip())
+    hooks = Path(os.fsdecode(result.stdout).strip())
     return hooks if hooks.is_absolute() else repo_root / hooks
 
 

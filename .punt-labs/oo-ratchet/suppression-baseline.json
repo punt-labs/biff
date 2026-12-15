@@ -1,7 +1,7 @@
 {
-  "total": 82,
+  "total": 79,
   "by_category": {
-    "noqa": 37,
+    "noqa": 34,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -23,11 +23,8 @@
       "pyright_ignore": 1,
       "per_file_ignores": 4
     },
-    "src/biff/git_hooks.py": {
-      "noqa": 2
-    },
     "src/biff/git_repo.py": {
-      "noqa": 3
+      "noqa": 2
     },
     "src/biff/identity.py": {
       "noqa": 2
@@ -119,5 +116,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T00:50:03Z"
+  "updated_at": "2026-12-15T00:52:06Z"
 }
