@@ -183,7 +183,7 @@ class TestOwnerName:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with (
-            patch("biff.identity.subprocess.run", side_effect=FileNotFoundError("git")),
+            patch("biff.git_repo.subprocess.run", side_effect=FileNotFoundError("git")),
             caplog.at_level(logging.DEBUG, logger=_IDENTITY_LOGGER),
         ):
             assert owner_name(tmp_path) == ""
@@ -197,7 +197,7 @@ class TestOwnerName:
     ) -> None:
         timeout = subprocess.TimeoutExpired(cmd="git", timeout=5)
         with (
-            patch("biff.identity.subprocess.run", side_effect=timeout),
+            patch("biff.git_repo.subprocess.run", side_effect=timeout),
             caplog.at_level(logging.DEBUG, logger=_IDENTITY_LOGGER),
         ):
             assert owner_name(tmp_path) == ""
@@ -211,7 +211,7 @@ class TestOwnerName:
     ) -> None:
         err = subprocess.SubprocessError("boom")
         with (
-            patch("biff.identity.subprocess.run", side_effect=err),
+            patch("biff.git_repo.subprocess.run", side_effect=err),
             caplog.at_level(logging.DEBUG, logger=_IDENTITY_LOGGER),
         ):
             assert owner_name(tmp_path) == ""
@@ -225,7 +225,7 @@ class TestOwnerName:
     ) -> None:
         err = PermissionError("git not executable")
         with (
-            patch("biff.identity.subprocess.run", side_effect=err),
+            patch("biff.git_repo.subprocess.run", side_effect=err),
             caplog.at_level(logging.DEBUG, logger=_IDENTITY_LOGGER),
         ):
             assert owner_name(tmp_path) == ""
@@ -241,17 +241,23 @@ class TestOwnerName:
         monkeypatch.chdir(repo)
         assert owner_name(None) == "cwd-user"
 
-    def test_none_repo_root_omits_dash_c(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+    def test_none_repo_root_asks_git_about_the_current_directory(self) -> None:
+        with patch("biff.git_repo.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
-            mock_run.return_value.stdout = "x\n"
+            mock_run.return_value.stdout = b"x\n"
             owner_name(None)
-        assert mock_run.call_args.args[0] == ["git", "config", "user.name"]
+        assert mock_run.call_args.args[0] == [
+            "git",
+            "-C",
+            ".",
+            "config",
+            "user.name",
+        ]
 
     def test_repo_root_passes_dash_c(self, tmp_path: Path) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.git_repo.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
-            mock_run.return_value.stdout = "x\n"
+            mock_run.return_value.stdout = b"x\n"
             owner_name(tmp_path)
         assert mock_run.call_args.args[0] == [
             "git",

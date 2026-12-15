@@ -1,7 +1,7 @@
 {
-  "total": 79,
+  "total": 78,
   "by_category": {
-    "noqa": 34,
+    "noqa": 33,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -27,7 +27,7 @@
       "noqa": 2
     },
     "src/biff/identity.py": {
-      "noqa": 2
+      "noqa": 1
     },
     "src/biff/integration/vox.py": {
       "noqa": 1
@@ -116,5 +116,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T00:52:06Z"
+  "updated_at": "2026-12-15T00:54:58Z"
 }

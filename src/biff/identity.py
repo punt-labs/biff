@@ -22,6 +22,8 @@ from typing import cast
 
 import yaml
 
+from biff.git_repo import git_query
+
 logger = logging.getLogger(__name__)
 
 # Agent handle grammar — matches identity YAML filenames. Length 1-64, lowercase
@@ -661,18 +663,13 @@ def owner_name(repo_root: Path | None) -> str:
     """
     if owner := os.environ.get("BIFF_OWNER", "").strip():
         return owner
-    cmd = ["git", "config", "user.name"]
-    if repo_root is not None:
-        cmd[1:1] = ["-C", str(repo_root)]
     try:
-        result = subprocess.run(  # noqa: S603
-            cmd, capture_output=True, text=True, check=False, timeout=5
-        )
+        result = git_query(repo_root or Path(), "config", "user.name")
     except (OSError, subprocess.SubprocessError):
         logger.debug("git user.name could not be read")
         return ""
     if result.returncode != 0:
         logger.debug("git user.name is unset (git exited %d)", result.returncode)
         return ""
-    name = result.stdout.strip()
+    name = os.fsdecode(result.stdout).strip()
     return quoted[2].strip() if (quoted := _QUOTED_RE.fullmatch(name)) else name
