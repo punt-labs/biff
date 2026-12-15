@@ -294,11 +294,11 @@
     "avg_lcom": 0.167
   },
   "src/biff/cli_repl.py": {
-    "efferent_coupling": 16.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.41,
-    "avg_lcom": 0.41
+    "max_lcom": 0.286,
+    "avg_lcom": 0.286
   },
   "src/biff/cli_talk.py": {
     "efferent_coupling": 10.0,
@@ -2000,6 +2000,20 @@
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
+  },
+  "src/biff/repl_guard.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/repl_inbox.py": {
+    "efferent_coupling": 7.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.389,
+    "avg_lcom": 0.389
   },
   "src/biff/repl_notify.py": {
     "efferent_coupling": 4.0,

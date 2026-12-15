@@ -25,6 +25,7 @@ from biff.cli_talk_view import TalkView
 from biff.client.errors import ConnectionLostError
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
+from biff.repl_guard import ReplGuard
 from biff.talk_reading import TalkReading
 from tests._reading import quiet_reading
 
@@ -163,7 +164,7 @@ async def test_the_repl_prints_a_lost_request_and_keeps_its_prompt() -> None:
         link=cast("DaemonLink", link),
         console=console,
     )
-    await session._guarded(session._command(Call("who", {})))
+    await ReplGuard(console).run(session._command(Call("who", {})))
     assert "connection lost" in _complained(console)
 
 
@@ -177,7 +178,7 @@ async def test_the_repl_prints_a_lost_command_and_keeps_its_prompt() -> None:
         link=cast("DaemonLink", link),
         console=console,
     )
-    await session._guarded(session._command(Call("who", {})))
+    await ReplGuard(console).run(session._command(Call("who", {})))
     assert "connection lost" in _complained(console)
 
 
