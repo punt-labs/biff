@@ -46,9 +46,6 @@
   "biff.relay_check": [
     "biff.relay_config"
   ],
-  "biff.server.process_session": [
-    "biff.server.handshake_delivery"
-  ],
   "biff.talk_state": [
     "biff.talk_frame"
   ]

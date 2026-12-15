@@ -52,7 +52,7 @@ from biff.server.channel import (
 from biff.server.channel_handshake import ChannelHandshake
 from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_server import ChannelServer, _HandshakeOnly
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.session_capture import SessionCaptureMiddleware
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
@@ -239,7 +239,7 @@ class TestDefaultDeliveryClearsTheSession:
     """Outside channel mode DES-061 is unchanged."""
 
     async def test_timeout_clears_the_session(self, stalled_session: MagicMock) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         await delivery.capture_session(stalled_session)
         await delivery.notify()
 
@@ -251,7 +251,7 @@ class TestSingleConnectionDelivery:
     """Channel mode: one connection for the process's life (DES-087)."""
 
     async def test_a_send_the_sdk_dropped_stays_owed(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         async with _wire() as wire:
             delivery.serve_single_connection(wire.link)
             session = _delivery_session(wire)
@@ -264,7 +264,7 @@ class TestSingleConnectionDelivery:
         assert delivery._session is session
 
     async def test_a_delivered_send_clears_the_debt(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         async with _wire() as wire:
             delivery.serve_single_connection(wire.link)
             await delivery.capture_session(_delivery_session(wire))
@@ -276,7 +276,7 @@ class TestSingleConnectionDelivery:
     async def test_a_timeout_keeps_the_session(
         self, stalled_session: MagicMock
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         delivery.serve_single_connection(ChannelLink())
         await delivery.capture_session(stalled_session)
         await delivery.notify()
@@ -287,7 +287,7 @@ class TestSingleConnectionDelivery:
     async def test_a_code_bug_is_logged_and_stays_owed_not_raised(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         delivery.serve_single_connection(ChannelLink())
         broken = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
         broken.send_tool_list_changed = AsyncMock(side_effect=RuntimeError("bug"))
@@ -302,7 +302,7 @@ class TestSingleConnectionDelivery:
     async def test_repeated_failure_logs_once_then_recovery_once(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
         delivery.serve_single_connection(link)
@@ -571,7 +571,7 @@ class TestServeChannelStdio:
             tg.start_soon(serve)
             await anyio.sleep(0.1)
             seen.append(server.channel_link.is_open)
-            seen.append(PROCESS_SESSION.handshake_delivery._link is server.channel_link)
+            seen.append(HandshakeDelivery.for_process()._link is server.channel_link)
             await to_server.aclose()
 
         assert seen == [True, True]
@@ -729,7 +729,7 @@ class TestInRequestNotify:
     def _register(server: ChannelServer[object]) -> None:
         @server.tool
         async def poke() -> str:
-            await PROCESS_SESSION.handshake_delivery.notify()
+            await HandshakeDelivery.for_process().notify()
             return "ok"
 
     async def test_a_delivered_notification_clears_the_debt(
@@ -745,7 +745,7 @@ class TestInRequestNotify:
                     client.received_methods()
                 ):
                     await anyio.sleep(0.01)
-        assert not PROCESS_SESSION.handshake_delivery._pending_notify
+        assert not HandshakeDelivery.for_process()._pending_notify
 
     async def test_a_dropped_notification_stays_owed(
         self, monkeypatch: pytest.MonkeyPatch
@@ -755,7 +755,7 @@ class TestInRequestNotify:
             await client.call(2, "poke")
             await anyio.sleep(0.1)
 
-            assert PROCESS_SESSION.handshake_delivery._pending_notify
+            assert HandshakeDelivery.for_process()._pending_notify
             assert not client.server.channel_link.is_open
 
 
@@ -783,9 +783,9 @@ class TestTeardownWindow:
             await anyio.sleep(0.05)
 
             assert not client.server.channel_link.is_open
-            await PROCESS_SESSION.handshake_delivery.notify()
+            await HandshakeDelivery.for_process().notify()
 
-            assert PROCESS_SESSION.handshake_delivery._pending_notify
+            assert HandshakeDelivery.for_process()._pending_notify
 
 
 class TestOwedDebtIsRetried:
@@ -805,11 +805,11 @@ class TestOwedDebtIsRetried:
     def _single_connection() -> ChannelLink:
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
-        PROCESS_SESSION.handshake_delivery.serve_single_connection(link)
+        HandshakeDelivery.for_process().serve_single_connection(link)
         return link
 
     async def test_flush_owed_delivers_after_a_timeout(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         self._single_connection()
         session = self._flaky()
         await delivery.capture_session(session)
@@ -823,7 +823,7 @@ class TestOwedDebtIsRetried:
         assert session.send_tool_list_changed.await_count == 2
 
     async def test_flush_owed_is_idle_when_nothing_is_owed(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         self._single_connection()
         session = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
         session.send_tool_list_changed = AsyncMock()
@@ -834,7 +834,7 @@ class TestOwedDebtIsRetried:
         session.send_tool_list_changed.assert_not_awaited()
 
     async def test_flush_owed_does_nothing_outside_channel_mode(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         session = self._flaky()
         await delivery.capture_session(session)
         delivery._pending_notify = True
@@ -873,15 +873,15 @@ class TestSessionCapture:
         context.fastmcp_context.session.send_tool_list_changed = AsyncMock(
             side_effect=RuntimeError("bug")
         )
-        PROCESS_SESSION.handshake_delivery.serve_single_connection(ChannelLink())
-        PROCESS_SESSION.handshake_delivery._pending_notify = True
+        HandshakeDelivery.for_process().serve_single_connection(ChannelLink())
+        HandshakeDelivery.for_process()._pending_notify = True
 
         await SessionCaptureMiddleware().on_initialize(
             context, AsyncMock(return_value=None)
         )
 
-        assert PROCESS_SESSION.handshake_delivery._session is not None
-        assert PROCESS_SESSION.handshake_delivery._pending_notify
+        assert HandshakeDelivery.for_process()._session is not None
+        assert HandshakeDelivery.for_process()._pending_notify
 
 
 class TestFailureLogging:
@@ -904,7 +904,7 @@ class TestFailureLogging:
     async def test_default_mode_logs_the_cause(
         self, caplog: pytest.LogCaptureFixture, stalled_session: MagicMock
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         await delivery.capture_session(stalled_session)
         with caplog.at_level(logging.WARNING):
             await delivery.notify()
@@ -914,7 +914,7 @@ class TestFailureLogging:
     async def test_default_mode_logs_a_code_bug_and_does_not_raise(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         broken = MagicMock(spec=ServerSession, protocol_version="2025-11-25")
         broken.send_tool_list_changed = AsyncMock(side_effect=RuntimeError("bug"))
         await delivery.capture_session(broken)
@@ -980,7 +980,7 @@ class TestWedgedClient:
     async def test_the_timeout_warning_is_not_empty(
         self, caplog: pytest.LogCaptureFixture, stalled_session: MagicMock
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         delivery.serve_single_connection(ChannelLink())
         await delivery.capture_session(stalled_session)
         with caplog.at_level(logging.WARNING):
@@ -991,7 +991,7 @@ class TestWedgedClient:
     async def test_flush_backs_off_after_a_timeout(
         self, monkeypatch: pytest.MonkeyPatch, stalled_session: MagicMock
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         delivery.serve_single_connection(ChannelLink())
         now = [100.0]
         monkeypatch.setattr(channel, "time", SimpleNamespace(monotonic=lambda: now[0]))
@@ -1046,7 +1046,7 @@ class TestTransportCrash:
 class TestACancelledInRequestSendKeepsTheDebt:
     async def test_cancelling_notify_mid_send_leaves_it_owed(self) -> None:
 
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         link = ChannelLink()
         link.observe(anyio.create_memory_object_stream[SessionMessage](1)[0])
         delivery.serve_single_connection(link)
@@ -1075,7 +1075,7 @@ class TestNoSessionCapturedIsAFailureEpisode:
     @staticmethod
     def _owed_link(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         now = [1000.0]
         clock = SimpleNamespace(monotonic=lambda: now[0])
         monkeypatch.setattr(failure_log, "time", clock)
@@ -1090,7 +1090,7 @@ class TestNoSessionCapturedIsAFailureEpisode:
     async def test_nothing_is_logged_inside_the_handshake_window(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         self._owed_link(monkeypatch)
         with caplog.at_level(logging.WARNING):
             for _ in range(3):
@@ -1103,7 +1103,7 @@ class TestNoSessionCapturedIsAFailureEpisode:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
 
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         now = self._owed_link(monkeypatch)
         now[0] += channel.HANDSHAKE_WINDOW + 1
         with caplog.at_level(logging.WARNING):
@@ -1161,7 +1161,7 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
 
 class TestACancelAtTheBusCheckpointKeepsTheDebt:
     async def test_cancelling_notify_while_publishing_leaves_it_owed(self) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         publishing = asyncio.Event()
 
         class _HangingBus:
@@ -1185,7 +1185,7 @@ class TestAStartupNotifyBeforeTheStreamAttaches:
     async def test_it_is_inside_the_handshake_window(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        delivery = PROCESS_SESSION.handshake_delivery
+        delivery = HandshakeDelivery.for_process()
         monkeypatch.setattr(channel, "CHANNEL_BACKOFF", 0.0)
         delivery.serve_single_connection(ChannelLink())
         delivery._pending_notify = True

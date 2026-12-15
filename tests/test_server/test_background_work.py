@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from biff.server.background_work import BackgroundWork
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 
 if TYPE_CHECKING:
     import pytest
@@ -58,7 +58,7 @@ async def test_work_run_later_still_remembers_the_client_that_called(
         return None
 
     monkeypatch.setattr(f"{_HERE}.get_context", get_context)
-    monkeypatch.setattr(PROCESS_SESSION.handshake_delivery, "capture_session", capture)
+    monkeypatch.setattr(HandshakeDelivery.for_process(), "capture_session", capture)
     _REQUEST.set(caller)
     BackgroundWork().run(nothing())
     await _settle()
@@ -91,7 +91,7 @@ async def test_work_still_runs_and_the_failure_is_logged_when_keeping_its_caller
     async def work() -> None:
         ran.append("work")
 
-    monkeypatch.setattr(PROCESS_SESSION.handshake_delivery, "capture_session", broken)
+    monkeypatch.setattr(HandshakeDelivery.for_process(), "capture_session", broken)
     monkeypatch.setattr(
         f"{_HERE}.get_context", lambda: SimpleNamespace(session=object())
     )

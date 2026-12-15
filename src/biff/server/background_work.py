@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from fastmcp.server.dependencies import get_context
 
-from biff.server.process_session import PROCESS_SESSION
+from biff.server.handshake_delivery import HandshakeDelivery
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
@@ -103,7 +103,7 @@ class BackgroundWork:
         """
         session = caller or cls.caller()
         if session is not None:
-            await PROCESS_SESSION.handshake_delivery.capture_session(session)
+            await HandshakeDelivery.for_process().capture_session(session)
 
     @staticmethod
     def _failed(task: asyncio.Task[None]) -> None:
