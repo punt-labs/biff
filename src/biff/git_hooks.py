@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 from pathlib import Path
 
 from biff._stdlib import ensure_real_dir, is_regular_file
@@ -44,7 +43,7 @@ def resolve_hooks_dir(repo_root: Path) -> Path | None:
     """
     try:
         result = git_query(repo_root, "rev-parse", "--git-path", "hooks")
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return None
     if result.returncode != 0:
         return None

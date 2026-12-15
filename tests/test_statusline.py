@@ -244,11 +244,13 @@ class TestIntField:
 class TestGitBranch:
     def test_names_the_checked_out_branch(self, tmp_path: Path) -> None:
         git_query(tmp_path, "init", "-q", "-b", "trunk")
-        git_query(
+        committed = git_query(
             tmp_path,
             *("-c", "user.name=t", "-c", "user.email=t@example.com"),
+            *("-c", "commit.gpgsign=false"),
             *("commit", "-q", "--allow-empty", "-m", "first"),
         )
+        assert committed.returncode == 0
         assert _git_branch(str(tmp_path)) == "trunk"
 
     def test_outside_a_repository_is_empty(self, tmp_path: Path) -> None:

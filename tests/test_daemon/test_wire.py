@@ -95,7 +95,7 @@ async def test_listen_serves_a_connection_with_the_handler() -> None:
 
     server = await Wire.listen(handle, "127.0.0.1", 0, lambda _ws, _request: None)
     port = server.sockets[0].getsockname()[1]
-    async with connect(f"ws://127.0.0.1:{port}") as client:
+    async with connect(f"ws://127.0.0.1:{port}", proxy=None) as client:
         await client.send("hello")
         await client.wait_closed()
     server.close()

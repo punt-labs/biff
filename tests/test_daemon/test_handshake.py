@@ -9,7 +9,7 @@ import json
 import logging
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from websockets.asyncio.client import ClientConnection, connect
@@ -20,6 +20,8 @@ from websockets.typing import Origin
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, UnprovenDaemonError
 from biff.client.identity import ClientIdentity
+from biff.daemon.handshake import ServerHandshake
+from biff.daemon.refusal import HandshakeRefusedError
 from biff.frame_base import PROTOCOL_VERSION
 from biff.frame_client import Hello, Request
 from biff.frame_proof import Challenge, Handshake, Proof
@@ -30,6 +32,8 @@ from biff.run_dir import RunDir
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.daemon.core import DaemonCore
+    from biff.daemon.wire import Wire
     from tests.test_daemon.conftest import Harness
 
 _TOKEN_MARKER = "impostor-must-never-see-this-token-AAAAAAAA"  # a valid shape
@@ -509,3 +513,74 @@ async def test_a_client_that_leaves_before_the_proof_is_logged_and_registers_not
         await asyncio.sleep(0.2)
     assert _no_state(harness)
     assert any("left" in r.getMessage() for r in caplog.records)
+
+
+class _ScriptedWire:
+    """The frames a client sends, in order, and the frames the daemon answers."""
+
+    def __init__(self, *incoming: str, open_for_send: bool = True) -> None:
+        self._incoming = list(incoming)
+        self._open = open_for_send
+        self.sent: list[object] = []
+
+    async def receive(self) -> str:
+        return self._incoming.pop(0)
+
+    async def send(self, frame: object) -> bool:
+        self.sent.append(frame)
+        return self._open
+
+    def wire(self) -> Wire:
+        return cast("Wire", self)
+
+
+def _handshake() -> ServerHandshake:
+    # Every refusal below happens before the session table is reached.
+    return ServerHandshake("t" * 64, cast("DaemonCore", None))
+
+
+async def test_a_challenge_of_another_protocol_version_is_told_the_versions() -> None:
+    other = json.dumps({"version": PROTOCOL_VERSION + 1, "type": "challenge"})
+    scripted = _ScriptedWire(other)
+
+    with pytest.raises(HandshakeRefusedError):
+        await _handshake().authenticate(scripted.wire())
+
+    (reply,) = scripted.sent
+    assert isinstance(reply, Reply)
+    assert reply.error is not None
+    assert reply.error.code is ErrorCode.UNSUPPORTED_VERSION
+
+
+async def test_a_hello_with_a_wrong_mac_is_refused_without_a_reply() -> None:
+    challenge = Challenge.fresh()
+    forged = Hello.model_validate(
+        {
+            "mac": "0" * 64,
+            "client": "cli",
+            "session_id": "s-kai",
+            "main_agent_id": "m1",
+            "cwd": "/work/repo",
+            "user": "kai",
+        }
+    )
+    scripted = _ScriptedWire(Frames.encode(challenge), Frames.encode(forged))
+
+    with pytest.raises(HandshakeRefusedError, match="MAC"):
+        await _handshake().authenticate(scripted.wire())
+
+    assert [type(frame) for frame in scripted.sent] == [Proof]
+
+
+async def test_a_client_that_leaves_before_the_proof_is_refused() -> None:
+    scripted = _ScriptedWire(Frames.encode(Challenge.fresh()), open_for_send=False)
+
+    with pytest.raises(HandshakeRefusedError, match="before the proof"):
+        await _handshake().authenticate(scripted.wire())
+
+
+async def test_something_other_than_a_challenge_is_refused() -> None:
+    scripted = _ScriptedWire("not json")
+
+    with pytest.raises(HandshakeRefusedError, match="expected a challenge"):
+        await _handshake().authenticate(scripted.wire())

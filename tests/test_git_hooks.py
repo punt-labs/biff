@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from biff.git_hooks import (
     _MARKER_END,
@@ -72,6 +75,14 @@ class TestResolveHooksDir:
 
     def test_nonexistent_path(self) -> None:
         assert resolve_hooks_dir(Path("/nonexistent")) is None
+
+    def test_a_stalled_git_is_an_error_not_no_hooks(self, tmp_path: Path) -> None:
+        stalled = subprocess.TimeoutExpired(cmd="git", timeout=5)
+        with (
+            patch("biff.git_repo.subprocess.run", side_effect=stalled),
+            pytest.raises(subprocess.TimeoutExpired),
+        ):
+            resolve_hooks_dir(tmp_path)
 
     def test_core_hooks_path_relative(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
