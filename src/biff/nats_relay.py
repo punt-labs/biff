@@ -1306,8 +1306,8 @@ class NatsRelay(InboxFetch):
         try:
             nc = await self._live_nc_or_reconnect()
             await nc.publish(self.wall_notify_subject(repo), b"1")
-        except Exception:  # noqa: BLE001 — notification is best-effort
-            logger.debug("Wall notification failed for %s", repo)
+        except Exception:
+            logger.debug("Wall notification failed for %s", repo, exc_info=True)
 
     async def get_nc(self) -> NatsClient:
         """Return the raw NATS client, connecting if necessary.
@@ -1507,8 +1507,8 @@ class NatsRelay(InboxFetch):
             else:
                 payload = b"1"
             await nc.publish(self.talk_notify_subject(to_user), payload)
-        except Exception:  # noqa: BLE001 — notification is best-effort
-            logger.debug("Talk notification failed")
+        except Exception:
+            logger.debug("Talk notification failed", exc_info=True)
 
     async def _publish_inbox_notification(self, repo: str, user: str) -> None:
         """Publish a payload-less wake poke for a broadcast message (DES-062).
