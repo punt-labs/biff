@@ -47,7 +47,9 @@ class TestSetup:
     def test_completer_matches(self) -> None:
         """The completer returns matching command names."""
 
-        readline = pytest.importorskip("readline")
+        readline = pytest.importorskip(
+            "readline", reason="readline is an optional CPython extension"
+        )
         setup(["who", "write", "wall", "read"])
         completer = readline.get_completer()
         assert completer is not None
@@ -72,7 +74,9 @@ class TestSetup:
         # only recognizes a history file carrying its own `_HiStOrY_V2_`
         # header, so a plain-text file loads zero entries there while passing
         # under GNU readline.
-        readline = pytest.importorskip("readline")
+        readline = pytest.importorskip(
+            "readline", reason="readline is an optional CPython extension"
+        )
         history_file = tmp_path / "test_history"
         readline.clear_history()
         readline.add_history("who")

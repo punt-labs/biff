@@ -8,18 +8,17 @@ The shared data directory simulates two users in the same git repo.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from biff.models import UserSession
 from biff.relay_port import Relay
 from biff.testing import RecordingClient
 
 if TYPE_CHECKING:
     from fastmcp import Client
-from datetime import UTC, datetime, timedelta
-
-from biff.models import UserSession
 
 
 async def _check_description(client: Client[Any]) -> str:

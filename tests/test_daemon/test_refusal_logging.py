@@ -10,16 +10,15 @@ import pytest
 
 from biff.client.errors import DaemonError
 from biff.daemon.refusal import RefusalError
-from biff.daemon.relays import RelayPool
+from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.frame_reply import ErrorCode
+from biff.models import BiffConfig
 from biff.relay import LocalRelay
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.test_daemon.conftest import Harness
-from biff.daemon.relays import ResolvedSession
-from biff.models import BiffConfig
 
 
 async def test_a_refusal_reply_is_logged_with_code_method_session_and_message(

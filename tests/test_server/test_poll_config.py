@@ -8,6 +8,7 @@ import yaml
 
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
+from biff.server.tools.poll_config import _parse_interval
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig, running
 
 if TYPE_CHECKING:
@@ -18,7 +19,6 @@ if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
     from biff.relay_port import Relay
     from tests._state import StateFields
-from biff.server.tools.poll_config import _parse_interval
 
 __all__ = ["rig"]
 

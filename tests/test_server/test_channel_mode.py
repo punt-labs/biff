@@ -12,6 +12,8 @@ import asyncio
 import contextvars
 import logging
 import os
+import subprocess
+import sys
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import anyio
 import pytest
+from fastmcp.server.context import _current_context
 from mcp.server.connection import Connection
 from mcp.server.session import ServerSession
 from mcp.server.stdio import stdio_server
@@ -36,6 +39,7 @@ from mcp.types import (
 )
 from typer.testing import CliRunner
 
+from biff import failure_log
 from biff.__main__ import app
 from biff.channel_unavailable import ChannelUnavailableError
 from biff.server import channel, channel_server, handshake_delivery
@@ -64,12 +68,7 @@ if TYPE_CHECKING:
     from fastmcp import Context
     from mcp.server.subscriptions import SubscriptionBus
     from mcp.shared.transport_context import TransportContext
-import subprocess
-import sys
 
-from fastmcp.server.context import _current_context
-
-from biff import failure_log
 
 __all__ = ["kai", "rig"]
 

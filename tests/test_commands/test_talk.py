@@ -19,6 +19,7 @@ import pytest
 
 import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
+from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.command_result import CommandResult
 from biff.commands._talk_target import TalkTarget
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
 
     from biff.relay_port import Relay
     from biff.talk_types import PendingInvite
-from biff._formatting import TABLE_WIDTH, visible_width
 
 _KAI_KEY = "kai:kaihex01"
 _ERIC_KEY = "eric:erichex1"

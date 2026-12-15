@@ -35,13 +35,13 @@ from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_rate import RateLimit
 from biff.server.channel_reading import Reading
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.server.process_session import PROCESS_SESSION
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from mcp.shared.message import SessionMessage
-from biff.server.process_session import PROCESS_SESSION
 
 
 class _Clock:

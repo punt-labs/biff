@@ -21,6 +21,7 @@ from fastmcp.exceptions import ToolError
 from biff._stdlib import biff_data_dir
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonUnreachableError
+from biff.client.held_reply import HeldReply
 from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.git_repo import get_repo_common_root
@@ -59,9 +60,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from biff.client.held_reply import HeldReply
     from biff.relay_port import Relay
-from biff.client.held_reply import HeldReply
 
 __all__ = ["config", "rig"]
 

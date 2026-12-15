@@ -6,20 +6,25 @@ Client -> FastMCPTransport -> FastMCP server -> tool closure -> response.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import AsyncMock, patch
 
 import anyio
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
-from biff.models import BiffConfig, UserSession
+from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
+from tests._session_reset import reset_session
 from tests._state import session_key_of
 
 from .conftest import CallToolResult
@@ -30,13 +35,7 @@ if TYPE_CHECKING:
     from fastmcp import Client
 
     from tests._daemon_rig import DaemonCaller, DaemonRig
-import asyncio
-from unittest.mock import AsyncMock, patch
 
-from biff.models import Message
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.process_session import PROCESS_SESSION
-from tests._session_reset import reset_session
 
 _ERIC_TTY = "tty2"
 

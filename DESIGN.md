@@ -11403,9 +11403,11 @@ Rejected.
    A fake that must keep a keyword name its caller uses (`handoff`, `body`,
    `to_key`, `end`) keeps that name and calls `tests._unused.unused` on what it
    ignores. An overriding method carries `@override`.
-4. **One test helper starts child processes.** `tests/_run.py` calls
-   `subprocess.run`; the hook-registration and container-path tests use it, so
-   S603 is exempt in one file instead of three.
+4. **Two tests start child processes through one helper.** `tests/_run.py`
+   calls `subprocess.run`; the hook-registration and container-path tests use
+   it, so S603 is exempt in one file instead of three. Other test files that
+   start processes call `subprocess` directly; ruff does not flag them, as
+   their argument lists are literals.
 5. **`tools/` scripts resolve `uv` and `git` with `shutil.which`.** This clears
    S607 in both; S603 stays because the argument lists are not literals.
 6. **Test modules import `readline` lazily through `pytest.importorskip`.**

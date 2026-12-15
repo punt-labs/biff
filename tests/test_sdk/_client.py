@@ -24,10 +24,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from biff.testing import Transcript
-
-if TYPE_CHECKING:
-    from claude_agent_sdk import ClaudeAgentOptions, Message
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
@@ -38,6 +34,11 @@ from claude_agent_sdk import (
     UserMessage,
     query,
 )
+
+from biff.testing import Transcript
+
+if TYPE_CHECKING:
+    from claude_agent_sdk import Message
 
 _MCP_TOOL_PREFIX = "mcp__biff__"
 

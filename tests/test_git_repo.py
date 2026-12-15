@@ -10,6 +10,7 @@ suite-wide by the autouse ``_confine_git_walk`` fixture in conftest.py.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,7 +21,6 @@ from tests.git_checkout import make_repo, run_git
 
 if TYPE_CHECKING:
     import pytest
-import os
 
 
 class TestGetRepoCommonRoot:

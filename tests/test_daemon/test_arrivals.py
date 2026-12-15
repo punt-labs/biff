@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.client.errors import DaemonError
 from biff.relay import LocalRelay
 from tests.test_daemon.consuming import ConsumingRelay
 
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
     from tests.test_daemon.conftest import Harness
-from biff.client.errors import DaemonError
 
 _WAIT = 5.0
 

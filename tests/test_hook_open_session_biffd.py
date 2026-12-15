@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 
 from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
+from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook import _open_session
 from tests._unused import unused
 
 if TYPE_CHECKING:
     import pytest
-from biff.plugins.claude_code import hook
 
 
 class _Recording:

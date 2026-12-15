@@ -14,12 +14,17 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
+from typer.testing import CliRunner
 
+from biff.__main__ import app
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.chunking import chunk_message
 from biff.formatting import _NO_PRINTABLE_TEXT
+from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from tests._daemon_rig import DaemonCaller, DaemonRig, kai, relay, rig, running, state
@@ -31,13 +36,7 @@ if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
     from biff.relay_port import Relay
     from biff.server.state import ServerState
-from unittest.mock import patch
 
-from typer.testing import CliRunner
-
-from biff.__main__ import app
-from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
 _HOME_ERIC_PROJECT = "/home/eric/project"
 _HOME_KAI = "/home/kai"

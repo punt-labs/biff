@@ -13,6 +13,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from fastmcp.client.transports import StdioTransport
 
 from biff.testing.caller import StampedClient, caller_for
 
@@ -22,7 +23,6 @@ if TYPE_CHECKING:
     from tests._biffd_process import Biffd
 
     from ._client import SDKClient
-from fastmcp.client.transports import StdioTransport
 
 pytestmark = pytest.mark.sdk
 
