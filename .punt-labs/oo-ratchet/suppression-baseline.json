@@ -1,12 +1,12 @@
 {
-  "total": 58,
+  "total": 56,
   "by_category": {
     "noqa": 26,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 11,
     "file_level": 1,
-    "per_file_ignores": 20
+    "per_file_ignores": 18
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -63,10 +63,10 @@
       "noqa": 1
     },
     "tools/check_python_docs.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "tools/test_changed.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "tests/test_hooks_registration.py": {
       "per_file_ignores": 1
@@ -99,5 +99,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T03:11:35Z"
+  "updated_at": "2026-12-15T03:13:17Z"
 }

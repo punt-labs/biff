@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -80,8 +81,12 @@ def select_tests(root: Path, staged: set[Path]) -> list[Path] | None:
 
 def main() -> int:
     """Run the affected subset with pytest's default marker filter."""
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is not on PATH"
+        raise FileNotFoundError(msg)
     names = subprocess.check_output(
-        ["git", "diff", "--cached", "--no-renames", "--name-only", "-z"]
+        [git, "diff", "--cached", "--no-renames", "--name-only", "-z"]
     )
     selected = select_tests(
         Path.cwd(), {Path(os.fsdecode(name)) for name in names.split(b"\0") if name}
