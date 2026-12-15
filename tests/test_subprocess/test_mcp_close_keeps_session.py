@@ -17,7 +17,7 @@ import psutil
 import pytest
 from fastmcp.client.transports import StdioTransport
 
-from biff.config import get_repo_slug, sanitize_repo_name
+from biff.git_repo import get_repo_slug, sanitize_repo_name
 from biff.models import WallPost
 from biff.nats_relay import NatsRelay
 from biff.session_routing import SessionRouting

@@ -15,9 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from biff._stdlib import effective_marker, enablement_status
-from biff.config import find_git_root, is_enabled, resolve_relay_config
+from biff._stdlib import effective_marker, enablement_status, is_enabled
+from biff.config import resolve_relay_config
 from biff.config_failure import ConfigFailure
+from biff.git_root import find_git_root
 from biff.marker_paths import enabled_marker_path
 from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
     from biff.models import RelayAuth
     from biff.plugins.contract import PluginRegistry
+    from biff.plugins.deployments_port import CheckoutDeployments
 
 PLUGIN_ID = "biff@punt-labs"
 COMMANDS_DIR = Path.home() / ".claude" / "commands"
@@ -316,16 +318,14 @@ def _check_enabled() -> CheckResult:
         )
 
 
-def _check_git_hooks() -> CheckResult:
+def _check_git_hooks(deployments: CheckoutDeployments) -> CheckResult:
     """Check biff git hooks are deployed (informational)."""
     repo_root = find_git_root()
     if repo_root is None:
         return CheckResult("Git hooks", False, "not in a git repo", required=False)
     if skipped := _skipped_unless_project_scope("Git hooks", repo_root):
         return skipped
-    from biff.git_hooks import check_git_hooks
-
-    missing = check_git_hooks(repo_root)
+    missing = deployments.missing_hooks(repo_root)
     if not missing:
         return CheckResult("Git hooks", True, "all deployed", required=False)
     return CheckResult(
@@ -336,7 +336,7 @@ def _check_git_hooks() -> CheckResult:
     )
 
 
-def _check_ci_workflow() -> CheckResult:
+def _check_ci_workflow(deployments: CheckoutDeployments) -> CheckResult:
     """Check biff CI notification workflow is deployed (informational)."""
     repo_root = find_git_root()
     if repo_root is None:
@@ -348,9 +348,7 @@ def _check_ci_workflow() -> CheckResult:
         )
     if skipped := _skipped_unless_project_scope("CI workflow", repo_root):
         return skipped
-    from biff.ci_workflow import check_ci_workflow
-
-    if check_ci_workflow(repo_root):
+    if deployments.workflow_current(repo_root):
         return LocalRelayCheck.ci_workflow(repo_root)
     return CheckResult(
         "CI workflow",
@@ -400,10 +398,11 @@ class Diagnostics:
             _check_relay,
             _check_biff_file,
             _check_enabled,
-            _check_git_hooks,
-            _check_ci_workflow,
         ):
             yield check()
+        deployments = self._plugins.deployments()
+        yield _check_git_hooks(deployments)
+        yield _check_ci_workflow(deployments)
         for installer in self._plugins.installers():
             yield from installer.check(self._user_override)
 

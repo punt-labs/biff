@@ -10,7 +10,7 @@ from biff import commands
 from biff.cli_context import CliContext
 from biff.cli_daemon_wire import WireResult
 from biff.commands.inbox import Inbox
-from biff.formatting import format_read
+from biff.history_format import format_read
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.session_id import CLI_ROLE

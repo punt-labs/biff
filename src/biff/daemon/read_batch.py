@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple, Self, final
 from pydantic import JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
 
-from biff.formatting import format_read
+from biff.history_format import format_read
 
 if TYPE_CHECKING:
     from biff.models import Message

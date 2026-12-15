@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from biff.cli_daemon_doctor import DaemonChecks, DaemonDiagnostics
-from biff.plugins.contract import CheckResult, PluginRegistry
+from biff.plugins.contract import CheckResult
 from biff.run_dir import RunDir
 from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.host import Detection
+from tests._deployed_registry import deployed_registry
 from tests.test_supervision.fake_backend import FakeBackend, RaisingBackend
 
 if TYPE_CHECKING:
@@ -226,6 +227,10 @@ class TestWithoutAServiceManager:
         assert checks(None, run_dir, biffd_port)["biffd running"].passed
 
 
+def _other_ok(*_args: object) -> CheckResult:
+    return CheckResult("other", True, "ok")
+
+
 def test_diagnostics_prints_the_daemon_checks(
     unit: FakeBackend,
     run_dir: RunDir,
@@ -245,9 +250,7 @@ def test_diagnostics_prints_the_daemon_checks(
         "_check_git_hooks",
         "_check_ci_workflow",
     ):
-        monkeypatch.setattr(
-            f"biff.doctor.{name}", lambda: CheckResult("other", True, "ok")
-        )
+        monkeypatch.setattr(f"biff.doctor.{name}", _other_ok)
     run_dir.write_port(biffd_port)
     source = DaemonChecks(Detection("found", unit, ""), run_dir, CLIENT_VERSION)
 
@@ -255,7 +258,7 @@ def test_diagnostics_prints_the_daemon_checks(
         return source
 
     monkeypatch.setattr(DaemonChecks, "for_host", staticmethod(for_host))
-    DaemonDiagnostics(PluginRegistry()).run()
+    DaemonDiagnostics(deployed_registry()).run()
     out = capsys.readouterr().out
     assert all(f"{name}:" in out for name in NAMES)
 
@@ -431,9 +434,7 @@ class TestDoctorExitStatus:
             "_check_git_hooks",
             "_check_ci_workflow",
         ):
-            monkeypatch.setattr(
-                f"biff.doctor.{name}", lambda: CheckResult("other", True, "ok")
-            )
+            monkeypatch.setattr(f"biff.doctor.{name}", _other_ok)
 
     def _run(
         self,
@@ -453,7 +454,7 @@ class TestDoctorExitStatus:
             return source
 
         monkeypatch.setattr(DaemonChecks, "for_host", staticmethod(for_host))
-        code = DaemonDiagnostics(PluginRegistry()).run()
+        code = DaemonDiagnostics(deployed_registry()).run()
         return code, capsys.readouterr().out
 
     def test_a_version_mismatch_exits_1_and_does_not_say_all_passed(

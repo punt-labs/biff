@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.config import find_git_root, load_cli_config
+from biff.config import load_cli_config
+from biff.git_root import find_git_root
 from biff.identity import resolve_mcp_identity
 
 if TYPE_CHECKING:

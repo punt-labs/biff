@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from biff.formatting import (
+from biff.history_format import (
     _format_duration,
     _format_timestamp,
     format_last as _format_last,

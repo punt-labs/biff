@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import biff.commands.talk as talk_commands
 from biff.command_result import CommandResult
-from biff.formatting import HEADER_PREFIX, address_label, format_talk_end, visible_text
+from biff.formatting import address_label, format_talk_end, header_line, visible_text
 from biff.line_notes import LineNotes
 from biff.line_report import LineReport
 from biff.log_hint import LOG_HINT
@@ -147,11 +147,13 @@ class TalkReadout:
         something arrived.
         """
         lines: list[str] = [
-            f"{HEADER_PREFIX}{SenderText.quoted(invite.user)} wants to talk — "
-            + (
-                f"{invite.accept_command} to accept"
-                if invite.accept_command
-                else "its address is not one `talk` accepts: run who"
+            header_line(
+                f"{SenderText.quoted(invite.user)} wants to talk — "
+                + (
+                    f"{invite.accept_command} to accept"
+                    if invite.accept_command
+                    else "its address is not one `talk` accepts: run who"
+                )
             )
             for _user, invite in sorted(self.drain.pending.items())
         ]
@@ -160,7 +162,7 @@ class TalkReadout:
             if notif.is_end:
                 lines.append(format_talk_end(label))
             elif notif.nbody:
-                lines.append(f"{HEADER_PREFIX}{label}: {visible_text(notif.nbody)}")
+                lines.append(header_line(f"{label}: {visible_text(notif.nbody)}"))
         return "\n".join(lines)
 
     def text(self) -> str:

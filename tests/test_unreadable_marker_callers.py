@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 
 from biff import doctor
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.models import BiffConfig
 from biff.plugins.claude_code import _hook_entry, hook
 from biff.plugins.contract import CheckResult
+from biff.plugins.deployments_port import CheckoutDeployments
 from biff.relay import LocalRelay
 from biff.relay_select import RelaySelector
 
@@ -29,7 +31,7 @@ def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
     (directory / "enabled").write_text("")
     directory.chmod(0)
     monkeypatch.setattr(doctor, "find_git_root", lambda: tmp_path)
-    monkeypatch.setattr("biff._stdlib.find_git_root", lambda: tmp_path)
+    monkeypatch.setattr("biff.git_root.find_git_root", lambda: tmp_path)
     yield tmp_path
     directory.chmod(0o700)
 
@@ -56,9 +58,9 @@ def test_doctor_fails_the_required_enabled_check_on_an_unreadable_marker(
 
 @pytest.mark.parametrize("check", [doctor._check_git_hooks, doctor._check_ci_workflow])
 def test_the_project_scope_checks_say_the_enablement_is_unreadable(
-    unreadable: Path, check: Callable[[], CheckResult]
+    unreadable: Path, check: Callable[[CheckoutDeployments], CheckResult]
 ) -> None:
-    message = check().message
+    message = check(GitCheckoutDeployments()).message
 
     assert message.startswith("skipped (enablement unreadable: ")
     assert str(unreadable / ".punt-labs" / "biff") in message

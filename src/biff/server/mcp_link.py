@@ -92,6 +92,68 @@ class _Pending:
 
 
 @final
+class MailSettlement:
+    """Holds each session's read mail until a timer or the next request confirms it.
+
+    The tool's text reaches the client some time after the tool returns, and
+    nothing here can see that happen, so biffd is told the mail was delivered
+    only when the process has outlived the reply by ``settle_seconds`` or the
+    session makes its next request.
+    """
+
+    __slots__ = ("_pending", "_settle_seconds", "_timers")
+
+    _settle_seconds: float
+    _pending: dict[str, _Pending]
+    _timers: set[asyncio.Task[None]]
+
+    def __new__(cls, settle_seconds: float) -> Self:
+        """Settle a read *settle_seconds* after it was served."""
+        self = super().__new__(cls)
+        self._settle_seconds = settle_seconds
+        self._pending = {}
+        self._timers = set()
+        return self
+
+    def hold(self, session_id: str, held: HeldReply, then: Action) -> None:
+        """Keep *held* unconfirmed for *session_id*; *then* runs once it is."""
+        timer = asyncio.create_task(self._settle_later(session_id))
+        self._timers.add(timer)
+        timer.add_done_callback(self._timers.discard)
+        self._pending[session_id] = _Pending(held, then, timer)
+
+    async def settle(self, session_id: str) -> None:
+        """Confirm the mail *session_id* last read, then run what follows."""
+        pending = self._pending.pop(session_id, None)
+        if pending is None:
+            return
+        if pending.timer is not asyncio.current_task():
+            pending.timer.cancel()
+        try:
+            await pending.held.confirm()
+            await pending.then()
+        except (*FAILURES, DaemonError) as exc:
+            # biffd's message can name another user: say only why.
+            logger.warning(
+                "mail read is not confirmed to biffd yet: %s",
+                UnloggableError.loggable(exc),
+                exc_info=UnloggableError.traceable(exc),
+            )
+
+    async def close(self, *, settle_reads: bool) -> None:
+        """Drop what is pending; with *settle_reads*, let the running timers end."""
+        if settle_reads:
+            await asyncio.gather(*self._timers, return_exceptions=True)
+        for pending in self._pending.values():
+            pending.timer.cancel()
+        self._pending.clear()
+
+    async def _settle_later(self, session_id: str) -> None:
+        await asyncio.sleep(self._settle_seconds)
+        await self.settle(session_id)
+
+
+@final
 class McpLink:
     """Asks biffd on behalf of the one session a ``biff mcp`` process serves.
 
@@ -117,20 +179,16 @@ class McpLink:
         "_cwd",
         "_lock",
         "_looks",
-        "_pending",
-        "_settle_seconds",
-        "_settlements",
+        "_settlement",
         "_user",
     )
 
     _user: str
     _cwd: str
     _connect: Connect
-    _settle_seconds: float
     _clients: dict[str, DaemonConnection]
     _looks: McpLooks
-    _pending: dict[str, _Pending]
-    _settlements: set[asyncio.Task[None]]
+    _settlement: MailSettlement
     _lock: asyncio.Lock
 
     def __new__(
@@ -146,11 +204,9 @@ class McpLink:
         self._user = user
         self._cwd = cwd
         self._connect = connect
-        self._settle_seconds = settle_seconds
         self._clients = {}
         self._looks = McpLooks(self.open)
-        self._pending = {}
-        self._settlements = set()
+        self._settlement = MailSettlement(settle_seconds)
         self._lock = asyncio.Lock()
         return self
 
@@ -178,6 +234,7 @@ class McpLink:
                 server cannot read.
             DaemonError: biffd refused the request.
         """
+        await self._settlement.settle(session_id)
         held = await self._request(session_id, method, params)
         await held.confirm()
         return Reply.parse(held.result)
@@ -210,12 +267,10 @@ class McpLink:
                 server cannot read.
             DaemonError: biffd refused the request.
         """
+        await self._settlement.settle(session_id)
         held = await self._request(session_id, "read", {})
         reply = Reply.parse(held.result)
-        timer = asyncio.create_task(self._settle_later(session_id))
-        self._settlements.add(timer)
-        timer.add_done_callback(self._settlements.discard)
-        self._pending[session_id] = _Pending(held, then, timer)
+        self._settlement.hold(session_id, held, then)
         return reply
 
     async def close(self, *, settle_reads: bool = False) -> None:
@@ -223,11 +278,7 @@ class McpLink:
 
         biffd detaches the sessions and keeps them.
         """
-        if settle_reads:
-            await asyncio.gather(*self._settlements, return_exceptions=True)
-        for pending in self._pending.values():
-            pending.timer.cancel()
-        self._pending.clear()
+        await self._settlement.close(settle_reads=settle_reads)
         clients, self._clients = list(self._clients.values()), {}
         await self._looks.close()
         await asyncio.gather(*(c.close() for c in clients), return_exceptions=True)
@@ -235,7 +286,6 @@ class McpLink:
     async def _request(
         self, session_id: str, method: str, params: dict[str, JsonValue]
     ) -> HeldReply:
-        await self._settle(session_id)
         try:
             client = await self._client(session_id)
         except ConnectionLostError:
@@ -261,7 +311,7 @@ class McpLink:
     async def _client(self, session_id: str) -> DaemonConnection:
         async with self._lock:
             for other in [sid for sid in self._clients if sid != session_id]:
-                await self._settle(other)
+                await self._settlement.settle(other)
                 await self._clients.pop(other).close()
             held = self._clients.get(session_id)
             if held is None:
@@ -274,25 +324,3 @@ class McpLink:
                 held = await self._connect(identity)
                 self._clients[session_id] = held
             return held
-
-    async def _settle_later(self, session_id: str) -> None:
-        await asyncio.sleep(self._settle_seconds)
-        await self._settle(session_id)
-
-    async def _settle(self, session_id: str) -> None:
-        """Confirm the mail *session_id* last read, then run what follows."""
-        pending = self._pending.pop(session_id, None)
-        if pending is None:
-            return
-        if pending.timer is not asyncio.current_task():
-            pending.timer.cancel()
-        try:
-            await pending.held.confirm()
-            await pending.then()
-        except (*FAILURES, DaemonError) as exc:
-            # biffd's message can name another user: say only why.
-            logger.warning(
-                "mail read is not confirmed to biffd yet: %s",
-                UnloggableError.loggable(exc),
-                exc_info=UnloggableError.traceable(exc),
-            )

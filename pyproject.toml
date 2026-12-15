@@ -335,7 +335,9 @@ prefixes = [
     "cli_daemon",
     "cli_daemon_doctor",
     "cli_direct_wall",
+    "cli_enablement_report",
     "cli_events",
+    "cli_pump_task",
     "cli_install",
     "cli_key",
     "cli_link",
@@ -365,6 +367,7 @@ prefixes = [
     "_entry",
     "_stdlib",
     "active_marker",
+    "git_repo",
     "atomic_file",
     "unread_file",
     "config",
@@ -425,6 +428,8 @@ prefixes = [
     "hooks_notice",
     "failure_log",
     "formatting",
+    "history_format",
+    "wall_format",
     "frame_ack",
     "frame_base",
     "frame_client",
@@ -438,6 +443,7 @@ prefixes = [
     "logging_config",
     "marker_error",
     "marker_paths",
+    "git_root",
     "repo_toggle_port",
     "config_files_port",
     "models",
@@ -552,7 +558,9 @@ prefixes = [
     "daemon.attachment",
     "daemon.channel_check_methods",
     "daemon.check_hop",
+    "daemon.check_requests",
     "daemon.connection",
+    "daemon.connection_hold",
     "daemon.credentials_home_resolver",
     "daemon.handback",
     "daemon.heartbeat",
@@ -560,9 +568,13 @@ prefixes = [
     "daemon.mail_transfer",
     "daemon.methods",
     "daemon.orgs",
+    "daemon.periodic_sweep",
     "daemon.plan_method",
     "daemon.presence",
     "daemon.push_feed",
+    "daemon.read_method",
+    "daemon.wake_pokes",
+    "daemon.reconcile_loop",
     "daemon.read_steps",
     "daemon.relay_identity",
     "daemon.relays",
@@ -806,6 +818,7 @@ prefixes = [
     "_enablement_rollback.undo",
     "_vendored_guide",
     "caller_stamp",
+    "checkout_deployments",
     "ci_workflow",
     "deferred_vault",
     "git_hooks",
@@ -852,6 +865,7 @@ imports = [
 prefixes = [
     "plugins",
     "plugins.contract",
+    "plugins.deployments_port",
 ]
 imports = [
     "core_domain",
@@ -897,7 +911,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 37
+allow = 33
 
 [tool.oo-ratchet.goal.design]
 allow = 8
@@ -906,7 +920,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 29
+allow = 20
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82

@@ -204,7 +204,8 @@ def test_enable_error_does_not_log_success_or_exception_content(
     caplog.set_level(logging.INFO, logger="biff.enablement")
     with (
         patch(
-            "biff.enablement.deploy_ci_workflow", side_effect=OSError("private-error")
+            "biff.checkout_deployments.deploy_ci_workflow",
+            side_effect=OSError("private-error"),
         ),
         pytest.raises(OSError),
     ):

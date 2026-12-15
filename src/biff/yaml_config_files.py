@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from biff.atomic_file import AtomicFile
 from biff.config import (
     ensure_gitignore_yaml,
     load_yaml_config,
     load_yaml_local,
     relay_layers_error,
     relay_section_to_write,
-    write_yaml_config,
 )
+from biff.git_repo import yaml_config_dir
+from biff.typed_yaml import PYYAML
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,7 +41,9 @@ class YamlConfigFiles:
         ``config.local.yaml`` is per-user, so it is kept out of git once
         ``.punt-labs/biff/`` exists.
         """
-        write_yaml_config(repo_root, data, local=local)
+        filename = ("config.yaml", "config.local.yaml")[local]
+        content = PYYAML.safe_dump(data, default_flow_style=False, sort_keys=False)
+        AtomicFile(yaml_config_dir(repo_root) / filename).write(content)
         ensure_gitignore_yaml(repo_root)
 
     def relay_section(

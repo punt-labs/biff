@@ -26,34 +26,22 @@ from typing import cast
 
 from biff import identity
 from biff._entry import Entry
-from biff._stdlib import (
-    find_git_root,
+from biff.config_error import ConfigFileError
+from biff.config_failure import ConfigFailure, FileProblem
+from biff.git_repo import (
     get_repo_common_root,
     get_repo_owner,
     get_repo_slug,
-    is_enabled,
-    remove_enabled_marker,
     sanitize_repo_name,
-    write_enabled_marker,
     yaml_config_dir,
 )
-from biff.atomic_file import AtomicFile
-from biff.config_error import ConfigFileError
-from biff.config_failure import ConfigFailure, FileProblem
+from biff.git_root import find_git_root
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_config_error import RelayConfigError
 from biff.relay_seed import RelaySeed, SecretStrength
 from biff.typed_yaml import PYYAML
 
-# Re-export stdlib functions so existing callers of biff.config still work.
-__all__ = [
-    "find_git_root",
-    "get_repo_slug",
-    "is_enabled",
-    "remove_enabled_marker",
-    "sanitize_repo_name",
-    "write_enabled_marker",
-]
+__all__ = ["ResolvedConfig", "load_cli_config", "load_mcp_config"]
 
 logger = logging.getLogger(__name__)
 
@@ -144,28 +132,6 @@ def _deep_merge(
         else:
             merged[key] = value
     return merged
-
-
-def merge_config(
-    shared: dict[str, object], local: dict[str, object]
-) -> dict[str, object]:
-    """Deep merge local overrides on top of shared config."""
-    return _deep_merge(shared, local)
-
-
-def write_yaml_config(
-    repo_root: Path, data: dict[str, object], *, local: bool = False
-) -> Path:
-    """Atomically write YAML config to ``.punt-labs/biff/``.
-
-    When *local* is ``True``, writes ``config.local.yaml``;
-    otherwise writes ``config.yaml``.  Returns the written path.
-    """
-    filename = "config.local.yaml" if local else "config.yaml"
-    path = yaml_config_dir(repo_root) / filename
-    content = PYYAML.safe_dump(data, default_flow_style=False, sort_keys=False)
-    AtomicFile(path).write(content)
-    return path
 
 
 def ensure_gitignore_yaml(repo_root: Path) -> None:
@@ -345,7 +311,7 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     relay_config = _relay_config()
     yaml_shared = load_yaml_config(repo_root)
     yaml_local = load_yaml_local(repo_root)
-    merged = merge_config(yaml_shared, yaml_local)
+    merged = _deep_merge(yaml_shared, yaml_local)
     relay = relay_config.RelayLayers.of(
         [("config.yaml", yaml_shared), ("config.local.yaml", yaml_local)]
     ).resolve()

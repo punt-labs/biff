@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 
 from pydantic import ValidationError
 
+from biff._formatting import terminal_safe
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNudge
-from biff.formatting import terminal_safe
 from biff.models import UserSession
 from biff.run_dir import RunDir
 

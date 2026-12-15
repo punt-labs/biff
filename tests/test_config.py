@@ -9,18 +9,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from biff._stdlib import _parse_repo_slug
 from biff.config import (
     _apply_env_relay_overrides,
     _ConfigFields,
     _resolve_relay_fields,
     _tls_env_override,
-    find_git_root,
-    get_repo_slug,
     load_cli_config,
     load_mcp_config,
-    sanitize_repo_name,
 )
+from biff.git_repo import _parse_repo_slug, get_repo_slug, sanitize_repo_name
 from biff.identity import GitHubIdentity
 from biff.models import RelayAuth
 
@@ -34,35 +31,6 @@ _CONFIG_LOGGER = "biff.config"
 _SKIP_AS_ROOT = pytest.mark.skipif(
     os.geteuid() == 0, reason="permission checks are meaningless as root"
 )
-
-# -- find_git_root --
-
-
-class TestFindGitRoot:
-    def test_finds_root(self, tmp_path: Path) -> None:
-        (tmp_path / ".git").mkdir()
-        assert find_git_root(tmp_path) == tmp_path
-
-    def test_finds_root_from_nested_dir(self, tmp_path: Path) -> None:
-        (tmp_path / ".git").mkdir()
-        nested = tmp_path / "a" / "b" / "c"
-        nested.mkdir(parents=True)
-        assert find_git_root(nested) == tmp_path
-
-    def test_returns_none_when_no_git(self, tmp_path: Path) -> None:
-        # Patch exists() so the parent walk never finds a .git directory.
-        # Without this, TMPDIR inside a git repo (e.g. .tmp/) causes the
-        # walk to find the host repo's .git.
-        orig_exists = Path.exists
-
-        def _no_git_exists(self: Path) -> bool:
-            if self.name == ".git":
-                return False
-            return orig_exists(self)
-
-        with patch.object(Path, "exists", _no_git_exists):
-            assert find_git_root(tmp_path) is None
-
 
 # -- _parse_repo_slug --
 

@@ -47,3 +47,15 @@ def test_a_valid_relay_section_is_a_mapping_with_its_type() -> None:
     section = YamlConfigFiles().relay_section("", "", "demo")
 
     assert section == {"type": "demo"}
+
+
+def test_saving_creates_the_config_directory_and_names_each_file(
+    tmp_path: Path,
+) -> None:
+    files = YamlConfigFiles()
+
+    files.save(tmp_path, {"a": 1}, local=False)
+    files.save(tmp_path, {"b": 2}, local=True)
+
+    names = sorted(p.name for p in (tmp_path / ".punt-labs" / "biff").iterdir())
+    assert names == [".gitignore", "config.local.yaml", "config.yaml"]

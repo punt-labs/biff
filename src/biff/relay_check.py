@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 from biff._entry import Entry
-from biff._stdlib import yaml_config_dir
 from biff.config import load_config_file, load_yaml_config
 from biff.config_error import ConfigFileError
+from biff.git_repo import yaml_config_dir
 from biff.plugins.contract import CheckResult
 from biff.relay_config import RelayFile, RelayLocation
 from biff.relay_config_error import RelayConfigError

@@ -8,10 +8,11 @@ biff._enablement_rollback.undo,setup,adapters,no,
 biff._entry,core,adapters,no,
 biff._formatting,core,domain,no,
 biff._nats_connection,daemon,adapters,no,
-biff._stdlib,core,adapters,yes,"541 lines of path, git and process helpers for hooks in one module; the IO helpers decide the ring"
+biff._stdlib,core,adapters,yes,"path, enablement-marker and process helpers for hooks in one module; the IO helpers decide the ring"
 biff._vendored_guide,setup,adapters,no,
 biff.active_marker,core,adapters,no,
 biff.atomic_file,core,adapters,no,
+biff.git_repo,core,adapters,no,
 biff.unread_file,core,adapters,no,
 biff.biffd_refused,mcp,domain,no,
 biff.caller_identity,core,domain,no,
@@ -23,6 +24,7 @@ biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply 
 biff.channel_unavailable,mcp,domain,no,
 biff.channel_ack_text,core,domain,no,
 biff.chunking,core,domain,no,
+biff.checkout_deployments,setup,adapters,no,
 biff.ci_workflow,setup,adapters,no,
 biff.cli_app,cli,entry,no,
 biff.cli_console,cli,adapters,no,
@@ -31,11 +33,13 @@ biff.cli_daemon,cli,entry,yes,"a `biff` subcommand implementation that wires the
 biff.cli_daemon_doctor,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_daemon_wire,cli,domain,no,
 biff.cli_direct_wall,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_enablement_report,cli,entry,no,
 biff.cli_display,cli,adapters,no,
 biff.cli_events,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_install,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_key,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_pump_task,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_repl,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_talk_outcome,cli,domain,no,
@@ -97,8 +101,10 @@ biff.daemon.arrivals_reading,daemon,application,no,
 biff.daemon.attachment,daemon,application,no,
 biff.daemon.channel_check_methods,daemon,application,no,
 biff.daemon.check_hop,daemon,application,no,
+biff.daemon.check_requests,daemon,application,no,
 biff.daemon.cli,daemon,entry,no,
 biff.daemon.connection,daemon,application,no,
+biff.daemon.connection_hold,daemon,application,no,
 biff.daemon.credentials_home_resolver,daemon,application,no,
 biff.daemon.durable_file,daemon,adapters,no,
 biff.daemon.environment,daemon,domain,no,
@@ -114,9 +120,13 @@ biff.daemon.methods,daemon,application,no,
 biff.daemon.orgs,daemon,application,no,
 biff.daemon.outbox,daemon,domain,no,
 biff.daemon.params,daemon,domain,no,
+biff.daemon.periodic_sweep,daemon,application,no,
 biff.daemon.plan_method,daemon,application,no,
 biff.daemon.presence,daemon,application,no,
 biff.daemon.push_feed,daemon,application,no,
+biff.daemon.read_method,daemon,application,no,
+biff.daemon.wake_pokes,daemon,application,no,
+biff.daemon.reconcile_loop,daemon,application,no,
 biff.daemon.read_batch,daemon,domain,no,
 biff.daemon.read_steps,daemon,application,no,
 biff.daemon.refusal,daemon,domain,no,
@@ -172,6 +182,8 @@ biff.enablement,setup,application,no,
 biff.ethos_team,core,adapters,yes,reads team YAML from disk; commands and formatting both use the role graph
 biff.failure_log,core,domain,yes,"a once-per-episode logging policy: state plus the logging module, no files or sockets"
 biff.formatting,core,domain,yes,"pure text building, but it reaches ethos_team, a YAML reader, for role names"
+biff.history_format,core,domain,no,
+biff.wall_format,core,domain,no,
 biff.frame_ack,core,domain,no,
 biff.frame_base,core,domain,no,
 biff.frame_client,core,domain,no,
@@ -188,6 +200,7 @@ biff.integration.wall_voice,cli,application,no,
 biff.invite_expiry,core,domain,no,
 biff.marker_error,core,domain,no,
 biff.marker_paths,core,domain,no,
+biff.git_root,core,domain,no,
 biff.repo_toggle_port,core,domain,no,
 biff.config_files_port,core,domain,no,
 biff.relay_config_error,core,domain,no,
@@ -257,6 +270,7 @@ biff.plugins.claude_code.statusline,plugins,adapters,no,
 biff.plugins.claude_code.warning_claim,plugins,adapters,no,
 biff.plugins.claude_code.warning_wording,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
+biff.plugins.deployments_port,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
 biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory

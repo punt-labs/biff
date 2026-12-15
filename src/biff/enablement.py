@@ -45,13 +45,6 @@ from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
-from biff.ci_workflow import (
-    check_ci_workflow,
-    check_workflow_destination,
-    deploy_ci_workflow,
-    remove_ci_workflow,
-)
-from biff.git_hooks import deploy_git_hooks, remove_git_hooks, resolve_hooks_dir
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.personal_targets import PersonalTargets
 
@@ -59,6 +52,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.plugins.contract import PermissionReport, PluginRegistry
+    from biff.plugins.deployments_port import CheckoutDeployments
 
 
 __all__ = ["DISABLED_MESSAGE", "ENABLED_MESSAGE", "EnablementChange", "RepoEnablement"]
@@ -143,10 +137,11 @@ class RepoEnablement:
     any other repo change; the local git hooks are per-clone machinery.
     """
 
-    __slots__ = ("_plugins", "_root", "_scope")
+    __slots__ = ("_deployments", "_plugins", "_root", "_scope")
 
     _root: Path
     _plugins: CheckoutPlugins
+    _deployments: CheckoutDeployments
 
     _scope: Scope
 
@@ -157,6 +152,7 @@ class RepoEnablement:
         self = super().__new__(cls)
         self._root = repo_root.resolve()
         self._plugins = CheckoutPlugins(self._root, plugins, scope == Scope.LOCAL)
+        self._deployments = plugins.deployments()
         self._scope = scope
         return self
 
@@ -199,14 +195,16 @@ class RepoEnablement:
         artifacts = CheckoutArtifacts(self._root, self._scope)
         if local and CheckoutArtifacts.holds_file(enabled_marker_path(self._root)):
             return self._inherit_project(artifacts.disabled)
-        if not local and resolve_hooks_dir(self._root) is None:
+        if not local and not self._deployments.hooks_dir_resolved(self._root):
             return EnablementChange(
                 ci_workflow_changed=False,
                 git_hooks_changed=(),
                 git_hooks_resolved=False,
             )
         if not local:
-            check_workflow_destination(self._root, replace=replace_workflow)
+            self._deployments.check_workflow_destination(
+                self._root, replace=replace_workflow
+            )
         artifacts.guide.validate(refresh=refresh)
         if local:
             self._verify_personal(artifacts, enable=True)
@@ -304,8 +302,8 @@ class RepoEnablement:
         each artifact reported.
         """
         local = self._plugins.local
-        ci_changed = False if local else deploy_ci_workflow(self._root)
-        hooks_changed = () if local else tuple(deploy_git_hooks(self._root))
+        ci_changed = False if local else self._deployments.deploy_workflow(self._root)
+        hooks_changed = () if local else self._deployments.deploy_hooks(self._root)
         changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
         if local:
             disabled = artifacts.disabled
@@ -356,18 +354,14 @@ class RepoEnablement:
         shared = CheckoutArtifacts.holds_file(enabled_marker_path(self._root))
         if local:
             self._verify_personal(artifacts, enable=False)
-        resolved = local or resolve_hooks_dir(self._root) is not None
+        resolved = local or self._deployments.hooks_dir_resolved(self._root)
         self._put_disable_flags(
             artifacts, opt_out=opt_out, over_shared=local and shared
         )
         marker_changed = artifacts.remove_marker()
         permissions = self._plugins.revoke()
-        hooks_changed = () if local else tuple(remove_git_hooks(self._root))
-        ci_changed = (
-            not local
-            and check_ci_workflow(self._root, allow_stale_triggers=True)
-            and remove_ci_workflow(self._root)
-        )
+        hooks_changed = () if local else self._deployments.remove_hooks(self._root)
+        ci_changed = not local and self._deployments.remove_workflow(self._root)
         import_changed = self._plugins.unregister_guides()
         CheckoutArtifacts.report(
             "disable",

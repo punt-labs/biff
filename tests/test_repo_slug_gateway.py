@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from biff import _stdlib
-from biff._stdlib import get_repo_slug
+from biff import git_repo
+from biff.git_repo import get_repo_slug
 
 _GATEWAY = "http://192.168.20.102:8081/github/"
 
@@ -151,7 +151,7 @@ def test_empty_url_entry_agrees_with_git(
         )
     effective = _git_stdout_lines(repo, "remote", "get-url", "--all", "origin")
     fetch_url = next((u for u in effective if u), "")
-    expected = _stdlib._parse_repo_slug(fetch_url)  # pyright: ignore[reportPrivateUsage]
+    expected = git_repo._parse_repo_slug(fetch_url)  # pyright: ignore[reportPrivateUsage]
     assert get_repo_slug(repo) == expected
 
 
@@ -172,7 +172,7 @@ def test_effective_list_decides_what_an_empty_entry_means(
         assert args == ("remote", "get-url", "--all", "origin")
         return [f"{_EX}{n}.git" if n else "" for n in effective]
 
-    monkeypatch.setattr(_stdlib, "_git_lines", fake)
+    monkeypatch.setattr(git_repo, "_git_lines", fake)
     assert get_repo_slug(Path()) == slug
 
 
@@ -186,7 +186,7 @@ def test_expansion_is_not_computed_when_the_raw_url_parses(
         calls.append(args)
         return real(root, *args)
 
-    real = _stdlib._git_lines  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(_stdlib, "_git_lines", counting)
+    real = git_repo._git_lines  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(git_repo, "_git_lines", counting)
     assert get_repo_slug(repo) == "team/project"
     assert len(calls) == 1

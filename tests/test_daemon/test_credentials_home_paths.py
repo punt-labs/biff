@@ -133,7 +133,7 @@ async def test_one_resolution_step_serves_connections_restores_sweeps_and_spills
         )
         with pytest.raises(RelayConflictError, match="BIFF_RELAY_URL"):
             await core.resolver.resolve(hello)
-        sweeper = daemon._sweeper  # pyright: ignore[reportPrivateUsage]
+        sweeper = daemon._sweeper._sweeper  # pyright: ignore[reportPrivateUsage]
         assert sweeper._resolver is core.resolver  # pyright: ignore[reportPrivateUsage]
     finally:
         await daemon.stop()

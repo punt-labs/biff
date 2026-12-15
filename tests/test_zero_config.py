@@ -7,14 +7,10 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
-import yaml
 
 from biff._stdlib import (
-    get_repo_owner,
     is_enabled,
-    remove_enabled_marker,
     write_enabled_marker,
-    yaml_config_dir,
 )
 from biff.config import (
     _deep_merge,
@@ -22,10 +18,9 @@ from biff.config import (
     load_cli_config,
     load_yaml_config,
     load_yaml_local,
-    merge_config,
-    write_yaml_config,
 )
 from biff.config_error import ConfigFileError
+from biff.git_repo import get_repo_owner, yaml_config_dir
 from biff.identity import GitHubIdentity
 from biff.marker_paths import enabled_marker_path
 from biff.models import RelayAuth
@@ -34,24 +29,24 @@ from biff.models import RelayAuth
 
 
 class TestGetRepoOwner:
-    @patch("biff._stdlib.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.git_repo.get_repo_slug", return_value="punt-labs/biff")
     def test_extracts_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "punt-labs"
 
-    @patch("biff._stdlib.get_repo_slug", return_value=None)
+    @patch("biff.git_repo.get_repo_slug", return_value=None)
     def test_no_remote_returns_none(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) is None
 
-    @patch("biff._stdlib.get_repo_slug", return_value="jmf-pobox/biff")
+    @patch("biff.git_repo.get_repo_slug", return_value="jmf-pobox/biff")
     def test_fork_returns_fork_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "jmf-pobox"
 
-    @patch("biff._stdlib.get_repo_slug", return_value="my.org/repo")
+    @patch("biff.git_repo.get_repo_slug", return_value="my.org/repo")
     def test_dots_sanitized(self, _mock: object, tmp_path: Path) -> None:
         """Dots in owner name are replaced with dashes for NATS safety."""
         assert get_repo_owner(tmp_path) == "my-org"
 
-    @patch("biff._stdlib.get_repo_slug", return_value="UPPER/repo")
+    @patch("biff.git_repo.get_repo_slug", return_value="UPPER/repo")
     def test_preserves_case(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "UPPER"
 
@@ -129,20 +124,11 @@ class TestEnabledMarker:
         write_enabled_marker(tmp_path)
         assert enabled_marker_path(tmp_path).exists()
 
-    def test_remove_deletes_marker(self, tmp_path: Path) -> None:
-        write_enabled_marker(tmp_path)
-        remove_enabled_marker(tmp_path)
-        assert not enabled_marker_path(tmp_path).exists()
-
-    def test_remove_missing_is_idempotent(self, tmp_path: Path) -> None:
-        remove_enabled_marker(tmp_path)  # no error when absent
-        assert not enabled_marker_path(tmp_path).exists()
-
     def test_roundtrip_with_is_enabled(self, tmp_path: Path) -> None:
         with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
             write_enabled_marker(tmp_path)
             assert is_enabled(tmp_path) is True
-            remove_enabled_marker(tmp_path)
+            enabled_marker_path(tmp_path).unlink()
             assert is_enabled(tmp_path) is False
 
 
@@ -206,14 +192,14 @@ class TestLoadYamlLocal:
             load_yaml_local(tmp_path)
 
 
-# ── merge_config / _deep_merge ─────────────────────────────────────
+# ── _deep_merge ─────────────────────────────────────
 
 
 class TestMergeConfig:
     def test_local_overrides_shared(self) -> None:
         shared: dict[str, object] = {"enabled": True, "relay": {"url": "a"}}
         local: dict[str, object] = {"enabled": False}
-        merged = merge_config(shared, local)
+        merged = _deep_merge(shared, local)
         assert merged["enabled"] is False
         assert isinstance(merged["relay"], dict)
         assert merged["relay"]["url"] == "a"
@@ -223,7 +209,7 @@ class TestMergeConfig:
             "relay": {"url": "tls://demo", "auth": {"token": "abc"}}
         }
         local: dict[str, object] = {"relay": {"url": "tls://custom"}}
-        merged = merge_config(shared, local)
+        merged = _deep_merge(shared, local)
         assert isinstance(merged["relay"], dict)
         assert merged["relay"]["url"] == "tls://custom"
         # Auth from shared should survive the merge
@@ -232,18 +218,18 @@ class TestMergeConfig:
 
     def test_empty_local(self) -> None:
         shared: dict[str, object] = {"enabled": True}
-        merged = merge_config(shared, {})
+        merged = _deep_merge(shared, {})
         assert merged == shared
 
     def test_empty_shared(self) -> None:
         local: dict[str, object] = {"enabled": True}
-        merged = merge_config({}, local)
+        merged = _deep_merge({}, local)
         assert merged == local
 
     def test_local_adds_new_keys(self) -> None:
         shared: dict[str, object] = {"relay": {"url": "a"}}
         local: dict[str, object] = {"peers": {"orgs": ["punt-labs"]}}
-        merged = merge_config(shared, local)
+        merged = _deep_merge(shared, local)
         assert "relay" in merged
         assert "peers" in merged
 
@@ -251,7 +237,7 @@ class TestMergeConfig:
         """When local has a non-dict where shared has a dict, replace."""
         shared: dict[str, object] = {"relay": {"url": "a"}}
         local: dict[str, object] = {"relay": "disabled"}
-        merged = merge_config(shared, local)
+        merged = _deep_merge(shared, local)
         assert merged["relay"] == "disabled"
 
 
@@ -265,31 +251,6 @@ class TestDeepMerge:
         assert isinstance(inner["b"], dict)
         assert inner["b"]["c"] == 99
         assert inner["b"]["d"] == 2
-
-
-# ── write_yaml_config ──────────────────────────────────────────────
-
-
-class TestWriteYamlConfig:
-    def test_writes_shared_config(self, tmp_path: Path) -> None:
-        data: dict[str, object] = {"relay": {"url": "tls://example.com"}}
-        path = write_yaml_config(tmp_path, data)
-        assert path == tmp_path / ".punt-labs" / "biff" / "config.yaml"
-        assert path.exists()
-        loaded = yaml.safe_load(path.read_text())
-        assert loaded["relay"]["url"] == "tls://example.com"
-
-    def test_writes_local_config(self, tmp_path: Path) -> None:
-        data: dict[str, object] = {"enabled": True}
-        path = write_yaml_config(tmp_path, data, local=True)
-        assert path.name == "config.local.yaml"
-        loaded = yaml.safe_load(path.read_text())
-        assert loaded["enabled"] is True
-
-    def test_creates_directory(self, tmp_path: Path) -> None:
-        data: dict[str, object] = {"enabled": True}
-        path = write_yaml_config(tmp_path, data)
-        assert path.parent.exists()
 
 
 # ── ensure_gitignore_yaml ──────────────────────────────────────────

@@ -32,7 +32,8 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
     from biff.daemon.attachment import Attachment
-    from biff.daemon.methods import Acknowledge, Methods
+    from biff.daemon.methods import Methods
+    from biff.daemon.read_method import Acknowledge
     from biff.daemon.relays import RelayPool
     from biff.daemon.resolver import SessionResolver
     from biff.daemon.sessions import SessionTable

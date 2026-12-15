@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff import enablement
+from biff import checkout_deployments
 from biff._cli_runtime import CliInvocation
 from biff._stdlib import effective_marker
 from biff.enablement import RepoEnablement
@@ -133,7 +133,7 @@ class TestEnable:
         def boom(_root: Path) -> bool:
             raise OSError("disk full")
 
-        monkeypatch.setattr("biff.enablement.deploy_ci_workflow", boom)
+        monkeypatch.setattr("biff.checkout_deployments.deploy_ci_workflow", boom)
 
         with pytest.raises(OSError, match="disk full"):
             RepoEnablement(
@@ -151,7 +151,7 @@ class TestEnable:
         def boom(_root: Path) -> list[str]:
             raise OSError("hooks unwritable")
 
-        monkeypatch.setattr("biff.enablement.deploy_git_hooks", boom)
+        monkeypatch.setattr("biff.checkout_deployments.deploy_git_hooks", boom)
 
         with pytest.raises(OSError, match="hooks unwritable"):
             RepoEnablement(
@@ -416,7 +416,7 @@ class TestPermissions:
         def boom(_root: Path) -> list[str]:
             raise OSError(13, "Permission denied")
 
-        monkeypatch.setattr(enablement, "remove_git_hooks", boom)
+        monkeypatch.setattr(checkout_deployments, "remove_git_hooks", boom)
         with pytest.raises(OSError, match="Permission denied"):
             RepoEnablement(
                 tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT

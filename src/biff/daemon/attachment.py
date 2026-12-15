@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from biff.daemon.connection_hold import ConnectionHold
+
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable
@@ -13,30 +15,22 @@ if TYPE_CHECKING:
 __all__ = ["Attachment"]
 
 
-def _ignore() -> None:
-    """Do nothing: the default reaction to being replaced."""
-
-
 @final
 class Attachment:
     """A connection bound to one session for the length of the connection."""
 
-    __slots__ = ("_on_ended", "_on_replaced", "_run", "_session", "_subscription")
+    __slots__ = ("_hold", "_run", "_session")
 
     _session: Session
     _run: str
-    _subscription: asyncio.Task[None] | None
-    _on_replaced: Callable[[], None]
-    _on_ended: Callable[[], None]
+    _hold: ConnectionHold
 
     def __new__(cls, session: Session, run: str) -> Self:
         """Attach to *session* as the run *run* ("" when the client claims none)."""
         self = super().__new__(cls)
         self._session = session
         self._run = run
-        self._subscription = None
-        self._on_replaced = _ignore
-        self._on_ended = _ignore
+        self._hold = ConnectionHold()
         return self
 
     @property
@@ -55,11 +49,11 @@ class Attachment:
 
     def on_replaced(self, callback: Callable[[], None]) -> None:
         """Call *callback* when a newer run replaces this connection's run."""
-        self._on_replaced = callback
+        self._hold.on_replaced(callback)
 
     def on_ended(self, callback: Callable[[], None]) -> None:
         """Call *callback* when the session this connection is bound to ends."""
-        self._on_ended = callback
+        self._hold.on_ended(callback)
 
     def replaced_by(self, run: str) -> bool:
         """Whether a hello for *run* replaces the run this connection claims."""
@@ -67,26 +61,19 @@ class Attachment:
 
     def replace(self) -> None:
         """Release the subscription and tell the owner this run is over."""
-        self.release_subscription()
-        self._on_replaced()
+        self._hold.replace()
 
     def end(self) -> None:
         """Release the subscription and tell the owner the session is over."""
-        self.release_subscription()
-        self._on_ended()
+        self._hold.end()
 
     def hold_subscription(self, task: asyncio.Task[None]) -> bool:
         """Keep *task* as this connection's subscription; refuse a second one."""
-        if self._subscription is not None:
-            return False
-        self._subscription = task
-        return True
+        return self._hold.hold_subscription(task)
 
     def release_subscription(self) -> None:
         """Stop this connection's subscription, if it has one."""
-        if self._subscription is not None:
-            self._subscription.cancel()
-            self._subscription = None
+        self._hold.release_subscription()
 
     def detach(self) -> None:
         """Release the connection's hold; the session stays, dormant if alone."""

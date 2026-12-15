@@ -202,7 +202,7 @@ _ALLOWED: dict[_Key, str] = {
     ("_enablement_rollback/undo.py", "UndoWrite.restore", "exception()"): (
         "restores local files"
     ),
-    ("_stdlib.py", "get_repo_common_root", "exc_info=True"): (
+    ("git_repo.py", "get_repo_common_root", "exc_info=True"): (
         "the git subprocess runs in this process only"
     ),
     ("client/host.py", "HostConnector._discover.work", "exc_info=True"): (

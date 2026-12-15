@@ -7,6 +7,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Protocol, Self, cast, final, runtime_checkable
 
+from biff.daemon.reconcile_loop import ReconcileLoop
 from biff.daemon.talk_notices import TalkNotice
 from biff.daemon.tasks import spawn_supervised
 from biff.relay_errors import RELAY_ERRORS
@@ -89,25 +90,23 @@ class TalkFeed:
     __slots__ = (
         "_generation",
         "_handle",
-        "_interval",
         "_latch",
+        "_loop",
         "_notices",
         "_relay",
         "_session_key",
         "_subscribed",
         "_talk",
-        "_task",
     )
 
     _relay: Relay
     _session_key: str
     _talk: TalkState
     _notices: TalkNotices
-    _interval: float
     _handle: TalkSubscription | None
     _generation: int
     _latch: TalkNotifyLatch
-    _task: asyncio.Task[None] | None
+    _loop: ReconcileLoop
     _subscribed: asyncio.Event
 
     def __new__(
@@ -125,11 +124,12 @@ class TalkFeed:
         self._session_key = session_key
         self._talk = talk
         self._notices = notices
-        self._interval = interval
         self._handle = None
         self._generation = 0
         self._latch = TalkNotifyLatch.for_resubscribe(logger)
-        self._task = None
+        self._loop = ReconcileLoop(
+            f"talk {session_key}", interval, self._reconcile, self._unsubscribe
+        )
         self._subscribed = asyncio.Event()
         return self
 
@@ -137,8 +137,7 @@ class TalkFeed:
         """Begin feeding, unless running or the relay carries no talk."""
         if not isinstance(self._relay, TalkTransport):
             return
-        if self._task is None or self._task.done():
-            self._task = spawn_supervised(self._run(), f"talk {self._session_key}")
+        self._loop.start()
 
     async def ready(self) -> None:
         """Return once the subscription exists, or at once if there is no talk.
@@ -146,28 +145,13 @@ class TalkFeed:
         Frames are ephemeral: one that arrives before the subscription does is
         lost, so a client is told it is attached only after this returns.
         """
-        if isinstance(self._relay, TalkTransport) and self._task is not None:
+        if isinstance(self._relay, TalkTransport) and self._loop.running:
             await self._subscribed.wait()
 
     def stop(self) -> None:
         """Stop feeding and release the subscription."""
         self._unconfirm()
-        if self._task is not None:
-            self._task.cancel()
-            self._task = None
-
-    async def _run(self) -> None:
-        try:
-            while True:
-                try:
-                    await self._reconcile()
-                except Exception:
-                    # A bug here must not end talk for the session, nor go
-                    # unlogged: report it and try again on the next tick.
-                    logger.exception("talk subscription check failed")
-                await asyncio.sleep(self._interval)
-        finally:
-            await self._unsubscribe()
+        self._loop.stop()
 
     async def _reconcile(self) -> None:
         """Subscribe, or subscribe again when the relay dialled a new client."""

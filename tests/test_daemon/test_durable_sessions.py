@@ -142,7 +142,7 @@ async def _kill(daemon: BiffDaemon) -> None:
         await server.wait_closed()
     await daemon._core.pool.close()  # pyright: ignore[reportPrivateUsage]
     # Every task of a killed process stops with it, the sweep and the retry too.
-    sweep = daemon._sweep_task  # pyright: ignore[reportPrivateUsage]
+    sweep = daemon._sweeper._loop._task  # pyright: ignore[reportPrivateUsage]
     retry = daemon._restore._retry  # pyright: ignore[reportPrivateUsage]
     for task in (sweep, retry):
         if task is not None:
@@ -184,7 +184,7 @@ async def test_unread_session_mail_reaches_the_mailbox_after_a_daemon_restart(
     restarted = await _restart(harness)
     try:
         monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
-        await restarted.sweep_sessions()  # the session is dormant past retention
+        await restarted._sweeper.sweep()  # the session is dormant past retention
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
         assert (mailbox, await s.row_present()) == (["unread for the session"], False)
@@ -406,7 +406,7 @@ async def test_a_restored_session_resumes_its_retention_from_when_it_went_idle(
             "biff.daemon.session_sweep.RETENTION_SECONDS",
             timedelta(days=3).total_seconds(),
         )
-        await restarted.sweep_sessions()
+        await restarted._sweeper.sweep()
         assert (await s.row_present(), "s-old" in _records(harness)) == (False, False)
     finally:
         await restarted.stop()
@@ -423,7 +423,7 @@ async def test_a_session_that_had_a_connection_at_the_restart_gets_a_fresh_reten
             "biff.daemon.session_sweep.RETENTION_SECONDS",
             timedelta(days=3).total_seconds(),
         )
-        await restarted.sweep_sessions()
+        await restarted._sweeper.sweep()
         assert await s.row_present() is True
     finally:
         await restarted.stop()
@@ -526,7 +526,7 @@ async def test_a_crash_keeps_the_record_and_the_relays_mail_of_a_live_session(
     restarted = await _restart(harness, crash=True)
     try:
         monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
-        await restarted.sweep_sessions()
+        await restarted._sweeper.sweep()
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
         assert (mailbox, await s.row_present(), "s-live" in _records(harness)) == (
@@ -551,7 +551,7 @@ async def test_a_crash_loses_the_outbox_but_not_the_mail_still_in_the_relay(
     restarted = await _restart(harness, crash=True)
     try:
         monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
-        await restarted.sweep_sessions()
+        await restarted._sweeper.sweep()
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
         assert mailbox == ["still in the relay"]

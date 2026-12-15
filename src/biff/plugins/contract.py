@@ -15,12 +15,14 @@ own result type, moved down so installers can return it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
+
+    from biff.plugins.deployments_port import CheckoutDeployments
 
 __all__ = ["CheckResult", "Installer", "PermissionReport", "PluginRegistry"]
 
@@ -100,18 +102,26 @@ class Installer(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class _Registered:
+    """What ``cli`` has registered so far."""
+
+    installers: dict[str, Installer]
+    deployments: CheckoutDeployments | None  # None until ``cli`` registers one
+
+
 @final
 class PluginRegistry:
-    """The installers ``cli`` registered, in registration order."""
+    """The installers and checkout deployments ``cli`` registered."""
 
-    __slots__ = ("_installers",)
+    __slots__ = ("_registered",)
 
-    _installers: dict[str, Installer]
+    _registered: _Registered
 
     def __new__(cls) -> Self:
         """Create an empty registry."""
         self = super().__new__(cls)
-        self._installers = {}
+        self._registered = _Registered(installers={}, deployments=None)
         return self
 
     def register(self, name: str, installer: Installer) -> None:
@@ -120,11 +130,35 @@ class PluginRegistry:
         Raises:
             ValueError: *name* is already registered.
         """
-        if name in self._installers:
+        installers = self._registered.installers
+        if name in installers:
             msg = f"Plugin already registered: {name}"
             raise ValueError(msg)
-        self._installers[name] = installer
+        installers[name] = installer
 
     def installers(self) -> tuple[Installer, ...]:
         """Return every registered installer."""
-        return tuple(self._installers.values())
+        return tuple(self._registered.installers.values())
+
+    def register_deployments(self, deployments: CheckoutDeployments) -> None:
+        """Set the CI workflow and git hook writer.
+
+        Raises:
+            ValueError: one is already registered.
+        """
+        if self._registered.deployments is not None:
+            msg = "Checkout deployments already registered"
+            raise ValueError(msg)
+        self._registered = replace(self._registered, deployments=deployments)
+
+    def deployments(self) -> CheckoutDeployments:
+        """Return the registered CI workflow and git hook writer.
+
+        Raises:
+            LookupError: none is registered.
+        """
+        registered = self._registered.deployments
+        if registered is None:
+            msg = "No checkout deployments registered"
+            raise LookupError(msg)
+        return registered

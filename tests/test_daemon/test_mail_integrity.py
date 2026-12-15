@@ -96,7 +96,7 @@ async def test_a_consuming_relay_reports_mail_beyond_one_pull_as_more(
     harness: Harness,
 ) -> None:
     harness.factory.relay_type = CappedRelay
-    harness.daemon._core.methods._read_budget = 200_000
+    harness.daemon._core.methods._read._budget = 200_000
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")
     total = _PULL_CAP + 30

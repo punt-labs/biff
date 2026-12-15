@@ -11248,3 +11248,43 @@ change.
 to 68, suppressions (126) unchanged. `repl_notify.NotifyState` became a sealed
 class with private fields, which gives the merge-base OO check its required
 improved metric.
+
+## DES-116: Coupling Burn-Down by Extracting Collaborators and Splitting Modules
+
+**Date:** 2026-12-14
+**Status:** SETTLED
+**Topic:** Ten more oo-ratchet rounds (121 to 130) that lower coupling, with
+no behavior change except where listed.
+
+**Decisions.**
+
+1. **A class that mixes two jobs hands one to a collaborator it holds.**
+   `PumpTask`, `ReconcileLoop`, `WakePokes`, `CheckRequests`,
+   `ConnectionHold`, `MailSettlement`, `ReadMethod` and `PeriodicSweep` each
+   own one job and their owner delegates. `ReconcileLoop` is the one loop the
+   push feed, the talk feed and the session sweep share.
+2. **A module over the public-name limit splits by responsibility.**
+   `git_repo` leaves `_stdlib`; `wall_format` and `history_format` leave
+   `formatting`. Callers import the owner; no module re-exports a name it no
+   longer owns.
+3. **Doctor and enablement reach the CI workflow and git hooks through the
+   `CheckoutDeployments` port**, registered on `PluginRegistry` by `cli`.
+   A missing registration raises `LookupError`, which the user-refusal
+   handlers do not catch.
+
+**Behavior changes.**
+
+- The periodic session sweep logs a failing check and sweeps again on the
+  next interval. Before, the first failure ended the sweep for the life of
+  the daemon.
+- `BiffDaemon.stop` waits for the sweep, and the release it runs, to finish
+  before the relays close.
+
+**Rejected.**
+
+- *Starting the event pump in `PumpTask.__new__`.* A constructor with a
+  background task is a side effect; `DaemonLink.open` starts it.
+- *Keeping `biff.config` and `Methods.READ_BUDGET` as aliases of moved names.*
+  Callers changed instead.
+
+**Outcome.** Coupling allow 29 to 20; layers 37 to 33.

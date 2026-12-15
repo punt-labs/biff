@@ -6,15 +6,11 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from biff._stdlib import (
-    find_git_root,
-    get_repo_common_root,
-    get_repo_slug,
-    sanitize_repo_name,
-)
 from biff.active_marker import ActiveMarker
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
+from biff.git_repo import get_repo_common_root, get_repo_slug, sanitize_repo_name
+from biff.git_root import find_git_root
 from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon

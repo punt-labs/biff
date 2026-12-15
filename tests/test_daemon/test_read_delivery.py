@@ -176,7 +176,7 @@ async def test_the_budget_counts_bytes_not_characters(harness: Harness) -> None:
     """Three-byte characters: a character count would let a batch overshoot."""
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")
-    budget = harness.daemon._core.methods._read_budget
+    budget = harness.daemon._core.methods._read._budget
     for n in range(12):
         await eric.request("write", to="kai", message=f"{n:02d}" + "日" * 400)
     batches: list[list[dict[str, str]]] = []
@@ -194,7 +194,7 @@ async def test_a_message_larger_than_the_budget_is_clipped_not_sent_whole(
     harness: Harness,
 ) -> None:
     kai = await harness.connect("s-kai", "kai")
-    harness.daemon._core.methods._read_budget = 700
+    harness.daemon._core.methods._read._budget = 700
     sender = harness.factory.relay_type(harness.factory.built[0])
     await sender.deliver(
         Message(from_user="eric", to_user="kai", body="z" * 512), sender_key="eric:t"
@@ -213,13 +213,13 @@ async def test_a_reply_over_the_frame_limit_is_a_named_error_and_loses_nothing(
     eric = await harness.connect("s-eric", "eric")
     for n in range(6):
         await eric.request("write", to="kai", message=f"big {n} " + "q" * 300)
-    harness.daemon._core.methods._read_budget = 10_000_000
+    harness.daemon._core.methods._read._budget = 10_000_000
     with monkeypatch.context() as patch:
         patch.setattr(connection_module, "MAX_FRAME_BYTES", 1500)
         with pytest.raises(DaemonError, match=r"frame limit") as caught:
             await kai.request("read")
     assert caught.value.code is ErrorCode.INTERNAL
-    harness.daemon._core.methods._read_budget = 4000
+    harness.daemon._core.methods._read._budget = 4000
     received: list[str] = []
     for _ in range(10):
         result = await kai.request("read")
@@ -239,7 +239,7 @@ async def test_a_batch_filled_to_the_budget_fits_one_frame_with_its_text(
     """
     frame_limit = 20_000
     monkeypatch.setattr(connection_module, "MAX_FRAME_BYTES", frame_limit)
-    harness.daemon._core.methods._read_budget = frame_limit // 2
+    harness.daemon._core.methods._read._budget = frame_limit // 2
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")
     # Wide characters: the table is wider in bytes than the JSON rows it renders.

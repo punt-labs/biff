@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from biff.daemon.methods import Acknowledge
+    from biff.daemon.read_method import Acknowledge
 
 __all__ = ["Acknowledgements"]
 

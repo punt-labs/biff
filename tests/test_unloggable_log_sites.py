@@ -136,8 +136,9 @@ async def test_a_refusal_that_ends_the_event_pump_is_logged_by_its_code(
 ) -> None:
     pump = EventPump(cast("DaemonClient", _PumpRefused()))
     with caplog.at_level(logging.DEBUG):
-        pump.start()
+        reader = asyncio.create_task(pump.read())
         await asyncio.wait_for(pump.wake.wait(), 5)
+    await reader
 
     assert "session_conflict" in caplog.text
     assert _OTHER not in _said(caplog)

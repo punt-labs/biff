@@ -259,7 +259,7 @@ async def test_the_daemon_sweeps_again_on_its_timer(
     sweeping: tuple[BiffDaemon, CliSessionStore, CountingFactory],
 ) -> None:
     daemon, store, _ = sweeping
-    sweeper = daemon._sweeper
+    sweeper = daemon._sweeper._sweeper
     await daemon.start()
     await _eventually(lambda: sweeper.completed >= 1)  # the sweep at start is done
     late = _stored(store, "late", "live", LEASE + timedelta(minutes=1))
@@ -283,7 +283,7 @@ async def test_the_sweep_renews_a_session_a_connection_is_attached_to(
         ),
     )
     try:
-        await daemon.sweep_sessions()
+        await daemon._sweeper.sweep()
         kept = store.read(stale.session_id)
     finally:
         await watcher.close()
@@ -332,7 +332,7 @@ async def test_ending_a_session_files_back_the_batch_held_after_a_split_read(
     harness: Harness,
 ) -> None:
     harness.factory.relay_type = ConsumingRelay
-    harness.daemon._core.methods._read_budget = 1400  # one message per reply
+    harness.daemon._core.methods._read._budget = 1400  # one message per reply
     kai = await harness.connect("s-kai")
     await _call(kai, "session_new", tty="alpha")
     (record,) = (r for r in harness.sessions.list() if r.tty == "alpha")
@@ -504,7 +504,7 @@ async def test_the_sweep_waits_for_a_session_with_a_read_in_flight(
     held = daemon._core.sessions.holding(stale.session_id)
     assert held is not None
     async with held.hold.exclusive():
-        sweep = asyncio.create_task(daemon.sweep_sessions())
+        sweep = asyncio.create_task(daemon._sweeper.sweep())
         await _eventually(lambda: held.hold.queued == 2)  # this hold, and the sweep
         assert not sweep.done()
     await asyncio.wait_for(sweep, timeout=_WAIT)
@@ -574,7 +574,7 @@ async def test_the_sweep_files_a_dormant_sessions_held_mail_before_it_expires_it
     old = datetime.now(UTC) - RETENTION - timedelta(minutes=1)
     path = store.root / held.session_id / "session.json"
     path.write_text(replace(held, state="dormant", last_attached_at=old).to_json())
-    await daemon.sweep_sessions()
+    await daemon._sweeper.sweep()
     assert store.list() == ()
     assert [m.body for m in await relay.fetch_user_inbox("kai")] == ["unconfirmed"]
 

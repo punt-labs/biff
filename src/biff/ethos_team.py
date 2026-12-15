@@ -8,8 +8,9 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Self, cast, final
 
-from biff.config import get_repo_slug, load_config_file
+from biff.config import load_config_file
 from biff.config_error import ConfigFileError
+from biff.git_repo import get_repo_slug
 from biff.role_entry import RoleEntry
 
 logger = logging.getLogger(__name__)

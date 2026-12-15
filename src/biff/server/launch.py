@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
+from biff._stdlib import is_enabled
 from biff.client.host import HostConnector
-from biff.config import ResolvedConfig, is_enabled
+from biff.config import ResolvedConfig
 from biff.config_files_port import ConfigFiles
 from biff.repo_toggle_port import RepoToggle
 from biff.run_dir import RunDir
