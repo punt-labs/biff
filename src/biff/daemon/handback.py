@@ -14,7 +14,7 @@ from biff.relay_errors import RELAY_ERRORS
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from biff.daemon.connection import DaemonCore
+    from biff.daemon.core import DaemonCore
     from biff.daemon.sessions import Session
     from biff.daemon.spill import Spill
 

@@ -561,6 +561,11 @@ prefixes = [
     "daemon.check_requests",
     "daemon.connection",
     "daemon.connection_hold",
+    "daemon.subscribing",
+    "daemon.core",
+    "daemon.handshake",
+    "daemon.request_answerer",
+    "daemon.wire",
     "daemon.credentials_home_resolver",
     "daemon.handback",
     "daemon.heartbeat",
@@ -920,7 +925,7 @@ allow = 8
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 19
+allow = 18
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 82
