@@ -93,13 +93,15 @@ def _git_lines(repo_root: Path, *args: str) -> list[str]:
     return os.fsdecode(result.stdout).splitlines()
 
 
-def git_query(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+def git_query(
+    repo_root: Path, *args: str, timeout: float = 5
+) -> subprocess.CompletedProcess[bytes]:
     """Run a read-only Git query from *repo_root*, preserving raw path bytes."""
     return subprocess.run(  # noqa: S603
         ["git", "-C", str(repo_root), *args],  # noqa: S607
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=timeout,
     )
 
 
