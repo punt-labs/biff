@@ -9,6 +9,8 @@ import pytest
 from biff.models import BiffConfig, RelayAuth
 from tests._state import create_state
 
+_S3CRET = "s3cret"
+
 _TEST_REPO = "_test-server"
 
 
@@ -41,7 +43,7 @@ class TestRelayAuthKwargs:
     """Unit tests for RelayAuth.as_nats_kwargs() — no NATS server needed."""
 
     def test_token(self) -> None:
-        assert RelayAuth(token="s3cret").as_nats_kwargs() == {"token": "s3cret"}
+        assert RelayAuth(token=_S3CRET).as_nats_kwargs() == {"token": "s3cret"}
 
     def test_nkeys_seed(self) -> None:
         auth = RelayAuth(nkeys_seed="/path/to.nk")

@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from biff.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
+_TOK_A = "tok-A"
+_ITS_OWN = "its-own"
+
 _SEEDED = {"BIFF_RELAY_URL": "nats://relay.invalid:4222", "BIFF_RELAY_TOKEN": "tok-A"}
 _SEED_TEXT = "BIFF_RELAY_TOKEN, BIFF_RELAY_URL (relay nats://relay.invalid:4222)"
 
@@ -127,27 +130,27 @@ def test_the_description_names_variables_and_the_host_never_a_value() -> None:
 
 def test_seeded_credentials_stay_with_the_seeded_url() -> None:
     RelaySeed.of(_SEEDED).require_credentials_home(
-        "nats://relay.invalid:4222", RelayAuth(token="tok-A")
+        "nats://relay.invalid:4222", RelayAuth(token=_TOK_A)
     )
 
 
 def test_a_url_is_compared_in_its_normal_form() -> None:
     RelaySeed.of(_SEEDED).require_credentials_home(
-        "NATS://Relay.invalid:4222/", RelayAuth(token="tok-A")
+        "NATS://Relay.invalid:4222/", RelayAuth(token=_TOK_A)
     )
 
 
 def test_seeded_credentials_do_not_follow_a_session_to_another_relay() -> None:
     with pytest.raises(RelayConflictError, match="BIFF_RELAY_URL") as refused:
         RelaySeed.of(_SEEDED).require_credentials_home(
-            "nats://elsewhere:4222", RelayAuth(token="tok-A")
+            "nats://elsewhere:4222", RelayAuth(token=_TOK_A)
         )
     assert "tok-A" not in str(refused.value)
 
 
 def test_the_sessions_own_credentials_may_go_to_its_own_relay() -> None:
     RelaySeed.of(_SEEDED).require_credentials_home(
-        "nats://elsewhere:4222", RelayAuth(token="its-own")
+        "nats://elsewhere:4222", RelayAuth(token=_ITS_OWN)
     )
 
 
@@ -226,7 +229,7 @@ async def test_a_session_resolved_to_another_relay_with_the_seeded_token_is_refu
                 user="kai",
                 repo_name="r",
                 relay_url="nats://elsewhere:4222",
-                relay_auth=RelayAuth(token="tok-A"),
+                relay_auth=RelayAuth(token=_TOK_A),
             ),
             data_dir=Path("/unused"),
             repo_root=None,

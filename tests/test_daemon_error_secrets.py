@@ -13,6 +13,11 @@ import pytest
 from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 
+_ABCDEFGH = "abcdefgh"
+_A = "a"
+_AAAABBBB = "AAAABBBB"
+_WEAK_PHRASE = "pass123"
+
 _BEARER: Final = "tok-client-0123456789"
 
 
@@ -74,7 +79,7 @@ def test_the_longer_secret_is_masked_whole_when_two_overlap(
     # Masking the shorter first left "[redacted]ij" of the password.
     _set(
         monkeypatch,
-        BIFF_RELAY_TOKEN="abcdefgh",
+        BIFF_RELAY_TOKEN=_ABCDEFGH,
         BIFF_RELAY_URL="nats://kai:abcdefghij@relay.example:4222",
     )
 
@@ -121,7 +126,7 @@ def test_a_one_character_secret_leaves_every_message_as_it_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # It cannot be told from ordinary text, and hiding "banana" would hide errors.
-    _set(monkeypatch, BIFF_RELAY_TOKEN="a")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_A)
 
     assert _said("banana failed") == "banana failed"
 
@@ -165,7 +170,7 @@ def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
     # Taking one out first left "[redacted]CCCC" of the second.
     _set(
         monkeypatch,
-        BIFF_RELAY_TOKEN="AAAABBBB",
+        BIFF_RELAY_TOKEN=_AAAABBBB,
         BIFF_RELAY_NKEYS_SEED="BBBBCCCC",
     )
 
@@ -236,7 +241,7 @@ def test_a_long_secrets_cut_tail_is_masked_from_eight_whatever_precedes_it(
 def test_a_medium_secret_is_not_masked_by_the_cut_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_WEAK_PHRASE)
 
     assert _said("xxpas and Tok3n/Sec") == "xxpas and Tok3n/Sec"
 
@@ -244,7 +249,7 @@ def test_a_medium_secret_is_not_masked_by_the_cut_rule(
 def test_the_cut_start_of_a_short_secret_at_the_end_withholds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_WEAK_PHRASE)
 
     said = _said("refused: pas")
 

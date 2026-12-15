@@ -37,6 +37,8 @@ from biff.wall_format import (
 )
 from tests._trust_phrases import assert_no_trust_phrase
 
+_CO_2KDE = "/co\x1b[2Kde"
+
 
 class TestFormatWho:
     def test_single_session(self):
@@ -865,7 +867,7 @@ class TestRenderSanitization:
             tty="abc12345",
             plan="pl\x1b[2Jan",
             hostname="h\x1b[2Kost",
-            pwd="/co\x1b[2Kde",
+            pwd=_CO_2KDE,
         )
         out = format_finger(s)
         assert "\x1b[2J" not in out

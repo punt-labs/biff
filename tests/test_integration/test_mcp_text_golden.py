@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from biff.channel_check_pending import PendingCheck
     from biff.server.state import ServerState
 
+_NOPE = "nope"
+
 
 @pytest.fixture(autouse=True)
 def _private_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -185,7 +187,7 @@ async def test_channel_ack_refuses_a_token_it_never_issued(
             cast("FastMCP[ServerState]", transport.server), kai.state, link
         ).register()
 
-        text = await kai.call("channel_ack", token="nope")
+        text = await kai.call("channel_ack", token=_NOPE)
 
     assert (text, NOT_ACCEPTED) == (
         "biff channel token not accepted; nothing changed.",

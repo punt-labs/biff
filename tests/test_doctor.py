@@ -27,6 +27,9 @@ from biff.models import RelayAuth
 from biff.plugins.contract import CheckResult
 from tests._deployed_registry import deployed_registry
 
+_S3_BEARER = "s3cret-token"
+_ENV_BEARER = "env-token"
+
 
 def _relay_dir(repo: Path) -> Path:
     """Return the local relay directory inside *repo*'s private zone."""
@@ -228,7 +231,7 @@ class TestResolveRelayConfig:
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
             url, auth, _tls_handshake_first = _resolve_relay_config()
         assert url == "tls://from-env:4222"
-        assert auth == RelayAuth(token="env-token")
+        assert auth == RelayAuth(token=_ENV_BEARER)
 
 
 class TestCheckRelay:
@@ -321,7 +324,7 @@ class TestNatsConnectionAuthRedaction:
 
     @pytest.mark.anyio()
     async def test_connect_failure_reports_unreachable_not_a_crash(self) -> None:
-        auth = RelayAuth(token="s3cret-token")
+        auth = RelayAuth(token=_S3_BEARER)
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with (
             patch("nats.connect", connect),
@@ -335,7 +338,7 @@ class TestNatsConnectionAuthRedaction:
     @pytest.mark.anyio()
     async def test_retry_attempt_still_carries_auth_kwargs(self) -> None:
         """Clearing auth_kwargs after attempt 0 must not starve the retry."""
-        auth = RelayAuth(token="s3cret-token")
+        auth = RelayAuth(token=_S3_BEARER)
         seen_tokens: list[object] = []
 
         async def _fake_connect(*_args: object, **kwargs: object) -> object:

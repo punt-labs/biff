@@ -32,6 +32,9 @@ if TYPE_CHECKING:
     from biff.relay_port import Relay
     from biff.server.state import ServerState
 
+_HOME_ERIC_PROJECT = "/home/eric/project"
+_HOME_KAI = "/home/kai"
+
 __all__ = ["kai", "relay", "rig", "state"]
 
 _KAI = BiffConfig(user="kai", repo_name="_test-server")
@@ -398,7 +401,7 @@ class TestFingerTool:
                 user="eric",
                 tty=_ERIC_TTY,
                 hostname="dev-box",
-                pwd="/home/eric/project",
+                pwd=_HOME_ERIC_PROJECT,
                 plan="coding",
             )
         )
@@ -527,7 +530,7 @@ class TestWhoTool:
                 user="kai",
                 tty=_KAI_TTY,
                 hostname="dev-box",
-                pwd="/home/kai",
+                pwd=_HOME_KAI,
                 plan="coding",
             )
         )

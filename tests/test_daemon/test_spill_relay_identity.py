@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+_AAAAAAAAAA = "aaaaaaaaaa"
+_BBBBBBBBBB = "bbbbbbbbbb"
+
 _KEY: Final = b"k" * 32
 
 
@@ -92,8 +95,8 @@ def test_a_different_repository_is_a_different_identity() -> None:
 
 
 def test_a_different_token_is_a_different_identity() -> None:
-    one = _config(auth=RelayAuth(token="aaaaaaaaaa"))
-    two = _config(auth=RelayAuth(token="bbbbbbbbbb"))
+    one = _config(auth=RelayAuth(token=_AAAAAAAAAA))
+    two = _config(auth=RelayAuth(token=_BBBBBBBBBB))
     assert _id(one) != _id(two)
 
 

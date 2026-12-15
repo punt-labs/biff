@@ -21,6 +21,9 @@ from biff.models import (
 from biff.session_routing import MAX_ID_LENGTH
 from biff.tty import build_session_key
 
+_SUPER_BEARER = "super-secret-token"
+_X = "x"
+
 
 class TestMessage:
     def test_create_with_defaults(self) -> None:
@@ -411,7 +414,7 @@ class TestRelayAuthRepr:
     """RelayAuth's repr must never leak a token, seed path, or creds path."""
 
     def test_token_not_in_repr(self) -> None:
-        auth = RelayAuth(token="super-secret-token")
+        auth = RelayAuth(token=_SUPER_BEARER)
         assert "super-secret-token" not in repr(auth)
 
     def test_nkeys_seed_not_in_repr(self) -> None:
@@ -425,11 +428,11 @@ class TestRelayAuthRepr:
     def test_repr_still_names_the_class(self) -> None:
         # repr=False on fields hides values, not the class identity --
         # a debugger or log line should still say "RelayAuth(...)".
-        auth = RelayAuth(token="x")
+        auth = RelayAuth(token=_X)
         assert repr(auth).startswith("RelayAuth(")
 
     def test_str_does_not_leak_token_either(self) -> None:
-        auth = RelayAuth(token="super-secret-token")
+        auth = RelayAuth(token=_SUPER_BEARER)
         assert "super-secret-token" not in str(auth)
 
 

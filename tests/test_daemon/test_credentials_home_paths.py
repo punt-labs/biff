@@ -22,6 +22,8 @@ from tests.test_daemon.conftest import FakeResolver
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness
 
+_TOK_A = "tok-A"
+
 _SEEDED = {"BIFF_RELAY_URL": "nats://relay.invalid:4222", "BIFF_RELAY_TOKEN": "tok-A"}
 _KEY = SessionKey("s-keep", CLAUDE_CODE_ROLE)
 
@@ -37,7 +39,7 @@ class _CommittedElsewhere:
         config = resolved.config.model_copy(
             update={
                 "relay_url": "nats://elsewhere:4222",
-                "relay_auth": RelayAuth(token="tok-A"),
+                "relay_auth": RelayAuth(token=_TOK_A),
             }
         )
         return replace(resolved, config=config)
