@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -431,3 +432,42 @@ class TestCheckEnvironment:
             mock.return_value = CheckResult("test", False, "missing", required=False)  # type: ignore[attr-defined]
 
         assert Diagnostics(deployed_registry()).run() == 0
+
+
+class TestDiagnosticsReport:
+    """``Diagnostics.run`` prints one line per check, then a summary."""
+
+    @staticmethod
+    def _report(
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        results: tuple[CheckResult, ...],
+    ) -> tuple[int, str]:
+
+        def checks(_self: Diagnostics) -> Iterator[CheckResult]:
+            return iter(results)
+
+        monkeypatch.setattr(Diagnostics, "_checks", checks)
+        code = Diagnostics(deployed_registry()).run()
+        return code, capsys.readouterr().out
+
+    def test_a_failed_required_check_is_counted_in_the_summary(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code, out = self._report(
+            monkeypatch,
+            capsys,
+            (CheckResult("a", False, "bad"), CheckResult("b", False, "worse")),
+        )
+        lines = out.splitlines()
+        assert (code, lines[-1], "  ✗ a: bad" in lines) == (
+            1,
+            "2 required check(s) failed.",
+            True,
+        )
+
+    def test_a_clean_run_says_so(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code, out = self._report(monkeypatch, capsys, (CheckResult("a", True, "fine"),))
+        assert (code, out.splitlines()[-1]) == (0, "All required checks passed.")

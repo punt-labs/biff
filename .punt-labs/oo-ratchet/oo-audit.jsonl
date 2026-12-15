@@ -1533,3 +1533,4 @@
 {"ts":"2026-12-15T01:56:53Z","commit":"f187f348","source":null,"files_scored":403,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-15T01:58:10Z","commit":"0e7102e2","source":null,"files_scored":403,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-15T01:59:02Z","commit":"44bfea49","source":null,"files_scored":403,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-15T02:01:28Z","commit":"a09d3068","source":null,"files_scored":403,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/doctor.py":{"avg_complexity":[3.83,3.78]}},"removed":[]}
