@@ -238,6 +238,13 @@ _ALLOWED: dict[_Key, str] = {
     ("nats_relay.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),
+    ("nats_relay.py", "NatsRelay._publish_wall_notification", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    ("nats_relay.py", "NatsRelay._publish_talk_notification", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    ("tty.py", "rename_tty", "exc_info=True"): "releases a name on a relay, not biffd",
     ("nats_relay.py", "NatsRelay.heartbeat", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),

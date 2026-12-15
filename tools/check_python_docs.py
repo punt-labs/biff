@@ -291,7 +291,7 @@ def main() -> int:
     except (OSError, SyntaxError, ValueError, tokenize.TokenError, zlib.error) as error:
         findings = [str(error)]
     for finding in findings:
-        print(finding.replace("\r", r"\r").replace("\n", r"\n"), file=sys.stderr)
+        sys.stderr.write(finding.replace("\r", r"\r").replace("\n", r"\n") + "\n")
     return int(bool(findings))
 
 

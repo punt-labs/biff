@@ -21,7 +21,6 @@ import asyncio
 import json
 import logging
 import os
-import sys
 import warnings
 from collections.abc import Awaitable, Callable
 from importlib.metadata import version as pkg_version
@@ -61,7 +60,7 @@ _session_ref: str | None = None
 
 def _print_json(data: object) -> None:
     """Print JSON to stdout."""
-    print(json.dumps(data, indent=2, default=str))
+    typer.echo(json.dumps(data, indent=2, default=str))
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +104,7 @@ def _version_line(ver: str, plugin: str | None) -> str:
 
 def _print_version_and_exit(value: bool) -> None:
     if value:
-        print(_version_line(*_versions()))
+        typer.echo(_version_line(*_versions()))
         raise typer.Exit
 
 
@@ -178,7 +177,7 @@ async def _repl() -> None:
         command = DaemonCommand.for_this_process(_user_override, _session_ref)
         await ReplSession.interactive(command)
     except KeyboardInterrupt:
-        print()
+        typer.echo()
     except DaemonCommand.FAILURES as exc:
         SafeLines.failed(exc)
         raise typer.Exit(code=1) from None
@@ -267,7 +266,7 @@ def plan(
     if clear:
         _run(lambda d: d.plan(""))
     elif not message:
-        print("Usage: biff plan <message> | biff plan --clear", file=sys.stderr)
+        typer.echo("Usage: biff plan <message> | biff plan --clear", err=True)
         raise typer.Exit(code=1)
     else:
         _run(lambda d: d.plan(message))
@@ -398,7 +397,7 @@ def version() -> None:
     if _json_output:
         _print_json({"version": ver, "plugin_version": plugin})
         return
-    print(_version_line(ver, plugin))
+    typer.echo(_version_line(ver, plugin))
 
 
 @app.command("install-statusline")
@@ -407,7 +406,7 @@ def install_statusline() -> None:
     from biff.plugins.claude_code.statusline import install as do_install
 
     result = do_install()
-    print(result.message)
+    typer.echo(result.message)
     if not result.installed:
         raise typer.Exit(code=1)
 
@@ -418,7 +417,7 @@ def uninstall_statusline() -> None:
     from biff.plugins.claude_code.statusline import uninstall as do_uninstall
 
     result = do_uninstall()
-    print(result.message)
+    typer.echo(result.message)
     if not result.uninstalled:
         raise typer.Exit(code=1)
 
@@ -500,7 +499,7 @@ def _remove_repo_git_hooks() -> None:
         return
     hooks = remove_git_hooks(repo_root)
     if hooks:
-        print(f"Git hooks removed: {', '.join(hooks)}")
+        typer.echo(f"Git hooks removed: {', '.join(hooks)}")
 
 
 @app.command("install")
@@ -520,7 +519,7 @@ def install_cmd() -> None:
         # and MCP server are installed; only the Claude Code plugin is skipped
         # (install-cli-only.md, matching install.sh's --no-plugin path). No
         # "restart Claude Code" line — there's no plugin.
-        print("Installed (CLI-only). Claude Code not found; plugin step skipped.")
+        typer.echo("Installed (CLI-only). Claude Code not found; plugin step skipped.")
         raise typer.Exit(code=int(service_failed))
 
     code = Supervisor.run_visible(
@@ -529,7 +528,7 @@ def install_cmd() -> None:
     # Bitwise or: a claude killed by a signal has a negative return code.
     if code | service_failed:
         raise typer.Exit(code=1)
-    print("Installed. Restart Claude Code to activate.")
+    typer.echo("Installed. Restart Claude Code to activate.")
 
 
 @app.command()
@@ -556,7 +555,7 @@ def uninstall_cmd() -> None:
         uninstall_args = (claude, "plugin", "uninstall", _PLUGIN_ID, "--scope", "user")
         plugin_failed = Supervisor.run_visible(*uninstall_args) != 0
     else:
-        print("claude CLI not found; skipping plugin uninstall.")
+        typer.echo("claude CLI not found; skipping plugin uninstall.")
 
     # Per-clone git hooks (deployed by `biff enable --scope project`) are
     # local machinery, so uninstall removes them for this clone. The committed
@@ -567,14 +566,16 @@ def uninstall_cmd() -> None:
 
     if plugin_failed:
         # Surface the plugin failure — but only after the cleanup above ran.
-        print("Warning: a removal step failed (see above).")
+        typer.echo("Warning: a removal step failed (see above).")
         raise typer.Exit(code=1)
     if claude is None:
         # Mirror install's CLI-only messaging: never imply the plugin was
         # removed when there was no `claude` to remove it.
-        print("Uninstalled (CLI-only). Claude Code not found; plugin was not removed.")
+        typer.echo(
+            "Uninstalled (CLI-only). Claude Code not found; plugin was not removed."
+        )
     else:
-        print("Uninstalled.")
+        typer.echo("Uninstalled.")
 
 
 @app.command()
@@ -582,7 +583,7 @@ def statusline() -> None:
     """Output status bar text (called by Claude Code)."""
     from biff.plugins.claude_code.statusline import run_statusline
 
-    print(run_statusline())
+    typer.echo(run_statusline(), color=True)
 
 
 @app.command()
@@ -607,7 +608,7 @@ def talk(
         command = DaemonCommand.for_this_process(_user_override, _session_ref)
         talked = asyncio.run(TalkConversation.alone(command, to, message))
     except KeyboardInterrupt:
-        print("\nTalk session ended.")
+        typer.echo("\nTalk session ended.")
     except DaemonCommand.FAILURES as exc:
         SafeLines.failed(exc)
         raise typer.Exit(code=1) from None

@@ -23,7 +23,7 @@ DEFAULT_CALLER: dict[str, str] = {"session_id": "test-session", "agent_id": "424
 _KEEP = object()
 
 
-class StampedClient(Client[Any]):  # pyright: ignore[reportMissingTypeArgument]
+class StampedClient(Client[Any]):
     """A :class:`fastmcp.Client` whose tool calls carry ``_caller``.
 
     ``caller`` defaults to :data:`DEFAULT_CALLER`.  Pass another mapping to

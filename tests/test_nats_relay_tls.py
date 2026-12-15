@@ -19,6 +19,7 @@ marker, no real server).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -90,3 +91,16 @@ class TestConnectPassesTlsHandshakeFirst:
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["tls_handshake_first"] is True
+
+
+def _build_with(build: Callable[..., NatsRelay], **options: str) -> NatsRelay:
+    """Call *build* with *options* the constructor's own signature would reject."""
+    return build("nats://localhost:4222", **options)
+
+
+class TestConstructorOptions:
+    """The keyword options are the four named ones, and only those."""
+
+    def test_a_misspelt_option_is_refused(self) -> None:
+        with pytest.raises(TypeError, match="repo_nam"):
+            _build_with(NatsRelay, repo_nam="test")

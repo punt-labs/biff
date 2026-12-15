@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import typer
+
 from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.config import resolve_relay_config
 from biff.config_failure import ConfigFailure
@@ -372,8 +374,7 @@ class Diagnostics:
         """Print all diagnostics.  Returns 0 if all required pass, 1 otherwise."""
         from importlib.metadata import version
 
-        print(f"punt-biff {version('punt-biff')}")
-        print()
+        typer.echo(f"punt-biff {version('punt-biff')}\n")
 
         # Each line prints as it arrives, so a check that waits (a session that
         # never answers the channel check) holds back nothing before it.
@@ -382,13 +383,13 @@ class Diagnostics:
             self._print(check)
             checks.append(check)
 
-        required_failures = [c for c in checks if c.required and not c.passed]
-        if required_failures:
-            count = len(required_failures)
-            print(f"\n{count} required check(s) failed.")
-            return 1
-        print("\nAll required checks passed.")
-        return 0
+        failed = sum(c.required and not c.passed for c in checks)
+        typer.echo(
+            f"\n{failed} required check(s) failed."
+            if failed
+            else "\nAll required checks passed."
+        )
+        return int(failed > 0)
 
     def _checks(self) -> Iterator[CheckResult]:
         for check in (
@@ -415,4 +416,4 @@ class Diagnostics:
             symbol = "\u2717"  # ✗
         else:
             symbol = "\u25cb"  # ○
-        print(f"  {symbol} {check.name}: {check.message}", flush=True)
+        typer.echo(f"  {symbol} {check.name}: {check.message}")

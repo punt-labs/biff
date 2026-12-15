@@ -11330,3 +11330,51 @@ preserve behavior.
   statements to a file where no metric improves.
 
 **Outcome.** Coupling allow 20 to 14; suppressions 82 to 75.
+
+## DES-118: Suppressions Fall by Making the Code Satisfy the Rule
+
+**Date:** 2026-12-14
+**Status:** SETTLED
+**Topic:** Ten more oo-ratchet rounds (141 to 150). One round lowers the
+design count; nine lower suppressions. Two rounds change what is logged or
+printed (see Behavior changes); the rest preserve behavior.
+
+**Decisions.**
+
+1. **`NatsRelay` takes its four keyword options as one `TypedDict`.**
+   `tls_handshake_first`, `name`, `repo_name` and `stream_prefix` are
+   `Unpack`ed into `**options`, so no call site changes. A misspelt option
+   still raises `TypeError`, because a bare `**options` would otherwise ignore
+   it; a test pins that.
+2. **A suppression goes when the code can satisfy the rule.** Output uses
+   `typer.echo` or `sys.stderr.write` where `print` needed a T20 exemption.
+   The docstring-gate tests call `main()` in process instead of starting a
+   subprocess that needed S603. Test HTTP handlers override `log_request`, not
+   `log_message`, whose `format` parameter shadows a builtin. A string-form
+   `cast` replaces a pyright ignore. A broad `except Exception` that logs with
+   `exc_info=True` needs no BLE001 suppression, so it logs the cause.
+3. **Exemptions that excused nothing are deleted.** `statusline.py` had a T20
+   exemption and no `print`.
+
+**Behavior changes.**
+
+- The old-name release in `rename_tty`, and the wall and talk wake pokes in
+  `NatsRelay`, now log a traceback with the failure.
+- `biff` output goes through `typer.echo`, which strips ANSI escapes when
+  stdout is not a terminal. The `statusline` command passes `color=True`
+  because Claude Code reads it through a pipe; a test pins the escapes.
+- Test servers no longer silence error-log lines, only request lines.
+
+**Rejected.**
+
+- *A `NatsLink` value object for `NatsRelay`'s options.* A new import takes
+  `nats_relay.py` past its efferent-coupling cap, and a public name added to
+  `nats_connection.py` regresses its public-name count.
+- *Splitting the five frame senders out of `TalkState` into `TalkSender`.*
+  The layers check refuses the new `talk_sender` to `talk_frame` edge, and
+  `TalkState` stays over its method cap, so no count would fall. It needs a
+  ring-move policy change first.
+- *Extracting the session-key listing in `NatsRelay`.* It raises `nats_relay`
+  lack of cohesion, which the ratchet refuses.
+
+**Outcome.** Design allow 8 to 7; suppressions 75 to 64.

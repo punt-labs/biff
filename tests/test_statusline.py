@@ -1226,3 +1226,17 @@ class TestAnUnusableFileIsReportedNotRaised:
         check = DoctorChecks(settings_path, {}).statusline()
         assert not check.passed
         assert "settings.json" in check.message
+
+
+class TestStatuslineCommandKeepsColour:
+    """Claude Code reads the command through a pipe, which is not a terminal."""
+
+    def test_ansi_escapes_survive_a_piped_stdout(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "biff.plugins.claude_code.statusline.run_statusline",
+            lambda: "\033[1;31mwall\033[0m",
+        )
+        result = runner.invoke(app, ["statusline"])
+        assert result.output == "\033[1;31mwall\033[0m\n"

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 import zlib
+from contextlib import chdir, redirect_stderr
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -25,14 +28,25 @@ _ROOT = Path(__file__).resolve().parents[1]
 _TOOL = _ROOT / "tools" / "check_python_docs.py"
 
 
-def _run_doclint(path: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(_TOOL), "docstrings", str(path)],
-        cwd=_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+@dataclass(frozen=True)
+class _Run:
+    """What the documentation gate returned and wrote to standard error."""
+
+    returncode: int
+    stderr: str
+
+
+def _run_doclint(path: Path) -> _Run:
+    """Run the docstring gate on *path* in this process."""
+    stderr = io.StringIO()
+    # The gate reads ``pyproject.toml`` from the working directory.
+    with (
+        chdir(_ROOT),
+        patch.object(sys, "argv", [str(_TOOL), "docstrings", str(path)]),
+        redirect_stderr(stderr),
+    ):
+        returncode = main()
+    return _Run(returncode, stderr.getvalue())
 
 
 @pytest.mark.parametrize(

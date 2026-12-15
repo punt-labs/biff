@@ -525,7 +525,7 @@ class _NotBiffd(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"<html>nope</html>")
 
-    def log_message(self, format: str, *args: object) -> None:
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 
 

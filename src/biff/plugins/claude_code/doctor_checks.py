@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterator, Mapping
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 from biff.plugins.claude_code.channel_check_handles import CheckHandles
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
@@ -78,7 +78,7 @@ class DoctorChecks:
             return self._result("Status line", "could not read settings.json")
         status_line = settings.get("statusLine")
         if isinstance(status_line, dict):
-            cmd = status_line.get("command")  # pyright: ignore[reportUnknownMemberType,reportUnknownVariableType]
+            cmd = cast("dict[str, object]", status_line).get("command")
             if isinstance(cmd, str) and "biff statusline" in cmd:
                 return self._result("Status line", "configured", passed=True)
         return self._result(

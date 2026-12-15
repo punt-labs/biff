@@ -1,12 +1,12 @@
 {
-  "total": 75,
+  "total": 64,
   "by_category": {
-    "noqa": 30,
+    "noqa": 27,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 13,
+    "pyright_ignore": 11,
     "file_level": 1,
-    "per_file_ignores": 31
+    "per_file_ignores": 25
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -21,7 +21,7 @@
     "src/biff/doctor.py": {
       "noqa": 2,
       "pyright_ignore": 1,
-      "per_file_ignores": 4
+      "per_file_ignores": 3
     },
     "src/biff/git_repo.py": {
       "noqa": 2
@@ -36,7 +36,7 @@
       "noqa": 1
     },
     "src/biff/nats_relay.py": {
-      "noqa": 4,
+      "noqa": 2,
       "pyright_ignore": 10
     },
     "src/biff/plugins/claude_code/_hook_entry.py": {
@@ -46,9 +46,6 @@
     },
     "src/biff/plugins/claude_code/collisions.py": {
       "noqa": 1
-    },
-    "src/biff/plugins/claude_code/doctor_checks.py": {
-      "pyright_ignore": 1
     },
     "src/biff/prob_gate.py": {
       "noqa": 1
@@ -65,32 +62,23 @@
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
     },
-    "src/biff/testing/caller.py": {
-      "pyright_ignore": 1
-    },
     "src/biff/testing/notifications.py": {
       "noqa": 1
     },
-    "src/biff/tty.py": {
-      "noqa": 1
-    },
     "tools/check_python_docs.py": {
-      "per_file_ignores": 3
+      "per_file_ignores": 2
     },
     "tools/test_changed.py": {
       "per_file_ignores": 2
-    },
-    "tests/test_python_docs.py": {
-      "per_file_ignores": 1
     },
     "tests/test_hooks_registration.py": {
       "per_file_ignores": 1
     },
     "tests/*": {
-      "per_file_ignores": 8
+      "per_file_ignores": 7
     },
     "src/biff/__main__.py": {
-      "per_file_ignores": 3
+      "per_file_ignores": 2
     },
     "src/biff/supervision/runner.py": {
       "per_file_ignores": 1
@@ -105,7 +93,7 @@
       "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/statusline.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/hints.py": {
       "per_file_ignores": 1
@@ -114,5 +102,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T01:16:27Z"
+  "updated_at": "2026-12-15T02:05:07Z"
 }

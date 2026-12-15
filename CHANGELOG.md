@@ -17,6 +17,11 @@
   helpers moved from `biff._stdlib` to `biff.git_repo`, and `biff.config` no
   longer re-exports `is_enabled` or the marker writers; import them from
   `biff._stdlib`.
+- A failed release of the old tty name after `biff tty` renames a session, and
+  a wall or talk wake poke that could not be sent, now log the cause with a
+  traceback. `NatsRelay` takes its keyword options as one typed set; a
+  misspelt option still raises `TypeError`. Suppressions fall from 75 to 64
+  and the design check from 8 to 7 findings.
 
 ### Fixed
 
