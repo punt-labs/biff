@@ -27,9 +27,8 @@
   file now satisfies those rules. `tests/_unused.py` marks arguments a test
   double must accept but ignores, and `tests/_run.py` is the one test helper
   that starts child processes. The `tools/` scripts start `uv` and `git` by
-  absolute path and raise `FileNotFoundError` when one is missing. One source
-  change: `caller_stamp` imports `psutil` at module level. Suppressions fall
-  from 64 to 55.
+  absolute path and raise `FileNotFoundError` when one is missing. No source
+  change in `src/`. Suppressions fall from 64 to 56.
 
 ### Fixed
 

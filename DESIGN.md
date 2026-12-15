@@ -11383,8 +11383,8 @@ printed (see Behavior changes); the rest preserve behavior.
 
 **Date:** 2026-12-14
 **Status:** SETTLED
-**Topic:** Eight oo-ratchet rounds (151 to 158). Each lowers the suppressions
-count; no source behavior changes. The batch stops at eight because the
+**Topic:** Seven oo-ratchet rounds (152 to 158). Each lowers the suppressions
+count; no source behavior changes. The batch stops at seven because the
 remaining causes each need a structure change a round cannot make: see
 Rejected.
 
@@ -11408,17 +11408,22 @@ Rejected.
    S603 is exempt in one file instead of three.
 5. **`tools/` scripts resolve `uv` and `git` with `shutil.which`.** This clears
    S607 in both; S603 stays because the argument lists are not literals.
-6. **`caller_stamp` imports `psutil` at module level.** A third-party import
-   adds no internal coupling, so the inline import needed no `PLC0415`.
+6. **Test modules import `readline` lazily through `pytest.importorskip`.**
+   A module-level import aborts collection on a Python build without it.
 
 **Behavior changes.**
 
 - `tools/check_python_docs.py` and `tools/test_changed.py` raise
   `FileNotFoundError` when `uv` or `git` is not installed. Before, the
   subprocess call raised the same error from a less direct place.
+- Nothing under `src/` changes behavior.
 
 **Rejected.**
 
+- *Hoisting `import psutil` in `caller_stamp.py`.* Round 151 did it and review
+  found the hook then crashes with a traceback when psutil cannot be imported,
+  because the import ran before the hook's fail-closed handler. It is
+  reverted, and a test pins the denial with the cause.
 - *A per-file `ARG002` exemption for `relay.py`, and making its self-free
   methods static.* The ratchet refuses a touched source file with no improved
   metric, and static methods broke 13 test subclasses' overrides.
@@ -11435,5 +11440,5 @@ Rejected.
   shape change; typer vendors its own click, so the current-context lookup
   that would shorten `attest` does not apply.
 
-**Outcome.** Suppressions 64 to 55. Layers 33, design 7, oo 4 and coupling 14
+**Outcome.** Suppressions 64 to 56. Layers 33, design 7, oo 4 and coupling 14
 are unchanged.

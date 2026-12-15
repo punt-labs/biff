@@ -230,7 +230,7 @@ def _executable(name: str) -> str:
     if path is None:
         msg = f"{name} is not on PATH"
         raise FileNotFoundError(msg)
-    return path
+    return str(Path(path).absolute())
 
 
 def _check_docstrings(source: Path) -> list[str]:

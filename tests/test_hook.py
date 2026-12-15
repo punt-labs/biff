@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -1438,6 +1439,27 @@ class TestPreToolStampDispatch:
         assert record.levelno == logging.WARNING
         assert "psutil exploded" not in caplog.text
         assert record.exc_info is None
+
+    def test_a_psutil_that_cannot_be_imported_fails_closed_with_the_cause(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # A broken psutil must reach the stamp's fail-closed handler, so the
+        # import happens when the ancestors are listed, not when the module loads.
+        monkeypatch.delitem(sys.modules, "biff.caller_stamp", raising=False)
+        monkeypatch.setitem(sys.modules, "psutil", None)
+        monkeypatch.setenv("CLAUDE_PID", "1")
+        payload: dict[str, object] = {
+            "session_id": "s",
+            "tool_name": "mcp__plugin_biff_tty__who",
+            "tool_input": {},
+        }
+        monkeypatch.setattr(
+            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
+        )
+        _hook_entry._cc_pre_tool_stamp()
+        spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+        assert spec["permissionDecision"] == "deny"
+        assert "psutil" in spec["permissionDecisionReason"]
 
     def test_a_stamper_crash_on_another_tool_leaves_it_untouched(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

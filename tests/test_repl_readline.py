@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import readline
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -48,6 +47,7 @@ class TestSetup:
     def test_completer_matches(self) -> None:
         """The completer returns matching command names."""
 
+        readline = pytest.importorskip("readline")
         setup(["who", "write", "wall", "read"])
         completer = readline.get_completer()
         assert completer is not None
@@ -72,6 +72,7 @@ class TestSetup:
         # only recognizes a history file carrying its own `_HiStOrY_V2_`
         # header, so a plain-text file loads zero entries there while passing
         # under GNU readline.
+        readline = pytest.importorskip("readline")
         history_file = tmp_path / "test_history"
         readline.clear_history()
         readline.add_history("who")

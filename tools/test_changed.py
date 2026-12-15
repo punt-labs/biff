@@ -86,7 +86,14 @@ def main() -> int:
         msg = "git is not on PATH"
         raise FileNotFoundError(msg)
     names = subprocess.check_output(
-        [git, "diff", "--cached", "--no-renames", "--name-only", "-z"]
+        [
+            str(Path(git).absolute()),
+            "diff",
+            "--cached",
+            "--no-renames",
+            "--name-only",
+            "-z",
+        ]
     )
     selected = select_tests(
         Path.cwd(), {Path(os.fsdecode(name)) for name in names.split(b"\0") if name}
