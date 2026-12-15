@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.client.host import HostConnector
+from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNudge
 from biff.run_dir import RunDir
@@ -16,12 +16,14 @@ from biff.run_dir import RunDir
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.run_dir_port import RunFiles
+
 pytestmark = pytest.mark.host_connector
 
 _SLOW = 3.0
 
 
-def _slow_for_host(_run_dir: RunDir) -> DaemonNudge:
+def _slow_nudge(_link: HostLink, _run_dir: RunFiles) -> DaemonNudge:
     time.sleep(_SLOW)  # a service manager that does not answer
     raise AssertionError
 
@@ -29,8 +31,8 @@ def _slow_for_host(_run_dir: RunDir) -> DaemonNudge:
 def test_a_slow_service_manager_does_not_outlive_the_deadline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(DaemonNudge, "for_host", staticmethod(_slow_for_host))
-    connector = HostConnector(RunDir(tmp_path / "run"))
+    monkeypatch.setattr(HostLink, "nudge", _slow_nudge)
+    connector = HostLink.connector(RunDir(tmp_path / "run"))
     identity = ClientIdentity(client="hook", session_id="s1", cwd=str(tmp_path))
 
     async def attempt() -> None:
@@ -44,7 +46,7 @@ def test_a_slow_service_manager_does_not_outlive_the_deadline(
     assert time.monotonic() - start < _SLOW / 2
 
 
-def _unstartable_for_host(_run_dir: RunDir) -> DaemonNudge:
+def _unstartable_nudge(_link: HostLink, _run_dir: RunFiles) -> DaemonNudge:
     msg = "biffd is not installed"
     raise ConnectionError(msg)
 
@@ -54,8 +56,8 @@ def test_a_biffd_that_cannot_start_is_a_warning(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(DaemonNudge, "for_host", staticmethod(_unstartable_for_host))
-    connector = HostConnector(RunDir(tmp_path / "run"))
+    monkeypatch.setattr(HostLink, "nudge", _unstartable_nudge)
+    connector = HostLink.connector(RunDir(tmp_path / "run"))
     identity = ClientIdentity(client="hook", session_id="s1", cwd=str(tmp_path))
 
     with caplog.at_level("WARNING"), pytest.raises(ConnectionError):

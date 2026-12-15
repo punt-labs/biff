@@ -14,8 +14,8 @@ from pydantic import ValidationError
 from biff._formatting import terminal_safe
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
+from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
-from biff.client.nudge import DaemonNudge
 from biff.models import UserSession
 from biff.run_dir import RunDir
 
@@ -172,7 +172,7 @@ class DaemonAsk:
         run_dir = RunDir.default()
 
         def start_biffd() -> int:
-            return DaemonNudge.for_host(run_dir).ensure_running()
+            return HostLink().nudge(run_dir).ensure_running()
 
         return cls(
             user=user or "",  # empty: the environment's user, as the CLI does

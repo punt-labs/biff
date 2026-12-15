@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from typer.testing import Result
 
     from biff.daemon.sessions import Session
-    from biff.supervision.starter import StartOutcome
+    from biff.supervision.start_outcome import StartOutcome
     from tests.test_daemon.conftest import Harness
 
 

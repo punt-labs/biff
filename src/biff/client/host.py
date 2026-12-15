@@ -8,11 +8,13 @@ import threading
 from concurrent.futures import Future
 from typing import TYPE_CHECKING, Self, final
 
-from biff.client.connection import DaemonClient
-from biff.client.nudge import DaemonNudge
-
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from biff.client.connection_port import DaemonConnection
+    from biff.client.dialer_port import Dialer
     from biff.client.identity import ClientIdentity
+    from biff.client.nudge import DaemonNudge
     from biff.run_dir_port import RunFiles
 
 __all__ = ["HostConnector"]
@@ -24,30 +26,43 @@ logger = logging.getLogger(__name__)
 class HostConnector:
     """Opens a connection to the biffd of one run directory."""
 
-    __slots__ = ("_run_dir",)
+    __slots__ = ("_dialer", "_nudge", "_run_dir")
 
     _run_dir: RunFiles
+    _dialer: Dialer
+    _nudge: Callable[[RunFiles], DaemonNudge]
 
-    def __new__(cls, run_dir: RunFiles) -> Self:
-        """Connect through the daemon whose files are in *run_dir*."""
+    def __new__(
+        cls,
+        run_dir: RunFiles,
+        dialer: Dialer,
+        nudge: Callable[[RunFiles], DaemonNudge],
+    ) -> Self:
+        """Connect through the daemon whose files are in *run_dir*.
+
+        *nudge* builds the nudge for a run directory only when biffd is found
+        down, so a corrupt port file is reported by the connect that meets it.
+        """
         self = super().__new__(cls)
         self._run_dir = run_dir
+        self._dialer = dialer
+        self._nudge = nudge
         return self
 
-    async def connect(self, identity: ClientIdentity) -> DaemonClient:
+    async def connect(self, identity: ClientIdentity) -> DaemonConnection:
         """Start biffd if it is down, then say hello as *identity*.
 
         Cancelling the call, a deadline included, returns at once.
         """
         port = await asyncio.wrap_future(self._discover())
-        return await DaemonClient.connect(
+        return await self._dialer.connect(
             run_dir=self._run_dir, port=port, identity=identity
         )
 
-    async def connect_running(self, identity: ClientIdentity) -> DaemonClient:
+    async def connect_running(self, identity: ClientIdentity) -> DaemonConnection:
         """Connect to biffd without asking the service manager to start it."""
         try:
-            return await DaemonClient.connect(run_dir=self._run_dir, identity=identity)
+            return await self._dialer.connect(run_dir=self._run_dir, identity=identity)
         except FileNotFoundError as exc:
             raise ConnectionError(str(exc)) from exc
 
@@ -64,7 +79,7 @@ class HostConnector:
             if not found.set_running_or_notify_cancel():
                 return
             try:
-                port = DaemonNudge.for_host(self._run_dir).ensure_running()
+                port = self._nudge(self._run_dir).ensure_running()
             except Exception as exc:
                 logger.warning("could not reach or start biffd", exc_info=True)
                 found.set_exception(exc)

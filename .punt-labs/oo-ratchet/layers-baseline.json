@@ -12,12 +12,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.client.host": [
-    "biff.client.connection"
-  ],
-  "biff.client.nudge": [
-    "biff.supervision.starter"
-  ],
   "biff.commands._status_report": [
     "biff._stdlib"
   ],

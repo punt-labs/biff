@@ -7,7 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from biff._stdlib import is_enabled
-from biff.client.host import HostConnector
+from biff.client.host_link import HostLink
 from biff.config import ResolvedConfig
 from biff.config_files_port import ConfigFiles
 from biff.repo_toggle_port import RepoToggle
@@ -34,7 +34,7 @@ class McpLaunch:
     def link(*, user: str, cwd: str) -> McpLink:
         """Return the link that starts biffd on this host when it is down."""
         return McpLink(
-            user=user, cwd=cwd, connect=HostConnector(RunDir.default()).connect
+            user=user, cwd=cwd, connect=HostLink.connector(RunDir.default()).connect
         )
 
     def state(self) -> ServerState:

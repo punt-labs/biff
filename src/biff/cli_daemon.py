@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 from biff.cli_daemon_wire import WireResult
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
+from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
-from biff.client.nudge import DaemonNudge
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.session_record import (
@@ -200,7 +200,7 @@ class DaemonCommand:
         run_dir = RunDir.default()
 
         def start_biffd() -> int:
-            return DaemonNudge.for_host(run_dir).ensure_running()
+            return HostLink().nudge(run_dir).ensure_running()
 
         return cls(
             user_override=user_override,
