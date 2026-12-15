@@ -168,7 +168,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/checkout_deployments.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1288,7 +1288,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/doctor.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 6.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2422,7 +2422,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/server/tools/biff_toggle.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

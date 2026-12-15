@@ -1,9 +1,10 @@
-"""Write and check the CI workflow and git hooks of one checkout."""
+"""Write and check the CI workflow, git hooks and activation of one checkout."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -16,6 +17,7 @@ from biff.git_hooks import (
     remove_git_hooks,
     resolve_hooks_dir,
 )
+from biff.marker_paths import enabled_marker_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -77,3 +79,20 @@ class GitCheckoutDeployments:
     def workflow_current(root: Path) -> bool:
         """Return whether the CI workflow matches biff's render for *root*."""
         return check_ci_workflow(root)
+
+    @staticmethod
+    def marker_decision(root: Path) -> tuple[bool, Path]:
+        """Return whether biff is on for *root* and the marker that decided it."""
+        return effective_marker(root)
+
+    @staticmethod
+    def activation_status(root: Path) -> str:
+        """Describe the effective marker and the separate shared guide."""
+        return enablement_status(root)
+
+    @staticmethod
+    def project_scope_active(root: Path) -> bool:
+        """Return whether the shared marker is what enables biff in *root*."""
+        return is_enabled(root) and effective_marker(root)[1] == enabled_marker_path(
+            root
+        )

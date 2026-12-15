@@ -65,3 +65,39 @@ class TestGitCheckoutDeployments:
         with pytest.raises(ValueError, match="--replace-workflow"):
             deployments.check_workflow_destination(repo, replace=False)
         deployments.check_workflow_destination(repo, replace=True)
+
+
+class TestActivation:
+    @pytest.fixture(autouse=True)
+    def _biff_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+
+    def test_a_checkout_with_no_marker_is_off(self, tmp_path: Path) -> None:
+        shared = tmp_path / ".punt-labs" / "biff" / "enabled"
+
+        assert GitCheckoutDeployments.marker_decision(tmp_path) == (False, shared)
+        assert GitCheckoutDeployments.activation_status(tmp_path).startswith(
+            "Biff checkout: off"
+        )
+        assert not GitCheckoutDeployments.project_scope_active(tmp_path)
+
+    def test_the_shared_marker_turns_it_on_for_the_project_scope(
+        self, tmp_path: Path
+    ) -> None:
+        shared = tmp_path / ".punt-labs" / "biff" / "enabled"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("")
+
+        assert GitCheckoutDeployments.marker_decision(tmp_path) == (True, shared)
+        assert GitCheckoutDeployments.activation_status(tmp_path).startswith(
+            "Biff checkout: enabled"
+        )
+        assert GitCheckoutDeployments.project_scope_active(tmp_path)
+
+    def test_the_local_marker_is_not_the_project_scope(self, tmp_path: Path) -> None:
+        local = tmp_path / ".punt-labs" / "local" / "biff" / "enabled"
+        local.parent.mkdir(parents=True)
+        local.write_text("")
+
+        assert GitCheckoutDeployments.marker_decision(tmp_path) == (True, local)
+        assert not GitCheckoutDeployments.project_scope_active(tmp_path)

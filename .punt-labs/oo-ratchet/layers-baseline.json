@@ -33,7 +33,6 @@
     "biff.relay_config"
   ],
   "biff.doctor": [
-    "biff._stdlib",
     "biff.config",
     "biff.nats_relay",
     "biff.relay_check"
@@ -49,9 +48,6 @@
   ],
   "biff.server.process_session": [
     "biff.server.handshake_delivery"
-  ],
-  "biff.server.tools.biff_toggle": [
-    "biff._stdlib"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

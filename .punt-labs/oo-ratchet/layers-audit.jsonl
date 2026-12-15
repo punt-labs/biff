@@ -177,3 +177,4 @@
 {"ts":"2026-12-15T03:27:51Z","commit":"a854403f","source":null,"modules_scanned":403,"violations":33,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-15T14:11:59Z","commit":"c8e57527","source":null,"modules_scanned":406,"violations":31,"verdict":"pass","added":[],"removed":["biff.client.host -> biff.client.connection","biff.client.nudge -> biff.supervision.starter"]}
 {"ts":"2026-12-15T14:15:32Z","commit":"6cd696bb","source":null,"modules_scanned":407,"violations":27,"verdict":"pass","added":[],"removed":["biff.server.app -> biff.server.caller_middleware","biff.server.app -> biff.server.caller_policy","biff.server.app -> biff.server.channel_server","biff.server.app -> biff.server.session_capture"]}
+{"ts":"2026-12-15T14:22:15Z","commit":"8e36dc91","source":null,"modules_scanned":407,"violations":25,"verdict":"pass","added":[],"removed":["biff.doctor -> biff._stdlib","biff.server.tools.biff_toggle -> biff._stdlib"]}
