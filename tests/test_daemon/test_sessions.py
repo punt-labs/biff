@@ -293,10 +293,11 @@ async def test_a_recreated_row_records_a_new_login(
     assert len(history[0].events) == 2
 
 
+@pytest.mark.usefixtures("history")
 async def test_a_failing_history_write_does_not_fail_the_hello(
-    harness: Harness, history: list[HistoryRelay], monkeypatch: pytest.MonkeyPatch
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def broken(self: HistoryRelay, event: SessionEvent) -> None:
+    async def broken(_self: HistoryRelay, _event: SessionEvent) -> None:
         msg = "history store down"
         raise OSError(msg)
 

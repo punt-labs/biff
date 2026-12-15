@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -228,10 +228,10 @@ async def test_a_hello_that_is_refused_opens_no_relay(harness: Harness) -> None:
     assert harness.daemon.status().relay_connections == 1
 
 
-async def test_a_failed_hello_leaves_no_lock_behind(
-    harness: Harness, relays: list[FlakyRelay]
-) -> None:
+@pytest.mark.usefixtures("relays")
+async def test_a_failed_hello_leaves_no_lock_behind(harness: Harness) -> None:
     class Down(FlakyRelay):
+        @override
         async def get_session(self, session_key: str) -> UserSession | None:
             msg = "relay down"
             raise OSError(msg)
@@ -243,8 +243,9 @@ async def test_a_failed_hello_leaves_no_lock_behind(
 
 
 @pytest.mark.parametrize("harness", [0.5], indirect=True)
+@pytest.mark.usefixtures("relays")
 async def test_a_relay_that_never_answers_the_hello_is_a_named_timeout(
-    harness: Harness, relays: list[FlakyRelay]
+    harness: Harness,
 ) -> None:
     class Slow(FlakyRelay):
         def __init__(self, data_dir: Path) -> None:

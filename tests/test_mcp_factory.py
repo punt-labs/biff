@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -26,9 +25,8 @@ from tests._daemon_rig import REPO, DaemonRig, config, rig
 __all__ = ["config", "rig"]
 
 
-def test_factory_creates_an_unbound_state_with_the_unread_directory(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_factory_creates_an_unbound_state_with_the_unread_directory() -> None:
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
@@ -39,7 +37,8 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory(
     assert state.unread_path is None
 
 
-def test_factory_hands_the_cli_toggle_to_the_server_state(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_factory_hands_the_cli_toggle_to_the_server_state() -> None:
     toggle = CliInvocation.repo_toggle()
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(
@@ -48,7 +47,8 @@ def test_factory_hands_the_cli_toggle_to_the_server_state(tmp_path: Path) -> Non
     assert server.call_args.args[0].toggle is toggle
 
 
-def test_factory_hands_the_cli_display_to_the_server_state(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_factory_hands_the_cli_display_to_the_server_state() -> None:
     display = status_display()
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(
@@ -64,8 +64,9 @@ def test_removed_pin_flags_are_rejected() -> None:
         assert "No such option" in result.output
 
 
+@pytest.mark.usefixtures("tmp_path")
 def test_default_caller_uses_startup_session_and_explicit_user(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "startup-session")
     with patch("biff.server.mcp_assembly.create_server") as server:
@@ -78,8 +79,9 @@ def test_default_caller_uses_startup_session_and_explicit_user(
 
 
 @pytest.mark.parametrize("session", ["../invalid", "invalid/session"])
+@pytest.mark.usefixtures("tmp_path")
 def test_default_caller_requires_valid_startup_session(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session: str
+    monkeypatch: pytest.MonkeyPatch, session: str
 ) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     with pytest.raises(typer.BadParameter, match="CLAUDE_CODE_SESSION_ID"):
@@ -99,7 +101,8 @@ def test_default_caller_has_no_new_flag() -> None:
     assert "No such option" in result.output
 
 
-def test_explicit_user_gets_fresh_session_without_environment(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_explicit_user_gets_fresh_session_without_environment() -> None:
     with patch("biff.server.mcp_assembly.create_server") as server:
         options = McpServerOptions(user="devin")
         options.create_server(
@@ -115,7 +118,8 @@ def test_explicit_user_gets_fresh_session_without_environment(tmp_path: Path) ->
     assert first.session_id != second.session_id
 
 
-def test_inferred_default_user_does_not_enable_unstamped_calls(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_inferred_default_user_does_not_enable_unstamped_calls() -> None:
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user=None).create_server(
             CliInvocation.repo_toggle(),
@@ -194,9 +198,8 @@ async def test_session_setup_with_the_feed_on_logs_no_other_users_words(
     assert any("session_conflict" in r.getMessage() for r in feed)
 
 
-def test_factory_hands_the_cli_config_files_to_the_server_state(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.usefixtures("tmp_path")
+def test_factory_hands_the_cli_config_files_to_the_server_state() -> None:
     config_files = YamlConfigFiles()
     with patch("biff.server.mcp_assembly.create_server") as server:
         McpServerOptions(user="rmh").create_server(

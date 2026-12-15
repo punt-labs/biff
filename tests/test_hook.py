@@ -608,7 +608,8 @@ class TestHandleSessionEnd:
 
         assert [p.name for p in plans.iterdir()] == ["sid-2"]
 
-    def test_an_end_biffd_refuses_keeps_the_plan_marker(self, tmp_path: Path) -> None:
+    @pytest.mark.usefixtures("tmp_path")
+    def test_an_end_biffd_refuses_keeps_the_plan_marker(self) -> None:
 
         write_plan_marker("/repo", "sid-1", "mine")
 
@@ -941,12 +942,12 @@ class TestZSpecSessionEndCleanup:
         "handle_exists,daemon_running",
         [(False, True), (True, True), (True, False)],
     )
+    @pytest.mark.usefixtures("monkeypatch")
     def test_off_checkout_ends_only_known_daemon_sessions(
         self,
         *,
         handle_exists: bool,
         daemon_running: bool,
-        monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
         data = {"session_id": "old-session"}

@@ -9,16 +9,13 @@ import pytest
 from tests._transcripts import saved_transcripts
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from biff.testing import Transcript
 
 __all__ = ["saved_transcripts"]
 
 
 @pytest.mark.transcript
-def test_a_marked_test_saves_through_the_shared_writer(
-    saved_transcripts: Path, transcript: Transcript
-) -> None:
+@pytest.mark.usefixtures("saved_transcripts")
+def test_a_marked_test_saves_through_the_shared_writer(transcript: Transcript) -> None:
     transcript.add("who", {}, "kai", user="kai")
     # saved_transcripts checks the file when the fixtures are torn down.

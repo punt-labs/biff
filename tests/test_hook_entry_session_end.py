@@ -14,8 +14,9 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize("enabled", [False, True], ids=["disabled", "enabled"])
+@pytest.mark.usefixtures("monkeypatch")
 def test_the_installed_session_end_hook_ends_the_saved_daemon_session(
-    *, enabled: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    *, enabled: bool, tmp_path: Path
 ) -> None:
     data = {"session_id": "old-session"}
     handle = tmp_path / ".punt-labs/biff/sessions/old-session/handle"

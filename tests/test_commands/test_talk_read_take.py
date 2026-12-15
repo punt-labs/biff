@@ -19,6 +19,7 @@ from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.talk_handoff import Handoff
 from biff.talk_state import TalkState
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,6 +95,7 @@ async def test_a_mutual_accept_a_cancelled_read_owed_is_sent_by_the_next(
     sent: list[str] = []
 
     async def record(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
+        unused(handoff)
         sent.append(to_key)
 
     monkeypatch.setattr(TalkState, "send_accept", record)
@@ -112,6 +114,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
     kai.talk.receive(_frame("invite", _HIGH, "wants to talk"))
 
     async def refuse(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
+        unused(handoff)
         raise TimeoutError(to_key)
 
     with monkeypatch.context() as patch:
@@ -120,6 +123,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
     sent: list[str] = []
 
     async def record(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
+        unused(handoff)
         sent.append(to_key)
 
     monkeypatch.setattr(TalkState, "send_accept", record)

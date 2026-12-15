@@ -184,10 +184,10 @@ async def test_a_shell_session_stays_in_who_after_its_command_exits_until_ended(
         )
 
     ran = await eric().call("who")  # a command: it runs, then its process exits
-    await ran.deliver(lambda result: None)
+    await ran.deliver(lambda _result: None)
     (record,) = CliSessionStore.default().list()
     assert "eric" in _users(await kai.request("who"))
 
     ended = await eric().session_end(record.tty)
-    await ended.deliver(lambda result: None)
+    await ended.deliver(lambda _result: None)
     assert "eric" not in _users(await kai.request("who"))

@@ -23,7 +23,7 @@ class TestRelayConfigError:
     def test_notify_warning_reports_a_malformed_section(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def parse(name: str, raw: dict[str, object]) -> RelayFile:
+        def parse(_name: str, _raw: dict[str, object]) -> RelayFile:
             raise RelayConfigError("config.yaml: bad relay")
 
         monkeypatch.setattr(RelayFile, "parse", parse)
@@ -34,7 +34,7 @@ class TestRelayConfigError:
     def test_notify_warning_propagates_an_unrelated_exit(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def parse(name: str, raw: dict[str, object]) -> RelayFile:
+        def parse(_name: str, _raw: dict[str, object]) -> RelayFile:
             raise SystemExit(1)
 
         monkeypatch.setattr(RelayFile, "parse", parse)

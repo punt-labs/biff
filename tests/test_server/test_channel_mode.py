@@ -53,6 +53,7 @@ from biff.server.session_capture import SessionCaptureMiddleware
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
 from tests._trust_phrases import assert_no_trust_phrase
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -1056,6 +1057,7 @@ class TestACancelledInRequestSendKeepsTheDebt:
             session = SimpleNamespace(protocol_version="2025-11-25")
 
             async def send_notification(self, notification: object) -> None:
+                unused(notification)
                 sending.set()
                 await asyncio.Event().wait()
 
@@ -1165,6 +1167,7 @@ class TestACancelAtTheBusCheckpointKeepsTheDebt:
 
         class _HangingBus:
             async def publish(self, event: object) -> None:
+                unused(event)
                 publishing.set()
                 await asyncio.Event().wait()
 

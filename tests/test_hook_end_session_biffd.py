@@ -12,6 +12,7 @@ from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
 from biff.session_routing import SessionRouting
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,6 +34,7 @@ class _Recording:
 
 class _Declines:
     async def end(self, data: dict[str, object]) -> str:
+        unused(data)
         return "fallback"
 
 

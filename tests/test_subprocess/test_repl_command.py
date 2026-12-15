@@ -12,7 +12,6 @@ import pytest
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.run_dir import RunDir
 
 pytestmark = pytest.mark.subprocess
 
@@ -35,8 +34,9 @@ def _biff(
     )
 
 
+@pytest.mark.usefixtures("run_dir")
 def test_the_repl_runs_commands_in_the_real_daemon_until_exit(
-    run_dir: RunDir, repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path
 ) -> None:
     done = _biff(repo, tmp_path, stdin="plan ship biffd\nwho\nexit\n")
     assert (done.returncode, done.stderr) == (0, "")
@@ -44,16 +44,16 @@ def test_the_repl_runs_commands_in_the_real_daemon_until_exit(
     assert "ship biffd" in done.stdout
 
 
-def test_the_repl_ends_at_end_of_input(
-    run_dir: RunDir, repo: Path, tmp_path: Path
-) -> None:
+@pytest.mark.usefixtures("run_dir")
+def test_the_repl_ends_at_end_of_input(repo: Path, tmp_path: Path) -> None:
     done = _biff(repo, tmp_path, stdin="status\n")
     assert (done.returncode, done.stderr) == (0, "")
     assert "unread:" in done.stdout
 
 
+@pytest.mark.usefixtures("run_dir")
 def test_biff_talk_says_when_the_relay_carries_no_talk_and_exits_1(
-    run_dir: RunDir, repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path
 ) -> None:
     done = _biff(repo, tmp_path, "talk", "eric:tty1", stdin="")
     assert done.returncode == 1

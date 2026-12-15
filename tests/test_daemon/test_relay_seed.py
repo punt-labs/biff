@@ -223,7 +223,7 @@ async def test_a_client_that_only_ends_a_session_is_not_compared(
 async def test_a_session_resolved_to_another_relay_with_the_seeded_token_is_refused(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def resolve(self: FakeResolver, hello: Hello) -> ResolvedSession:
+    async def resolve(_self: FakeResolver, _hello: Hello) -> ResolvedSession:
         return ResolvedSession(
             config=BiffConfig(
                 user="kai",

@@ -127,8 +127,9 @@ async def test_a_mail_arrival_tells_a_legacy_client_to_list_the_tools_again(
     assert await idle.said("talk") == TALK_BASE_DESCRIPTION
 
 
+@pytest.mark.usefixtures("tmp_path")
 async def test_a_look_beside_a_pending_read_leaves_the_mail_unconfirmed(
-    rig: DaemonRig, tmp_path: Path
+    rig: DaemonRig,
 ) -> None:
     sender = await rig.client("eric")
     reader = await rig.client("kai")

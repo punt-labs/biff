@@ -19,9 +19,8 @@ from tests._state import session_key_of
 class TestSoloWorkflow:
     """A single engineer using biff for self-documentation."""
 
-    async def test_plan_and_presence(
-        self, recorder: RecordingClient, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_plan_and_presence(self, recorder: RecordingClient) -> None:
         recorder.transcript.title = "Solo workflow: setting your plan"
         recorder.transcript.description = (
             "Set what you're working on, then check presence."
@@ -74,9 +73,8 @@ class TestTeamPresenceWorkflow:
 class TestAvailabilityWorkflow:
     """Controlling message reception for deep focus."""
 
-    async def test_focus_mode(
-        self, recorder: RecordingClient, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_focus_mode(self, recorder: RecordingClient) -> None:
         recorder.transcript.title = "Focus mode: going heads-down"
         recorder.transcript.description = (
             "Turn off messages for deep work, then come back."

@@ -295,17 +295,17 @@ async def test_a_rig_leaves_no_task_behind_when_it_stops(
 
 
 @pytest.mark.transcript
+@pytest.mark.usefixtures("saved_transcripts", "rig")
 async def test_a_marked_test_has_its_transcript_saved_when_the_rig_stops(
-    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller
+    kai: DaemonCaller,
 ) -> None:
     kai.transcript.title = "saved by the fixture"
     await kai.call("plan", message="hello there")
     # saved_transcripts checks the file when this test's fixtures are torn down.
 
 
-async def test_an_unmarked_test_has_no_transcript_saved(
-    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller
-) -> None:
+@pytest.mark.usefixtures("saved_transcripts", "rig")
+async def test_an_unmarked_test_has_no_transcript_saved(kai: DaemonCaller) -> None:
     await kai.call("plan", message="hello there")
 
 
@@ -510,8 +510,9 @@ async def test_a_connection_that_fails_to_close_does_not_keep_the_next_from_clos
 
 @pytest.mark.transcript
 @pytest.mark.parametrize("flavour", ["a", "b"])
+@pytest.mark.usefixtures("saved_transcripts", "rig")
 async def test_a_parametrized_marked_test_saves_under_its_underscored_name(
-    saved_transcripts: Path, rig: DaemonRig, kai: DaemonCaller, flavour: str
+    kai: DaemonCaller, flavour: str
 ) -> None:
     await kai.call("plan", message=flavour)
 

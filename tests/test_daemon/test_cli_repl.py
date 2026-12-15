@@ -19,6 +19,7 @@ from biff.frame_reply import ErrorCode
 from biff.repl_guard import ReplGuard
 from biff.talk_reading import TalkReading
 from biff.unreadable_reply import UnreadableReplyError
+from tests._unused import unused
 from tests.test_daemon.terminal import Screen, Typist, eventually
 
 if TYPE_CHECKING:
@@ -65,6 +66,7 @@ def _command(harness: Harness) -> DaemonCommand:
 async def repl(
     harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> AsyncIterator[Session]:
+    unused(repo)
     typist = Typist()
     task = asyncio.create_task(ReplSession.interactive(_command(harness), read=typist))
     session = Session(harness, typist, Screen(capsys), task)

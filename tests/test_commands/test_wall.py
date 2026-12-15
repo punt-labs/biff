@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
+import pytest
+
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.wall import wall
@@ -27,7 +29,8 @@ class TestWall:
         data = cast("dict[str, object]", result.json_data)
         assert data["text"] == "deploy freeze"
 
-    async def test_read_active_wall(self, ctx: CliContext, relay: LocalRelay) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_read_active_wall(self, ctx: CliContext) -> None:
         await wall(ctx, "standup now", "30m", clear=False)
         result = await wall(ctx, "", "", clear=False)
         assert not result.error

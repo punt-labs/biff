@@ -206,7 +206,7 @@ async def test_plan_leaves_the_plan_gate_marker_to_the_client(
     """The marker is keyed on the caller's repo and harness, which the daemon lacks."""
     written: list[str] = []
 
-    def spy(message: str, session_id: str | None = None) -> None:
+    def spy(message: str, _session_id: str | None = None) -> None:
         written.append(message)
 
     monkeypatch.setattr(PlanMarker, "sync", staticmethod(spy))

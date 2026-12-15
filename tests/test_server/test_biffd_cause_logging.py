@@ -28,6 +28,7 @@ from biff.testing.caller import caller_for
 from biff.unloggable import UnloggableError
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 from tests._state import create_state
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -136,8 +137,9 @@ async def _no_connection(_identity: ClientIdentity) -> DaemonClient:
     raise AssertionError(msg)
 
 
+@pytest.mark.usefixtures("tmp_path")
 async def test_a_status_reply_that_is_not_an_object_is_logged_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
     server = app.create_server(state)
@@ -177,6 +179,7 @@ class _Nothing:
 def _bound_descriptions(
     tmp_path: Path, link: McpLink
 ) -> tuple[DaemonDescriptions, object]:
+    unused(tmp_path)
     state = create_state(BiffConfig(user="kai", repo_name="_test-cause"))
     state.bind(SessionRouting("s-1"), off=state.checkout.off)
     server = app.create_server(state)

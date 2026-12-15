@@ -573,7 +573,7 @@ class _Boom(BaseException):
 async def test_a_feed_task_that_ends_anyway_says_what_ended_it(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async def dies(self: DaemonChannelFeed, session_id: str) -> None:
+    async def dies(_self: DaemonChannelFeed, session_id: str) -> None:
         raise _Boom(session_id)
 
     monkeypatch.setattr(DaemonChannelFeed, "_follow", dies)

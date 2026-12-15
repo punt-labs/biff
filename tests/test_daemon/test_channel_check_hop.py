@@ -16,6 +16,7 @@ import pytest
 
 from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.client.errors import DaemonError
+from tests._unused import unused
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 
@@ -49,6 +50,7 @@ class Rig:
 
 @pytest.fixture
 async def rig(harness: Harness, tmp_path: Path) -> AsyncIterator[Rig]:
+    unused(tmp_path)
     bus = TalkBus()
 
     def build(path: Path) -> PushRelay:

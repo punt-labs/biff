@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final, override
 
 import pytest
 
@@ -24,6 +24,7 @@ from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.errors import ServiceActionFailedError
 from biff.supervision.health import HealthProbe
 from biff.supervision.starter import HostStarter
+from tests._unused import unused
 from tests.test_supervision.fake_backend import FakeBackend, RaisingBackend
 
 if TYPE_CHECKING:
@@ -62,6 +63,7 @@ class ScriptedProbe:
         return self._asked
 
     def live_port(self, timeout: float) -> int | None:
+        unused(timeout)
         self._asked += 1
         return self._port if self._asked > self._after else None
 
@@ -338,6 +340,7 @@ class _Health(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 

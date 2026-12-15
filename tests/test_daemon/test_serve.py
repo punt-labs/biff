@@ -99,7 +99,8 @@ async def test_unknown_path_is_404(daemon: BiffDaemon) -> None:
     assert status == 404
 
 
-async def test_token_file_exists_at_0600(daemon: BiffDaemon, run_dir: RunDir) -> None:
+@pytest.mark.usefixtures("daemon")
+async def test_token_file_exists_at_0600(run_dir: RunDir) -> None:
     assert stat.S_IMODE(run_dir.token_path.stat().st_mode) == 0o600
 
 

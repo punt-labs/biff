@@ -109,10 +109,10 @@ async def _open(biffd: Biffd, repo: Path) -> None:
 
 
 @pytest.mark.parametrize("allow_override", [True, False])
+@pytest.mark.usefixtures("seeded_relay")
 async def test_a_repository_cannot_pull_the_seeded_token_to_its_own_relay(
     biffd: Biffd,
     relay: _Relay,
-    seeded_relay: _Relay,
     repo: Path,
     *,
     allow_override: bool,

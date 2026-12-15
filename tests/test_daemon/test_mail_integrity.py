@@ -8,7 +8,7 @@ the size of one pull as the NATS relay is.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -211,6 +211,7 @@ async def test_a_read_the_daemon_timed_out_does_not_lose_the_mail_it_fetched(
 class SummaryFailsRelay(ConsumingRelay):
     """A consuming relay whose backlog summary fails after a good fetch."""
 
+    @override
     async def get_unread_summary(self, session_key: str) -> UnreadSummary:
         msg = "backlog summary unavailable"
         raise OSError(msg)

@@ -9,6 +9,7 @@ import pytest
 from biff.models import BiffConfig
 from biff.server.state import ServerState
 from tests._state import create_state
+from tests._unused import unused
 
 _TEST_REPO = "_test-server"
 
@@ -20,4 +21,5 @@ def config() -> BiffConfig:
 
 @pytest.fixture
 def state(tmp_path: Path, config: BiffConfig) -> ServerState:
+    unused(tmp_path)
     return create_state(config, tty="tty1")

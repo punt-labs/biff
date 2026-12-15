@@ -32,7 +32,8 @@ class TestCreateState:
         state = create_state(config, repo_root=tmp_path)
         assert state.checkout.repo_root == tmp_path
 
-    def test_state_is_frozen(self, tmp_path: Path) -> None:
+    @pytest.mark.usefixtures("tmp_path")
+    def test_state_is_frozen(self) -> None:
         config = BiffConfig(user="kai", repo_name=_TEST_REPO)
         state = create_state(config)
         with pytest.raises(AttributeError):

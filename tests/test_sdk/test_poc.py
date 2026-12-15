@@ -43,8 +43,9 @@ class TestSDKCanCallBiffTools:
         assert plans[0].arguments.get("message") == "testing SDK integration"
         assert not result.is_error
 
+    @pytest.mark.usefixtures("kai")
     async def test_finger_tool_via_sdk(
-        self, kai: SDKClient, eric: SDKClient, biffd: Biffd, repo: Path
+        self, eric: SDKClient, biffd: Biffd, repo: Path
     ) -> None:
         """Claude checks a user's status via the finger tool."""
         # Set kai's plan via direct subprocess (no API call)

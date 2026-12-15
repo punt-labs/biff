@@ -68,9 +68,8 @@ class TestTtyNaming:
         assert "second-name" in result
         assert "first-name" not in result
 
-    async def test_tty_returns_confirmation(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_tty_returns_confirmation(self, kai: RecordingClient) -> None:
         """Tool returns confirmation message."""
         result = await kai.call("tty", name="my-session")
         assert result == "TTY: my-session"
@@ -94,9 +93,8 @@ class TestTtyAtomicReservation:
 class TestTtyAutoAssign:
     """Auto-assigning sequential ttyN names."""
 
-    async def test_auto_assigns_next(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_auto_assigns_next(self, kai: RecordingClient) -> None:
         """No args → claims next available ttyN, then releases old name.
 
         Claim-then-release: kai holds tty1 (per-user namespace).
@@ -106,9 +104,8 @@ class TestTtyAutoAssign:
         result = await kai.call("tty")
         assert result == "TTY: tty2"
 
-    async def test_auto_reuses_lowest(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_auto_reuses_lowest(self, kai: RecordingClient) -> None:
         """Auto-assign picks lowest unused, not max+1.
 
         DES-035: names are per-user reservations.  Test within one user
@@ -121,9 +118,8 @@ class TestTtyAutoAssign:
         result = await kai.call("tty")
         assert result == "TTY: tty1"
 
-    async def test_ignores_non_sequential_names(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_ignores_non_sequential_names(self, kai: RecordingClient) -> None:
         """Non-ttyN names don't affect auto-numbering.
 
         DES-035: names are per-user reservations.  Test within one user
@@ -139,17 +135,15 @@ class TestTtyAutoAssign:
 class TestTtyLengthLimit:
     """Enforcing the 20-character name limit."""
 
-    async def test_rejects_long_name(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_rejects_long_name(self, kai: RecordingClient) -> None:
         """Names over 20 chars are rejected."""
         result = await kai.call("tty", name="a" * 21)
         assert "Error" in result
         assert "Invalid tty name" in result
 
-    async def test_accepts_max_length(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_accepts_max_length(self, kai: RecordingClient) -> None:
         """Exactly 20 chars is accepted."""
         name = "a" * 20
         result = await kai.call("tty", name=name)
@@ -159,9 +153,8 @@ class TestTtyLengthLimit:
 class TestTtyValidation:
     """Edge cases for name validation."""
 
-    async def test_whitespace_only_auto_assigns(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_whitespace_only_auto_assigns(self, kai: RecordingClient) -> None:
         """Whitespace-only name triggers auto-assign.
 
         Claim-then-release: kai holds tty1 (per-user namespace).
@@ -170,9 +163,8 @@ class TestTtyValidation:
         result = await kai.call("tty", name="   ")
         assert result == "TTY: tty2"
 
-    async def test_rejects_duplicate_name_same_user(
-        self, kai: RecordingClient, eric: RecordingClient
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_rejects_duplicate_name_same_user(self, kai: RecordingClient) -> None:
         """Same user can't use the same tty_name on two sessions.
 
         Note: kai and eric are different users, so this test uses

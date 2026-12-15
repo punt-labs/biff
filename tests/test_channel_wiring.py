@@ -24,6 +24,7 @@ from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state
+from tests._unused import unused
 from tests.test_channel_emitter import _Sink
 
 if TYPE_CHECKING:
@@ -65,6 +66,7 @@ def _wire(state: ServerState) -> _Wired:
 
 @pytest.fixture
 def wired(tmp_path: Path) -> _Wired:
+    unused(tmp_path)
     state = create_state(
         BiffConfig(user="kai", repo_name="_test-wiring"),
         tty="tty1",

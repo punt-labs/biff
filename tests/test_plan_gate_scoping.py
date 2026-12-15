@@ -276,8 +276,9 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
             handle_session_start({"session_id": "my-session", "cwd": str(repo)})
             assert not PlanGate.has(root, "my-session")
 
+    @pytest.mark.usefixtures("tmp_path")
     def test_a_malformed_environment_session_falls_to_the_shared_bucket(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
 
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "../evil")

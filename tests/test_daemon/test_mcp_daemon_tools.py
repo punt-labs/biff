@@ -51,6 +51,7 @@ from tests._daemon_rig import (
 )
 from tests._mcp_golden import STEPS, HistoryRelay, differences, last_table
 from tests._state import create_state
+from tests._unused import unused
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
@@ -106,8 +107,9 @@ async def test_a_server_biffd_answers_lists_every_tool_and_no_other(
     assert tools["read_messages"].meta == {"anthropic/alwaysLoad": True}
 
 
+@pytest.mark.usefixtures("tmp_path")
 async def test_binding_a_session_starts_the_channel_feed_on_biffd(
-    rig: DaemonRig, tmp_path: Path
+    rig: DaemonRig,
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO))
     in_process = state.emitter
@@ -123,9 +125,8 @@ async def test_binding_a_session_starts_the_channel_feed_on_biffd(
     await feed.close()
 
 
-async def test_activation_detach_closes_daemon_tool_connection(
-    rig: DaemonRig, tmp_path: Path
-) -> None:
+@pytest.mark.usefixtures("tmp_path")
+async def test_activation_detach_closes_daemon_tool_connection(rig: DaemonRig) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO))
     link = rig.link("kai")
     McpAssembly.feed_channel_from(link, state)
@@ -145,7 +146,8 @@ async def test_activation_detach_closes_daemon_tool_connection(
             await asyncio.sleep(0.02)
 
 
-async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
+@pytest.mark.usefixtures("tmp_path")
+async def test_channel_ack_asks_biffd(rig: DaemonRig) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO))
     state.bind(SessionRouting("s-ack"), off=state.checkout.off)
     ack = DaemonChannelAck(create_server(state), state, rig.link("kai"))
@@ -156,8 +158,9 @@ async def test_channel_ack_asks_biffd(rig: DaemonRig, tmp_path: Path) -> None:
     assert "no NATS relay" in text
 
 
+@pytest.mark.usefixtures("tmp_path")
 async def test_channel_ack_in_a_disabled_repository_asks_biffd_nothing(
-    rig: DaemonRig, tmp_path: Path
+    rig: DaemonRig,
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name=REPO), dormant=True)
     state.bind(SessionRouting("s-ack-dormant"), off=state.checkout.off)
@@ -360,6 +363,7 @@ class _Sink:
         return True
 
     async def send(self, content: str, meta: Mapping[str, str]) -> None:
+        unused(content)
         self.sent.append(meta["kind"])
 
 

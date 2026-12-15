@@ -69,8 +69,9 @@ async def test_the_other_user_sees_the_agent_row_the_config_describes(
     )
 
 
+@pytest.mark.usefixtures("kai")
 async def test_rig_base_is_the_relay_of_the_repository_the_config_names(
-    rig: DaemonRig, kai: DaemonCaller, eric: DaemonCaller
+    rig: DaemonRig, eric: DaemonCaller
 ) -> None:
     """The seeded user must be seen first: an absent-user check proves nothing."""
     await LocalRelay(rig.base).update_session(

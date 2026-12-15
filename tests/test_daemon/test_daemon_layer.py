@@ -120,9 +120,8 @@ async def _connect(daemon: BiffDaemon, harness: Harness, who: str) -> DaemonClie
     return client
 
 
-async def test_a_daemon_that_exits_holds_no_attached_client(
-    harness: Harness, watched: TalkBus
-) -> None:
+@pytest.mark.usefixtures("watched")
+async def test_a_daemon_that_exits_holds_no_attached_client(harness: Harness) -> None:
     """DaemonLayerInv: ``daemon = daemonAbsent => attached = {}``."""
     first = await harness.connect("s-kai", "kai")
     await harness.connect("s-eric", "eric")
@@ -133,8 +132,9 @@ async def test_a_daemon_that_exits_holds_no_attached_client(
         await first.request("status")
 
 
+@pytest.mark.usefixtures("watched")
 async def test_a_relay_is_closed_only_after_the_last_client_has_gone(
-    harness: Harness, watched: TalkBus, closings: list[int]
+    harness: Harness, closings: list[int]
 ) -> None:
     """Close: ``daemon = daemonUp``, ``attached = {}``; and NatsRelayState.
 

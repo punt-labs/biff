@@ -23,7 +23,6 @@ from tests._state import create_state
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from pathlib import Path
 
 
 async def _refuses(identity: ClientIdentity) -> DaemonClient:
@@ -46,8 +45,8 @@ _LINKS: dict[str, tuple[Callable[[ClientIdentity], Awaitable[DaemonClient]], str
 @pytest.mark.parametrize("how", sorted(_LINKS))
 @pytest.mark.parametrize("declared", [False, True])
 @pytest.mark.parametrize("explicit_user", [False, True])
+@pytest.mark.usefixtures("tmp_path")
 async def test_biffd_failure_allows_discovery_and_reports_tool_error(
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     how: str,
     *,

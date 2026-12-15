@@ -109,7 +109,7 @@ async def _measure_core_nats_latency(
     received = asyncio.Event()
     t_recv = 0.0
 
-    async def _on_msg(msg: object) -> None:
+    async def _on_msg(_msg: object) -> None:
         nonlocal t_recv
         t_recv = time.monotonic()
         received.set()

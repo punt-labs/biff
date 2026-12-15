@@ -28,6 +28,7 @@ from biff.repl_display import ReplDisplay
 from biff.repl_guard import ReplGuard
 from biff.talk_reading import TalkReading
 from tests._reading import quiet_reading
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
@@ -66,10 +67,12 @@ class _Link:
             raise self.error
 
     async def talk(self, to: str, message: str) -> TalkOutcome:
+        unused(to, message)
         await self._go("talk")
         return self.opened
 
     async def talk_line(self, to: str, line: str) -> TalkOutcome:
+        unused(to, line)
         await self._go("send")
         return self.line_sent
 
@@ -82,6 +85,7 @@ class _Link:
         return self.ended
 
     async def set_plan(self, text: str) -> None:
+        unused(text)
         await self._go("set_plan")
 
     async def status(self) -> dict[str, object]:
@@ -196,6 +200,7 @@ class _Client:
 
     async def request(self, method: str, **params: object) -> object:
         self.asked.append(method)
+        unused(params)
         if method in self.raises:
             raise LOST
         replies: dict[str, object] = {
@@ -253,7 +258,7 @@ async def test_the_shell_exits_when_the_standing_connection_records_a_loss() -> 
     link.pump.lost = ""
     console = _console([])
 
-    async def quiet(wake: object) -> Tick:
+    async def quiet(_wake: object) -> Tick:
         await asyncio.sleep(0)  # a real console yields; a stuck loop must time out
         link.pump.lost = "biffd closed the connection (code 1001)"  # lost meanwhile
         return Tick.IDLE

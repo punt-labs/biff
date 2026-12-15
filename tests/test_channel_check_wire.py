@@ -11,6 +11,7 @@ import pytest
 from biff.channel_check_messages import CheckAck
 from biff.channel_check_pending import CheckRefusal, PendingCheck
 from biff.channel_check_port import CheckLostError, CheckRefusedError
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -43,6 +44,7 @@ class _Port:
         queue: str = "",
         cb: Callable[[Msg], Awaitable[None]] | None = None,
     ) -> Subscription:
+        unused(subject, queue, cb)
         return cast("Subscription", self.sub)
 
     async def flush(self) -> None:
@@ -50,6 +52,7 @@ class _Port:
             raise ConnectionError("flush failed")
 
     async def publish(self, subject: str, payload: bytes) -> None:
+        unused(subject, payload)
         if self.fail == "publish":
             raise ConnectionError("publish failed")
 

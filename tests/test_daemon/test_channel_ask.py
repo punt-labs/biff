@@ -19,6 +19,7 @@ from biff.plugins.claude_code.channel_check_ask import (
     SessionsNotListedError,
 )
 from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
+from tests._unused import unused
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 
@@ -36,6 +37,7 @@ _SOON = 2.0
 
 @pytest.fixture
 async def bus(harness: Harness, tmp_path: Path) -> AsyncIterator[TalkBus]:
+    unused(tmp_path)
     shared = TalkBus()
 
     def build(path: Path) -> PushRelay:

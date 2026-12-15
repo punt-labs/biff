@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.status import status
@@ -82,9 +84,8 @@ class TestStatus:
         assert isinstance(json_data, dict)
         assert json_data["unread"] >= 1
 
-    async def test_status_with_active_wall(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_status_with_active_wall(self, ctx: CliContext) -> None:
         await wall(ctx, "deploy freeze", "1h", clear=False)
         result = await status(ctx)
         assert not result.error
@@ -95,8 +96,9 @@ class TestStatus:
         assert isinstance(json_data, dict)
         assert json_data["wall"] is not None
 
+    @pytest.mark.usefixtures("relay")
     async def test_status_cjk_wall_wraps_within_the_table_width(
-        self, ctx: CliContext, relay: LocalRelay
+        self, ctx: CliContext
     ) -> None:
         """A CJK-heavy wall must wrap in the status line, not overflow."""
 

@@ -23,7 +23,22 @@ from biff.unreadable_reply import UnreadableReplyError
 from tests._reading import quiet_reading
 from tests.test_daemon.terminal import Screen, Typist
 
+
+def _say_into(shown: list[str]) -> Callable[..., None]:
+    """Return a ``console.say`` that keeps the text and ignores the options."""
+
+    def say(text: str = "", **_options: object) -> None:
+        shown.append(text)
+
+    return say
+
+
+def _say_nothing(_text: str = "", **_options: object) -> None:
+    """Take what ``console.say`` is given and show nothing."""
+
+
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from tests.test_daemon.conftest import Harness
@@ -89,8 +104,9 @@ async def test_biff_talk_invites_converses_and_hangs_up(
     assert ended["ended"] is True
 
 
+@pytest.mark.usefixtures("repo")
 async def test_biff_talk_is_refused_on_a_relay_that_carries_no_talk(
-    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+    harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
     typist, screen = Typist(), Screen(capsys)
     talked = await TalkConversation.alone(
@@ -100,8 +116,9 @@ async def test_biff_talk_is_refused_on_a_relay_that_carries_no_talk(
     assert talked is False
 
 
+@pytest.mark.usefixtures("repo")
 async def test_biff_talk_to_someone_offline_says_so_and_fails(
-    harness: Harness, repo: Path, bus: TalkBus, capsys: pytest.CaptureFixture[str]
+    harness: Harness, bus: TalkBus, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert bus is not None
     typist, screen = Typist(), Screen(capsys)
@@ -130,9 +147,10 @@ async def test_a_line_outside_a_talk_invites_no_one(
     assert seen["invites"] == []
 
 
-async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+@pytest.mark.usefixtures("capsys")
+async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner() -> (
+    None
+):
     """A mutual-invite auto-accept that could not be sent must not look connected."""
     link = MagicMock()
     link.pump.lost = ""
@@ -143,7 +161,7 @@ async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner
     )
     console = MagicMock()
     shown: list[str] = []
-    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.say = _say_into(shown)
     conversation = TalkConversation(
         link=cast("DaemonLink", link),
         console=console,
@@ -157,8 +175,9 @@ async def test_a_warning_is_shown_when_the_owed_accept_never_reached_the_partner
     assert any("may not have" in line for line in shown)
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_plan_that_cannot_be_set_is_logged_and_never_ends_the_talk(
-    harness: Harness, repo: Path, caplog: pytest.LogCaptureFixture
+    harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     link = await DaemonLink.open(_command(harness))
     await harness.daemon.stop()
@@ -208,9 +227,8 @@ async def test_a_line_typed_while_waiting_is_named_as_not_sent(
     await screen.shows(f"Talk with {eric_at} cancelled.")
 
 
-async def test_a_hangup_that_arrives_with_the_accept_ends_the_wait(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+@pytest.mark.usefixtures("capsys")
+async def test_a_hangup_that_arrives_with_the_accept_ends_the_wait() -> None:
     link = MagicMock()
     link.pump.lost = ""
     link.talk_read = AsyncMock(
@@ -218,7 +236,7 @@ async def test_a_hangup_that_arrives_with_the_accept_ends_the_wait(
     )
     console = MagicMock()
     shown: list[str] = []
-    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.say = _say_into(shown)
     conversation = TalkConversation(
         link=cast("DaemonLink", link),
         console=console,
@@ -242,7 +260,7 @@ async def test_the_wait_for_an_accept_reports_lines_the_queue_lost() -> None:
     )
     console = MagicMock()
     shown: list[str] = []
-    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.say = _say_into(shown)
     conversation = TalkConversation(
         link=cast("DaemonLink", link),
         console=console,
@@ -288,7 +306,7 @@ def _waiting(phase: str) -> TalkConversation:
     )
     link.talk_end = AsyncMock(return_value=MagicMock(error=False))
     console = MagicMock()
-    console.say = lambda text="", *, end="\n": None
+    console.say = _say_nothing
     console.complain = MagicMock()
     console.next = AsyncMock(return_value=Tick.IDLE)
     return TalkConversation(
@@ -329,7 +347,7 @@ async def test_a_first_line_reported_after_connected_is_echoed() -> None:
     console = MagicMock()
     console.prompt = "you> "
     shown: list[str] = []
-    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.say = _say_into(shown)
     conversation = TalkConversation(
         link=cast("DaemonLink", link),
         console=console,
@@ -361,7 +379,7 @@ def _noted(
     if ticks is not None:
         console.next = ticks
     console.prompt = "you> "
-    console.say = lambda text="", *, end="\n": shown.append(text)
+    console.say = _say_into(shown)
     console.complain = shown.append
     return TalkConversation(
         link=cast("DaemonLink", link),

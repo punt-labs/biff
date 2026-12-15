@@ -81,16 +81,16 @@ def _add_rewrite(config: Path, base: str, prefix: str) -> None:
         "git@github.com:punt-labs/punt-labs.git",
     ],
 )
+@pytest.mark.usefixtures("gateway_rewrite")
 def test_rewritten_remote_resolves_to_canonical_slug(
-    tmp_path: Path, gateway_rewrite: None, origin: str
+    tmp_path: Path, origin: str
 ) -> None:
     repo = _repo_with_origin(tmp_path / "repo", origin)
     assert get_repo_slug(repo) == "punt-labs/punt-labs"
 
 
-def test_first_origin_url_wins_over_a_later_mirror(
-    tmp_path: Path, gateway_rewrite: None
-) -> None:
+@pytest.mark.usefixtures("gateway_rewrite")
+def test_first_origin_url_wins_over_a_later_mirror(tmp_path: Path) -> None:
     repo = _repo_with_origin(tmp_path / "repo", "https://github.com/team/project.git")
     _git(
         repo, "remote", "set-url", "--add", "origin", "https://github.com/x/mirror.git"
@@ -98,17 +98,15 @@ def test_first_origin_url_wins_over_a_later_mirror(
     assert get_repo_slug(repo) == "team/project"
 
 
-def test_shorthand_alias_resolves_through_its_expansion(
-    tmp_path: Path, gateway_rewrite: None
-) -> None:
+@pytest.mark.usefixtures("gateway_rewrite")
+def test_shorthand_alias_resolves_through_its_expansion(tmp_path: Path) -> None:
     _add_rewrite(tmp_path / "gitconfig", "https://github.com/", "gh:")
     repo = _repo_with_origin(tmp_path / "repo", "gh:team/project.git")
     assert get_repo_slug(repo) == "team/project"
 
 
-def test_raw_value_that_parses_wins_over_a_different_expansion(
-    tmp_path: Path, gateway_rewrite: None
-) -> None:
+@pytest.mark.usefixtures("gateway_rewrite")
+def test_raw_value_that_parses_wins_over_a_different_expansion(tmp_path: Path) -> None:
     _add_rewrite(
         tmp_path / "gitconfig", "https://github.com/other/", "https://example.org/team/"
     )
@@ -132,9 +130,8 @@ _EX = "https://example.org/team/"
         pytest.param(["first", ""], id="empty-last"),
     ],
 )
-def test_empty_url_entry_agrees_with_git(
-    tmp_path: Path, gateway_rewrite: None, entries: list[str]
-) -> None:
+@pytest.mark.usefixtures("gateway_rewrite")
+def test_empty_url_entry_agrees_with_git(tmp_path: Path, entries: list[str]) -> None:
     # Git decides what an empty remote.origin.url entry means: Git 2.43 keeps the
     # earlier entries, Git 2.56 treats it as a reset.  The oracle is Git's own
     # effective list (`remote get-url --all`): its first non-empty entry.
@@ -176,8 +173,9 @@ def test_effective_list_decides_what_an_empty_entry_means(
     assert get_repo_slug(Path()) == slug
 
 
+@pytest.mark.usefixtures("gateway_rewrite")
 def test_expansion_is_not_computed_when_the_raw_url_parses(
-    tmp_path: Path, gateway_rewrite: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _repo_with_origin(tmp_path / "repo", "https://github.com/team/project.git")
     calls: list[tuple[str, ...]] = []

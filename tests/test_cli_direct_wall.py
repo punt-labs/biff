@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 from nats.errors import Error as NatsError
@@ -17,6 +17,7 @@ from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.relay_select import RelaySelector
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -33,6 +34,7 @@ class _NoDaemon:
 
     @classmethod
     def for_host(cls, run_dir: object) -> _NoDaemon:
+        unused(run_dir)
         raise AssertionError("a direct wall must not start or reach biffd")
 
     def ensure_running(self) -> None:
@@ -53,13 +55,14 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+@pytest.mark.usefixtures("repo")
 def test_a_wall_with_relay_settings_in_the_environment_goes_straight_to_the_relay(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(cli_daemon, "DaemonNudge", _NoDaemon)
     shared = LocalRelay(tmp_path / "relay")  # stands in for the NATS relay
 
-    def select(self: RelaySelector) -> LocalRelay:
+    def select(_self: RelaySelector) -> LocalRelay:
         return shared
 
     monkeypatch.setattr(RelaySelector, "select", select)
@@ -89,9 +92,11 @@ class _RecordingNats(NatsRelay):
         self._failure = failure
         self.written: list[str] = []
 
+    @override
     async def discover_repos_for_orgs(self, orgs: Iterable[str]) -> frozenset[str]:
         return self._discovered
 
+    @override
     async def set_wall_for_repo(self, repo: str, wall: WallPost | None) -> None:
         if self._failure is not None:
             raise self._failure
@@ -113,17 +118,19 @@ def _use_relay(monkeypatch: pytest.MonkeyPatch, relay: Relay, tmp_path: Path) ->
     )
 
     def load(user_override: str | None = None) -> ResolvedConfig:
+        unused(user_override)
         return resolved
 
-    def select(self: RelaySelector) -> Relay:
+    def select(_self: RelaySelector) -> Relay:
         return relay
 
     monkeypatch.setattr(cli_direct_wall, "load_cli_config", load)
     monkeypatch.setattr(RelaySelector, "select", select)
 
 
+@pytest.mark.usefixtures("repo")
 def test_a_ci_wall_reaches_every_repository_of_the_organization(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     relay = _RecordingNats(frozenset({"acme-api", "acme-web"}), None)
     _use_relay(monkeypatch, relay, tmp_path)
@@ -134,8 +141,9 @@ def test_a_ci_wall_reaches_every_repository_of_the_organization(
     assert set(relay.written) == {"demo", "acme-api", "acme-web"}
 
 
+@pytest.mark.usefixtures("repo")
 def test_a_ci_wall_the_relay_rejects_exits_non_zero_with_the_relays_error(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     relay = _RecordingNats(frozenset(), NatsError("authorization violation"))
     _use_relay(monkeypatch, relay, tmp_path)

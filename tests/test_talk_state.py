@@ -30,6 +30,7 @@ from biff.talk_handoff import Handoff
 from biff.talk_queue import MAX_TALK_QUEUE
 from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
+from tests._unused import unused
 
 MY_USER = "kai"
 MY_TTY = "abc12345"
@@ -1763,6 +1764,7 @@ class TestSendQueuedNeedsALine:
         async def send_message(
             _st: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             sent.append(body)
 
         monkeypatch.setattr(TalkState, "send_message", send_message)
@@ -1783,6 +1785,7 @@ class TestDrainEndClearsSending:
         async def send_message(
             _st: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, body)
             handoff.mark()
             entered.set()
             await gate.wait()

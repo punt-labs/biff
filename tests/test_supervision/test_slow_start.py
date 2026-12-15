@@ -94,7 +94,8 @@ class TestFourCombinations:
         backend = PiddedBackend(tmp_path / "u", pid=None, alive=True)
         assert isinstance(install_with(backend), ServiceActionFailedError)
 
-    def test_no_log_at_all_is_a_failure(self, home: Path, tmp_path: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_no_log_at_all_is_a_failure(self, tmp_path: Path) -> None:
         backend = PiddedBackend(tmp_path / "u", pid=PID, alive=True)
         assert isinstance(install_with(backend), ServiceActionFailedError)
 
@@ -108,9 +109,8 @@ class TestWhatInstallDoes:
         install_with(backend)
         assert (backend.calls, backend.config_path().exists()) == (["install"], True)
 
-    def test_a_failed_install_still_rolls_back(
-        self, home: Path, tmp_path: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_a_failed_install_still_rolls_back(self, tmp_path: Path) -> None:
         backend = PiddedBackend(tmp_path / "u", pid=PID, alive=False)
         install_with(backend)
         assert (backend.calls, backend.config_path().exists()) == (
@@ -149,8 +149,9 @@ class TestWhatStartAndRestartDo:
         assert backend.config_path().exists()
 
     @pytest.mark.parametrize("action", ["start", "restart"])
+    @pytest.mark.usefixtures("home")
     def test_a_dead_service_is_still_a_failure(
-        self, home: Path, tmp_path: Path, action: str
+        self, tmp_path: Path, action: str
     ) -> None:
         backend = PiddedBackend(tmp_path / "u", pid=None, alive=False)
         backend.install()

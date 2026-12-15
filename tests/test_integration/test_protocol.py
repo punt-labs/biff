@@ -85,9 +85,9 @@ def _text(result: CallToolResult) -> str:
 class TestSessionCapture(_TrackedKai):
     """Verify CaptureSession: session captured during initialize."""
 
+    @pytest.mark.usefixtures("tracked_client")
     async def test_session_captured_on_initialize(
         self,
-        tracked_client: tuple[Client[Any], NotificationTracker],
     ) -> None:
         """Session reference is captured during initialize, not first tool call.
 

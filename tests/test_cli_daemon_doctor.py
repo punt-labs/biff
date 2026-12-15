@@ -9,7 +9,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import PackageNotFoundError
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 import pytest
 
@@ -19,6 +19,7 @@ from biff.run_dir import RunDir
 from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.host import Detection
 from tests._deployed_registry import deployed_registry
+from tests._unused import unused
 from tests.test_supervision.fake_backend import FakeBackend, RaisingBackend
 
 if TYPE_CHECKING:
@@ -48,6 +49,7 @@ class _Health(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 
@@ -62,6 +64,7 @@ class _NotBiffd(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"<html>not biffd</html>")
 
+    @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 
@@ -425,6 +428,7 @@ class TestDoctorExitStatus:
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
+        unused(unit, run_dir)
         monkeypatch.setenv("HOME", str(tmp_path))
         for name in (
             "_check_gh_cli",
@@ -459,9 +463,9 @@ class TestDoctorExitStatus:
         code = DaemonDiagnostics(deployed_registry()).run()
         return code, capsys.readouterr().out
 
+    @pytest.mark.usefixtures("doctor")
     def test_a_version_mismatch_exits_1_and_does_not_say_all_passed(
         self,
-        doctor: None,
         unit: FakeBackend,
         run_dir: RunDir,
         old_biffd_port: int,
@@ -472,9 +476,9 @@ class TestDoctorExitStatus:
         assert code == 1
         assert "All required checks passed" not in out
 
+    @pytest.mark.usefixtures("doctor")
     def test_a_matching_daemon_exits_0(
         self,
-        doctor: None,
         unit: FakeBackend,
         run_dir: RunDir,
         biffd_port: int,
