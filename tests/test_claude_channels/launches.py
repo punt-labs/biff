@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from tests.test_claude_channels.rig import Launch
 
+_ON = True
+
 LAUNCHES = {
     launch.name: launch
     for launch in (
-        Launch("inline", "plugin:biff-dev@inline", True),
-        Launch("marketplace", "plugin:biff-dev@punt-labs", True),
-        Launch("bare-plugin", "plugin:biff-dev", True),
-        Launch("server-tty", "server:tty", True),
-        Launch("server-plugin-tty", "server:plugin:biff-dev:tty", True),
+        Launch("inline", "plugin:biff-dev@inline", _ON),
+        Launch("marketplace", "plugin:biff-dev@punt-labs", _ON),
+        Launch("bare-plugin", "plugin:biff-dev", _ON),
+        Launch("server-tty", "server:tty", _ON),
+        Launch("server-plugin-tty", "server:plugin:biff-dev:tty", _ON),
     )
 }
 DEFAULT_LAUNCH = "inline"

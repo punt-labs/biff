@@ -20,6 +20,9 @@ from biff.server.state import ServerState
 from biff.session_routing import SessionRouting
 from tests._state import create_state
 
+_ON = True
+_OFF = False
+
 _CALLER = CallerIdentity("sess-1", "main")
 
 
@@ -56,7 +59,7 @@ def _state(markers: _Toggling, tmp_path: Path) -> tuple[ServerState, list[str]]:
 
 
 async def test_a_call_reads_the_markers_once(tmp_path: Path) -> None:
-    markers = _Toggling(True)
+    markers = _Toggling(_ON)
     state, _ = _state(markers, tmp_path)
     live = app._LiveSession()
 
@@ -70,7 +73,7 @@ async def test_a_toggle_between_reads_cannot_split_the_decision(
     tmp_path: Path,
 ) -> None:
     """Enabled when the call starts, disabled by the next read: still one decision."""
-    markers = _Toggling(True, False)
+    markers = _Toggling(_ON, _OFF)
     state, bound = _state(markers, tmp_path)
     live = app._LiveSession()
 
@@ -82,7 +85,7 @@ async def test_a_toggle_between_reads_cannot_split_the_decision(
 
 async def test_attach_binds_and_follows_on_the_same_answer(tmp_path: Path) -> None:
     """A toggle after the call began cannot bind a session the feed never follows."""
-    markers = _Toggling(True, True, False)
+    markers = _Toggling(_ON, _ON, _OFF)
     state, bound = _state(markers, tmp_path)
     live = app._LiveSession()
 
@@ -104,7 +107,7 @@ class _Switch:
 
 @pytest.mark.parametrize("reserved", [False, True])
 async def test_a_checkout_disabled_while_a_repoint_waits_is_seen_by_the_new_call(
-    tmp_path: Path, reserved: bool
+    tmp_path: Path, *, reserved: bool
 ) -> None:
     """Disabled during the wait for the old session's call: the new call sees it.
 

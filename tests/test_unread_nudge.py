@@ -84,7 +84,7 @@ _POLL_TOOLS = [
 
 @pytest.mark.parametrize("biff_enabled", [True, False])
 def test_a_tool_call_stamps_the_session_active(
-    tmp_path: Path, biff_enabled: bool
+    tmp_path: Path, *, biff_enabled: bool
 ) -> None:
     unread = {**_QUIET, "biff_enabled": biff_enabled}
     _run(tmp_path, unread, polling=False, event="PostToolUse", tool=_BASH_TOOL)

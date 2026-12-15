@@ -9,6 +9,9 @@ from biff.server.dormant_guard import DISABLED_NOTICE
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 
+_ON = True
+_OFF = False
+
 __all__ = ["rig"]
 
 
@@ -35,7 +38,7 @@ async def _client(rig: DaemonRig, root: Path, markers: _Sequence) -> DaemonCalle
 async def test_a_call_enabled_when_it_began_is_not_refused_by_a_later_toggle(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
-    kai = await _client(rig, tmp_path, _Sequence(True, False))
+    kai = await _client(rig, tmp_path, _Sequence(_ON, _OFF))
 
     result = await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
 
@@ -45,7 +48,7 @@ async def test_a_call_enabled_when_it_began_is_not_refused_by_a_later_toggle(
 async def test_a_call_disabled_when_it_began_does_not_run_after_a_later_toggle(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
-    kai = await _client(rig, tmp_path, _Sequence(False, True))
+    kai = await _client(rig, tmp_path, _Sequence(_OFF, _ON))
 
     result = await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
 
@@ -56,12 +59,12 @@ async def test_channel_ack_follows_the_reading_the_call_began_with(
     rig: DaemonRig, tmp_path: Path
 ) -> None:
     """Enabled for the guards before it: the tool's own guard must agree."""
-    markers = _Sequence(True)
+    markers = _Sequence(_ON)
     kai = await _client(rig, tmp_path, markers)
     # ``channel_ack`` is registered only while channel mode serves.
     DaemonChannelAck(kai.server, kai.state, rig.links[0]).register()
     await kai.call("who")  # attaches the session
-    markers.answer(True, True, False)
+    markers.answer(_ON, _ON, _OFF)
 
     reply = await kai.call("channel_ack", token="0" * 32)
 

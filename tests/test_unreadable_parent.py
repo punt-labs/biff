@@ -80,7 +80,7 @@ class TestEntry:
 class TestVendoredGuide:
     @pytest.mark.parametrize("refresh", [False, True])
     def test_validate_reports_an_unreadable_directory(
-        self, tmp_path: Path, refresh: bool
+        self, tmp_path: Path, *, refresh: bool
     ) -> None:
         directory = tmp_path / "guide"
         directory.mkdir()

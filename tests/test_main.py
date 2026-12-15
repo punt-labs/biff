@@ -749,7 +749,7 @@ class TestInstallProvisionsHome:
 
     @pytest.mark.parametrize("claude", [True, False], ids=["plugin", "cli-only"])
     def test_fresh_install_creates_private_home_tree(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claude: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, claude: bool
     ) -> None:
         self._install(tmp_path, monkeypatch, claude=claude)
 

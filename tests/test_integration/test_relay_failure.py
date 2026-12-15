@@ -50,6 +50,7 @@ async def test_biffd_failure_allows_discovery_and_reports_tool_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     how: str,
+    *,
     declared: bool,
     explicit_user: bool,
 ) -> None:

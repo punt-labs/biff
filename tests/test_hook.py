@@ -953,6 +953,7 @@ class TestZSpecSessionEndCleanup:
     )
     def test_off_checkout_ends_only_known_daemon_sessions(
         self,
+        *,
         handle_exists: bool,
         daemon_running: bool,
         monkeypatch: pytest.MonkeyPatch,

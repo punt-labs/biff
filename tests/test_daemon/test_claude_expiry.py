@@ -187,7 +187,7 @@ async def test_a_reply_nobody_confirmed_is_not_shown_to_a_session_with_no_client
 
 @pytest.mark.parametrize("consuming", [False, True])
 async def test_a_daemon_restart_keeps_the_mail_a_read_held(
-    harness: Harness, consuming: bool
+    harness: Harness, *, consuming: bool
 ) -> None:
     harness.factory.relay_type = ConsumingLogging if consuming else LoggingRelay
     s = await seat(harness, "s-restart")

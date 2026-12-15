@@ -277,6 +277,7 @@ def _raised_while_unwinding(refusal: DaemonError, *, because: bool) -> Exception
 
 @pytest.mark.parametrize("because", [True, False])
 def test_a_failure_raised_while_a_refusal_unwinds_is_given_by_the_code(
+    *,
     because: bool,
 ) -> None:
     failure = _raised_while_unwinding(_refusal(), because=because)

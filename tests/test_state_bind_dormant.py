@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize(("dormant", "followed"), [(True, 0), (False, 1)])
 def test_only_an_enabled_server_has_its_channel_feed_follow_the_session(
-    tmp_path: Path, dormant: bool, followed: int
+    tmp_path: Path, *, dormant: bool, followed: int
 ) -> None:
     state = create_state(BiffConfig(user="kai", repo_name="r"), dormant=dormant)
     bound: list[SessionRouting] = []

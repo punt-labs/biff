@@ -37,6 +37,7 @@ async def test_a_spawn_that_raised_is_named_when_the_wait_times_out() -> None:
 @pytest.mark.vox
 @pytest.mark.parametrize("pending_spawn", [False, True])
 async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
+    *,
     pending_spawn: bool,
 ) -> None:
     entered = asyncio.Event()

@@ -31,6 +31,7 @@ async def test_unstamped_tools_use_startup_presence_only_when_opted_in(
     config: BiffConfig,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     enabled: bool,
 ) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "devin-startup")

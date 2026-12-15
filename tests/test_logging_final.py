@@ -167,6 +167,7 @@ def test_enable_reports_marker_or_guide_only_changes(
 @pytest.mark.parametrize("target_exists", [False, True])
 def test_marker_symlinks_report_changed_without_touching_targets(
     operation: str,
+    *,
     target_exists: bool,
     private_repo: Path,
     caplog: pytest.LogCaptureFixture,

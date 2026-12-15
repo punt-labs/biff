@@ -168,7 +168,7 @@ async def test_a_talk_line_is_owed_while_something_waits() -> None:
     ],
 )
 async def test_the_gate_needs_an_initialised_client_a_snapshot_and_mesg_on(
-    initialized: bool, snapshot: ArrivalsSnapshot | None, expected: Gate
+    *, initialized: bool, snapshot: ArrivalsSnapshot | None, expected: Gate
 ) -> None:
     arrivals = DaemonArrivals()
     if snapshot is not None:

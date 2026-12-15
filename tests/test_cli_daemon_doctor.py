@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+_ON = True
+
 CLIENT_VERSION: Final = "9.9.9"
 NAMES: Final = (
     "biffd unit",
@@ -228,7 +230,7 @@ class TestWithoutAServiceManager:
 
 
 def _other_ok(*_args: object) -> CheckResult:
-    return CheckResult("other", True, "ok")
+    return CheckResult("other", _ON, "ok")
 
 
 def test_diagnostics_prints_the_daemon_checks(

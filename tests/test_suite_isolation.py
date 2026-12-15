@@ -237,7 +237,7 @@ def test_a_daemon_whose_environment_macos_refuses_is_not_the_runs(
     ],
 )
 def test_what_counts_as_a_biffd(
-    biffd_guard: BiffdGuard, cmdline: list[str], expected: bool
+    biffd_guard: BiffdGuard, cmdline: list[str], *, expected: bool
 ) -> None:
     assert biffd_guard.is_biffd(cmdline) is expected
 

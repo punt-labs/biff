@@ -2495,7 +2495,7 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
 
     @pytest.mark.parametrize("connected", [False, True])
     async def test_a_hangup_for_a_client_that_left_leaves_the_line_for_the_next(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, connected: bool
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, *, connected: bool
     ) -> None:
         """biffd ends a talk its last client left; the next client's read names it."""
         monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
