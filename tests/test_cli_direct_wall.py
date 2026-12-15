@@ -10,8 +10,9 @@ import pytest
 from nats.errors import Error as NatsError
 from typer.testing import CliRunner
 
-from biff import cli_daemon, cli_direct_wall
+from biff import cli_direct_wall
 from biff.__main__ import app
+from biff.client.host_link import HostLink
 from biff.config import ResolvedConfig
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
@@ -32,9 +33,9 @@ _RELAY_SETTING = {"BIFF_RELAY_URL": "nats://relay.invalid:4222"}
 class _NoDaemon:
     """A nudge that fails the test if anything tries to start biffd."""
 
-    @classmethod
-    def for_host(cls, run_dir: object) -> _NoDaemon:
-        unused(run_dir)
+    @staticmethod
+    def nudge(link: object, run_dir: object) -> _NoDaemon:
+        unused(link, run_dir)
         raise AssertionError("a direct wall must not start or reach biffd")
 
     def ensure_running(self) -> None:
@@ -59,7 +60,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_a_wall_with_relay_settings_in_the_environment_goes_straight_to_the_relay(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cli_daemon, "DaemonNudge", _NoDaemon)
+    monkeypatch.setattr(HostLink, "nudge", _NoDaemon.nudge)
     shared = LocalRelay(tmp_path / "relay")  # stands in for the NATS relay
 
     def select(_self: RelaySelector) -> LocalRelay:
