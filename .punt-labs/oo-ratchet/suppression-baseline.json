@@ -1,10 +1,10 @@
 {
-  "total": 70,
+  "total": 68,
   "by_category": {
     "noqa": 27,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 13,
+    "pyright_ignore": 11,
     "file_level": 1,
     "per_file_ignores": 29
   },
@@ -47,9 +47,6 @@
     "src/biff/plugins/claude_code/collisions.py": {
       "noqa": 1
     },
-    "src/biff/plugins/claude_code/doctor_checks.py": {
-      "pyright_ignore": 1
-    },
     "src/biff/prob_gate.py": {
       "noqa": 1
     },
@@ -64,9 +61,6 @@
     },
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
-    },
-    "src/biff/testing/caller.py": {
-      "pyright_ignore": 1
     },
     "src/biff/testing/notifications.py": {
       "noqa": 1
@@ -108,5 +102,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T01:56:54Z"
+  "updated_at": "2026-12-15T01:58:12Z"
 }
