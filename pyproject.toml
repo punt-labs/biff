@@ -930,7 +930,7 @@ allow = 4
 allow = 15
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 78
+allow = 76
 
 [tool.pytest.ini_options]
 minversion = "8.0"

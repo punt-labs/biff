@@ -1,7 +1,7 @@
 {
-  "total": 78,
+  "total": 76,
   "by_category": {
-    "noqa": 33,
+    "noqa": 31,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 13,
@@ -49,10 +49,6 @@
     },
     "src/biff/plugins/claude_code/doctor_checks.py": {
       "pyright_ignore": 1
-    },
-    "src/biff/plugins/claude_code/hints.py": {
-      "noqa": 2,
-      "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/statusline.py": {
       "noqa": 1,
@@ -112,9 +108,12 @@
     "src/biff/nostr_directory.py": {
       "per_file_ignores": 1
     },
+    "src/biff/plugins/claude_code/hints.py": {
+      "per_file_ignores": 1
+    },
     "src/biff/plugins/claude_code/hook.py": {
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T00:54:58Z"
+  "updated_at": "2026-12-15T00:56:09Z"
 }
