@@ -14,10 +14,13 @@ assert the parent returns promptly while the detached call still fires.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+from biff.plugins.claude_code.hook_daemon import DEADLINE_SECONDS
 
 _HOOK = Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "session-end.sh"
 
@@ -134,9 +137,6 @@ class TestSessionEndKeepsItsOwnBudget:
     """The script's kill limit must outlast the call's own deadline."""
 
     def test_the_limit_outlasts_the_calls_budget(self) -> None:
-        import re
-
-        from biff.plugins.claude_code.hook_daemon import DEADLINE_SECONDS
 
         limits = {
             int(n)

@@ -16,11 +16,13 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
+from biff.commands.session_address import SessionAddress
 from biff.formatting import format_finger, format_finger_multi, format_who
 from biff.history_format import format_read
 from biff.identity import owner_name
 from biff.models import Message, UserSession
 from biff.role_entry import RoleEntry
+from biff.tty import parse_address
 from biff.who_columns import WhoColumns
 
 
@@ -489,8 +491,6 @@ class TestWhoMgrColumn:
         ]
 
     def test_labelled_name_round_trips_through_address_resolution(self) -> None:
-        from biff.commands.session_address import SessionAddress
-        from biff.tty import parse_address
 
         row = self._row("jim")
         name = format_who([row]).splitlines()[1].split()[0]

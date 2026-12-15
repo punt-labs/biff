@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.test_daemon.conftest import Harness
+from biff.daemon.relays import ResolvedSession
+from biff.models import BiffConfig
 
 
 async def test_a_refusal_reply_is_logged_with_code_method_session_and_message(
@@ -65,8 +67,6 @@ def test_the_closed_relays_refusal_says_what_to_do(tmp_path: Path) -> None:
     pool = RelayPool(lambda resolved: LocalRelay(resolved.data_dir))
 
     async def close_then_acquire() -> RefusalError:
-        from biff.daemon.relays import ResolvedSession
-        from biff.models import BiffConfig
 
         await pool.close()
         resolved = ResolvedSession(

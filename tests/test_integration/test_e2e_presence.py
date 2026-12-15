@@ -17,6 +17,9 @@ from biff.testing import RecordingClient
 
 if TYPE_CHECKING:
     from fastmcp import Client
+from datetime import UTC, datetime, timedelta
+
+from biff.models import UserSession
 
 
 async def _check_description(client: Client[Any]) -> str:
@@ -126,9 +129,6 @@ class TestMultiUserPresence:
         Drives the MCP tools (not the CLI command) — the surface agents
         actually invoke.
         """
-        from datetime import UTC, datetime, timedelta
-
-        from biff.models import UserSession
 
         await eric.call("plan", message="working")  # eric heartbeats → live
         # Inject a dead session straight into the shared store.

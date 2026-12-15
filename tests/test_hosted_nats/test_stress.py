@@ -453,7 +453,6 @@ class TestWallBroadcast:
     async def test_concurrent_wall_reads(self, relays: list[NatsRelay]) -> None:
         """One wall post, N concurrent readers from N connections."""
         poster = relays[0]
-        from datetime import timedelta
 
         now = datetime.now(UTC)
         wall = WallPost(

@@ -7,12 +7,14 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from typing import cast
 
 import pytest
 from fastmcp.exceptions import ToolError
 
+from biff._stdlib import is_enabled
 from biff.caller_identity import CallerIdentity
 from biff.models import BiffConfig
 from biff.server import app
@@ -158,9 +160,6 @@ def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
 
 
 def _unreadable_state(root: Path) -> ServerState:
-    from functools import partial
-
-    from biff._stdlib import is_enabled
 
     return create_state(
         BiffConfig(user="kai", repo_name="r"),

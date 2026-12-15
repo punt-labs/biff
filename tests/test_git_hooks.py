@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
+from biff._stdlib import ensure_real_dir
 from biff.git_hooks import (
     _MARKER_END,
     _MARKER_START,
@@ -385,21 +386,18 @@ class TestEnsureRealDir:
     """
 
     def test_creates_nested_dirs(self, tmp_path: Path) -> None:
-        from biff._stdlib import ensure_real_dir
 
         target = tmp_path / "a" / "b" / "c"
         ensure_real_dir(tmp_path, target)
         assert target.is_dir()
 
     def test_idempotent_on_existing_dir(self, tmp_path: Path) -> None:
-        from biff._stdlib import ensure_real_dir
 
         # base == target: no components below base, so a no-op.
         ensure_real_dir(tmp_path, tmp_path)
         assert tmp_path.is_dir()
 
     def test_replaces_symlinked_component_no_escape(self, tmp_path: Path) -> None:
-        from biff._stdlib import ensure_real_dir
 
         outside = tmp_path / "outside"
         outside.mkdir()
@@ -425,7 +423,6 @@ class TestEnsureRealDir:
         guard walks every component below base with a real parent chain, so it
         catches and replaces the symlinked component regardless.
         """
-        from biff._stdlib import ensure_real_dir
 
         base = tmp_path / "base"
         base.mkdir()
@@ -447,9 +444,6 @@ class TestEnsureRealDir:
         assert not (base / "link" / "inner").is_symlink()
 
     def test_raises_on_non_directory_component(self, tmp_path: Path) -> None:
-        import pytest
-
-        from biff._stdlib import ensure_real_dir
 
         (tmp_path / "afile").write_text("x")
         with pytest.raises((NotADirectoryError, FileExistsError)):

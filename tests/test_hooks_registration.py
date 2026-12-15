@@ -20,6 +20,8 @@ import subprocess
 from pathlib import Path
 from typing import cast
 
+from biff.caller_stamp import BIFF_TOOL_RE
+
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 _HOOKS_JSON = _HOOKS_DIR / "hooks.json"
 
@@ -142,7 +144,6 @@ class TestCallerStampingHook:
     """The PreToolUse stamping hook is registered for biff's own tools."""
 
     def test_registered_with_the_documented_matcher(self) -> None:
-        from biff.caller_stamp import BIFF_TOOL_RE
 
         events = _load_events()["PreToolUse"]
         entries = [e for e in events if e.get("matcher") == BIFF_TOOL_RE.pattern]
@@ -151,7 +152,6 @@ class TestCallerStampingHook:
         assert [h["command"] for h in hooks] == [f"{_PREFIX}pre-tool-stamp.sh"]
 
     def test_matcher_covers_every_registration_name(self) -> None:
-        from biff.caller_stamp import BIFF_TOOL_RE
 
         for name in (
             "mcp__plugin_biff_tty__who",

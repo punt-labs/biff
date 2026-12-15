@@ -63,6 +63,12 @@ if TYPE_CHECKING:
     from fastmcp import Context
     from mcp.server.subscriptions import SubscriptionBus
     from mcp.shared.transport_context import TransportContext
+import subprocess
+import sys
+
+from fastmcp.server.context import _current_context
+
+from biff import failure_log
 
 __all__ = ["kai", "rig"]
 
@@ -1039,7 +1045,6 @@ class TestTransportCrash:
 
 class TestACancelledInRequestSendKeepsTheDebt:
     async def test_cancelling_notify_mid_send_leaves_it_owed(self) -> None:
-        from fastmcp.server.context import _current_context
 
         delivery = PROCESS_SESSION.handshake_delivery
         link = ChannelLink()
@@ -1068,7 +1073,6 @@ class TestACancelledInRequestSendKeepsTheDebt:
 class TestNoSessionCapturedIsAFailureEpisode:
     @staticmethod
     def _owed_link(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-        from biff import failure_log
 
         delivery = PROCESS_SESSION.handshake_delivery
         now = [1000.0]
@@ -1097,7 +1101,6 @@ class TestNoSessionCapturedIsAFailureEpisode:
     async def test_after_the_window_it_warns_then_reminds_and_recovers(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from biff import failure_log
 
         delivery = PROCESS_SESSION.handshake_delivery
         now = self._owed_link(monkeypatch)
@@ -1122,8 +1125,6 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
     def test_a_subprocess_started_while_loading_config_does_not_see_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import subprocess
-        import sys
 
         monkeypatch.setenv(CHANNEL_MODE_VARIABLE, "1")
         seen: list[str] = []

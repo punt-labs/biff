@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
     from biff.relay_port import Relay
     from biff.talk_types import PendingInvite
+from biff._formatting import TABLE_WIDTH, visible_width
 
 _KAI_KEY = "kai:kaihex01"
 _ERIC_KEY = "eric:erichex1"
@@ -1272,7 +1273,6 @@ class TestSendLine:
         self, kai: CliContext
     ) -> None:
         """The echoed message must wrap, not overflow, for CJK text."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         kai.talk.begin_connected(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY

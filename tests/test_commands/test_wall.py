@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
+from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.wall import wall
-from biff.models import BiffConfig
+from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
 
 
@@ -70,7 +72,6 @@ class TestWall:
         self, ctx: CliContext
     ) -> None:
         """The post confirmation must wrap a CJK-heavy message."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         cjk_message = "这是一段很长的中文文本用来测试自动换行是否正常工作" * 3
         result = await wall(ctx, cjk_message, "1h", clear=False)
@@ -97,9 +98,6 @@ class TestWall:
     async def test_expired_wall_returns_none(
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
-        from datetime import UTC, datetime, timedelta
-
-        from biff.models import WallPost
 
         # Manually set an expired wall
         now = datetime.now(UTC)

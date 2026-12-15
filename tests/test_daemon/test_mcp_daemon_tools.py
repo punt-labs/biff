@@ -60,6 +60,7 @@ if TYPE_CHECKING:
 
     from biff.client.held_reply import HeldReply
     from biff.relay_port import Relay
+from biff.client.held_reply import HeldReply
 
 __all__ = ["config", "rig"]
 
@@ -252,8 +253,6 @@ async def test_a_confirmation_biffd_never_gets_leaves_the_mail_for_the_next_read
         raise ConnectionError(msg)
 
     with monkeypatch.context() as patch:
-        from biff.client.held_reply import HeldReply
-
         patch.setattr(HeldReply, "confirm", lost)
         first = await reader.call("read_messages")
         second = await reader.call("read_messages")

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import biff
+
 
 def test_package_imports() -> None:
     """Verify the biff package is importable."""
-    import biff
 
     assert biff.__name__ == "biff"

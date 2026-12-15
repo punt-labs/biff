@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from tests._biffd_process import Biffd
 
     from ._client import SDKClient
+from fastmcp.client.transports import StdioTransport
 
 pytestmark = pytest.mark.sdk
 
@@ -47,7 +48,6 @@ class TestSDKCanCallBiffTools:
     ) -> None:
         """Claude checks a user's status via the finger tool."""
         # Set kai's plan via direct subprocess (no API call)
-        from fastmcp.client.transports import StdioTransport
 
         transport = StdioTransport(
             command=sys.executable,

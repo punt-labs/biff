@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from nats.aio.client import Client as NatsClient
     from nats.js.client import JetStreamContext
     from nats.js.kv import KeyValue
+import uuid
 
 pytestmark = pytest.mark.nats_local
 
@@ -193,7 +194,6 @@ class TestFetch:
 class TestMarkRead:
     async def test_is_noop(self, relay: NatsRelay) -> None:
         """mark_read is a no-op — fetch already consumed the messages."""
-        import uuid
 
         await relay.mark_read(f"eric:{_ERIC_TTY}", [uuid.uuid4()])
         # No error, no effect

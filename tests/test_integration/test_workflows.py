@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.models import UserSession
+from biff.models import Message, UserSession
 from biff.relay_port import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
@@ -110,8 +110,6 @@ class TestMessagingWorkflow:
         recorder.transcript.description = (
             "Send a message to a teammate, then check inbox."
         )
-
-        from biff.models import Message
 
         # biffd holds a session from its first call; mail for one it has not seen
         # is not kept, so kai's session exists before eric's message arrives.

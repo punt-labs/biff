@@ -30,6 +30,13 @@ if TYPE_CHECKING:
     from fastmcp import Client
 
     from tests._daemon_rig import DaemonCaller, DaemonRig
+import asyncio
+from unittest.mock import AsyncMock, patch
+
+from biff.models import Message
+from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.server.process_session import PROCESS_SESSION
+from tests._session_reset import reset_session
 
 _ERIC_TTY = "tty2"
 
@@ -45,7 +52,6 @@ async def tracked_kai(
     rig: DaemonRig, config: BiffConfig, tracker: NotificationTracker
 ) -> AsyncIterator[DaemonCaller]:
     """Kai's client of the initialize handshake, with its notifications tracked."""
-    from tests._session_reset import reset_session
 
     reset_session()
     # These tests exercise the initialize handshake and its unsolicited back-channel.
@@ -88,7 +94,6 @@ class TestSessionCapture(_TrackedKai):
         SessionCaptureMiddleware captures it during on_initialize, corresponding
         to CaptureSession in notification.tex §6, so push works without a request.
         """
-        from biff.server.process_session import PROCESS_SESSION
 
         # No tool call has been made — only initialize has fired.
         # The middleware should have captured the session.
@@ -103,9 +108,6 @@ class TestSessionCapture(_TrackedKai):
         Call notify_tool_list_changed() outside tool context to exercise the
         stored session captured during on_initialize.
         """
-        import asyncio
-
-        from biff.server.process_session import PROCESS_SESSION
 
         _, tracker = tracked_client
         before = tracker.tool_list_changed_count
@@ -301,7 +303,6 @@ class TestCheckMessagesProtocol:
     async def test_receives_and_marks_read(
         self, biff_client: Client[Any], state: ServerState, relay: Relay
     ) -> None:
-        from biff.models import Message
 
         await relay.deliver(
             Message(
@@ -338,7 +339,6 @@ class TestDynamicDescriptionProtocol(_TrackedKai):
     async def test_shows_unread_after_tool_call(
         self, biff_client: Client[Any], state: ServerState, shared_data_dir: Path
     ) -> None:
-        from biff.models import Message
 
         await biff_client.call_tool("who", {})  # biffd keeps mail of a session it knows
         await LocalRelay(shared_data_dir).deliver(
@@ -356,7 +356,6 @@ class TestDynamicDescriptionProtocol(_TrackedKai):
     async def test_reverts_after_check(
         self, biff_client: Client[Any], state: ServerState, shared_data_dir: Path
     ) -> None:
-        from biff.models import Message
 
         await biff_client.call_tool("who", {})  # biffd keeps mail of a session it knows
         await LocalRelay(shared_data_dir).deliver(
@@ -383,7 +382,6 @@ class TestDynamicDescriptionProtocol(_TrackedKai):
         shared_data_dir: Path,
     ) -> None:
         """Tool call that changes the description sends list_changed."""
-        from biff.models import Message
 
         client, tracker = tracked_client
         assert tracker.tool_list_changed_count == 0
@@ -439,14 +437,6 @@ class TestPendingNotifyRecoveryProtocol:
     async def test_dropped_notification_flushes_on_reconnect(
         self, rig: DaemonRig, config: BiffConfig, shared_data_dir: Path
     ) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, patch
-
-        from biff.models import Message
-        from biff.server.arrivals_snapshot import ArrivalsSnapshot
-        from biff.server.process_session import PROCESS_SESSION
-        from biff.testing import NotificationTracker
-        from tests._session_reset import reset_session
 
         reset_session()
         link = rig.link(config.user)

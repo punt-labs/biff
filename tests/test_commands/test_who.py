@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -35,7 +36,6 @@ class TestWho:
     async def test_multiple_sessions_sorted(
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
-        from datetime import UTC, datetime, timedelta
 
         now = datetime.now(UTC)
         # Both within the liveness window (< 120s) so both are shown.
@@ -69,7 +69,6 @@ class TestWho:
         """Row order must match the IDLE column (last_tool_at), not the
         heartbeat-refreshed last_active -- otherwise the visible order
         and the visible idle values disagree."""
-        from datetime import UTC, datetime, timedelta
 
         now = datetime.now(UTC)
         # kai heartbeated most recently but has been idle the longest;
@@ -101,7 +100,6 @@ class TestWho:
 
     async def test_hides_dead_session(self, ctx: CliContext, relay: LocalRelay) -> None:
         """A session that stopped heartbeating (> liveness window) is hidden."""
-        from datetime import UTC, datetime, timedelta
 
         now = datetime.now(UTC)
         await relay.update_session(
@@ -127,7 +125,6 @@ class TestWho:
         self, ctx: CliContext, relay: LocalRelay, caplog: pytest.LogCaptureFixture
     ) -> None:
         """When every session is stale, /who says no sessions and logs the dead ones."""
-        from datetime import UTC, datetime, timedelta
 
         now = datetime.now(UTC)
         await relay.update_session(

@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from mcp.shared.message import SessionMessage
+from biff.server.process_session import PROCESS_SESSION
 
 
 class _Clock:
@@ -977,7 +978,6 @@ class TestSessionIndependence:
         self, rig: _Rig
     ) -> None:
         """O13: the sender reads no handshake session."""
-        from biff.server.process_session import PROCESS_SESSION
 
         PROCESS_SESSION.handshake_delivery._session = None
         rig.open()

@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.status import status
 from biff.commands.wall import wall
-from biff.models import BiffConfig, UserSession, WallPost
+from biff.models import BiffConfig, Message, UserSession, WallPost
 from biff.relay import LocalRelay
 
 
@@ -68,7 +69,6 @@ class TestStatus:
         assert json_data["tty_name"] == "dev"
 
     async def test_status_with_unread(self, ctx: CliContext, relay: LocalRelay) -> None:
-        from biff.models import Message
 
         # Targeted message to the TTY inbox
         await relay.deliver(
@@ -99,7 +99,6 @@ class TestStatus:
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
         """A CJK-heavy wall must wrap in the status line, not overflow."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         cjk_message = "这是一段很长的中文文本用来测试自动换行是否正常工作" * 3
         await wall(ctx, cjk_message, "1h", clear=False)

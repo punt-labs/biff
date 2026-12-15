@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.caller_identity import CallerIdentity
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
+from biff.testing.transcript import RecordingClient, Transcript
 
 
 def _server() -> tuple[FastMCP, list[dict[str, object]]]:
@@ -57,9 +58,6 @@ async def test_an_explicit_caller_argument_is_not_replaced() -> None:
 
 
 async def test_recording_client_stamps_the_default_caller_on_a_plain_client() -> None:
-    from fastmcp import Client
-
-    from biff.testing.transcript import RecordingClient, Transcript
 
     mcp, seen = _server()
     async with Client(FastMCPTransport(mcp)) as raw:
@@ -71,9 +69,6 @@ async def test_recording_client_stamps_the_default_caller_on_a_plain_client() ->
 
 
 async def test_recording_client_can_override_or_omit_the_caller() -> None:
-    from fastmcp import Client
-
-    from biff.testing.transcript import RecordingClient, Transcript
 
     mcp, seen = _server()
     other = {"session_id": "other", "agent_id": "sub-1"}

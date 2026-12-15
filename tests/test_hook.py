@@ -6,18 +6,27 @@ without I/O — no stdin/stdout mocking, no git repo, no config files.
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from biff.active_marker import ActiveMarker
+from biff.markers import PlanGate, write_plan_marker, write_wall_marker
+from biff.models import UserSession
+from biff.plugins.claude_code import _hook_entry
 from biff.plugins.claude_code.hook import (
     _has_active_session,
+    _is_lux_enabled,
+    _open_session,
     _read_hook_input,
+    _resolve_identity,
     cc_pre_tool_use,
     cc_session_end,
     handle_post_bash,
@@ -28,6 +37,9 @@ from biff.plugins.claude_code.hook import (
     handle_session_resume,
     handle_session_start,
 )
+from biff.plugins.claude_code.session_errors import SessionNotEndedError
+from biff.session_handle import SessionHandleStore
+from biff.session_routing import SessionRouting
 
 # Deterministic worktree root for hint file tests.
 _FAKE_WORKTREE = "/test/worktree"
@@ -378,9 +390,6 @@ class TestHandleSessionStart:
 
     def test_active_wall_included(self, tmp_path: Path) -> None:
         """Active (non-expired) wall text appears in startup context."""
-        from datetime import UTC, datetime, timedelta
-
-        from biff.markers import write_wall_marker
 
         future = datetime.now(UTC) + timedelta(hours=1)
         m_home, m_wt = _hint_mocks(tmp_path)
@@ -424,7 +433,6 @@ class TestOpenSessionFromHook:
     """SessionStart opens the session through biffd from the payload's session_id."""
 
     def test_opens_with_the_payload(self) -> None:
-        from biff.plugins.claude_code.hook import _open_session
 
         opener = AsyncMock()
         with patch(
@@ -439,7 +447,6 @@ class TestOpenSessionFromHook:
 
     def test_open_failure_is_swallowed(self) -> None:
         """A registration failure must not break session startup."""
-        from biff.plugins.claude_code.hook import _open_session
 
         opener = AsyncMock()
         opener.open.side_effect = OSError("biffd unreachable")
@@ -450,7 +457,6 @@ class TestOpenSessionFromHook:
             _open_session({"session_id": "sid-1"})  # must not raise
 
     def test_open_failure_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
-        from biff.plugins.claude_code.hook import _open_session
 
         opener = AsyncMock()
         opener.open.side_effect = OSError("biffd unreachable")
@@ -467,23 +473,19 @@ class TestResolveIdentity:
     """_resolve_identity prefers agent_id over session_id (design §3b)."""
 
     def test_agent_id_preferred_over_session_id(self) -> None:
-        from biff.plugins.claude_code.hook import _resolve_identity
 
         result = _resolve_identity({"agent_id": "agent-1", "session_id": "leader-sid"})
         assert result == "agent-1"
 
     def test_falls_back_to_session_id(self) -> None:
-        from biff.plugins.claude_code.hook import _resolve_identity
 
         assert _resolve_identity({"session_id": "leader-sid"}) == "leader-sid"
 
     def test_neither_present_returns_none(self) -> None:
-        from biff.plugins.claude_code.hook import _resolve_identity
 
         assert _resolve_identity({}) is None
 
     def test_empty_agent_id_falls_back(self) -> None:
-        from biff.plugins.claude_code.hook import _resolve_identity
 
         result = _resolve_identity({"agent_id": "", "session_id": "leader-sid"})
         assert result == "leader-sid"
@@ -497,7 +499,6 @@ class TestHandlePreCompact:
 
     def test_with_plan_marker(self, tmp_path: Path) -> None:
         """When plan marker exists, plan text is injected."""
-        from biff.markers import write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
@@ -521,7 +522,6 @@ class TestHandlePreCompact:
 
     def test_different_identity_sees_no_plan(self, tmp_path: Path) -> None:
         """PreCompact reads only the CALLING session's own plan marker."""
-        from biff.markers import write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
@@ -544,9 +544,6 @@ class TestHandlePreCompact:
 
 def _open_session_files(home: Path, session_id: str, repo: str) -> str:
     """Leave the files an opened session has: marker, handle, unread status."""
-    from biff.active_marker import ActiveMarker
-    from biff.session_handle import SessionHandleStore
-    from biff.session_routing import SessionRouting
 
     routing = SessionRouting(session_id)
     key = routing.session_key("kai")
@@ -597,7 +594,6 @@ class TestHandleSessionEnd:
     def test_the_ending_session_takes_its_plan_marker_with_it(
         self, tmp_path: Path
     ) -> None:
-        from biff.markers import write_plan_marker
 
         plans = tmp_path / ".punt-labs" / "biff" / "plans"
         write_plan_marker("/repo", "sid-1", "mine")
@@ -613,8 +609,6 @@ class TestHandleSessionEnd:
         assert [p.name for p in plans.iterdir()] == ["sid-2"]
 
     def test_an_end_biffd_refuses_keeps_the_plan_marker(self, tmp_path: Path) -> None:
-        from biff.markers import PlanGate, write_plan_marker
-        from biff.plugins.claude_code.session_errors import SessionNotEndedError
 
         write_plan_marker("/repo", "sid-1", "mine")
 
@@ -892,21 +886,18 @@ class TestZSpecPlanConsistency:
 
     def test_new_session_has_empty_plan(self) -> None:
         """A fresh UserSession has plan="" (planSet = zfalse)."""
-        from biff.models import UserSession
 
         session = UserSession(user="kai")
         assert session.plan == ""
 
     def test_plan_set_has_source(self) -> None:
         """When plan is set, plan_source must be present (invariant 15)."""
-        from biff.models import UserSession
 
         session = UserSession(user="kai", plan="working on hooks")
         assert session.plan_source in ("manual", "auto")
 
     def test_session_start_clears_plan_marker(self, tmp_path: Path) -> None:
         """SessionStart clears its own stale marker (planSet'(identity) = zfalse)."""
-        from biff.markers import PlanGate, write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
@@ -926,7 +917,6 @@ class TestZSpecPlanConsistency:
         the ONE shared marker file, revoking a plan another session's gate
         was already relying on.
         """
-        from biff.markers import PlanGate, write_plan_marker
 
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
@@ -1192,8 +1182,6 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is True
 
     def test_lux_disabled(self, tmp_path: Path) -> None:
@@ -1202,15 +1190,11 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "n"\n---\n')
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_no_config_file(self, tmp_path: Path) -> None:
         """No display.local.md means lux is off."""
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_config_is_directory(self, tmp_path: Path) -> None:
@@ -1218,8 +1202,6 @@ class TestIsLuxEnabled:
             parents=True
         )
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_no_frontmatter(self, tmp_path: Path) -> None:
@@ -1228,8 +1210,6 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('display: "y"\n')
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_missing_closing_delimiter(self, tmp_path: Path) -> None:
@@ -1238,8 +1218,6 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n')
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_unquoted_value(self, tmp_path: Path) -> None:
@@ -1248,8 +1226,6 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: y\n---\n")
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is True
 
     def test_lux_single_quoted_value(self, tmp_path: Path) -> None:
@@ -1258,15 +1234,11 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: 'y'\n---\n")
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is True
 
     def test_lux_no_git_root(self) -> None:
         """No git root means lux is off."""
         with patch("biff.git_root.find_git_root", return_value=None):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     @pytest.mark.parametrize("content", ["", "---\n---\n"])
@@ -1275,8 +1247,6 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text(content)
         with patch("biff.git_root.find_git_root", return_value=tmp_path):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
     def test_lux_unreadable_config(self, tmp_path: Path) -> None:
@@ -1287,8 +1257,6 @@ class TestIsLuxEnabled:
             patch("biff.git_root.find_git_root", return_value=tmp_path),
             patch.object(Path, "read_text", side_effect=OSError("unreadable")),
         ):
-            from biff.plugins.claude_code.hook import _is_lux_enabled
-
             assert _is_lux_enabled() is False
 
 
@@ -1387,9 +1355,6 @@ class TestPreToolStampDispatch:
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        import io
-
-        from biff.plugins.claude_code import _hook_entry
 
         payload = {
             "session_id": "sess-1",
@@ -1419,7 +1384,6 @@ class TestPreToolStampDispatch:
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        from biff.plugins.claude_code import _hook_entry
 
         payload: dict[str, object] = {
             "tool_name": "mcp__plugin_biff_tty__who",
@@ -1443,7 +1407,6 @@ class TestPreToolStampDispatch:
         assert "private" not in caplog.text
 
     def test_runs_even_when_biff_is_not_enabled_in_the_repo(self) -> None:
-        from biff.plugins.claude_code import _hook_entry
 
         assert "pre-tool-stamp" in _hook_entry.UNGATED_CC_EVENTS
 
@@ -1453,7 +1416,6 @@ class TestPreToolStampDispatch:
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        from biff.plugins.claude_code import _hook_entry
 
         def _boom(_env: object) -> str | None:
             raise RuntimeError("psutil exploded")
@@ -1479,7 +1441,6 @@ class TestPreToolStampDispatch:
     def test_a_stamper_crash_on_another_tool_leaves_it_untouched(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from biff.plugins.claude_code import _hook_entry
 
         def _boom(_env: object) -> str | None:
             raise RuntimeError("psutil exploded")

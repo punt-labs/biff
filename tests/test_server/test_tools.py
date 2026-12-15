@@ -31,6 +31,13 @@ if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
     from biff.relay_port import Relay
     from biff.server.state import ServerState
+from unittest.mock import patch
+
+from typer.testing import CliRunner
+
+from biff.__main__ import app
+from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
 _HOME_ERIC_PROJECT = "/home/eric/project"
 _HOME_KAI = "/home/kai"
@@ -170,7 +177,6 @@ def _git_init(root: Path) -> Path:
 
 def _deployed_hooks(root: Path) -> set[str]:
     """Names of biff git hooks currently present in *root*'s resolved hooks dir."""
-    from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 
     hooks_dir = resolve_hooks_dir(root)
     assert hooks_dir is not None
@@ -202,7 +208,6 @@ class TestBiffEnableToggleTool:
     async def test_enable_writes_marker_ci_and_hooks(
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
-        from biff.git_hooks import GIT_HOOKS
 
         repo = _git_init(tmp_path / "repo")
         kai = await rig.client("kai", config=config, repo_root=repo)
@@ -243,7 +248,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """A non-git repo_root → hooks unresolvable → NOTICE, no marker, no success."""
-        from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
         repo = tmp_path / "not-a-repo"  # exists in state but never `git init`ed
         repo.mkdir()
@@ -260,11 +264,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """CLI and MCP emit the identical NOTICE on the unresolvable-hooks path."""
-        from unittest.mock import patch
-
-        from typer.testing import CliRunner
-
-        from biff.__main__ import app
 
         mcp_repo = tmp_path / "mcp"  # not a git repo
         cli_repo = tmp_path / "cli"  # not a git repo
@@ -285,12 +284,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """`/biff enable` (MCP) and `biff enable` (CLI) produce the same result."""
-        from unittest.mock import patch
-
-        from typer.testing import CliRunner
-
-        from biff.__main__ import app
-        from biff.git_hooks import GIT_HOOKS
 
         mcp_repo = _git_init(tmp_path / "mcp_repo")
         cli_repo = _git_init(tmp_path / "cli_repo")

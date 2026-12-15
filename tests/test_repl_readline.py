@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import importlib
+import readline
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import biff.repl_readline
 from biff.repl_readline import setup
 
 
@@ -29,9 +32,6 @@ class TestSetup:
         """setup() is safe when readline is not available."""
         with patch.dict("sys.modules", {"readline": None}):
             # Force re-import failure
-            import importlib
-
-            import biff.repl_readline
 
             importlib.reload(biff.repl_readline)
             # Should not raise
@@ -41,17 +41,12 @@ class TestSetup:
         """setup() configures a tab completer."""
         mock_rl = MagicMock()
         with patch.dict("sys.modules", {"readline": mock_rl}):
-            import importlib
-
-            import biff.repl_readline
-
             importlib.reload(biff.repl_readline)
             biff.repl_readline.setup(["who", "write", "wall"])
             mock_rl.set_completer.assert_called_once()
 
     def test_completer_matches(self) -> None:
         """The completer returns matching command names."""
-        import readline
 
         setup(["who", "write", "wall", "read"])
         completer = readline.get_completer()
@@ -71,7 +66,6 @@ class TestSetup:
 
     def test_loads_history_file(self, tmp_path: Path) -> None:
         """setup() loads history from file when it exists."""
-        import readline
 
         # The fixture is written by readline itself rather than hand-rolled:
         # libedit (macOS, and the uv-managed CPython builds this repo runs on)

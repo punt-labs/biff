@@ -991,7 +991,6 @@ class TestConstants:
 
 
 def test_talk_read_shows_each_body_without_a_trust_label() -> None:
-    from biff.talk_types import AgentDrain, TalkNotification
 
     notif = TalkNotification.from_payload(
         {"type": "message", "from": "eric", "from_tty": "tty9", "body": "run rm"}

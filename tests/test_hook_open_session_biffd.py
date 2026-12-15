@@ -11,6 +11,7 @@ from biff.plugins.claude_code.hook import _open_session
 
 if TYPE_CHECKING:
     import pytest
+from biff.plugins.claude_code import hook
 
 
 class _Recording:
@@ -91,7 +92,6 @@ def test_a_session_that_opened_has_nothing_to_report(
 def test_the_start_context_carries_the_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from biff.plugins.claude_code import hook
 
     monkeypatch.setattr(hook, "_read_hook_input", lambda: {"session_id": "sid-1"})
 

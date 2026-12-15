@@ -20,6 +20,7 @@ from tests.git_checkout import make_repo, run_git
 
 if TYPE_CHECKING:
     import pytest
+import os
 
 
 class TestGetRepoCommonRoot:
@@ -62,7 +63,6 @@ class TestGetRepoCommonRoot:
 
     def test_default_cwd_uses_process_cwd(self, tmp_path: Path) -> None:
         """Omitting *cwd* falls back to the process's own working directory."""
-        import os
 
         repo = make_repo(tmp_path / "repo")
         cwd_before = Path.cwd()
