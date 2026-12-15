@@ -11500,3 +11500,30 @@ new owner of that name.
 
 **Outcome.** Layers 33 to 24. Suppressions 56 to 54. Design 7, oo 4 and
 coupling 14 are unchanged.
+
+## DES-121: Two Modules Move to the Ring Their Importers Need
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** The first ring-move PR of the layer burndown. It carries the
+`layers-policy-change` label because it edits the ring table. No code changes.
+
+**Decisions.**
+
+1. **`biff.relay_errors` moves from daemon_domain to core_domain.** It is an
+   exception vocabulary built from the nats classes and does no IO, and the
+   CLI wall command catches it. One layer edge clears.
+2. **`biff.relay_config` moves from daemon_adapters to core_adapters.** It
+   reads the config files and locates the local relay's files, and its only
+   imports are `git_repo`, `git_root`, `models` and `relay_config_error`, all
+   in core. Two layer edges clear: `config` and `relay_check` import it.
+3. **The registrations change in four places.** `pyproject.toml` (the ring
+   prefixes), `.punt-labs/oo-ratchet/rings.toml`, `tests/layer_map.json` and
+   `docs/design/grid-map.csv` agree. `tests/entry_reach.json` loses the two
+   modules from the four programs that reached them, because the record lists
+   modules outside a program's own components.
+
+**Behavior changes.** None.
+
+**Outcome.** Layers 24 to 21. Design 7, oo 4, coupling 14 and suppressions 54
+are unchanged.

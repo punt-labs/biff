@@ -396,6 +396,7 @@ prefixes = [
     "typed_yaml",
     "unread_dir",
     "usage",
+    "relay_config",
 ]
 imports = [
     "core_application",
@@ -482,6 +483,7 @@ prefixes = [
     "unread_status",
     "unreadable_reply",
     "who_columns",
+    "relay_errors",
 ]
 imports = []
 
@@ -509,7 +511,6 @@ prefixes = [
     "nats_relay",
     "nats_session_rows",
     "relay",
-    "relay_config",
     "relay_select",
     "talk_frame",
     "wtmp_reader",
@@ -636,7 +637,6 @@ prefixes = [
     "daemon.wakes",
     "mailbox_line",
     "pending_invites",
-    "relay_errors",
     "relay_port",
     "session_edit",
     "talk_handoff",
@@ -920,7 +920,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 24
+allow = 21
 
 [tool.oo-ratchet.goal.design]
 allow = 7

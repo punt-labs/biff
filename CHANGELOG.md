@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Two modules move to the rings their importers need (`relay_config` to
+  core adapters, `relay_errors` to core domain), cutting the layer baseline
+  from 24 to 21 findings. No command or tool changes.
 - Internal refactors cut the layer baseline from 33 to 24 findings and the
   suppression baseline from 56 to 54. New modules: `server_factory`,
   `client.host_link`, `client.dialer_port` and `supervision.start_outcome`.
