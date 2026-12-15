@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Internal refactors cut the layer baseline from 33 to 24 findings and the
+  suppression baseline from 56 to 54. New modules: `server_factory`,
+  `client.host_link`, `client.dialer_port` and `supervision.start_outcome`.
+  `biff.server.app.create_server` is now `ServerFactory.create_server` in
+  `biff.server.server_factory`. No command or tool changes.
 - `biff.commands` no longer re-exports `CommandResult`; import it from
   `biff.command_result`. The channel emitter now logs a `NatsError` at ERROR
   rather than WARNING; it never receives one today.
