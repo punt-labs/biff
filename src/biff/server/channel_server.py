@@ -20,7 +20,6 @@ from biff.server.channel_handshake import ChannelHandshake, ClientGate
 from biff.server.client_summary import ClientSummary
 from biff.server.mcp_protocol import NotificationServer
 from biff.unloggable import UnloggableError
-from biff.usage import McpUsageMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -28,8 +27,6 @@ if TYPE_CHECKING:
     from fastmcp import Context
     from mcp.shared.dispatcher import DispatchContext
     from mcp.shared.transport_context import TransportContext
-
-    from biff.usage import UsageCapture
 
 logger = logging.getLogger(__name__)
 
@@ -65,10 +62,6 @@ class ChannelServer[LifespanT](NotificationServer[LifespanT]):
     async def capture_handshake_session(ctx: Context | None) -> None:
         """Store the session the handshake opened; see :class:`ChannelHandshake`."""
         await ChannelHandshake.capture(ctx)
-
-    def observe_usage(self, usage: UsageCapture) -> None:
-        """Record each tool call's usage through *usage*."""
-        self.add_middleware(McpUsageMiddleware(usage))
 
     def run_stdio(self, *, channel: bool) -> None:
         """Serve stdio, as a channel when the plugin asked for it.
