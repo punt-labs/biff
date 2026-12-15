@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from biff.client.connection import DaemonClient
@@ -52,8 +53,9 @@ class HostLink:
         Raises:
             DaemonPortFileError: The port file in *run_dir* does not hold a port.
         """
-        starter = HostStarter.for_host(self._spec)
-        return DaemonNudge.for_host(run_dir, starter, self._spec)
+        return DaemonNudge.for_host(
+            run_dir, partial(HostStarter.for_host, self._spec), self._spec
+        )
 
     @classmethod
     def connector(cls, run_dir: RunFiles) -> HostConnector:

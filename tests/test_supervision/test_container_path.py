@@ -31,7 +31,7 @@ pytestmark = pytest.mark.subprocess
 _NUDGE: Final = textwrap.dedent("""\
     import dataclasses
     import sys
-    from biff.client.nudge import DaemonNudge
+    from biff.client.host_link import HostLink
     from biff.run_dir import RunDir
     from biff.supervision.biffd import BIFFD_SPEC
 
@@ -39,7 +39,7 @@ _NUDGE: Final = textwrap.dedent("""\
         BIFFD_SPEC, health_port=int(sys.argv[1]), beside_interpreter=False
     )
     try:
-        DaemonNudge.for_host(RunDir.default(), spec).ensure_running()
+        HostLink(spec).nudge(RunDir.default()).ensure_running()
     except ConnectionError as exc:
         print(exc)
         sys.exit(1)
