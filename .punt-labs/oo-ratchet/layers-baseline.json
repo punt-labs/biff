@@ -6,7 +6,6 @@
     "biff.cli_context",
     "biff.commands",
     "biff.nats_relay",
-    "biff.relay_errors",
     "biff.relay_select"
   ],
   "biff.cli_install": [
@@ -29,9 +28,6 @@
   "biff.commands.who": [
     "biff.nostr_directory"
   ],
-  "biff.config": [
-    "biff.relay_config"
-  ],
   "biff.doctor": [
     "biff.config",
     "biff.nats_relay",
@@ -42,9 +38,6 @@
     "biff._enablement_rollback",
     "biff._enablement_rollback.undo",
     "biff.personal_targets"
-  ],
-  "biff.relay_check": [
-    "biff.relay_config"
   ],
   "biff.talk_state": [
     "biff.talk_frame"
