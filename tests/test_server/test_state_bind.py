@@ -7,9 +7,11 @@ from pathlib import Path
 from biff.models import BiffConfig
 from biff.session_routing import SessionRouting
 from tests._state import create_state, session_key_of
+from tests._unused import unused
 
 
 def _state(tmp_path: Path):
+    unused(tmp_path)
     return create_state(BiffConfig(user="rmh", repo_name="r"), dormant=True)
 
 

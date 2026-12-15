@@ -18,7 +18,9 @@ from unittest.mock import patch
 import pytest
 
 from biff._stdlib import biff_data_dir
+from biff.git_repo import get_repo_common_root
 from biff.markers import PlanGate, hint_dir, write_plan_marker
+from biff.plan_marker import PlanMarker
 from biff.plugins.claude_code.hook import (
     handle_pre_compact,
     handle_pre_tool_use,
@@ -53,7 +55,6 @@ class TestWorktreeVsMainRootMismatch:
         self, tmp_path: Path
     ) -> None:
         """A worktree writer and main-rooted reader share the common-root bucket."""
-        from biff.git_repo import get_repo_common_root
 
         main = _make_repo(tmp_path / "main")
         worktree = tmp_path / "wt"
@@ -87,8 +88,6 @@ class TestSubagentCwdDiffersFromAmbientCwd:
         outer_repo = _make_repo(tmp_path / "outer-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
 
@@ -111,8 +110,6 @@ class TestSubagentCwdDiffersFromAmbientCwd:
         subagent_repo = _make_repo(tmp_path / "subagent-repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             root = get_repo_common_root(str(subagent_repo))
             write_plan_marker(root, "sub-sid", "subagent's own plan")
             result = handle_pre_tool_use(
@@ -129,8 +126,6 @@ class TestConcurrentSessionStartDoesNotClearSibling:
         repo = _make_repo(tmp_path / "repo")
 
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             root = get_repo_common_root(str(repo))
             write_plan_marker(root, "sid-sibling", "sibling's plan")
 
@@ -199,7 +194,6 @@ class TestDeclaredSessionPlan:
     def test_marker_lands_under_the_declared_session_and_satisfies_its_gate(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.plan_marker import PlanMarker
 
         repo = _make_repo(tmp_path / "repo")
         monkeypatch.chdir(repo)
@@ -222,7 +216,6 @@ class TestSessionStartedInParentEditsInChildRepo:
     def test_marker_written_in_repo_a_satisfies_gate_in_repo_b(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.plan_marker import PlanMarker
 
         parent = _make_repo(tmp_path / "parent")
         child = _make_repo(tmp_path / "parent" / "child")
@@ -248,8 +241,6 @@ class TestSharedBucketDoesNotAuthorizeASession:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
             result = handle_pre_tool_use(
                 {"session_id": "other-session", "cwd": str(repo)}
@@ -261,8 +252,6 @@ class TestSharedBucketDoesNotAuthorizeASession:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             write_plan_marker(get_repo_common_root(str(repo)), None, "headless")
             assert handle_pre_tool_use({"cwd": str(repo)}) is None
 
@@ -271,7 +260,6 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
     def test_cli_plan_writes_under_the_session_and_reset_clears_it(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.plan_marker import PlanMarker
 
         repo = _make_repo(tmp_path / "repo")
         monkeypatch.chdir(repo)
@@ -280,8 +268,6 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
             patch("pathlib.Path.cwd", return_value=repo),
         ):
-            from biff.git_repo import get_repo_common_root
-
             root = get_repo_common_root(str(repo))
             PlanMarker.sync("cli plan")
             assert PlanGate.has(root, "my-session")
@@ -290,10 +276,10 @@ class TestCliPlanIsScopedToTheEnvironmentSession:
             handle_session_start({"session_id": "my-session", "cwd": str(repo)})
             assert not PlanGate.has(root, "my-session")
 
+    @pytest.mark.usefixtures("tmp_path")
     def test_a_malformed_environment_session_falls_to_the_shared_bucket(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.plan_marker import PlanMarker
 
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "../evil")
         assert PlanMarker.declared_session() is None
@@ -307,8 +293,6 @@ class TestSkippedSharedPlanIsDiagnosable:
     ) -> None:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
-            from biff.git_repo import get_repo_common_root
-
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
             with caplog.at_level("INFO", logger="biff.markers"):
                 result = handle_pre_tool_use(
@@ -381,7 +365,6 @@ class TestPlanWrittenByAnOlderMcpServer:
     def test_legacy_marker_is_still_denied_with_a_reconnect_reason(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from biff.git_repo import get_repo_common_root
 
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):

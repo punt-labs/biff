@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from biff.daemon.orgs import OrgRepos
 from biff.relay import LocalRelay
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -31,6 +32,7 @@ class Discovering(LocalRelay):
         return await super().get_sessions_for_repos(repos)
 
     async def discover_repos_for_orgs(self, orgs: Sequence[str]) -> frozenset[str]:
+        unused(orgs)
         self.calls += 1
         if self.fail:
             msg = "discovery down"

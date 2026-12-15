@@ -12,6 +12,7 @@ import pytest
 
 from biff.server.channel_check import CHECK_SECONDS, ChannelCheck
 from biff.server.channel_content import ChannelEvent, CheckKind
+from tests._unused import unused
 
 _REPLY = "_INBOX.abc123"
 
@@ -161,6 +162,7 @@ class _Link:
         self.sent: list[str] = []
 
     async def send(self, content: str, meta: object) -> None:
+        unused(meta)
         if self.fails:
             raise TimeoutError
         self.sent.append(content)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.plan import plan
@@ -55,9 +57,8 @@ class TestPlan:
         assert session is not None
         assert session.plan == "keep me"
 
-    async def test_at_cap_plan_accepted(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_at_cap_plan_accepted(self, ctx: CliContext) -> None:
         result = await plan(ctx, "x" * PLAN_MAX_LENGTH)
         assert not result.error
 
@@ -76,9 +77,8 @@ class TestPlan:
         assert session.plan == "bootstrapped"
         assert session.tty_name == "cli"
 
-    async def test_cjk_plan_wraps_within_the_table_width(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_cjk_plan_wraps_within_the_table_width(self, ctx: CliContext) -> None:
         # /plan is free-form, unbounded-length user text — a CJK-heavy plan
         # renders at 2 cells/glyph and must wrap the confirmation, not
         # overflow it onto one unbounded line.
@@ -90,17 +90,15 @@ class TestPlan:
         for line in lines:
             assert visible_width(line) <= TABLE_WIDTH
 
-    async def test_escape_in_message_neutralized(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_escape_in_message_neutralized(self, ctx: CliContext) -> None:
         result = await plan(ctx, "clear\x1b[2Jme")
         assert not result.error
         assert "\x1b[2J" not in result.text
         assert "clear[2Jme" in result.text
 
-    async def test_control_only_message_shows_fallback(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_control_only_message_shows_fallback(self, ctx: CliContext) -> None:
         # A message that is every character control/escape strips to nothing
         # under terminal_safe — the confirmation must say so explicitly
         # rather than look like a successful, empty plan was set.

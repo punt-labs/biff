@@ -10,6 +10,7 @@ import pytest
 
 from biff.commands.wall_broadcast import _broadcast_to_each
 from biff.nats_relay import NatsRelay
+from tests._unused import unused
 
 
 class _Relay:
@@ -19,6 +20,7 @@ class _Relay:
         self._outcomes = outcomes
 
     async def set_wall_for_repo(self, repo: str, wall: object) -> None:
+        unused(wall)
         if (outcome := self._outcomes[repo]) is not None:
             raise outcome
 

@@ -8,6 +8,7 @@ import yaml
 
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
+from biff.server.tools.poll_config import _parse_interval
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig, running
 
 if TYPE_CHECKING:
@@ -193,36 +194,30 @@ class TestParseInterval:
     """Unit tests for _parse_interval helper."""
 
     def test_seconds(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("2s") == 2.0
         assert _parse_interval("30s") == 30.0
 
     def test_minutes(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("1m") == 60.0
         assert _parse_interval("5m") == 300.0
 
     def test_hours(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("1h") == 3600.0
         assert _parse_interval("2h") == 7200.0
 
     def test_disable(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("n") is None
 
     def test_invalid(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("banana") == -1.0
         assert _parse_interval("") == -1.0
 
     def test_whitespace_stripped(self) -> None:
-        from biff.server.tools.poll_config import _parse_interval
 
         assert _parse_interval("  5s  ") == 5.0
         assert _parse_interval("  N  ") is None

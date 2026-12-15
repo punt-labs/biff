@@ -16,9 +16,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 from pathlib import Path
 from typing import cast
+
+from biff.caller_stamp import BIFF_TOOL_RE
+from tests._run import run
 
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 _HOOKS_JSON = _HOOKS_DIR / "hooks.json"
@@ -73,14 +75,12 @@ class TestHooksJsonWiring:
         data = json.loads(manifest.read_text())
         data["name"] = "biff"
         manifest.write_text(json.dumps(data))
-        result = subprocess.run(
+        result = run(
             [str(plugin / "hooks" / "session-start.sh")],
             cwd=tmp_path,
             env={**os.environ, "HOME": str(tmp_path)},
-            capture_output=True,
-            check=True,
         )
-        assert result.stdout == b""
+        assert result.stdout == ""
         assert (tmp_path / ".claude" / "commands" / "biff.md").is_file()
 
 
@@ -142,7 +142,6 @@ class TestCallerStampingHook:
     """The PreToolUse stamping hook is registered for biff's own tools."""
 
     def test_registered_with_the_documented_matcher(self) -> None:
-        from biff.caller_stamp import BIFF_TOOL_RE
 
         events = _load_events()["PreToolUse"]
         entries = [e for e in events if e.get("matcher") == BIFF_TOOL_RE.pattern]
@@ -151,7 +150,6 @@ class TestCallerStampingHook:
         assert [h["command"] for h in hooks] == [f"{_PREFIX}pre-tool-stamp.sh"]
 
     def test_matcher_covers_every_registration_name(self) -> None:
-        from biff.caller_stamp import BIFF_TOOL_RE
 
         for name in (
             "mcp__plugin_biff_tty__who",
@@ -199,7 +197,7 @@ class TestEditGateKillSwitch:
         (repo / ".punt-labs" / "biff" / "enabled").write_text("")
         git = shutil.which("git")
         assert git is not None
-        subprocess.run([git, "init", "-q", str(repo)], check=True)
+        run([git, "init", "-q", str(repo)])
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         stub = bin_dir / "biff-hook"
@@ -211,14 +209,11 @@ class TestEditGateKillSwitch:
         }
         bash = shutil.which("bash")
         assert bash is not None
-        result = subprocess.run(
+        result = run(
             [bash, str(_HOOKS_DIR / "pre-tool-gate.sh")],
             cwd=repo,
             env=env,
-            input="{}",
-            capture_output=True,
-            text=True,
-            check=True,
+            stdin="{}",
         )
         return result.stdout
 

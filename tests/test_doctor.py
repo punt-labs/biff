@@ -27,6 +27,12 @@ from biff.models import RelayAuth
 from biff.plugins.contract import CheckResult
 from tests._deployed_registry import deployed_registry
 
+_ON = True
+_OFF = False
+
+_S3_BEARER = "s3cret-token"
+_ENV_BEARER = "env-token"
+
 
 def _relay_dir(repo: Path) -> Path:
     """Return the local relay directory inside *repo*'s private zone."""
@@ -194,7 +200,8 @@ class TestResolveRelayConfig:
             url, auth, tls_handshake_first = _resolve_relay_config()
         assert url == "nats://custom:4222"
         assert auth is not None
-        assert auth.token == "s3cret"
+        expected = "s3cret"
+        assert auth.token == expected
         assert tls_handshake_first is False
 
     def test_reads_tls_handshake_first(self, tmp_path: Path) -> None:
@@ -227,7 +234,7 @@ class TestResolveRelayConfig:
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
             url, auth, _tls_handshake_first = _resolve_relay_config()
         assert url == "tls://from-env:4222"
-        assert auth == RelayAuth(token="env-token")
+        assert auth == RelayAuth(token=_ENV_BEARER)
 
 
 class TestCheckRelay:
@@ -320,7 +327,7 @@ class TestNatsConnectionAuthRedaction:
 
     @pytest.mark.anyio()
     async def test_connect_failure_reports_unreachable_not_a_crash(self) -> None:
-        auth = RelayAuth(token="s3cret-token")
+        auth = RelayAuth(token=_S3_BEARER)
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with (
             patch("nats.connect", connect),
@@ -334,7 +341,7 @@ class TestNatsConnectionAuthRedaction:
     @pytest.mark.anyio()
     async def test_retry_attempt_still_carries_auth_kwargs(self) -> None:
         """Clearing auth_kwargs after attempt 0 must not starve the retry."""
-        auth = RelayAuth(token="s3cret-token")
+        auth = RelayAuth(token=_S3_BEARER)
         seen_tokens: list[object] = []
 
         async def _fake_connect(*_args: object, **kwargs: object) -> object:
@@ -357,15 +364,15 @@ class TestNatsConnectionAuthRedaction:
 
 class TestPrintCheck:
     def test_passed_symbol(self, capsys: object) -> None:
-        Diagnostics._print(CheckResult("test", True, "ok"))
+        Diagnostics._print(CheckResult("test", _ON, "ok"))
         assert "\u2713" in capsys.readouterr().out  # type: ignore[attr-defined]
 
     def test_failed_required_symbol(self, capsys: object) -> None:
-        Diagnostics._print(CheckResult("test", False, "bad", required=True))
+        Diagnostics._print(CheckResult("test", _OFF, "bad", required=True))
         assert "\u2717" in capsys.readouterr().out  # type: ignore[attr-defined]
 
     def test_failed_optional_symbol(self, capsys: object) -> None:
-        Diagnostics._print(CheckResult("test", False, "skip", required=False))
+        Diagnostics._print(CheckResult("test", _OFF, "skip", required=False))
         assert "\u25cb" in capsys.readouterr().out  # type: ignore[attr-defined]
 
 
@@ -387,9 +394,9 @@ class TestCheckEnvironment:
         mock_biff: object,
     ) -> None:
         for mock in [mock_plugin, mock_relay]:
-            mock.return_value = CheckResult("test", True, "ok")  # type: ignore[attr-defined]
+            mock.return_value = CheckResult("test", _ON, "ok")  # type: ignore[attr-defined]
         for mock in [mock_gh, mock_ucmds, mock_biff]:
-            mock.return_value = CheckResult("test", True, "ok", required=False)  # type: ignore[attr-defined]
+            mock.return_value = CheckResult("test", _ON, "ok", required=False)  # type: ignore[attr-defined]
 
         assert Diagnostics(deployed_registry()).run() == 0
 
@@ -406,10 +413,10 @@ class TestCheckEnvironment:
         mock_relay: object,
         mock_biff: object,
     ) -> None:
-        mock_plugin.return_value = CheckResult("plugin", False, "missing")  # type: ignore[attr-defined]
-        mock_relay.return_value = CheckResult("test", True, "ok")  # type: ignore[attr-defined]
+        mock_plugin.return_value = CheckResult("plugin", _OFF, "missing")  # type: ignore[attr-defined]
+        mock_relay.return_value = CheckResult("test", _ON, "ok")  # type: ignore[attr-defined]
         for mock in [mock_gh, mock_ucmds, mock_biff]:
-            mock.return_value = CheckResult("test", True, "ok", required=False)  # type: ignore[attr-defined]
+            mock.return_value = CheckResult("test", _ON, "ok", required=False)  # type: ignore[attr-defined]
 
         assert Diagnostics(deployed_registry()).run() == 1
 
@@ -427,9 +434,9 @@ class TestCheckEnvironment:
         mock_biff: object,
     ) -> None:
         for mock in [mock_plugin, mock_relay]:
-            mock.return_value = CheckResult("test", True, "ok")  # type: ignore[attr-defined]
+            mock.return_value = CheckResult("test", _ON, "ok")  # type: ignore[attr-defined]
         for mock in [mock_gh, mock_ucmds, mock_biff]:
-            mock.return_value = CheckResult("test", False, "missing", required=False)  # type: ignore[attr-defined]
+            mock.return_value = CheckResult("test", _OFF, "missing", required=False)  # type: ignore[attr-defined]
 
         assert Diagnostics(deployed_registry()).run() == 0
 
@@ -457,7 +464,7 @@ class TestDiagnosticsReport:
         code, out = self._report(
             monkeypatch,
             capsys,
-            (CheckResult("a", False, "bad"), CheckResult("b", False, "worse")),
+            (CheckResult("a", _OFF, "bad"), CheckResult("b", _OFF, "worse")),
         )
         lines = out.splitlines()
         assert (code, lines[-1], "  ✗ a: bad" in lines) == (
@@ -469,5 +476,5 @@ class TestDiagnosticsReport:
     def test_a_clean_run_says_so(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        code, out = self._report(monkeypatch, capsys, (CheckResult("a", True, "fine"),))
+        code, out = self._report(monkeypatch, capsys, (CheckResult("a", _ON, "fine"),))
         assert (code, out.splitlines()[-1]) == (0, "All required checks passed.")

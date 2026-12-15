@@ -16,6 +16,7 @@ import pytest
 
 from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.client.errors import DaemonError
+from tests._unused import unused
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
     from biff.frames import Event
     from tests.test_daemon.conftest import Harness
+
+_X = "x"
 
 _SOON = 2.0
 _QUIET = 0.3
@@ -47,6 +50,7 @@ class Rig:
 
 @pytest.fixture
 async def rig(harness: Harness, tmp_path: Path) -> AsyncIterator[Rig]:
+    unused(tmp_path)
     bus = TalkBus()
 
     def build(path: Path) -> PushRelay:
@@ -196,7 +200,7 @@ async def test_a_doctor_on_a_local_relay_is_told_it_needs_nats(
 async def test_channel_ack_refuses_params_it_does_not_know(rig: Rig) -> None:
     kai, _ = await _session(rig)
     with pytest.raises(DaemonError):
-        await kai.request("channel_ack", token="x", session_key="eric:abc")
+        await kai.request("channel_ack", token=_X, session_key="eric:abc")
 
 
 async def test_a_pending_check_follows_the_whole_summary_of_wall_and_mail(

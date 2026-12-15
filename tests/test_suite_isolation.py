@@ -15,6 +15,7 @@ from biff.client.host import HostConnector
 from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from tests._biffd_guard import BiffdGuard
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -191,7 +192,7 @@ def test_a_daemon_whose_arguments_macos_refuses_is_still_described(
     """The reap report describes a daemon whose command line became unreadable."""
     proc = idle_child
 
-    def refuse(self: psutil.Process) -> list[str]:
+    def refuse(_self: psutil.Process) -> list[str]:
         raise _macos_refusal()
 
     monkeypatch.setattr(psutil.Process, "cmdline", refuse)
@@ -210,10 +211,11 @@ def test_a_daemon_whose_environment_macos_refuses_is_not_the_runs(
     def as_biffd(self: psutil.Process) -> list[str]:
         return ["biffd"] if self.pid == proc.pid else real(self)
 
-    def refuse(self: psutil.Process) -> dict[str, str]:
+    def refuse(_self: psutil.Process) -> dict[str, str]:
         raise _macos_refusal()
 
-    def childless(self: psutil.Process, *, recursive: bool) -> list[psutil.Process]:
+    def childless(_self: psutil.Process, *, recursive: bool) -> list[psutil.Process]:
+        unused(recursive)
         return []
 
     monkeypatch.setattr(psutil.Process, "cmdline", as_biffd)
@@ -237,7 +239,7 @@ def test_a_daemon_whose_environment_macos_refuses_is_not_the_runs(
     ],
 )
 def test_what_counts_as_a_biffd(
-    biffd_guard: BiffdGuard, cmdline: list[str], expected: bool
+    biffd_guard: BiffdGuard, cmdline: list[str], *, expected: bool
 ) -> None:
     assert biffd_guard.is_biffd(cmdline) is expected
 

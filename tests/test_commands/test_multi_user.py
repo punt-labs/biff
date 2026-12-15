@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import cast
 
+import pytest
+
 from biff.cli_context import CliContext
 from biff.commands.finger import finger
 from biff.commands.mesg import mesg
@@ -129,8 +131,9 @@ class TestWallVisibility:
 
 
 class TestSessionVisibility:
+    @pytest.mark.usefixtures("relay")
     async def test_who_shows_both_users(
-        self, ctx: CliContext, ctx_eric: CliContext, relay: LocalRelay
+        self, ctx: CliContext, ctx_eric: CliContext
     ) -> None:
         await plan(ctx, "coding biff")
         await plan(ctx_eric, "reviewing PRs")

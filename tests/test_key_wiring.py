@@ -19,6 +19,7 @@ from biff.key_wiring import (
 )
 from biff.keychain_vault import MacKeychainVault
 from biff.passphrase_vault import PassphraseFileVault
+from tests._unused import unused
 
 
 class _Probe:
@@ -29,10 +30,12 @@ class _Probe:
         return self._usable
 
     def get_password(self, service: str, account: str) -> str | None:
+        unused(service, account)
         return None
 
     def set_password(self, service: str, account: str, password: str) -> None:
-        return None
+        unused(service, account, password)
+        return
 
 
 def _vaults(

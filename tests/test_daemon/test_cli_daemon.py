@@ -22,6 +22,7 @@ from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
 from biff.supervision.health import HealthProbes
 from biff.unreadable_reply import UnreadableReplyError
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -56,32 +57,32 @@ async def _text(command: DaemonCommand, method: str, **params: JsonValue) -> str
     return shown[0]
 
 
-async def test_a_command_prints_the_text_biffd_rendered(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_a_command_prints_the_text_biffd_rendered(harness: Harness) -> None:
     answer = await _command(harness).call("who")
     assert (answer.result.error, "kai" in answer.result.text) == (False, True)
     await answer.abandon()
 
 
-async def test_consecutive_commands_share_one_session(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_consecutive_commands_share_one_session(harness: Harness) -> None:
     assert await _text(_command(harness), "status") == await _text(
         _command(harness), "status"
     )
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_new_session_records_the_tty_name_biffd_claimed(
-    harness: Harness, repo: Path
+    harness: Harness,
 ) -> None:
     await _text(_command(harness), "who")
     (record,) = CliSessionStore.default().list()
     assert record.tty != "pending"
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_command_that_never_reaches_biffd_leaves_no_session_behind(
-    harness: Harness, repo: Path
+    harness: Harness,
 ) -> None:
     def down() -> int:
         raise DaemonUnreachableError("biffd is not answering")
@@ -98,13 +99,14 @@ async def test_plan_syncs_the_marker_in_the_calling_repository(
     harness: Harness, repo: Path
 ) -> None:
     answer = await _command(harness).plan("ship biffd")
-    await answer.deliver(lambda result: None)
+    await answer.deliver(lambda _result: None)
     (record,) = CliSessionStore.default().list()
     assert PlanGate.has(str(repo), record.session_id)
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_plan_whose_marker_cannot_be_written_fails_the_command_clearly(
-    harness: Harness, repo: Path
+    harness: Harness,
 ) -> None:
     plans = biff_data_dir() / "plans"
     plans.parent.mkdir(parents=True, exist_ok=True)
@@ -135,7 +137,7 @@ def gated(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], bool]:
 
 async def _plan(harness: Harness, message: str) -> None:
     answer = await _command(harness).plan(message)
-    await answer.deliver(lambda result: None)
+    await answer.deliver(lambda _result: None)
 
 
 async def test_the_edit_gate_passes_after_a_cli_plan_under_a_harness_session(
@@ -154,28 +156,29 @@ async def test_the_edit_gate_denies_again_after_a_cli_plan_is_cleared(
     assert gated() is False
 
 
-async def test_tty_renames_the_stored_record(harness: Harness, repo: Path) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_tty_renames_the_stored_record(harness: Harness) -> None:
     answer = await _command(harness).tty("review")
-    await answer.deliver(lambda result: None)
+    await answer.deliver(lambda _result: None)
     (record,) = CliSessionStore.default().list()
     assert (answer.result.error, record.tty) == (False, "review")
 
 
-async def test_a_refused_tty_name_leaves_the_record_alone(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_a_refused_tty_name_leaves_the_record_alone(harness: Harness) -> None:
     answer = await _command(harness).tty("not a valid name!")
-    await answer.deliver(lambda result: None)
+    await answer.deliver(lambda _result: None)
     (record,) = CliSessionStore.default().list()
     assert (answer.result.error, record.tty) == (True, "tty1")
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_tty_rename_the_record_refuses_is_undone_in_the_relay(
-    harness: Harness, repo: Path, monkeypatch: pytest.MonkeyPatch
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _text(_command(harness), "who")  # the session exists, named tty1
 
-    def refuse(self: CliSessionStore, session_id: str, tty: str) -> None:
+    def refuse(_self: CliSessionStore, _session_id: str, _tty: str) -> None:
         raise OSError("disk full")
 
     with monkeypatch.context() as patch:
@@ -188,14 +191,14 @@ async def test_a_tty_rename_the_record_refuses_is_undone_in_the_relay(
     assert record.tty == "tty1"
 
 
-async def test_an_unknown_session_name_is_refused(harness: Harness, repo: Path) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_an_unknown_session_name_is_refused(harness: Harness) -> None:
     with pytest.raises(ValueError, match="unknown session"):
         await _command(harness, ref="nosuch").call("who")
 
 
-async def test_a_later_command_sees_what_an_earlier_one_set(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_a_later_command_sees_what_an_earlier_one_set(harness: Harness) -> None:
     await _text(_command(harness), "plan", message="held")
     answer = await _command(harness).call("who")
     rows = cast("list[dict[str, str]]", answer.result.json_data)
@@ -263,7 +266,7 @@ async def test_mail_stays_unread_when_the_result_cannot_be_shown(
     await _leave_mail(harness, repo)
     answer = await _command(harness).call("read")
 
-    def closed_pipe(result: CommandResult) -> None:
+    def closed_pipe(_result: CommandResult) -> None:
         raise BrokenPipeError
 
     with pytest.raises(BrokenPipeError):
@@ -302,6 +305,7 @@ class _Probe:
         self._port = port
 
     def live_port(self, timeout: float) -> int | None:
+        unused(timeout)
         return self._port if self._starter.starts else None
 
 
@@ -327,9 +331,8 @@ def _nudge(outcome: StartOutcome, *, port: int | None) -> tuple[DaemonNudge, _St
     return nudge, starter
 
 
-async def test_a_command_with_biffd_down_starts_it_first(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_a_command_with_biffd_down_starts_it_first(harness: Harness) -> None:
     nudge, starter = _nudge("launched", port=harness.daemon.port)
     text = await _text(_command(harness, nudge=nudge.ensure_running), "who")
     assert (starter.starts, "kai" in text) == (["start"], True)
@@ -346,11 +349,12 @@ def _run_cli(
     )
 
     def this_command(
-        cls: type[DaemonCommand],
-        user: str | None,
-        session: str | None,
+        _cls: type[DaemonCommand],
+        _user: str | None,
+        _session: str | None,
         repo: Path | None = None,
     ) -> DaemonCommand:
+        unused(repo)
         return command
 
     monkeypatch.setattr(DaemonCommand, "for_this_process", classmethod(this_command))
@@ -370,10 +374,10 @@ def _run_cli(
         ),
     ],
 )
+@pytest.mark.usefixtures("repo")
 def test_when_biffd_cannot_be_started_the_command_exits_1_with_the_design_message(
     outcome: StartOutcome,
     message: str,
-    repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -382,8 +386,9 @@ def test_when_biffd_cannot_be_started_the_command_exits_1_with_the_design_messag
     assert (result.exit_code, message in result.output) == (1, True)
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_stale_recorded_port_does_not_hide_a_healthy_daemon(
-    harness: Harness, repo: Path
+    harness: Harness,
 ) -> None:
     """A crash on a custom port leaves serve.port stale; the daemon on the other
     port answers the nudge's probe, and the command must connect to that port."""

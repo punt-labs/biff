@@ -60,8 +60,9 @@ async def test_biff_watch_prints_each_arrival_and_ends_on_sigterm(
     assert (watch.returncode, out, err) == (0, "", "")
 
 
+@pytest.mark.usefixtures("run_dir")
 async def test_biff_watch_ends_when_its_reader_leaves_even_with_no_event(
-    run_dir: RunDir, repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path
 ) -> None:
     env = {**os.environ, "HOME": str(tmp_path), "PUNT_TELEMETRY": "off"}
     watch = subprocess.Popen(

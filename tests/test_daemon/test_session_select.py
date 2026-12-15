@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from biff.config import ResolvedConfig
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionStore
+from biff.models import BiffConfig
 from biff.session_record import CliSessionRecord, SessionOwner
 from biff.session_selector_factory import SessionSelectorFactory
 
@@ -183,8 +185,6 @@ class TestFromResolvedUsesTheCommonRoot:
     def test_worktree_and_main_checkout_share_one_pointer_key(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.config import ResolvedConfig
-        from biff.models import BiffConfig
 
         monkeypatch.setenv("HOME", str(tmp_path / "home"))
         main = tmp_path / "main"

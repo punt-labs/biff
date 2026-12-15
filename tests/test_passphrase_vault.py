@@ -13,10 +13,10 @@ from biff.key_vault import VaultError, VaultKey
 from biff.passphrase_vault import PassphraseFileVault
 
 SECRET = "ab" * 32
-PASS = "correct horse battery"
+PHRASE = "correct horse battery"
 
 
-def _vault(tmp_path: Path, passphrase: str = PASS) -> PassphraseFileVault:
+def _vault(tmp_path: Path, passphrase: str = PHRASE) -> PassphraseFileVault:
     return PassphraseFileVault(tmp_path, lambda _prompt: passphrase)
 
 
@@ -65,7 +65,7 @@ def test_passphrase_vault_prompts_on_every_read(tmp_path: Path) -> None:
 
     def ask(prompt: str) -> str:
         prompts.append(prompt)
-        return PASS
+        return PHRASE
 
     vault = PassphraseFileVault(tmp_path, ask)
     vault.put(VaultKey("s", "a"), SECRET)
@@ -80,14 +80,14 @@ def test_passphrase_vault_asks_twice_when_it_creates_the_file(tmp_path: Path) ->
 
     def ask(prompt: str) -> str:
         prompts.append(prompt)
-        return PASS
+        return PHRASE
 
     PassphraseFileVault(tmp_path, ask).put(VaultKey("s", "a"), SECRET)
     assert len(prompts) == 2
 
 
 def test_passphrase_vault_refuses_a_confirmation_that_differs(tmp_path: Path) -> None:
-    answers = iter([PASS, PASS + "x"])
+    answers = iter([PHRASE, PHRASE + "x"])
     vault = PassphraseFileVault(tmp_path, lambda _p: next(answers))
     with pytest.raises(VaultError, match="do not match"):
         vault.put(VaultKey("s", "a"), SECRET)

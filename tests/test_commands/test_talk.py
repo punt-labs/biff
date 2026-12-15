@@ -19,6 +19,7 @@ import pytest
 
 import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
+from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.command_result import CommandResult
 from biff.commands._talk_target import TalkTarget
@@ -37,6 +38,7 @@ from biff.talk_handoff import Handoff
 from biff.talk_outbox import Outgoing
 from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkPhase
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -160,6 +162,7 @@ class _Wire:
         async def send_accept(
             _state: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             if wire.accept_gate is not None:
                 await wire.accept_gate.wait()
             wire.accepts.append(to_key)
@@ -451,6 +454,7 @@ class TestAcceptInvite:
         async def send_message(
             _state: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             del to_key
             if body == "first" and not first_in_flight.is_set():
                 first_in_flight.set()
@@ -462,6 +466,7 @@ class TestAcceptInvite:
         async def send_accept(
             _state: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             del to_key
             sent.append("accept")
 
@@ -544,6 +549,7 @@ class TestAcceptInvite:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             sent.append(body)
 
         monkeypatch.setattr(TalkState, "send_message", wire)
@@ -562,6 +568,7 @@ class TestAcceptInvite:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             if body == "hi":
                 raise TimeoutError(to_key)
             sent.append(body)
@@ -591,6 +598,7 @@ class TestAcceptInvite:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             if body == "hi":
                 await gate.wait()
             sent.append(body)
@@ -626,6 +634,7 @@ class TestAcceptInvite:
         async def refused_once_the_list_filled(
             _talk: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             for n in range(MAX_PENDING_INVITES):
                 kai.talk.receive(
                     {
@@ -660,6 +669,7 @@ class TestAcceptInvite:
         async def refused_after_the_deadline(
             _talk: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             clock[0] += PENDING_INVITE_TTL
             raise TimeoutError
 
@@ -709,6 +719,7 @@ class TestAcceptInvite:
         async def refused_after_a_newer_invite(
             talk: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             talk.receive(
                 {
                     "type": "invite",
@@ -741,6 +752,7 @@ class TestAcceptInvite:
         async def refused_after_a_newer_invite(
             talk: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             talk.receive(
                 {
                     "type": "invite",
@@ -777,6 +789,7 @@ class TestAcceptInvite:
         async def refused_after_a_bad_invite(
             talk: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             talk.receive(
                 {
                     "type": "invite",
@@ -1001,6 +1014,7 @@ class TestAcceptInvite:
         async def refused(
             _state: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, body, handoff)
             msg = "relay unreachable"
             raise TimeoutError(msg)
 
@@ -1272,7 +1286,6 @@ class TestSendLine:
         self, kai: CliContext
     ) -> None:
         """The echoed message must wrap, not overflow, for CJK text."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         kai.talk.begin_connected(
             partner="eric", partner_tty="tty2", partner_key=_ERIC_KEY
@@ -1450,6 +1463,7 @@ class TestTalkDispatcher:
         async def recorded(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             sent.append((to_key, body))
 
         monkeypatch.setattr(TalkState, "send_message", recorded)
@@ -1469,9 +1483,11 @@ class TestTalkDispatcher:
         async def recorded(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             sent.append((to_key, body))
 
         async def no_accept(_talk: TalkState, *, to_key: str, handoff: Handoff) -> None:
+            unused(handoff)
             pytest.fail(f"a typed line sent an accept to {to_key}")
 
         monkeypatch.setattr(TalkState, "send_message", recorded)
@@ -1715,6 +1731,7 @@ class TestEveryFirstLineIsAccounted:
         async def slow(
             _state: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             del to_key, body
             entered.set()
             await gate.wait()
@@ -1869,6 +1886,7 @@ class TestEveryFirstLineIsAccounted:
         async def refused_later(
             _state: TalkState, *, to_key: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             await gate.wait()
             wire.order.append(("refused accept", to_key, ""))
             raise TimeoutError
@@ -2495,7 +2513,7 @@ class TestAnEndTakesItsReportsAfterItsLastWait:
 
     @pytest.mark.parametrize("connected", [False, True])
     async def test_a_hangup_for_a_client_that_left_leaves_the_line_for_the_next(
-        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, connected: bool
+        self, kai: CliContext, monkeypatch: pytest.MonkeyPatch, *, connected: bool
     ) -> None:
         """biffd ends a talk its last client left; the next client's read names it."""
         monkeypatch.setattr(TalkState, "send_withdraw", _quiet)
@@ -2587,6 +2605,7 @@ class TestJoinedIsTheSessionsStandingAfterTheCall:
         async def end_meanwhile(
             _state: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             del to_key, body
             kai.talk.receive(
                 {
@@ -2617,6 +2636,7 @@ class TestTypedLineAfterAHeldFirstLine:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             if refusing:
                 raise TimeoutError(to_key)
             sent.append(body)
@@ -2667,6 +2687,7 @@ class TestTypedLineAfterAHeldFirstLine:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(handoff)
             if body == "first" and not gate.is_set():
                 await gate.wait()
                 raise TimeoutError(to_key)
@@ -2707,6 +2728,7 @@ class TestTypedLineAfterAHeldFirstLine:
         async def wire(
             _talk: TalkState, *, to_key: str, body: str, handoff: Handoff
         ) -> None:
+            unused(to_key, handoff)
             if body == "first":
                 await gate.wait()
             sent.append(body)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
+from typing import override
 
 from biff.models import Message, UnreadSummary
 from biff.relay import LocalRelay
@@ -40,8 +41,10 @@ class ConsumingRelay(LocalRelay):
         await super().mark_read_user_inbox(user, [m.id for m in unread])
         return unread
 
+    @override
     async def mark_read(self, session_key: str, ids: Sequence[uuid.UUID]) -> None:
         return None
 
+    @override
     async def mark_read_user_inbox(self, user: str, ids: Sequence[uuid.UUID]) -> None:
         return None

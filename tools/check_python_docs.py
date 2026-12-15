@@ -7,6 +7,7 @@ import ast
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tokenize
@@ -223,6 +224,15 @@ def _argument_doc_findings(path: Path) -> list[str]:
     return findings
 
 
+def _executable(name: str) -> str:
+    """Return the absolute path of ``name`` or raise when it is not installed."""
+    path = shutil.which(name)
+    if path is None:
+        msg = f"{name} is not on PATH"
+        raise FileNotFoundError(msg)
+    return str(Path(path).absolute())
+
+
 def _check_docstrings(source: Path) -> list[str]:
     files = _python_files(source)
     if not files:
@@ -230,7 +240,7 @@ def _check_docstrings(source: Path) -> list[str]:
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
     result = subprocess.run(
         [
-            "uv",
+            _executable("uv"),
             "tool",
             "run",
             "--quiet",

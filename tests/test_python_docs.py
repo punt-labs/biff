@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import shutil
 import subprocess
 import sys
 import zlib
@@ -440,7 +441,7 @@ def test_doclint_uses_isolated_pinned_dependencies(
 
     assert main() == int(bool(returncode))
     assert runner.call_args.args[0][:9] == [
-        "uv",
+        str(shutil.which("uv")),
         "tool",
         "run",
         "--quiet",

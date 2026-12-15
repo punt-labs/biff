@@ -15,6 +15,7 @@ from biff.frame_client import Hello
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.relay_seed import NO_RELAY_SETTINGS
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,6 +59,7 @@ class _Resolver:
         self._resolved = resolved
 
     async def resolve(self, hello: Hello) -> ResolvedSession:
+        unused(hello)
         return self._resolved
 
 

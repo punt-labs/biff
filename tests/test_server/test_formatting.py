@@ -16,11 +16,13 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
+from biff.commands.session_address import SessionAddress
 from biff.formatting import format_finger, format_finger_multi, format_who
 from biff.history_format import format_read
 from biff.identity import owner_name
 from biff.models import Message, UserSession
 from biff.role_entry import RoleEntry
+from biff.tty import parse_address
 from biff.who_columns import WhoColumns
 
 
@@ -489,8 +491,6 @@ class TestWhoMgrColumn:
         ]
 
     def test_labelled_name_round_trips_through_address_resolution(self) -> None:
-        from biff.commands.session_address import SessionAddress
-        from biff.tty import parse_address
 
         row = self._row("jim")
         name = format_who([row]).splitlines()[1].split()[0]
@@ -543,9 +543,8 @@ class TestGitUserName:
             _git(repo, "config", "user.name", name)
         return repo
 
-    def test_reads_the_config_value(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    @pytest.mark.usefixtures("monkeypatch")
+    def test_reads_the_config_value(self, tmp_path: Path) -> None:
         assert owner_name(self._repo(tmp_path, "jmf-pobox")) == "jmf-pobox"
 
     def test_provisioned_host_config_wins_over_author_override(
@@ -572,10 +571,10 @@ class TestGitUserName:
             ("'mismatch\\\"", "'mismatch\""),
         ],
     )
+    @pytest.mark.usefixtures("monkeypatch")
     def test_surrounding_quotes_are_stripped(
         self,
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
         written: str,
         want: str,
     ) -> None:
@@ -585,9 +584,8 @@ class TestGitUserName:
         (repo / ".git" / "config").write_text(f"[user]\n\tname = {written}\n")
         assert owner_name(repo) == want
 
-    def test_quoted_value_renders_unquoted_in_who(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    @pytest.mark.usefixtures("monkeypatch")
+    def test_quoted_value_renders_unquoted_in_who(self, tmp_path: Path) -> None:
         repo = self._repo(tmp_path, None)
         (repo / ".git" / "config").write_text('[user]\n\tname = \\"jmf-pobox\\"\n')
         row = UserSession(
@@ -597,15 +595,14 @@ class TestGitUserName:
         assert "jmf-pobox" in out
         assert '"' not in out
 
-    def test_unset_is_empty(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    @pytest.mark.usefixtures("monkeypatch")
+    def test_unset_is_empty(self, tmp_path: Path) -> None:
         assert owner_name(self._repo(tmp_path, None)) == ""
 
+    @pytest.mark.usefixtures("monkeypatch")
     def test_unset_is_logged(
         self,
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         with caplog.at_level("DEBUG", logger="biff.identity"):

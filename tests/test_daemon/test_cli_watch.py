@@ -8,14 +8,14 @@ import os
 import signal
 from typing import TYPE_CHECKING, cast
 
+import pytest
+
 from biff.cli_daemon import DaemonCommand
 from biff.cli_watch import WatchCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    import pytest
 
     from tests.test_daemon.conftest import Harness
 
@@ -76,9 +76,8 @@ async def test_a_wall_arrives_as_a_wall_line(harness: Harness, repo: Path) -> No
     assert kinds == ["unread", "wall"]
 
 
-async def test_each_line_is_seq_kind_and_data_only(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_each_line_is_seq_kind_and_data_only(harness: Harness) -> None:
     lines = Lines()
     task = asyncio.create_task(_watcher(harness, lines).run())
     first = await lines.next()
@@ -103,9 +102,8 @@ async def test_two_watchers_both_get_every_event(harness: Harness, repo: Path) -
     assert first["data"] == second["data"]  # the same arrival, seen twice
 
 
-async def test_sigterm_ends_the_watch_with_exit_zero(
-    harness: Harness, repo: Path
-) -> None:
+@pytest.mark.usefixtures("repo")
+async def test_sigterm_ends_the_watch_with_exit_zero(harness: Harness) -> None:
     lines = Lines()
     task = asyncio.create_task(_watcher(harness, lines).run())
     await lines.next()
@@ -113,18 +111,20 @@ async def test_sigterm_ends_the_watch_with_exit_zero(
     assert await asyncio.wait_for(task, timeout=_WAIT) == 0
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_closed_stdout_ends_the_watch_quietly_with_exit_zero(
-    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+    harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def closed(line: str) -> None:
+    def closed(_line: str) -> None:
         raise BrokenPipeError
 
     code = await asyncio.wait_for(_watcher(harness, closed).run(), timeout=_WAIT)
     assert (code, capsys.readouterr().err) == (0, "")
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_lost_connection_exits_one_and_says_why(
-    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+    harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
     lines = Lines()
     task = asyncio.create_task(_watcher(harness, lines).run())
@@ -135,8 +135,9 @@ async def test_a_lost_connection_exits_one_and_says_why(
     assert capsys.readouterr().err.startswith("biffd connection lost: ")
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_daemon_that_is_down_exits_one_on_stderr(
-    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+    harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def down() -> int:
         msg = "biffd is not answering"
@@ -154,8 +155,9 @@ async def test_a_daemon_that_is_down_exits_one_on_stderr(
     )
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_refusal_is_shown_line_by_line_without_escapes(
-    harness: Harness, repo: Path, capsys: pytest.CaptureFixture[str]
+    harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """biffd's text keeps its lines, and loses the escapes it should not carry."""
 
@@ -173,8 +175,9 @@ async def test_a_refusal_is_shown_line_by_line_without_escapes(
     )
 
 
+@pytest.mark.usefixtures("repo")
 async def test_a_watch_whose_reader_left_ends_without_another_event(
-    harness: Harness, repo: Path
+    harness: Harness,
 ) -> None:
     lines = Lines()
     reader_there = [True]

@@ -13,6 +13,10 @@ from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
 
+_T = "t"
+_ONE = "one"
+_TWO = "two"
+
 
 def _session(
     tmp_path: Path, *, url: str | None = None, token: str | None = None, name: str = "a"
@@ -37,14 +41,14 @@ def test_local_sessions_share_a_target_per_data_directory(tmp_path: Path) -> Non
 def test_nats_sessions_of_one_repo_share_a_target_whatever_their_data_directory(
     tmp_path: Path,
 ) -> None:
-    one = _session(tmp_path, url="tls://relay.example", token="t", name="a")
-    two = _session(tmp_path, url="tls://relay.example", token="t", name="b")
+    one = _session(tmp_path, url="tls://relay.example", token=_T, name="a")
+    two = _session(tmp_path, url="tls://relay.example", token=_T, name="b")
     assert one.target == two.target
 
 
 def test_nats_credentials_are_part_of_the_target(tmp_path: Path) -> None:
-    one = _session(tmp_path, url="tls://relay.example", token="one")
-    two = _session(tmp_path, url="tls://relay.example", token="two")
+    one = _session(tmp_path, url="tls://relay.example", token=_ONE)
+    two = _session(tmp_path, url="tls://relay.example", token=_TWO)
     assert one.target != two.target
 
 

@@ -149,7 +149,7 @@ def test_a_real_partner_still_gets_the_runnable_address() -> None:
     ],
 )
 def test_an_address_must_fit_what_the_talk_tool_accepts(
-    user: str, tty: str, ok: bool
+    user: str, tty: str, *, ok: bool
 ) -> None:
     assert is_talk_address(user, tty) is ok
 

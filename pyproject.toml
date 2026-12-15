@@ -127,14 +127,13 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tools/check_python_docs.py" = ["S603", "S607"]
-"tools/test_changed.py" = ["S603", "S607"]
-"tests/test_hooks_registration.py" = ["S603"]
-"tests/*" = ["S101", "S105", "S106", "SLF001", "ARG", "FBT", "PLC0415"]
+"tools/check_python_docs.py" = ["S603"]
+"tools/test_changed.py" = ["S603"]
+"tests/_run.py" = ["S603"]
+"tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["FBT", "PLC0415"]
 "src/biff/doctor.py" = ["FBT", "S603", "PLC0415"]
 "src/biff/supervision/runner.py" = ["S603"]
-"tests/test_supervision/test_container_path.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602"]
@@ -929,7 +928,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 64
+allow = 56
 
 [tool.pytest.ini_options]
 minversion = "8.0"

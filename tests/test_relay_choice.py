@@ -22,6 +22,10 @@ from biff.relay_config import (
     RelayLocation,
 )
 
+_S3CRET = "s3cret"
+_MINE = "mine"
+_PRIVATE = "private"
+
 _KAI = GitHubIdentity(login="kai", display_name="Kai Chen")
 _DEMO = RelayAuth(user_credentials=str(DEMO_CREDS_PATH))
 _LOCAL = (None, None, False)
@@ -104,7 +108,7 @@ class TestRelayType:
         )
         assert resolve_relay_config(repo) == (
             "tls://relay.example",
-            RelayAuth(token="s3cret"),
+            RelayAuth(token=_S3CRET),
             True,
         )
 
@@ -124,7 +128,7 @@ class TestRelayType:
         )
         assert resolve_relay_config(repo) == (
             "tls://relay.example",
-            RelayAuth(token="mine"),
+            RelayAuth(token=_MINE),
             False,
         )
 
@@ -421,7 +425,7 @@ class TestDemoRelayNeverGetsEnvCredentials:
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "private")
         assert resolve_relay_config(repo) == (
             "tls://mine:4222",
-            RelayAuth(token="private"),
+            RelayAuth(token=_PRIVATE),
             False,
         )
 

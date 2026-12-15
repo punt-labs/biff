@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import multiprocessing
 from pathlib import Path
 
@@ -10,7 +11,6 @@ from biff.relay import LocalRelay
 
 
 def _deliver_many(directory: str, start: int, count: int) -> None:
-    import asyncio
 
     relay = LocalRelay(Path(directory))
 
@@ -22,7 +22,6 @@ def _deliver_many(directory: str, start: int, count: int) -> None:
 
 
 def _mark_read_loop(directory: str, rounds: int) -> None:
-    import asyncio
 
     relay = LocalRelay(Path(directory))
 
@@ -48,7 +47,6 @@ async def test_mail_delivered_during_mark_read_is_never_lost(tmp_path: Path) -> 
 
 
 def _heartbeat_loop(directory: str, rounds: int) -> None:
-    import asyncio
 
     relay = LocalRelay(Path(directory))
 
@@ -60,7 +58,6 @@ def _heartbeat_loop(directory: str, rounds: int) -> None:
 
 
 def _plan_loop(directory: str, rounds: int) -> None:
-    import asyncio
 
     relay = LocalRelay(Path(directory))
 

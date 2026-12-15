@@ -31,6 +31,8 @@ from tests._daemon_rig import DaemonRig, config, rig
 from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo
 
+_ON = True
+
 __all__ = ["config", "rig"]
 
 
@@ -144,7 +146,7 @@ def test_doctor_prints_every_check_when_the_config_directory_is_unreadable(
     biff_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     biff_dir.chmod(0)
-    ok = CheckResult("stub", True, "ok", required=False)
+    ok = CheckResult("stub", _ON, "ok", required=False)
     with (
         patch.object(doctor, "find_git_root", return_value=biff_dir.parents[1]),
         patch.object(doctor, "_check_gh_cli", return_value=ok),

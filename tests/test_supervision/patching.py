@@ -21,10 +21,10 @@ if TYPE_CHECKING:
 def host_is(monkeypatch: pytest.MonkeyPatch, found: Detection) -> None:
     """Make ``ServiceHost.detect`` answer *found*."""
 
-    def detect(spec: ServiceSpec) -> Detection:
+    def detect(_spec: ServiceSpec) -> Detection:
         return found
 
-    def leftover(spec: ServiceSpec) -> tuple[Path, ...]:
+    def leftover(_spec: ServiceSpec) -> tuple[Path, ...]:
         return ()
 
     monkeypatch.setattr(ServiceHost, "detect", staticmethod(detect))
@@ -47,7 +47,7 @@ def host_unreachable(monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
 def port_is(monkeypatch: pytest.MonkeyPatch, state: PortState) -> None:
     """Make every ``PortProbe`` report *state*, whatever the real port holds."""
 
-    def report(self: PortProbe) -> PortState:
+    def report(_self: PortProbe) -> PortState:
         return state
 
     monkeypatch.setattr(PortProbe, "state", report)
@@ -56,7 +56,7 @@ def port_is(monkeypatch: pytest.MonkeyPatch, state: PortState) -> None:
 def port_holder(monkeypatch: pytest.MonkeyPatch, holder: Holder | None) -> None:
     """Make every ``PortProbe`` name *holder* as the program on its port."""
 
-    def named(self: PortProbe) -> Holder | None:
+    def named(_self: PortProbe) -> Holder | None:
         return holder
 
     monkeypatch.setattr(PortProbe, "holder", named)
@@ -65,7 +65,7 @@ def port_holder(monkeypatch: pytest.MonkeyPatch, holder: Holder | None) -> None:
 def port_answers(monkeypatch: pytest.MonkeyPatch, *, answers: bool) -> None:
     """Make every ``PortProbe`` say biffd does or does not answer ``/health``."""
 
-    def wait(self: PortProbe, seconds: float) -> bool:
+    def wait(_self: PortProbe, _seconds: float) -> bool:
         return answers
 
     monkeypatch.setattr(PortProbe, "wait_until_answering", wait)
@@ -74,7 +74,7 @@ def port_answers(monkeypatch: pytest.MonkeyPatch, *, answers: bool) -> None:
 def no_claude(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make ``shutil.which`` find nothing, so ``biff install`` skips the plugin."""
 
-    def find(name: str) -> None:
+    def find(_name: str) -> None:
         return None
 
     monkeypatch.setattr("shutil.which", find)
@@ -83,7 +83,7 @@ def no_claude(monkeypatch: pytest.MonkeyPatch) -> None:
 def leftover_is(monkeypatch: pytest.MonkeyPatch, *paths: Path) -> None:
     """Make ``ServiceHost.leftover_files`` report *paths* as installed."""
 
-    def leftover(spec: ServiceSpec) -> tuple[Path, ...]:
+    def leftover(_spec: ServiceSpec) -> tuple[Path, ...]:
         return paths
 
     monkeypatch.setattr(ServiceHost, "leftover_files", staticmethod(leftover))

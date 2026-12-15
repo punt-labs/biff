@@ -17,12 +17,12 @@ from biff.checkout import Checkout
 
 
 @pytest.mark.parametrize("dormant", [True, False])
-def test_a_fixed_checkout_is_off_when_dormant(dormant: bool) -> None:
+def test_a_fixed_checkout_is_off_when_dormant(*, dormant: bool) -> None:
     assert Checkout.fixed(None, dormant=dormant).off is dormant
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_a_following_checkout_is_off_when_not_enabled(enabled: bool) -> None:
+def test_a_following_checkout_is_off_when_not_enabled(*, enabled: bool) -> None:
     assert Checkout.following(None, lambda: enabled).off is not enabled
 
 

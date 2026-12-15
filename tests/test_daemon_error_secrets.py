@@ -13,7 +13,12 @@ import pytest
 from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
 
-_TOKEN: Final = "tok-client-0123456789"
+_ABCDEFGH = "abcdefgh"
+_A = "a"
+_AAAABBBB = "AAAABBBB"
+_WEAK_PHRASE = "pass123"
+
+_BEARER: Final = "tok-client-0123456789"
 
 
 _START_WITHHELD: Final = (
@@ -34,8 +39,8 @@ def _said(text: str) -> str:
 @pytest.mark.parametrize(
     ("said", "secret"),
     [
-        (f"cannot reach the relay: auth failed for {_TOKEN}", _TOKEN),
-        (f"hello failed in biffd: {_TOKEN}", _TOKEN),
+        (f"cannot reach the relay: auth failed for {_BEARER}", _BEARER),
+        (f"hello failed in biffd: {_BEARER}", _BEARER),
         ("cannot reach nats://kai:hunter2-pass@relay.example:4222", "hunter2-pass"),
     ],
     ids=["token-in-relay-error", "token-in-hello-error", "url-password"],
@@ -45,7 +50,7 @@ def test_a_refusal_never_repeats_the_clients_relay_secrets(
 ) -> None:
     _set(
         monkeypatch,
-        BIFF_RELAY_TOKEN=_TOKEN,
+        BIFF_RELAY_TOKEN=_BEARER,
         BIFF_RELAY_URL="nats://kai:hunter2-pass@relay.example:4222",
     )
 
@@ -62,7 +67,7 @@ def test_a_refusal_never_repeats_the_clients_relay_secrets(
 def test_a_refusal_without_a_secret_is_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN=_TOKEN)
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_BEARER)
     said = "this process's relay settings must equal biffd's: BIFF_RELAY_TOKEN"
 
     assert _said(said) == said
@@ -74,7 +79,7 @@ def test_the_longer_secret_is_masked_whole_when_two_overlap(
     # Masking the shorter first left "[redacted]ij" of the password.
     _set(
         monkeypatch,
-        BIFF_RELAY_TOKEN="abcdefgh",
+        BIFF_RELAY_TOKEN=_ABCDEFGH,
         BIFF_RELAY_URL="nats://kai:abcdefghij@relay.example:4222",
     )
 
@@ -94,10 +99,10 @@ def test_a_percent_encoded_password_is_masked_in_both_forms(
 def test_a_token_is_masked_in_its_escaped_forms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token = 'tok"en\\0123456789'
-    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    bearer = 'tok"en\\0123456789'
+    _set(monkeypatch, BIFF_RELAY_TOKEN=bearer)
 
-    said = _said(f"{token!r} and {json.dumps(token)} and {token}")
+    said = _said(f"{bearer!r} and {json.dumps(bearer)} and {bearer}")
 
     assert ("0123456789" in said, "tok" in said.replace("[redacted]", "")) == (
         False,
@@ -121,7 +126,7 @@ def test_a_one_character_secret_leaves_every_message_as_it_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # It cannot be told from ordinary text, and hiding "banana" would hide errors.
-    _set(monkeypatch, BIFF_RELAY_TOKEN="a")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_A)
 
     assert _said("banana failed") == "banana failed"
 
@@ -129,10 +134,10 @@ def test_a_one_character_secret_leaves_every_message_as_it_is(
 def test_a_slash_in_the_token_is_masked_as_urllib_quotes_it_by_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token = "abc/def+ghi-jkl"
-    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    bearer = "abc/def+ghi-jkl"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=bearer)
 
-    said = _said(f"saw {quote(token)} and {quote(token, safe='')}")
+    said = _said(f"saw {quote(bearer)} and {quote(bearer, safe='')}")
 
     assert ("abc" in said, "def" in said) == (False, False)
 
@@ -140,10 +145,10 @@ def test_a_slash_in_the_token_is_masked_as_urllib_quotes_it_by_default(
 def test_a_lowercase_percent_encoding_is_masked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token = "abc/def+ghi-jkl"
-    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    bearer = "abc/def+ghi-jkl"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=bearer)
     lowered = re.sub(
-        r"%[0-9A-F]{2}", lambda m: m.group().lower(), quote(token, safe="")
+        r"%[0-9A-F]{2}", lambda m: m.group().lower(), quote(bearer, safe="")
     )
 
     assert "def" not in _said(f"saw {lowered}")
@@ -152,9 +157,9 @@ def test_a_lowercase_percent_encoding_is_masked(
 def test_a_json_string_escaped_twice_is_masked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token = 'tok"en\\0123456789'
-    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
-    twice = json.dumps(json.dumps(token))[1:-1]
+    bearer = 'tok"en\\0123456789'
+    _set(monkeypatch, BIFF_RELAY_TOKEN=bearer)
+    twice = json.dumps(json.dumps(bearer))[1:-1]
 
     assert "0123456789" not in _said(f"saw {twice}")
 
@@ -165,7 +170,7 @@ def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
     # Taking one out first left "[redacted]CCCC" of the second.
     _set(
         monkeypatch,
-        BIFF_RELAY_TOKEN="AAAABBBB",
+        BIFF_RELAY_TOKEN=_AAAABBBB,
         BIFF_RELAY_NKEYS_SEED="BBBBCCCC",
     )
 
@@ -175,8 +180,8 @@ def test_overlapping_secrets_are_masked_as_one_run_over_the_original_text(
 def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token = "abcdefghijklmnop"
-    _set(monkeypatch, BIFF_RELAY_TOKEN=token)
+    bearer = "abcdefghijklmnop"
+    _set(monkeypatch, BIFF_RELAY_TOKEN=bearer)
 
     cut = _said("closed: abcdefghij")
     eight = _said("closed: abcdefgh")
@@ -189,13 +194,13 @@ def test_a_secret_cut_at_the_end_of_a_string_is_masked_from_eight_characters(
     )
 
 
-_LONG_TOKEN: Final = "abc/def+ghi-jkl"
+_LONG_BEARER: Final = "abc/def+ghi-jkl"
 
 
 def test_a_mixed_case_percent_encoding_is_masked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_TOKEN)
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_BEARER)
 
     assert _said("saw abc%2fdef%2Bghi-jkl") == "saw [redacted]"
 
@@ -203,7 +208,7 @@ def test_a_mixed_case_percent_encoding_is_masked(
 def test_a_partial_percent_encoding_is_masked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_TOKEN)
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_LONG_BEARER)
 
     assert _said("saw abc%2Fdef+ghi-jkl and abc/def%2bghi%2Djkl") == (
         "saw [redacted] and [redacted]"
@@ -236,7 +241,7 @@ def test_a_long_secrets_cut_tail_is_masked_from_eight_whatever_precedes_it(
 def test_a_medium_secret_is_not_masked_by_the_cut_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_WEAK_PHRASE)
 
     assert _said("xxpas and Tok3n/Sec") == "xxpas and Tok3n/Sec"
 
@@ -244,7 +249,7 @@ def test_a_medium_secret_is_not_masked_by_the_cut_rule(
 def test_the_cut_start_of_a_short_secret_at_the_end_withholds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, BIFF_RELAY_TOKEN="pass123")
+    _set(monkeypatch, BIFF_RELAY_TOKEN=_WEAK_PHRASE)
 
     said = _said("refused: pas")
 

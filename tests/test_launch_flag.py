@@ -89,7 +89,7 @@ class TestArgv:
         ).channels_name_biff
 
     @pytest.mark.parametrize(("flag", "expected"), [("-p", True), ("--print", True)])
-    def test_print_mode(self, flag: str, expected: bool) -> None:
+    def test_print_mode(self, flag: str, *, expected: bool) -> None:
         assert ClaudeArgv(["claude", flag, "hi"]).is_print is expected
 
     def test_not_print_mode(self) -> None:

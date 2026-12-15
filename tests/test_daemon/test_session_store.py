@@ -81,7 +81,7 @@ class TestFilesystem:
         rec = new_record()
         store.create(rec)
 
-        def boom(self: Path, target: object) -> Path:
+        def boom(_self: Path, _target: object) -> Path:
             raise OSError("rename failed")
 
         monkeypatch.setattr(Path, "replace", boom)
@@ -368,7 +368,8 @@ class TestStoreHardening:
         with pytest.raises(ValueError, match="version"):
             CliSessionRecord.from_json(json.dumps(data))
 
-    def test_attach_and_end_normalize_to_utc(self, store: CliSessionStore) -> None:
+    @pytest.mark.usefixtures("store")
+    def test_attach_and_end_normalize_to_utc(self) -> None:
         tz = timezone(timedelta(hours=-7))
         rec = new_record()
         attached = rec.attached(T1.astimezone(tz))

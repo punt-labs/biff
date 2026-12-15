@@ -37,6 +37,7 @@ async def test_a_spawn_that_raised_is_named_when_the_wait_times_out() -> None:
 @pytest.mark.vox
 @pytest.mark.parametrize("pending_spawn", [False, True])
 async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
+    *,
     pending_spawn: bool,
 ) -> None:
     entered = asyncio.Event()
@@ -62,7 +63,7 @@ async def test_drain_joins_real_child_even_when_spawn_returns_after_cancel(
         entered.set()
         return proc
 
-    async def spawn(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
+    async def spawn(*_args: str, **_kwargs: object) -> asyncio.subprocess.Process:
         # Kept, so the wait below can name what stopped the spawn starting.
         try:
             return await start()
@@ -93,7 +94,7 @@ async def test_late_creation_has_owner_without_second_drain() -> None:
     processes: list[asyncio.subprocess.Process] = []
     create = asyncio.create_subprocess_exec
 
-    async def delayed(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
+    async def delayed(*_args: str, **_kwargs: object) -> asyncio.subprocess.Process:
         entered.set()
         while not release.is_set():
             with suppress(asyncio.CancelledError):

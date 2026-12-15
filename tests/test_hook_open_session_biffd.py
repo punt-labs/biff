@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 from biff.client.errors import DaemonError
 from biff.frame_reply import ErrorCode
+from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook import _open_session
+from tests._unused import unused
 
 if TYPE_CHECKING:
     import pytest
@@ -24,6 +26,7 @@ class _Recording:
 
 class _Down:
     async def open(self, data: dict[str, object]) -> str:
+        unused(data)
         msg = "biffd is down"
         raise ConnectionError(msg)
 
@@ -51,6 +54,7 @@ def test_a_daemon_failure_is_logged_and_does_not_break_startup(
 
 class _Refused:
     async def open(self, data: dict[str, object]) -> str:
+        unused(data)
         raise DaemonError(
             ErrorCode.BAD_HELLO,
             "this process's relay settings must equal biffd's: biffd was started "
@@ -91,7 +95,6 @@ def test_a_session_that_opened_has_nothing_to_report(
 def test_the_start_context_carries_the_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from biff.plugins.claude_code import hook
 
     monkeypatch.setattr(hook, "_read_hook_input", lambda: {"session_id": "sid-1"})
 
@@ -107,6 +110,7 @@ def test_the_start_context_carries_the_note(
 
 class _NoSession:
     async def open(self, data: dict[str, object]) -> str | None:
+        unused(data)
         return None
 
 

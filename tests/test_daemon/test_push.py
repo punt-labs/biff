@@ -16,6 +16,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.daemon.server import BiffDaemon
+from tests._unused import unused
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
@@ -57,6 +58,7 @@ class Rig:
 
 @pytest.fixture
 async def rig(harness: Harness, tmp_path: Path) -> AsyncIterator[Rig]:
+    unused(tmp_path)
     bus = TalkBus()
 
     def build(path: Path) -> PushRelay:
@@ -133,9 +135,8 @@ async def test_a_duplicated_push_announces_an_arrival_once(rig: Rig) -> None:
         await _next(kai, timeout=_QUIET)
 
 
-async def test_a_lost_push_is_covered_by_the_poll(
-    harness: Harness, tmp_path: Path
-) -> None:
+@pytest.mark.usefixtures("tmp_path")
+async def test_a_lost_push_is_covered_by_the_poll(harness: Harness) -> None:
     bus = TalkBus()
 
     def build(path: Path) -> PushRelay:

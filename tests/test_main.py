@@ -24,9 +24,12 @@ from biff.command_result import CommandResult
 from biff.config import ResolvedConfig
 from biff.doctor import installed_plugin_version
 from biff.frame_reply import ErrorCode
+from biff.git_hooks import GIT_HOOKS, deploy_git_hooks, resolve_hooks_dir
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.logging_config import configure_logging
 from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
+from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 from biff.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 
@@ -312,7 +315,6 @@ class TestEnableCommand:
     @patch("biff.__main__.find_git_root")
     def test_deploys_git_hooks(self, mock_root: MagicMock, tmp_path: Path) -> None:
         """Enable fully activates the clone — the local git hooks land too."""
-        from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -342,7 +344,6 @@ class TestEnableCommand:
     def test_prints_each_rule_and_settings_commit(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
-        from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -386,7 +387,6 @@ class TestEnableCommand:
         walk into the real repo, so ``resolve_hooks_dir`` returns ``None``.
         Enable must NOT claim success or write the marker.
         """
-        from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
         mock_root.return_value = tmp_path
         result = runner.invoke(app, ["enable", "--scope", "project"])
@@ -433,7 +433,6 @@ class TestDisableCommand:
     @patch("biff.__main__.find_git_root")
     def test_removes_git_hooks(self, mock_root: MagicMock, tmp_path: Path) -> None:
         """Disable removes exactly what enable added, including the git hooks."""
-        from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -749,7 +748,7 @@ class TestInstallProvisionsHome:
 
     @pytest.mark.parametrize("claude", [True, False], ids=["plugin", "cli-only"])
     def test_fresh_install_creates_private_home_tree(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claude: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, claude: bool
     ) -> None:
         self._install(tmp_path, monkeypatch, claude=claude)
 
@@ -955,7 +954,6 @@ class TestUninstallRemovesGitHooks:
     def test_removes_hooks_for_current_clone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from biff.git_hooks import deploy_git_hooks
 
         home = tmp_path / "home"
         repo = _git_init_repo(tmp_path / "repo")

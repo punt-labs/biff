@@ -135,7 +135,8 @@ def test_a_short_token_in_a_config_file_loads_as_the_install_guide_shows(
     _url, auth, _tls = resolve_relay_config(repo)
 
     assert auth is not None
-    assert auth.token == "s3cret"
+    expected = "s3cret"
+    assert auth.token == expected
 
 
 @pytest.mark.parametrize(
@@ -194,7 +195,7 @@ def test_a_long_token_is_not_warned_about(
     ],
 )
 def test_an_escape_next_to_a_medium_token_is_a_delimiter_but_a_letter_is_not(
-    text: str, withheld: bool, monkeypatch: pytest.MonkeyPatch
+    text: str, *, withheld: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BIFF_RELAY_TOKEN", "tok1234")
 

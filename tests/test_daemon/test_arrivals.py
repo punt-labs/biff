@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.client.errors import DaemonError
 from biff.relay import LocalRelay
 from tests.test_daemon.consuming import ConsumingRelay
 
@@ -102,7 +103,6 @@ async def test_a_mail_event_carries_the_inbox_mark(harness: Harness) -> None:
 
 
 async def test_arrivals_refuses_params(harness: Harness) -> None:
-    from biff.client.errors import DaemonError
 
     kai = await harness.connect("s-kai", "kai")
     with pytest.raises(DaemonError):

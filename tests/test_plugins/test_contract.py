@@ -14,6 +14,7 @@ from biff.enablement import RepoEnablement
 from biff.marker_paths import Scope
 from biff.plugins.contract import CheckResult, Installer, PluginRegistry
 from tests._deployed_registry import deployed_registry
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -47,10 +48,12 @@ class _Tool:
     stream: Callable[[], Iterable[CheckResult]] | None = None
 
     def preflight(self, root: Path, *, local: bool = False) -> _Report:
+        unused(root, local)
         self.log.append(f"{self.name}:preflight")
         return _Report()
 
     def grant(self, root: Path, *, local: bool = False) -> _Report:
+        unused(root, local)
         self.log.append(f"{self.name}:grant")
         if self.refuses:
             return _Report(error="refused", fix=f"Fix {self.name}")
@@ -59,14 +62,17 @@ class _Tool:
     def revoke(
         self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
     ) -> _Report:
+        unused(root, local)
         self.log.append(f"{self.name}:revoke:{sorted(rules) if rules else rules}")
         return _Report(changed=tuple(rules or ()))
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
+        unused(root, local)
         self.log.append(f"{self.name}:register")
         return True
 
     def unregister_guide(self, root: Path, *, local: bool = False) -> bool:
+        unused(root, local)
         self.log.append(f"{self.name}:unregister")
         return True
 

@@ -7,8 +7,11 @@ using the LocalRelay (filesystem-backed, in-memory transport).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
+from biff._formatting import TABLE_WIDTH, visible_width
+from biff.atomic_file import AtomicFile
 from biff.models import WallPost
 from biff.testing import RecordingClient
 
@@ -38,7 +41,6 @@ class TestWallPostAndRead:
         self, kai: RecordingClient
     ) -> None:
         """The MCP post confirmation must wrap a CJK-heavy message."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         cjk_message = "这是一段很长的中文文本用来测试自动换行是否正常工作" * 3
         result = await kai.call("wall", message=cjk_message)
@@ -113,9 +115,6 @@ class TestWallExpiry:
         self, shared_data_dir: object, kai: RecordingClient
     ) -> None:
         """Manually create an expired wall and verify it's not returned."""
-        from pathlib import Path
-
-        from biff.atomic_file import AtomicFile
 
         data_dir = Path(str(shared_data_dir))
         now = datetime.now(UTC)

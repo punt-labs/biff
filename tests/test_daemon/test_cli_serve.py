@@ -28,7 +28,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_a_port_in_use_is_one_actionable_line(home: Path) -> None:
+@pytest.mark.usefixtures("home")
+def test_a_port_in_use_is_one_actionable_line() -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -90,9 +91,8 @@ def test_serve_keeps_the_relay_settings_it_was_started_with(
     assert os.environ["BIFF_RELAY_URL"] == "nats://started-with"
 
 
-def test_serve_writes_the_log_file_that_internal_errors_point_at(
-    home: Path,
-) -> None:
+@pytest.mark.usefixtures("home")
+def test_serve_writes_the_log_file_that_internal_errors_point_at() -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -100,7 +100,8 @@ def test_serve_writes_the_log_file_that_internal_errors_point_at(
     assert Path(LOG_PATH).expanduser().is_file()
 
 
-def test_a_startup_failure_leaves_its_reason_in_the_log(home: Path) -> None:
+@pytest.mark.usefixtures("home")
+def test_a_startup_failure_leaves_its_reason_in_the_log() -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -109,9 +110,8 @@ def test_a_startup_failure_leaves_its_reason_in_the_log(home: Path) -> None:
     assert f"port {port} is already in use" in Path(LOG_PATH).expanduser().read_text()
 
 
-def test_a_permanent_failure_exits_with_the_status_the_unit_does_not_restart(
-    home: Path,
-) -> None:
+@pytest.mark.usefixtures("home")
+def test_a_permanent_failure_exits_with_the_status_the_unit_does_not_restart() -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -125,7 +125,8 @@ def test_the_hint_in_an_internal_error_names_that_same_file() -> None:
     assert LOG_PATH in LOG_HINT
 
 
-def test_the_log_file_is_private_to_the_user(home: Path) -> None:
+@pytest.mark.usefixtures("home")
+def test_the_log_file_is_private_to_the_user() -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()

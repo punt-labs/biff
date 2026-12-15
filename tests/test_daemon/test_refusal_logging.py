@@ -10,8 +10,9 @@ import pytest
 
 from biff.client.errors import DaemonError
 from biff.daemon.refusal import RefusalError
-from biff.daemon.relays import RelayPool
+from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.frame_reply import ErrorCode
+from biff.models import BiffConfig
 from biff.relay import LocalRelay
 
 if TYPE_CHECKING:
@@ -65,8 +66,6 @@ def test_the_closed_relays_refusal_says_what_to_do(tmp_path: Path) -> None:
     pool = RelayPool(lambda resolved: LocalRelay(resolved.data_dir))
 
     async def close_then_acquire() -> RefusalError:
-        from biff.daemon.relays import ResolvedSession
-        from biff.models import BiffConfig
 
         await pool.close()
         resolved = ResolvedSession(

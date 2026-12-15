@@ -12,6 +12,8 @@ import asyncio
 import contextvars
 import logging
 import os
+import subprocess
+import sys
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import anyio
 import pytest
+from fastmcp.server.context import _current_context
 from mcp.server.connection import Connection
 from mcp.server.session import ServerSession
 from mcp.server.stdio import stdio_server
@@ -36,6 +39,7 @@ from mcp.types import (
 )
 from typer.testing import CliRunner
 
+from biff import failure_log
 from biff.__main__ import app
 from biff.channel_unavailable import ChannelUnavailableError
 from biff.server import channel, channel_server, handshake_delivery
@@ -53,6 +57,7 @@ from biff.server.session_capture import SessionCaptureMiddleware
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
 from tests._trust_phrases import assert_no_trust_phrase
+from tests._unused import unused
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -63,6 +68,7 @@ if TYPE_CHECKING:
     from fastmcp import Context
     from mcp.server.subscriptions import SubscriptionBus
     from mcp.shared.transport_context import TransportContext
+
 
 __all__ = ["kai", "rig"]
 
@@ -1039,7 +1045,6 @@ class TestTransportCrash:
 
 class TestACancelledInRequestSendKeepsTheDebt:
     async def test_cancelling_notify_mid_send_leaves_it_owed(self) -> None:
-        from fastmcp.server.context import _current_context
 
         delivery = PROCESS_SESSION.handshake_delivery
         link = ChannelLink()
@@ -1051,6 +1056,7 @@ class TestACancelledInRequestSendKeepsTheDebt:
             session = SimpleNamespace(protocol_version="2025-11-25")
 
             async def send_notification(self, notification: object) -> None:
+                unused(notification)
                 sending.set()
                 await asyncio.Event().wait()
 
@@ -1068,7 +1074,6 @@ class TestACancelledInRequestSendKeepsTheDebt:
 class TestNoSessionCapturedIsAFailureEpisode:
     @staticmethod
     def _owed_link(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-        from biff import failure_log
 
         delivery = PROCESS_SESSION.handshake_delivery
         now = [1000.0]
@@ -1097,7 +1102,6 @@ class TestNoSessionCapturedIsAFailureEpisode:
     async def test_after_the_window_it_warns_then_reminds_and_recovers(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from biff import failure_log
 
         delivery = PROCESS_SESSION.handshake_delivery
         now = self._owed_link(monkeypatch)
@@ -1122,8 +1126,6 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
     def test_a_subprocess_started_while_loading_config_does_not_see_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import subprocess
-        import sys
 
         monkeypatch.setenv(CHANNEL_MODE_VARIABLE, "1")
         seen: list[str] = []
@@ -1164,6 +1166,7 @@ class TestACancelAtTheBusCheckpointKeepsTheDebt:
 
         class _HangingBus:
             async def publish(self, event: object) -> None:
+                unused(event)
                 publishing.set()
                 await asyncio.Event().wait()
 

@@ -244,11 +244,11 @@ class TestCrossProcessState:
                 )
                 assert "1 unread" not in (inbox.description or "")
 
+    @pytest.mark.usefixtures("shared_data_dir")
     async def test_plan_visible_across_processes(
         self,
         kai_client: Client[Any],
         eric_client: Client[Any],
-        shared_data_dir: Path,
     ) -> None:
         """kai's plan is visible to eric via separate subprocess.
 

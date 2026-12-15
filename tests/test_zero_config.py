@@ -214,7 +214,8 @@ class TestMergeConfig:
         assert merged["relay"]["url"] == "tls://custom"
         # Auth from shared should survive the merge
         assert isinstance(merged["relay"]["auth"], dict)
-        assert merged["relay"]["auth"]["token"] == "abc"
+        expected = "abc"
+        assert merged["relay"]["auth"]["token"] == expected
 
     def test_empty_local(self) -> None:
         shared: dict[str, object] = {"enabled": True}

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-from biff.caller_identity import CallerIdentity
+from biff.caller_identity import CallerIdentity, CallerIdentityError
+from biff.plugins.claude_code.statusline import run_statusline
 from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
 from biff.session_routing import SessionIdError, SessionRouting
 
@@ -79,11 +83,6 @@ def test_malformed_session_id_is_rejected(bad: str) -> None:
 
 
 def test_statusline_reads_the_file_the_server_writes(tmp_path: Path) -> None:
-    import io
-    import json
-    from unittest.mock import patch
-
-    from biff.plugins.claude_code.statusline import run_statusline
 
     sid = "7f3c9a-4b2e"
     unread_dir = tmp_path / "unread"
@@ -107,7 +106,6 @@ def test_session_id_longer_than_the_marker_bound_is_rejected() -> None:
 
 
 def test_caller_identity_applies_the_same_bound() -> None:
-    from biff.caller_identity import CallerIdentityError
 
     with pytest.raises(CallerIdentityError):
         CallerIdentity.from_wire({"session_id": "a" * 129, "agent_id": "x"})

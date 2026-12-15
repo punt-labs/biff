@@ -15,6 +15,8 @@ from biff.history_format import (
 )
 from biff.models import SessionEvent
 
+_HOME_KAI = "/home/kai"
+
 
 class TestSessionEventModel:
     def test_login_event(self) -> None:
@@ -26,7 +28,7 @@ class TestSessionEventModel:
             tty="tty1",
             tty_name="tty1",
             hostname="dev-box",
-            pwd="/home/kai",
+            pwd=_HOME_KAI,
             timestamp=ts,
             plan="coding",
         )

@@ -17,6 +17,8 @@ from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 if TYPE_CHECKING:
     from collections.abc import Coroutine
 
+_ON = True
+
 __all__ = ["rig"]
 
 
@@ -73,7 +75,7 @@ class TestBiffRelayTool:
         # ``(url, auth, local)`` in that order, for any caller that passes them so.
         tool = await (await _caller(rig, tmp_path)).server.get_tool("biff_relay")
         assert isinstance(tool, FunctionTool)
-        await tool.fn("nats://host:4222", "/creds", True)
+        await tool.fn("nats://host:4222", "/creds", _ON)
         assert _written(tmp_path, "config.local.yaml") == {
             "relay": {
                 "type": "nats",

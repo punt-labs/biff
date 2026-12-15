@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
+import pytest
+
+from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.wall import wall
-from biff.models import BiffConfig
+from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
 
 
@@ -25,7 +29,8 @@ class TestWall:
         data = cast("dict[str, object]", result.json_data)
         assert data["text"] == "deploy freeze"
 
-    async def test_read_active_wall(self, ctx: CliContext, relay: LocalRelay) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_read_active_wall(self, ctx: CliContext) -> None:
         await wall(ctx, "standup now", "30m", clear=False)
         result = await wall(ctx, "", "", clear=False)
         assert not result.error
@@ -70,7 +75,6 @@ class TestWall:
         self, ctx: CliContext
     ) -> None:
         """The post confirmation must wrap a CJK-heavy message."""
-        from biff._formatting import TABLE_WIDTH, visible_width
 
         cjk_message = "这是一段很长的中文文本用来测试自动换行是否正常工作" * 3
         result = await wall(ctx, cjk_message, "1h", clear=False)
@@ -97,9 +101,6 @@ class TestWall:
     async def test_expired_wall_returns_none(
         self, ctx: CliContext, relay: LocalRelay
     ) -> None:
-        from datetime import UTC, datetime, timedelta
-
-        from biff.models import WallPost
 
         # Manually set an expired wall
         now = datetime.now(UTC)

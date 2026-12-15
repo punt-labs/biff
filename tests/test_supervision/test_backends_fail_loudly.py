@@ -11,7 +11,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -29,6 +29,7 @@ from biff.supervision.manager import ServiceManager
 from biff.supervision.port import PortProbe
 from biff.supervision.runner import Supervisor
 from biff.supervision.systemd import SystemdBackend
+from tests._unused import unused
 from tests.test_supervision.fake_backend import (
     FailingUninstall,
     FakeBackend,
@@ -93,8 +94,9 @@ class TestSystemdUninstall:
             SystemdBackend(BIFFD_SPEC).uninstall()
         assert unit.exists()
 
+    @pytest.mark.usefixtures("home")
     def test_a_missing_unit_file_still_stops_an_active_service(
-        self, home: Path, script: ScriptedSupervisor
+        self, script: ScriptedSupervisor
     ) -> None:
         script.answer("systemctl", "--user", "is-active", rc=0, out="active\n")
         script.answer("systemctl", "--user", "stop", rc=1, err="refused")
@@ -102,8 +104,9 @@ class TestSystemdUninstall:
             SystemdBackend(BIFFD_SPEC).uninstall()
         assert script.ran("systemctl", "--user", "stop", UNIT)
 
+    @pytest.mark.usefixtures("home")
     def test_a_missing_unit_and_an_inactive_service_is_a_no_op(
-        self, home: Path, script: ScriptedSupervisor
+        self, script: ScriptedSupervisor
     ) -> None:
         script.answer("systemctl", "--user", "is-active", rc=3, out="inactive\n")
         SystemdBackend(BIFFD_SPEC).uninstall()
@@ -112,8 +115,9 @@ class TestSystemdUninstall:
 
 class TestSystemdInstall:
     @pytest.mark.parametrize("step", ["daemon-reload", "enable", "restart"])
+    @pytest.mark.usefixtures("home")
     def test_a_failed_step_removes_the_unit_and_says_why(
-        self, home: Path, script: ScriptedSupervisor, step: str
+        self, script: ScriptedSupervisor, step: str
     ) -> None:
         script.answer("systemctl", "--user", step, rc=1, err="step went wrong")
         backend = SystemdBackend(BIFFD_SPEC)
@@ -121,8 +125,9 @@ class TestSystemdInstall:
             backend.install()
         assert not backend.config_path().exists()
 
+    @pytest.mark.usefixtures("home")
     def test_a_failed_enable_is_undone_with_disable(
-        self, home: Path, script: ScriptedSupervisor
+        self, script: ScriptedSupervisor
     ) -> None:
         script.answer("systemctl", "--user", "restart", rc=1, err="nope")
         with pytest.raises(ServiceActionFailedError):
@@ -130,8 +135,9 @@ class TestSystemdInstall:
         assert script.ran("systemctl", "--user", "disable", "--now", UNIT)
 
     @pytest.mark.parametrize("verb", ["start", "stop", "restart"])
+    @pytest.mark.usefixtures("home")
     def test_a_refused_verb_carries_the_supervisors_stderr(
-        self, home: Path, script: ScriptedSupervisor, verb: str
+        self, script: ScriptedSupervisor, verb: str
     ) -> None:
         script.answer("systemctl", "--user", verb, rc=1, err="Unit is masked")
         with pytest.raises(ServiceActionFailedError, match="Unit is masked"):
@@ -139,13 +145,13 @@ class TestSystemdInstall:
 
 
 class TestSystemdUnit:
-    def test_a_crash_loop_is_bounded(self, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_a_crash_loop_is_bounded(self) -> None:
         text = SystemdBackend(BIFFD_SPEC).unit_text()
         assert "StartLimitIntervalSec=" in text and "StartLimitBurst=" in text
 
-    def test_systemd_waits_for_the_daemons_whole_stop_before_it_kills_it(
-        self, home: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_systemd_waits_for_the_daemons_whole_stop_before_it_kills_it(self) -> None:
         # The same ordering as launchd's ExitTimeOut: above the stop, below the
         # limit of the call that waits for it.
         lines = SystemdBackend(BIFFD_SPEC).unit_text().splitlines()
@@ -153,14 +159,17 @@ class TestSystemdUnit:
         seconds = float(given.partition("=")[2])
         assert Handback.STOP_SECONDS < seconds < Supervisor.STOP_TIMEOUT_SECONDS
 
-    def test_a_permanent_failure_status_is_not_restarted(self, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_a_permanent_failure_status_is_not_restarted(self) -> None:
         text = SystemdBackend(BIFFD_SPEC).unit_text()
         assert f"RestartPreventExitStatus={BIFFD_SPEC.permanent_exit_status}" in text
 
-    def test_exec_start_turns_variable_substitution_off(self, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_exec_start_turns_variable_substitution_off(self) -> None:
         assert 'ExecStart=:"' in SystemdBackend(BIFFD_SPEC).unit_text()
 
-    def test_the_unit_passes_the_port_explicitly(self, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_the_unit_passes_the_port_explicitly(self) -> None:
         text = SystemdBackend(BIFFD_SPEC).unit_text()
         assert f'"--port" "{BIFFD_SPEC.health_port}"' in text
 
@@ -209,22 +218,25 @@ class TestSystemdAvailability:
 
 
 class TestLinger:
+    @pytest.mark.usefixtures("home")
     def test_a_hung_loginctl_is_no_warning(
-        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch, home: Path
+        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(os, "getlogin", lambda: "u")  # pyright: ignore[reportUnknownLambdaType]
         script.raises("loginctl", error=subprocess.TimeoutExpired("loginctl", 30))
         assert SystemdBackend(BIFFD_SPEC).linger_warning() == ""
 
+    @pytest.mark.usefixtures("home")
     def test_a_failing_loginctl_is_unknown_not_disabled(
-        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch, home: Path
+        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(os, "getlogin", lambda: "u")  # pyright: ignore[reportUnknownLambdaType]
         script.answer("loginctl", rc=1, err="no such user")
         assert SystemdBackend(BIFFD_SPEC).linger_warning() == ""
 
+    @pytest.mark.usefixtures("home")
     def test_linger_no_still_warns(
-        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch, home: Path
+        self, script: ScriptedSupervisor, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(os, "getlogin", lambda: "u")  # pyright: ignore[reportUnknownLambdaType]
         script.answer("loginctl", out="Linger=no\n")
@@ -238,7 +250,8 @@ class TestHostDetection:
         monkeypatch.setattr(ServiceHost, "detect", staticmethod(_REAL_DETECT))
         monkeypatch.setattr("platform.system", lambda: "Linux")  # pyright: ignore[reportUnknownLambdaType]
 
-    def test_a_working_manager_is_found(self, script: ScriptedSupervisor) -> None:
+    @pytest.mark.usefixtures("script")
+    def test_a_working_manager_is_found(self) -> None:
         found = ServiceHost.detect(BIFFD_SPEC)
         assert (found.status, isinstance(found.backend, SystemdBackend)) == (
             "found",
@@ -275,6 +288,7 @@ class TestHostDetection:
 
 class TestLaunchdPlist:
     def _plist(self, home: Path) -> dict[str, object]:
+        unused(home)
         return cast(
             "dict[str, object]",
             plistlib.loads(LaunchdBackend(BIFFD_SPEC).plist_bytes()),
@@ -341,17 +355,17 @@ class TestTheSupervisorOutwaitsTheDaemonsStop:
         assert Supervisor.STOP_TIMEOUT_SECONDS >= self.LIMIT
 
     @pytest.mark.parametrize("verb", ["stop", "restart"])
+    @pytest.mark.usefixtures("home")
     def test_systemctl_stop_and_restart(
-        self, home: Path, script: ScriptedSupervisor, verb: str
+        self, script: ScriptedSupervisor, verb: str
     ) -> None:
         backend = SystemdBackend(BIFFD_SPEC)
         getattr(backend, verb)()
         limit = script.timeout_of("systemctl", "--user", verb)
         assert limit >= self.LIMIT
 
-    def test_systemctl_restart_inside_install(
-        self, home: Path, script: ScriptedSupervisor
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_systemctl_restart_inside_install(self, script: ScriptedSupervisor) -> None:
         SystemdBackend(BIFFD_SPEC).install()
         limit = script.timeout_of("systemctl", "--user", "restart")
         assert limit >= self.LIMIT
@@ -365,7 +379,8 @@ class TestTheSupervisorOutwaitsTheDaemonsStop:
         limit = script.timeout_of("systemctl", "--user", "disable", "--now")
         assert limit >= self.LIMIT
 
-    def test_launchctl_bootout(self, home: Path, script: ScriptedSupervisor) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_launchctl_bootout(self, script: ScriptedSupervisor) -> None:
         script.answer_in_turn("launchctl", "print", rcs=[0, 113])
         LaunchdBackend(BIFFD_SPEC).stop()
         limit = script.timeout_of("launchctl", "bootout")
@@ -392,8 +407,9 @@ class TestLaunchd:
             LaunchdBackend(BIFFD_SPEC).uninstall()
         assert plist.exists()
 
+    @pytest.mark.usefixtures("script")
     def test_a_job_still_loaded_after_bootout_keeps_the_plist(
-        self, script: ScriptedSupervisor, plist: Path, monkeypatch: pytest.MonkeyPatch
+        self, plist: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(LaunchdBackend, "UNLOAD_WAIT_SECONDS", 0.05)
         with pytest.raises(ServiceActionFailedError, match="still loaded"):
@@ -410,8 +426,9 @@ class TestLaunchd:
             backend.install()
         assert not plist.exists()
 
+    @pytest.mark.usefixtures("plist")
     def test_restart_stops_gracefully_waits_then_bootstraps(
-        self, script: ScriptedSupervisor, plist: Path
+        self, script: ScriptedSupervisor
     ) -> None:
         script.answer_in_turn("launchctl", "print", rcs=[0, 0, 0, 113])
         assert LaunchdBackend(BIFFD_SPEC).restart() is True
@@ -420,17 +437,17 @@ class TestLaunchd:
             "launchctl", "bootstrap"
         )
 
+    @pytest.mark.usefixtures("plist")
     def test_bootstrap_waits_for_the_unload_to_finish(
-        self, script: ScriptedSupervisor, plist: Path
+        self, script: ScriptedSupervisor
     ) -> None:
         script.answer_in_turn("launchctl", "print", rcs=[0, 0, 0, 113])
         LaunchdBackend(BIFFD_SPEC).restart()
         last_print = script.index("launchctl", "print")
         assert last_print < script.index("launchctl", "bootstrap")
 
-    def test_a_refused_start_carries_stderr(
-        self, script: ScriptedSupervisor, plist: Path
-    ) -> None:
+    @pytest.mark.usefixtures("plist")
+    def test_a_refused_start_carries_stderr(self, script: ScriptedSupervisor) -> None:
         script.answer("launchctl", "print", rc=113)
         script.answer("launchctl", "bootstrap", rc=5, err="Bootstrap failed: 5")
         with pytest.raises(ServiceActionFailedError, match="Bootstrap failed"):
@@ -465,15 +482,17 @@ class TestSpecBinary:
 
 
 class TestManagerInstallProof:
+    @pytest.mark.usefixtures("home")
     def test_a_daemon_that_never_answers_fails_the_install(
-        self, tmp_path: Path, home: Path
+        self, tmp_path: Path
     ) -> None:
         backend = FakeBackend(tmp_path / "biffd.service")
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
         with pytest.raises(ServiceActionFailedError, match="does not answer"):
             manager.install()
 
-    def test_the_failure_names_the_diagnosis(self, tmp_path: Path, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_the_failure_names_the_diagnosis(self, tmp_path: Path) -> None:
         manager = ServiceManager(
             BIFFD_SPEC,
             FakeBackend(tmp_path / "biffd.service"),
@@ -482,8 +501,9 @@ class TestManagerInstallProof:
         with pytest.raises(ServiceActionFailedError, match=r"biff daemon serve"):
             manager.install()
 
+    @pytest.mark.usefixtures("home")
     def test_a_failed_health_check_removes_the_registration(
-        self, tmp_path: Path, home: Path
+        self, tmp_path: Path
     ) -> None:
         backend = FakeBackend(tmp_path / "biffd.service")
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
@@ -494,24 +514,21 @@ class TestManagerInstallProof:
             False,
         )
 
-    def test_a_removal_that_fails_too_is_reported(
-        self, tmp_path: Path, home: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_a_removal_that_fails_too_is_reported(self, tmp_path: Path) -> None:
         backend = FailingUninstall(tmp_path / "biffd.service")
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
         with pytest.raises(ServiceActionFailedError, match="Removing it failed too"):
             manager.install()
 
-    def test_an_unresponsive_port_does_not_block_install(
-        self, tmp_path: Path, home: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_an_unresponsive_port_does_not_block_install(self, tmp_path: Path) -> None:
         backend = FakeBackend(tmp_path / "biffd.service")
         ServiceManager(BIFFD_SPEC, backend, port_probe("unresponsive")).install()
         assert backend.calls == ["install"]
 
-    def test_only_a_foreign_listener_is_a_conflict(
-        self, tmp_path: Path, home: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_only_a_foreign_listener_is_a_conflict(self, tmp_path: Path) -> None:
         manager = ServiceManager(
             BIFFD_SPEC, FakeBackend(tmp_path / "u"), port_probe("foreign")
         )
@@ -525,6 +542,7 @@ class _NotBiffd(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"<html>nope</html>")
 
+    @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 
@@ -633,7 +651,8 @@ class TestLaunchdNeedsAGuiSession:
         monkeypatch.setattr(ServiceHost, "detect", staticmethod(_REAL_DETECT))
         monkeypatch.setattr("platform.system", lambda: "Darwin")  # pyright: ignore[reportUnknownLambdaType]
 
-    def test_a_reachable_gui_domain_is_found(self, script: ScriptedSupervisor) -> None:
+    @pytest.mark.usefixtures("script")
+    def test_a_reachable_gui_domain_is_found(self) -> None:
         found = ServiceHost.detect(BIFFD_SPEC)
         assert (found.status, isinstance(found.backend, LaunchdBackend)) == (
             "found",
@@ -665,8 +684,9 @@ class TestLeftoverFiles:
         monkeypatch.setattr(ServiceHost, "leftover_files", staticmethod(_REAL_LEFTOVER))
         assert ServiceHost.leftover_files(BIFFD_SPEC) == (unit,)
 
+    @pytest.mark.usefixtures("home")
     def test_nothing_is_found_when_nothing_is_installed(
-        self, home: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr("platform.system", lambda: "Linux")  # pyright: ignore[reportUnknownLambdaType]
         monkeypatch.setattr(ServiceHost, "leftover_files", staticmethod(_REAL_LEFTOVER))

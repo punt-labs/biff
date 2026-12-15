@@ -14,10 +14,17 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
+import pytest
+from typer.testing import CliRunner
+
+from biff.__main__ import app
 from biff._formatting import TABLE_WIDTH, visible_width
 from biff.chunking import chunk_message
 from biff.formatting import _NO_PRINTABLE_TEXT
+from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from tests._daemon_rig import DaemonCaller, DaemonRig, kai, relay, rig, running, state
@@ -26,11 +33,13 @@ from tests._state import session_key_of
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
-    import pytest
-
     from biff.daemon.relays import ResolvedSession
     from biff.relay_port import Relay
     from biff.server.state import ServerState
+
+
+_HOME_ERIC_PROJECT = "/home/eric/project"
+_HOME_KAI = "/home/kai"
 
 __all__ = ["kai", "relay", "rig", "state"]
 
@@ -167,7 +176,6 @@ def _git_init(root: Path) -> Path:
 
 def _deployed_hooks(root: Path) -> set[str]:
     """Names of biff git hooks currently present in *root*'s resolved hooks dir."""
-    from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 
     hooks_dir = resolve_hooks_dir(root)
     assert hooks_dir is not None
@@ -199,7 +207,6 @@ class TestBiffEnableToggleTool:
     async def test_enable_writes_marker_ci_and_hooks(
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
-        from biff.git_hooks import GIT_HOOKS
 
         repo = _git_init(tmp_path / "repo")
         kai = await rig.client("kai", config=config, repo_root=repo)
@@ -228,9 +235,8 @@ class TestBiffEnableToggleTool:
         assert not (repo / ".github" / "workflows" / "biff-notify.yml").exists()
         assert _deployed_hooks(repo) == set()
 
-    async def test_no_repo(
-        self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
-    ) -> None:
+    @pytest.mark.usefixtures("tmp_path")
+    async def test_no_repo(self, rig: DaemonRig, config: BiffConfig) -> None:
         kai = await rig.client("kai", config=config, repo_root=None)
         fn = _get_tool_fn(kai, "biff")
         result = await fn(action="enable", scope="project")
@@ -240,7 +246,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """A non-git repo_root → hooks unresolvable → NOTICE, no marker, no success."""
-        from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
         repo = tmp_path / "not-a-repo"  # exists in state but never `git init`ed
         repo.mkdir()
@@ -257,11 +262,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """CLI and MCP emit the identical NOTICE on the unresolvable-hooks path."""
-        from unittest.mock import patch
-
-        from typer.testing import CliRunner
-
-        from biff.__main__ import app
 
         mcp_repo = tmp_path / "mcp"  # not a git repo
         cli_repo = tmp_path / "cli"  # not a git repo
@@ -282,12 +282,6 @@ class TestBiffEnableToggleTool:
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
     ) -> None:
         """`/biff enable` (MCP) and `biff enable` (CLI) produce the same result."""
-        from unittest.mock import patch
-
-        from typer.testing import CliRunner
-
-        from biff.__main__ import app
-        from biff.git_hooks import GIT_HOOKS
 
         mcp_repo = _git_init(tmp_path / "mcp_repo")
         cli_repo = _git_init(tmp_path / "cli_repo")
@@ -319,7 +313,8 @@ class TestBiffEnableToggleTool:
 
 
 class TestFingerTool:
-    async def test_unknown_user(self, kai: DaemonCaller, state: ServerState) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_unknown_user(self, kai: DaemonCaller) -> None:
         fn = _get_tool_fn(kai, "finger")
         result = await fn(user="nobody")
         assert "Never logged in" in result
@@ -384,9 +379,8 @@ class TestFingerTool:
         assert "coding" in result
         assert "Login: eric" in result
 
-    async def test_targeted_finger_missing_tty(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_targeted_finger_missing_tty(self, kai: DaemonCaller) -> None:
         """user:tty with unknown tty reports no session."""
         fn = _get_tool_fn(kai, "finger")
         result = await fn(user="eric:unknown")
@@ -398,7 +392,7 @@ class TestFingerTool:
                 user="eric",
                 tty=_ERIC_TTY,
                 hostname="dev-box",
-                pwd="/home/eric/project",
+                pwd=_HOME_ERIC_PROJECT,
                 plan="coding",
             )
         )
@@ -436,9 +430,8 @@ class TestFingerTool:
 
 
 class TestWhoTool:
-    async def test_always_includes_self(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_always_includes_self(self, kai: DaemonCaller) -> None:
         fn = _get_tool_fn(kai, "who")
         result = await fn()
         assert "kai" in result
@@ -527,7 +520,7 @@ class TestWhoTool:
                 user="kai",
                 tty=_KAI_TTY,
                 hostname="dev-box",
-                pwd="/home/kai",
+                pwd=_HOME_KAI,
                 plan="coding",
             )
         )
@@ -660,8 +653,9 @@ class TestPlanTool:
         assert session is not None
         assert session.last_tool_at > old_time
 
+    @pytest.mark.usefixtures("state")
     async def test_cjk_plan_wraps_within_the_table_width(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller
     ) -> None:
         # The MCP /plan confirmation shares format_talk_echo's wrap
         # treatment with the CLI command — a CJK-heavy plan must wrap here
@@ -674,15 +668,15 @@ class TestPlanTool:
         for line in lines:
             assert visible_width(line) <= TABLE_WIDTH
 
-    async def test_control_only_message_shows_fallback(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_control_only_message_shows_fallback(self, kai: DaemonCaller) -> None:
         fn = _get_tool_fn(kai, "plan")
         result = await fn(message="\x00\x1b\x07")
         assert _NO_PRINTABLE_TEXT in result
 
+    @pytest.mark.usefixtures("state")
     async def test_unchanged_manual_plan_wraps_within_the_table_width(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller
     ) -> None:
         # The "Plan unchanged (manual)" no-op echoes the existing session
         # plan (biff.formatting.format_talk_echo) and must wrap it the same
@@ -751,9 +745,8 @@ class TestSendMessageTool:
         unread = await relay.fetch(f"eric:{_ERIC_TTY}")
         assert len(unread) == 2
 
-    async def test_targeted_nonexistent_returns_error(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_targeted_nonexistent_returns_error(self, kai: DaemonCaller) -> None:
         fn = _get_tool_fn(kai, "write")
         result = await fn(to="nobody:tty99", message="hello")
         assert "not found" in result
@@ -888,14 +881,14 @@ class TestSendMessageTool:
 
 
 class TestCheckMessagesTool:
-    async def test_no_messages(self, kai: DaemonCaller, state: ServerState) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_no_messages(self, kai: DaemonCaller) -> None:
         fn = _get_tool_fn(kai, "read_messages")
         result = await fn()
         assert "No new messages" in result
 
-    async def test_shows_unread(
-        self, rig: DaemonRig, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_shows_unread(self, rig: DaemonRig, kai: DaemonCaller) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
         eric = await rig.client(
             "eric", config=BiffConfig(user="eric", repo_name=_TEST_REPO)
@@ -910,9 +903,8 @@ class TestCheckMessagesTool:
         assert "eric" in result
         assert "review my PR please" in result
 
-    async def test_marks_as_read(
-        self, rig: DaemonRig, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_marks_as_read(self, rig: DaemonRig, kai: DaemonCaller) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
         eric = await rig.client(
             "eric", config=BiffConfig(user="eric", repo_name=_TEST_REPO)
@@ -927,9 +919,8 @@ class TestCheckMessagesTool:
         result = await check_fn()
         assert "No new messages" in result
 
-    async def test_multiple_senders(
-        self, rig: DaemonRig, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_multiple_senders(self, rig: DaemonRig, kai: DaemonCaller) -> None:
         await kai.call("who")  # biffd keeps mail only for a session it has seen
         eric = await rig.client(
             "eric", config=BiffConfig(user="eric", repo_name=_TEST_REPO)
@@ -953,17 +944,17 @@ class TestCheckMessagesTool:
 class TestToolInteractions:
     """Cross-tool integration tests verifying shared state."""
 
-    async def test_plan_then_finger_shows_plan(
-        self, kai: DaemonCaller, state: ServerState
-    ) -> None:
+    @pytest.mark.usefixtures("state")
+    async def test_plan_then_finger_shows_plan(self, kai: DaemonCaller) -> None:
         plan_fn = _get_tool_fn(kai, "plan")
         finger_fn = _get_tool_fn(kai, "finger")
         await plan_fn(message="refactoring auth")
         result = await finger_fn(user="kai")
         assert "refactoring auth" in result
 
+    @pytest.mark.usefixtures("state")
     async def test_biff_off_then_finger_shows_unavailable(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller
     ) -> None:
         biff_fn = _get_tool_fn(kai, "mesg")
         finger_fn = _get_tool_fn(kai, "finger")
@@ -983,8 +974,9 @@ async def _tool_description(kai: DaemonCaller, name: str) -> str:
 class TestDynamicDescriptions:
     """Verify check_messages description updates after tool calls."""
 
+    @pytest.mark.usefixtures("state")
     async def test_default_description_when_no_messages(
-        self, kai: DaemonCaller, state: ServerState
+        self, kai: DaemonCaller
     ) -> None:
         desc = await _tool_description(kai, "read_messages")
         assert desc == "Check your inbox for new messages. Marks all as read."

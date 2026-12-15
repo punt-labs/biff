@@ -17,14 +17,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-_SECRET: Final = "SECRETTOKEN123"
+_HIDDEN: Final = "SECRETTOKEN123"
 
 # Each is a config.yaml a person could write while a token was in reach.
 _BAD_CONFIGS: Final = {
-    "yaml-syntax": f"relay:\n  token: {_SECRET}: oops\n",
-    "url-not-a-string": f"relay:\n  url: [{_SECRET}]\n",
-    "unknown-type": f"relay:\n  type: {_SECRET}\n",
-    "unknown-key": f"relay:\n  {_SECRET}: x\n",
+    "yaml-syntax": f"relay:\n  token: {_HIDDEN}: oops\n",
+    "url-not-a-string": f"relay:\n  url: [{_HIDDEN}]\n",
+    "unknown-type": f"relay:\n  type: {_HIDDEN}\n",
+    "unknown-key": f"relay:\n  {_HIDDEN}: x\n",
 }
 
 
@@ -48,40 +48,40 @@ _GLYPHS: Final = "ΩΨΞΦ"  # not in any message PyYAML words
 # Malformed files that carry the secret where a parser quotes it back: an alias,
 # a tag, an escape, a key, a scalar, a directive, a control character.
 _FUZZ: Final = [
-    f"token: *{_SECRET}\n",
-    f"token: !{_SECRET} x\n",
-    f"token: !!{_SECRET} x\n",
-    f"token: !<{_SECRET}> x\n",
-    f'token: "{_SECRET}\\q"\n',
-    f'token: "{_SECRET}\\xS1"\n',
-    f'token: "{_SECRET}\\u00zz"\n',
+    f"token: *{_HIDDEN}\n",
+    f"token: !{_HIDDEN} x\n",
+    f"token: !!{_HIDDEN} x\n",
+    f"token: !<{_HIDDEN}> x\n",
+    f'token: "{_HIDDEN}\\q"\n',
+    f'token: "{_HIDDEN}\\xS1"\n',
+    f'token: "{_HIDDEN}\\u00zz"\n',
     f'token: "{_GLYPHS}\\{_GLYPHS[0]}"\n',
-    f'token: "{_SECRET}\n',
-    f"token: '{_SECRET}\n",
-    f"token: [{_SECRET}\n",
-    f"token: {{{_SECRET}\n",
-    f"token: [{_SECRET}}}\n",
-    f"token: {{{_SECRET}: [}}\n",
-    f"\t{_SECRET}: x\n",
-    f"{_SECRET}: {_SECRET}: {_SECRET}\n",
-    f"a: b: c: {_SECRET}\n",
-    f"- {{{_SECRET}\n- x\n",
-    f"? {_SECRET}\n: x\n? [\n",
-    f"token: &{_SECRET} &{_SECRET} x\n",
-    f"token: [a, b\n  {{{_SECRET}}}: ]\n",
+    f'token: "{_HIDDEN}\n',
+    f"token: '{_HIDDEN}\n",
+    f"token: [{_HIDDEN}\n",
+    f"token: {{{_HIDDEN}\n",
+    f"token: [{_HIDDEN}}}\n",
+    f"token: {{{_HIDDEN}: [}}\n",
+    f"\t{_HIDDEN}: x\n",
+    f"{_HIDDEN}: {_HIDDEN}: {_HIDDEN}\n",
+    f"a: b: c: {_HIDDEN}\n",
+    f"- {{{_HIDDEN}\n- x\n",
+    f"? {_HIDDEN}\n: x\n? [\n",
+    f"token: &{_HIDDEN} &{_HIDDEN} x\n",
+    f"token: [a, b\n  {{{_HIDDEN}}}: ]\n",
     "%YAML 9.9\n---\nx: 1\n",
-    f"token: >\n {_SECRET}\n\tbad: [\n",
-    f"token: {_SECRET}\x00{_GLYPHS}\n",
-    f"token: {_SECRET}\x07\n",
-    f"key: {_GLYPHS}\n\t- {_SECRET}\n",
-    f"*{_SECRET}\n",
-    f"&{_SECRET} *{_SECRET}x\n",
+    f"token: >\n {_HIDDEN}\n\tbad: [\n",
+    f"token: {_HIDDEN}\x00{_GLYPHS}\n",
+    f"token: {_HIDDEN}\x07\n",
+    f"key: {_GLYPHS}\n\t- {_HIDDEN}\n",
+    f"*{_HIDDEN}\n",
+    f"&{_HIDDEN} *{_HIDDEN}x\n",
 ]
 
 
 def _echoed(text: str) -> list[str]:
     """Return the pieces of the secret, and every glyph of the odd ones, in *text*."""
-    windows = [_SECRET[i : i + 3] for i in range(len(_SECRET) - 2)]
+    windows = [_HIDDEN[i : i + 3] for i in range(len(_HIDDEN) - 2)]
     return [w for w in windows if w in text] + [g for g in _GLYPHS if g in text]
 
 
@@ -106,7 +106,7 @@ async def test_a_bad_config_is_refused_without_the_value_it_holds(
     with pytest.raises(ResolveError) as refused:
         await DiskResolver().resolve(_hello(repo))
 
-    assert (_SECRET in str(refused.value), "config.yaml" in str(refused.value)) == (
+    assert (_HIDDEN in str(refused.value), "config.yaml" in str(refused.value)) == (
         False,
         True,
     )

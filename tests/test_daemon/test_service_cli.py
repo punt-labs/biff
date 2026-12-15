@@ -10,7 +10,7 @@ import threading
 import time
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 from typer.testing import CliRunner
@@ -24,6 +24,7 @@ from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.health import HealthProbe
 from biff.supervision.holder import Holder
 from biff.supervision.port import PortProbe
+from tests._unused import unused
 from tests.test_supervision.fake_backend import (
     FakeBackend,
     LoadedBackend,
@@ -88,6 +89,7 @@ def backend(home: Path, monkeypatch: pytest.MonkeyPatch) -> FakeBackend:
 @pytest.fixture
 def no_manager(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The host has no service manager, as in a container."""
+    unused(home)
     host_has(monkeypatch, None)
 
 
@@ -100,6 +102,7 @@ class _Health(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         return
 
@@ -107,6 +110,7 @@ class _Health(BaseHTTPRequestHandler):
 @pytest.fixture
 def unit_port(home: Path) -> Iterator[int]:
     """A loopback listener that answers ``/health`` on the unit's own port."""
+    unused(home)
     port = RunDir.default().read_port()
     server = HTTPServer(("127.0.0.1", port), _Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -118,6 +122,7 @@ def unit_port(home: Path) -> Iterator[int]:
 @pytest.fixture
 def live_biffd(home: Path) -> Iterator[int]:
     """A loopback listener that answers ``/health``, recorded as biffd's port."""
+    unused(home)
     server = HTTPServer(("127.0.0.1", 0), _Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
@@ -137,15 +142,13 @@ class TestDaemonInstall:
         assert "biffd running." in result.output
         assert str(backend.config_path()) in result.output
 
-    def test_install_without_a_manager_exits_3_and_names_the_alternative(
-        self, no_manager: None
-    ) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_install_without_a_manager_exits_3_and_names_the_alternative(self) -> None:
         result = runner.invoke(app, ["daemon", "install"])
         assert (result.exit_code, "biff daemon serve" in result.output) == (3, True)
 
-    def test_install_without_the_executable_names_it(
-        self, backend: FakeBackend, tmp_path: Path
-    ) -> None:
+    @pytest.mark.usefixtures("backend")
+    def test_install_without_the_executable_names_it(self, tmp_path: Path) -> None:
         (tmp_path / ".local" / "bin" / "biffd").unlink()
         result = runner.invoke(app, ["daemon", "install"])
         assert (result.exit_code, "Cannot find biffd" in result.output) == (1, True)
@@ -164,11 +167,13 @@ class TestDaemonControl:
         result = runner.invoke(app, ["daemon", "uninstall"])
         assert (result.exit_code, backend.config_path().exists()) == (0, False)
 
-    def test_uninstall_without_a_manager_is_a_no_op(self, no_manager: None) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_uninstall_without_a_manager_is_a_no_op(self) -> None:
         result = runner.invoke(app, ["daemon", "uninstall"])
         assert result.exit_code == 0, result.output
 
-    def test_start_before_install_names_the_repair(self, backend: FakeBackend) -> None:
+    @pytest.mark.usefixtures("backend")
+    def test_start_before_install_names_the_repair(self) -> None:
         result = runner.invoke(app, ["daemon", "start"])
         assert (result.exit_code, "biff daemon install" in result.output) == (1, True)
 
@@ -181,7 +186,7 @@ class TestDaemonControl:
         monkeypatch.setattr(PortProbe, "NOTICE_AFTER_SECONDS", 0.1)
         begun = time.monotonic()
 
-        def answers(self: HealthProbe, timeout: float) -> bool:
+        def answers(_self: HealthProbe, _timeout: float) -> bool:
             return time.monotonic() - begun > 0.4
 
         monkeypatch.setattr(HealthProbe, "answers", answers)
@@ -195,7 +200,7 @@ class TestDaemonControl:
     ) -> None:
         monkeypatch.setattr(PortProbe, "wait_until_answering", _REAL_WAIT)
 
-        def answers(self: HealthProbe, timeout: float) -> bool:
+        def answers(_self: HealthProbe, _timeout: float) -> bool:
             return True
 
         monkeypatch.setattr(HealthProbe, "answers", answers)
@@ -222,9 +227,8 @@ class TestDaemonControl:
         assert (result.exit_code, "biff.log" in result.output) == (1, True)
 
     @pytest.mark.parametrize("verb", ["start", "stop", "restart"])
-    def test_control_verbs_without_a_manager_fail(
-        self, no_manager: None, verb: str
-    ) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_control_verbs_without_a_manager_fail(self, verb: str) -> None:
         result = runner.invoke(app, ["daemon", verb])
         assert result.exit_code == 3
 
@@ -297,7 +301,7 @@ class TestAStillStartingDaemon:
         port_answers(monkeypatch, answers=False)
         monkeypatch.setattr(PortProbe, "wait_until_answering", _REAL_WAIT)
 
-        def silent(self: HealthProbe, timeout: float) -> bool:
+        def silent(_self: HealthProbe, _timeout: float) -> bool:
             return False
 
         monkeypatch.setattr(HealthProbe, "answers", silent)
@@ -313,9 +317,8 @@ class TestAStillStartingDaemon:
         result = runner.invoke(app, ["daemon", "install"])
         assert (result.exit_code, starting.config_path().exists()) == (4, True)
 
-    def test_install_says_it_is_running_not_crashed_on_stderr(
-        self, starting: PiddedBackend
-    ) -> None:
+    @pytest.mark.usefixtures("starting")
+    def test_install_says_it_is_running_not_crashed_on_stderr(self) -> None:
         result = runner.invoke(app, ["daemon", "install"])
         assert "it is running, not crashed" in result.stderr
 
@@ -390,12 +393,14 @@ class TestDaemonStatus:
         result = runner.invoke(app, ["daemon", "status"])
         assert "not loaded" not in result.output
 
-    def test_not_installed(self, backend: FakeBackend) -> None:
+    @pytest.mark.usefixtures("backend")
+    def test_not_installed(self) -> None:
         result = runner.invoke(app, ["daemon", "status"])
         assert (result.exit_code, "installed: no" in result.output) == (1, True)
 
+    @pytest.mark.usefixtures("backend")
     def test_installed_and_running_reports_version_and_port(
-        self, backend: FakeBackend, live_biffd: int
+        self, live_biffd: int
     ) -> None:
         runner.invoke(app, ["daemon", "install"])
         result = runner.invoke(app, ["daemon", "status"])
@@ -406,29 +411,31 @@ class TestDaemonStatus:
         assert "version: 9.9.9" in result.output
         assert "pid: 4321" in result.output
 
-    def test_the_default_suite_cannot_reach_a_real_biffd(self, home: Path) -> None:
+    @pytest.mark.usefixtures("home")
+    def test_the_default_suite_cannot_reach_a_real_biffd(self) -> None:
         # Both probes status makes: the recorded-port default and the unit's port.
         assert RunDir.default().read_port() != DEFAULT_PORT
         patched = vars(lifecycle)["BIFFD_SPEC"]  # the name status reads at call time
         assert patched.health_port != BIFFD_SPEC.health_port
 
-    def test_a_stale_record_falls_back_to_the_units_port(
-        self, backend: FakeBackend, unit_port: int
-    ) -> None:
+    @pytest.mark.usefixtures("backend")
+    def test_a_stale_record_falls_back_to_the_units_port(self, unit_port: int) -> None:
         runner.invoke(app, ["daemon", "install"])
         RunDir.default().write_port(1)  # a crashed biffd's leftover record
         result = runner.invoke(app, ["daemon", "status"])
         assert f"port: {unit_port}" in result.output
 
+    @pytest.mark.usefixtures("backend", "home")
     def test_installed_but_not_answering_exits_1(
-        self, backend: FakeBackend, home: Path
+        self,
     ) -> None:
         runner.invoke(app, ["daemon", "install"])
         RunDir.default().write_port(1)  # nothing listens on port 1
         result = runner.invoke(app, ["daemon", "status"])
         assert (result.exit_code, "health: not answering" in result.output) == (1, True)
 
-    def test_without_a_manager_status_says_so(self, no_manager: None) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_without_a_manager_status_says_so(self) -> None:
         result = runner.invoke(app, ["daemon", "status"])
         assert "service manager: none" in result.output
 
@@ -444,18 +451,19 @@ class TestBiffInstall:
         result = runner.invoke(app, ["install"])
         assert (result.exit_code, backend.calls) == (0, ["install"]), result.output
 
-    def test_install_says_the_service_is_running(self, backend: FakeBackend) -> None:
+    @pytest.mark.usefixtures("backend")
+    def test_install_says_the_service_is_running(self) -> None:
         result = runner.invoke(app, ["install"])
         assert "biffd running." in result.output
 
-    def test_install_without_a_manager_notes_the_autostart(
-        self, no_manager: None
-    ) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_install_without_a_manager_notes_the_autostart(self) -> None:
         result = runner.invoke(app, ["install"])
         assert (result.exit_code, "biff daemon serve" in result.output) == (0, True)
 
+    @pytest.mark.usefixtures("backend")
     def test_install_reports_a_failed_service_install_and_exits_1(
-        self, backend: FakeBackend, tmp_path: Path
+        self, tmp_path: Path
     ) -> None:
         (tmp_path / ".local" / "bin" / "biffd").unlink()
         result = runner.invoke(app, ["install"])
@@ -468,8 +476,9 @@ class TestBiffInstall:
 
 
 class TestStatusNamesWhatItCannotShow:
+    @pytest.mark.usefixtures("backend", "live_biffd")
     def test_relay_connections_and_clients_are_reported_as_not_yet_available(
-        self, backend: FakeBackend, live_biffd: int
+        self,
     ) -> None:
         runner.invoke(app, ["daemon", "install"])
         result = runner.invoke(app, ["daemon", "status"])
@@ -523,8 +532,9 @@ class TestHostFailuresAreOutcomesNotTracebacks:
 class TestAnUnreachableManagerIsNotAbsent:
     REASON = "systemctl --user show-environment failed: Failed to connect to bus"
 
+    @pytest.mark.usefixtures("home")
     def test_install_says_why_on_stderr_and_still_exits_0(
-        self, home: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         no_claude(monkeypatch)
         host_unreachable(monkeypatch, self.REASON)
@@ -532,8 +542,9 @@ class TestAnUnreachableManagerIsNotAbsent:
         assert result.exit_code == 0
         assert "Failed to connect to bus" in result.stderr
 
+    @pytest.mark.usefixtures("home")
     def test_the_daemon_command_exits_3_with_the_reason(
-        self, home: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         host_unreachable(monkeypatch, self.REASON)
         result = runner.invoke(app, ["daemon", "install"])
@@ -542,7 +553,8 @@ class TestAnUnreachableManagerIsNotAbsent:
             True,
         )
 
-    def test_an_absent_manager_carries_no_reason(self, no_manager: None) -> None:
+    @pytest.mark.usefixtures("no_manager")
+    def test_an_absent_manager_carries_no_reason(self) -> None:
         result = runner.invoke(app, ["daemon", "install"])
         assert "show-environment" not in result.output
 
@@ -568,8 +580,9 @@ class TestUninstallWhereTheManagerCannotBeReached:
         leftover_is(monkeypatch, home / "biffd.service")
         assert runner.invoke(app, ["uninstall"]).exit_code == 1
 
+    @pytest.mark.usefixtures("home")
     def test_nothing_installed_is_success(
-        self, home: Path, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         host_unreachable(monkeypatch, "bus is down")
         assert runner.invoke(app, ["daemon", "uninstall"]).exit_code == 0

@@ -81,41 +81,36 @@ class TestSpec:
 
 
 class TestManager:
-    def test_install_registers_and_reports_running(
-        self, unit: Path, home_with_binary: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home_with_binary")
+    def test_install_registers_and_reports_running(self, unit: Path) -> None:
         backend = FakeBackend(unit)
         message = ServiceManager(BIFFD_SPEC, backend, port_probe("free")).install()
         assert ("biffd running." in message, backend.calls) == (True, ["install"])
 
-    def test_install_names_the_unit_and_command(
-        self, unit: Path, home_with_binary: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home_with_binary")
+    def test_install_names_the_unit_and_command(self, unit: Path) -> None:
         message = ServiceManager(
             BIFFD_SPEC, FakeBackend(unit), port_probe("free")
         ).install()
         assert (f"Service: {unit}" in message, "Command: " in message) == (True, True)
 
-    def test_install_over_a_foreign_listener_is_refused(
-        self, unit: Path, home_with_binary: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home_with_binary")
+    def test_install_over_a_foreign_listener_is_refused(self, unit: Path) -> None:
         backend = FakeBackend(unit)
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("foreign"))
         with pytest.raises(PortConflictError, match="8424"):
             manager.install()
         assert backend.calls == []
 
-    def test_install_over_its_own_running_service_is_allowed(
-        self, unit: Path, home_with_binary: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home_with_binary")
+    def test_install_over_its_own_running_service_is_allowed(self, unit: Path) -> None:
         backend = FakeBackend(unit)
         backend.start()
         ServiceManager(BIFFD_SPEC, backend, port_probe("ours")).install()
         assert backend.calls == ["start", "install"]
 
-    def test_install_over_a_standalone_biffd_is_refused(
-        self, unit: Path, home_with_binary: Path
-    ) -> None:
+    @pytest.mark.usefixtures("home_with_binary")
+    def test_install_over_a_standalone_biffd_is_refused(self, unit: Path) -> None:
         backend = FakeBackend(unit)
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("ours"))
         with pytest.raises(PortConflictError, match="does not supervise"):

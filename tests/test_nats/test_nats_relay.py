@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
@@ -193,7 +194,6 @@ class TestFetch:
 class TestMarkRead:
     async def test_is_noop(self, relay: NatsRelay) -> None:
         """mark_read is a no-op — fetch already consumed the messages."""
-        import uuid
 
         await relay.mark_read(f"eric:{_ERIC_TTY}", [uuid.uuid4()])
         # No error, no effect

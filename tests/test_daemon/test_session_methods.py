@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     from biff.session_record import SessionState
     from tests.test_daemon.conftest import Harness
 
+_WORK_REPO = "/work/repo"
+
 type Reply = dict[str, object]
 
 _WAIT = 5.0
@@ -241,7 +243,7 @@ async def test_the_daemon_expires_a_record_past_retention_and_releases_its_row(
             hostname=get_hostname(),
         ),
         hostname=get_hostname(),
-        pwd="/work/repo",
+        pwd=_WORK_REPO,
     )
     made = await host.create("gone")
     key = _key(made)
@@ -398,7 +400,7 @@ async def test_each_session_verb_prints_through_biffd_what_it_prints_in_process(
             hostname=hostname,
         ),
         hostname=hostname,
-        pwd="/work/repo",
+        pwd=_WORK_REPO,
     )
     verbs = SessionVerbs(host)
     table: list[tuple[str, dict[str, str | bool], Awaitable[CommandResult]]] = [

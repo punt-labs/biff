@@ -10,6 +10,7 @@ suite-wide by the autouse ``_confine_git_walk`` fixture in conftest.py.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -62,7 +63,6 @@ class TestGetRepoCommonRoot:
 
     def test_default_cwd_uses_process_cwd(self, tmp_path: Path) -> None:
         """Omitting *cwd* falls back to the process's own working directory."""
-        import os
 
         repo = make_repo(tmp_path / "repo")
         cwd_before = Path.cwd()

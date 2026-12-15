@@ -7,6 +7,8 @@ finger (pwd) must describe the same repository.
 
 from __future__ import annotations
 
+import pytest
+
 from biff.cli_context import CliContext
 from biff.commands._session import update_current_session
 from biff.commands.mesg import mesg
@@ -17,9 +19,8 @@ from biff.tty import get_pwd
 
 
 class TestFallbackThreadsRepoAndTtyName:
-    async def test_missing_session_carries_owning_repo(
-        self, ctx: CliContext, relay: LocalRelay
-    ) -> None:
+    @pytest.mark.usefixtures("relay")
+    async def test_missing_session_carries_owning_repo(self, ctx: CliContext) -> None:
         session = await update_current_session(ctx)
         assert session.repo == ctx.config.repo_name
 
@@ -104,8 +105,9 @@ class TestFallbackThreadsRepoAndTtyName:
 
 
 class TestRepoAndPwdNeverDisagree:
+    @pytest.mark.usefixtures("relay")
     async def test_fallback_sources_repo_and_pwd_from_the_same_process(
-        self, ctx: CliContext, relay: LocalRelay
+        self, ctx: CliContext
     ) -> None:
         """A fallback-created record's repo (matching this session's config) and
         pwd (this process's cwd) are written together, in one place -- so a

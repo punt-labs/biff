@@ -24,10 +24,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKClient,
+    ResultMessage,
+    ToolResultBlock,
+    ToolUseBlock,
+    UserMessage,
+    query,
+)
+
 from biff.testing import Transcript
 
 if TYPE_CHECKING:
-    from claude_agent_sdk import ClaudeAgentOptions, Message
+    from claude_agent_sdk import Message
 
 _MCP_TOOL_PREFIX = "mcp__biff__"
 
@@ -81,7 +92,6 @@ def _make_options(
     Every user shares *home* and *repo*, so every ``biff mcp`` reaches the one
     biffd that runs under *home*.
     """
-    from claude_agent_sdk import ClaudeAgentOptions
 
     return ClaudeAgentOptions(
         mcp_servers={
@@ -140,7 +150,6 @@ def _strip_prefix(tool_name: str) -> str:
 
 def _extract_calls(messages: list[Any]) -> list[ToolCall]:
     """Extract tool calls from AssistantMessages."""
-    from claude_agent_sdk import AssistantMessage, ToolUseBlock
 
     return [
         ToolCall(
@@ -156,7 +165,6 @@ def _extract_calls(messages: list[Any]) -> list[ToolCall]:
 
 def _extract_outputs(messages: list[Any]) -> list[str]:
     """Extract raw tool output texts from UserMessages."""
-    from claude_agent_sdk import ToolResultBlock, UserMessage
 
     return [
         _extract_tool_result_text(block.content)
@@ -169,7 +177,6 @@ def _extract_outputs(messages: list[Any]) -> list[str]:
 
 def _extract_result(messages: list[Any]) -> tuple[str, bool, float]:
     """Extract final result text, error flag, and cost from ResultMessage."""
-    from claude_agent_sdk import ResultMessage
 
     for msg in messages:
         if isinstance(msg, ResultMessage):
@@ -207,7 +214,6 @@ class SDKClient:
         Claude decides which biff tools to call.  All tool interactions
         are automatically recorded in the transcript.
         """
-        from claude_agent_sdk import query
 
         options = _make_options(
             self.user, self.home, self.repo, max_turns=self.max_turns
@@ -224,7 +230,6 @@ class SDKClient:
         biff deletes a session when its server exits, so a teammate sees
         this one in ``who`` only inside the ``async with`` block.
         """
-        from claude_agent_sdk import ClaudeSDKClient
 
         options = _make_options(
             self.user, self.home, self.repo, max_turns=self.max_turns

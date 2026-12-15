@@ -62,9 +62,8 @@ class TestWtmpLoginEvent:
         finally:
             await relay.close()
 
-    async def test_both_users_have_login_events(
-        self, kai: DaemonCaller, eric: DaemonCaller, nats_server: str
-    ) -> None:
+    @pytest.mark.usefixtures("kai", "eric")
+    async def test_both_users_have_login_events(self, nats_server: str) -> None:
         """Both servers create login events."""
         relay = NatsRelay(url=nats_server, repo_name=_TEST_REPO)
         try:
@@ -173,18 +172,16 @@ class TestLastTool:
         result = await kai.call("last")
         assert "kai" in result
 
-    async def test_last_shows_both_users(
-        self, kai: DaemonCaller, eric: DaemonCaller
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_last_shows_both_users(self, kai: DaemonCaller) -> None:
         """Both users' login events appear in /last."""
         await asyncio.sleep(0.5)
         result = await kai.call("last")
         assert "kai" in result
         assert "eric" in result
 
-    async def test_last_user_filter(
-        self, kai: DaemonCaller, eric: DaemonCaller
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_last_user_filter(self, kai: DaemonCaller) -> None:
         """User filter restricts results to that user."""
         await asyncio.sleep(0.5)
         everyone = await kai.call("last")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -162,7 +163,6 @@ class TestForeignRepo:
     async def test_end_refuses_a_session_of_another_repo(
         self, host: SessionHost, tmp_path: Path
     ) -> None:
-        import dataclasses
 
         other_sel = dataclasses.replace(
             host.selector, repo="other", repo_root=tmp_path / "other"

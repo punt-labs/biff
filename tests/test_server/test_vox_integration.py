@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess as sp
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -211,7 +212,6 @@ class TestProbeOnceSupport:
             assert _probe_once_support(VOX_PATH) is False
 
     def test_timeout_degrades_to_unsupported(self) -> None:
-        import subprocess as sp
 
         with patch(
             SUBPROCESS_RUN,

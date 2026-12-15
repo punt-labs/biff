@@ -232,7 +232,6 @@ class TestClaimTtyName:
 
     async def test_sequential_claims_distinct(self, tmp_path: object) -> None:
         """Sequential claims return distinct names."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         name1 = await claim_tty_name(relay, "kai", "kai:aaa1")
@@ -243,7 +242,6 @@ class TestClaimTtyName:
 
     async def test_preferred_when_taken_by_other_raises(self, tmp_path: object) -> None:
         """A preferred name held by a DIFFERENT session raises ValueError."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         name = await claim_tty_name(relay, "kai", "kai:aaa1", preferred="deploy")
@@ -260,7 +258,6 @@ class TestClaimTtyName:
         so a reservation still held by our just-exited session is ours to take
         back — the exit->resume overlap must not force a fresh alias.
         """
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         session_key = "kai:2f5a1c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -280,7 +277,6 @@ class TestClaimTtyName:
         the refresh (a no-op then).  claim must re-reserve atomically so it
         never returns an alias it does not actually hold (DES-035).
         """
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         session_key = "kai:2f5a1c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -299,7 +295,6 @@ class TestClaimTtyName:
 
     async def test_fills_gaps(self, tmp_path: object) -> None:
         """Reserve tty1, tty3 → next claim gets tty2."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         await claim_tty_name(relay, "kai", "kai:aaa1", preferred="tty1")
@@ -309,7 +304,6 @@ class TestClaimTtyName:
 
     async def test_different_users_same_name(self, tmp_path: object) -> None:
         """Different users can claim the same name."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         name1 = await claim_tty_name(relay, "kai", "kai:aaa1", preferred="deploy")
@@ -319,7 +313,6 @@ class TestClaimTtyName:
 
     async def test_release_and_reclaim(self, tmp_path: object) -> None:
         """After releasing, the same name can be reclaimed."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         await claim_tty_name(relay, "kai", "kai:aaa1", preferred="deploy")
@@ -329,7 +322,6 @@ class TestClaimTtyName:
 
     async def test_list_reserved_names(self, tmp_path: object) -> None:
         """list_reserved_names returns all reserved names for a user."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         await claim_tty_name(relay, "kai", "kai:aaa1")
@@ -343,7 +335,6 @@ class TestRenameTty:
 
     async def test_same_name_re_reserves_after_lapse(self, tmp_path: object) -> None:
         """rename_tty(preferred=old_name) re-reserves when reservation lapsed."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         await claim_tty_name(relay, "kai", "kai:aaa1", preferred="deploy")
@@ -358,7 +349,6 @@ class TestRenameTty:
 
     async def test_same_name_raises_when_stolen(self, tmp_path: object) -> None:
         """rename_tty raises ValueError when another session holds name."""
-        from pathlib import Path
 
         relay = LocalRelay(Path(str(tmp_path)))
         await claim_tty_name(relay, "kai", "kai:aaa1", preferred="deploy")

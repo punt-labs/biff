@@ -1,12 +1,12 @@
 {
-  "total": 64,
+  "total": 56,
   "by_category": {
     "noqa": 27,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 11,
     "file_level": 1,
-    "per_file_ignores": 25
+    "per_file_ignores": 17
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -66,24 +66,21 @@
       "noqa": 1
     },
     "tools/check_python_docs.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "tools/test_changed.py": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
-    "tests/test_hooks_registration.py": {
+    "tests/_run.py": {
       "per_file_ignores": 1
     },
     "tests/*": {
-      "per_file_ignores": 7
+      "per_file_ignores": 2
     },
     "src/biff/__main__.py": {
       "per_file_ignores": 2
     },
     "src/biff/supervision/runner.py": {
-      "per_file_ignores": 1
-    },
-    "tests/test_supervision/test_container_path.py": {
       "per_file_ignores": 1
     },
     "src/biff/keychain_vault.py": {
@@ -102,5 +99,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T02:05:07Z"
+  "updated_at": "2026-12-15T03:28:13Z"
 }

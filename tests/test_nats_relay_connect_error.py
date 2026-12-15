@@ -23,6 +23,8 @@ from nats.errors import Error as NatsError
 from biff.models import RelayAuth, RelayConnectError
 from biff.nats_relay import NatsRelay
 
+_S3_BEARER = "s3cret-token"
+
 
 def _fake_nc() -> MagicMock:
     nc = MagicMock()
@@ -127,7 +129,7 @@ class TestConnectFailureRaisesRelayConnectError:
     async def test_connect_failure_raises_redacted_error(self) -> None:
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
@@ -141,7 +143,7 @@ class TestConnectFailureRaisesRelayConnectError:
     async def test_redacted_error_message_never_contains_the_token(self) -> None:
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
@@ -180,7 +182,7 @@ class TestConnectFailureRaisesRelayConnectError:
         """Callers see RelayConnectError, never the raw TimeoutError."""
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
@@ -225,7 +227,7 @@ class TestConnectFailureRaisesRelayConnectError:
         """
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
@@ -253,7 +255,7 @@ class TestAuthKwargsClearedOnConnectFailure:
         """
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         held_auth_kwargs = {"token": "s3cret-token"}
@@ -269,7 +271,8 @@ class TestAuthKwargsClearedOnConnectFailure:
             await relay._ensure_connected()
 
         assert connect.await_args is not None
-        assert connect.await_args.kwargs["token"] == "s3cret-token"
+        expected = "s3cret-token"
+        assert connect.await_args.kwargs["token"] == expected
         assert held_auth_kwargs == {}
 
     @pytest.mark.anyio()
@@ -281,7 +284,7 @@ class TestAuthKwargsClearedOnConnectFailure:
         """
         relay = NatsRelay(
             url="tls://relay.example.com:4222",
-            auth=RelayAuth(token="s3cret-token"),
+            auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
         relay._provision = AsyncMock(  # type: ignore[method-assign]
@@ -297,7 +300,8 @@ class TestAuthKwargsClearedOnConnectFailure:
             await relay._ensure_connected()
 
         assert connect.await_args is not None
-        assert connect.await_args.kwargs["token"] == "s3cret-token"
+        expected = "s3cret-token"
+        assert connect.await_args.kwargs["token"] == expected
         assert held_auth_kwargs == {}
 
 

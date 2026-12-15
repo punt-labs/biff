@@ -460,6 +460,7 @@ class TestWarningFailure:
     @pytest.mark.parametrize("resume", [False, True])
     def test_failure_is_logged_and_base_context_emitted(
         self,
+        *,
         resume: bool,
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,

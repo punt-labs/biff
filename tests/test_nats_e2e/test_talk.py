@@ -39,9 +39,8 @@ class TestTalkInitiation:
         assert "Invite sent" in result
         assert "eric" in result
 
-    async def test_talk_offline_user(
-        self, kai: DaemonCaller, eric: DaemonCaller
-    ) -> None:
+    @pytest.mark.usefixtures("eric")
+    async def test_talk_offline_user(self, kai: DaemonCaller) -> None:
         """Talk to an offline user returns error."""
         result = await kai.call("talk", to="@nobody")
         assert "not online" in result
@@ -78,9 +77,8 @@ class TestTalkReceive:
         assert "kai" in result
         assert "wants to talk" in result
 
-    async def test_read_no_activity(
-        self, kai: DaemonCaller, eric: DaemonCaller
-    ) -> None:
+    @pytest.mark.usefixtures("kai")
+    async def test_read_no_activity(self, eric: DaemonCaller) -> None:
         """talk_read with nothing held returns the idle sentinel."""
         await eric.call("plan", message="available")
         result = await eric.call("talk_read")
@@ -103,7 +101,8 @@ class TestTalkReceive:
         assert "kai" in result
         assert "wants to talk" in result
 
-    async def test_listen_timeout(self, kai: DaemonCaller, eric: DaemonCaller) -> None:
+    @pytest.mark.usefixtures("kai")
+    async def test_listen_timeout(self, eric: DaemonCaller) -> None:
         """talk_listen returns the idle sentinel when nothing arrives."""
         await eric.call("plan", message="available")
         result = await eric.call("talk_listen", timeout=1)

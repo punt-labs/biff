@@ -197,6 +197,7 @@ class TestInstallWritesNothingRepoLevel:
         monkeypatch: pytest.MonkeyPatch,
         home: Path,
         repo: Path,
+        *,
         claude: bool,
     ) -> None:
         home_before = _Tree(home)
@@ -216,6 +217,7 @@ class TestInstallWritesNothingRepoLevel:
         monkeypatch: pytest.MonkeyPatch,
         home: Path,
         repo: Path,
+        *,
         claude: bool,
     ) -> None:
         _run_install(monkeypatch, home, repo, claude=claude)

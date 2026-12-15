@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json as _json
 import logging
 import os
 import time
@@ -325,7 +326,6 @@ class TestWallMarker:
 
     def test_naive_datetime_returns_none(self, tmp_path: Path) -> None:
         """Corrupted marker with naive datetime doesn't crash."""
-        import json as _json
 
         with patch("pathlib.Path.home", return_value=tmp_path):
             d = hint_dir("/test/root")

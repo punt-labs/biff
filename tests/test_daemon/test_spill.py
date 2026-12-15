@@ -176,8 +176,9 @@ async def test_a_spill_path_that_cannot_be_read_never_stops_the_caller(
     assert (pending, "cannot be read" in caplog.text) == (0, True)
 
 
+@pytest.mark.usefixtures("harness")
 async def test_one_bad_entry_does_not_quarantine_the_good_ones(
-    harness: Harness, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     _seed(tmp_path, _spilled("s-good", "kept"))
     path = _files(tmp_path)[0]
@@ -1041,8 +1042,9 @@ async def test_closing_the_relays_is_bounded_at_stop(
         ).close_relays()
 
 
+@pytest.mark.usefixtures("tmp_path")
 async def test_relays_close_at_the_same_time_not_one_after_another(
-    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     harness.factory.relay_type = _SlowClose
     await harness.connect("s-kai", "kai")

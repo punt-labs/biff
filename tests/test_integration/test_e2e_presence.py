@@ -8,10 +8,12 @@ The shared data directory simulates two users in the same git repo.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from biff.models import UserSession
 from biff.relay_port import Relay
 from biff.testing import RecordingClient
 
@@ -126,9 +128,6 @@ class TestMultiUserPresence:
         Drives the MCP tools (not the CLI command) — the surface agents
         actually invoke.
         """
-        from datetime import UTC, datetime, timedelta
-
-        from biff.models import UserSession
 
         await eric.call("plan", message="working")  # eric heartbeats → live
         # Inject a dead session straight into the shared store.

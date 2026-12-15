@@ -12,12 +12,14 @@ from mcp.server.session import ServerSession
 from mcp.shared.message import SessionMessage
 
 from biff.channel_unavailable import ChannelUnavailableError
-from biff.models import Message
+from biff.models import Message, UnreadSummary
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.server import channel
 from biff.server.channel import ChannelLink
 from biff.server.process_session import PROCESS_SESSION
+from biff.unread_file import write_unread_file
+from biff.unread_status import UnreadStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -126,9 +128,6 @@ class TestOnlyAPlausibleRetryIsArmed:
 
 class TestTheStatusFileIsNotRewrittenWhenUnchanged:
     def test_an_identical_write_leaves_the_file_alone(self, tmp_path: Path) -> None:
-        from biff.models import UnreadSummary
-        from biff.unread_file import write_unread_file
-        from biff.unread_status import UnreadStatus
 
         path = tmp_path / "unread.json"
         status = UnreadStatus(

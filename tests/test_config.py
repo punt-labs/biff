@@ -24,6 +24,16 @@ from biff.models import RelayAuth
 from ._config_fields import extract_biff_fields
 from ._identity_fixtures import write_gitmodules_ethos
 
+_FROM_FILE = "from-file"
+_S3CRET = "s3cret"
+_FROM_ENV_BEARER = "from-env-token"
+_ROTATED_BEARER = "rotated-token"
+_NOT_A_PATH = "not-a-path"
+_ENV_BEARER = "env-token"
+_F = "f"
+_STALE_BEARER = "stale-token"
+_UNCHANGED = "unchanged"
+
 _CONFIG_LOGGER = "biff.config"
 
 # chmod-based permission-denial tests don't work when running as root
@@ -179,7 +189,7 @@ class TestExtractRelayAuth:
     def test_token_auth(self) -> None:
         raw: dict[str, object] = {"relay": {"url": "nats://host", "token": "s3cret"}}
         _, _, auth, _, _, _ = extract_biff_fields(raw)
-        assert auth == RelayAuth(token="s3cret")
+        assert auth == RelayAuth(token=_S3CRET)
 
     def test_nkeys_seed_auth(self) -> None:
         raw: dict[str, object] = {
@@ -840,7 +850,7 @@ class TestApplyEnvRelayOverrides:
             monkeypatch.delenv(name, raising=False)
 
     def test_no_env_vars_no_op(self) -> None:
-        cf = _ConfigFields(relay_url="nats://file", relay_auth=RelayAuth(token="f"))
+        cf = _ConfigFields(relay_url="nats://file", relay_auth=RelayAuth(token=_F))
         assert _apply_env_relay_overrides(cf) == cf
 
     def test_url_env_var_applies(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -852,7 +862,7 @@ class TestApplyEnvRelayOverrides:
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "s3cret")
         cf = _apply_env_relay_overrides(_ConfigFields())
-        assert cf.relay_auth == RelayAuth(token="s3cret")
+        assert cf.relay_auth == RelayAuth(token=_S3CRET)
 
     def test_nkeys_seed_env_var_applies(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -936,14 +946,14 @@ class TestApplyEnvRelayOverrides:
         seed.write_text("seed")
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         monkeypatch.setenv("BIFF_RELAY_NKEYS_SEED", str(seed))
-        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token="from-file"))
+        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token=_FROM_FILE))
         result = _apply_env_relay_overrides(cf)
         assert result.relay_auth == RelayAuth(nkeys_seed=str(seed))
         assert result.relay_auth is not None
         assert result.relay_auth.token is None
 
     def test_no_auth_env_vars_falls_through_unchanged(self) -> None:
-        file_auth = RelayAuth(token="from-file")
+        file_auth = RelayAuth(token=_FROM_FILE)
         cf = _ConfigFields(relay_url=None, relay_auth=file_auth)
         result = _apply_env_relay_overrides(cf)
         assert result.relay_auth == file_auth
@@ -954,7 +964,7 @@ class TestApplyEnvRelayOverrides:
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         cf = _ConfigFields(
             relay_url=None,
-            relay_auth=RelayAuth(token="from-file"),
+            relay_auth=RelayAuth(token=_FROM_FILE),
             relay_tls_handshake_first=True,
         )
         result = _apply_env_relay_overrides(cf)
@@ -967,10 +977,10 @@ class TestApplyEnvRelayOverrides:
     ) -> None:
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "from-env-token")
-        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token="from-file"))
+        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token=_FROM_FILE))
         result = _apply_env_relay_overrides(cf)
         assert result.relay_url == "tls://from-env:4222"
-        assert result.relay_auth == RelayAuth(token="from-env-token")
+        assert result.relay_auth == RelayAuth(token=_FROM_ENV_BEARER)
 
     def test_no_url_env_var_leaves_auth_and_tls_untouched(
         self, monkeypatch: pytest.MonkeyPatch
@@ -985,20 +995,20 @@ class TestApplyEnvRelayOverrides:
         cf = _ConfigFields(
             relay_url="nats://committed:4222",
             relay_allow_env_override=True,
-            relay_auth=RelayAuth(token="stale-token"),
+            relay_auth=RelayAuth(token=_STALE_BEARER),
             relay_tls_handshake_first=True,
         )
         result = _apply_env_relay_overrides(cf)
         assert result.relay_url == "nats://committed:4222"
         assert result.relay_tls_handshake_first is True
-        assert result.relay_auth == RelayAuth(token="rotated-token")
+        assert result.relay_auth == RelayAuth(token=_ROTATED_BEARER)
 
     def test_empty_string_env_vars_treated_as_absent(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """An unset repo *variable* in a workflow env: block expands to ''."""
         monkeypatch.setenv("BIFF_RELAY_URL", "")
-        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token="unchanged"))
+        cf = _ConfigFields(relay_url=None, relay_auth=RelayAuth(token=_UNCHANGED))
         result = _apply_env_relay_overrides(cf)
         assert result == cf
 
@@ -1025,7 +1035,7 @@ class TestApplyEnvRelayOverrides:
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "not-a-path")
         cf = _apply_env_relay_overrides(_ConfigFields())
-        assert cf.relay_auth == RelayAuth(token="not-a-path")
+        assert cf.relay_auth == RelayAuth(token=_NOT_A_PATH)
 
     def test_gate_closed_when_url_resolved_and_no_opt_in(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1087,7 +1097,7 @@ class TestApplyEnvRelayOverrides:
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "from-env-token")
         cf = _ConfigFields(
             relay_url=None,
-            relay_auth=RelayAuth(token="from-file"),
+            relay_auth=RelayAuth(token=_FROM_FILE),
             relay_tls_handshake_first=True,
         )
         result = _apply_env_relay_overrides(cf)
@@ -1183,7 +1193,7 @@ class TestApplyEnvRelayOverridesIntegration:
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "env-token")
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_url == "tls://from-env:4222"
-        assert resolved.config.relay_auth == RelayAuth(token="env-token")
+        assert resolved.config.relay_auth == RelayAuth(token=_ENV_BEARER)
 
     @patch("biff.identity.get_github_identity", return_value=_KAI)
     def test_env_var_blocked_by_committed_relay_without_opt_in(

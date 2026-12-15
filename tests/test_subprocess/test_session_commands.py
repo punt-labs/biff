@@ -12,7 +12,6 @@ import pytest
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.run_dir import RunDir
 
 pytestmark = pytest.mark.subprocess
 
@@ -34,8 +33,9 @@ def _biff(repo: Path, home: Path, *args: str) -> tuple[int, str, str]:
     return proc.returncode, out, err
 
 
+@pytest.mark.usefixtures("run_dir")
 def test_a_session_is_made_listed_and_ended_through_the_daemon(
-    run_dir: RunDir, repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path
 ) -> None:
     made = _biff(repo, tmp_path, "session", "new", "--tty", "main")
     listed = _biff(repo, tmp_path, "session", "ls")
@@ -47,8 +47,9 @@ def test_a_session_is_made_listed_and_ended_through_the_daemon(
     assert "ended" in after[1]
 
 
+@pytest.mark.usefixtures("run_dir")
 def test_an_unknown_session_name_exits_one_on_stderr(
-    run_dir: RunDir, repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path
 ) -> None:
     result = _biff(repo, tmp_path, "session", "use", "nope")
     assert result == (1, "", "Error: unknown session: nope\n")

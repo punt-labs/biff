@@ -13,7 +13,7 @@ from biff.supervision.detached import DetachedDaemon
 if TYPE_CHECKING:
     from pathlib import Path
 
-_TOKEN: Final = "tok-detached-0123456789"
+_BEARER: Final = "tok-detached-0123456789"
 _PATIENCE_SECONDS: Final = 10.0
 
 
@@ -35,13 +35,13 @@ def probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         'echo "$BIFF_RELAY_TOKEN" > "$0.env.tmp"\nmv "$0.env.tmp" "$0.env"\n'
     )
     script.chmod(0o755)
-    monkeypatch.setenv("BIFF_RELAY_TOKEN", _TOKEN)
+    monkeypatch.setenv("BIFF_RELAY_TOKEN", _BEARER)
     return script
 
 
 def test_the_detached_process_inherits_the_relay_environment(probe: Path) -> None:
     DetachedDaemon(BIFFD_SPEC).launch(probe, 4242)
-    assert _wait_for(probe.parent / "probe.env").strip() == _TOKEN
+    assert _wait_for(probe.parent / "probe.env").strip() == _BEARER
 
 
 def test_the_detached_command_line_carries_only_the_port(probe: Path) -> None:

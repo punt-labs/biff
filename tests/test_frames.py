@@ -12,6 +12,8 @@ from biff.frame_proof import Challenge, Handshake, Proof
 from biff.frame_reply import ErrorCode, Reply, ReplyError
 from biff.frames import Event, FrameError, Frames
 
+_T = "t"
+
 
 def _hello(**overrides: object) -> dict[str, object]:
     base: dict[str, object] = {
@@ -143,7 +145,7 @@ def test_a_non_hex_or_short_nonce_is_refused(nonce: str) -> None:
 
 
 def test_a_hello_has_no_token_field() -> None:
-    raw = _hello(token="t")
+    raw = _hello(token=_T)
     with pytest.raises(FrameError, match="token"):
         Frames.decode(json.dumps(raw))
 

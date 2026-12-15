@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 __all__ = ["BiffdGuard", "BiffdScan", "token_for_new_run", "with_token"]
 
-TOKEN_VARIABLE: Final = "BIFF_TEST_SESSION_TOKEN"
+SESSION_ENV: Final = "BIFF_TEST_SESSION_TOKEN"
 """Names this pytest run in the environment of the processes it starts."""
 
 
@@ -54,12 +54,12 @@ class BiffdGuard:
 
     def announce(self) -> None:
         """Put the token in this process's environment, which children inherit."""
-        os.environ[TOKEN_VARIABLE] = self._token
+        os.environ[SESSION_ENV] = self._token
 
     @staticmethod
     def withdraw() -> None:
         """Take the token out of this process's environment."""
-        os.environ.pop(TOKEN_VARIABLE, None)
+        os.environ.pop(SESSION_ENV, None)
 
     def scan(self) -> BiffdScan:
         """List the run's daemons and the descendants that could not be read."""
@@ -147,14 +147,14 @@ class BiffdGuard:
             self._unless_refused(exc)
             return False
         home = environ.get("HOME", "")
-        return environ.get(TOKEN_VARIABLE) == self._token or (
+        return environ.get(SESSION_ENV) == self._token or (
             bool(home) and Path(home).resolve().is_relative_to(self._root)
         )
 
 
 def with_token(extra: Mapping[str, str]) -> dict[str, str]:
     """Return *extra* plus the run's token, for a child given a scrubbed environment."""
-    return {**extra, TOKEN_VARIABLE: os.environ.get(TOKEN_VARIABLE, "")}
+    return {**extra, SESSION_ENV: os.environ.get(SESSION_ENV, "")}
 
 
 def token_for_new_run() -> str:

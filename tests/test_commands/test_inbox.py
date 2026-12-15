@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -41,6 +41,7 @@ class _ConsumingRelay(LocalRelay):
             raise ConnectionError(msg)
         return await super().fetch_user_inbox(user)
 
+    @override
     async def mark_read(self, session_key: str, ids: Sequence[uuid.UUID]) -> None:
         return None
 
