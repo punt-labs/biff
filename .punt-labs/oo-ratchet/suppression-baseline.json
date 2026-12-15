@@ -1,7 +1,7 @@
 {
-  "total": 55,
+  "total": 54,
   "by_category": {
-    "noqa": 26,
+    "noqa": 25,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 11,
@@ -59,9 +59,6 @@
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
     },
-    "src/biff/testing/notifications.py": {
-      "noqa": 1
-    },
     "tools/check_python_docs.py": {
       "per_file_ignores": 1
     },
@@ -96,5 +93,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-15T14:40:38Z"
+  "updated_at": "2026-12-15T14:42:15Z"
 }
