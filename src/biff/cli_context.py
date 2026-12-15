@@ -8,6 +8,7 @@ from typing import Self
 
 from biff.models import BiffConfig
 from biff.relay_port import Relay
+from biff.role_source import RoleSource, RoleTable
 from biff.talk_state import TalkState
 
 
@@ -23,6 +24,7 @@ class CliContext:
     tty_name: str = ""
     org_repos: frozenset[str] = frozenset()
     repo_root: Path | None = None
+    roles: RoleSource = field(default_factory=RoleTable.empty)
     talk: TalkState = field(init=False)
 
     def __post_init__(self) -> None:

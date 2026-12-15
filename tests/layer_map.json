@@ -298,6 +298,7 @@
   "biff.repl_readline": "cli_adapters",
   "biff.repo_toggle": "setup_application",
   "biff.role_entry": "core_domain",
+  "biff.role_source": "core_domain",
   "biff.run_dir": "core_adapters",
   "biff.safe_lines": "core_domain",
   "biff.scrub": "core_domain",

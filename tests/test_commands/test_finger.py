@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import cast
 
 from biff.cli_context import CliContext
 from biff.commands.finger import finger
 from biff.models import UserSession
 from biff.relay import LocalRelay
+from biff.role_entry import RoleEntry
+from biff.role_source import RoleTable
 
 
 class TestFinger:
@@ -72,3 +75,15 @@ class TestFinger:
         result = await finger(ctx, "@eric:")
         assert result.error
         assert "Empty TTY" in result.text
+
+
+class TestFingerRoles:
+    async def test_roles_come_from_the_context(
+        self, ctx: CliContext, relay: LocalRelay
+    ) -> None:
+        await relay.update_session(
+            UserSession(user="eric", tty="def67890", tty_name="tty1")
+        )
+        roles = RoleTable({"eric": (RoleEntry("coo", "engineering"),)})
+        result = await finger(replace(ctx, roles=roles), "@eric:tty1")
+        assert "coo" in result.text

@@ -458,6 +458,7 @@ prefixes = [
     "relay_url",
     "repo_label",
     "role_entry",
+    "role_source",
     "safe_lines",
     "scrub",
     "sender_text",
@@ -920,7 +921,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 21
+allow = 20
 
 [tool.oo-ratchet.goal.design]
 allow = 7

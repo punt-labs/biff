@@ -80,6 +80,7 @@ domain = [
     "biff.repl_display",
     "biff.repl_notify",
     "biff.role_entry",
+    "biff.role_source",
     "biff.safe_lines",
     "biff.scrub",
     "biff.sender_text",

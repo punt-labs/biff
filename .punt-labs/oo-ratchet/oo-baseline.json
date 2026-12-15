@@ -316,7 +316,7 @@
     "avg_params": 0.6,
     "max_complexity": 2.0,
     "avg_complexity": 1.2,
-    "module_size": 43.0,
+    "module_size": 45.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -747,7 +747,7 @@
     "avg_params": 2.0,
     "max_complexity": 8.0,
     "avg_complexity": 5.0,
-    "module_size": 73.0,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1186,8 +1186,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 6.0,
-    "avg_complexity": 3.5,
-    "module_size": 41.0,
+    "avg_complexity": 2.25,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1469,7 +1469,7 @@
     "avg_params": 0.86,
     "max_complexity": 5.0,
     "avg_complexity": 2.43,
-    "module_size": 104.0,
+    "module_size": 106.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1720,7 +1720,7 @@
     "avg_params": 0.92,
     "max_complexity": 9.0,
     "avg_complexity": 2.0,
-    "module_size": 379.0,
+    "module_size": 380.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3156,6 +3156,16 @@
     "max_complexity": 0.0,
     "avg_complexity": 0.0,
     "module_size": 8.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/biff/role_source.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.75,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 21.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

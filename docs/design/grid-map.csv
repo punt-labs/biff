@@ -296,6 +296,7 @@ biff.repl_readline,cli,adapters,no,
 biff.repo_label,core,domain,yes,"a repo name as a person reads it; pure string handling"
 biff.repo_toggle,setup,application,no,
 biff.role_entry,core,domain,no,
+biff.role_source,core,domain,no,
 biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
 biff.scrub,core,domain,no,

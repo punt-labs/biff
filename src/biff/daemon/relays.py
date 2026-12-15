@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -12,6 +12,7 @@ from biff.daemon.refusal import RefusalError
 from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
+from biff.role_source import RoleSource, RoleTable
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,6 +49,7 @@ class ResolvedSession:
     config: BiffConfig
     data_dir: Path
     repo_root: Path | None
+    roles: RoleSource = field(default_factory=RoleTable.empty)
 
     @property
     def target(self) -> RelayTarget:

@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Self, final
 from biff.cli_context import CliContext
 from biff.command_result import CommandResult
 from biff.commands.session_address import SessionAddress
-from biff.ethos_team import EthosTeams
 from biff.formatting import format_finger, format_finger_multi
 from biff.presence_liveness import live_sessions
+from biff.role_source import RoleSource
 from biff.tty import parse_address
 
 if TYPE_CHECKING:
@@ -34,10 +34,10 @@ class _Finger:
 
     _repo_name: str
     _sessions: list[UserSession]
-    _teams: EthosTeams
+    _teams: RoleSource
 
     def __new__(
-        cls, sessions: list[UserSession], repo_name: str, teams: EthosTeams
+        cls, sessions: list[UserSession], repo_name: str, teams: RoleSource
     ) -> Self:
         """Answer from *sessions*, finding tty addresses within *repo_name*."""
         self = super().__new__(cls)
@@ -90,8 +90,7 @@ async def finger(ctx: CliContext, user: str) -> CommandResult:
     all_sessions = live_sessions(
         await ctx.relay.get_sessions_for_repos(ctx.visible_repos)
     )
-    teams = EthosTeams.for_repo_root(ctx.repo_root)
-    asking = _Finger(all_sessions, ctx.config.repo_name, teams)
+    asking = _Finger(all_sessions, ctx.config.repo_name, ctx.roles)
     answers = [asking.answer(addr) for addr in user.split()]
     return CommandResult(
         text="\n\n".join(a.text for a in answers),
