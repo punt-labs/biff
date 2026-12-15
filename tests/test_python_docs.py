@@ -6,7 +6,7 @@ import io
 import subprocess
 import sys
 import zlib
-from contextlib import redirect_stderr
+from contextlib import chdir, redirect_stderr
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -39,7 +39,9 @@ class _Run:
 def _run_doclint(path: Path) -> _Run:
     """Run the docstring gate on *path* in this process."""
     stderr = io.StringIO()
+    # The gate reads ``pyproject.toml`` from the working directory.
     with (
+        chdir(_ROOT),
         patch.object(sys, "argv", [str(_TOOL), "docstrings", str(path)]),
         redirect_stderr(stderr),
     ):
