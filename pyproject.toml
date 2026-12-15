@@ -127,7 +127,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tools/check_python_docs.py" = ["T20", "S603", "S607"]
+"tools/check_python_docs.py" = ["S603", "S607"]
 "tools/test_changed.py" = ["S603", "S607"]
 "tests/test_python_docs.py" = ["S603"]
 "tests/test_hooks_registration.py" = ["S603"]
@@ -930,7 +930,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 75
+allow = 74
 
 [tool.pytest.ini_options]
 minversion = "8.0"
