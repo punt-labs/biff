@@ -830,3 +830,4 @@
 {"ts":"2026-12-15T00:52:05Z","commit":"41f46178","source":null,"files_scored":403,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/git_hooks.py":{"efferent_coupling":[2.0,3.0]}}}
 {"ts":"2026-12-15T00:54:57Z","commit":"10c481ab","source":null,"files_scored":403,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/identity.py":{"efferent_coupling":[0.0,1.0]}}}
 {"ts":"2026-12-15T00:56:08Z","commit":"84293e48","source":null,"files_scored":403,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/plugins/claude_code/hints.py":{"efferent_coupling":[0.0,1.0]}}}
+{"ts":"2026-12-15T00:58:04Z","commit":"c1894ba6","source":null,"files_scored":403,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/plugins/claude_code/doctor_checks.py":{"max_lcom":[0.7,0.5],"avg_lcom":[0.7,0.5]}}}

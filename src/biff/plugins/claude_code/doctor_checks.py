@@ -63,11 +63,11 @@ class DoctorChecks:
         """
         yield self.statusline()
         yield from self.channels()
-        yield from self.channel_check()
+        yield from self.channel_check(self._handles(self._user_override))
 
-    def channel_check(self) -> tuple[CheckResult, ...]:
-        """Ask each running session whether its channel events reach the model."""
-        users = self._handles(self._user_override)
+    @staticmethod
+    def channel_check(users: tuple[str, ...]) -> tuple[CheckResult, ...]:
+        """Ask each running session of *users* whether its channel events arrive."""
         return asyncio.run(ChannelCheckReport(users).results())
 
     def statusline(self) -> CheckResult:

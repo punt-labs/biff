@@ -2698,7 +2698,7 @@
   },
   "src/biff/plugins/claude_code/doctor_checks.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.17,
+    "avg_params": 1.33,
     "max_complexity": 5.0,
     "avg_complexity": 2.33,
     "module_size": 68.0,
