@@ -39,6 +39,7 @@ dependencies = [
     "punt-biff-claude-code",
     "punt-biff-harness",
     "punt-biff-cli",
+    "punt-biff-testing",
 ]
 
 [project.optional-dependencies]
@@ -99,6 +100,7 @@ punt-biff-mcp = { workspace = true }
 punt-biff-claude-code = { workspace = true }
 punt-biff-harness = { workspace = true }
 punt-biff-cli = { workspace = true }
+punt-biff-testing = { workspace = true }
 
 [tool.ruff]
 line-length = 88
@@ -192,9 +194,9 @@ combine-as-imports = true
 # other code in src/biff uses the same name. Keep every entry below an exact
 # name, never a glob, so the allowlist hides no more than it must.
 [tool.vulture]
-paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff", "packages/punt-biff-mcp/src/biff", "packages/punt-biff-claude-code/src/biff", "packages/punt-biff-harness/src/biff", "packages/punt-biff-cli/src/biff"]
+paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff", "packages/punt-biff-mcp/src/biff", "packages/punt-biff-claude-code/src/biff", "packages/punt-biff-harness/src/biff", "packages/punt-biff-cli/src/biff", "packages/punt-biff-testing/src/biff"]
 # The test-support package exists for tests (RecordingClient and friends).
-exclude = ["src/biff/testing/"]
+exclude = ["packages/punt-biff-testing/src/biff/testing/"]
 min_confidence = 60
 # Called by a framework that finds them by decorator.
 ignore_decorators = [
@@ -248,7 +250,7 @@ ignore_names = [
 python_version = "3.13"
 strict = true
 explicit_package_bases = true
-mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src:packages/punt-biff-mcp/src:packages/punt-biff-claude-code/src:packages/punt-biff-harness/src:packages/punt-biff-cli/src"
+mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src:packages/punt-biff-mcp/src:packages/punt-biff-claude-code/src:packages/punt-biff-harness/src:packages/punt-biff-cli/src:packages/punt-biff-testing/src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -272,7 +274,7 @@ disallow_incomplete_defs = false
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 include = ["src", "tests", "tools", "packages"]
-extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src"]
+extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src", "packages/punt-biff-testing/src"]
 
 [[tool.pyright.executionEnvironments]]
 root = "packages/punt-biff-mcp/src/biff/mcp/tools"
@@ -983,7 +985,7 @@ allow = 20
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
-testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests", "packages/punt-biff-mcp/tests", "packages/punt-biff-claude-code/tests", "packages/punt-biff-harness/tests", "packages/punt-biff-cli/tests"]
+testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests", "packages/punt-biff-mcp/tests", "packages/punt-biff-claude-code/tests", "packages/punt-biff-harness/tests", "packages/punt-biff-cli/tests", "packages/punt-biff-testing/tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
 # dumped) instead of wedging a developer's session (biff-7xd).  "thread"
@@ -1014,7 +1016,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src"]
+source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src", "packages/punt-biff-testing/src"]
 omit = ["tests/*", "*/test_*.py"]
 
 [tool.coverage.report]

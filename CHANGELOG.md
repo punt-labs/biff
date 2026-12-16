@@ -4,6 +4,11 @@
 
 ### Changed
 
+- The test helpers leave the single package as `punt-biff-testing`, which
+  installs `biff.testing` (`RecordingClient`, `Transcript`, `NotificationTracker`
+  and caller stamping). Import paths are unchanged. This completes the split
+  into eight distributions; the root `punt-biff` package holds only the
+  `biff.__main__` entry module and depends on the rest.
 - The command line leaves the single package as `punt-biff-cli`, installing
   `biff.cli` (the typer app, the REPL and the entry points) and `biff.commands`
   (enablement, key custody, doctor and the helpers they share). Imports such as
