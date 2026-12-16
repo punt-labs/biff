@@ -1,12 +1,12 @@
 {
-  "total": 31,
+  "total": 30,
   "by_category": {
     "noqa": 10,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 1,
-    "per_file_ignores": 15
+    "per_file_ignores": 14
   },
   "by_file": {
     "src/biff/caller_stamp.py": {
@@ -67,9 +67,6 @@
     "src/biff/supervision/runner.py": {
       "per_file_ignores": 1
     },
-    "src/biff/keychain_vault.py": {
-      "per_file_ignores": 1
-    },
     "src/biff/plugins/claude_code/statusline.py": {
       "per_file_ignores": 1
     },
@@ -80,5 +77,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T06:36:53Z"
+  "updated_at": "2026-12-16T06:37:51Z"
 }

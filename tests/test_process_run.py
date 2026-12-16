@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -23,3 +25,25 @@ def test_capture_bytes_returns_raw_output_and_a_failing_status() -> None:
 def test_an_empty_command_line_is_refused() -> None:
     with pytest.raises(ValueError, match="executable"):
         ProcessRun([], timeout=1)
+
+
+def test_stdin_reaches_the_program_and_the_working_directory_applies(
+    tmp_path: Path,
+) -> None:
+    code = "import os, sys; print(sys.stdin.read() + os.getcwd())"
+    done = ProcessRun(
+        [sys.executable, "-c", code], timeout=10, cwd=tmp_path, stdin="in:"
+    ).capture_text()
+    assert done.stdout.strip() == f"in:{tmp_path.resolve()}"
+
+
+def test_require_text_returns_stdout_of_a_successful_run() -> None:
+    out = ProcessRun([sys.executable, "-c", "print('ok')"], timeout=10).require_text()
+    assert out.strip() == "ok"
+
+
+def test_require_text_raises_on_a_non_zero_exit() -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        ProcessRun(
+            [sys.executable, "-c", "raise SystemExit(2)"], timeout=10
+        ).require_text()

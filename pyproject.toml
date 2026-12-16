@@ -139,7 +139,6 @@ ignore = [
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
 "src/biff/supervision/runner.py" = ["S603"]
-"src/biff/keychain_vault.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
@@ -950,7 +949,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 31
+allow = 30
 
 [tool.pytest.ini_options]
 minversion = "8.0"
