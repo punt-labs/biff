@@ -133,6 +133,9 @@ ignore = [
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
 "src/biff/doctor.py" = ["S603"]
+# LocalRelay implements the relay protocol, whose methods take arguments a
+# filesystem relay has no use for.
+"src/biff/relay.py" = ["ARG002"]
 "src/biff/supervision/runner.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
@@ -944,7 +947,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 45
+allow = 39
 
 [tool.pytest.ini_options]
 minversion = "8.0"

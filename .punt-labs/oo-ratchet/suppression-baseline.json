@@ -1,12 +1,12 @@
 {
-  "total": 45,
+  "total": 39,
   "by_category": {
-    "noqa": 25,
+    "noqa": 18,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 1,
-    "per_file_ignores": 14
+    "per_file_ignores": 15
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -49,9 +49,6 @@
     "src/biff/prob_gate.py": {
       "noqa": 1
     },
-    "src/biff/relay.py": {
-      "noqa": 7
-    },
     "src/biff/relay_reach.py": {
       "noqa": 1
     },
@@ -76,6 +73,9 @@
     "src/biff/__main__.py": {
       "per_file_ignores": 1
     },
+    "src/biff/relay.py": {
+      "per_file_ignores": 1
+    },
     "src/biff/supervision/runner.py": {
       "per_file_ignores": 1
     },
@@ -95,5 +95,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:33:43Z"
+  "updated_at": "2026-12-16T05:34:33Z"
 }
