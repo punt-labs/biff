@@ -77,7 +77,7 @@ async def test_health_reports_the_daemons_own_pid(daemon: BiffDaemon) -> None:
 
 
 async def test_health_reports_the_package_version(daemon: BiffDaemon) -> None:
-    assert (await health(daemon.port))["version"] == pkg_version("punt-biff")
+    assert (await health(daemon.port))["version"] == pkg_version("punt-biff-daemon")
 
 
 async def test_health_declares_one_json_content_type(daemon: BiffDaemon) -> None:

@@ -290,7 +290,7 @@ class BiffDaemon:
         """Answer ``/health``; refuse every other path but the WebSocket root."""
         if request.path == "/health":
             body = {
-                "version": pkg_version("punt-biff"),
+                "version": pkg_version("punt-biff-daemon"),
                 "uptime_seconds": round(time.monotonic() - self._started, 3),
                 "pid": os.getpid(),
                 "relay_seed": self._core.relay_seed.describe(),

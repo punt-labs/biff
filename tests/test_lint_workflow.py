@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+from tests._run import run
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "lint.yml"
 MERGE = "2b11dc72075cdbc6858381c3424d2b07c3b6a673"
@@ -43,7 +45,9 @@ def _answers_only_for(sha: str, pulls: str) -> str:
 
 
 TARGETS = ["check-oo", "check-coupling", "check-suppressions", "check-layers"]
-BEFORE = "bb6539377f0c07e030d246bd28fef13912e5e814"
+# The step builds a commit from this revision, so it must exist in any checkout,
+# a shallow one included.
+BEFORE = run(["git", "rev-parse", "HEAD"]).stdout.strip()
 STRICT_LAYERS_BASE = f"--base-ref {BEFORE} --require-base --tripwire"
 
 

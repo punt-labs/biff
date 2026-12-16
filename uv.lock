@@ -1685,12 +1685,14 @@ name = "punt-biff-wire"
 version = "1.28.1"
 source = { editable = "packages/punt-biff-wire" }
 dependencies = [
+    { name = "nostr-sdk" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "nostr-sdk", specifier = ">=0.45,<0.46" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
 ]

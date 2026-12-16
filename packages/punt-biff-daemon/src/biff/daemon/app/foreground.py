@@ -63,7 +63,7 @@ class Foreground:
         # that it was started, or by which interpreter, before it listens.
         logger.info(
             "biffd starting: version=%s pid=%d port=%d run_dir=%s python=%s",
-            pkg_version("punt-biff"),
+            pkg_version("punt-biff-daemon"),
             os.getpid(),
             self._port,
             run_dir.path,

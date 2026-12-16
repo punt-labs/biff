@@ -62,7 +62,7 @@ class StatusReport:
         plural = "" if unread == 1 else "s"
         return "\n".join(
             [
-                f"biff {pkg_version('punt-biff')}",
+                f"biff {pkg_version('punt-biff-daemon')}",
                 relay.text,
                 f"user: {ctx.user}",
                 f"session: {tty_name or 'cli'} ({ctx.tty[:8]}), idle {idle}",
@@ -76,7 +76,7 @@ class StatusReport:
     ) -> dict[str, object]:
         ctx = self._ctx
         return {
-            "version": pkg_version("punt-biff"),
+            "version": pkg_version("punt-biff-daemon"),
             "relay": relay.name,
             "relay_dir": relay.directory,
             "relay_counters": relay_counters_json(ctx.relay),
