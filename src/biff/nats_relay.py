@@ -25,7 +25,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import ssl
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import suppress
@@ -93,9 +92,6 @@ _CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
 # relay caller
 _INITIAL_CONNECT_TIMEOUT = 5
 _FETCH_SETTLE_TIMEOUT = 5.0  # close() waits this long for mail a fetch consumed
-_TEARDOWN_TIMEOUT = 5.0  # bound nc.close()'s wait_closed() so a half-open socket
-# can't hold _connect_lock (taken by _force_reconnect) and freeze biffd's
-# ArrivalPoll and heartbeat; the client is being discarded, so abandoning it is safe
 _NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
 # dial+provision (_CONNECT_PROVISION_TIMEOUT=20s) so a best-effort wake poke
 # stays best-effort — deliver() already published durably by the time this
@@ -144,33 +140,6 @@ _DEFAULT_STREAM_PREFIX = "biff"
 # Name reservations live in a separate ``biff-names`` bucket, so "name"
 # does not belong here — it would silently block a user named "name".
 RESERVED_KV_NAMESPACES: frozenset[str] = frozenset({"key"})
-
-
-async def safe_close(nc: NatsClient) -> None:
-    """Close a NATS connection, suppressing Python 3.14+ SSL teardown errors.
-
-    Python 3.14 raises ``ssl.SSLError: APPLICATION_DATA_AFTER_CLOSE_NOTIFY``
-    when the server sends data after the TLS close_notify.  This is harmless
-    during intentional teardown — the connection is going away regardless.
-
-    The wait is bounded by ``_TEARDOWN_TIMEOUT``: nats-py's ``close()`` ends in
-    an unbounded ``wait_closed()`` that a half-open socket can stall, and
-    ``_force_reconnect`` calls this while holding ``_connect_lock``.  The client
-    is being discarded, so abandoning a close that will not finish costs only
-    the socket's own eventual cleanup, whereas a hung lock freezes every
-    slow-path caller.
-    """
-    try:
-        async with asyncio.timeout(_TEARDOWN_TIMEOUT):
-            await nc.close()
-    except TimeoutError:
-        logger.warning(
-            "NATS client close did not finish within %.1fs — abandoning it",
-            _TEARDOWN_TIMEOUT,
-        )
-    except ssl.SSLError as exc:
-        if "APPLICATION_DATA_AFTER_CLOSE_NOTIFY" not in str(exc):
-            raise
 
 
 class _ConnectionHealth:
@@ -695,7 +664,7 @@ class NatsRelay(InboxFetch):
                 "NATS wedge confirmed after %d timed-out requests — forcing reconnect",
                 _WEDGE_FORCE_RECONNECT_THRESHOLD,
             )
-            await safe_close(wedged)
+            await NatsSupport.close(wedged)
             self._nc = self._js = self._kv = self._names_kv = None
             # Discarding the client resets the epoch: a counter of reconnects on
             # the current client is meaningless once there is no current client
@@ -822,7 +791,7 @@ class NatsRelay(InboxFetch):
             auth_kwargs.clear()
             if not connected:
                 with suppress(Exception):
-                    await safe_close(nc)
+                    await NatsSupport.close(nc)
         if error_kind is not None:
             host = Scrub.relay_url(self._url)
             raise RelayConnectError(f"Relay connection failed: {host}")
@@ -874,7 +843,7 @@ class NatsRelay(InboxFetch):
             # later.  Re-raising after cleanup preserves cancellation
             # semantics; ``asyncio.timeout()``'s own ``__aexit__`` converts
             # it to ``TimeoutError`` at its boundary as usual.
-            await safe_close(nc)
+            await NatsSupport.close(nc)
             self._nc = self._js = self._kv = self._names_kv = None
             raise
 
@@ -892,7 +861,7 @@ class NatsRelay(InboxFetch):
         connection cannot block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
-        js = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
+        js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
 
         # KV bucket for sessions — shared across all repos (DES-016).
         # TTL auto-purges truly stale entries.  Never delete-recreate
@@ -908,7 +877,7 @@ class NatsRelay(InboxFetch):
                 "Shared KV bucket %s config differs, using as-is",
                 self._kv_bucket,
             )
-            kv = await js.key_value(self._kv_bucket)  # pyright: ignore[reportUnknownMemberType]
+            kv = await js.key_value(self._kv_bucket)
 
         # Inbox stream — shared WORK_QUEUE with wildcard subjects
         # (DES-016).  Never delete-recreate shared infrastructure.
@@ -951,7 +920,7 @@ class NatsRelay(InboxFetch):
                 "Shared names KV bucket %s config differs, using as-is",
                 self._names_bucket,
             )
-            names_kv = await js.key_value(self._names_bucket)  # pyright: ignore[reportUnknownMemberType]
+            names_kv = await js.key_value(self._names_bucket)
 
         await self._provision_wtmp(js)
         return js, kv, names_kv
@@ -1035,17 +1004,15 @@ class NatsRelay(InboxFetch):
         kv_stream = f"KV_{self._kv_bucket}"
         kv_subject = f"$KV.{self._kv_bucket}.{self._repo_name}.>"
         with suppress(NotFoundError):
-            await js.purge_stream(kv_stream, subject=kv_subject)  # pyright: ignore[reportUnknownMemberType]
+            await js.purge_stream(kv_stream, subject=kv_subject)
         # Name reservations (biff-names) are global, not repo-scoped —
         # purge_data must not touch them. Names expire via KV TTL.
         with suppress(NotFoundError):
-            await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
+            await js.purge_stream(
                 self._stream_name, subject=f"{self._subject_prefix}.>"
             )
         with suppress(NotFoundError):
-            await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
-                self._wtmp_stream, subject=f"{self._wtmp_prefix}.>"
-            )
+            await js.purge_stream(self._wtmp_stream, subject=f"{self._wtmp_prefix}.>")
 
     async def flush(self, *, timeout: int = 2) -> None:
         """Flush pending NATS publishes to the server.
@@ -1078,7 +1045,7 @@ class NatsRelay(InboxFetch):
         async with self._connect_lock:
             self._closed = True
             if self._nc is not None:
-                await safe_close(self._nc)
+                await NatsSupport.close(self._nc)
                 self._nc = self._js = self._kv = self._names_kv = None
 
     @staticmethod
@@ -1877,7 +1844,8 @@ class NatsRelay(InboxFetch):
     async def _ensure_names_kv(self) -> KeyValue:
         """Return the names KV handle, connecting if necessary."""
         await self._ensure_connected()
-        assert self._names_kv is not None  # noqa: S101 — guaranteed by _open_connection
+        if self._names_kv is None:  # _open_connection sets it with the other handles
+            raise RelayConnectError("Relay connection has no names bucket")
         return self._names_kv
 
     async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:

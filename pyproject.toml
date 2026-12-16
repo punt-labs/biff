@@ -131,8 +131,11 @@ ignore = [
 "tools/test_changed.py" = ["S603"]
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
-"src/biff/__main__.py" = ["FBT", "PLC0415"]
-"src/biff/doctor.py" = ["FBT", "S603", "PLC0415"]
+"src/biff/__main__.py" = ["PLC0415"]
+"src/biff/doctor.py" = ["S603"]
+# LocalRelay implements the relay protocol, whose methods take arguments a
+# filesystem relay has no use for.
+"src/biff/relay.py" = ["ARG002"]
 "src/biff/supervision/runner.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
@@ -368,6 +371,7 @@ prefixes = [
     "_stdlib",
     "active_marker",
     "git_repo",
+    "nats_teardown",
     "atomic_file",
     "unread_file",
     "config",
@@ -843,6 +847,7 @@ prefixes = [
     "personal_targets",
     "prob_gate",
     "relay_check",
+    "relay_reach",
     "session_handle",
 ]
 imports = [
@@ -876,6 +881,10 @@ imports = [
 [tool.oo-ratchet.layers.setup_domain]
 prefixes = [
     "incomplete_restores",
+    "key_custody",
+    "key_directory",
+    "key_errors",
+    "key_store_errors",
     "plugins",
     "plugins.activation_journal",
     "plugins.artifacts_port",
@@ -926,7 +935,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 9
+allow = 5
 
 [tool.oo-ratchet.goal.design]
 allow = 7
@@ -938,7 +947,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 54
+allow = 38
 
 [tool.pytest.ini_options]
 minversion = "8.0"

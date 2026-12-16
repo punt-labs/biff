@@ -128,8 +128,8 @@ class LocalRelay:
         self,
         message: Message,
         *,
-        sender_key: str = "",  # noqa: ARG002
-        target_repo: str | None = None,  # noqa: ARG002
+        sender_key: str = "",
+        target_repo: str | None = None,
     ) -> None:
         """Deliver a message to the recipient's inbox.
 
@@ -291,7 +291,7 @@ class LocalRelay:
 
     async def get_sessions_for_repos(
         self,
-        repos: frozenset[str],  # noqa: ARG002
+        repos: frozenset[str],
     ) -> list[UserSession]:
         """LocalRelay is single-repo — returns same as get_sessions()."""
         return await self.get_sessions()
@@ -319,13 +319,13 @@ class LocalRelay:
     async def get_wtmp(
         self,
         *,
-        user: str | None = None,  # noqa: ARG002
-        count: int = 25,  # noqa: ARG002
+        user: str | None = None,
+        count: int = 25,
     ) -> list[SessionEvent]:
         """Return empty list — local relay does not persist session history."""
         return []
 
-    async def last_session_repo(self, address: str) -> str | None:  # noqa: ARG002
+    async def last_session_repo(self, address: str) -> str | None:
         """Return no repo — local relay does not persist session history."""
         return None
 
@@ -341,7 +341,7 @@ class LocalRelay:
             AtomicFile(path).write(wall.model_dump_json() + "\n")
             path.chmod(0o600)
 
-    async def get_wall(self, *, repo: str | None = None) -> WallPost | None:  # noqa: ARG002
+    async def get_wall(self, *, repo: str | None = None) -> WallPost | None:
         """Read the active wall, returning ``None`` if absent or expired."""
         path = self._data_dir / "wall.json"
         try:  # a missing file is an OSError too

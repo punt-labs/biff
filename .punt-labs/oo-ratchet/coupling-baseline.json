@@ -175,7 +175,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/checkout_deployments.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 10.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -518,7 +518,7 @@
     "avg_lcom": 0.3
   },
   "src/biff/commands/key.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 9.0,
     "public_names": 6.0,
     "circular_imports": 0.0,
     "max_lcom": 0.364,
@@ -1455,6 +1455,27 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/biff/key_custody.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/key_directory.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/key_errors.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "src/biff/key_source.py": {
     "efferent_coupling": 1.0,
     "public_names": 2.0,
@@ -1463,28 +1484,35 @@
     "avg_lcom": 0.0
   },
   "src/biff/key_store.py": {
-    "efferent_coupling": 4.0,
-    "public_names": 10.0,
+    "efferent_coupling": 6.0,
+    "public_names": 6.0,
     "circular_imports": 0.0,
     "max_lcom": 0.422,
     "avg_lcom": 0.422
   },
-  "src/biff/key_vault.py": {
+  "src/biff/key_store_errors.py": {
     "efferent_coupling": 0.0,
-    "public_names": 6.0,
+    "public_names": 4.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/key_vault.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 4.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/key_wiring.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 8.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/keychain_vault.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.048,
@@ -1568,7 +1596,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/nats_connection.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1590,13 +1618,20 @@
   },
   "src/biff/nats_relay.py": {
     "efferent_coupling": 10.0,
-    "public_names": 3.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.886,
     "avg_lcom": 0.7
   },
   "src/biff/nats_session_rows.py": {
     "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/nats_teardown.py": {
+    "efferent_coupling": 0.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1638,14 +1673,14 @@
     "avg_lcom": 0.0
   },
   "src/biff/owner_records.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/biff/passphrase_vault.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.238,
@@ -2018,6 +2053,13 @@
   "src/biff/relay_port.py": {
     "efferent_coupling": 0.0,
     "public_names": 8.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/biff/relay_reach.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

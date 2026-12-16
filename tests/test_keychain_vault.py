@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.key_vault import VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import VaultKey
 from biff.keychain_vault import MacKeychainVault
 
 SECRET = "ab" * 32

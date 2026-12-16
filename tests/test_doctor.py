@@ -6,7 +6,7 @@ import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -20,7 +20,6 @@ from biff.doctor import (
     _check_plugin_installed,
     _check_relay,
     _check_user_commands,
-    _test_nats_connection,
 )
 from biff.models import RelayAuth
 from biff.plugins.contract import CheckResult
@@ -284,14 +283,14 @@ class TestCheckRelay:
         assert result.passed
         assert "not in a repo" in result.message
 
-    @patch("biff.doctor._test_nats_connection", return_value=True)
+    @patch("biff.checkout_deployments.RelayReach.connects", return_value=True)
     @patch("biff.checkout_deployments.resolve_relay_config")
     def test_reachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
         result = _check_relay(GitCheckoutDeployments())
         assert result.passed
 
-    @patch("biff.doctor._test_nats_connection", return_value=False)
+    @patch("biff.checkout_deployments.RelayReach.connects", return_value=False)
     @patch("biff.checkout_deployments.resolve_relay_config")
     def test_unreachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
@@ -307,7 +306,7 @@ class TestCheckRelay:
         assert "connection error" in result.message
         assert "Exception: boom" in result.message
 
-    @patch("biff.doctor._test_nats_connection", return_value=True)
+    @patch("biff.checkout_deployments.RelayReach.connects", return_value=True)
     @patch("biff.checkout_deployments.resolve_relay_config")
     def test_messages_never_embed_userinfo(
         self, mock_config: object, _mock_conn: object
@@ -322,43 +321,6 @@ class TestCheckRelay:
         assert result.passed
         assert "opsecret" not in result.message
         assert "relay.example.com:4222" in result.message
-
-
-class TestNatsConnectionAuthRedaction:
-    """`_test_nats_connection` must never let a connect failure surface raw auth."""
-
-    @pytest.mark.anyio()
-    async def test_connect_failure_reports_unreachable_not_a_crash(self) -> None:
-        auth = RelayAuth(token=_S3_BEARER)
-        connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
-        with (
-            patch("nats.connect", connect),
-            patch("biff.doctor.asyncio.sleep", AsyncMock()),
-        ):
-            reachable = await _test_nats_connection(
-                "tls://relay.example.com:4222", auth, tls_handshake_first=False
-            )
-        assert reachable is False
-
-    @pytest.mark.anyio()
-    async def test_retry_attempt_still_carries_auth_kwargs(self) -> None:
-        """Clearing auth_kwargs after attempt 0 must not starve the retry."""
-        auth = RelayAuth(token=_S3_BEARER)
-        seen_tokens: list[object] = []
-
-        async def _fake_connect(*_args: object, **kwargs: object) -> object:
-            seen_tokens.append(kwargs.get("token"))
-            raise TimeoutError("nats: timeout")
-
-        with (
-            patch("nats.connect", _fake_connect),
-            patch("biff.doctor.asyncio.sleep", AsyncMock()),
-        ):
-            reachable = await _test_nats_connection(
-                "tls://relay.example.com:4222", auth, tls_handshake_first=False
-            )
-        assert reachable is False
-        assert seen_tokens == ["s3cret-token", "s3cret-token"]
 
 
 # -- Output ------------------------------------------------------------------

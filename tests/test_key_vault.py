@@ -7,7 +7,8 @@ from collections.abc import Callable
 import pytest
 from keyring.errors import KeyringError
 
-from biff.key_vault import KeyringVault, VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import KeyringVault, VaultKey
 
 SECRET = "ab" * 32
 

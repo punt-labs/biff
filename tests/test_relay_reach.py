@@ -1,0 +1,64 @@
+"""Tests for the NATS relay reachability probe doctor runs."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from biff.models import RelayAuth
+from biff.relay_reach import RelayReach
+
+_S3_BEARER = "s3cret-token"
+
+
+class TestNatsConnectionAuthRedaction:
+    """`RelayReach.connects` must never let a connect failure surface raw auth."""
+
+    @pytest.mark.anyio()
+    async def test_connect_failure_reports_unreachable_not_a_crash(self) -> None:
+        auth = RelayAuth(token=_S3_BEARER)
+        client = AsyncMock()
+        client.connect.side_effect = TimeoutError("nats: timeout")
+        with (
+            patch("biff.relay_reach.NatsClient", return_value=client),
+            patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
+        ):
+            reachable = await RelayReach(
+                "tls://relay.example.com:4222", auth, tls_handshake_first=False
+            ).connects()
+        assert reachable is False
+
+    @pytest.mark.anyio()
+    async def test_retry_attempt_still_carries_auth_kwargs(self) -> None:
+        """Clearing auth_kwargs after attempt 0 must not starve the retry."""
+        auth = RelayAuth(token=_S3_BEARER)
+        seen_tokens: list[object] = []
+
+        async def _fake_connect(*_args: object, **kwargs: object) -> object:
+            seen_tokens.append(kwargs.get("token"))
+            raise TimeoutError("nats: timeout")
+
+        client = AsyncMock()
+        client.connect.side_effect = _fake_connect
+        with (
+            patch("biff.relay_reach.NatsClient", return_value=client),
+            patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
+        ):
+            reachable = await RelayReach(
+                "tls://relay.example.com:4222", auth, tls_handshake_first=False
+            ).connects()
+        assert reachable is False
+        assert seen_tokens == ["s3cret-token", "s3cret-token"]
+
+    @pytest.mark.anyio()
+    async def test_a_successful_connect_is_closed_and_reported_reachable(
+        self,
+    ) -> None:
+        client = AsyncMock()
+        with patch("biff.relay_reach.NatsClient", return_value=client):
+            reachable = await RelayReach(
+                "tls://relay.example.com:4222", None, tls_handshake_first=True
+            ).connects()
+        assert reachable is True
+        client.close.assert_awaited_once()

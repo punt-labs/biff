@@ -10,7 +10,8 @@ import pytest
 from keyring.errors import KeyringError
 
 from biff import key_wiring
-from biff.key_vault import KeyringVault, SecretVault, VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import KeyringVault, SecretVault, VaultKey
 from biff.key_wiring import (
     KeyringProbe,
     SystemKeyring,

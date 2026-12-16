@@ -7,7 +7,8 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
-from biff.key_vault import CorruptKeyError, VaultError, VaultKey
+from biff.key_errors import CorruptKeyError, VaultError
+from biff.key_vault import VaultKey
 
 _SERVICE = "biff-owner-pub"
 

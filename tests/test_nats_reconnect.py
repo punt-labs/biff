@@ -20,8 +20,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.js.errors import BucketNotFoundError, KeyNotFoundError, NotFoundError
 
-from biff.models import UserSession
-from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay, safe_close
+from biff.models import RelayConnectError, UserSession
+from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay
+from biff.nats_teardown import NatsTeardown
 
 _LOGGER_NAME = "biff.nats_relay"
 
@@ -358,19 +359,19 @@ class TestBoundedTeardown:
     """
 
     @pytest.mark.anyio()
-    async def test_safe_close_gives_up_on_a_hung_close(self) -> None:
+    async def test_teardown_gives_up_on_a_hung_close(self) -> None:
         nc = _fake_nc()
         nc.close = _hang
 
-        with patch("biff.nats_relay._TEARDOWN_TIMEOUT", 0.05):
-            await asyncio.wait_for(safe_close(nc), timeout=2.0)
+        with patch("biff.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
+            await asyncio.wait_for(NatsTeardown.close(nc), timeout=2.0)
 
     @pytest.mark.anyio()
     async def test_force_reconnect_releases_lock_after_hung_close(self) -> None:
         relay, nc = _wedged_relay()
         nc.close = _hang
 
-        with patch("biff.nats_relay._TEARDOWN_TIMEOUT", 0.05):
+        with patch("biff.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
             await asyncio.wait_for(
                 relay._force_reconnect(relay._reconnect_epoch), timeout=2.0
             )
@@ -1048,3 +1049,18 @@ class TestCallbackGenerationGuard:
         assert len(errors) == 1
         assert errors[0].exc_info is None
         assert "boom" not in errors[0].getMessage()
+
+
+class TestNamesBucketHandle:
+    """The names bucket handle must exist once a connection is open."""
+
+    @pytest.mark.anyio()
+    async def test_a_connection_without_a_names_bucket_is_a_connect_error(
+        self,
+    ) -> None:
+        relay = NatsRelay(url="tls://fake:4222", repo_name="test")
+        with (
+            patch.object(relay, "_ensure_connected", AsyncMock()),
+            pytest.raises(RelayConnectError, match="names bucket"),
+        ):
+            await relay._ensure_names_kv()

@@ -9,7 +9,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Self, final
 
-from biff.key_vault import CorruptKeyError, SecretVault, VaultKey
+from biff.key_errors import CorruptKeyError
+from biff.key_store_errors import (
+    KeyExistsError,
+    KeyNotFoundError,
+    OwnerKeyDeniedError,
+    OwnerKeyMismatchError,
+)
+from biff.key_vault import SecretVault, VaultKey
 from biff.nostr_attest import OwnerAttestation
 from biff.nostr_crypto import NostrCrypto
 from biff.owner_records import OwnerRecords
@@ -21,22 +28,6 @@ AGENT_SERVICE = "biff-agent"
 AGENT_IDENTITY_MOUNT = Path("/run/agent-identity")
 _AGENT_ENV_MARKERS = ("CLAUDECODE", "OPENCODE")
 _KEY_BYTES = 32
-
-
-class OwnerKeyDeniedError(PermissionError):
-    """An agent process asked to create or use the owner key."""
-
-
-class KeyNotFoundError(LookupError):
-    """No key is stored under the name asked for."""
-
-
-class KeyExistsError(ValueError):
-    """A key already exists under the name a caller tried to create."""
-
-
-class OwnerKeyMismatchError(Exception):
-    """The released owner secret is not the key recorded when the owner started."""
 
 
 class CallerKind(Enum):

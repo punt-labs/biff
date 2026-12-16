@@ -9,7 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import final
 
-from biff.key_vault import VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import VaultKey
 
 _HEX_RE = re.compile(r"[0-9a-f]{1,128}")
 _KEYCHAIN_NOT_FOUND = 44

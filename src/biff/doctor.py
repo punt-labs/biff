@@ -12,6 +12,7 @@ import json
 import shutil
 import subprocess
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -25,7 +26,6 @@ from biff.scrub import Scrub
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from biff.models import RelayAuth
     from biff.plugins.contract import PluginRegistry
     from biff.plugins.deployments_port import CheckoutDeployments
 
@@ -56,8 +56,8 @@ def _check_gh_cli() -> CheckResult:
     if not gh:
         return CheckResult(
             "gh CLI",
-            False,
-            "not found (install: brew install gh)",
+            passed=False,
+            message="not found (install: brew install gh)",
             required=False,
         )
     result = subprocess.run(
@@ -68,9 +68,12 @@ def _check_gh_cli() -> CheckResult:
     )
     if result.returncode != 0:
         return CheckResult(
-            "gh CLI", False, "not authenticated (run: gh auth login)", required=False
+            "gh CLI",
+            passed=False,
+            message="not authenticated (run: gh auth login)",
+            required=False,
         )
-    return CheckResult("gh CLI", True, "authenticated", required=False)
+    return CheckResult("gh CLI", passed=True, message="authenticated", required=False)
 
 
 def _registry_path() -> Path:
@@ -120,22 +123,28 @@ def installed_plugin_version() -> str | None:
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        version = cast("dict[str, object]", entry).get("version")
-        if isinstance(version, str):
-            versions.append(version)
+        recorded = cast("dict[str, object]", entry).get("version")
+        if isinstance(recorded, str):
+            versions.append(recorded)
     return versions[-1] if versions else None
 
 
 def _check_plugin_installed() -> CheckResult:
     """Check biff plugin is installed via marketplace."""
     if not _registry_path().exists():
-        return CheckResult("Plugin", False, "not installed (run: biff install)")
+        return CheckResult(
+            "Plugin", passed=False, message="not installed (run: biff install)"
+        )
     entries = _plugin_registry_entries()
     if entries is None:
-        return CheckResult("Plugin", False, "could not read plugin registry")
+        return CheckResult(
+            "Plugin", passed=False, message="could not read plugin registry"
+        )
     if entries:
-        return CheckResult("Plugin", True, f"{PLUGIN_ID} installed")
-    return CheckResult("Plugin", False, "not installed (run: biff install)")
+        return CheckResult("Plugin", passed=True, message=f"{PLUGIN_ID} installed")
+    return CheckResult(
+        "Plugin", passed=False, message="not installed (run: biff install)"
+    )
 
 
 def _check_user_commands(commands_dir: Path | None = None) -> CheckResult:
@@ -145,77 +154,16 @@ def _check_user_commands(commands_dir: Path | None = None) -> CheckResult:
     if not missing:
         return CheckResult(
             "User commands",
-            True,
-            f"{len(BIFF_COMMANDS)} commands in {target}",
+            passed=True,
+            message=f"{len(BIFF_COMMANDS)} commands in {target}",
             required=False,
         )
     return CheckResult(
         "User commands",
-        False,
-        f"missing: {', '.join(missing)} (restart Claude Code to deploy)",
+        passed=False,
+        message=f"missing: {', '.join(missing)} (restart Claude Code to deploy)",
         required=False,
     )
-
-
-async def _test_nats_connection(
-    url: str, auth: RelayAuth | None, *, tls_handshake_first: bool
-) -> bool:
-    """Attempt a NATS connection with a short timeout.
-
-    Retries once after 500ms on failure to handle cold DNS cache
-    (first run after install).  Suppresses nats.py ERROR log on
-    the first attempt so a transient DNS timeout doesn't produce
-    a scary traceback.
-
-    Never raises a redacted ``RelayConnectError`` here -- the raw
-    ``nats.connect()`` failure is caught, its occurrence noted for the
-    retry loop, and discarded; no exception object carrying the URL or
-    auth kwargs ever needs to escape this function's boundary, so there is
-    nothing to redact.
-    """
-    import logging
-
-    import nats
-
-    from biff.nats_relay import safe_close
-
-    tls_kwargs: dict[str, bool] = (
-        {"tls_handshake_first": True} if tls_handshake_first else {}
-    )
-    nats_logger = logging.getLogger("nats")
-    saved_level = nats_logger.level
-
-    for attempt in range(2):
-        # Suppress nats.py ERROR on first attempt — transient DNS
-        # timeout produces a traceback that looks like a real failure.
-        if attempt == 0:
-            nats_logger.setLevel(logging.CRITICAL)
-        # Rebuilt fresh each iteration -- clearing it after attempt 0's
-        # failure must not starve the retry of its auth kwargs.
-        auth_kwargs: dict[str, str] = dict(auth.as_nats_kwargs()) if auth else {}
-        connected = False
-        try:
-            try:
-                nc = await nats.connect(  # pyright: ignore[reportUnknownMemberType]
-                    url,
-                    connect_timeout=3,
-                    **auth_kwargs,
-                    **tls_kwargs,
-                )
-            finally:
-                auth_kwargs.clear()
-        except Exception:  # noqa: BLE001 — retry once, then report unreachable
-            if attempt == 0:
-                await asyncio.sleep(0.5)
-        else:
-            connected = True
-            await safe_close(nc)
-        finally:
-            if attempt == 0:
-                nats_logger.setLevel(saved_level)
-        if connected:
-            return True
-    return False
 
 
 def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
@@ -230,7 +178,7 @@ def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
         # An unreadable config file or an invalid relay override: say so, and
         # let the checks after this one run.
         return CheckResult(
-            "Relay", False, ConfigFailure.of_exit(exc).replace("\n", " ")
+            "Relay", passed=False, message=ConfigFailure.of_exit(exc).replace("\n", " ")
         )
     if relay_url is None:
         return deployments.local_relay_check(find_git_root())
@@ -241,11 +189,13 @@ def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
 
     try:
         reachable = asyncio.run(
-            _test_nats_connection(relay_url, relay_auth, tls_handshake_first=tls)
+            deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
         )
     except Exception as exc:  # noqa: BLE001
         detail = f"{type(exc).__name__}: {str(exc).replace(relay_url, host)}"
-        return CheckResult("NATS relay", False, f"connection error ({host}): {detail}")
+        return CheckResult(
+            "NATS relay", passed=False, message=f"connection error ({host}): {detail}"
+        )
 
     return CheckResult("NATS relay", reachable, f"{_REACHABILITY[reachable]} ({host})")
 
@@ -256,8 +206,8 @@ def _check_biff_file(deployments: CheckoutDeployments) -> CheckResult:
     if repo_root is None:
         return CheckResult(
             "Config",
-            False,
-            "not in a git repo (run 'biff enable' inside a project)",
+            passed=False,
+            message="not in a git repo (run 'biff enable' inside a project)",
             required=False,
         )
     return deployments.config_file_check(repo_root)
@@ -277,14 +227,16 @@ def _skipped_unless_project_scope(
         reason = "project scope not active"
     except OSError as exc:
         reason = f"enablement unreadable: {exc.filename}"
-    return CheckResult(name, True, f"skipped ({reason})", required=False)
+    return CheckResult(name, passed=True, message=f"skipped ({reason})", required=False)
 
 
 def _check_enabled(deployments: CheckoutDeployments) -> CheckResult:
     """Report effective checkout activation and the marker that decided it."""
     repo_root = find_git_root()
     if repo_root is None:
-        return CheckResult("Enabled", False, "not in a git repo", required=False)
+        return CheckResult(
+            "Enabled", passed=False, message="not in a git repo", required=False
+        )
     try:
         return CheckResult(
             "Enabled",
@@ -295,7 +247,9 @@ def _check_enabled(deployments: CheckoutDeployments) -> CheckResult:
     except OSError as exc:
         # Neither on nor off is known, so the doctor fails rather than shrugs.
         return CheckResult(
-            "Enabled", False, f"cannot read {exc.filename}: {exc.strerror}"
+            "Enabled",
+            passed=False,
+            message=f"cannot read {exc.filename}: {exc.strerror}",
         )
 
 
@@ -303,16 +257,20 @@ def _check_git_hooks(deployments: CheckoutDeployments) -> CheckResult:
     """Check biff git hooks are deployed (informational)."""
     repo_root = find_git_root()
     if repo_root is None:
-        return CheckResult("Git hooks", False, "not in a git repo", required=False)
+        return CheckResult(
+            "Git hooks", passed=False, message="not in a git repo", required=False
+        )
     if skipped := _skipped_unless_project_scope("Git hooks", repo_root, deployments):
         return skipped
     missing = deployments.missing_hooks(repo_root)
     if not missing:
-        return CheckResult("Git hooks", True, "all deployed", required=False)
+        return CheckResult(
+            "Git hooks", passed=True, message="all deployed", required=False
+        )
     return CheckResult(
         "Git hooks",
-        False,
-        f"missing: {', '.join(missing)} (run 'biff enable --scope project')",
+        passed=False,
+        message=f"missing: {', '.join(missing)} (run 'biff enable --scope project')",
         required=False,
     )
 
@@ -323,8 +281,8 @@ def _check_ci_workflow(deployments: CheckoutDeployments) -> CheckResult:
     if repo_root is None:
         return CheckResult(
             "CI workflow",
-            False,
-            "not in a git repo",
+            passed=False,
+            message="not in a git repo",
             required=False,
         )
     if skipped := _skipped_unless_project_scope("CI workflow", repo_root, deployments):
@@ -333,8 +291,8 @@ def _check_ci_workflow(deployments: CheckoutDeployments) -> CheckResult:
         return deployments.ci_workflow_check(repo_root)
     return CheckResult(
         "CI workflow",
-        False,
-        "missing or outdated (run 'biff enable --scope project')",
+        passed=False,
+        message="missing or outdated (run 'biff enable --scope project')",
         required=False,
     )
 
@@ -351,8 +309,6 @@ class Diagnostics:
 
     def run(self) -> int:
         """Print all diagnostics.  Returns 0 if all required pass, 1 otherwise."""
-        from importlib.metadata import version
-
         typer.echo(f"punt-biff {version('punt-biff')}\n")
 
         # Each line prints as it arrives, so a check that waits (a session that

@@ -1011,7 +1011,7 @@ class TestOpenConnectionCancellationSafety:
 
         # The dialed client must be closed, not leaked un-closed and
         # un-cached — this is the discriminator: the old code never
-        # reached safe_close() for a CancelledError.
+        # reached NatsSupport.close() for a CancelledError.
         fake_nc.close.assert_awaited_once()
         assert relay._nc is None
         assert relay._js is None

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.key_vault import VaultError
+from biff.key_errors import VaultError
 from biff.owner_records import OwnerRecords
 
 PUBLIC = "ab" * 32

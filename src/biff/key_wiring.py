@@ -14,7 +14,8 @@ import keyring
 import keyring.backends.fail
 import keyring.errors
 
-from biff.key_vault import KeyringModule, KeyringVault, SecretVault, VaultError
+from biff.key_errors import VaultError
+from biff.key_vault import KeyringModule, KeyringVault, SecretVault
 from biff.keychain_vault import MacKeychainVault
 from biff.passphrase_vault import PassphraseFileVault
 
