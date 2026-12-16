@@ -93,7 +93,7 @@ test-agent: ## Drive real Claude sessions through biff (requires ANTHROPIC_API_K
 
 smoke-release: ## Build a wheel and smoke-test it installed in a clean environment
 	rm -rf .tmp/smoke-dist
-	uv build --wheel --out-dir .tmp/smoke-dist
+	uv build --all-packages --wheel --out-dir .tmp/smoke-dist
 	bash scripts/smoke-release.sh candidate "$$(uv version --short)" .tmp/smoke-dist/*.whl
 
 .PHONY: smoke-release

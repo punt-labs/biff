@@ -88,12 +88,14 @@ jobs:
           set -o pipefail
           # A reviewed relabel turns imports already on main into layer findings,
           # which the layers ratchet above guards; so both scans measure layers
-          # against the merge base's table, and every other rule still blocks.
+          # against the merge base's table, extended with the modules the change adds,
+          # and every other rule still blocks.
           layers=""
           if [ "${LAYERS_POLICY_CHANGE}" = "true" ]; then
             base="$(git merge-base "${DESIGN_BASE}" HEAD)"
             layers="${RUNNER_TEMP}/base-layers.toml"
             git show "${base}:pyproject.toml" > "${layers}"
+            uv run python tools/base_layers.py "${layers}" pyproject.toml
           fi
           {
             echo '### Design ratchet (PR, enforced)'

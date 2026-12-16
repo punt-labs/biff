@@ -45,7 +45,9 @@ def test_candidate_needs_its_wheels() -> None:
 def test_candidate_checks_every_wheel(tmp_path: Path) -> None:
     wheel = tmp_path / "punt_biff-1.0.0-py3-none-any.whl"
     wheel.write_bytes(b"")
-    result = _run("candidate", "1.0.0", str(wheel), str(tmp_path / "punt_biff_wire.whl"))
+    result = _run(
+        "candidate", "1.0.0", str(wheel), str(tmp_path / "punt_biff_wire.whl")
+    )
     assert result.returncode == 1
     assert "Expected an existing wheel" in result.stderr
 
