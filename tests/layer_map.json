@@ -26,6 +26,7 @@
   "biff.checkout": "mcp_application",
   "biff.checkout_reading": "mcp_application",
   "biff.channel_ack_text": "core_domain",
+  "biff.channel_timer": "core_domain",
   "biff.chunking": "core_domain",
   "biff.checkout_deployments": "setup_adapters",
   "biff.ci_workflow": "setup_adapters",

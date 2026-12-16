@@ -424,6 +424,7 @@ prefixes = [
     "_formatting",
     "caller_identity",
     "channel_ack_text",
+    "channel_timer",
     "chunking",
     "command_result",
     "config_error",
@@ -949,7 +950,7 @@ allow = 6
 allow = 3
 
 [tool.oo-ratchet.goal.coupling]
-allow = 10
+allow = 9
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 21
