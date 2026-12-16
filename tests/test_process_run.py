@@ -53,3 +53,17 @@ def test_capture_merged_text_folds_stderr_into_stdout() -> None:
     code = "import sys; print('out'); print('err', file=sys.stderr)"
     done = ProcessRun([sys.executable, "-c", code], timeout=10).capture_merged_text()
     assert sorted(done.stdout.split()) == ["err", "out"]
+
+
+def test_exit_status_returns_the_status_of_a_run_on_the_terminal() -> None:
+    assert (
+        ProcessRun(
+            [sys.executable, "-c", "raise SystemExit(4)"], timeout=None
+        ).exit_status()
+        == 4
+    )
+
+
+def test_spawn_detached_starts_a_process_in_its_own_session() -> None:
+    child = ProcessRun([sys.executable, "-c", "pass"], timeout=None).spawn_detached()
+    assert child.wait(timeout=10) == 0

@@ -84,6 +84,28 @@ class ProcessRun:
             timeout=self._timeout,
         )
 
+    def exit_status(self) -> int:
+        """Run it on this process's terminal with no time limit; return its status."""
+        return subprocess.run(self._argv, check=False, cwd=self._cwd).returncode
+
+    def spawn_detached(self) -> subprocess.Popen[bytes]:
+        """Start it in its own session with its streams closed; do not wait for it.
+
+        The child outlives this process.
+
+        Raises:
+            OSError: The program cannot be started.
+        """
+        return subprocess.Popen(
+            self._argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+            cwd=self._cwd,
+        )
+
     def require_text(self) -> str:
         """Run it and return its stdout, raising when it exits non-zero.
 
