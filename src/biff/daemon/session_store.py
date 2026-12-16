@@ -13,9 +13,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Self
 
-from biff._stdlib import biff_data_dir
 from biff.daemon.session_lock import SessionLock
 from biff.daemon.session_pointer import CurrentPointer
+from biff.wire._stdlib import biff_data_dir
 from biff.wire.session_record import (
     CLI_ID_HEX_CHARS,
     CLI_ID_PREFIX,

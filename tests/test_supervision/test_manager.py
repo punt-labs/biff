@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.manager import ServiceManager
+from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import (
     BinaryNotFoundError,
     PortConflictError,

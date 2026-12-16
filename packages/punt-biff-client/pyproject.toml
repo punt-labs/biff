@@ -1,0 +1,27 @@
+[project]
+name = "punt-biff-client"
+version = "1.28.1"
+description = "The client side of biffd: the connection, the host link and the local read cache."
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Punt Labs" },
+]
+dependencies = [
+    "fastmcp>=4.2.0,<4.3",
+    "pydantic>=2.0.0,<3",
+    "punt-observe==0.1.1",
+    "websockets>=16,<17",
+    "punt-biff-wire",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["biff.client"]
+namespace = true
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }

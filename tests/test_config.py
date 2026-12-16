@@ -17,8 +17,8 @@ from biff.config import (
     load_cli_config,
     load_mcp_config,
 )
-from biff.git_repo import _parse_repo_slug, get_repo_slug, sanitize_repo_name
 from biff.identity import GitHubIdentity
+from biff.wire.git_repo import _parse_repo_slug, get_repo_slug, sanitize_repo_name
 from biff.wire.models import RelayAuth
 
 from ._config_fields import extract_biff_fields
@@ -110,19 +110,19 @@ class TestParseRepoSlug:
 
 class TestGetRepoSlug:
     def test_success(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.subprocess.run") as mock_run:
+        with patch("biff.wire._stdlib.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = "git@github.com:punt-labs/biff.git\n"
             assert get_repo_slug(tmp_path) == "punt-labs/biff"
 
     def test_no_remote_returns_none(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.subprocess.run") as mock_run:
+        with patch("biff.wire._stdlib.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 128
             mock_run.return_value.stdout = ""
             assert get_repo_slug(tmp_path) is None
 
     def test_git_not_found_returns_none(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.subprocess.run", side_effect=FileNotFoundError):
+        with patch("biff.wire._stdlib.subprocess.run", side_effect=FileNotFoundError):
             assert get_repo_slug(tmp_path) is None
 
 
@@ -330,7 +330,7 @@ class TestLoadCliConfig:
         assert resolved.config.repo_name == "punt-labs__biff"
 
     @patch("biff.identity.get_github_identity")
-    @patch("biff._stdlib.subprocess.run")
+    @patch("biff.wire._stdlib.subprocess.run")
     def test_devin_proxy_keeps_repo_org_with_explicit_identity(
         self, run: MagicMock, github_identity: MagicMock, tmp_path: Path
     ) -> None:

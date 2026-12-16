@@ -25,7 +25,7 @@ from biff.wire.models import BiffConfig
 def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")
-    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
     directory = tmp_path / ".punt-labs" / "biff"
     directory.mkdir(parents=True)
     (directory / "enabled").write_text("")
@@ -69,7 +69,7 @@ def test_the_project_scope_checks_say_the_enablement_is_unreadable(
 def test_a_hook_logs_the_marker_it_cannot_read(
     unreadable: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="biff._stdlib"):
+    with caplog.at_level(logging.WARNING, logger="biff.wire._stdlib"):
         enabled = hook._is_biff_enabled()
 
     assert (enabled, str(unreadable / ".punt-labs" / "biff") in caplog.text) == (

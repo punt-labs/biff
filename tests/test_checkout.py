@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff._stdlib import is_enabled
 from biff.checkout import Checkout
+from biff.wire._stdlib import is_enabled
 
 
 @pytest.mark.parametrize("dormant", [True, False])
@@ -51,7 +51,7 @@ def unreadable_markers(
     """Return a checkout whose enablement directory biff may not search."""
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")
-    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
     directory = tmp_path / ".punt-labs" / "biff"
     directory.mkdir(parents=True)
     (directory / "enabled").write_text("")
@@ -83,7 +83,7 @@ def test_an_unreadable_marker_is_a_tool_error(unreadable_markers: Path) -> None:
 def test_the_same_marker_readable_means_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
     directory = tmp_path / ".punt-labs" / "biff"
     directory.mkdir(parents=True)
     (directory / "enabled").write_text("")

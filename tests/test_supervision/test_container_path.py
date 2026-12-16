@@ -33,7 +33,7 @@ _NUDGE: Final = textwrap.dedent("""\
     import sys
     from biff.client.host_link import HostLink
     from biff.run_dir import RunDir
-    from biff.supervision.biffd import BIFFD_SPEC
+    from biff.wire.supervision.biffd import BIFFD_SPEC
 
     spec = dataclasses.replace(
         BIFFD_SPEC, health_port=int(sys.argv[1]), beside_interpreter=False

@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff._stdlib import is_enabled
 from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient
+from biff.wire._stdlib import is_enabled
 from biff.wire.models import BiffConfig
 from tests._state import create_state
 
@@ -22,7 +22,7 @@ from tests._state import create_state
 def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")
-    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sess-1")
     directory = tmp_path / ".punt-labs" / "biff"
     directory.mkdir(parents=True)

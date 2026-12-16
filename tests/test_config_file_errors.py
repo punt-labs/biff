@@ -16,8 +16,8 @@ from fastmcp.exceptions import ToolError
 
 from biff import doctor
 from biff.biffd_refused import BiffdRefusedError
-from biff.caller_identity import CallerIdentity
 from biff.checkout import Checkout
+from biff.client.caller_identity import CallerIdentity
 from biff.config import load_yaml_config, load_yaml_local
 from biff.doctor import Diagnostics
 from biff.ethos_team import EthosTeams

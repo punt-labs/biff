@@ -9,7 +9,7 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
-from biff.caller_identity import CallerIdentity
+from biff.client.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, DaemonUnreachableError
 from biff.client.identity import ClientIdentity

@@ -8,10 +8,6 @@ from unittest.mock import patch
 
 import pytest
 
-from biff._stdlib import (
-    is_enabled,
-    write_enabled_marker,
-)
 from biff.config import (
     _deep_merge,
     ensure_gitignore_yaml,
@@ -19,9 +15,10 @@ from biff.config import (
     load_yaml_config,
     load_yaml_local,
 )
-from biff.git_repo import get_repo_owner, yaml_config_dir
 from biff.identity import GitHubIdentity
+from biff.wire._stdlib import is_enabled, write_enabled_marker
 from biff.wire.config_error import ConfigFileError
+from biff.wire.git_repo import get_repo_owner, yaml_config_dir
 from biff.wire.marker_paths import enabled_marker_path
 from biff.wire.models import RelayAuth
 
@@ -29,24 +26,24 @@ from biff.wire.models import RelayAuth
 
 
 class TestGetRepoOwner:
-    @patch("biff.git_repo.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.git_repo.get_repo_slug", return_value="punt-labs/biff")
     def test_extracts_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "punt-labs"
 
-    @patch("biff.git_repo.get_repo_slug", return_value=None)
+    @patch("biff.wire.git_repo.get_repo_slug", return_value=None)
     def test_no_remote_returns_none(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) is None
 
-    @patch("biff.git_repo.get_repo_slug", return_value="jmf-pobox/biff")
+    @patch("biff.wire.git_repo.get_repo_slug", return_value="jmf-pobox/biff")
     def test_fork_returns_fork_owner(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "jmf-pobox"
 
-    @patch("biff.git_repo.get_repo_slug", return_value="my.org/repo")
+    @patch("biff.wire.git_repo.get_repo_slug", return_value="my.org/repo")
     def test_dots_sanitized(self, _mock: object, tmp_path: Path) -> None:
         """Dots in owner name are replaced with dashes for NATS safety."""
         assert get_repo_owner(tmp_path) == "my-org"
 
-    @patch("biff.git_repo.get_repo_slug", return_value="UPPER/repo")
+    @patch("biff.wire.git_repo.get_repo_slug", return_value="UPPER/repo")
     def test_preserves_case(self, _mock: object, tmp_path: Path) -> None:
         assert get_repo_owner(tmp_path) == "UPPER"
 
@@ -67,11 +64,11 @@ class TestIsEnabled:
 
     def test_marker_present_and_biff_installed(self, tmp_path: Path) -> None:
         write_enabled_marker(tmp_path)
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
+        with patch("biff.wire._stdlib.shutil.which", return_value="/usr/bin/biff"):
             assert is_enabled(tmp_path) is True
 
     def test_marker_absent(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
+        with patch("biff.wire._stdlib.shutil.which", return_value="/usr/bin/biff"):
             assert is_enabled(tmp_path) is False
 
     def test_none_repo_root(self) -> None:
@@ -80,7 +77,7 @@ class TestIsEnabled:
     def test_marker_present_but_biff_not_installed(self, tmp_path: Path) -> None:
         """A cloned marker-enabled repo without biff is a graceful no-op."""
         write_enabled_marker(tmp_path)
-        with patch("biff._stdlib.shutil.which", return_value=None):
+        with patch("biff.wire._stdlib.shutil.which", return_value=None):
             assert is_enabled(tmp_path) is False
 
     def test_symlinked_marker_does_not_enable(self, tmp_path: Path) -> None:
@@ -90,7 +87,7 @@ class TestIsEnabled:
         target = tmp_path / "elsewhere"
         target.touch()
         enabled_marker_path(tmp_path).symlink_to(target)
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
+        with patch("biff.wire._stdlib.shutil.which", return_value="/usr/bin/biff"):
             assert is_enabled(tmp_path) is False
 
     def test_write_replaces_symlinked_marker(self, tmp_path: Path) -> None:
@@ -103,7 +100,7 @@ class TestIsEnabled:
         marker.symlink_to(target)
         write_enabled_marker(tmp_path)
         assert marker.is_file() and not marker.is_symlink()
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
+        with patch("biff.wire._stdlib.shutil.which", return_value="/usr/bin/biff"):
             assert is_enabled(tmp_path) is True
 
 
@@ -125,7 +122,7 @@ class TestEnabledMarker:
         assert enabled_marker_path(tmp_path).exists()
 
     def test_roundtrip_with_is_enabled(self, tmp_path: Path) -> None:
-        with patch("biff._stdlib.shutil.which", return_value="/usr/bin/biff"):
+        with patch("biff.wire._stdlib.shutil.which", return_value="/usr/bin/biff"):
             write_enabled_marker(tmp_path)
             assert is_enabled(tmp_path) is True
             enabled_marker_path(tmp_path).unlink()

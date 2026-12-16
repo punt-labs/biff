@@ -10,8 +10,8 @@ import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
-from biff.caller_identity import CallerIdentity
 from biff.checkout import Checkout
+from biff.client.caller_identity import CallerIdentity
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.testing.caller import StampedClient

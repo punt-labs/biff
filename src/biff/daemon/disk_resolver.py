@@ -7,13 +7,13 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from biff._stdlib import enablement_status
 from biff.config import load_cli_config, load_mcp_config
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.resolver import ResolveError
 from biff.ethos_team import EthosTeams
 from biff.nostr_directory import SessionKeys
+from biff.wire._stdlib import enablement_status
 from biff.wire.config_failure import ConfigFailure
 
 if TYPE_CHECKING:

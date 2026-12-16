@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 from fastmcp.exceptions import ToolError
 
-from biff.markers import clear_wall_marker, write_wall_marker
-from biff.plan_marker import PlanMarker
+from biff.client.markers import clear_wall_marker, write_wall_marker
+from biff.client.plan_marker import PlanMarker
 from biff.server.dormant_guard import track_activity
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION

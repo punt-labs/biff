@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 from fastmcp import Client
 
-from biff.caller_identity import CALLER_KEY
+from biff.client.caller_identity import CALLER_KEY
 from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:

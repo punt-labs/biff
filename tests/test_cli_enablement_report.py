@@ -8,8 +8,8 @@ import pytest
 import typer
 
 from biff.cli_enablement_report import EnablementReport
-from biff.git_repo import git_query
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope
 
 

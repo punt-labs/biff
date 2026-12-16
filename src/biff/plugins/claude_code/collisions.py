@@ -5,9 +5,8 @@ from __future__ import annotations
 import logging
 import pathlib
 
-from biff import _stdlib, git_repo
 from biff.plugins.claude_code.hints import repo_common_root
-from biff.wire import git_root
+from biff.wire import _stdlib, git_repo, git_root
 
 logger = logging.getLogger(__name__)
 

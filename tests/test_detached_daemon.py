@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.detached import DetachedDaemon
+from biff.client.detached import DetachedDaemon
+from biff.wire.supervision.biffd import BIFFD_SPEC
 
 if TYPE_CHECKING:
     from pathlib import Path

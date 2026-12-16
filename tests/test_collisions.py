@@ -57,7 +57,7 @@ def _collision_mocks(
         patch("pathlib.Path.home", return_value=tmp_path),
         _worktree_is(worktree),
         patch("biff.wire.git_root.find_git_root", return_value=fake_root),
-        patch("biff.git_repo.get_repo_slug", return_value=repo_slug),
+        patch("biff.wire.git_repo.get_repo_slug", return_value=repo_slug),
     )
 
 

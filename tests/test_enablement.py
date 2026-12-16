@@ -24,11 +24,11 @@ import pytest
 
 from biff import checkout_deployments
 from biff._cli_runtime import CliInvocation
-from biff._stdlib import effective_marker
 from biff.enablement import RepoEnablement
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 from biff.personal_targets import IGNORE_RULES
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
+from biff.wire._stdlib import effective_marker
 from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:

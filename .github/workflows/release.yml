@@ -171,11 +171,13 @@ jobs:
         # The verifier checks every file in its dist directory against one
         # TestPyPI project, so each distribution gets its own directory.
         run: |
-          mkdir -p split/punt-biff split/punt-biff-wire verified
+          mkdir -p split/punt-biff split/punt-biff-wire split/punt-biff-client verified
           mv dist/punt_biff_wire-* split/punt-biff-wire/
+          mv dist/punt_biff_client-* split/punt-biff-client/
           mv dist/punt_biff-* split/punt-biff/
           python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" split/punt-biff verified/punt-biff
           python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" split/punt-biff-wire verified/punt-biff-wire
+          python tools/verify_testpypi.py punt-biff-client "${GITHUB_REF_NAME#v}" split/punt-biff-client verified/punt-biff-client
       - name: Smoke-test the verified wheel in a clean environment
         # Installs only the verified wheel plus dependencies from PyPI into a
         # fresh venv, HOME and git repo, then sends and reads a message through

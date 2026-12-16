@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastmcp import Client, FastMCP
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.caller_identity import CallerIdentity
+from biff.client.caller_identity import CallerIdentity
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from biff.testing.transcript import RecordingClient, Transcript
 

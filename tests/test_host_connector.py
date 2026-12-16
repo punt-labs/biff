@@ -16,7 +16,7 @@ from biff.run_dir import RunDir
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.run_dir_port import RunFiles
+    from biff.client.run_dir_port import RunFiles
 
 pytestmark = pytest.mark.host_connector
 

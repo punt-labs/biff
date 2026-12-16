@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.supervision.host import Detection, ServiceHost
 from biff.supervision.port import PortProbe
+from biff.wire.supervision.host import Detection, ServiceHost
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -15,7 +15,6 @@ from unittest.mock import patch
 
 import pytest
 
-from biff._stdlib import ensure_real_dir
 from biff.git_hooks import (
     _MARKER_END,
     _MARKER_START,
@@ -27,6 +26,7 @@ from biff.git_hooks import (
     remove_git_hooks,
     resolve_hooks_dir,
 )
+from biff.wire._stdlib import ensure_real_dir
 
 # Git-walk confinement (so the resolver never climbs into the real repo) is
 # provided suite-wide by the autouse ``_confine_git_walk`` fixture in conftest.
@@ -80,7 +80,7 @@ class TestResolveHooksDir:
     def test_a_stalled_git_is_an_error_not_no_hooks(self, tmp_path: Path) -> None:
         stalled = subprocess.TimeoutExpired(cmd="git", timeout=5)
         with (
-            patch("biff.git_repo.subprocess.run", side_effect=stalled),
+            patch("biff.wire.git_repo.subprocess.run", side_effect=stalled),
             pytest.raises(subprocess.TimeoutExpired),
         ):
             resolve_hooks_dir(tmp_path)

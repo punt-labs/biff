@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from subprocess import TimeoutExpired
 from typing import TYPE_CHECKING
 
-from biff.git_repo import git_query
+from biff.wire.git_repo import git_query
 
 if TYPE_CHECKING:
     from pathlib import Path

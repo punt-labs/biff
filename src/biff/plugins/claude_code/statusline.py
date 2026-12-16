@@ -22,11 +22,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeGuard
 
-from biff._stdlib import BIFF_DATA_DIR
-from biff.atomic_file import AtomicFile
-from biff.git_repo import git_query
-from biff.process_run import ProcessRun
-from biff.unread_dir import UNREAD_DIR
+from biff.client.unread_dir import UNREAD_DIR
+from biff.wire._stdlib import BIFF_DATA_DIR
+from biff.wire.atomic_file import AtomicFile
+from biff.wire.git_repo import git_query
+from biff.wire.process_run import ProcessRun
 from biff.wire.session_routing import SessionIdError, SessionRouting
 from biff.wire.unread import (
     DisplayItemView,

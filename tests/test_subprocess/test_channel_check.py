@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 import pytest
 from mcp.types import JSONRPCNotification, JSONRPCResponse
 
-from biff.caller_identity import CALLER_KEY
-from biff.git_repo import get_repo_slug, sanitize_repo_name
+from biff.client.caller_identity import CALLER_KEY
 from biff.nats_relay import NatsRelay
+from biff.wire.git_repo import get_repo_slug, sanitize_repo_name
 from tests.test_subprocess.test_channel_mode import _Server
 
 if TYPE_CHECKING:

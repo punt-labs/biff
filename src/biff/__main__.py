@@ -514,7 +514,7 @@ def install_cmd() -> None:
     import shutil
 
     from biff.cli_install import MachineScope
-    from biff.supervision.runner import Supervisor
+    from biff.wire.supervision.runner import Supervisor
 
     # A failed service install must not strand the plugin: nothing uses biffd yet.
     service_failed = MachineScope.provision()
@@ -553,7 +553,7 @@ def uninstall_cmd() -> None:
     import shutil
 
     from biff.cli_install import MachineScope
-    from biff.supervision.runner import Supervisor
+    from biff.wire.supervision.runner import Supervisor
 
     plugin_failed = False
     claude = shutil.which("claude")

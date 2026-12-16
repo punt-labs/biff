@@ -9,16 +9,16 @@ from typing import TYPE_CHECKING, Final, Self, final
 from biff.doctor import Diagnostics
 from biff.plugins.contract import CheckResult
 from biff.run_dir import RunDir
-from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.host import Detection, ServiceHost
 from biff.supervision.port import PortProbe
 from biff.wire.log_hint import LOG_PATH
+from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.health import (
     Health,
     HealthProbe,
     HealthProbes,
     HealthUnavailableError,
 )
+from biff.wire.supervision.host import Detection, ServiceHost
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

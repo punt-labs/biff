@@ -11,7 +11,6 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.git_repo import git_query
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.plugins.claude_code.statusline import (
     _LINE2_IDLE,
@@ -38,6 +37,7 @@ from biff.plugins.claude_code.statusline import (
     write_settings,
     write_stash,
 )
+from biff.wire.git_repo import git_query
 from biff.wire.session_routing import SessionRouting
 from biff.wire.unread import (
     DisplayItemView,
@@ -263,7 +263,7 @@ class TestGitBranch:
 
     def test_a_stalled_git_is_empty(self, tmp_path: Path) -> None:
         stalled = subprocess.TimeoutExpired(cmd="git", timeout=2)
-        with patch("biff.git_repo.subprocess.run", side_effect=stalled):
+        with patch("biff.wire.git_repo.subprocess.run", side_effect=stalled):
             assert _git_branch(str(tmp_path)) == ""
 
 

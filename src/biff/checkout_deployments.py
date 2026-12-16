@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_rollback import ActivationWrites
-from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -23,6 +22,7 @@ from biff.git_hooks import (
 from biff.personal_targets import PersonalTargets
 from biff.relay_check import LocalRelayCheck
 from biff.relay_reach import RelayReach
+from biff.wire._stdlib import effective_marker, enablement_status, is_enabled
 from biff.wire.marker_paths import enabled_marker_path
 
 if TYPE_CHECKING:

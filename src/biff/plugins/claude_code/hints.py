@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-from biff.git_repo import git_query
+from biff.wire.git_repo import git_query
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ def expand_branch_plan(branch: str) -> str:
     the title.  Otherwise return the branch name as-is, prefixed
     with ``→`` to indicate automatic provenance.
     """
-    from biff.plan_marker import PlanMarker
+    from biff.client.plan_marker import PlanMarker
     from biff.wire.models import truncate_plan
 
     m = _BEAD_BRANCH_RE.search(branch)
@@ -74,7 +74,7 @@ def expand_branch_plan(branch: str) -> str:
 def repo_common_root(data: dict[str, object] | None = None) -> str:
     """Resolve this repo's common root for the current hook invocation.
 
-    Delegates to :func:`biff.git_repo.get_repo_common_root` — the parent
+    Delegates to :func:`biff.wire.git_repo.get_repo_common_root` — the parent
     of ``git rev-parse --git-common-dir``, which resolves to the same
     absolute path from the main checkout and every linked worktree,
     unlike ``git rev-parse --show-toplevel``'s nearest-worktree view.
@@ -87,7 +87,7 @@ def repo_common_root(data: dict[str, object] | None = None) -> str:
     against the process's own cwd, which for a git hook subprocess is
     always correct.
     """
-    from biff.git_repo import get_repo_common_root
+    from biff.wire.git_repo import get_repo_common_root
 
     cwd = data.get("cwd") if data else None
     return get_repo_common_root(cwd if isinstance(cwd, str) and cwd else None)
@@ -100,7 +100,7 @@ def _hint_dir(data: dict[str, object] | None = None) -> pathlib.Path:
     the repo-common-root, not the nearest worktree toplevel) — a repo and
     its worktrees are one coordination unit, not isolated islands.
     """
-    from biff.markers import hint_dir as _markers_hint_dir
+    from biff.client.markers import hint_dir as _markers_hint_dir
 
     return _markers_hint_dir(repo_common_root(data))
 

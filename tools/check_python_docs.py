@@ -18,7 +18,7 @@ from docstring_parser import DocstringStyle, ParseError, parse
 from markdown import Markdown
 from markdown.util import HTML_PLACEHOLDER_RE
 
-from biff.process_run import ProcessRun
+from biff.wire.process_run import ProcessRun
 
 _DOC_DIAGNOSTIC = re.compile(r".+:\d+: DOC(\d{3}): (.+)")
 _REQUIRED_DOC_CODES = {1, 2, 3, 102, 111, 304}

@@ -12,7 +12,7 @@ from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.usage import McpUsageMiddleware, UsageCapture
+from biff.client.usage import McpUsageMiddleware, UsageCapture
 from tests._daemon_rig import local_relay, running
 
 

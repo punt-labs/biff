@@ -25,17 +25,17 @@ from types import ModuleType
 from typing import cast
 
 from biff import identity
-from biff._entry import Entry
-from biff.git_repo import (
+from biff.typed_yaml import PYYAML
+from biff.wire._entry import Entry
+from biff.wire.config_error import ConfigFileError
+from biff.wire.config_failure import ConfigFailure, FileProblem
+from biff.wire.git_repo import (
     get_repo_common_root,
     get_repo_owner,
     get_repo_slug,
     sanitize_repo_name,
     yaml_config_dir,
 )
-from biff.typed_yaml import PYYAML
-from biff.wire.config_error import ConfigFileError
-from biff.wire.config_failure import ConfigFailure, FileProblem
 from biff.wire.git_root import find_git_root
 from biff.wire.models import BiffConfig, RelayAuth
 from biff.wire.relay_config_error import RelayConfigError

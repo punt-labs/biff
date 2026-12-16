@@ -18,19 +18,17 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
-from biff._stdlib import biff_data_dir
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonUnreachableError
 from biff.client.held_reply import HeldReply
 from biff.client.identity import ClientIdentity
-from biff.daemon.relays import ResolvedSession
-from biff.git_repo import get_repo_common_root
-from biff.markers import (
+from biff.client.markers import (
     clear_plan_marker,
     read_plan_marker,
     read_wall_marker,
     write_wall_marker,
 )
+from biff.daemon.relays import ResolvedSession
 from biff.relay import LocalRelay
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.dormant_guard import DISABLED_NOTICE
@@ -39,6 +37,8 @@ from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient, caller_for
+from biff.wire._stdlib import biff_data_dir
+from biff.wire.git_repo import get_repo_common_root
 from biff.wire.models import BiffConfig, WallPost
 from biff.wire.session_routing import SessionRouting
 from biff.wire.unread import read_session_unread

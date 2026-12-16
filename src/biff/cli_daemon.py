@@ -15,7 +15,7 @@ from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
-from biff.plan_marker import PlanMarker
+from biff.client.plan_marker import PlanMarker
 from biff.run_dir import RunDir
 from biff.session_selector_factory import SessionSelectorFactory
 from biff.wire.session_record import (

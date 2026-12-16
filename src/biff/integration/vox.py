@@ -18,7 +18,7 @@ from contextlib import suppress
 from functools import cache
 from typing import TYPE_CHECKING
 
-from biff.process_run import ProcessRun
+from biff.wire.process_run import ProcessRun
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

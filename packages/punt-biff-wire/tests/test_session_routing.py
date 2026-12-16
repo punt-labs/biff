@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.caller_identity import CallerIdentity, CallerIdentityError
+from biff.client.caller_identity import CallerIdentity, CallerIdentityError
 from biff.plugins.claude_code.statusline import run_statusline
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
 from biff.wire.session_routing import SessionIdError, SessionRouting

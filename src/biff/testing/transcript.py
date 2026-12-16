@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp.types import TextContent
 
-from biff.caller_identity import CALLER_KEY
+from biff.client.caller_identity import CALLER_KEY
 from biff.testing.caller import DEFAULT_CALLER
 
 if TYPE_CHECKING:

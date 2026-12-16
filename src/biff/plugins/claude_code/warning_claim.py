@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Final, Self, final
 
-from biff._stdlib import biff_data_dir
+from biff.wire._stdlib import biff_data_dir
 
 __all__ = ["WarningClaim"]
 

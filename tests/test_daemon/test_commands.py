@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.plan_marker import PlanMarker
+from biff.client.plan_marker import PlanMarker
 from biff.wire.frame_base import MAX_FRAME_BYTES
 from biff.wire.frame_reply import ErrorCode
 

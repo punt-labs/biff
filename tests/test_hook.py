@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from biff.active_marker import ActiveMarker
-from biff.markers import PlanGate, write_plan_marker, write_wall_marker
+from biff.client.markers import PlanGate, write_plan_marker, write_wall_marker
 from biff.plugins.claude_code import _hook_entry
 from biff.plugins.claude_code.hook import (
     _has_active_session,
@@ -160,7 +160,7 @@ class TestHandlePostPr:
         }
         assert handle_post_pr(data) is None
 
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_github_prefix(self, _mock: object) -> None:
         data: dict[str, object] = {
             "tool_name": "mcp__github__create_pull_request",
@@ -175,7 +175,7 @@ class TestHandlePostPr:
         assert '" 10m' in result
 
     @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_plugin_prefix(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
             "tool_name": "mcp__plugin_github_github__create_pull_request",
@@ -187,7 +187,7 @@ class TestHandlePostPr:
         assert "Created PR #42" in result
 
     @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_response_as_dict(self, _wall: object, _lux: object) -> None:
         """tool_response may arrive as dict instead of JSON string."""
         data: dict[str, object] = {
@@ -200,7 +200,7 @@ class TestHandlePostPr:
         assert "Created PR #42" in result
 
     @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_with_title(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
             "tool_name": "mcp__github__merge_pull_request",
@@ -213,7 +213,7 @@ class TestHandlePostPr:
         assert "feat: hook dispatcher" in result
 
     @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_pull_number_field(self, _wall: object, _lux: object) -> None:
         """Both pullNumber and pull_number field names are accepted."""
         data: dict[str, object] = {
@@ -225,7 +225,7 @@ class TestHandlePostPr:
         assert result is not None
         assert "Merged PR #42" in result
 
-    @patch("biff.markers.read_wall_marker", return_value=None)
+    @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_no_title(self, _mock: object) -> None:
         data: dict[str, object] = {
             "tool_name": "mcp__github__merge_pull_request",
@@ -295,7 +295,7 @@ class TestHandlePostPr:
             "tool_response": json.dumps({"number": 99}),
         }
         with (
-            patch("biff.markers.read_wall_marker", return_value="deploy freeze"),
+            patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
             patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
@@ -309,7 +309,7 @@ class TestHandlePostPr:
             "tool_response": json.dumps({"number": 99}),
         }
         with (
-            patch("biff.markers.read_wall_marker", return_value="deploy freeze"),
+            patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
             patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
@@ -324,7 +324,7 @@ class TestHandlePostPr:
             "tool_input": {"title": "feat: hooks"},
             "tool_response": json.dumps({"number": 99}),
         }
-        with patch("biff.markers.read_wall_marker", return_value=None):
+        with patch("biff.client.markers.read_wall_marker", return_value=None):
             result = handle_post_pr(data)
         assert result is not None
         assert "/wall" in result
@@ -362,7 +362,7 @@ class TestHandleSessionStart:
                 return_value="jmf/biff-ka4",
             ),
             patch(
-                "biff.plan_marker.expand_bead_id",
+                "biff.client.plan_marker.expand_bead_id",
                 return_value="biff-ka4: post-checkout hook",
             ),
         ):
@@ -534,7 +534,7 @@ class TestHandlePreCompact:
         """When not in a git repo, returns generic compaction message."""
         with (
             patch("biff.wire.git_root.find_git_root", return_value=None),
-            patch("biff.markers.read_plan_marker", return_value=None),
+            patch("biff.client.markers.read_plan_marker", return_value=None),
         ):
             result = handle_pre_compact()
         assert "resumed after compaction" in result
@@ -653,7 +653,7 @@ def _gate_mocks(*, plan: bool):
             "biff.plugins.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
-        patch("biff.markers.PlanGate.has", return_value=plan),
+        patch("biff.client.markers.PlanGate.has", return_value=plan),
     )
 
 
@@ -681,13 +681,13 @@ class TestHasActiveSession:
 
     def test_no_active_dir(self, tmp_path: Path) -> None:
         """Missing active directory returns False."""
-        with patch("biff._stdlib.biff_data_dir", return_value=tmp_path):
+        with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
             assert _has_active_session() is False
 
     def test_empty_active_dir(self, tmp_path: Path) -> None:
         """Empty active directory returns False."""
         (tmp_path / "active").mkdir()
-        with patch("biff._stdlib.biff_data_dir", return_value=tmp_path):
+        with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
             assert _has_active_session() is False
 
     def test_active_session_file_returns_true(self, tmp_path: Path) -> None:
@@ -695,7 +695,7 @@ class TestHasActiveSession:
         active = tmp_path / "active"
         active.mkdir()
         (active / "kai-abc12345").write_text("kai:abc12345\nmy-repo\n")
-        with patch("biff._stdlib.biff_data_dir", return_value=tmp_path):
+        with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
             assert _has_active_session() is True
 
     def test_pre_tool_use_returns_none_without_active_session(self) -> None:
@@ -786,7 +786,7 @@ class TestHandlePreToolUse:
                 return_value=_FAKE_WORKTREE,
             ),
             patch(
-                "biff.markers.PlanGate.has", side_effect=_plan_by_identity
+                "biff.client.markers.PlanGate.has", side_effect=_plan_by_identity
             ) as mock_has,
         ):
             result = handle_pre_tool_use(
@@ -833,7 +833,7 @@ class TestHandlePreToolUse:
                 "biff.plugins.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
-            patch("biff.markers.PlanGate.has", side_effect=_plan_by_identity),
+            patch("biff.client.markers.PlanGate.has", side_effect=_plan_by_identity),
         ):
             result = handle_pre_tool_use(
                 {"agent_id": my_agent, "session_id": my_session}
@@ -864,7 +864,7 @@ class TestPreToolUseFailsClosed:
                 "biff.plugins.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
-            patch("biff.markers.PlanGate.has", side_effect=OSError("boom")),
+            patch("biff.client.markers.PlanGate.has", side_effect=OSError("boom")),
             patch("biff.plugins.claude_code.hook._emit", side_effect=emitted.append),
         ):
             cc_pre_tool_use()
@@ -1008,7 +1008,7 @@ class TestZSpecSessionEndCleanup:
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
             patch("biff.wire.git_root.find_git_root", return_value=fake_root),
-            patch("biff.git_repo.get_repo_slug", return_value=None),
+            patch("biff.wire.git_repo.get_repo_slug", return_value=None),
         ):
             count = handle_session_end()
 
@@ -1137,7 +1137,7 @@ class TestLuxPrDashboard:
             "tool_response": json.dumps({"number": 42}),
         }
         with (
-            patch("biff.markers.read_wall_marker", return_value=None),
+            patch("biff.client.markers.read_wall_marker", return_value=None),
             patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
@@ -1152,7 +1152,7 @@ class TestLuxPrDashboard:
             "tool_response": json.dumps({"number": 42}),
         }
         with (
-            patch("biff.markers.read_wall_marker", return_value=None),
+            patch("biff.client.markers.read_wall_marker", return_value=None),
             patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
@@ -1167,7 +1167,7 @@ class TestLuxPrDashboard:
             "tool_response": "{}",
         }
         with (
-            patch("biff.markers.read_wall_marker", return_value=None),
+            patch("biff.client.markers.read_wall_marker", return_value=None),
             patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)

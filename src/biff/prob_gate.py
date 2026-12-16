@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from biff.process_run import ProcessRun
+from biff.wire.process_run import ProcessRun
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _FAILURE = re.compile(

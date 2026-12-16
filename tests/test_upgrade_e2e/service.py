@@ -9,8 +9,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.launchd import LaunchdBackend
+from biff.wire.supervision.biffd import BIFFD_SPEC
+from biff.wire.supervision.launchd import LaunchdBackend
 
 if TYPE_CHECKING:
     import pytest

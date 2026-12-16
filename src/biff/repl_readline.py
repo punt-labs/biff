@@ -13,7 +13,7 @@ from __future__ import annotations
 import atexit
 import logging
 
-from biff._stdlib import BIFF_DATA_DIR
+from biff.wire._stdlib import BIFF_DATA_DIR
 
 logger = logging.getLogger(__name__)
 

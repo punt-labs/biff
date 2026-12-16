@@ -14,10 +14,10 @@ from typing import cast
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff._stdlib import is_enabled
-from biff.caller_identity import CallerIdentity
+from biff.client.caller_identity import CallerIdentity
 from biff.server import app
 from biff.server.state import ServerState
+from biff.wire._stdlib import is_enabled
 from biff.wire.models import BiffConfig
 from biff.wire.session_routing import SessionRouting
 from tests._state import create_state
@@ -150,7 +150,7 @@ async def test_a_checkout_disabled_while_a_repoint_waits_is_seen_by_the_new_call
 def unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")
-    monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+    monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
     directory = tmp_path / ".punt-labs" / "biff"
     directory.mkdir(parents=True)
     (directory / "enabled").write_text("")
