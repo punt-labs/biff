@@ -2671,10 +2671,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/local_sessions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.07,
     "max_complexity": 4.0,
-    "avg_complexity": 2.3,
-    "module_size": 86.0,
+    "avg_complexity": 1.93,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2754,7 +2754,7 @@
     "avg_params": 0.35,
     "max_complexity": 9.0,
     "avg_complexity": 3.35,
-    "module_size": 243.0,
+    "module_size": 242.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2784,7 +2784,7 @@
     "avg_params": 1.0,
     "max_complexity": 6.0,
     "avg_complexity": 5.0,
-    "module_size": 98.0,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
