@@ -1,0 +1,29 @@
+[project]
+name = "punt-biff-testing"
+version = "1.28.1"
+description = "Test helpers for Biff: a recording MCP client, caller stamping and notification tracking."
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Punt Labs" },
+]
+dependencies = [
+    "fastmcp>=4.2.0,<4.3",
+    "mcp>=2.3.0,<3",
+    "punt-biff-wire",
+    "punt-biff-client",
+    "punt-biff-mcp",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["biff.testing"]
+namespace = true
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }
+punt-biff-client = { workspace = true }
+punt-biff-mcp = { workspace = true }

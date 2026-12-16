@@ -45,6 +45,7 @@ case "${1:-}:$#" in
       "punt-biff-claude-code==$version"
       "punt-biff-harness==$version"
       "punt-biff-cli==$version"
+      "punt-biff-testing==$version"
     )
     ;;
   *)

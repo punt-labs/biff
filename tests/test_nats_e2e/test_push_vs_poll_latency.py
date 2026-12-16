@@ -119,7 +119,7 @@ class _LatencyTrials:
 
     Not a domain entity biff ships — a throwaway measurement harness
     scoped to this one test module, so it lives here rather than in
-    ``src/biff/testing``.
+    ``biff.testing``.
     """
 
     __slots__ = ("_client", "_user")

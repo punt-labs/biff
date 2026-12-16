@@ -19,6 +19,7 @@ members = [
     "punt-biff-daemon",
     "punt-biff-harness",
     "punt-biff-mcp",
+    "punt-biff-testing",
     "punt-biff-wire",
 ]
 
@@ -1556,6 +1557,7 @@ dependencies = [
     { name = "punt-biff-daemon" },
     { name = "punt-biff-harness" },
     { name = "punt-biff-mcp" },
+    { name = "punt-biff-testing" },
     { name = "punt-biff-wire" },
     { name = "punt-observe" },
     { name = "pydantic" },
@@ -1613,6 +1615,7 @@ requires-dist = [
     { name = "punt-biff-daemon", editable = "packages/punt-biff-daemon" },
     { name = "punt-biff-harness", editable = "packages/punt-biff-harness" },
     { name = "punt-biff-mcp", editable = "packages/punt-biff-mcp" },
+    { name = "punt-biff-testing", editable = "packages/punt-biff-testing" },
     { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
@@ -1794,6 +1797,27 @@ requires-dist = [
     { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
     { name = "typer", specifier = ">=0.15.0,<1" },
+]
+
+[[package]]
+name = "punt-biff-testing"
+version = "1.28.1"
+source = { editable = "packages/punt-biff-testing" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "mcp" },
+    { name = "punt-biff-client" },
+    { name = "punt-biff-mcp" },
+    { name = "punt-biff-wire" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastmcp", specifier = ">=4.2.0,<4.3" },
+    { name = "mcp", specifier = ">=2.3.0,<3" },
+    { name = "punt-biff-client", editable = "packages/punt-biff-client" },
+    { name = "punt-biff-mcp", editable = "packages/punt-biff-mcp" },
+    { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
 ]
 
 [[package]]

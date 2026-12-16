@@ -1934,7 +1934,7 @@ capturing during `initialize` — the earliest possible point.
 
 ### Test Infrastructure
 
-- **`src/biff/testing/notifications.py`** — Reusable `NotificationTracker`
+- **`packages/punt-biff-testing/src/biff/testing/notifications.py`** — Reusable `NotificationTracker`
   (`MessageHandler` subclass that counts `tool_list_changed` notifications).
   Exported from `biff.testing`.
 - **`tests/test_nats_e2e/conftest.py`** — `kai_tracked` and `eric_tracked`
