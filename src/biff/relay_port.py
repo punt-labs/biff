@@ -19,14 +19,14 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from biff.models import (
+    from biff.session_edit import SessionEdit
+    from biff.wire.models import (
         Message,
         SessionEvent,
         UnreadSummary,
         UserSession,
         WallPost,
     )
-    from biff.session_edit import SessionEdit
 
 SESSION_TTL_SECONDS = 259_200  # 3 days — covers weekends; KV storage retention
 

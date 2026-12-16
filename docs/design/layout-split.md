@@ -1,6 +1,6 @@
 # The layout split: where each module goes and what stands in the way
 
-`docs/design/module-split.csv` assigns every module under `src/biff/` to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree.
+`docs/design/module-split.csv` assigns every module of the `biff` namespace to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree. The 51 modules of the wire distribution's domain ring (49 modules, the `wire` package and its `supervision` subpackage) have moved to `packages/punt-biff-wire/src/biff/wire/`; every other module is still in `src/biff/`.
 
 ## How a module was assigned
 
@@ -14,18 +14,18 @@
 | Distribution | Modules |
 |---|---:|
 | `punt-biff-cli` | 70 |
-| `punt-biff-client` | 30 |
+| `punt-biff-client` | 29 |
 | `punt-biff-daemon` | 152 |
 | `punt-biff-hooks` | 39 |
 | `punt-biff-mcp` | 55 |
 | `punt-biff-testing` | 4 |
-| `punt-biff-wire` | 77 |
+| `punt-biff-wire` | 79 |
 
-The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 77 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
+The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 79 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
 
 ## Imports that cross a boundary
 
-Under the target rules (`punt-biff-wire` imports nothing; the client and the daemon import the wire; the command line, `mcp` and `hooks` import the client and the wire; no one imports the daemon) 21 imports cross a boundary. Each is a change to make before its module moves.
+Under the target rules (`punt-biff-wire` imports nothing; the client and the daemon import the wire; the command line, `mcp` and `hooks` import the client and the wire; no one imports the daemon) 16 imports cross a boundary. Each is a change to make before its module moves.
 
 | From | To | Importer | Imported |
 |---|---|---|---|
@@ -35,11 +35,6 @@ Under the target rules (`punt-biff-wire` imports nothing; the client and the dae
 | cli | hooks | `biff._cli_runtime` | `biff.plugins.claude_code.installer` |
 | cli | hooks | `biff.cli_app` | `biff.plugins.claude_code._hook_cli` |
 | cli | mcp | `biff.cli_app` | `biff.server.entrypoints` |
-| client | daemon | `biff` | `biff.cli_context` |
-| client | daemon | `biff` | `biff.commands` |
-| client | daemon | `biff` | `biff.nats_relay` |
-| client | daemon | `biff` | `biff.relay` |
-| client | daemon | `biff` | `biff.relay_port` |
 | daemon | cli | `biff.nostr_event` | `biff.nostr_attest` |
 | daemon | cli | `biff.nostr_event` | `biff.nostr_crypto` |
 | hooks | cli | `biff.plugins.claude_code._hook_entry` | `biff.caller_stamp` |
@@ -51,7 +46,7 @@ Under the target rules (`punt-biff-wire` imports nothing; the client and the dae
 | hooks | cli | `biff.plugins.claude_code.installer` | `biff.plugins.contract` |
 | hooks | cli | `biff.plugins.claude_code.launch_flag` | `biff.caller_stamp` |
 
-The five imports from the package root are its relay exports, removed in step 4 of PL-2066. The other sixteen are:
+The package root `biff` has no code: the namespace is shared by every distribution, so `from biff import X` no longer works. The sixteen imports are:
 
 - `hooks` to `cli` (eight): modules the hooks and the command line both use, such as `caller_stamp`, `plugins.contract` and `_enablement_rollback`. They move to `punt-biff-client`.
 - `cli` to `hooks`, `mcp` and `daemon` (six): the command line's entry points mount the status line, the hook command, the MCP server and biffd's own commands. They leave with the entry points (PL-2078) or become separate programs.

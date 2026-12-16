@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.models import Message
 from biff.nats_relay import NatsRelay
+from biff.wire.models import Message
 
 pytestmark = pytest.mark.nats_local
 

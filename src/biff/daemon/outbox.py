@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Callable, Sequence
 
-    from biff.models import Message
+    from biff.wire.models import Message
 
 __all__ = ["Outbox"]
 

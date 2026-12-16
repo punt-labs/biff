@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.models import UserSession
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.channel_check_ask import DaemonAsk
 from biff.plugins.claude_code.doctor_checks import DoctorChecks
+from biff.wire.models import UserSession
 from tests.test_subprocess.test_channel_check import _session_key, repo_name
 from tests.test_subprocess.test_channel_mode import _Server
 

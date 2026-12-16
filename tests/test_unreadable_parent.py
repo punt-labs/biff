@@ -20,7 +20,7 @@ from biff._entry import Entry
 from biff._vendored_guide import VendoredGuide
 from biff.ci_workflow import check_workflow_destination
 from biff.enablement import RepoEnablement
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from collections.abc import Generator

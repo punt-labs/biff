@@ -15,10 +15,10 @@ from biff.cli_context import CliContext
 from biff.commands.wall import wall
 from biff.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
 from biff.enablement import RepoEnablement
-from biff.marker_paths import Scope
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.relay_check import LocalRelayCheck
+from biff.wire.marker_paths import Scope
+from biff.wire.models import BiffConfig
 
 _WORKFLOW = Path(".github") / "workflows" / "biff-notify.yml"
 

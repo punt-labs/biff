@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands.wall_broadcast import broadcast_wall_to_repos
-from biff.models import WallPost
-from biff.wall_format import (
+from biff.wire.command_result import CommandResult
+from biff.wire.models import WallPost
+from biff.wire.wall_format import (
     format_wall,
     format_wall_confirmation,
     parse_duration,

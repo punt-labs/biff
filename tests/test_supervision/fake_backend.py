@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.supervision.errors import ServiceActionFailedError
+from biff.wire.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
     from pathlib import Path

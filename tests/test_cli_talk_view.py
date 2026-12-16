@@ -14,12 +14,12 @@ from typing import Literal
 import pytest
 
 from biff.cli_talk_view import TalkView
-from biff.line_report import LineReport
 from biff.repl_display import ReplDisplay
-from biff.talk_reading import TalkReading
-from biff.talk_types import TalkNotification
-from biff.talk_wire import WireInvite, WireMessage
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.line_report import LineReport
+from biff.wire.talk_reading import TalkReading
+from biff.wire.talk_types import TalkNotification
+from biff.wire.talk_wire import WireInvite, WireMessage
+from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._reading import quiet_reading
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")

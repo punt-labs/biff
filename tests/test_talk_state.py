@@ -21,7 +21,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from biff import talk_state
-from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.nats_relay import NatsRelay
 from biff.pending_invites import MAX_PENDING_INVITES, Restored
 from biff.relay import LocalRelay
@@ -30,7 +29,8 @@ from biff.talk_handoff import Handoff
 from biff.talk_queue import MAX_TALK_QUEUE
 from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
-from biff.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
+from biff.wire.invite_expiry import PENDING_INVITE_TTL
+from biff.wire.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
 from tests._unused import unused
 
 MY_USER = "kai"

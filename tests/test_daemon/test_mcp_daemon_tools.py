@@ -31,7 +31,6 @@ from biff.markers import (
     read_wall_marker,
     write_wall_marker,
 )
-from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.dormant_guard import DISABLED_NOTICE
@@ -39,9 +38,10 @@ from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.server_factory import ServerFactory
-from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
-from biff.unread import read_session_unread
+from biff.wire.models import BiffConfig, WallPost
+from biff.wire.session_routing import SessionRouting
+from biff.wire.unread import read_session_unread
 from tests._daemon_rig import (
     REPO,
     DaemonCaller,

@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from biff.models import RelayConnectError
 from biff.nats_relay import NatsRelay
+from biff.wire.models import RelayConnectError
 
 
 def _failing_relay(monkeypatch: pytest.MonkeyPatch) -> NatsRelay:

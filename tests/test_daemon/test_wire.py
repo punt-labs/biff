@@ -8,8 +8,8 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedOK
 
 from biff.daemon.wire import POLICY_VIOLATION, Wire
-from biff.frame_reply import Reply
-from biff.frames import Frames
+from biff.wire.frame_reply import Reply
+from biff.wire.frames import Frames
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

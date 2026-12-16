@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 from biff import _enablement_artifacts
 from biff._enablement_artifacts import CheckoutArtifacts
-from biff.marker_paths import Scope
 from biff.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
+from biff.wire.marker_paths import Scope
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:

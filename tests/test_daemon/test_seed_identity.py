@@ -9,8 +9,8 @@ import pytest
 
 from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.seed_record import SeedRecord
-from biff.frame_client import Hello
-from biff.relay_seed import RelaySeed
+from biff.wire.frame_client import Hello
+from biff.wire.relay_seed import RelaySeed
 
 if TYPE_CHECKING:
     from pathlib import Path

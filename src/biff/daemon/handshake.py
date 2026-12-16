@@ -10,14 +10,14 @@ from websockets.exceptions import ConnectionClosed
 
 from biff.daemon.refusal import HandshakeRefusedError, RefusalError
 from biff.daemon.resolver import ResolveError
-from biff.frame_base import PROTOCOL_VERSION
-from biff.frame_client import Hello
-from biff.frame_proof import Challenge, Handshake, Proof
-from biff.frame_reply import ErrorCode, Reply
-from biff.frames import FrameError, Frames
-from biff.log_hint import LOG_HINT
 from biff.relay_errors import RELAY_ERRORS
-from biff.relay_seed import RelayConflictError, RelaySeed
+from biff.wire.frame_base import PROTOCOL_VERSION
+from biff.wire.frame_client import Hello
+from biff.wire.frame_proof import Challenge, Handshake, Proof
+from biff.wire.frame_reply import ErrorCode, Reply
+from biff.wire.frames import FrameError, Frames
+from biff.wire.log_hint import LOG_HINT
+from biff.wire.relay_seed import RelayConflictError, RelaySeed
 
 if TYPE_CHECKING:
     from pydantic import JsonValue

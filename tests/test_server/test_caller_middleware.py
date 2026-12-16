@@ -12,10 +12,10 @@ from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CallerIdentity
 from biff.checkout import Checkout
-from biff.models import BiffConfig
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
 from biff.testing.caller import StampedClient
+from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, rig
 
 __all__ = ["rig"]

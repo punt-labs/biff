@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast, final
 from urllib.parse import urlsplit
 
-from biff.scrub import Scrub
+from biff.wire.scrub import Scrub
 
 if TYPE_CHECKING:
-    from biff.models import BiffConfig, RelayAuth
+    from biff.wire.models import BiffConfig, RelayAuth
 
 __all__ = ["NO_IDENTITY", "RELAY_PREFIX", "RelayIdentity"]
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from biff.models import BiffConfig
-from biff.session_routing import SessionRouting
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._state import create_state, session_key_of
 from tests._unused import unused
 

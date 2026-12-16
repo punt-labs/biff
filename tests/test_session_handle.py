@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionIdError, SessionRouting
+from biff.wire.session_routing import SessionIdError, SessionRouting
 
 
 def test_write_creates_private_handle_file(tmp_path: Path) -> None:

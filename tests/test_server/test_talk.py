@@ -10,16 +10,21 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import biff.commands.talk as talk_commands
-from biff._formatting import HEADER_PREFIX
 from biff.commands.session_address import SessionAddress
 from biff.commands.talk_read import TalkReadout
-from biff.line_notes import LineNotes
-from biff.models import Message, UserSession
 from biff.nats_relay import NatsRelay
 from biff.server.talk_description import TalkDescription
-from biff.talk_reading import TalkStanding
 from biff.talk_state import TalkState
-from biff.talk_types import AgentDrain, PendingInvite, TalkNotification, TalkPhase
+from biff.wire._formatting import HEADER_PREFIX
+from biff.wire.line_notes import LineNotes
+from biff.wire.models import Message, UserSession
+from biff.wire.talk_reading import TalkStanding
+from biff.wire.talk_types import (
+    AgentDrain,
+    PendingInvite,
+    TalkNotification,
+    TalkPhase,
+)
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:

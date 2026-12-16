@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.marker_paths import Scope
-    from biff.models import RelayAuth
     from biff.plugins.activation_journal import ActivationJournal
     from biff.plugins.artifacts_port import CheckoutArtifactStore
     from biff.plugins.contract import CheckResult
+    from biff.wire.marker_paths import Scope
+    from biff.wire.models import RelayAuth
 
 __all__ = ["CheckoutDeployments"]
 

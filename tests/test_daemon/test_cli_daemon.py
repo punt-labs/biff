@@ -12,7 +12,6 @@ from biff._stdlib import biff_data_dir
 from biff.cli_daemon import DaemonCommand
 from biff.client.errors import DaemonUnreachableError
 from biff.client.nudge import DaemonNudge
-from biff.command_result import CommandResult
 from biff.daemon import methods as methods_module
 from biff.daemon.methods import Methods
 from biff.daemon.read_method import Outcome
@@ -20,8 +19,9 @@ from biff.daemon.session_store import CliSessionStore
 from biff.markers import PlanGate
 from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
-from biff.supervision.health import HealthProbes
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.command_result import CommandResult
+from biff.wire.supervision.health import HealthProbes
+from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._unused import unused
 
 if TYPE_CHECKING:

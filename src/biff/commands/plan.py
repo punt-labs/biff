@@ -8,7 +8,7 @@ from biff.commands.plan_source import PlanWrite
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext
-    from biff.command_result import CommandResult
+    from biff.wire.command_result import CommandResult
 
 
 async def plan(ctx: CliContext, message: str) -> CommandResult:

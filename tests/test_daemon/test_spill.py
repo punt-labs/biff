@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from biff.command_result import CommandResult
 from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.handback import Handback
 from biff.daemon.outbox import Outbox
@@ -26,12 +25,13 @@ from biff.daemon.server import BiffDaemon
 from biff.daemon.spill import Spill
 from biff.daemon.spill_entry import Held, Spilled
 from biff.daemon.spill_file import SpillFile
-from biff.models import BiffConfig, Message
 from biff.nats_relay import (
     _INBOX_DUPLICATE_WINDOW_SECONDS,  # pyright: ignore[reportPrivateUsage]
 )
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
+from biff.wire.command_result import CommandResult
+from biff.wire.models import BiffConfig, Message
 from tests.test_daemon.claude_seats import until
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay

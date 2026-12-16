@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
 from biff.talk_handoff import Handoff
-from biff.talk_types import MAX_BODY_LEN
+from biff.wire.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
     from nats.aio.client import Client as NatsClient

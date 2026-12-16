@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Self, final
 if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
     from biff.daemon.resolver import SessionResolver
-    from biff.frame_client import Hello
-    from biff.relay_seed import RelaySeed
+    from biff.wire.frame_client import Hello
+    from biff.wire.relay_seed import RelaySeed
 
 __all__ = ["CredentialsHomeResolver"]
 

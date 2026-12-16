@@ -20,12 +20,12 @@ from biff.daemon.session_host import LEASE, RETENTION, SessionHost
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionStore
-from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
-from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
-from biff.session_record import CliSessionEndedError, CliSessionRecord
-from biff.session_routing import SessionRouting
 from biff.session_store_port import SessionStore
+from biff.wire.models import BiffConfig, Message, UserSession
+from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
+from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
+from biff.wire.session_routing import SessionRouting
 
 HOST = "host1"
 

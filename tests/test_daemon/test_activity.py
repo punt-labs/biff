@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.models import Message
 from biff.relay import LocalRelay
-from biff.session_routing import SessionRouting
+from biff.wire.models import Message
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from datetime import datetime

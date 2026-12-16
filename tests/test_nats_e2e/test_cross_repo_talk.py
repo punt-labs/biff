@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import nats as nats_lib
 import pytest
 
-from biff.models import BiffConfig
+from biff.wire.models import BiffConfig
 from tests._state import session_key_of
 
 if TYPE_CHECKING:

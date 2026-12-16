@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness

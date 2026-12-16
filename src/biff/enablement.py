@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_plugins import CheckoutPlugins
 from biff.incomplete_restores import IncompleteRestores
-from biff.marker_paths import Scope, enabled_marker_path, scope_dir
+from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
     from pathlib import Path

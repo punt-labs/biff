@@ -12,9 +12,9 @@ from biff.config import ResolvedConfig
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
 from biff.daemon.session_store import CliSessionStore
-from biff.models import BiffConfig
-from biff.session_record import CliSessionRecord, SessionOwner
 from biff.session_selector_factory import SessionSelectorFactory
+from biff.wire.models import BiffConfig
+from biff.wire.session_record import CliSessionRecord, SessionOwner
 
 T0 = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 

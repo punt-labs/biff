@@ -7,11 +7,11 @@ from typing import cast
 
 import pytest
 
-from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
 from biff.commands.wall import wall
-from biff.models import BiffConfig, WallPost
 from biff.relay import LocalRelay
+from biff.wire._formatting import TABLE_WIDTH, visible_width
+from biff.wire.models import BiffConfig, WallPost
 
 
 class TestWall:

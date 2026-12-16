@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, final
 
-from biff.sender_text import SenderText
-from biff.talk_types import TalkPhase
-from biff.tty import format_address, is_talk_address
+from biff.wire.sender_text import SenderText
+from biff.wire.talk_types import TalkPhase
+from biff.wire.tty import format_address, is_talk_address
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from biff.server.arrivals_snapshot import ArrivalsSnapshot
-    from biff.talk_types import PendingInvite
+    from biff.wire.talk_types import PendingInvite
 
 __all__ = ["TALK_BASE_DESCRIPTION", "TalkDescription"]
 

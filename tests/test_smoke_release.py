@@ -23,7 +23,7 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 def test_help_prints_usage() -> None:
     result = _run("--help")
     assert result.returncode == 0
-    assert "candidate VERSION WHEEL" in result.stdout
+    assert "candidate VERSION WHEEL..." in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -36,10 +36,18 @@ def test_unknown_mode_or_arity_is_a_usage_error(args: tuple[str, ...]) -> None:
     assert "Usage:" in result.stderr
 
 
-def test_candidate_needs_exactly_one_wheel() -> None:
+def test_candidate_needs_its_wheels() -> None:
     result = _run("candidate", "1.0.0")
     assert result.returncode == 1
-    assert "Pass exactly one candidate wheel" in result.stderr
+    assert "Pass the candidate wheels" in result.stderr
+
+
+def test_candidate_checks_every_wheel(tmp_path: Path) -> None:
+    wheel = tmp_path / "punt_biff-1.0.0-py3-none-any.whl"
+    wheel.write_bytes(b"")
+    result = _run("candidate", "1.0.0", str(wheel), str(tmp_path / "punt_biff_wire.whl"))
+    assert result.returncode == 1
+    assert "Expected an existing wheel" in result.stderr
 
 
 def test_candidate_rejects_a_missing_wheel(tmp_path: Path) -> None:

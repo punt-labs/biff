@@ -6,15 +6,15 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self, final
 
-from biff.models import SessionEvent, UserSession
 from biff.relay_errors import RELAY_ERRORS
 from biff.session_registry import ResumableName
-from biff.tty import get_hostname
+from biff.wire.models import SessionEvent, UserSession
+from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:
-    from biff.models import BiffConfig
     from biff.relay_port import Relay
-    from biff.session_routing import SessionRouting
+    from biff.wire.models import BiffConfig
+    from biff.wire.session_routing import SessionRouting
 
 __all__ = ["PresenceRow"]
 

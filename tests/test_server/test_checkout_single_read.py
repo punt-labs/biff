@@ -16,10 +16,10 @@ from fastmcp.exceptions import ToolError
 
 from biff._stdlib import is_enabled
 from biff.caller_identity import CallerIdentity
-from biff.models import BiffConfig
 from biff.server import app
 from biff.server.state import ServerState
-from biff.session_routing import SessionRouting
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._state import create_state
 
 _ON = True

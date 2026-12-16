@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff.commands.session_address import SessionAddress
-from biff.tty import parse_address
+from biff.wire.tty import parse_address
 
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
-    from biff.talk_types import PendingInvite
+    from biff.wire.talk_types import PendingInvite
 
 __all__ = ["TalkTarget"]
 

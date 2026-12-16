@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Self, final
 
 from biff.daemon.refusal import RefusalError
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 __all__ = ["RunLedger"]
 

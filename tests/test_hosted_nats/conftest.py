@@ -34,8 +34,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import pytest_asyncio
 
-from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
+from biff.wire.models import BiffConfig, RelayAuth
 from tests._daemon_rig import DaemonCaller, DaemonRig, running
 from tests._transcripts import save_if_marked
 

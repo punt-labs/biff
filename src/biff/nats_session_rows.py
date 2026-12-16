@@ -11,8 +11,8 @@ from nats.js.errors import (
     KeyWrongLastSequenceError,
 )
 
-from biff.models import UserSession
 from biff.session_edit import SessionChangedError
+from biff.wire.models import UserSession
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable

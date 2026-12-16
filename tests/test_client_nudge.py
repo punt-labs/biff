@@ -21,9 +21,9 @@ from biff.client.nudge import (
 )
 from biff.run_dir import RunDir
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import ServiceActionFailedError
-from biff.supervision.health import HealthProbe
 from biff.supervision.starter import HostStarter
+from biff.wire.supervision.errors import ServiceActionFailedError
+from biff.wire.supervision.health import HealthProbe
 from tests._unused import unused
 from tests.test_supervision.fake_backend import FakeBackend, RaisingBackend
 

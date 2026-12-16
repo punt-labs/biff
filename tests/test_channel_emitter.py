@@ -18,8 +18,6 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.frames import Event
-from biff.models import WallPost
 from biff.server import channel
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel import ChannelLink
@@ -36,6 +34,8 @@ from biff.server.channel_rate import RateLimit
 from biff.server.channel_reading import Reading
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.handshake_delivery import HandshakeDelivery
+from biff.wire.frames import Event
+from biff.wire.models import WallPost
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:

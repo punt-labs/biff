@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, final
 
 from biff.commands.plan_source import PLAN_SOURCES, PlanWrite
 from biff.daemon.refusal import RefusalError
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext
-    from biff.command_result import CommandResult
     from biff.daemon.params import Params
+    from biff.wire.command_result import CommandResult
 
 __all__ = ["PlanMethod"]
 

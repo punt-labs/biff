@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.daemon.talk_feed import TalkClient
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
 
 
 @dataclass(frozen=True)

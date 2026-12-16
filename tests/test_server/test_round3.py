@@ -7,8 +7,8 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from biff.models import Message
 from biff.relay import LocalRelay
+from biff.wire.models import Message
 
 if TYPE_CHECKING:
     import pytest

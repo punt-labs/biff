@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.models import BiffConfig, Message, RelayAuth
 from biff.nats_relay import NatsRelay
+from biff.wire.models import BiffConfig, Message, RelayAuth
 from tests._daemon_relays import DaemonRelays
 from tests._daemon_rig import running
 

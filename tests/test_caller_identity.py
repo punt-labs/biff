@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from biff.caller_identity import CallerIdentity, CallerIdentityError
-from biff.session_id import CLAUDE_CODE_ROLE, derive_routing_id
+from biff.wire.session_id import CLAUDE_CODE_ROLE, derive_routing_id
 
 
 def test_valid_wire_value_parses() -> None:

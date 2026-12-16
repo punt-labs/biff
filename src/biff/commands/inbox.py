@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from biff.cli_context import CliContext
-    from biff.models import Message
+    from biff.wire.models import Message
 
 __all__ = ["Inbox"]
 

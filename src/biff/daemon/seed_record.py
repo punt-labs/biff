@@ -6,7 +6,7 @@ import logging
 import os
 from typing import TYPE_CHECKING, Self, final
 
-from biff.relay_seed import RelaySeed
+from biff.wire.relay_seed import RelaySeed
 
 if TYPE_CHECKING:
     from pathlib import Path

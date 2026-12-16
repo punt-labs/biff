@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import pathlib
 
-from biff import _stdlib, git_repo, git_root
+from biff import _stdlib, git_repo
 from biff.plugins.claude_code.hints import repo_common_root
+from biff.wire import git_root
 
 logger = logging.getLogger(__name__)
 
@@ -31,16 +32,14 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
     Returns an empty list when there is no git root or no active dir.
     """
-    repo_root = git_root.find_git_root(_payload_cwd(data))
-    if repo_root is None:
+    if (repo_root := git_root.find_git_root(_payload_cwd(data))) is None:
         return []
     current_repo = git_repo.sanitize_repo_name(
         git_repo.get_repo_slug(repo_root) or repo_root.name
     )
     current_worktree = repo_common_root(data)
 
-    adir = _stdlib.active_dir()
-    if not adir.is_dir():
+    if not (adir := _stdlib.active_dir()).is_dir():
         return []
 
     return [

@@ -26,7 +26,7 @@ def _recipe(target: str) -> str:
 
 def test_full_report_includes_non_gating_design_scan() -> None:
     report = _makefile().split("\nreport:", 1)[1].split("\nformat:", 1)[0]
-    assert '\t-uv run oo-ratchet design list "$(SRC)"\n' in report
+    assert "\t-uv run oo-ratchet design list\n" in report
 
 
 def test_check_runs_the_enforced_design_gate() -> None:
@@ -34,7 +34,7 @@ def test_check_runs_the_enforced_design_gate() -> None:
     assert "check-design" in check.split()
     recipe = _recipe("check-design")
     assert (
-        '\tuv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}" '
+        '\tuv run oo-ratchet design check --base-ref "$${DESIGN_BASE}" '
         '$(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")' in recipe
     )
     assert "DESIGN_BASE ?= origin/main" in _makefile()
@@ -161,7 +161,7 @@ async def test_gate_reports_and_keeps_the_status(
     stdout, stderr = await process.communicate()
     assert (process.returncode == 0) == (status == 0), stderr.decode()
     assert argv_log.read_text().strip() == (
-        f"run oo-ratchet design check src/biff/ --base-ref {base}"
+        f"run oo-ratchet design check --base-ref {base}"
     )
     report = summary.read_text()
     assert report.startswith(f"Earlier step\n### {STEP}")
@@ -208,7 +208,7 @@ async def test_the_policy_label_measures_layers_against_the_base(
     _, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
     base_table = tmp_path / "base-layers.toml"
-    expected = "run oo-ratchet design check src/biff/ --base-ref HEAD"
+    expected = "run oo-ratchet design check --base-ref HEAD"
     if label == "true":
         expected += f" --layers {base_table}"
         assert "[tool.oo-ratchet.layers." in base_table.read_text()
@@ -250,7 +250,7 @@ async def test_local_gate_defaults_to_origin_main(
     _, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
     assert argv_log.read_text().strip() == (
-        "run oo-ratchet design check src/biff/ --base-ref origin/main"
+        "run oo-ratchet design check --base-ref origin/main"
     )
 
 

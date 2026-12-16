@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from biff.mailbox_line import parse_mailbox_line
-from biff.models import Message
+from biff.wire.models import Message
 
 
 def _message_json() -> str:

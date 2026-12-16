@@ -10,15 +10,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff._formatting import HEADER_PREFIX
 from biff.cli_daemon import Answer, DaemonCommand
 from biff.cli_link import DaemonLink
 from biff.cli_repl import ReplSession
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
 from biff.repl_guard import ReplGuard
-from biff.talk_reading import TalkReading
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire._formatting import HEADER_PREFIX
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.talk_reading import TalkReading
+from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._unused import unused
 from tests.test_daemon.terminal import Screen, Typist, eventually
 

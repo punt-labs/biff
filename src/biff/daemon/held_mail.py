@@ -10,7 +10,7 @@ from biff.relay_errors import RELAY_ERRORS
 
 if TYPE_CHECKING:
     from biff.daemon.sessions import Session
-    from biff.models import Message
+    from biff.wire.models import Message
 
 __all__ = ["refile_held_mail"]
 

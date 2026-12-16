@@ -17,8 +17,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import biff.nats_relay as nats_relay_module
-from biff.models import Message, SessionEvent, UserSession, WallPost
 from biff.nats_relay import NatsRelay
+from biff.wire.models import Message, SessionEvent, UserSession, WallPost
 
 if TYPE_CHECKING:
     from nats.aio.client import Client as NatsClient

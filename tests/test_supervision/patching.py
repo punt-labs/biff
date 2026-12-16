@@ -12,10 +12,10 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from biff.supervision.backend import ServiceBackend
     from biff.supervision.holder import Holder
     from biff.supervision.port import PortState
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.backend import ServiceBackend
+    from biff.wire.supervision.spec import ServiceSpec
 
 
 def host_is(monkeypatch: pytest.MonkeyPatch, found: Detection) -> None:

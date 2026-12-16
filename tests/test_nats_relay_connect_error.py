@@ -20,8 +20,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.errors import Error as NatsError
 
-from biff.models import RelayAuth, RelayConnectError
 from biff.nats_relay import NatsRelay
+from biff.wire.models import RelayAuth, RelayConnectError
 
 _S3_BEARER = "s3cret-token"
 

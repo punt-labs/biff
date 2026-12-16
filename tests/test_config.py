@@ -19,7 +19,7 @@ from biff.config import (
 )
 from biff.git_repo import _parse_repo_slug, get_repo_slug, sanitize_repo_name
 from biff.identity import GitHubIdentity
-from biff.models import RelayAuth
+from biff.wire.models import RelayAuth
 
 from ._config_fields import extract_biff_fields
 from ._identity_fixtures import write_gitmodules_ethos

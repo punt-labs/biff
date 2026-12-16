@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from biff.models import RelayAuth
 from biff.relay_reach import RelayReach
+from biff.wire.models import RelayAuth
 
 _S3_BEARER = "s3cret-token"
 

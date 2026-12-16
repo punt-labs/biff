@@ -55,13 +55,15 @@ class TestSelectTests:
         assert select_tests(_ROOT, set()) == []
 
     def test_a_changed_test_runs_itself(self) -> None:
-        path = Path("tests/test_tty.py")
+        path = Path("packages/punt-biff-wire/tests/test_tty.py")
         assert select_tests(_ROOT, {path}) == [path]
 
     def test_a_changed_module_runs_its_importers(self) -> None:
-        selected = select_tests(_ROOT, {Path("src/biff/tty.py")})
+        selected = select_tests(
+            _ROOT, {Path("packages/punt-biff-wire/src/biff/wire/tty.py")}
+        )
         assert selected is not None
-        assert Path("tests/test_tty.py") in selected
+        assert Path("packages/punt-biff-wire/tests/test_tty.py") in selected
 
     @pytest.mark.parametrize(
         "path",

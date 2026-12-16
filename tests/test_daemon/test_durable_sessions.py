@@ -23,7 +23,7 @@ from biff.daemon.session_restore import SessionRestore
 from biff.daemon.session_sweep import SessionSweeper
 from biff.daemon.sessions import SessionTable
 from biff.relay import LocalRelay
-from biff.session_id import CLAUDE_CODE_ROLE
+from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import ConsumingLogging, seat, until
 from tests.test_daemon.conftest import FakeResolver
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
     from biff.daemon.relays import ResolvedSession
     from biff.daemon.resolver import SessionResolver
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
 

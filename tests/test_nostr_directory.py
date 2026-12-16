@@ -8,8 +8,8 @@ import pytest
 import yaml
 
 from biff import nostr_directory
-from biff.models import UserSession
 from biff.nostr_directory import LOOKUP_FAILED, EthosExt, NostrDirectory, SessionKeys
+from biff.wire.models import UserSession
 
 
 class _FakeEthos:

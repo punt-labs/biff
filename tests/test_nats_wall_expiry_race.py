@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from nats.js.errors import BadRequestError, KeyNotFoundError
 
-from biff.models import WallPost
 from biff.nats_relay import NatsRelay
+from biff.wire.models import WallPost
 
 if TYPE_CHECKING:
     from collections.abc import Callable

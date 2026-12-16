@@ -16,18 +16,18 @@ from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, RequestTimeoutError
 from biff.client.identity import ClientIdentity
 from biff.daemon.wire import Wire
-from biff.frame_reply import Reply
-from biff.frames import Frames
 from biff.relay import LocalRelay
+from biff.wire.frame_reply import Reply
+from biff.wire.frames import Frames
 from tests.test_daemon.consuming import ConsumingRelay
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.frame_proof import Proof
-    from biff.frames import AnyFrame, Event
-    from biff.models import Message, UnreadSummary
+    from biff.wire.frame_proof import Proof
+    from biff.wire.frames import AnyFrame, Event
+    from biff.wire.models import Message, UnreadSummary
     from tests.test_daemon.conftest import Harness
 
 _PULL_CAP = 100

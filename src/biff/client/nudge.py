@@ -19,15 +19,15 @@ import time
 from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import ServiceActionFailedError
-from biff.supervision.health import HealthProbes
+from biff.wire.supervision.errors import ServiceActionFailedError
+from biff.wire.supervision.health import HealthProbes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.run_dir_port import RunFiles
-    from biff.supervision.spec import ServiceSpec
     from biff.supervision.start_outcome import StartOutcome
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = [
     "DaemonDidNotStartError",

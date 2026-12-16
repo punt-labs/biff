@@ -23,12 +23,12 @@ from typing import Self, final
 
 from biff.channel_timer import OneShotTimer
 from biff.channel_unavailable import ChannelUnavailableError
-from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_content import EventKind
 from biff.server.channel_gate import Gate, ReadinessGate
 from biff.server.channel_rate import RateLimit, RateWindow
 from biff.server.channel_reading import ArrivalReader, EventSink, Reading
+from biff.wire.failure_log import TRANSPORT_ERRORS, EpisodeLog
 
 logger = logging.getLogger(__name__)
 

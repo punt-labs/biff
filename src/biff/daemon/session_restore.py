@@ -13,15 +13,15 @@ from biff.daemon.session_end import RETENTION_SECONDS
 from biff.daemon.session_key import SessionKey
 from biff.daemon.tasks import spawn_supervised
 from biff.relay_errors import RELAY_ERRORS
-from biff.relay_seed import RelayConflictError, RelaySeed
-from biff.session_id import CLAUDE_CODE_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.relay_seed import RelayConflictError, RelaySeed
+from biff.wire.session_id import CLAUDE_CODE_ROLE
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
     from biff.daemon.core import DaemonCore
-    from biff.frame_client import Hello
     from biff.harness_record_port import HarnessRecordStore, KeptSession
+    from biff.wire.frame_client import Hello
 
 __all__ = ["SessionRestore"]
 

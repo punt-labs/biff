@@ -5,14 +5,14 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Self, final
 
-from biff.invite_expiry import PENDING_INVITE_TTL, InviteExpiry
 from biff.pending_invites import PendingInvites, Restoration
 from biff.talk_queue import MAX_TALK_QUEUE, TalkQueue
+from biff.wire.invite_expiry import PENDING_INVITE_TTL, InviteExpiry
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from biff.talk_types import PendingInvite, TalkNotification
+    from biff.wire.talk_types import PendingInvite, TalkNotification
 
 __all__ = ["TalkInbox"]
 

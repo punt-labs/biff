@@ -36,9 +36,15 @@ import pytest
 import pytest_asyncio
 from nats.js.errors import NotFoundError
 
-from biff.models import Message, RelayAuth, SessionEvent, UserSession, WallPost
 from biff.nats_relay import NatsRelay
-from biff.tty import build_session_key
+from biff.wire.models import (
+    Message,
+    RelayAuth,
+    SessionEvent,
+    UserSession,
+    WallPost,
+)
+from biff.wire.tty import build_session_key
 from tests._report import say
 
 pytestmark = [

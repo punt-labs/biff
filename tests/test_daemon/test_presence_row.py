@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.daemon.presence import PresenceRow
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.session_routing import SessionRouting
-from biff.tty import claim_tty_name
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
+from biff.wire.tty import claim_tty_name
 
 if TYPE_CHECKING:
     from pathlib import Path

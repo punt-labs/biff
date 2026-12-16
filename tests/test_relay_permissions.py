@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import Message, UserSession, WallPost
 from biff.relay import LocalRelay
+from biff.wire.models import Message, UserSession, WallPost
 
 
 def _mode(path: Path) -> int:

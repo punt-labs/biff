@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from biff.cli_context import CliContext
 from biff.commands.tty import tty
-from biff.models import UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import UserSession
 
 
 class TestTty:

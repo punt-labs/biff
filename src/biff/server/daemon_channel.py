@@ -10,19 +10,19 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from biff.client.errors import DaemonError
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
-from biff.frame_reply import ErrorCode
 from biff.server.arrivals_snapshot import ArrivalsSnapshot, SnapshotHub
 from biff.server.channel_emitter import ChannelEmitter
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.unloggable import UnloggableError
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.client.connection_port import DaemonConnection
-    from biff.frames import Event
     from biff.server.channel_check import ChannelCheck
     from biff.server.channel_rate import RateLimit
     from biff.server.mcp_link import McpLink
-    from biff.session_routing import SessionRouting
+    from biff.wire.frames import Event
+    from biff.wire.session_routing import SessionRouting
 
 __all__ = ["DaemonChannelFeed"]
 

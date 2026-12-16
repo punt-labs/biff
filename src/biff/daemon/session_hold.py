@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.refusal import RefusalError
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator

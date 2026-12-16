@@ -15,8 +15,11 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from biff import BiffConfig, CliContext, CommandResult, commands
+from biff import commands
+from biff.cli_context import CliContext
 from biff.relay import LocalRelay
+from biff.wire.command_result import CommandResult
+from biff.wire.models import BiffConfig
 
 
 async def main() -> None:

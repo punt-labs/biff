@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.commands.session_address import SessionAddress
-from biff.models import UserSession
+from biff.wire.models import UserSession
 
 
 def test_the_exact_tty_wins_over_a_tty_name() -> None:

@@ -20,14 +20,14 @@ from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
-from biff.frame_reply import ErrorCode
-from biff.frames import Event
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.mcp_link import McpLink
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.frames import Event
+from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus
 

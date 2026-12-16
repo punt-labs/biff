@@ -13,7 +13,7 @@ from nats.aio.client import Client as NatsClient
 
 from biff.daemon.relay_identity import NO_IDENTITY, RELAY_PREFIX, RelayIdentity
 from biff.daemon.seed_key import SeedKey
-from biff.models import BiffConfig, RelayAuth
+from biff.wire.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -11,7 +11,7 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR
 
 from biff.marker_error import UnreadableMarkerError
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 logger = logging.getLogger(__name__)
 

@@ -13,12 +13,12 @@ from biff.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, DaemonUnreachableError
 from biff.client.identity import ClientIdentity
-from biff.frame_reply import ErrorCode
-from biff.models import BiffConfig
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.server_factory import ServerFactory
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig
 from tests._state import create_state
 
 if TYPE_CHECKING:

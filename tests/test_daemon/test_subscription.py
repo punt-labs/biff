@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from biff.frames import Event
+from biff.wire.frames import Event
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient

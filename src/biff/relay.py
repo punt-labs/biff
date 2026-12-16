@@ -35,16 +35,16 @@ from pydantic import ValidationError
 from biff.atomic_file import AtomicFile
 from biff.local_tty_names import LocalTtyNames
 from biff.mailbox_line import parse_mailbox_line
-from biff.models import (
+from biff.relay_config import RelayLocation
+from biff.relay_port import SESSION_TTL_SECONDS
+from biff.wire.models import (
     Message,
     SessionEvent,
     UnreadSummary,
     UserSession,
     WallPost,
 )
-from biff.relay_config import RelayLocation
-from biff.relay_port import SESSION_TTL_SECONDS
-from biff.tty import build_session_key
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
     from biff.session_edit import RowChange, SessionEdit

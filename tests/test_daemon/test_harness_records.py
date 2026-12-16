@@ -18,8 +18,8 @@ from biff.daemon.harness_records import (
 )
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
-from biff.frame_client import Hello
-from biff.session_id import CLAUDE_CODE_ROLE
+from biff.wire.frame_client import Hello
+from biff.wire.session_id import CLAUDE_CODE_ROLE
 
 if TYPE_CHECKING:
     from pathlib import Path

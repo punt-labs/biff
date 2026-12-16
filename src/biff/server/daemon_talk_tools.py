@@ -15,8 +15,8 @@ from fastmcp.exceptions import ToolError
 
 from biff.server.dormant_guard import track_activity
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.talk_reading import TalkReading
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.talk_reading import TalkReading
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from biff.server.daemon_descriptions import DaemonDescriptions
     from biff.server.mcp_link import Reply
     from biff.server.state import ServerState
-    from biff.talk_reading import Phase
+    from biff.wire.talk_reading import Phase
 
 __all__ = ["DaemonTalkTools"]
 

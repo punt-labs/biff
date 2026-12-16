@@ -8,12 +8,12 @@ import time
 from datetime import timedelta
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, cast, final
 
-from biff.command_result import CommandResult
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.relay_identity import NO_IDENTITY, RelayIdentity
 from biff.daemon.spill_entry import Held, Spilled, SpillKey, Tries
 from biff.relay_errors import RELAY_ERRORS
-from biff.relay_seed import RelayConflictError
+from biff.wire.command_result import CommandResult
+from biff.wire.relay_seed import RelayConflictError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 
     from biff.daemon.core import DaemonCore
     from biff.daemon.sessions import Session
-    from biff.models import BiffConfig, Message
     from biff.relay_port import Relay
+    from biff.wire.models import BiffConfig, Message
 
 __all__ = ["Spill"]
 

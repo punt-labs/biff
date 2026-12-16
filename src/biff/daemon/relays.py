@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.activation_source import ActivationSource
 from biff.daemon.refusal import RefusalError
-from biff.frame_reply import ErrorCode
 from biff.key_source import KeySource
-from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
 from biff.role_source import RoleSource
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import yaml
 
-from biff.session_routing import ID_RE
+from biff.wire.session_routing import ID_RE
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

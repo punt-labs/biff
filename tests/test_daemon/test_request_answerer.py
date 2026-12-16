@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 from biff.daemon.request_answerer import RequestAnswerer
-from biff.frame_reply import ErrorCode, Reply, ReplyError
+from biff.wire.frame_reply import ErrorCode, Reply, ReplyError
 
 if TYPE_CHECKING:
     import pytest

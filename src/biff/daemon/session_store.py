@@ -16,13 +16,13 @@ from typing import Self
 from biff._stdlib import biff_data_dir
 from biff.daemon.session_lock import SessionLock
 from biff.daemon.session_pointer import CurrentPointer
-from biff.session_record import (
+from biff.wire.session_record import (
     CLI_ID_HEX_CHARS,
     CLI_ID_PREFIX,
     CLI_ID_RE,
     CliSessionRecord,
 )
-from biff.session_routing import ID_RE, MAX_ID_LENGTH, SessionIdError
+from biff.wire.session_routing import ID_RE, MAX_ID_LENGTH, SessionIdError
 
 logger = logging.getLogger(__name__)
 

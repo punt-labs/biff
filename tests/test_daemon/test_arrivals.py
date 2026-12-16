@@ -19,7 +19,7 @@ from tests.test_daemon.consuming import ConsumingRelay
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
-    from biff.frames import Event
+    from biff.wire.frames import Event
     from tests.test_daemon.conftest import Harness
 
 _WAIT = 5.0

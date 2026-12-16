@@ -11,7 +11,7 @@ import pytest
 from biff.daemon import disk_resolver as resolver_module
 from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.resolver import ResolveError
-from biff.frame_client import Hello
+from biff.wire.frame_client import Hello
 
 if TYPE_CHECKING:
     from collections.abc import Callable

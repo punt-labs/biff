@@ -10,11 +10,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from biff.supervision.errors import ServiceActionFailedError
 from biff.supervision.runner import Supervisor
+from biff.wire.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["LaunchdBackend"]
 

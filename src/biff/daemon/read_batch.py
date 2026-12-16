@@ -11,7 +11,7 @@ from pydantic_core import to_jsonable_python
 from biff.history_format import format_read
 
 if TYPE_CHECKING:
-    from biff.models import Message
+    from biff.wire.models import Message
 
 __all__ = ["FLOOR_BYTES", "ReadBatch", "ReadBatcher"]
 

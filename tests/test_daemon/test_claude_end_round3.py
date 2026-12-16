@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 import pytest
 
-from biff.models import Message
 from biff.relay import LocalRelay
+from biff.wire.models import Message
 from tests.test_daemon.claude_seats import (
     LoggingRelay,
     logging_relay,

@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING, Self, cast, final
 
 from biff.daemon.wakes import Wakes
-from biff.talk_types import TalkNotification
+from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:
     from biff.daemon.talk_feed import TalkMessage

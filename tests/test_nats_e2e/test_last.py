@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 import nats
 import pytest
 
-from biff.models import SessionEvent
 from biff.nats_relay import NatsRelay
+from biff.wire.models import SessionEvent
 from tests._state import session_key_of
 
 if TYPE_CHECKING:

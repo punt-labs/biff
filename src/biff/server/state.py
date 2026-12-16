@@ -15,11 +15,11 @@ from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
 from biff.checkout import Checkout
 from biff.display_queue import DisplayQueue
-from biff.models import BiffConfig
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
-from biff.session_routing import SessionRouting
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

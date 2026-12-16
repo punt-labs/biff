@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from biff._formatting import (
+from biff.commands.session_address import SessionAddress
+from biff.history_format import format_read
+from biff.identity import owner_name
+from biff.wire._formatting import (
     ColumnSpec,
     clip_to_width,
     format_idle,
@@ -16,14 +19,11 @@ from biff._formatting import (
     visible_width,
     wrap_cells,
 )
-from biff.commands.session_address import SessionAddress
-from biff.formatting import format_finger, format_finger_multi, format_who
-from biff.history_format import format_read
-from biff.identity import owner_name
-from biff.models import Message, UserSession
-from biff.role_entry import RoleEntry
-from biff.tty import parse_address
-from biff.who_columns import WhoColumns
+from biff.wire.formatting import format_finger, format_finger_multi, format_who
+from biff.wire.models import Message, UserSession
+from biff.wire.role_entry import RoleEntry
+from biff.wire.tty import parse_address
+from biff.wire.who_columns import WhoColumns
 
 
 class TestFormatIdle:
@@ -454,7 +454,7 @@ class TestWhoMgrColumn:
     def test_rejected_candidate_is_logged(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level("DEBUG", logger="biff.who_columns"):
+        with caplog.at_level("DEBUG", logger="biff.wire.who_columns"):
             assert WhoColumns.manager(self._row("", owner_git="Jane Doe")) == ""
         assert "MGR candidate is not an addressable identity" in caplog.text
         assert "Jane Doe" not in caplog.text

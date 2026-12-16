@@ -9,8 +9,8 @@ from biff.cli_context import CliContext
 from biff.commands._messaging import Delivery
 from biff.commands.write import write
 from biff.commands.write_routing import WriteRouter
-from biff.models import BiffConfig, SessionEvent, UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import BiffConfig, SessionEvent, UserSession
 
 from ._relay import WtmpRelay
 

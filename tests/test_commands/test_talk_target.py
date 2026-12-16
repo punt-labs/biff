@@ -6,7 +6,7 @@ import pytest
 
 from biff.cli_context import CliContext
 from biff.commands._talk_target import TalkTarget
-from biff.models import UserSession
+from biff.wire.models import UserSession
 
 _ERIC_KEY = "eric:erichex1"
 

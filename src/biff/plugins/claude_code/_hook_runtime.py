@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 from punt_observe.logging import LoggingSetupError, Role
 
-from biff.logging_config import configure_logging
 from biff.plugins.claude_code._hook_dispatch import run_hook
+from biff.wire.logging_config import configure_logging
 
 
 @dataclass(frozen=True, slots=True)

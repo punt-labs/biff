@@ -10,9 +10,9 @@ from biff.cli_events import EventPump
 from biff.cli_pump_task import PumpTask
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome, TalkUnavailableError
 from biff.client.errors import DaemonError
-from biff.talk_reading import TalkReading
-from biff.unloggable import UnloggableError
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.talk_reading import TalkReading
+from biff.wire.unloggable import UnloggableError
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue

@@ -21,8 +21,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.models import Message
 from biff.nats_relay import NatsRelay
+from biff.wire.models import Message
 
 _LOGGER_NAME = "biff.nats_inbox_fetch"
 _REPLIES = itertools.count()

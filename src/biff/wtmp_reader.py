@@ -12,7 +12,7 @@ from nats.js.api import ConsumerConfig, DeliverPolicy
 from nats.js.errors import NotFoundError
 from pydantic import ValidationError
 
-from biff.models import SessionEvent
+from biff.wire.models import SessionEvent
 
 if TYPE_CHECKING:
     from nats.aio.msg import Msg

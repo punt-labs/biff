@@ -16,15 +16,15 @@ from biff.daemon.read_method import Outcome, ReadMethod
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_methods import SessionMethods
 from biff.daemon.talk_methods import TalkMethods
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.cli_context import CliContext
-    from biff.command_result import CommandResult
     from biff.daemon.sessions import Session, SessionTable
     from biff.session_store_port import SessionStore
+    from biff.wire.command_result import CommandResult
 
 __all__ = ["Methods"]
 

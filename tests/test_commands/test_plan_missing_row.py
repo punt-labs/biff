@@ -6,8 +6,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from biff.commands.plan_source import PlanWrite
-from biff.models import PLAN_MAX_LENGTH, UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import PLAN_MAX_LENGTH, UserSession
 
 if TYPE_CHECKING:
     from pathlib import Path

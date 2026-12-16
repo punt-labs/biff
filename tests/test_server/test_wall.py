@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from biff.models import WallPost
-from biff.wall_format import (
+from biff.wire.models import WallPost
+from biff.wire.wall_format import (
     format_remaining,
     format_wall as _format_wall,
     parse_duration as _parse_duration,

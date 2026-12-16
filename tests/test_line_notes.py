@@ -14,10 +14,10 @@ import pytest
 
 from biff.cli_talk_view import TalkView
 from biff.commands.talk_read import TalkReadout
-from biff.line_notes import LineNotes
-from biff.line_report import LineOutcome, LineReport
-from biff.talk_reading import TalkReading, TalkStanding
-from biff.talk_types import AgentDrain
+from biff.wire.line_notes import LineNotes
+from biff.wire.line_report import LineOutcome, LineReport
+from biff.wire.talk_reading import TalkReading, TalkStanding
+from biff.wire.talk_types import AgentDrain
 from tests._reading import quiet_reading
 
 _MARK = re.compile(r"^(⚠ |Warning: )")

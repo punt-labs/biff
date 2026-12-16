@@ -21,8 +21,8 @@ from typing import cast
 
 from biff import git_repo
 from biff._entry import Entry
-from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.process_run import ProcessRun
+from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 # ── Config helpers ───────────────────────────────────────────────────
 

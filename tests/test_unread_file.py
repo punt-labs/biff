@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from biff.models import UnreadSummary
 from biff.unread_file import MAX_UNREAD_COUNT, write_unread_file
 from biff.unread_status import UnreadStatus
+from biff.wire.models import UnreadSummary
 
 
 def _status(count: int) -> UnreadStatus:

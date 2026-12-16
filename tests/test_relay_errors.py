@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.models import BiffConfig
+from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, RigRepo, config, rig
 
 __all__ = ["config", "rig"]

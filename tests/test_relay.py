@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import Message, UserSession
-from biff.presence_liveness import (
+from biff.relay import LocalRelay
+from biff.wire.models import Message, UserSession
+from biff.wire.presence_liveness import (
     PRESENCE_LIVENESS_SECONDS,
     dead_sessions,
     live_sessions,
 )
-from biff.relay import LocalRelay
 
 
 @pytest.fixture

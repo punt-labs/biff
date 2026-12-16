@@ -7,7 +7,7 @@ from functools import lru_cache
 
 from pydantic import TypeAdapter, ValidationError
 
-from biff.models import Message
+from biff.wire.models import Message
 
 __all__ = ["parse_mailbox_line"]
 

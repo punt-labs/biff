@@ -13,7 +13,7 @@ from pathlib import Path
 
 from biff._stdlib import ensure_real_dir, is_regular_file
 from biff.git_repo import git_query
-from biff.git_root import find_git_root
+from biff.wire.git_root import find_git_root
 
 logger = logging.getLogger(__name__)
 

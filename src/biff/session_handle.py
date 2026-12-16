@@ -7,7 +7,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-from biff.session_routing import SessionRouting
+from biff.wire.session_routing import SessionRouting
 
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600

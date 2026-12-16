@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.daemon.read_method import READ_BUDGET_BYTES, Outcome, ReadMethod
-from biff.frame_base import MAX_FRAME_BYTES
+from biff.wire.frame_base import MAX_FRAME_BYTES
 
 
 def test_the_default_budget_leaves_half_the_frame_for_its_own_fields() -> None:

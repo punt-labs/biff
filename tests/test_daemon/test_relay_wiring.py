@@ -12,10 +12,10 @@ from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.daemon.resolver import ResolveError
-from biff.frame_client import Hello
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.relay_seed import NO_RELAY_SETTINGS
+from biff.wire.frame_client import Hello
+from biff.wire.models import BiffConfig
+from biff.wire.relay_seed import NO_RELAY_SETTINGS
 from tests._resolved import without_checkout
 from tests._unused import unused
 

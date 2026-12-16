@@ -22,12 +22,12 @@ from biff.client.errors import DaemonError, UnprovenDaemonError
 from biff.client.identity import ClientIdentity
 from biff.daemon.handshake import ServerHandshake
 from biff.daemon.refusal import HandshakeRefusedError
-from biff.frame_base import PROTOCOL_VERSION
-from biff.frame_client import Hello, Request
-from biff.frame_proof import Challenge, Handshake, Proof
-from biff.frame_reply import ErrorCode, Reply
-from biff.frames import Frames
 from biff.run_dir import RunDir
+from biff.wire.frame_base import PROTOCOL_VERSION
+from biff.wire.frame_client import Hello, Request
+from biff.wire.frame_proof import Challenge, Handshake, Proof
+from biff.wire.frame_reply import ErrorCode, Reply
+from biff.wire.frames import Frames
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -12,7 +12,7 @@ import pytest
 
 from biff.daemon.relay_identity import NO_IDENTITY, RELAY_PREFIX, RelayIdentity
 from biff.daemon.spill_entry import Spilled
-from biff.models import BiffConfig, RelayAuth
+from biff.wire.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
     from collections.abc import Callable

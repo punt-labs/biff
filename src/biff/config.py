@@ -26,8 +26,6 @@ from typing import cast
 
 from biff import identity
 from biff._entry import Entry
-from biff.config_error import ConfigFileError
-from biff.config_failure import ConfigFailure, FileProblem
 from biff.git_repo import (
     get_repo_common_root,
     get_repo_owner,
@@ -35,11 +33,13 @@ from biff.git_repo import (
     sanitize_repo_name,
     yaml_config_dir,
 )
-from biff.git_root import find_git_root
-from biff.models import BiffConfig, RelayAuth
-from biff.relay_config_error import RelayConfigError
-from biff.relay_seed import RelaySeed, SecretStrength
 from biff.typed_yaml import PYYAML
+from biff.wire.config_error import ConfigFileError
+from biff.wire.config_failure import ConfigFailure, FileProblem
+from biff.wire.git_root import find_git_root
+from biff.wire.models import BiffConfig, RelayAuth
+from biff.wire.relay_config_error import RelayConfigError
+from biff.wire.relay_seed import RelaySeed, SecretStrength
 
 __all__ = ["ResolvedConfig", "load_cli_config", "load_mcp_config"]
 

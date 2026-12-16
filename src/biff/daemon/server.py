@@ -23,7 +23,7 @@ from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.session_restore import SessionRestore
 from biff.daemon.sessions import SessionTable
 from biff.daemon.tasks import spawn_supervised
-from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
+from biff.wire.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
 if TYPE_CHECKING:
     from websockets.asyncio.server import Server, ServerConnection

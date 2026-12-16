@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.health import HealthProbe
 from biff.supervision.manager import ServiceManager
 from biff.supervision.port import PortProbe
 from biff.supervision.runner import Supervisor
-from biff.supervision.spec import ServiceSpec
 from biff.supervision.systemd import SystemdBackend
+from biff.wire.supervision.health import HealthProbe
+from biff.wire.supervision.spec import ServiceSpec
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

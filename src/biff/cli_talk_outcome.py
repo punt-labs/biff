@@ -7,9 +7,9 @@ from typing import ClassVar, Self, final
 from pydantic import ValidationError
 
 from biff.cli_daemon_wire import WireResult
-from biff.talk_reading import Phase, TalkStanding
-from biff.talk_wire import Wire
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.talk_reading import Phase, TalkStanding
+from biff.wire.talk_wire import Wire
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 __all__ = ["TalkEnded", "TalkOutcome", "TalkUnavailableError"]
 

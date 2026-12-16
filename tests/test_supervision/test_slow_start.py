@@ -8,10 +8,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import ServiceActionFailedError, ServiceStillStartingError
 from biff.supervision.launchd import LaunchdBackend
 from biff.supervision.manager import ServiceManager
 from biff.supervision.systemd import SystemdBackend
+from biff.wire.supervision.errors import (
+    ServiceActionFailedError,
+    ServiceStillStartingError,
+)
 from tests.test_supervision.fake_backend import PiddedBackend, port_probe
 from tests.test_supervision.test_launchd_report import RUNNING_JOB
 

@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Self, final
 from biff.cli_console import PromptedConsole, Tick
 from biff.cli_daemon import DaemonCommand
 from biff.cli_link import DaemonLink
-from biff.command_result import CommandResult
 from biff.dispatch import Call, available_commands, parse
 from biff.repl_display import ReplDisplay
 from biff.repl_guard import ReplGuard
 from biff.repl_inbox import CLEAR_LINE, ReplInbox
 from biff.repl_readline import setup as setup_readline
+from biff.wire.command_result import CommandResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable

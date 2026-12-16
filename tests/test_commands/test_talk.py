@@ -19,18 +19,12 @@ import pytest
 
 import biff.commands.talk as talk_commands
 import biff.daemon.talk_methods as talk_methods
-from biff._formatting import TABLE_WIDTH, visible_width
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands._talk_target import TalkTarget
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.params import Params
 from biff.daemon.talk_channel import TalkChannel
 from biff.daemon.talk_methods import TalkMethods
-from biff.invite_expiry import PENDING_INVITE_TTL
-from biff.line_report import LineReport
-from biff.log_hint import LOG_HINT
-from biff.models import BiffConfig, UserSession
 from biff.pending_invites import MAX_PENDING_INVITES
 from biff.relay import LocalRelay
 from biff.talk_frame import TalkFrame
@@ -39,7 +33,13 @@ from biff.talk_inbox import TalkInbox
 from biff.talk_outbox import Outgoing
 from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
-from biff.talk_types import MAX_BODY_LEN, TalkPhase
+from biff.wire._formatting import TABLE_WIDTH, visible_width
+from biff.wire.command_result import CommandResult
+from biff.wire.invite_expiry import PENDING_INVITE_TTL
+from biff.wire.line_report import LineReport
+from biff.wire.log_hint import LOG_HINT
+from biff.wire.models import BiffConfig, UserSession
+from biff.wire.talk_types import MAX_BODY_LEN, TalkPhase
 from tests._unused import unused
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.relay_port import Relay
-    from biff.talk_types import PendingInvite
+    from biff.wire.talk_types import PendingInvite
 
 _KAI_KEY = "kai:kaihex01"
 _ERIC_KEY = "eric:erichex1"

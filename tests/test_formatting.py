@@ -1,4 +1,4 @@
-"""Tests for the shared formatting module (biff.formatting).
+"""Tests for the shared formatting module (biff.wire.formatting).
 
 Verifies domain-level format functions produce correct output.
 These functions are shared by both MCP tools and CLI commands.
@@ -9,8 +9,9 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
-from biff._formatting import TABLE_WIDTH, terminal_safe, visible_width
-from biff.formatting import (
+from biff.history_format import format_last, format_read, pair_events
+from biff.wire._formatting import TABLE_WIDTH, terminal_safe, visible_width
+from biff.wire.formatting import (
     _MAX_LABEL_CHARS,
     _NO_PRINTABLE_TEXT,
     _NO_VISIBLE_CONTENT,
@@ -26,9 +27,8 @@ from biff.formatting import (
     sanitized_address,
     sanitized_sender,
 )
-from biff.history_format import format_last, format_read, pair_events
-from biff.models import Message, SessionEvent, UserSession, WallPost
-from biff.wall_format import (
+from biff.wire.models import Message, SessionEvent, UserSession, WallPost
+from biff.wire.wall_format import (
     format_wall,
     format_wall_confirmation,
     format_wall_status_line,

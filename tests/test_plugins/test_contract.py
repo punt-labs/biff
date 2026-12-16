@@ -11,8 +11,8 @@ import pytest
 from biff.checkout_deployments import GitCheckoutDeployments
 from biff.doctor import Diagnostics
 from biff.enablement import RepoEnablement
-from biff.marker_paths import Scope
 from biff.plugins.contract import CheckResult, Installer, PluginRegistry
+from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry
 from tests._unused import unused
 

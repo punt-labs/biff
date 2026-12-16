@@ -9,8 +9,8 @@ import pytest
 from biff.cli_context import CliContext
 from biff.commands.inbox import Inbox
 from biff.commands.unread_fetch import UnreadFetch
-from biff.models import BiffConfig, Message
 from biff.relay import LocalRelay
+from biff.wire.models import BiffConfig, Message
 
 if TYPE_CHECKING:
     import uuid

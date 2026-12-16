@@ -11,12 +11,12 @@ import pytest
 from biff import commands
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
-from biff.command_result import CommandResult
-from biff.frame_reply import ErrorCode
-from biff.models import UnreadSummary, UserSession
 from biff.relay import LocalRelay
-from biff.session_id import CLI_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.command_result import CommandResult
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import UnreadSummary, UserSession
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:

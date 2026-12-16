@@ -12,8 +12,8 @@ from nats.errors import TimeoutError as NatsTimeoutError
 from biff.commands._messaging import Courier
 
 if TYPE_CHECKING:
-    from biff.models import Message
     from biff.relay_port import Relay
+    from biff.wire.models import Message
 
 
 class _ScriptedRelay:

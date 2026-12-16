@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Literal, Self
 
-from biff.models import SessionEvent
 from biff.nostr_directory import NostrDirectory
 from biff.relay import LocalRelay
+from biff.wire.models import SessionEvent
 
 if TYPE_CHECKING:
     from pathlib import Path

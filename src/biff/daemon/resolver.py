@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
 
 __all__ = ["ResolveError", "SessionResolver"]
 

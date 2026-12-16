@@ -17,18 +17,18 @@ import pytest
 
 from biff.daemon.handback import Handback
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import (
-    BinaryNotFoundError,
-    PortConflictError,
-    ServiceActionFailedError,
-)
-from biff.supervision.health import HealthProbe, NotBiffdError
 from biff.supervision.host import ServiceHost
 from biff.supervision.launchd import LaunchdBackend
 from biff.supervision.manager import ServiceManager
 from biff.supervision.port import PortProbe
 from biff.supervision.runner import Supervisor
 from biff.supervision.systemd import SystemdBackend
+from biff.wire.supervision.errors import (
+    BinaryNotFoundError,
+    PortConflictError,
+    ServiceActionFailedError,
+)
+from biff.wire.supervision.health import HealthProbe, NotBiffdError
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (
     FailingUninstall,

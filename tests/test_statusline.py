@@ -38,8 +38,13 @@ from biff.plugins.claude_code.statusline import (
     write_settings,
     write_stash,
 )
-from biff.session_routing import SessionRouting
-from biff.unread import DisplayItemView, SessionUnread, as_str_dict, read_session_unread
+from biff.wire.session_routing import SessionRouting
+from biff.wire.unread import (
+    DisplayItemView,
+    SessionUnread,
+    as_str_dict,
+    read_session_unread,
+)
 
 runner = CliRunner()
 

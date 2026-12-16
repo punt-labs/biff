@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from biff.models import BiffConfig
+from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, rig
 
 __all__ = ["rig"]

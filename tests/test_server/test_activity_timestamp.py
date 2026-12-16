@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from biff.daemon.presence import PresenceRow
-from biff.formatting import WHO_SPECS, format_finger, format_who
-from biff.models import BiffConfig, UserSession
 from biff.relay import LocalRelay
-from biff.session_routing import SessionRouting
+from biff.wire.formatting import WHO_SPECS, format_finger, format_who
+from biff.wire.models import BiffConfig, UserSession
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from pathlib import Path

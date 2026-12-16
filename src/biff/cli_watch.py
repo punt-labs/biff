@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.client.connection import DaemonClient
-    from biff.frames import Event
+    from biff.wire.frames import Event
 
 __all__ = ["WatchCommand"]
 

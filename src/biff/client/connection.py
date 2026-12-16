@@ -21,13 +21,13 @@ from biff.client.errors import (
     UnprovenDaemonError,
 )
 from biff.client.held_reply import HeldReply
-from biff.frame_ack import Ack
-from biff.frame_base import MAX_FRAME_BYTES, PROTOCOL_VERSION
-from biff.frame_client import Hello, Request, Subscribe
-from biff.frame_proof import Challenge, Handshake, Proof
-from biff.frame_reply import ErrorCode, Reply
-from biff.frames import AnyFrame, Event, FrameError, Frames
-from biff.log_hint import LOG_HINT
+from biff.wire.frame_ack import Ack
+from biff.wire.frame_base import MAX_FRAME_BYTES, PROTOCOL_VERSION
+from biff.wire.frame_client import Hello, Request, Subscribe
+from biff.wire.frame_proof import Challenge, Handshake, Proof
+from biff.wire.frame_reply import ErrorCode, Reply
+from biff.wire.frames import AnyFrame, Event, FrameError, Frames
+from biff.wire.log_hint import LOG_HINT
 
 if TYPE_CHECKING:
     from collections.abc import Callable

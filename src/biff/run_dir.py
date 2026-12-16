@@ -9,7 +9,7 @@ import stat
 from pathlib import Path
 from typing import Self, final
 
-from biff.default_port import DEFAULT_PORT
+from biff.wire.default_port import DEFAULT_PORT
 
 __all__ = ["RunDir"]
 

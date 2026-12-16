@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import (
+from biff.supervision.manager import ServiceManager
+from biff.wire.supervision.errors import (
     BinaryNotFoundError,
     PortConflictError,
     ServiceActionFailedError,
     ServiceNotInstalledError,
 )
-from biff.supervision.manager import ServiceManager
 from tests.test_supervision.fake_backend import FakeBackend, port_probe
 
 if TYPE_CHECKING:

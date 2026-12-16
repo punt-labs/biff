@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff.tty import claim_tty_name, validate_reclaimable_name
+from biff.wire.tty import claim_tty_name, validate_reclaimable_name
 
 if TYPE_CHECKING:
     from biff.relay_port import Relay

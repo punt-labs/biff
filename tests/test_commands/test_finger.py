@@ -7,10 +7,10 @@ from typing import cast
 
 from biff.cli_context import CliContext
 from biff.commands.finger import finger
-from biff.models import UserSession
 from biff.relay import LocalRelay
-from biff.role_entry import RoleEntry
 from biff.role_source import RoleTable
+from biff.wire.models import UserSession
+from biff.wire.role_entry import RoleEntry
 
 
 class TestFinger:

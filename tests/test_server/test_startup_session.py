@@ -10,13 +10,13 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
 from biff.integration import vox
-from biff.models import BiffConfig
 from biff.server import app
 from biff.server.server_factory import ServerFactory
 from biff.server.state import ServerState
 from biff.testing.caller import StampedClient
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig
 from tests._state import create_state
 
 

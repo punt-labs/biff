@@ -23,9 +23,9 @@ from biff._cli_runtime import CliInvocation
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import FileState
 from biff.enablement import RepoEnablement
-from biff.marker_paths import Scope
 from biff.plugins.claude_code.installer import ClaudeCodeInstaller
 from biff.repo_toggle import EnablementToggle
+from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
 from tests.test_plugins.test_contract import (

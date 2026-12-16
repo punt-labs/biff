@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import biff.commands.talk as talk_commands
-from biff.models import UserSession
 from biff.nats_relay import NatsRelay
 from biff.talk_state import TalkState
-from biff.talk_types import TalkPhase
+from biff.wire.models import UserSession
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     import pytest

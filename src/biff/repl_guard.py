@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import terminal_safe
 from biff.cli_daemon import DaemonCommand
 from biff.client.errors import ConnectionLostError
 from biff.safe_lines import SafeLines
+from biff.wire._formatting import terminal_safe
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable

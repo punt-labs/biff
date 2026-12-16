@@ -17,14 +17,14 @@ from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_end import RETENTION_SECONDS
 from biff.daemon.session_key import SessionKey
-from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
-from biff.session_id import CLAUDE_CODE_ROLE
-from biff.supervision.health import HealthProbe
+from biff.wire.relay_seed import NO_RELAY_SETTINGS, RelaySeed
+from biff.wire.session_id import CLAUDE_CODE_ROLE
+from biff.wire.supervision.health import HealthProbe
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
 _SEEDED = {"BIFF_RELAY_URL": "nats://relay.invalid:4222", "BIFF_RELAY_TOKEN": "tok-A"}

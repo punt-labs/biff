@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING
 from biff.commands.presence import Presence
 from biff.commands.session_address import SessionAddress
 from biff.commands.write_target import RepoScope, WriteTarget
-from biff.repo_label import RepoLabel
-from biff.tty import build_session_key
+from biff.wire.repo_label import RepoLabel
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
-    from biff.models import UserSession
     from biff.relay_port import Relay
+    from biff.wire.models import UserSession
 
 __all__ = ["WriteRouter"]
 

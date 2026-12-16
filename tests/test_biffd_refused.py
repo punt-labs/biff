@@ -6,8 +6,8 @@ from fastmcp.exceptions import ToolError
 
 from biff.biffd_refused import BiffdRefusedError
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
-from biff.unloggable import UnloggableError
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.unloggable import UnloggableError
 
 
 def _wrapped(cause: Exception) -> ToolError:

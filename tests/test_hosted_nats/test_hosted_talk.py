@@ -54,7 +54,7 @@ import pytest_asyncio
 
 from biff.nats_relay import NatsRelay
 from biff.relay_config import DEMO_RELAY_URL
-from biff.talk_types import TalkNotification
+from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from nats.aio.msg import Msg
     from nats.aio.subscription import Subscription
 
-    from biff.models import RelayAuth
+    from biff.wire.models import RelayAuth
 
 pytestmark = [pytest.mark.nats_hosted, pytest.mark.asyncio(loop_scope="session")]
 

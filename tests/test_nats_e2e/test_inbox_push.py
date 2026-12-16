@@ -15,15 +15,15 @@ from typing import TYPE_CHECKING, Any
 import nats as nats_lib
 import pytest
 
-from biff.models import Message
 from biff.testing import NotificationTracker
+from biff.wire.models import Message
 from tests._state import session_key_of
 
 if TYPE_CHECKING:
     from fastmcp import Client
 
-    from biff.models import BiffConfig
     from biff.nats_relay import NatsRelay
+    from biff.wire.models import BiffConfig
     from tests._daemon_relays import DaemonRelays
     from tests._daemon_rig import DaemonRig
 

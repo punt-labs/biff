@@ -12,7 +12,7 @@ from biff.daemon.params import Params
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_store import CliSessionStore
 from biff.daemon.sessions import SessionTable
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from pathlib import Path

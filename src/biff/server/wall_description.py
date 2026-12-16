@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import terminal_safe
-from biff.sender_text import SenderText
-from biff.wall_format import format_remaining
+from biff.wire._formatting import terminal_safe
+from biff.wire.sender_text import SenderText
+from biff.wire.wall_format import format_remaining
 
 if TYPE_CHECKING:
-    from biff.models import WallPost
+    from biff.wire.models import WallPost
 
 __all__ = ["WALL_BASE_DESCRIPTION", "WallDescription"]
 

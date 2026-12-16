@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Final, Self, final
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from biff.frame_base import MAX_FRAME_BYTES
-from biff.frames import Frames
+from biff.wire.frame_base import MAX_FRAME_BYTES
+from biff.wire.frames import Frames
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,9 +17,9 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import Server, ServerConnection
     from websockets.http11 import Request, Response
 
-    from biff.frame_proof import Proof
-    from biff.frame_reply import Reply
-    from biff.frames import Event
+    from biff.wire.frame_proof import Proof
+    from biff.wire.frame_reply import Reply
+    from biff.wire.frames import Event
 
 __all__ = ["INTERNAL_ERROR", "POLICY_VIOLATION", "Wire"]
 

@@ -17,7 +17,7 @@ from mcp.shared.message import SessionMessage
 from mcp.types import JSONRPCNotification
 
 from biff.channel_unavailable import ChannelUnavailableError
-from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
+from biff.wire.failure_log import TRANSPORT_ERRORS, EpisodeLog
 
 logger = logging.getLogger(__name__)
 

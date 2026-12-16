@@ -7,7 +7,7 @@ from typing import Self
 
 from nats.errors import Error as NatsError
 
-from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
+from biff.wire.failure_log import TRANSPORT_ERRORS, EpisodeLog
 
 # nats-py errors (closed connection, no servers, stale connection, JetStream
 # unavailable) subclass ``nats.errors.Error``, not ``OSError``.

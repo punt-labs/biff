@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.client.connection import DaemonClient
-    from biff.frames import Event
+    from biff.wire.frames import Event
     from tests.test_daemon.conftest import Harness
 
 _X = "x"

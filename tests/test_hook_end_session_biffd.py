@@ -11,7 +11,7 @@ from biff._stdlib import active_dir, biff_data_dir
 from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
-from biff.session_routing import SessionRouting
+from biff.wire.session_routing import SessionRouting
 from tests._unused import unused
 
 if TYPE_CHECKING:

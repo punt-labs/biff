@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 __all__ = ["RepoToggle"]
 

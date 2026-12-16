@@ -16,8 +16,8 @@ from nats.js.errors import BadRequestError, KeyNotFoundError
 
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.session_id import CLI_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.test_session_host import _host
 
 if TYPE_CHECKING:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from biff.role_entry import RoleEntry
 from biff.role_source import RoleTable
+from biff.wire.role_entry import RoleEntry
 
 
 class TestRoleTable:

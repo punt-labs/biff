@@ -15,7 +15,7 @@ import pytest
 
 from biff.cli_context import CliContext
 from biff.commands.plan_source import PlanWrite
-from biff.models import BiffConfig, UserSession
+from biff.wire.models import BiffConfig, UserSession
 from tests.test_nats_heartbeat_race import KEY, _relay, _RevisionedKV
 
 if TYPE_CHECKING:

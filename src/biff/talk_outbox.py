@@ -17,16 +17,16 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from biff.line_report import LineReport
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_handoff import Handoff
-from biff.talk_types import MAX_BODY_LEN
+from biff.wire.line_report import LineReport
+from biff.wire.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 
-    from biff.line_report import LineOutcome
+    from biff.wire.line_report import LineOutcome
 
 __all__ = ["LinePublish", "LineReports", "Outbox", "Outgoing"]
 

@@ -7,7 +7,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
-from biff.frame_reply import ErrorCode, ReplyError
+from biff.wire.frame_reply import ErrorCode, ReplyError
 
 if TYPE_CHECKING:
     from types import FrameType

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.talk_inbox import TalkInbox
-from biff.talk_types import TalkNotification
+from biff.wire.talk_types import TalkNotification
 
 
 def _invite(user: str, key: str) -> TalkNotification:

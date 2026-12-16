@@ -6,15 +6,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands.session_address import SessionAddress
-from biff.formatting import format_finger, format_finger_multi
-from biff.presence_liveness import live_sessions
 from biff.role_source import RoleSource
-from biff.tty import parse_address
+from biff.wire.command_result import CommandResult
+from biff.wire.formatting import format_finger, format_finger_multi
+from biff.wire.presence_liveness import live_sessions
+from biff.wire.tty import parse_address
 
 if TYPE_CHECKING:
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
 
 
 @dataclass(frozen=True, slots=True)

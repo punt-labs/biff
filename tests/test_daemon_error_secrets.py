@@ -11,7 +11,7 @@ from urllib.parse import quote
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 _ABCDEFGH = "abcdefgh"
 _A = "a"

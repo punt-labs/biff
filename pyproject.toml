@@ -32,6 +32,7 @@ dependencies = [
     "keyring>=25,<26",
     "cryptography>=46,<51",
     "nostr-sdk>=0.45,<0.46",
+    "punt-biff-wire",
 ]
 
 [project.optional-dependencies]
@@ -79,6 +80,13 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "biff"
+namespace = true
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }
 
 [tool.ruff]
 line-length = 88
@@ -127,7 +135,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "SLF001"]
+"**/tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
 # doctor sits in setup_application, which may not import core_adapters, so it
 # launches its own probe.
@@ -172,7 +180,7 @@ combine-as-imports = true
 # other code in src/biff uses the same name. Keep every entry below an exact
 # name, never a glob, so the allowlist hides no more than it must.
 [tool.vulture]
-paths = ["src/biff"]
+paths = ["src/biff", "packages/punt-biff-wire/src/biff"]
 # The test-support package exists for tests (RecordingClient and friends).
 exclude = ["src/biff/testing/"]
 min_confidence = 60
@@ -227,6 +235,8 @@ ignore_names = [
 [tool.mypy]
 python_version = "3.13"
 strict = true
+explicit_package_bases = true
+mypy_path = "src:packages/punt-biff-wire/src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -249,8 +259,8 @@ disallow_incomplete_defs = false
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
-include = ["src", "tests", "tools"]
-extraPaths = ["."]
+include = ["src", "tests", "tools", "packages"]
+extraPaths = [".", "src", "packages/punt-biff-wire/src"]
 
 [[tool.pyright.executionEnvironments]]
 root = "src/biff/server/tools"
@@ -274,6 +284,10 @@ reportPrivateUsage = false
 # tests/test_layer_policy.py derives each `imports` list from those rules.
 # Prefixes are exact module or package names, never globs; a module takes the
 # layer of its longest matching prefix.
+[tool.oo-ratchet]
+namespace = "biff"
+roots = ["src/biff", "packages/*/src/biff"]
+
 [tool.oo-ratchet.layers.cli_adapters]
 prefixes = [
     "cli_console",
@@ -420,76 +434,78 @@ imports = [
 
 [tool.oo-ratchet.layers.core_domain]
 prefixes = [
-    "_formatting",
+    "wire",
+    "wire._formatting",
+    "wire.channel_ack_text",
+    "wire.command_result",
+    "wire.config_error",
+    "wire.config_failure",
+    "wire.default_port",
+    "wire.failure_log",
+    "wire.formatting",
+    "wire.frame_ack",
+    "wire.frame_base",
+    "wire.frame_client",
+    "wire.frame_proof",
+    "wire.frame_reply",
+    "wire.frames",
+    "wire.git_root",
+    "wire.invite_expiry",
+    "wire.line_notes",
+    "wire.line_report",
+    "wire.log_hint",
+    "wire.logging_config",
+    "wire.marker_paths",
+    "wire.models",
+    "wire.nostr_bech32",
+    "wire.presence_liveness",
+    "wire.relay_config_error",
+    "wire.relay_seed",
+    "wire.relay_url",
+    "wire.repo_label",
+    "wire.role_entry",
+    "wire.scrub",
+    "wire.sender_text",
+    "wire.session_id",
+    "wire.session_record",
+    "wire.session_routing",
+    "wire.supervision",
+    "wire.supervision.backend",
+    "wire.supervision.diagnosable",
+    "wire.supervision.errors",
+    "wire.supervision.health",
+    "wire.supervision.health_wait",
+    "wire.supervision.spec",
+    "wire.talk_reading",
+    "wire.talk_types",
+    "wire.talk_wire",
+    "wire.tty",
+    "wire.unloggable",
+    "wire.unread",
+    "wire.unreadable_reply",
+    "wire.wall_format",
+    "wire.who_columns",
     "caller_identity",
-    "channel_ack_text",
     "channel_timer",
     "chunking",
-    "command_result",
-    "config_error",
-    "config_failure",
     "data",
-    "default_port",
     "hooks_notice",
-    "failure_log",
-    "formatting",
     "history_format",
-    "wall_format",
-    "frame_ack",
-    "frame_base",
-    "frame_client",
-    "frame_proof",
-    "frame_reply",
-    "frames",
-    "invite_expiry",
     "key_source",
     "activation_source",
-    "line_notes",
-    "line_report",
-    "log_hint",
-    "logging_config",
     "marker_error",
-    "marker_paths",
-    "git_root",
     "repo_toggle_port",
     "config_files_port",
-    "models",
     "nostr_attest",
-    "nostr_bech32",
     "nostr_crypto",
     "nostr_event",
-    "presence_liveness",
-    "relay_config_error",
-    "relay_seed",
-    "relay_url",
-    "repo_label",
-    "role_entry",
     "role_source",
     "safe_lines",
-    "scrub",
-    "sender_text",
-    "session_id",
-    "session_record",
-    "session_routing",
     "supervision",
-    "supervision.backend",
-    "supervision.diagnosable",
-    "supervision.errors",
-    "supervision.health",
-    "supervision.health_wait",
-    "supervision.spec",
     "supervision.start_outcome",
-    "talk_reading",
-    "talk_types",
-    "talk_wire",
-    "tty",
-    "unloggable",
-    "unread",
     "display_queue",
     "status_display",
     "unread_status",
-    "unreadable_reply",
-    "who_columns",
     "relay_errors",
 ]
 imports = []
@@ -957,7 +973,7 @@ allow = 20
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
-testpaths = ["tests"]
+testpaths = ["tests", "packages/punt-biff-wire/tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
 # dumped) instead of wedging a developer's session (biff-7xd).  "thread"
@@ -988,7 +1004,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["src"]
+source = ["src", "packages/punt-biff-wire/src"]
 omit = ["tests/*", "*/test_*.py"]
 
 [tool.coverage.report]

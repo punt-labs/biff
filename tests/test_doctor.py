@@ -21,8 +21,8 @@ from biff.doctor import (
     _check_relay,
     _check_user_commands,
 )
-from biff.models import RelayAuth
 from biff.plugins.contract import CheckResult
+from biff.wire.models import RelayAuth
 from tests._deployed_registry import deployed_registry
 
 _ON = True

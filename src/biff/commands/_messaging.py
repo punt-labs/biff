@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from nats.errors import Error as NatsError
 
-from biff.models import Message
+from biff.wire.models import Message
 
 if TYPE_CHECKING:
     from biff.relay_port import Relay

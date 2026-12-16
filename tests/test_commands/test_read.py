@@ -6,8 +6,8 @@ from typing import cast
 
 from biff.cli_context import CliContext
 from biff.commands.read import read
-from biff.models import Message
 from biff.relay import LocalRelay
+from biff.wire.models import Message
 
 
 class TestRead:

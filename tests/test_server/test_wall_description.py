@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.models import WallPost
 from biff.server.wall_description import WallDescription
+from biff.wire.models import WallPost
 
 
 def _wall(text: str, *, tty: str = "tty2") -> WallPost:

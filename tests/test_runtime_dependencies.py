@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.source_roots import biff_files
+
 _ROOT = Path(__file__).resolve().parent.parent
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -27,14 +29,21 @@ def _runtime_dependencies() -> list[str]:
     ]
 
 
+def _prefixes(dotted: str) -> set[str]:
+    """Return every leading part of a dotted name: ``a``, ``a.b``, ``a.b.c``."""
+    parts = dotted.split(".")
+    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
 def _imported_top_levels() -> set[str]:
     tops: set[str] = set()
-    for path in (_ROOT / "src" / "biff").rglob("*.py"):
+    for path in biff_files():
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
-                tops.update(a.name.split(".")[0] for a in node.names)
+                for alias in node.names:
+                    tops.update(_prefixes(alias.name))
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                tops.add(node.module.split(".")[0])
+                tops.update(_prefixes(node.module))
             elif (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name)
@@ -43,14 +52,23 @@ def _imported_top_levels() -> set[str]:
                 and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)
             ):
-                tops.add(node.args[0].value.split(".")[0])
+                tops.update(_prefixes(node.args[0].value))
     return tops
+
+
+def _workspace_modules(dist: str) -> set[str]:
+    """Return the module names a workspace member declares, else nothing."""
+    for path in _ROOT.glob("packages/*/pyproject.toml"):
+        data = tomllib.loads(path.read_text())
+        if _normalize(data["project"]["name"]) == dist:
+            return set(data["tool"]["uv"]["build-backend"]["module-name"])
+    return set()
 
 
 def _import_names(dist: str) -> set[str]:
     # A meta-distribution (fastmcp over fastmcp-slim) owns no files, so
     # packages_distributions omits it; its import name is its own name.
-    return {dist.replace("-", "_")} | {
+    return {dist.replace("-", "_"), *_workspace_modules(dist)} | {
         top
         for top, dists in packages_distributions().items()
         if dist in {_normalize(d) for d in dists}

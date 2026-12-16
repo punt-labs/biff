@@ -9,7 +9,7 @@ import pytest
 from biff.checkout_deployments import GitCheckoutDeployments
 from biff.git_hooks import GIT_HOOKS
 from biff.git_repo import git_query
-from biff.marker_paths import Scope, scope_dir
+from biff.wire.marker_paths import Scope, scope_dir
 
 _WORKFLOW = Path(".github") / "workflows" / "biff-notify.yml"
 

@@ -8,7 +8,7 @@ from typing import cast
 
 from biff.cli_context import CliContext
 from biff.commands.last import last
-from biff.models import BiffConfig, SessionEvent, UserSession
+from biff.wire.models import BiffConfig, SessionEvent, UserSession
 
 from ._relay import WtmpRelay
 

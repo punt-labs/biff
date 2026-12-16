@@ -11,7 +11,7 @@ import asyncio
 import pytest
 
 from biff.nats_relay import NatsRelay
-from biff.tty import claim_tty_name
+from biff.wire.tty import claim_tty_name
 
 pytestmark = pytest.mark.nats_local
 

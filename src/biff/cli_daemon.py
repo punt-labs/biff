@@ -17,13 +17,13 @@ from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.plan_marker import PlanMarker
 from biff.run_dir import RunDir
-from biff.session_record import (
+from biff.session_selector_factory import SessionSelectorFactory
+from biff.wire.session_record import (
     CliSessionEndedError,
     CliSessionRecord,
     SessionOwner,
 )
-from biff.session_selector_factory import SessionSelectorFactory
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.command_result import CommandResult
     from biff.daemon.session_select import SessionSelector
+    from biff.wire.command_result import CommandResult
 
 __all__ = ["Answer", "DaemonCommand", "Delivery", "ResultPrinter"]
 

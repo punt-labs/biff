@@ -15,8 +15,8 @@ from biff.daemon import disk_resolver as resolver_module
 from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.environment import scrub_session_settings
 from biff.daemon.resolver import ResolveError
-from biff.frame_client import Hello
-from biff.models import BiffConfig
+from biff.wire.frame_client import Hello
+from biff.wire.models import BiffConfig
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness

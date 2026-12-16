@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from biff.history_format import format_last, format_read, pair_events
-from biff.models import Message, SessionEvent
+from biff.wire.models import Message, SessionEvent
 
 
 def _event(kind: str, key: str, at: datetime) -> SessionEvent:

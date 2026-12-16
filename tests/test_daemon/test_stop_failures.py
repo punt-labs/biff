@@ -15,8 +15,8 @@ from biff.daemon.seed_key import SeedKey
 from biff.daemon.server import BiffDaemon
 from biff.daemon.spill_entry import Held, Spilled
 from biff.daemon.spill_file import SpillFile
-from biff.models import BiffConfig, Message
 from biff.run_dir import RunDir
+from biff.wire.models import BiffConfig, Message
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay
 

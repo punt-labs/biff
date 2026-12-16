@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
     from tests.test_daemon.conftest import Harness
 
 

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from biff.frames import Event
+    from biff.wire.frames import Event
     from tests.test_daemon.conftest import Harness
 
 _SOON = 2.0

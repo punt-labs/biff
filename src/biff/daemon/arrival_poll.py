@@ -18,8 +18,8 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.daemon.sessions import Session
-    from biff.frames import EventKind
-    from biff.models import WallPost
+    from biff.wire.frames import EventKind
+    from biff.wire.models import WallPost
 
 __all__ = ["ArrivalPoll"]
 

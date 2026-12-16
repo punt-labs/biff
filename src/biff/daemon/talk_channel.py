@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Self, final
 import biff.commands.talk as talk_commands
 from biff.daemon.talk_feed import TalkFeed
 from biff.daemon.talk_notices import TalkNotices
-from biff.talk_types import TalkPhase
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -17,9 +17,9 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.commands.talk import TalkContext
-    from biff.frames import EventKind
     from biff.relay_port import Relay
     from biff.talk_state import TalkState
+    from biff.wire.frames import EventKind
 
 __all__ = ["TalkChannel"]
 

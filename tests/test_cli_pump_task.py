@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from biff.cli_events import EventPump
 from biff.cli_pump_task import PumpTask
-from biff.frames import Event
+from biff.wire.frames import Event
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient

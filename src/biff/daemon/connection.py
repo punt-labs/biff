@@ -15,9 +15,9 @@ from biff.daemon.request_answerer import REPLACED_REASON, RequestAnswerer
 from biff.daemon.subscribing import ArrivalSubscriber
 from biff.daemon.tasks import spawn_supervised
 from biff.daemon.wire import POLICY_VIOLATION, Wire
-from biff.frame_ack import Ack
-from biff.frame_client import Request, Subscribe
-from biff.frames import FrameError, Frames
+from biff.wire.frame_ack import Ack
+from biff.wire.frame_client import Request, Subscribe
+from biff.wire.frames import FrameError, Frames
 
 if TYPE_CHECKING:
     from collections.abc import Callable

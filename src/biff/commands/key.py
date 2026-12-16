@@ -7,8 +7,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Self, final
 
-from biff._formatting import terminal_safe
-from biff.command_result import CommandResult
 from biff.commands.attestation_verdict import AttestationVerdict
 from biff.key_custody import KeyCustody
 from biff.key_directory import KeyDirectory
@@ -20,7 +18,9 @@ from biff.key_store_errors import (
     OwnerKeyMismatchError,
 )
 from biff.nostr_attest import OwnerAttestation
-from biff.nostr_bech32 import Bech32Key
+from biff.wire._formatting import terminal_safe
+from biff.wire.command_result import CommandResult
+from biff.wire.nostr_bech32 import Bech32Key
 
 LIFETIME_ENV = "BIFF_ATTESTATION_HOURS"
 DEVELOPER_HOURS = 24

@@ -4,10 +4,6 @@ These typed entry points back the Biff CLI and library. See the
 [library guide](https://github.com/punt-labs/biff/blob/main/docs/LIBRARY.md)
 for usage examples.
 
-::: biff
-    options:
-      members: false
-
 ## Commands and session context
 
 ::: biff.commands
@@ -16,7 +12,7 @@ for usage examples.
 
 ::: biff.cli_context.CliContext
 
-::: biff.command_result.CommandResult
+::: biff.wire.command_result.CommandResult
 
 ::: biff.commands.who.who
 
@@ -44,15 +40,15 @@ for usage examples.
 
 ::: biff.config.load_mcp_config
 
-::: biff.models.BiffConfig
+::: biff.wire.models.BiffConfig
 
-::: biff.models.Message
+::: biff.wire.models.Message
 
-::: biff.models.UnreadSummary
+::: biff.wire.models.UnreadSummary
 
-::: biff.models.UserSession
+::: biff.wire.models.UserSession
 
-::: biff.models.WallPost
+::: biff.wire.models.WallPost
 
 ## Relays
 

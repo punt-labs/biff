@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import BiffConfig, RelayAuth
+from biff.wire.models import BiffConfig, RelayAuth
 from tests._state import create_state
 
 _S3CRET = "s3cret"

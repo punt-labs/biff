@@ -12,7 +12,7 @@ from biff.daemon.talk_notices import TalkNotice
 from biff.daemon.tasks import spawn_supervised
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_latch import TalkNotifyLatch
-from biff.talk_types import TalkNotification
+from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

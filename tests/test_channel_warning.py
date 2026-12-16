@@ -14,7 +14,6 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.git_root import find_git_root
 from biff.plugins.claude_code import _hook_entry, hook
 from biff.plugins.claude_code.channel_gates import ChannelGate, ClosedGate, EnvGate
 from biff.plugins.claude_code.launch_flag import LaunchFlagGate
@@ -24,6 +23,7 @@ from biff.plugins.claude_code.poll_command import PollCommand
 from biff.plugins.claude_code.session_output import with_channel_warning
 from biff.plugins.claude_code.startup_warning import StartupWarning
 from biff.plugins.claude_code.warning_claim import WarningClaim
+from biff.wire.git_root import find_git_root
 
 DEV = "--dangerously-load-development-channels"
 BIFF = "plugin:biff@punt-labs"

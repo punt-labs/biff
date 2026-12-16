@@ -21,8 +21,8 @@ from biff.commands.status import status
 from biff.commands.wall import wall
 from biff.commands.who import who
 from biff.commands.write import write
-from biff.models import UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import UserSession
 
 
 class TestWriteReadRoundTrip:

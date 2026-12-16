@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
-from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.hook_daemon import HookDaemon
-from biff.unloggable import UnloggableError
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
-    from biff.session_routing import SessionRouting
+    from biff.wire.session_routing import SessionRouting
 
 __all__ = ["DaemonSessionCloser", "EndOutcome"]
 

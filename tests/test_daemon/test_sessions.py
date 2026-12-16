@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, Self, cast
 import pytest
 
 from biff.client.errors import ConnectionLostError, DaemonError
-from biff.frame_reply import ErrorCode
-from biff.models import SessionEvent, UserSession
 from biff.relay import LocalRelay
-from biff.session_id import CLI_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import SessionEvent, UserSession
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from pathlib import Path

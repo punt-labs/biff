@@ -20,8 +20,8 @@ from tests._daemon_rig import running
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.models import BiffConfig, UnreadSummary, WallPost
     from biff.nats_relay import NatsRelay
+    from biff.wire.models import BiffConfig, UnreadSummary, WallPost
     from tests._daemon_relays import DaemonRelays
 
 pytestmark = pytest.mark.nats_local
