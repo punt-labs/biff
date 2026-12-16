@@ -27,12 +27,12 @@ from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.stores.server import BiffDaemon
+from biff.mcp.daemon_channel import DaemonChannelFeed
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink
+from biff.mcp.process_session import PROCESS_SESSION
+from biff.mcp.server_factory import ServerFactory
 from biff.nats_relay import NatsRelay
-from biff.server.daemon_channel import DaemonChannelFeed
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink
-from biff.server.process_session import PROCESS_SESSION
-from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient, caller_for
 from biff.wire.models import BiffConfig
 from biff.wire.run_dir import RunDir
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
     from biff.daemon.domain.relay_port import Relay
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
     from biff.wire.frame_client import Hello
     from biff.wire.frames import Event
 

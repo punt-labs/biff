@@ -6,12 +6,12 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, cast
 
-from biff.server import app
+from biff.mcp import app
 
 if TYPE_CHECKING:
     import pytest
 
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 _REAL_SLEEP = asyncio.sleep
 
@@ -56,7 +56,7 @@ def _logged(caplog: pytest.LogCaptureFixture) -> int:
 async def test_one_persistent_failure_is_logged_once(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="biff.server.app"):
+    with caplog.at_level(logging.ERROR, logger="biff.mcp.app"):
         await _watch([RuntimeError("boom")] * 6, monkeypatch)
 
     assert _logged(caplog) == 1
@@ -65,7 +65,7 @@ async def test_one_persistent_failure_is_logged_once(
 async def test_a_different_cause_is_logged_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="biff.server.app"):
+    with caplog.at_level(logging.ERROR, logger="biff.mcp.app"):
         await _watch(
             [RuntimeError("a"), RuntimeError("a"), OSError("b"), OSError("b")],
             monkeypatch,
@@ -77,7 +77,7 @@ async def test_a_different_cause_is_logged_again(
 async def test_a_success_resets_it_so_the_same_cause_is_logged_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="biff.server.app"):
+    with caplog.at_level(logging.ERROR, logger="biff.mcp.app"):
         await _watch([RuntimeError("a"), None, RuntimeError("a")], monkeypatch)
 
     assert _logged(caplog) == 2

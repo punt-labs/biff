@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.server.server_factory import ServerFactory
+from biff.mcp.server_factory import ServerFactory
 from biff.testing.caller import StampedClient
 from biff.wire._stdlib import is_enabled
 from biff.wire.models import BiffConfig
@@ -40,7 +40,7 @@ async def test_startup_names_the_marker_and_does_not_blame_biffd(
         repo_root=unreadable,
     )
 
-    with caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"):
         async with StampedClient(FastMCPTransport(ServerFactory.create_server(state))):
             pass
 

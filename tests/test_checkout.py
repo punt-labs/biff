@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.checkout import Checkout
+from biff.mcp.checkout import Checkout
 from biff.wire._stdlib import is_enabled
 
 

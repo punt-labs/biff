@@ -10,8 +10,8 @@ import re
 
 import pytest
 
-from biff.server.channel_check import CHECK_SECONDS, ChannelCheck
-from biff.server.channel_content import ChannelEvent, CheckKind
+from biff.mcp.channel_check import CHECK_SECONDS, ChannelCheck
+from biff.mcp.channel_content import ChannelEvent, CheckKind
 from tests._unused import unused
 
 _REPLY = "_INBOX.abc123"

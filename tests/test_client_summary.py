@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.server.client_summary import ClientSummary
+from biff.mcp.client_summary import ClientSummary
 
 
 def test_a_full_request_names_the_client_and_its_capabilities() -> None:

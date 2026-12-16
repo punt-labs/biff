@@ -6,7 +6,7 @@ back into view until they expire or are cleared.  Talk items are ephemeral
 — shown once for the display period, then discarded.
 
 The queue is a pure synchronous data structure with no I/O, no asyncio,
-and no MCP dependency.  It lives on :class:`~biff.server.state.ServerState`.
+and no MCP dependency.  It lives on :class:`~biff.mcp.state.ServerState`.
 
 See DES-020 for the notification model that makes this low-latency.
 """

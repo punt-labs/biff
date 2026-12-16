@@ -13,8 +13,8 @@ import biff.daemon.operations.talk as talk_commands
 from biff.daemon.domain.session_address import SessionAddress
 from biff.daemon.operations.talk_read import TalkReadout
 from biff.daemon.operations.talk_state import TalkState
+from biff.mcp.talk_description import TalkDescription
 from biff.nats_relay import NatsRelay
-from biff.server.talk_description import TalkDescription
 from biff.wire._formatting import HEADER_PREFIX
 from biff.wire.line_notes import LineNotes
 from biff.wire.models import Message, UserSession

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.marker_error import UnreadableMarkerError
+from biff.mcp.marker_error import UnreadableMarkerError
 
 
 def test_an_unreadable_marker_fails_a_tool_call_with_its_path() -> None:

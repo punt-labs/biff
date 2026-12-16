@@ -20,11 +20,11 @@ from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
 from biff.daemon.domain.channel_check_messages import CheckAck, CheckRequest
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.channel_check import ChannelCheck
-from biff.server.channel_rate import RateLimit
-from biff.server.daemon_channel import DaemonChannelFeed
-from biff.server.mcp_link import McpLink
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.channel_check import ChannelCheck
+from biff.mcp.channel_rate import RateLimit
+from biff.mcp.daemon_channel import DaemonChannelFeed
+from biff.mcp.mcp_link import McpLink
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.frames import Event
 from biff.wire.session_routing import SessionRouting
@@ -777,7 +777,7 @@ async def test_a_notice_in_flight_for_the_old_conversation_does_not_silence_the_
 async def test_a_reply_that_cannot_be_read_does_not_end_a_healthy_subscription(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.WARNING, logger="biff.server.daemon_channel")
+    caplog.set_level(logging.WARNING, logger="biff.mcp.daemon_channel")
     real = ArrivalsSnapshot.of
     calls = itertools.count()
 

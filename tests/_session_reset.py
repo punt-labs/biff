@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.process_session import PROCESS_SESSION
+from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.process_session import PROCESS_SESSION
 
 __all__ = ["reset_session"]
 

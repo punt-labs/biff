@@ -78,7 +78,7 @@ _unread_file="$_unread_dir/${_session_key}.json"
 _nudge_file="$_unread_dir/${_session_key}.nudged"
 
 # A .nudged sidecar with no matching .json is stale — the primary cleanup
-# lives in the server's own shutdown path (src/biff/server/app.py removes
+# lives in the server's own shutdown path (packages/punt-biff-mcp/src/biff/mcp/app.py removes
 # both files together via _remove_unread_files, on every caught signal),
 # but nothing can catch SIGKILL, so a PID that outlived a prior session's
 # unclean kill and got reused by an unrelated new session could otherwise

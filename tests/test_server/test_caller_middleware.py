@@ -10,10 +10,10 @@ import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
-from biff.checkout import Checkout
 from biff.client.caller_identity import CallerIdentity
-from biff.server.caller_middleware import CallerIdentityMiddleware
-from biff.server.caller_policy import CallerPolicy
+from biff.mcp.caller_middleware import CallerIdentityMiddleware
+from biff.mcp.caller_policy import CallerPolicy
+from biff.mcp.checkout import Checkout
 from biff.testing.caller import StampedClient
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, rig
@@ -96,7 +96,7 @@ async def test_unidentified_call_is_refused_naming_causes(
     assert seen == []
     assert binder.bound == []
     assert (
-        "biff.server.caller_policy",
+        "biff.mcp.caller_policy",
         logging.WARNING,
         "Tool call denied: missing caller identity",
     ) in caplog.record_tuples
@@ -122,11 +122,11 @@ async def test_malformed_caller_is_named_error(
     assert seen == []
     assert binder.bound == []
     assert (
-        "biff.server.caller_policy",
+        "biff.mcp.caller_policy",
         logging.WARNING,
         "Tool call denied: malformed caller identity",
     ) in caplog.record_tuples
-    records = [r for r in caplog.records if r.name == "biff.server.caller_policy"]
+    records = [r for r in caplog.records if r.name == "biff.mcp.caller_policy"]
     assert len(records) == 1
     assert records[0].args == ()
 

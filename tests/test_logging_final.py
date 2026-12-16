@@ -16,8 +16,8 @@ from typer.testing import CliRunner
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
 from biff.enablement import RepoEnablement
+from biff.mcp.entrypoints import McpServerOptions
 from biff.nats_relay import NatsRelay
-from biff.server.entrypoints import McpServerOptions
 from biff.wire.logging_config import configure_logging
 from biff.wire.marker_paths import Scope
 
@@ -252,7 +252,7 @@ def test_stdio_shutdown_is_durable(durable_log: Path) -> None:
     stop = [line for line in lines if "shutdown outcome=" in line]
     assert len(stop) == 1
     assert stop[0].endswith(
-        "[INFO] biff.server.transport_runtime: stdio MCP shutdown outcome=completed"
+        "[INFO] biff.mcp.transport_runtime: stdio MCP shutdown outcome=completed"
     )
     assert "private" not in durable_log.read_text()
     assert durable_log.stat().st_mode & 0o777 == 0o600

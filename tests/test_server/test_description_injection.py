@@ -12,9 +12,9 @@ from pydantic import ValidationError
 
 from biff.daemon.operations.talk_read import TalkReadout
 from biff.daemon.operations.talk_state import TalkState
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.talk_description import TalkDescription
 from biff.relay import LocalRelay
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.talk_description import TalkDescription
 from biff.wire.models import WallPost
 from biff.wire.sender_text import SenderText
 from biff.wire.talk_types import AgentDrain, PendingInvite
@@ -180,8 +180,8 @@ def test_a_quoted_value_cannot_close_its_own_quotes() -> None:
 def test_the_warning_about_an_unreadable_wall_holds_none_of_its_text(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("biff.server.arrivals_snapshot._WALL_TOLD", set[str]())
-    caplog.set_level(logging.WARNING, logger="biff.server.arrivals_snapshot")
+    monkeypatch.setattr("biff.mcp.arrivals_snapshot._WALL_TOLD", set[str]())
+    caplog.set_level(logging.WARNING, logger="biff.mcp.arrivals_snapshot")
     bad = {"text": "\x1b[2Jhello secret"}  # a wall with no expiry: it cannot be read
 
     snapshot = _snapshot(wall=bad)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from biff.server.daemon_channel_tools import DaemonChannelAck
-from biff.server.dormant_guard import DISABLED_NOTICE
+from biff.mcp.daemon_channel_tools import DaemonChannelAck
+from biff.mcp.dormant_guard import DISABLED_NOTICE
 from biff.testing.caller import caller_for
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 

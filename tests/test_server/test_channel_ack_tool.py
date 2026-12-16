@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.server.daemon_channel_tools import DaemonChannelAck
+from biff.mcp.daemon_channel_tools import DaemonChannelAck
 from tests._daemon_rig import DaemonCaller, DaemonRig, kai, rig
 
 __all__ = ["kai", "rig"]

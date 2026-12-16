@@ -1,8 +1,8 @@
 """Only the server package imports its launch module and its tool modules.
 
-``biff.server.launch`` builds the server process and ``biff.server.tools`` holds
-the tools registered on it.  Code outside ``biff.server`` (the command layer, the
-CLI, biffd) must reach the server through ``biff.server.entrypoints`` instead, so
+``biff.mcp.launch`` builds the server process and ``biff.mcp.tools`` holds
+the tools registered on it.  Code outside ``biff.mcp`` (the command layer, the
+CLI, biffd) must reach the server through ``biff.mcp.entrypoints`` instead, so
 it never depends on how the server is assembled.
 
 The import graph is read with ``ast``.  A runtime import and a ``TYPE_CHECKING``
@@ -15,13 +15,12 @@ from __future__ import annotations
 import ast
 from functools import cache
 from pathlib import Path
-from typing import Final
 
-SRC: Final = Path(__file__).resolve().parents[1] / "src"
+from tests.source_roots import SOURCE_ROOTS
 
 
-def _module_name(path: Path) -> str:
-    parts = list(path.relative_to(SRC).with_suffix("").parts)
+def _module_name(root: Path, path: Path) -> str:
+    parts = list(path.relative_to(root).with_suffix("").parts)
     if parts[-1] == "__init__":
         parts.pop()
     return ".".join(parts)
@@ -29,7 +28,9 @@ def _module_name(path: Path) -> str:
 
 @cache
 def _modules() -> dict[str, Path]:
-    return {_module_name(p): p for p in SRC.rglob("*.py")}
+    return {
+        _module_name(root, p): p for root in SOURCE_ROOTS for p in root.rglob("*.py")
+    }
 
 
 def _parents(name: str) -> frozenset[str]:
@@ -61,12 +62,12 @@ def _edges() -> dict[str, frozenset[str]]:
 
 
 def _outside_the_server(module: str) -> bool:
-    return module != "biff.server" and not module.startswith("biff.server.")
+    return module != "biff.mcp" and not module.startswith("biff.mcp.")
 
 
 def _server_internals(module: str) -> bool:
-    return module == "biff.server.launch" or (
-        module == "biff.server.tools" or module.startswith("biff.server.tools.")
+    return module == "biff.mcp.launch" or (
+        module == "biff.mcp.tools" or module.startswith("biff.mcp.tools.")
     )
 
 
@@ -90,7 +91,7 @@ def test_the_guard_sees_the_modules_it_guards() -> None:
     internals = {m for m in _modules() if _server_internals(m)}
 
     assert {
-        "biff.server.launch",
-        "biff.server.tools",
-        "biff.server.tools.poll_config",
+        "biff.mcp.launch",
+        "biff.mcp.tools",
+        "biff.mcp.tools.poll_config",
     } <= internals

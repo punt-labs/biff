@@ -10,8 +10,8 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from biff.daemon.operations.presence import PresenceRow
-from biff.server.dormant_guard import DISABLED_NOTICE
-from biff.server.process_session import PROCESS_SESSION
+from biff.mcp.dormant_guard import DISABLED_NOTICE
+from biff.mcp.process_session import PROCESS_SESSION
 from biff.testing.caller import caller_for
 from biff.wire.session_routing import SessionRouting
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig

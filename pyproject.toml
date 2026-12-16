@@ -35,6 +35,7 @@ dependencies = [
     "punt-biff-wire",
     "punt-biff-client",
     "punt-biff-daemon",
+    "punt-biff-mcp",
 ]
 
 [project.optional-dependencies]
@@ -91,6 +92,7 @@ members = ["packages/*"]
 punt-biff-wire = { workspace = true }
 punt-biff-client = { workspace = true }
 punt-biff-daemon = { workspace = true }
+punt-biff-mcp = { workspace = true }
 
 [tool.ruff]
 line-length = 88
@@ -184,7 +186,7 @@ combine-as-imports = true
 # other code in src/biff uses the same name. Keep every entry below an exact
 # name, never a glob, so the allowlist hides no more than it must.
 [tool.vulture]
-paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff"]
+paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff", "packages/punt-biff-mcp/src/biff"]
 # The test-support package exists for tests (RecordingClient and friends).
 exclude = ["src/biff/testing/"]
 min_confidence = 60
@@ -240,7 +242,7 @@ ignore_names = [
 python_version = "3.13"
 strict = true
 explicit_package_bases = true
-mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src"
+mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src:packages/punt-biff-mcp/src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -264,10 +266,10 @@ disallow_incomplete_defs = false
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 include = ["src", "tests", "tools", "packages"]
-extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src"]
+extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src"]
 
 [[tool.pyright.executionEnvironments]]
-root = "src/biff/server/tools"
+root = "packages/punt-biff-mcp/src/biff/mcp/tools"
 reportUnusedFunction = false
 
 [[tool.pyright.executionEnvironments]]
@@ -490,14 +492,14 @@ prefixes = [
     "wire.wall_format",
     "wire.who_columns",
     "client.caller_identity",
-    "channel_timer",
+    "mcp.channel_timer",
     "daemon.domain.chunking",
     "wire.data",
     "hooks_notice",
     "daemon.domain.history_format",
     "daemon.domain.key_source",
     "daemon.domain.activation_source",
-    "marker_error",
+    "mcp.marker_error",
     "client.repo_toggle_port",
     "client.config_files_port",
     "wire.nostr_attest",
@@ -736,22 +738,22 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_adapters]
 prefixes = [
-    "server.background_work",
-    "server.caller_middleware",
-    "server.caller_policy",
-    "server.channel",
-    "server.channel_handshake",
-    "server.channel_server",
-    "server.daemon_calls",
-    "server.daemon_channel_tools",
-    "server.daemon_descriptions",
-    "server.daemon_talk_tools",
-    "server.daemon_tools",
-    "server.daemon_write_tools",
-    "server.handshake_delivery",
-    "server.mcp_protocol",
-    "server.session_capture",
-    "server.tool_list_send",
+    "mcp.background_work",
+    "mcp.caller_middleware",
+    "mcp.caller_policy",
+    "mcp.channel",
+    "mcp.channel_handshake",
+    "mcp.channel_server",
+    "mcp.daemon_calls",
+    "mcp.daemon_channel_tools",
+    "mcp.daemon_descriptions",
+    "mcp.daemon_talk_tools",
+    "mcp.daemon_tools",
+    "mcp.daemon_write_tools",
+    "mcp.handshake_delivery",
+    "mcp.mcp_protocol",
+    "mcp.session_capture",
+    "mcp.tool_list_send",
 ]
 imports = [
     "core_adapters",
@@ -766,28 +768,28 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_application]
 prefixes = [
-    "checkout",
-    "checkout_reading",
-    "server.app",
-    "server.arrivals_snapshot",
-    "server.channel_check",
-    "server.channel_emitter",
-    "server.channel_gate",
-    "server.channel_reading",
-    "server.daemon_arrivals",
-    "server.daemon_channel",
-    "server.dormant_guard",
-    "server.mcp_link",
-    "server.mcp_looks",
-    "server.process_session",
-    "server.relay_lifecycle",
-    "server.state",
-    "server.state_factory",
-    "server.talk_description",
-    "server.tools",
-    "server.tools.biff_relay",
-    "server.tools.biff_toggle",
-    "server.tools.poll_config",
+    "mcp.checkout",
+    "mcp.checkout_reading",
+    "mcp.app",
+    "mcp.arrivals_snapshot",
+    "mcp.channel_check",
+    "mcp.channel_emitter",
+    "mcp.channel_gate",
+    "mcp.channel_reading",
+    "mcp.daemon_arrivals",
+    "mcp.daemon_channel",
+    "mcp.dormant_guard",
+    "mcp.mcp_link",
+    "mcp.mcp_looks",
+    "mcp.process_session",
+    "mcp.relay_lifecycle",
+    "mcp.state",
+    "mcp.state_factory",
+    "mcp.talk_description",
+    "mcp.tools",
+    "mcp.tools.biff_relay",
+    "mcp.tools.biff_toggle",
+    "mcp.tools.poll_config",
 ]
 imports = [
     "core_application",
@@ -799,15 +801,15 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_domain]
 prefixes = [
-    "biffd_refused",
-    "channel_unavailable",
-    "server.channel_content",
-    "server.channel_instructions",
-    "server.channel_rate",
-    "server.client_summary",
-    "server.invite_clock",
-    "server.server_instructions",
-    "server.wall_description",
+    "mcp.biffd_refused",
+    "mcp.channel_unavailable",
+    "mcp.channel_content",
+    "mcp.channel_instructions",
+    "mcp.channel_rate",
+    "mcp.client_summary",
+    "mcp.invite_clock",
+    "mcp.server_instructions",
+    "mcp.wall_description",
 ]
 imports = [
     "core_domain",
@@ -816,12 +818,12 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_entry]
 prefixes = [
-    "server",
-    "server.entrypoints",
-    "server.launch",
-    "server.mcp_assembly",
-    "server.server_factory",
-    "server.transport_runtime",
+    "mcp",
+    "mcp.entrypoints",
+    "mcp.launch",
+    "mcp.mcp_assembly",
+    "mcp.server_factory",
+    "mcp.transport_runtime",
 ]
 imports = [
     "core_adapters",
@@ -976,7 +978,7 @@ allow = 20
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
-testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests"]
+testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests", "packages/punt-biff-mcp/tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
 # dumped) instead of wedging a developer's session (biff-7xd).  "thread"
@@ -1007,7 +1009,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src"]
+source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src"]
 omit = ["tests/*", "*/test_*.py"]
 
 [tool.coverage.report]

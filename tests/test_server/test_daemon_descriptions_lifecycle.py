@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.daemon_calls import DaemonCalls
-from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.daemon_calls import DaemonCalls
+from biff.mcp.talk_description import TALK_BASE_DESCRIPTION
+from biff.mcp.wall_description import WALL_BASE_DESCRIPTION
 from biff.wire.models import WallPost
 from biff.wire.unread import read_session_unread
 from tests._arrivals import QUIET_ARRIVALS
@@ -23,7 +23,7 @@ from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.server.mcp_link import Reply
+    from biff.mcp.mcp_link import Reply
 
 
 @dataclass(frozen=True)
@@ -93,7 +93,7 @@ async def test_a_wall_and_an_invite_expire_though_biffd_cannot_be_asked(
 ) -> None:
     asked: list[str] = []
     _answering(monkeypatch, ToolError("biffd is not running"), asked)
-    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.mcp.invite_clock.PENDING_INVITE_TTL", 0.2)
 
     await rig.shown.show(
         _snapshot(wall=_wall_for(0.5), invites=[{"from": "eric", "tty": "tty1"}]),
@@ -121,7 +121,7 @@ async def test_a_closed_display_writes_nothing_and_asks_nothing(
 ) -> None:
     asked: list[str] = []
     _answering(monkeypatch, _Answer(QUIET_ARRIVALS), asked)
-    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.mcp.invite_clock.PENDING_INVITE_TTL", 0.2)
     await rig.shown.show(
         _snapshot(wall=_wall_for(0.3), invites=[{"from": "eric", "tty": "tty1"}]),
         rig.shown.ticket(),
@@ -241,7 +241,7 @@ async def test_mail_arriving_does_not_start_an_invites_wait_again(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _answering(monkeypatch, _Answer(QUIET_ARRIVALS))
-    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.6)
+    monkeypatch.setattr("biff.mcp.invite_clock.PENDING_INVITE_TTL", 0.6)
     invite = [{"from": "eric", "tty": "tty1"}]
     await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
     await asyncio.sleep(0.4)
@@ -272,7 +272,7 @@ async def test_a_rename_the_user_made_beats_a_held_snapshots_older_name(
 async def test_a_reply_that_cannot_be_read_is_said_once_per_cause(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level("WARNING", logger="biff.server.daemon_descriptions")
+    caplog.set_level("WARNING", logger="biff.mcp.daemon_descriptions")
     for bad in ({"unread": "x"}, {"unread": "y"}, {"mark": "z"}):
         _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, **bad}))
         await rig.shown.refresh()
@@ -302,7 +302,7 @@ async def test_an_invite_biffd_keeps_listing_is_asked_about_a_few_times_not_in_a
     invite = [{"from": "alice", "tty": "tty1"}]
     asked: list[str] = []
     _answering(monkeypatch, _Answer({**QUIET_ARRIVALS, "invites": invite}), asked)
-    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.3)
+    monkeypatch.setattr("biff.mcp.invite_clock.PENDING_INVITE_TTL", 0.3)
     await rig.shown.show(_snapshot(invites=invite), rig.shown.ticket())
     await asyncio.sleep(0.25)
     await rig.shown.show(_snapshot(invites=invite, unread=1), rig.shown.ticket())

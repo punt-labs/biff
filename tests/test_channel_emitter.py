@@ -18,22 +18,18 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.server import channel
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.channel import ChannelLink
-from biff.server.channel_check import ChannelCheck
-from biff.server.channel_content import EventKind
-from biff.server.channel_emitter import (
-    MAX_READ_RETRIES,
-    RETRY_SECONDS,
-    ChannelEmitter,
-)
-from biff.server.channel_gate import Gate
-from biff.server.channel_instructions import INSTRUCTIONS
-from biff.server.channel_rate import RateLimit
-from biff.server.channel_reading import Reading
-from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.server.handshake_delivery import HandshakeDelivery
+from biff.mcp import channel
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.channel import ChannelLink
+from biff.mcp.channel_check import ChannelCheck
+from biff.mcp.channel_content import EventKind
+from biff.mcp.channel_emitter import MAX_READ_RETRIES, RETRY_SECONDS, ChannelEmitter
+from biff.mcp.channel_gate import Gate
+from biff.mcp.channel_instructions import INSTRUCTIONS
+from biff.mcp.channel_rate import RateLimit
+from biff.mcp.channel_reading import Reading
+from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.handshake_delivery import HandshakeDelivery
 from biff.wire.frames import Event
 from biff.wire.models import WallPost
 from tests._trust_phrases import assert_no_trust_phrase
@@ -1013,7 +1009,7 @@ class TestFailureLogging:
         rig.open()
         rig.mail()
         rig.sink.stall = True
-        with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
+        with caplog.at_level("WARNING", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
             rig.clock.advance(2)
             await rig.emitter.deferred_send()
@@ -1027,7 +1023,7 @@ class TestFailureLogging:
         rig.open()
 
         rig.arrivals.fails_with = KeyError("bug")
-        with caplog.at_level("ERROR", logger="biff.server.channel_emitter"):
+        with caplog.at_level("ERROR", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
         assert [r.levelname for r in caplog.records] == ["ERROR"]
 
@@ -1038,7 +1034,7 @@ class TestFailureLogging:
 
         rig.arrivals.fails_with = TimeoutError()
         rig.wall()
-        with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
+        with caplog.at_level("WARNING", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
         assert [r.levelname for r in caplog.records] == ["WARNING"]
         assert rig.sink.metas == [{"kind": "wall"}]
@@ -1072,7 +1068,7 @@ class TestFailedReads:
         rig.open()
         rig.mail()
         rig.arrivals.fails_with = TimeoutError()
-        with caplog.at_level("WARNING", logger="biff.server.channel_emitter"):
+        with caplog.at_level("WARNING", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
             for _ in range(10):
                 rig.clock.advance(2)
@@ -1179,7 +1175,7 @@ class TestClose:
         rig.open()
         rig.mail()
         rig.link.detach()
-        with caplog.at_level("DEBUG", logger="biff.server.channel_emitter"):
+        with caplog.at_level("DEBUG", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
         messages = [r.getMessage() for r in caplog.records]
         assert not any("will retry" in m for m in messages)
@@ -1246,7 +1242,7 @@ class TestAuditLog:
     ) -> None:
         rig.open()
         rig.mail(2)
-        with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
+        with caplog.at_level("INFO", logger="biff.mcp.channel_emitter"):
             await rig.emitter.check()
         lines = [r.getMessage() for r in caplog.records]
         assert lines == ["channel event (mail) queued, count=2; display not confirmed"]
@@ -1259,7 +1255,7 @@ class TestAuditLog:
         rig.open()
         rig.mail()
         await rig.emitter.check()
-        with caplog.at_level("INFO", logger="biff.server.channel_emitter"):
+        with caplog.at_level("INFO", logger="biff.mcp.channel_emitter"):
             rig.mail()
             await rig.emitter.check()
             rig.mail()

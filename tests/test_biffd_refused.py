@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from fastmcp.exceptions import ToolError
 
-from biff.biffd_refused import BiffdRefusedError
 from biff.client.errors import DaemonError
+from biff.mcp.biffd_refused import BiffdRefusedError
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.unloggable import UnloggableError
 

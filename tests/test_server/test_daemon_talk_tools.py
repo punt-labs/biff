@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Self, cast
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.server.daemon_talk_tools import DaemonTalkTools
-from biff.server.mcp_link import Reply
+from biff.mcp.daemon_talk_tools import DaemonTalkTools
+from biff.mcp.mcp_link import Reply
 from biff.wire.line_notes import LineNotes
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._reading import QUIET_READING
@@ -20,8 +20,8 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
     from pydantic import JsonValue
 
-    from biff.server.daemon_descriptions import DaemonDescriptions
-    from biff.server.state import ServerState
+    from biff.mcp.daemon_descriptions import DaemonDescriptions
+    from biff.mcp.state import ServerState
 
 
 class _Descriptions:

@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.server_factory import ServerFactory
-from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.server_factory import ServerFactory
+from biff.mcp.talk_description import TALK_BASE_DESCRIPTION
+from biff.mcp.wall_description import WALL_BASE_DESCRIPTION
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient, caller_for
 from biff.wire.models import BiffConfig
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 __all__ = ["config", "rig"]
 

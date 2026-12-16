@@ -8,10 +8,10 @@ from typing import TypedDict, Unpack
 
 from biff._cli_runtime import CliInvocation
 from biff.cli_display import status_display
-from biff.server.channel_emitter import ChannelEmitter
-from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.server.state import ServerState
-from biff.server.state_factory import StateBlueprint
+from biff.mcp.channel_emitter import ChannelEmitter
+from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.state import ServerState
+from biff.mcp.state_factory import StateBlueprint
 from biff.wire.models import BiffConfig
 from biff.wire.tty import build_session_key
 from biff.yaml_config_files import YamlConfigFiles

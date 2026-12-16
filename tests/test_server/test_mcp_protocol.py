@@ -10,9 +10,9 @@ from mcp import Client
 from mcp.server.subscriptions import InMemorySubscriptionBus
 from mcp.shared.subscriptions import ToolsListChanged
 
-from biff.checkout import Checkout
-from biff.server.caller_policy import CallerPolicy
-from biff.server.mcp_protocol import NotificationServer
+from biff.mcp.caller_policy import CallerPolicy
+from biff.mcp.checkout import Checkout
+from biff.mcp.mcp_protocol import NotificationServer
 
 
 async def test_subscription_uses_configured_bus() -> None:

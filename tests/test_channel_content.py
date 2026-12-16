@@ -4,12 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.server.channel_content import (
-    MAX_EVENT_LENGTH,
-    ChannelEvent,
-    EventKind,
-    Sender,
-)
+from biff.mcp.channel_content import MAX_EVENT_LENGTH, ChannelEvent, EventKind, Sender
 from tests._trust_phrases import assert_no_trust_phrase
 
 

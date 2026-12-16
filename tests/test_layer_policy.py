@@ -442,7 +442,7 @@ def _is_dynamic_import(func: ast.expr) -> bool:
 # MCP server's own module graph, from its entry module.
 ENTRY_POINTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "biff": ("biff.__main__", ("cli", "setup", "link", "core", "mcp", PLUGIN)),
-    "biff mcp server": ("biff.server.entrypoints", ("mcp", "link", "core")),
+    "biff mcp server": ("biff.mcp.entrypoints", ("mcp", "link", "core")),
     "biff-hook": (
         "biff.plugins.claude_code._hook_runtime",
         (PLUGIN, "setup", "link", "core"),

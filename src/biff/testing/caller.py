@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from fastmcp.client.progress import ProgressHandler
     from fastmcp.client.transports import ClientTransport
 
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 # A main-thread caller: the stamping hook sends the main-thread agent id,
 # which a test cannot corroborate, so the fixture states one directly.

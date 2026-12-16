@@ -7,13 +7,8 @@ biff._enablement_rollback,setup,adapters,no,
 biff._enablement_rollback.undo,setup,adapters,no,
 biff._vendored_guide,setup,adapters,no,
 biff.active_marker,core,adapters,no,
-biff.biffd_refused,mcp,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
-biff.channel_timer,core,domain,no,
-biff.channel_unavailable,mcp,domain,no,
-biff.checkout,mcp,application,yes,whether biff is off in the checkout the `biff mcp` process serves; only that process's state and state factory import it
 biff.checkout_deployments,setup,adapters,no,
-biff.checkout_reading,mcp,application,yes,"one marker reading for `checkout`, which only `biff mcp` uses"
 biff.ci_workflow,setup,adapters,no,
 biff.cli_app,cli,entry,no,
 biff.cli_console,cli,adapters,no,
@@ -233,7 +228,61 @@ biff.key_store_errors,setup,domain,no,
 biff.key_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.key_wiring,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.keychain_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
-biff.marker_error,core,domain,no,
+biff.mcp,mcp,entry,no,
+biff.mcp.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
+biff.mcp.arrivals_snapshot,mcp,application,no,
+biff.mcp.background_work,mcp,adapters,no,
+biff.mcp.biffd_refused,mcp,domain,no,
+biff.mcp.caller_middleware,mcp,adapters,no,
+biff.mcp.caller_policy,mcp,adapters,no,
+biff.mcp.channel,mcp,adapters,no,
+biff.mcp.channel_check,mcp,application,no,
+biff.mcp.channel_content,mcp,domain,no,
+biff.mcp.channel_emitter,mcp,application,no,
+biff.mcp.channel_gate,mcp,application,no,
+biff.mcp.channel_handshake,mcp,adapters,no,
+biff.mcp.channel_instructions,mcp,domain,no,
+biff.mcp.channel_rate,mcp,domain,no,
+biff.mcp.channel_reading,mcp,application,no,
+biff.mcp.channel_server,mcp,adapters,no,
+biff.mcp.channel_timer,core,domain,no,
+biff.mcp.channel_unavailable,mcp,domain,no,
+biff.mcp.checkout,mcp,application,yes,whether biff is off in the checkout the `biff mcp` process serves; only that process's state and state factory import it
+biff.mcp.checkout_reading,mcp,application,yes,"one marker reading for `checkout`, which only `biff mcp` uses"
+biff.mcp.client_summary,mcp,domain,no,
+biff.mcp.daemon_arrivals,mcp,application,no,
+biff.mcp.daemon_calls,mcp,adapters,no,
+biff.mcp.daemon_channel,mcp,application,no,
+biff.mcp.daemon_channel_tools,mcp,adapters,no,
+biff.mcp.daemon_descriptions,mcp,adapters,no,
+biff.mcp.daemon_talk_tools,mcp,adapters,no,
+biff.mcp.daemon_tools,mcp,adapters,no,
+biff.mcp.daemon_write_tools,mcp,adapters,no,
+biff.mcp.dormant_guard,mcp,application,no,
+biff.mcp.entrypoints,mcp,entry,no,
+biff.mcp.handshake_delivery,mcp,adapters,no,
+biff.mcp.invite_clock,mcp,domain,no,
+biff.mcp.launch,mcp,entry,no,
+biff.mcp.marker_error,core,domain,no,
+biff.mcp.mcp_assembly,mcp,entry,no,
+biff.mcp.mcp_link,mcp,application,no,
+biff.mcp.mcp_looks,mcp,application,no,
+biff.mcp.mcp_protocol,mcp,adapters,no,
+biff.mcp.process_session,mcp,application,no,
+biff.mcp.relay_lifecycle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: failure boundaries that keep MCP discovery apart from tool calls that ask biffd"
+biff.mcp.server_factory,mcp,entry,no,
+biff.mcp.server_instructions,mcp,domain,no,
+biff.mcp.session_capture,mcp,adapters,no,
+biff.mcp.state,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the MCP process's frozen state container; it holds no relay because biffd serves the messaging tools"
+biff.mcp.state_factory,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: builds the MCP process's state from configuration"
+biff.mcp.talk_description,mcp,application,no,
+biff.mcp.tool_list_send,mcp,adapters,no,
+biff.mcp.tools,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest"
+biff.mcp.tools.biff_relay,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the biff_relay tool: writes the relay choice to the checkout's config file"
+biff.mcp.tools.biff_toggle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the scoped enable and status tools: edit this checkout's enablement files"
+biff.mcp.tools.poll_config,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the set_poll_interval tool: persists the polling cadence to config.local.yaml"
+biff.mcp.transport_runtime,mcp,entry,no,
+biff.mcp.wall_description,mcp,domain,no,
 biff.nats_relay,daemon,adapters,no,
 biff.owner_records,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.passphrase_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
@@ -292,55 +341,6 @@ biff.repl_notify,cli,domain,no,
 biff.repl_readline,cli,adapters,no,
 biff.repo_toggle,setup,application,no,
 biff.safe_lines,core,domain,no,
-biff.server,mcp,entry,no,
-biff.server.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
-biff.server.arrivals_snapshot,mcp,application,no,
-biff.server.background_work,mcp,adapters,no,
-biff.server.caller_middleware,mcp,adapters,no,
-biff.server.caller_policy,mcp,adapters,no,
-biff.server.channel,mcp,adapters,no,
-biff.server.channel_check,mcp,application,no,
-biff.server.channel_content,mcp,domain,no,
-biff.server.channel_emitter,mcp,application,no,
-biff.server.channel_gate,mcp,application,no,
-biff.server.channel_handshake,mcp,adapters,no,
-biff.server.channel_instructions,mcp,domain,no,
-biff.server.channel_rate,mcp,domain,no,
-biff.server.channel_reading,mcp,application,no,
-biff.server.channel_server,mcp,adapters,no,
-biff.server.client_summary,mcp,domain,no,
-biff.server.daemon_arrivals,mcp,application,no,
-biff.server.daemon_calls,mcp,adapters,no,
-biff.server.daemon_channel,mcp,application,no,
-biff.server.daemon_channel_tools,mcp,adapters,no,
-biff.server.daemon_descriptions,mcp,adapters,no,
-biff.server.daemon_talk_tools,mcp,adapters,no,
-biff.server.daemon_tools,mcp,adapters,no,
-biff.server.daemon_write_tools,mcp,adapters,no,
-biff.server.dormant_guard,mcp,application,no,
-biff.server.entrypoints,mcp,entry,no,
-biff.server.handshake_delivery,mcp,adapters,no,
-biff.server.invite_clock,mcp,domain,no,
-biff.server.launch,mcp,entry,no,
-biff.server.mcp_assembly,mcp,entry,no,
-biff.server.mcp_link,mcp,application,no,
-biff.server.mcp_looks,mcp,application,no,
-biff.server.mcp_protocol,mcp,adapters,no,
-biff.server.process_session,mcp,application,no,
-biff.server.relay_lifecycle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: failure boundaries that keep MCP discovery apart from tool calls that ask biffd"
-biff.server.server_factory,mcp,entry,no,
-biff.server.server_instructions,mcp,domain,no,
-biff.server.session_capture,mcp,adapters,no,
-biff.server.state,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the MCP process's frozen state container; it holds no relay because biffd serves the messaging tools"
-biff.server.state_factory,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: builds the MCP process's state from configuration"
-biff.server.talk_description,mcp,application,no,
-biff.server.tool_list_send,mcp,adapters,no,
-biff.server.tools,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest"
-biff.server.tools.biff_relay,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the biff_relay tool: writes the relay choice to the checkout's config file"
-biff.server.tools.biff_toggle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the scoped enable and status tools: edit this checkout's enablement files"
-biff.server.tools.poll_config,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the set_poll_interval tool: persists the polling cadence to config.local.yaml"
-biff.server.transport_runtime,mcp,entry,no,
-biff.server.wall_description,mcp,domain,no,
 biff.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
 biff.session_selector_factory,core,adapters,yes,builds the selector over the stored-session adapters for the CLI
 biff.testing,testing,,no,

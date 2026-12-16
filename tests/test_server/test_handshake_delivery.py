@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.server.handshake_delivery import HandshakeDelivery
+from biff.mcp.handshake_delivery import HandshakeDelivery
 
 
 def test_the_process_holds_one_delivery() -> None:

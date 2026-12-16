@@ -15,8 +15,8 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from biff.client.caller_identity import CallerIdentity
-from biff.server import app
-from biff.server.state import ServerState
+from biff.mcp import app
+from biff.mcp.state import ServerState
 from biff.wire._stdlib import is_enabled
 from biff.wire.models import BiffConfig
 from biff.wire.session_routing import SessionRouting
@@ -189,7 +189,7 @@ async def test_the_watcher_logs_the_unreadable_path_once_and_keeps_watching(
         await real_sleep(0)
 
     monkeypatch.setattr(asyncio, "sleep", quick)
-    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.app"):
         task = asyncio.create_task(live.watch_enablement(_unreadable_state(unreadable)))
         for _ in range(10):
             await real_sleep(0)

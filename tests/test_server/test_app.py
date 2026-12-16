@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from fastmcp import FastMCP
 
-from biff.server.server_factory import ServerFactory
-from biff.server.state import ServerState
+from biff.mcp.server_factory import ServerFactory
+from biff.mcp.state import ServerState
 
 
 class TestCreateServer:
