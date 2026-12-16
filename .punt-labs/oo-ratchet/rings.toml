@@ -265,6 +265,7 @@ adapters = [
     "biff.active_marker",
     "biff.atomic_file",
     "biff.git_repo",
+    "biff.process_run",
     "biff.unread_file",
     "biff.caller_stamp",
     "biff.channel_check_pending",

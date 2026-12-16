@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from biff.marker_paths import Scope, scope_dir
+from biff.process_run import ProcessRun
 
 logger = logging.getLogger(__name__)
 
@@ -97,12 +98,9 @@ def git_query(
     repo_root: Path, *args: str, timeout: float = 5
 ) -> subprocess.CompletedProcess[bytes]:
     """Run a read-only Git query from *repo_root*, preserving raw path bytes."""
-    return subprocess.run(  # noqa: S603
-        ["git", "-C", str(repo_root), *args],  # noqa: S607
-        capture_output=True,
-        check=False,
-        timeout=timeout,
-    )
+    return ProcessRun(
+        ["git", "-C", str(repo_root), *args], timeout=timeout
+    ).capture_bytes()
 
 
 def sanitize_repo_name(name: str) -> str:

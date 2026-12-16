@@ -1,0 +1,52 @@
+"""Run one fixed command line and capture its output."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Sequence
+from typing import Self, final
+
+__all__ = ["ProcessRun"]
+
+
+@final
+class ProcessRun:
+    """A command line the caller wrote out, run without a shell.
+
+    Callers pass a literal argument list (an executable and its arguments),
+    never text a user typed, so no shell is involved and nothing is parsed.
+    The one process-launch check the repo's linter applies to a variable
+    argument list is scoped to this module, so every caller launches through
+    this class instead of repeating the exemption.
+    """
+
+    __slots__ = ("_argv", "_timeout")
+
+    _argv: tuple[str, ...]
+    _timeout: float
+
+    def __new__(cls, argv: Sequence[str], *, timeout: float) -> Self:
+        """Hold *argv* to run and the seconds to wait for it."""
+        if not argv:
+            msg = "a command line needs an executable"
+            raise ValueError(msg)
+        self = super().__new__(cls)
+        self._argv = tuple(argv)
+        self._timeout = timeout
+        return self
+
+    def capture_bytes(self) -> subprocess.CompletedProcess[bytes]:
+        """Run it and return its exit status and raw stdout and stderr bytes."""
+        return subprocess.run(
+            self._argv, capture_output=True, check=False, timeout=self._timeout
+        )
+
+    def capture_text(self) -> subprocess.CompletedProcess[str]:
+        """Run it and return its exit status and decoded stdout and stderr."""
+        return subprocess.run(
+            self._argv,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=self._timeout,
+        )

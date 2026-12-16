@@ -133,6 +133,8 @@ ignore = [
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
 "src/biff/doctor.py" = ["S603"]
+# ProcessRun is where a fixed command line is launched; callers go through it.
+"src/biff/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
@@ -371,6 +373,7 @@ prefixes = [
     "_stdlib",
     "active_marker",
     "git_repo",
+    "process_run",
     "nats_teardown",
     "atomic_file",
     "unread_file",
@@ -948,7 +951,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 37
+allow = 34
 
 [tool.pytest.ini_options]
 minversion = "8.0"

@@ -1,17 +1,14 @@
 {
-  "total": 37,
+  "total": 34,
   "by_category": {
-    "noqa": 16,
+    "noqa": 12,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 1,
-    "per_file_ignores": 15
+    "per_file_ignores": 16
   },
   "by_file": {
-    "src/biff/_stdlib.py": {
-      "noqa": 2
-    },
     "src/biff/caller_stamp.py": {
       "noqa": 1
     },
@@ -21,9 +18,6 @@
     "src/biff/doctor.py": {
       "noqa": 1,
       "per_file_ignores": 1
-    },
-    "src/biff/git_repo.py": {
-      "noqa": 2
     },
     "src/biff/identity.py": {
       "noqa": 1
@@ -70,6 +64,9 @@
     "src/biff/__main__.py": {
       "per_file_ignores": 1
     },
+    "src/biff/process_run.py": {
+      "per_file_ignores": 1
+    },
     "src/biff/relay.py": {
       "per_file_ignores": 1
     },
@@ -92,5 +89,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T06:30:44Z"
+  "updated_at": "2026-12-16T06:33:49Z"
 }
