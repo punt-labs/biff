@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from biff.daemon.connection_hold import ConnectionHold
+from biff.daemon.operations.connection_hold import ConnectionHold
 
 
 async def _forever() -> None:

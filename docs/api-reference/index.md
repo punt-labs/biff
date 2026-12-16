@@ -6,39 +6,39 @@ for usage examples.
 
 ## Commands and session context
 
-::: biff.commands
+::: biff.daemon.operations.commands
     options:
       members: false
 
-::: biff.cli_context.CliContext
+::: biff.daemon.operations.cli_context.CliContext
 
 ::: biff.wire.command_result.CommandResult
 
-::: biff.commands.who.who
+::: biff.daemon.operations.who.who
 
-::: biff.commands.finger.finger
+::: biff.daemon.operations.finger.finger
 
-::: biff.commands.write.write
+::: biff.daemon.operations.write.write
 
-::: biff.commands.read.read
+::: biff.daemon.operations.read.read
 
-::: biff.commands.plan.plan
+::: biff.daemon.operations.plan.plan
 
-::: biff.commands.last.last
+::: biff.daemon.operations.last.last
 
-::: biff.commands.wall.wall
+::: biff.daemon.operations.wall.wall
 
-::: biff.commands.mesg.mesg
+::: biff.daemon.operations.mesg.mesg
 
-::: biff.commands.tty.tty
+::: biff.daemon.operations.tty.tty
 
-::: biff.commands.status.status
+::: biff.daemon.operations.status.status
 
 ## Configuration and models
 
-::: biff.config.load_cli_config
+::: biff.wire.config.load_cli_config
 
-::: biff.config.load_mcp_config
+::: biff.wire.config.load_mcp_config
 
 ::: biff.wire.models.BiffConfig
 
@@ -52,7 +52,7 @@ for usage examples.
 
 ## Relays
 
-::: biff.relay_port.Relay
+::: biff.daemon.domain.relay_port.Relay
     options:
       inherited_members: true
 

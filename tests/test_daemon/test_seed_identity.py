@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.seed_record import SeedRecord
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.daemon.stores.seed_record import SeedRecord
 from biff.wire.frame_client import Hello
 from biff.wire.relay_seed import RelaySeed
 

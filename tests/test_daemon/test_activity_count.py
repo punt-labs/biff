@@ -7,8 +7,8 @@ from typing import cast
 
 import pytest
 
-from biff.daemon.activity_count import count_activity
-from biff.daemon.sessions import Session
+from biff.daemon.operations.activity_count import count_activity
+from biff.daemon.operations.sessions import Session
 
 
 class _Session:
@@ -32,7 +32,9 @@ async def test_a_relay_error_is_logged_not_raised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     session = _Session(OSError("relay down"))
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.activity_count"):
+    with caplog.at_level(
+        logging.WARNING, logger="biff.daemon.operations.activity_count"
+    ):
         await count_activity(cast("Session", session))
     assert "could not count a request as activity: relay down" in caplog.text
 

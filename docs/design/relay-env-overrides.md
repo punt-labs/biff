@@ -654,7 +654,7 @@ the gate needs a comment saying so, both in this diff and in the merged
 workflow file.
 
 `.github/workflows/biff-notify.yml` (and the bundled `biff enable` template,
-`src/biff/data/biff-notify.yml`, which must stay byte-identical apart from
+`packages/punt-biff-wire/src/biff/wire/data/biff-notify.yml`, which must stay byte-identical apart from
 the `workflows:` list) is the authoritative source — this section explains
 the shape rather than reproducing it as a diff that would rot the moment
 either file changes further (as `.github/workflows/checkout` pin bumps and

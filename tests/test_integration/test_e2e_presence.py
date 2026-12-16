@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from biff.relay_port import Relay
+from biff.daemon.domain.relay_port import Relay
 from biff.testing import RecordingClient
 from biff.wire.models import UserSession
 

@@ -13,7 +13,7 @@ import pytest
 
 from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from tests._biffd_guard import BiffdGuard
 from tests._unused import unused
 

@@ -13,17 +13,17 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_end import RETENTION_SECONDS
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.operations.session_end import RETENTION_SECONDS
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.daemon.stores.server import BiffDaemon
 from biff.wire.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 from biff.wire.session_id import CLAUDE_CODE_ROLE
 from biff.wire.supervision.health import HealthProbe
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
-    from biff.daemon.relays import ResolvedSession
+    from biff.daemon.operations.relays import ResolvedSession
     from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 

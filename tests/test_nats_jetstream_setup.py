@@ -7,7 +7,7 @@ import inspect
 import pytest
 from nats.js.client import JetStreamContext
 
-from biff.nats_jetstream_setup import JetStreamSetup
+from biff.daemon.stores.nats_jetstream_setup import JetStreamSetup
 
 
 @pytest.mark.parametrize(

@@ -11,8 +11,12 @@ from typing import TYPE_CHECKING, Final, cast
 import pytest
 from nats.aio.client import Client as NatsClient
 
-from biff.daemon.relay_identity import NO_IDENTITY, RELAY_PREFIX, RelayIdentity
-from biff.daemon.seed_key import SeedKey
+from biff.daemon.operations.relay_identity import (
+    NO_IDENTITY,
+    RELAY_PREFIX,
+    RelayIdentity,
+)
+from biff.daemon.stores.seed_key import SeedKey
 from biff.wire.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:
@@ -145,7 +149,16 @@ def test_where_nats_py_would_sign_in_as_the_comments_jwt_biff_refuses(
 
 
 def _demo_path() -> Path:
-    return Path(__file__).parents[2] / "src" / "biff" / "data" / "demo.creds"
+    return (
+        Path(__file__).parents[2]
+        / "packages"
+        / "punt-biff-wire"
+        / "src"
+        / "biff"
+        / "wire"
+        / "data"
+        / "demo.creds"
+    )
 
 
 def test_the_shipped_demo_creds_have_a_keyed_identity_and_nats_pys_jwt() -> None:

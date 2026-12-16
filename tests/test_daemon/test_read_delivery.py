@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.commands.inbox import Inbox
-from biff.daemon import request_answerer as answerer_module
-from biff.daemon.outbox import Outbox
-from biff.daemon.read_steps import ReadSteps
-from biff.daemon.session_drain import InboxDrain
-from biff.daemon.wire import Wire
+from biff.daemon.domain.outbox import Outbox
+from biff.daemon.operations import request_answerer as answerer_module
+from biff.daemon.operations.inbox import Inbox
+from biff.daemon.operations.read_steps import ReadSteps
+from biff.daemon.operations.session_drain import InboxDrain
+from biff.daemon.operations.wire import Wire
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import Message
@@ -32,8 +32,8 @@ from tests.test_daemon.consuming import ConsumingRelay
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.cli_context import CliContext
-    from biff.daemon.sessions import Session
+    from biff.daemon.operations.cli_context import CliContext
+    from biff.daemon.operations.sessions import Session
     from tests.test_daemon.conftest import Harness
 
 

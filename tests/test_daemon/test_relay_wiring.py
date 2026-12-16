@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from biff.daemon import disk_resolver
-from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.relay_wiring import RelayWiring
-from biff.daemon.relays import RelayPool, ResolvedSession
-from biff.daemon.resolver import ResolveError
+from biff.daemon.operations.credentials_home_resolver import CredentialsHomeResolver
+from biff.daemon.operations.relays import RelayPool, ResolvedSession
+from biff.daemon.operations.resolver import ResolveError
+from biff.daemon.stores import disk_resolver
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.relay import LocalRelay
 from biff.wire.frame_client import Hello
 from biff.wire.models import BiffConfig
@@ -22,7 +22,7 @@ from tests._unused import unused
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
 
 
 def _session(tmp_path: Path) -> ResolvedSession:

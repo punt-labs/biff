@@ -62,7 +62,7 @@ async def test_an_end_succeeds_and_forgets_the_session_when_a_file_cannot_go(
     s = await seat(harness, _SESSION)
     stuck()
 
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.unread_files"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.stores.unread_files"):
         await s.client.request("end")
 
     harness.unread_dir.chmod(0o700) if harness.unread_dir.is_dir() else None
@@ -79,7 +79,7 @@ async def test_an_expiry_forgets_the_session_once_and_does_not_retry_forever(
     stuck()
     await s.client.close()  # a crash: no end is sent
     await until(lambda: harness.daemon.status().sessions[0].attached == 0)
-    monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
+    monkeypatch.setattr("biff.daemon.operations.session_sweep.RETENTION_SECONDS", 0.0)
 
     await harness.daemon._sweeper.sweep()
     harness.unread_dir.chmod(0o700) if harness.unread_dir.is_dir() else None

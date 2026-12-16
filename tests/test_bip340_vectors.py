@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.nostr_crypto import NostrCrypto
+from biff.wire.nostr_crypto import NostrCrypto
 
 _CSV = Path(__file__).with_name("bip340_test_vectors.csv")
 _DIGEST_LEN = 32

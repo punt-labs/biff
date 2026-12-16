@@ -109,7 +109,7 @@ async def test_an_unreadable_stamp_is_logged_once_not_every_beat(
 ) -> None:
     harness.unread_dir.parent.mkdir(parents=True, exist_ok=True)
     harness.unread_dir.write_text("not a directory")
-    with caplog.at_level("WARNING", logger="biff.daemon.heartbeat"):
+    with caplog.at_level("WARNING", logger="biff.daemon.operations.heartbeat"):
         await harness.connect("s-noisy", "kai", client="mcp")
         await asyncio.sleep(_SETTLE_SECONDS)
     failures = [r for r in caplog.records if "activity stamp failed" in r.getMessage()]

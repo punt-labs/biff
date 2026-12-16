@@ -296,7 +296,10 @@ class TestAuthKwargsClearedOnConnectFailure:
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with auth_kwargs, patch("biff.nats_relay.NatsClient", return_value=nc):
+        with (
+            auth_kwargs,
+            patch("biff.nats_relay.NatsClient", return_value=nc),
+        ):
             await relay._ensure_connected()
 
         assert connect.await_args is not None

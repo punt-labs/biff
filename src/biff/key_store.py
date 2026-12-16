@@ -17,9 +17,9 @@ from biff.key_store_errors import (
     OwnerKeyMismatchError,
 )
 from biff.key_vault import SecretVault, VaultKey
-from biff.nostr_attest import OwnerAttestation
-from biff.nostr_crypto import NostrCrypto
 from biff.owner_records import OwnerRecords
+from biff.wire.nostr_attest import OwnerAttestation
+from biff.wire.nostr_crypto import NostrCrypto
 
 logger = logging.getLogger(__name__)
 

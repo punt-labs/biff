@@ -1,14 +1,14 @@
-"""Tests for ``biff.commands.finger``."""
+"""Tests for ``biff.daemon.operations.finger``."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from typing import cast
 
-from biff.cli_context import CliContext
-from biff.commands.finger import finger
+from biff.daemon.domain.role_source import RoleTable
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.finger import finger
 from biff.relay import LocalRelay
-from biff.role_source import RoleTable
 from biff.wire.models import UserSession
 from biff.wire.role_entry import RoleEntry
 

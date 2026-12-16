@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from biff.daemon.domain.talk_handoff import Handoff
+from biff.daemon.operations.talk_frame import TalkFrame
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.talk_frame import TalkFrame
-from biff.talk_handoff import Handoff
 from biff.wire.talk_types import MAX_BODY_LEN
 
 if TYPE_CHECKING:

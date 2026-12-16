@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.plan_source import PlanWrite
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.plan_source import PlanWrite
 from biff.wire.models import BiffConfig, UserSession
 from tests.test_nats_heartbeat_race import KEY, _relay, _RevisionedKV
 

@@ -7,11 +7,11 @@ from typing import Self
 
 import pytest
 
-from biff.daemon.relay_wiring import RelayWiring
-from biff.daemon.relays import RelayPool, ResolvedSession
+from biff.daemon.domain.relay_port import Relay
+from biff.daemon.operations.relays import RelayPool, ResolvedSession
+from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.relay_port import Relay
 from biff.wire.models import BiffConfig, RelayAuth
 from tests._resolved import without_checkout
 

@@ -1,8 +1,8 @@
-"""Tests for ``biff.chunking``."""
+"""Tests for ``biff.daemon.domain.chunking``."""
 
 from __future__ import annotations
 
-from biff.chunking import MAX_CHUNK_CHARS, chunk_message
+from biff.daemon.domain.chunking import MAX_CHUNK_CHARS, chunk_message
 
 
 class TestChunkMessage:

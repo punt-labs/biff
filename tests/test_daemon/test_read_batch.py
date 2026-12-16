@@ -6,9 +6,9 @@ import math
 
 import pytest
 
-from biff.daemon import read_batch as read_batch_module
-from biff.daemon.read_batch import FLOOR_BYTES, ReadBatcher
-from biff.history_format import format_read
+from biff.daemon.domain import read_batch as read_batch_module
+from biff.daemon.domain.history_format import format_read
+from biff.daemon.domain.read_batch import FLOOR_BYTES, ReadBatcher
 from biff.wire.models import Message
 
 

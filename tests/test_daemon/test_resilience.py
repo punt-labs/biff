@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Self, cast, override
 
 import pytest
 
-from biff import commands
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
+from biff.daemon.operations import commands
 from biff.relay import LocalRelay
 from biff.wire.command_result import CommandResult
 from biff.wire.frame_reply import ErrorCode
@@ -142,7 +142,7 @@ async def test_an_outage_is_logged_once_not_every_poll(
     kai = await harness.connect("s-kai", "kai")
     await kai.subscribe()
     await _events(kai, 1)
-    with caplog.at_level(logging.INFO, logger="biff.daemon.subscription"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.operations.subscription"):
         relays[0].outage = True
         await asyncio.sleep(0.3)
         relays[0].outage = False

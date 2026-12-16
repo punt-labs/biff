@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.ethos_team import EthosTeams
+from biff.daemon.stores.ethos_team import EthosTeams
 from biff.wire.role_entry import RoleEntry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -220,14 +220,14 @@ class TestDiagnosable:
     ) -> None:
         _write(tmp_path, "a.yaml", "")
         (tmp_path / ".punt-labs/ethos/teams/a.yaml").write_bytes(b"\xff\xfe\x00bad")
-        with caplog.at_level("WARNING", logger="biff.ethos_team"):
+        with caplog.at_level("WARNING", logger="biff.daemon.stores.ethos_team"):
             EthosTeams.from_repo(tmp_path, SLUG)
         assert "a.yaml" in caplog.text
 
     def test_missing_origin_slug_is_logged(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level("WARNING", logger="biff.ethos_team"):
+        with caplog.at_level("WARNING", logger="biff.daemon.stores.ethos_team"):
             assert EthosTeams.for_repo_root(tmp_path).roles_of("claude") == ()
         assert "No origin slug" in caplog.text
         assert "operation=ethos reason=missing_origin" in caplog.text

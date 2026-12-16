@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.daemon.refusal import RefusalError
-from biff.daemon.run_ledger import _MAX_RETIRED_RUNS, RunLedger
+from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.domain.run_ledger import _MAX_RETIRED_RUNS, RunLedger
 from biff.wire.frame_reply import ErrorCode
 
 

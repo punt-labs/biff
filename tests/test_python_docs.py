@@ -464,7 +464,7 @@ def test_missing_api_directive_is_detected() -> None:
         b"# The remainder of this file is compressed using zlib.\n"
     )
     expected = missing_api_symbols(header + zlib.compress(b""))
-    assert "biff.commands.who.who" in expected
+    assert "biff.daemon.operations.who.who" in expected
     entries = "".join(f"{name} py:function 1 index.html#\x24 -\n" for name in expected)
     assert not missing_api_symbols(header + zlib.compress(entries.encode()))
 

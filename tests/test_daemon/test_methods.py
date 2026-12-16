@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.methods import Methods
-from biff.daemon.params import Params
-from biff.daemon.refusal import RefusalError
-from biff.daemon.session_store import CliSessionStore
-from biff.daemon.sessions import SessionTable
+from biff.daemon.domain.params import Params
+from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.operations.methods import Methods
+from biff.daemon.operations.sessions import SessionTable
+from biff.daemon.stores.harness_records import HarnessRecords
 from biff.wire.frame_reply import ErrorCode
+from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:
     from pathlib import Path

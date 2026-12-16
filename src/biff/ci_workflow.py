@@ -66,7 +66,7 @@ _WORKFLOW_SUFFIXES = frozenset({".yml", ".yaml"})
 def _template_content() -> str:
     """Read the bundled workflow template (with the unrendered placeholder)."""
     return (
-        importlib.resources.files("biff.data")
+        importlib.resources.files("biff.wire.data")
         .joinpath(_WORKFLOW_NAME)
         .read_text(encoding="utf-8")
     )

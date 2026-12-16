@@ -1,7 +1,8 @@
 """``biff doctor``'s end-to-end channel check: ask each session, report each answer.
 
 For this user's running sessions, doctor has biffd send a channel check and wait for
-the model's ``channel_ack`` (``biff.daemon.channel_check_methods``).  Every line is
+the model's ``channel_ack`` (``biff.daemon.operations.channel_check_methods``).  Every
+line is
 informational: polling still delivers messages, so an unconfirmed channel never fails
 doctor.  Relay-supplied names are stripped of control characters before printing.
 """

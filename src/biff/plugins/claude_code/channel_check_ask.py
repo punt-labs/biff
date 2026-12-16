@@ -15,9 +15,9 @@ from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
-from biff.run_dir import RunDir
 from biff.wire._formatting import terminal_safe
 from biff.wire.models import UserSession
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from collections.abc import Callable

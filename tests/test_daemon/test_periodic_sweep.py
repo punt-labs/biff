@@ -5,16 +5,16 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, cast
 
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.periodic_sweep import PeriodicSweep
-from biff.daemon.session_store import CliSessionStore
-from biff.daemon.sessions import SessionTable
+from biff.daemon.operations.periodic_sweep import PeriodicSweep
+from biff.daemon.operations.sessions import SessionTable
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.daemon.relays import RelayPool
-    from biff.daemon.resolver import SessionResolver
+    from biff.daemon.operations.relays import RelayPool
+    from biff.daemon.operations.resolver import SessionResolver
 
 
 def _sweep(tmp_path: Path, interval: float) -> PeriodicSweep:

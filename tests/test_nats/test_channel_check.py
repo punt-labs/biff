@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.channel_check_messages import CheckAck, CheckRequest
+from biff.daemon.domain.channel_check_messages import CheckAck, CheckRequest
 
 if TYPE_CHECKING:
     from biff.nats_relay import NatsRelay

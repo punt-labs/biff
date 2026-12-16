@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.daemon.relays import ResolvedSession
-from biff.daemon.sessions import Session
+from biff.daemon.operations.relays import ResolvedSession
+from biff.daemon.operations.sessions import Session
 from biff.relay import LocalRelay
 from biff.wire.frame_client import Hello
 from biff.wire.models import BiffConfig

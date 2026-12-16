@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.supervision.manager import ServiceManager
-from biff.supervision.port import PortProbe
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import ServiceActionFailedError
 from biff.wire.supervision.health_wait import HealthWait
 from biff.wire.supervision.launchd import LaunchdBackend
+from biff.wire.supervision.manager import ServiceManager
+from biff.wire.supervision.port import PortProbe
 from biff.wire.supervision.systemd import SystemdBackend
 from tests.test_supervision.fake_backend import (
     DiagnosableBackend,

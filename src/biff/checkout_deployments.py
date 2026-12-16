@@ -12,7 +12,6 @@ from biff.ci_workflow import (
     deploy_ci_workflow,
     remove_ci_workflow,
 )
-from biff.config import resolve_relay_config
 from biff.git_hooks import (
     check_git_hooks,
     deploy_git_hooks,
@@ -23,6 +22,7 @@ from biff.personal_targets import PersonalTargets
 from biff.relay_check import LocalRelayCheck
 from biff.relay_reach import RelayReach
 from biff.wire._stdlib import effective_marker, enablement_status, is_enabled
+from biff.wire.config import resolve_relay_config
 from biff.wire.marker_paths import enabled_marker_path
 
 if TYPE_CHECKING:

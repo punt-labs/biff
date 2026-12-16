@@ -5,14 +5,14 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from biff.commands.plan_source import PlanWrite
+from biff.daemon.operations.plan_source import PlanWrite
 from biff.relay import LocalRelay
 from biff.wire.models import PLAN_MAX_LENGTH, UserSession
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.cli_context import CliContext
+    from biff.daemon.operations.cli_context import CliContext
 
 KEY = "kai:abc12345"
 

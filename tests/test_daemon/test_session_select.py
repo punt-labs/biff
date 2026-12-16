@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from biff.config import ResolvedConfig
-from biff.daemon.session_pointer import CurrentPointer
-from biff.daemon.session_select import SessionSelectionError, SessionSelector
-from biff.daemon.session_store import CliSessionStore
 from biff.session_selector_factory import SessionSelectorFactory
+from biff.wire.config import ResolvedConfig
 from biff.wire.models import BiffConfig
+from biff.wire.session_pointer import CurrentPointer
 from biff.wire.session_record import CliSessionRecord, SessionOwner
+from biff.wire.session_select import SessionSelectionError, SessionSelector
+from biff.wire.session_store import CliSessionStore
 
 T0 = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 

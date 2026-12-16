@@ -1,4 +1,4 @@
-"""Tests for ``biff.harness_record_port``."""
+"""Tests for ``biff.daemon.operations.harness_record_port``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import dataclasses
 from datetime import UTC, datetime
 from pathlib import Path
 
-from biff.daemon.harness_records import HarnessRecords
-from biff.harness_record_port import HarnessRecordStore, KeptSession
+from biff.daemon.operations.harness_record_port import HarnessRecordStore, KeptSession
+from biff.daemon.stores.harness_records import HarnessRecords
 from biff.wire.frame_client import Hello
 
 

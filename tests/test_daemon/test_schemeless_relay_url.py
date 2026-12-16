@@ -9,12 +9,12 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.disk_resolver import DiskResolver
-from biff.daemon.relay_wiring import RelayWiring
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
-from biff.run_dir import RunDir
+from biff.daemon.stores.disk_resolver import DiskResolver
+from biff.daemon.stores.relay_wiring import RelayWiring
+from biff.daemon.stores.server import BiffDaemon
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.run_dir import RunDir
+from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:
     from pathlib import Path

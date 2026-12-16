@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.commands.presence import Presence
+from biff.daemon.domain.presence import Presence
 from biff.wire.models import UserSession
 
 

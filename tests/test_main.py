@@ -20,13 +20,13 @@ from typer.testing import CliRunner
 
 from biff.__main__ import _suppress_nats_noise, app
 from biff.client.errors import DaemonError, DaemonUnreachableError
-from biff.config import ResolvedConfig
 from biff.doctor import installed_plugin_version
 from biff.git_hooks import GIT_HOOKS, deploy_git_hooks, resolve_hooks_dir
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
 from biff.wire.command_result import CommandResult
+from biff.wire.config import ResolvedConfig
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.logging_config import configure_logging
 from biff.wire.models import BiffConfig
@@ -664,7 +664,8 @@ class TestNatsErrorStaysOffTerminal:
     Boundary test: wire the real ``configure_logging`` + ``_suppress_nats_noise``
     the CLI uses, fire the real ``error_cb``, and prove the terminal stays clean
     while the file keeps the full record and traceback.  This is the exact
-    failure mode that dumped ``[ERROR] biff.nats_relay: NATS error: TimeoutError``
+    failure mode that dumped ``[ERROR] biff.nats_relay: NATS error:
+    TimeoutError``
     into the operator's interactive prompt.
     """
 

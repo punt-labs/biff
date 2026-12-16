@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.daemon.session_hold import SessionLife
+from biff.daemon.operations.session_hold import SessionLife
 
 
 def test_a_new_life_is_not_ended() -> None:

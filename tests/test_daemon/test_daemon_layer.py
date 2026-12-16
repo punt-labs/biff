@@ -15,15 +15,15 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError, DaemonUnreachableError
 from biff.client.identity import ClientIdentity
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.refusal import RefusalError
-from biff.daemon.relays import RelayPool, ResolvedSession
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
+from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.operations.relays import RelayPool, ResolvedSession
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.daemon.stores.server import BiffDaemon
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import BiffConfig
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.session_store import CliSessionStore
 from tests._resolved import without_checkout
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
@@ -437,7 +437,7 @@ async def test_a_register_failure_hidden_by_a_closed_pool_is_logged_by_kind_and_
     await harness.daemon._core.pool.close()
     release.set()
     with (
-        caplog.at_level(logging.ERROR, logger="biff.daemon.relays"),
+        caplog.at_level(logging.ERROR, logger="biff.daemon.operations.relays"),
         pytest.raises(DaemonError),
     ):
         await hello

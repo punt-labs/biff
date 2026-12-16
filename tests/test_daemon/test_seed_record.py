@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.seed_record import SeedRecord
+from biff.daemon.stores.seed_record import SeedRecord
 from biff.wire.relay_seed import RelaySeed
 
 if TYPE_CHECKING:

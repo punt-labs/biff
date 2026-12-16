@@ -8,9 +8,12 @@ from typing import cast
 
 import pytest
 
-from biff.commands.wall_broadcast import _broadcast_to_each, broadcast_wall_to_repos
+from biff.daemon.domain.relay_port import Relay
+from biff.daemon.operations.wall_broadcast import (
+    _broadcast_to_each,
+    broadcast_wall_to_repos,
+)
 from biff.nats_relay import NatsRelay
-from biff.relay_port import Relay
 from tests._unused import unused
 
 

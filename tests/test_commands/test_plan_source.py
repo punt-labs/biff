@@ -1,14 +1,14 @@
-"""``biff.commands.plan``: a hook's automatic plan never beats a manual one."""
+"""``biff.daemon.operations.plan``: a hook's automatic plan never beats a manual one."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.commands.plan import plan
-from biff.commands.plan_source import PlanWrite
+from biff.daemon.operations.plan import plan
+from biff.daemon.operations.plan_source import PlanWrite
 
 if TYPE_CHECKING:
-    from biff.cli_context import CliContext
+    from biff.daemon.operations.cli_context import CliContext
     from biff.relay import LocalRelay
 
 

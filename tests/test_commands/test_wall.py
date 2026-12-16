@@ -1,4 +1,4 @@
-"""Tests for ``biff.commands.wall``."""
+"""Tests for ``biff.daemon.operations.wall``."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import cast
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.wall import wall
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.wall import wall
 from biff.relay import LocalRelay
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.models import BiffConfig, WallPost

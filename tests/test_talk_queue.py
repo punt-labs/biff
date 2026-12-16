@@ -1,11 +1,11 @@
-"""Tests for the bounded talk frame queue (biff.talk_queue)."""
+"""Tests for the bounded talk frame queue (biff.daemon.domain.talk_queue)."""
 
 from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
 
-from biff.talk_queue import TalkQueue
+from biff.daemon.domain.talk_queue import TalkQueue
 from biff.wire.invite_expiry import InviteExpiry
 from biff.wire.talk_types import TalkNotification
 
@@ -52,7 +52,7 @@ class TestPush:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         queue = TalkQueue(1)
-        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+        with caplog.at_level(logging.WARNING, logger="biff.daemon.domain.talk_queue"):
             for _ in range(5):
                 queue.push(_frame("message", "eric"))
         assert len(caplog.records) == 1
@@ -134,7 +134,7 @@ class TestRequeueOverflowWarning:
     ) -> None:
         queue = TalkQueue(2)
         queue.push(_frame("message", "eric", "new"))
-        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+        with caplog.at_level(logging.WARNING, logger="biff.daemon.domain.talk_queue"):
             queue.requeue(
                 [_frame("message", "eric", "a"), _frame("message", "eric", "b")]
             )
@@ -147,6 +147,6 @@ class TestRequeueOverflowWarning:
         queue.push(_frame("message", "eric", "new"))
         queue.requeue([_frame("message", "eric", "a"), _frame("message", "eric", "b")])
         caplog.clear()
-        with caplog.at_level(logging.WARNING, logger="biff.talk_queue"):
+        with caplog.at_level(logging.WARNING, logger="biff.daemon.domain.talk_queue"):
             queue.push(_frame("message", "eric", "c"))
         assert caplog.records == []

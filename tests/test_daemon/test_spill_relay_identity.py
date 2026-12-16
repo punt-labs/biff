@@ -10,8 +10,12 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
-from biff.daemon.relay_identity import NO_IDENTITY, RELAY_PREFIX, RelayIdentity
-from biff.daemon.spill_entry import Spilled
+from biff.daemon.operations.relay_identity import (
+    NO_IDENTITY,
+    RELAY_PREFIX,
+    RelayIdentity,
+)
+from biff.daemon.operations.spill_entry import Spilled
 from biff.wire.models import BiffConfig, RelayAuth
 
 if TYPE_CHECKING:

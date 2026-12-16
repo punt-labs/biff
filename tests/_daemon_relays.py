@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.relay_wiring import RelayWiring
+from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:
-    from biff.daemon.relays import ResolvedSession
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
+    from biff.daemon.operations.relays import ResolvedSession
 
 __all__ = ["DaemonRelays"]
 

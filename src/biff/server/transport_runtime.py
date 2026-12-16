@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff.config import ResolvedConfig
 from biff.server.mcp_assembly import McpAssembly
+from biff.wire.config import ResolvedConfig
 
 if TYPE_CHECKING:
     from biff.client.config_files_port import ConfigFiles

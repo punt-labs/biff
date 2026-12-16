@@ -61,7 +61,7 @@ jobs:
       PUNT_TELEMETRY: "off"
       # The public demo relay; its credentials ship in the package.
       BIFF_TEST_NATS_URL: tls://connect.ngs.global
-      BIFF_TEST_NATS_CREDS: src/biff/data/demo.creds
+      BIFF_TEST_NATS_CREDS: packages/punt-biff-wire/src/biff/wire/data/demo.creds
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:

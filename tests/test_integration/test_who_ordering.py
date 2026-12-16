@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.relay_port import Relay
+from biff.daemon.domain.relay_port import Relay
 from biff.testing import RecordingClient
 from biff.wire.models import UserSession
 

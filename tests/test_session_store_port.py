@@ -1,12 +1,12 @@
-"""Tests for ``biff.session_store_port``."""
+"""Tests for ``biff.wire.session_store_port``."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.session_store import CliSessionStore
-from biff.session_pointer_port import SessionPointer
-from biff.session_store_port import SessionStore
+from biff.wire.session_pointer_port import SessionPointer
+from biff.wire.session_store import CliSessionStore
+from biff.wire.session_store_port import SessionStore
 from tests.test_daemon.session_records import new_record
 
 if TYPE_CHECKING:

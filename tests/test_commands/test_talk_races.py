@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-import biff.commands.talk as talk_commands
-from biff.cli_context import CliContext
-from biff.commands._talk_accept import Acceptance
-from biff.commands._talk_target import TalkTarget
-from biff.commands.talk import TalkEnding
-from biff.commands.talk_read import TalkReadout
+import biff.daemon.operations.talk as talk_commands
+from biff.daemon.operations._talk_accept import Acceptance
+from biff.daemon.operations._talk_target import TalkTarget
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.talk import TalkEnding
+from biff.daemon.operations.talk_read import TalkReadout
 from biff.relay import LocalRelay
 from biff.wire.line_report import LineReport
 from biff.wire.log_hint import LOG_HINT

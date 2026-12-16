@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.activation_source import ActivationSource
+from biff.daemon.domain.activation_source import ActivationSource
 
 
 class _Fixed:

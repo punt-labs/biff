@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.cli_app import build_app
-from biff.daemon.environment import scrub_session_settings
+from biff.daemon.domain.environment import scrub_session_settings
 from biff.wire.log_hint import LOG_HINT, LOG_PATH
 from biff.wire.supervision.biffd import BIFFD_SPEC
 

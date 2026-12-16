@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.identity import (
+from biff.wire.identity import (
     EthosIdentity,
     GitHubIdentity,
     _ethos_submodule_declared,
@@ -26,7 +26,7 @@ from biff.identity import (
 
 from ._identity_fixtures import write_gitmodules_ethos
 
-_IDENTITY_LOGGER = "biff.identity"
+_IDENTITY_LOGGER = "biff.wire.identity"
 
 # chmod-based permission-denial tests don't work when running as root
 # (root bypasses the permission bits entirely).
@@ -39,14 +39,14 @@ _SKIP_AS_ROOT = pytest.mark.skipif(
 
 class TestGetGithubIdentity:
     def test_returns_login_and_name(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.wire.identity.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = "jmf-pobox\tJ Freeman\n"
             result = get_github_identity()
             assert result == GitHubIdentity(login="jmf-pobox", display_name="J Freeman")
 
     def test_returns_empty_display_name_when_null(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.wire.identity.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = "jmf-pobox\t\n"
             result = get_github_identity()
@@ -55,7 +55,7 @@ class TestGetGithubIdentity:
             assert result.display_name == ""
 
     def test_handles_login_only_output(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.wire.identity.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = "jmf-pobox\n"
             result = get_github_identity()
@@ -64,7 +64,7 @@ class TestGetGithubIdentity:
             assert result.display_name == ""
 
     def test_returns_none_on_failure(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.wire.identity.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 1
             mock_run.return_value.stdout = ""
             assert get_github_identity() is None
@@ -72,7 +72,9 @@ class TestGetGithubIdentity:
     def test_a_stalled_gh_gives_up_and_returns_none(self) -> None:
         # biffd names every session on its hello; a hung gh must not hold it.
         stalled = subprocess.TimeoutExpired(cmd=["gh"], timeout=3.0)
-        with patch("biff.identity.subprocess.run", side_effect=stalled) as mock_run:
+        with patch(
+            "biff.wire.identity.subprocess.run", side_effect=stalled
+        ) as mock_run:
             assert get_github_identity() is None
         assert mock_run.call_args.kwargs["timeout"] > 0
 
@@ -84,7 +86,7 @@ class TestGetGithubIdentity:
         code path fires on every machine without ``gh`` configured at all.
         """
         with (
-            patch("biff.identity.subprocess.run") as mock_run,
+            patch("biff.wire.identity.subprocess.run") as mock_run,
             caplog.at_level(logging.DEBUG, logger=_IDENTITY_LOGGER),
         ):
             mock_run.return_value.returncode = 1
@@ -99,13 +101,13 @@ class TestGetGithubIdentity:
         assert "Bad credentials" not in caplog.text
 
     def test_returns_none_when_empty(self) -> None:
-        with patch("biff.identity.subprocess.run") as mock_run:
+        with patch("biff.wire.identity.subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = "  \n"
             assert get_github_identity() is None
 
     def test_returns_none_when_gh_missing(self) -> None:
-        with patch("biff.identity.subprocess.run", side_effect=FileNotFoundError):
+        with patch("biff.wire.identity.subprocess.run", side_effect=FileNotFoundError):
             assert get_github_identity() is None
 
 
@@ -114,11 +116,11 @@ class TestGetGithubIdentity:
 
 class TestGetOsUser:
     def test_returns_username(self) -> None:
-        with patch("biff.identity.getpass.getuser", return_value="kai"):
+        with patch("biff.wire.identity.getpass.getuser", return_value="kai"):
             assert get_os_user() == "kai"
 
     def test_returns_none_on_error(self) -> None:
-        with patch("biff.identity.getpass.getuser", side_effect=OSError):
+        with patch("biff.wire.identity.getpass.getuser", side_effect=OSError):
             assert get_os_user() is None
 
 
@@ -749,8 +751,8 @@ class TestLoginNameFallback:
         monkeypatch.delenv("BIFF_USER", raising=False)
         login = f"login-{tmp_path.name}"
         with (
-            patch("biff.identity.get_github_identity", return_value=None),
-            patch("biff.identity.get_os_user", return_value=login),
+            patch("biff.wire.identity.get_github_identity", return_value=None),
+            patch("biff.wire.identity.get_os_user", return_value=login),
             caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
         ):
             assert resolve_mcp_identity(tmp_path, None)[0] == login
@@ -768,8 +770,8 @@ class TestLoginNameFallback:
         monkeypatch.delenv("BIFF_USER", raising=False)
         login = f"once-{tmp_path.name}"
         with (
-            patch("biff.identity.get_github_identity", return_value=None),
-            patch("biff.identity.get_os_user", return_value=login),
+            patch("biff.wire.identity.get_github_identity", return_value=None),
+            patch("biff.wire.identity.get_os_user", return_value=login),
             caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
         ):
             resolve_mcp_identity(tmp_path, None)
@@ -785,7 +787,7 @@ class TestLoginNameFallback:
         monkeypatch.delenv("BIFF_USER", raising=False)
         found = GitHubIdentity(login="kai", display_name="Kai")
         with (
-            patch("biff.identity.get_github_identity", return_value=found),
+            patch("biff.wire.identity.get_github_identity", return_value=found),
             caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER),
         ):
             assert resolve_mcp_identity(tmp_path, None)[0] == "kai"

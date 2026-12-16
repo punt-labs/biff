@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.daemon.seed_key import SeedKey
+from biff.daemon.stores.seed_key import SeedKey
 
 if TYPE_CHECKING:
     from pathlib import Path

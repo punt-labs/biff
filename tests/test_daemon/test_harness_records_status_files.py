@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.harness_records import HarnessRecords
+from biff.daemon.stores.harness_records import HarnessRecords
 from biff.wire.unread import SessionUnread
 
 if TYPE_CHECKING:

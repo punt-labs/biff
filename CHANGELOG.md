@@ -4,6 +4,17 @@
 
 ### Changed
 
+- The third distribution leaves the single package: `punt-biff-daemon` (biffd:
+  the relays, NATS, sessions, command handlers and talk state) installs
+  `biff.daemon`, in the subpackages `app`, `domain`, `operations` and `stores`.
+  The signing modules `nostr_attest` and `nostr_crypto`, the configuration and identity modules, the session store
+  modules and the service-manager modules move into `punt-biff-wire`, which the
+  command line also uses. Imports such as `biff.nats_relay` become
+  `biff.daemon.stores.nats_relay`. No command or tool changes.
+- The layers check in CI, when a pull request carries the `layers-policy-change`
+  label, reads the merge base's table with the new module names added
+  (`tools/base_layers.py --commit`), so renamed modules are not measured against
+  a fallback layer.
 - The second distribution leaves the single package: `punt-biff-client` (the
   connection to biffd, the host link, the local read cache, the marker and
   unread files, usage telemetry) installs `biff.client`. Ten adapters the client

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from biff.commands.talk_read import TalkReadout
-from biff.history_format import format_last, format_read
+from biff.daemon.domain.history_format import format_last, format_read
+from biff.daemon.operations.talk_read import TalkReadout
 from biff.wire.formatting import format_finger, format_who
 from biff.wire.models import Message, SessionEvent, UserSession
 from biff.wire.sender_text import SenderText

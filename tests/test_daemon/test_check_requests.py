@@ -6,8 +6,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff.channel_check_messages import CheckRequest
-from biff.daemon.check_requests import CheckRequests
+from biff.daemon.domain.channel_check_messages import CheckRequest
+from biff.daemon.operations.check_requests import CheckRequests
 
 if TYPE_CHECKING:
     import pytest

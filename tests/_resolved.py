@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.relays import ResolvedSession
-from biff.key_source import KeyTable
-from biff.role_source import RoleTable
+from biff.daemon.domain.key_source import KeyTable
+from biff.daemon.domain.role_source import RoleTable
+from biff.daemon.operations.relays import ResolvedSession
 
 if TYPE_CHECKING:
     from pathlib import Path

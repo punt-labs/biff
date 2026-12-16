@@ -20,20 +20,20 @@ from websockets.typing import Origin
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, UnprovenDaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.handshake import ServerHandshake
-from biff.daemon.refusal import HandshakeRefusedError
-from biff.run_dir import RunDir
+from biff.daemon.domain.refusal import HandshakeRefusedError
+from biff.daemon.operations.handshake import ServerHandshake
 from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Hello, Request
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import ErrorCode, Reply
 from biff.wire.frames import Frames
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.daemon.core import DaemonCore
-    from biff.daemon.wire import Wire
+    from biff.daemon.operations.core import DaemonCore
+    from biff.daemon.operations.wire import Wire
     from tests.test_daemon.conftest import Harness
 
 _MARKER = "impostor-must-never-see-this-token-AAAAAAAA"  # a valid shape
@@ -488,7 +488,7 @@ async def test_a_refused_hello_is_logged_with_the_peer_and_the_reason(
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     opened = await _open(harness)
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.connection"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.operations.connection"):
         await _closes_with(opened.ws, Frames.encode(opened.hello("not-the-token")))
     messages = [r.getMessage() for r in caplog.records]
     assert any("127.0.0.1" in m and "MAC" in m for m in messages)
@@ -497,7 +497,7 @@ async def test_a_refused_hello_is_logged_with_the_peer_and_the_reason(
 async def test_a_bad_first_frame_is_logged_with_the_peer_and_the_reason(
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.connection"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.operations.connection"):
         await _closes_with(await _unproven(harness), "{not json")
     messages = [r.getMessage() for r in caplog.records]
     assert any("127.0.0.1" in m and "expected a challenge" in m for m in messages)
@@ -507,7 +507,7 @@ async def test_a_client_that_leaves_before_the_proof_is_logged_and_registers_not
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     ws = await _unproven(harness)
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.connection"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.operations.connection"):
         await ws.send(Frames.encode(Challenge.fresh()))
         await ws.close()
         await asyncio.sleep(0.2)

@@ -1,4 +1,4 @@
-"""Tests for ``biff.commands.who``."""
+"""Tests for ``biff.daemon.operations.who``."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ from typing import cast
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.who import who
-from biff.key_source import KeyTable
-from biff.nostr_directory import SessionKeys
+from biff.daemon.domain.key_source import KeyTable
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.who import who
 from biff.relay import LocalRelay
-from biff.typed_yaml import PYYAML
 from biff.wire.models import UserSession
+from biff.wire.nostr_directory import SessionKeys
+from biff.wire.typed_yaml import PYYAML
 
 
 class TestWho:

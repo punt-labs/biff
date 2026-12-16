@@ -20,7 +20,7 @@ from biff.client.nudge import (
     DaemonStartFailedError,
 )
 from biff.client.starter import HostStarter
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import ServiceActionFailedError
 from biff.wire.supervision.health import HealthProbe

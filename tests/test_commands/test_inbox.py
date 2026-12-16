@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, Self, override
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.inbox import Inbox
-from biff.commands.unread_fetch import UnreadFetch
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.inbox import Inbox
+from biff.daemon.operations.unread_fetch import UnreadFetch
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig, Message
 

@@ -1,12 +1,10 @@
-"""Tests for ``biff.relay_port``."""
+"""Tests for ``biff.daemon.domain.relay_port``."""
 
 from __future__ import annotations
 
 import pytest
 
-from biff.nats_relay import NatsRelay
-from biff.relay import LocalRelay
-from biff.relay_port import (
+from biff.daemon.domain.relay_port import (
     SESSION_TTL_SECONDS,
     Relay,
     RelayLifecycle,
@@ -16,6 +14,8 @@ from biff.relay_port import (
     RelayTtyNames,
     RelayWall,
 )
+from biff.nats_relay import NatsRelay
+from biff.relay import LocalRelay
 
 _CONCERNS = (
     RelayMail,

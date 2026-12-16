@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import psutil
 
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping

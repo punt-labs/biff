@@ -11,9 +11,9 @@ import pytest
 
 from biff.cli_daemon_wire import WireResult
 from biff.cli_talk_outcome import TalkOutcome
-from biff.commands._talk_accept import Acceptance
-from biff.daemon.talk_methods import TalkMethods
-from biff.talk_queue import MAX_TALK_QUEUE
+from biff.daemon.domain.talk_queue import MAX_TALK_QUEUE
+from biff.daemon.operations._talk_accept import Acceptance
+from biff.daemon.operations.talk_methods import TalkMethods
 from biff.wire._formatting import HEADER_PREFIX
 from biff.wire.command_result import CommandResult
 from biff.wire.formatting import format_talk_end
@@ -130,7 +130,7 @@ async def test_an_unanswered_invite_expires(
     pair: _Pair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await pair.say(pair.kai, pair.eric_at, "")
-    monkeypatch.setattr("biff.talk_inbox._EXPIRY", InviteExpiry(0.0))
+    monkeypatch.setattr("biff.daemon.operations.talk_inbox._EXPIRY", InviteExpiry(0.0))
     seen = await pair.read(pair.eric)
     assert seen["invites"] == []
 
@@ -336,7 +336,7 @@ async def test_a_failing_resubscribe_warns_once_then_recovers(
     subject = await _subject(pair.eric)
     await _eventually(lambda: bus.subscriber_count(subject) == 1)
     relay = bus.relays[0]
-    with caplog.at_level(logging.INFO, logger="biff.daemon.talk_feed"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.operations.talk_feed"):
         relay.down = True
         relay.generation += 1
         key = subject.removeprefix("talk.notify.")
@@ -556,7 +556,7 @@ async def test_a_publish_failure_while_ending_resets_the_talk_and_says_so(
 ) -> None:
     await pair.connect()
     bus.broken = True
-    with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.operations.talk"):
         ended = cast("dict[str, object]", await pair.kai.request("talk_end"))
     bus.broken = False
     assert (ended["error"], _data(ended)) == (True, {"ended": True, "notes": []})
@@ -872,7 +872,7 @@ async def test_a_talk_reply_lists_its_notes(
     async def noted(*_args: object, **_kwargs: object) -> CommandResult:
         return Acceptance.reply("Invite sent.", (note,))
 
-    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", noted)
+    monkeypatch.setattr("biff.daemon.operations.talk_methods.talk_commands.talk", noted)
     reply = await pair.kai.request("talk", to=pair.eric_at, message="")
     assert _data(reply)["notes"] == [note]
 
@@ -887,7 +887,9 @@ async def test_a_talk_reply_says_whether_it_joined_the_talk(
             text="Connected.", json_data={"notes": [], "joined": True}, error=True
         )
 
-    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", joined)
+    monkeypatch.setattr(
+        "biff.daemon.operations.talk_methods.talk_commands.talk", joined
+    )
     reply = await pair.kai.request("talk", to=pair.eric_at, message="")
     assert _data(reply)["joined"] is True
 
@@ -903,7 +905,9 @@ async def test_a_talk_reply_that_did_not_join_says_so_without_an_error(
             json_data={"notes": [], "joined": False},
         )
 
-    monkeypatch.setattr("biff.daemon.talk_methods.talk_commands.talk", outlived)
+    monkeypatch.setattr(
+        "biff.daemon.operations.talk_methods.talk_commands.talk", outlived
+    )
     reply = await pair.kai.request("talk", to=pair.eric_at, message="")
     assert _data(reply)["joined"] is False
 

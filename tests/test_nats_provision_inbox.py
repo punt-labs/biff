@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.js.errors import BadRequestError, KeyNotFoundError, NotFoundError
 
-from biff.nats_missing import StoreMissingError
+from biff.daemon.stores.nats_missing import StoreMissingError
 from biff.nats_relay import NatsRelay
 
 _OVERLAP = "subjects overlap with an existing stream"

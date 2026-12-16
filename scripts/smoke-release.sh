@@ -36,7 +36,12 @@ case "${1:-}:$#" in
     ;;
   published:2)
     channel="production PyPI"
-    packages=("punt-biff==$version")
+    packages=(
+      "punt-biff==$version"
+      "punt-biff-wire==$version"
+      "punt-biff-client==$version"
+      "punt-biff-daemon==$version"
+    )
     ;;
   *)
     usage >&2

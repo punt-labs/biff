@@ -447,7 +447,7 @@ ENTRY_POINTS: dict[str, tuple[str, tuple[str, ...]]] = {
         "biff.plugins.claude_code._hook_runtime",
         (PLUGIN, "setup", "link", "core"),
     ),
-    "biffd": ("biff.daemon.app", ("daemon", "core")),
+    "biffd": ("biff.daemon.app.app", ("daemon", "core")),
 }
 
 
@@ -465,15 +465,28 @@ def _source(module: str) -> tuple[str, bool]:
     raise FileNotFoundError(module)
 
 
+def _is_namespace_directory(name: str) -> bool:
+    """Whether *name* is a directory of some source root that holds a module.
+
+    A directory left behind by a move, holding only ``__pycache__``, is not one.
+    """
+    return any(
+        next((root / name.replace(".", "/")).rglob("*.py"), None) is not None
+        for root in SOURCE_ROOTS
+        if (root / name.replace(".", "/")).is_dir()
+    )
+
+
 def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set[str]:
     """Every biff module the entry module can load, following every import.
 
     Like the gate, it counts imports anywhere in a module, function bodies and
     ``TYPE_CHECKING`` blocks included, and loading a module loads each
     package above it.  ``from P import n`` reaches ``P.n`` when that is a
-    module and ``P`` otherwise.  An import of a biff module that does not
-    exist fails here rather than counting as its parent package: a misspelled
-    literal ``import_module`` would otherwise be recorded as the wrong module.
+    module and ``P`` otherwise, and ``P`` may be a namespace directory.  An
+    import of a biff module that does not exist fails here rather than counting
+    as its parent package: a misspelled literal ``import_module`` would
+    otherwise be recorded as the wrong module.
     ``read`` returns a module's source and whether it is a package.
     """
     modules = {*_modules(), "biff"}
@@ -489,8 +502,12 @@ def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set
         source, is_package = read(module)
         for base, member in _biff_imports(source, module, is_package=is_package):
             if base not in modules:
-                msg = f"{module} imports {base}, which is not a biff module"
-                raise LookupError(msg)
+                if not _is_namespace_directory(base):
+                    msg = f"{module} imports {base}, which is not a biff module"
+                    raise LookupError(msg)
+                if member and f"{base}.{member}" not in modules:
+                    msg = f"{module} imports {base}.{member}, which is not a module"
+                    raise LookupError(msg)
             todo.append(f"{base}.{member}" if f"{base}.{member}" in modules else base)
     return seen
 
@@ -509,11 +526,13 @@ def _entry_reach() -> dict[str, list[str]]:
 
 
 def test_relative_imports_resolve_against_the_importing_package() -> None:
-    source = "from ..daemon import sessions\nfrom . import host\nimport biff.run_dir\n"
+    source = (
+        "from ..daemon import sessions\nfrom . import host\nimport biff.wire.run_dir\n"
+    )
     assert _biff_imports(source, "biff.client.connection", is_package=False) == {
         ("biff.daemon", "sessions"),
         ("biff.client", "host"),
-        ("biff.run_dir", ""),
+        ("biff.wire.run_dir", ""),
     }
     assert _biff_imports("from . import x\n", "biff.client", is_package=True) == {
         ("biff.client", "x"),
@@ -528,14 +547,14 @@ def test_imports_inside_functions_and_dynamic_imports_count() -> None:
         "def run() -> None:\n"
         "    import biff.relay\n"
         "    importlib.import_module('biff.nats_relay')\n"
-        "    __import__('biff.talk_state')\n"
+        "    __import__('biff.daemon.operations.talk_state')\n"
         "    other.import_module(name)\n"
     )
     assert _biff_imports(source, "biff.cli_x", is_package=False) == {
         ("biff.daemon", "sessions"),
         ("biff.relay", ""),
         ("biff.nats_relay", ""),
-        ("biff.talk_state", ""),
+        ("biff.daemon.operations.talk_state", ""),
     }
 
 
@@ -554,13 +573,13 @@ def test_each_program_reaches_only_its_own_components() -> None:
 
 
 def test_reach_loads_every_package_above_a_module() -> None:
-    reached = _reach("biff.daemon.app")
-    assert {"biff.daemon.app", "biff.daemon", "biff"} <= reached
+    reached = _reach("biff.daemon.app.app")
+    assert {"biff.daemon.app.app", "biff.daemon", "biff"} <= reached
 
 
 def test_reach_follows_a_literal_dynamic_import() -> None:
     """``daemon.foreground`` loads ``daemon.server`` through ``import_module``."""
-    assert "biff.daemon.server" in _reach("biff.daemon.foreground")
+    assert "biff.daemon.stores.server" in _reach("biff.daemon.app.foreground")
 
 
 def _reading(module: str, source: str) -> Callable[[str], tuple[str, bool]]:
@@ -572,22 +591,47 @@ def _reading(module: str, source: str) -> Callable[[str], tuple[str, bool]]:
     return read
 
 
+def test_reach_accepts_an_import_through_a_namespace_directory() -> None:
+    """``from biff.daemon.operations import commands`` names a directory."""
+    source = "from biff.daemon.operations import commands\n"
+    read = _reading("biff.daemon.app.foreground", source)
+    reached = _reach("biff.daemon.app.foreground", read)
+    assert "biff.daemon.operations.commands" in reached
+
+
+def test_reach_rejects_a_missing_member_of_a_namespace_directory() -> None:
+    """A misspelled member of a directory without ``__init__`` fails."""
+    read = _reading("biff.daemon.app.foreground", "from biff.commands import nope\n")
+    with pytest.raises(LookupError, match=r"biff\.commands\.nope"):
+        _reach("biff.daemon.app.foreground", read)
+
+
+def test_reach_accepts_a_plain_import_of_a_namespace_directory() -> None:
+    read = _reading("biff.daemon.app.foreground", "import biff.commands\n")
+    assert "biff.commands" in _reach("biff.daemon.app.foreground", read)
+
+
+def test_reach_rejects_a_directory_that_holds_no_module() -> None:
+    """A directory holding only ``__pycache__`` is not a namespace package."""
+    assert not _is_namespace_directory("biff.supervision")
+
+
 def test_reach_rejects_an_import_of_a_missing_module() -> None:
     """A misspelled target fails rather than counting as its parent package."""
     read = _reading(
-        "biff.daemon.foreground",
+        "biff.daemon.app.foreground",
         "import importlib\nimportlib.import_module('biff.daemon.servr')\n",
     )
     with pytest.raises(LookupError, match=r"biff\.daemon\.servr"):
-        _reach("biff.daemon.foreground", read)
+        _reach("biff.daemon.app.foreground", read)
 
 
 def test_reach_takes_a_name_from_a_module_as_that_module() -> None:
-    source = "from biff.daemon.app import DaemonApps\n"
-    read = _reading("biff.daemon.foreground", source)
-    reached = _reach("biff.daemon.foreground", read)
-    assert "biff.daemon.app" in reached
-    assert "biff.daemon.app.DaemonApps" not in reached
+    source = "from biff.daemon.app.app import DaemonApps\n"
+    read = _reading("biff.daemon.app.foreground", source)
+    reached = _reach("biff.daemon.app.foreground", read)
+    assert "biff.daemon.app.app" in reached
+    assert "biff.daemon.app.app.DaemonApps" not in reached
 
 
 def test_rings_toml_agrees_with_the_grid() -> None:

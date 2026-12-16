@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
-from biff.history_format import format_last, format_read, pair_events
+from biff.daemon.domain.history_format import format_last, format_read, pair_events
 from biff.wire._formatting import TABLE_WIDTH, terminal_safe, visible_width
 from biff.wire.formatting import (
     _MAX_LABEL_CHARS,

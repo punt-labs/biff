@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.daemon.refusal import RefusalError
+from biff.daemon.domain.refusal import RefusalError
 
 
 def _fail() -> None:

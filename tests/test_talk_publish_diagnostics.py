@@ -12,16 +12,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from punt_observe.logging import Role
 
-from biff.commands.talk import (
+from biff.daemon.domain.relay_port import Relay
+from biff.daemon.operations.talk import (
     TalkContext,
     TalkEnding,
     publish_auto_accept,
     send_line,
 )
+from biff.daemon.operations.talk_sender import TalkSender
+from biff.daemon.operations.talk_state import TalkState
 from biff.nats_relay import NatsRelay
-from biff.relay_port import Relay
-from biff.talk_sender import TalkSender
-from biff.talk_state import TalkState
 from biff.wire.logging_config import configure_logging
 from biff.wire.talk_types import TalkPhase
 
@@ -59,7 +59,11 @@ async def test_failure_context_is_safe(
     ctx.talk = state
 
     sending = operation == "send"
-    logger = "biff.talk_outbox" if sending else "biff.commands.talk"
+    logger = (
+        "biff.daemon.operations.talk_outbox"
+        if sending
+        else "biff.daemon.operations.talk"
+    )
     said = "talk line not sent" if sending else f"talk {operation} failed"
     with caplog.at_level(logging.INFO, logger=logger):
         if operation == "auto-accept":
@@ -138,7 +142,9 @@ async def test_send_failure_reaches_file_without_interrupting_repl(
 
     log_file = tmp_path / ".punt-labs" / "biff" / "logs" / "biff.log"
     diagnostic = log_file.read_text(encoding="utf-8")
-    assert "[INFO] biff.talk_outbox: talk line not sent:" in diagnostic
+    assert (
+        "[INFO] biff.daemon.operations.talk_outbox: talk line not sent:" in diagnostic
+    )
     assert "error=TimeoutError" in diagnostic
     assert "private" not in diagnostic
     assert "Traceback" not in diagnostic

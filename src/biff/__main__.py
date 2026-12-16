@@ -32,12 +32,12 @@ import typer
 from biff._cli_runtime import CliInvocation
 from biff.cli_app import build_app
 from biff.cli_daemon import Answer, DaemonCommand, Delivery, ResultPrinter
-from biff.cli_direct_wall import DirectWall
 from biff.cli_key import KeyCli
 from biff.cli_repl import ReplSession
 from biff.cli_talk import TalkConversation
 from biff.cli_watch import WatchCommand
 from biff.client.environment import ClientEnvironment
+from biff.daemon.app.cli_direct_wall import DirectWall
 from biff.doctor import installed_plugin_version
 from biff.safe_lines import SafeLines
 from biff.wire.git_root import find_git_root

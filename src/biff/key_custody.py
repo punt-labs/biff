@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from biff.nostr_attest import OwnerAttestation
+    from biff.wire.nostr_attest import OwnerAttestation
 
 __all__ = ["KeyCustody"]
 

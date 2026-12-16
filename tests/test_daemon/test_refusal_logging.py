@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.daemon.refusal import RefusalError
-from biff.daemon.relays import RelayPool
+from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.operations.relays import RelayPool
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import BiffConfig

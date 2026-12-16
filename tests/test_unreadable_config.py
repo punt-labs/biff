@@ -11,8 +11,8 @@ import pytest
 from biff import doctor
 from biff._cli_runtime import CliInvocation
 from biff.checkout_deployments import GitCheckoutDeployments
-from biff.config import load_yaml_config, load_yaml_local
 from biff.enablement import RepoEnablement
+from biff.wire.config import load_yaml_config, load_yaml_local
 from biff.wire.config_error import ConfigFileError
 from biff.wire.marker_paths import Scope
 from tests.test_enablement import _make_repo

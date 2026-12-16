@@ -1,0 +1,2101 @@
+"""NATS-backed relay using JetStream for messages and KV for sessions.
+
+``NatsRelay`` implements the :class:`~biff.daemon.domain.relay_port.Relay` protocol
+using:
+
+- **NATS KV** (``biff-sessions`` bucket) for session/presence data
+  with TTL-based expiry.  Keys are ``{repo}.{user}.{tty}``.
+- **NATS JetStream** (``biff-inbox`` stream) with ``WORK_QUEUE``
+  retention for POP message semantics.  Two subject levels:
+
+  - User inbox: ``biff.{repo}.inbox.{user}`` (broadcast)
+  - TTY inbox:  ``biff.{repo}.inbox.{user}.{tty}`` (targeted)
+
+Three shared streams total (DES-016).  Repos are isolated by subject
+hierarchy (``biff.{repo}.inbox.>``) and KV key prefix (``{repo}.``),
+not by separate NATS resources.  This eliminates the per-repo stream
+scaling wall (25-stream Synadia Cloud limit hit at 8 repos).
+
+Messages are consumed (deleted) on :meth:`fetch`; :meth:`mark_read` is a
+no-op.  :meth:`get_unread_summary` uses ``stream_info()`` for counts
+only — zero consumers created (DES-015).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from contextlib import suppress
+from datetime import datetime
+from typing import TYPE_CHECKING, TypedDict, Unpack, cast
+from uuid import UUID
+
+from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
+from nats.errors import Error as NatsError
+from nats.js.api import (
+    RetentionPolicy,
+    StreamConfig,
+)
+from nats.js.errors import (
+    BadRequestError,
+    BucketNotFoundError,
+    KeyNotFoundError,
+    KeyWrongLastSequenceError,
+    NotFoundError,
+)
+from pydantic import ValidationError
+
+from biff.daemon.domain.session_edit import SessionChangedError, SessionEdit
+from biff.daemon.stores.channel_check_pending import CheckRefusal, PendingCheck
+from biff.daemon.stores.channel_check_wire import CheckWire
+from biff.daemon.stores.nats_connection import NatsSupport
+from biff.daemon.stores.nats_inbox_fetch import InboxFetch
+from biff.daemon.stores.nats_missing import MissingStore, StoreMissingError
+from biff.daemon.stores.wtmp_reader import WtmpReader
+from biff.wire.models import (
+    Message,
+    RelayAuth,
+    RelayConnectError,
+    SessionEvent,
+    UnreadSummary,
+    UserSession,
+    WallPost,
+)
+from biff.wire.scrub import Scrub
+from biff.wire.tty import (
+    SID_HINT_NAMESPACE,
+    build_session_key,
+    validate_reclaimable_name,
+    validate_routing_id,
+)
+
+if TYPE_CHECKING:
+    from nats.js.client import JetStreamContext
+    from nats.js.kv import KeyValue
+
+    from biff.daemon.stores.nats_jetstream_setup import JetStreamSetup
+
+logger = logging.getLogger(__name__)
+
+_KV_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB — shared bucket, all repos' sessions
+_STREAM_MAX_BYTES = 100 * 1024 * 1024  # 100 MiB — shared stream, all repos' messages
+# The window in which the server drops a publish whose Nats-Msg-Id it has seen.
+# The daemon's spill files mail back under an id derived from the original's, and
+# retries run every few minutes, so the default 2 minutes is too short.  A stream
+# that already exists keeps the window it was created with.
+_INBOX_DUPLICATE_WINDOW_SECONDS = 15 * 60.0
+_WTMP_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
+_CONNECT_PROVISION_TIMEOUT = 20.0  # bound JetStream/KV provisioning so a
+# disconnected connection can't hold _connect_lock forever and wedge every
+# relay caller
+_INITIAL_CONNECT_TIMEOUT = 5
+_FETCH_SETTLE_TIMEOUT = 5.0  # close() waits this long for mail a fetch consumed
+_NOTIFY_RECONNECT_TIMEOUT = 3.0  # bound _live_nc_or_reconnect's fall-through
+# dial+provision (_CONNECT_PROVISION_TIMEOUT=20s) so a best-effort wake poke
+# stays best-effort — deliver() already published durably by the time this
+# runs, so the poke must never sit and wait on a cold reconnect.
+
+# Keepalive tuning so a half-open connection (socket up, server not
+# responding) is detected in ~60-80s, not the nats-py default of 240s.
+# Detection latency is roughly ``_PING_INTERVAL *
+# _MAX_OUTSTANDING_PINGS`` (20*3 = ~60s), and up to one interval higher
+# (~80s) because nats-py trips only when the outstanding-PING count
+# *exceeds* the max.  nats-py defaults are
+# ping_interval=120s / max_outstanding_pings=2 → ~240s, during which every
+# JetStream/KV request times out and biffd's ArrivalPoll + heartbeat crash-loop on
+# ``nats: timeout`` with no recovery.  Prompt ping detection fires nats-py's
+# own reconnect, which invalidates cached handles (DES-029) and rebuilds them.
+_PING_INTERVAL = 20  # seconds between client→server PINGs
+_MAX_OUTSTANDING_PINGS = 3  # unanswered PINGs before the conn is declared dead
+# Never give up reconnecting: a bounded attempt count (nats-py default 60)
+# lets a prolonged outage strand the MCP server permanently.  Infinite
+# reconnect keeps the persistent connection (DES-019) alive across any outage;
+# ``_on_reconnect`` + handle invalidation restore service when the server
+# returns.  ``_on_closed`` still fires on explicit close.
+_MAX_RECONNECT_ATTEMPTS = -1  # infinite
+_RECONNECT_TIME_WAIT = 2  # seconds between reconnect attempts (nats-py default)
+
+# Proactive wedge detection.  A half-open connection (socket up,
+# server unresponsive) makes every JS/KV request raise ``nats: timeout``.
+# The keepalive path (DES-041) recovers in ~60-80s; the proactive detector
+# beats it by tearing the connection down after this many *consecutive*
+# runtime timeouts on a still-connected socket, so the next
+# ``_ensure_connected`` dials a fresh client.  Each timed-out request blocks
+# for the nats-py JetStream request timeout (5s), so the detection bound is
+# ``_WEDGE_FORCE_RECONNECT_THRESHOLD * 5s`` = ~15s — 4-5x faster than
+# keepalive.  Three consecutive failures (not one) are required: a single slow
+# request is one timeout that a following success clears, and three independent
+# failed round-trips (~15s of sustained unresponsiveness) cannot be a transient
+# blip.  This mirrors the keepalive's own "3 missed PINGs" wedge criterion.
+_WEDGE_FORCE_RECONNECT_THRESHOLD = 3
+
+# Default stream prefix (DES-016).  Tests override via stream_prefix="biff-dev".
+_DEFAULT_STREAM_PREFIX = "biff"
+
+# KV key namespaces reserved for a future end-to-end encryption feature
+# (DES-016). Session keys are {repo}.{user}.{tty}; these prefixes are not
+# sessions.
+# Name reservations live in a separate ``biff-names`` bucket, so "name"
+# does not belong here — it would silently block a user named "name".
+RESERVED_KV_NAMESPACES: frozenset[str] = frozenset({"key"})
+
+
+class _ConnectionHealth:
+    """Single source of connection-health diagnostics for :class:`NatsRelay`.
+
+    Tracks connection lifetime, recovery latency, and the consecutive
+    runtime-timeout count that signals a half-open connection (socket up,
+    server unresponsive).  Every connection-cluster log line is emitted
+    here so onset and recovery are logged once, not once per ArrivalPoll pass
+    (DES logging standard: log at the decision point, not every layer).
+
+    Timings use ``time.monotonic()`` — immune to wall-clock adjustments.
+    The consecutive-timeout count is exposed via :attr:`consecutive_timeouts`,
+    and :meth:`should_force_reconnect` latches the once-per-episode decision to
+    force a proactive reconnect.  This class only *decides*; it never
+    changes connection state — :class:`NatsRelay` owns the teardown.
+    """
+
+    def __init__(self, url: str) -> None:
+        self._host = Scrub.relay_url(url)
+        self._connected_at: float | None = None
+        self._disconnected_at: float | None = None
+        self._last_ok: float | None = None
+        self._timeout_count = 0
+        self._wedge_onset_at: float | None = None
+        self._force_reconnect_fired = False
+        # Cumulative, session-lifetime counters — unlike ``_timeout_count``
+        # (which resets on every success, since it only exists to gate
+        # wedge detection) these never reset. A silent client-side retry
+        # makes a timeout unobservable to a caller; these are the
+        # server-side record that lets an operator measure the real rate
+        # instead of relying on which timeouts happened to be noticed.
+        self._total_attempts = 0
+        self._total_timeouts = 0
+
+    @property
+    def consecutive_timeouts(self) -> int:
+        """Runtime JS/KV timeouts since the last success."""
+        return self._timeout_count
+
+    @property
+    def total_attempts(self) -> int:
+        """Cumulative tracked-request attempts since server start. Never resets."""
+        return self._total_attempts
+
+    @property
+    def total_timeouts(self) -> int:
+        """Cumulative tracked-request timeouts since server start. Never resets."""
+        return self._total_timeouts
+
+    def record_attempt(self) -> None:
+        """Record one tracked-request attempt, before its outcome is known."""
+        self._total_attempts += 1
+
+    def record_connected(self, provision_ms: float, *, is_new_connection: bool) -> None:
+        """Record a successful connect + provision.
+
+        Logs INFO only for a freshly dialed connection.  A re-provision on
+        an already-reconnected client updates timing state silently — the
+        reconnect INFO from :meth:`record_reconnected` already covered it.
+        """
+        now = time.monotonic()
+        self._connected_at = now
+        self._last_ok = now
+        self._disconnected_at = None
+        self._timeout_count = 0
+        self._wedge_onset_at = None
+        self._force_reconnect_fired = False
+        if is_new_connection:
+            logger.info(
+                "Connected to NATS at %s (JS/KV provisioned in %.0fms)",
+                self._host,
+                provision_ms,
+            )
+
+    def record_provision_timeout(self, seconds: float) -> None:
+        """Log an INFO when JetStream/KV provisioning exceeds its bound.
+
+        INFO, not WARNING: provisioning timeout tears the connection down and
+        the next call reconnects — a transient, self-recovering event.  At
+        WARNING it would clear the CLI's stderr floor and print into the
+        interactive REPL; at INFO it reaches biff.log only.
+        """
+        logger.info(
+            "NATS provisioning timed out after %.0fs at %s — tearing down connection",
+            seconds,
+            self._host,
+        )
+
+    def record_disconnected(self) -> None:
+        """Log an INFO with connection lifetime — the frequency signal.
+
+        Short lifetimes recurring in the log mean the connection keeps
+        flapping; a long lifetime before a disconnect is a one-off outage.
+
+        INFO, not WARNING: a disconnect is a transient, auto-recovering event
+        (nats-py reconnects) — it must stay off the CLI's WARNING stderr floor
+        and reach biff.log only, or it prints into the interactive REPL.
+
+        Clears the wedge counter and force-reconnect latch: once nats-py's
+        keepalive has declared the socket down, it owns recovery, so the
+        proactive teardown must not also fire.
+        """
+        self._timeout_count = 0
+        self._wedge_onset_at = None
+        self._force_reconnect_fired = False
+        self._disconnected_at = time.monotonic()
+        if self._connected_at is not None:
+            uptime = self._disconnected_at - self._connected_at
+            logger.info(
+                "Disconnected from NATS at %s after %.0fs connected",
+                self._host,
+                uptime,
+            )
+        else:
+            logger.info("Disconnected from NATS at %s", self._host)
+        self._connected_at = None
+
+    def record_reconnected(self) -> None:
+        """Log an INFO with downtime since disconnect — the recovery latency.
+
+        Resets the wedge counter: the reconnect is itself the recovery
+        signal, so a later first-success must not also log a recovery line.
+        """
+        now = time.monotonic()
+        if self._disconnected_at is not None:
+            downtime = now - self._disconnected_at
+            logger.info(
+                "Reconnected to NATS at %s after %.0fs down", self._host, downtime
+            )
+        else:
+            logger.info("Reconnected to NATS at %s", self._host)
+        self._connected_at = now
+        self._last_ok = now
+        self._timeout_count = 0
+        self._wedge_onset_at = None
+        self._force_reconnect_fired = False
+
+    def record_closed(self) -> None:
+        """Log an INFO when the connection closes for good.
+
+        INFO, not WARNING: a close fires on intentional teardown (CLI exit,
+        disconnect) and on nats-py giving up mid-reconnect — background
+        lifecycle events that must not clear the CLI's WARNING stderr floor and
+        print into the interactive REPL; biff.log keeps them.
+
+        Clears the wedge counter and force-reconnect latch: a close is a
+        lifecycle reset point like connect/disconnect/reconnect, so the latch
+        must not outlive it regardless of handle state (defense-in-depth —
+        the next connect resets too, but the latch's safety should not depend
+        on a different callback nulling the handles).
+        """
+        logger.info("NATS connection closed at %s", self._host)
+        self._connected_at = None
+        self._timeout_count = 0
+        self._wedge_onset_at = None
+        self._force_reconnect_fired = False
+
+    def record_success(self) -> None:
+        """Record a successful runtime JS/KV request.
+
+        Logs a single recovery INFO when the connection had been timing
+        out (a half-open period that cleared before nats-py's ping loop
+        tripped a full reconnect).
+        """
+        now = time.monotonic()
+        if self._timeout_count > 0:
+            onset = self._wedge_onset_at
+            over = now - onset if onset is not None else 0.0
+            logger.info(
+                "NATS recovered after %d timeouts over %.0fs",
+                self._timeout_count,
+                over,
+            )
+            self._timeout_count = 0
+            self._wedge_onset_at = None
+        self._force_reconnect_fired = False
+        self._last_ok = now
+
+    def should_force_reconnect(self, threshold: int) -> bool:
+        """Return ``True`` exactly once when timeouts reach *threshold*.
+
+        The latch fires the proactive teardown once per wedge episode, not on
+        every timeout past the threshold.  It is cleared whenever the counter
+        resets (success, connect, reconnect, disconnect, close), so a later
+        episode re-arms it.
+        """
+        if self._force_reconnect_fired or self._timeout_count < threshold:
+            return False
+        self._force_reconnect_fired = True
+        return True
+
+    def record_timeout(self, operation: str, *, is_connected: bool) -> None:
+        """Record a runtime JS/KV timeout, logging the onset once at INFO.
+
+        The first timeout after a healthy period is the wedge onset — it
+        describes the connection state and staleness in prose so the log is
+        self-explaining.  Repeats are counted silently to avoid loop-spam.
+
+        INFO, not WARNING: a half-open timeout self-recovers (keepalive or the
+        proactive teardown reconnects), so it must stay off the CLI's WARNING
+        stderr floor and reach biff.log only — otherwise the onset prints into
+        the interactive REPL.
+
+        The wording tracks the actual state: a still-connected socket that
+        stops answering is half-open; a socket that is mid-reconnect is
+        described as such, so the line never overstates the diagnosis.
+
+        Only for wedge-gating purposes — bumps :attr:`consecutive_timeouts`,
+        which the force-reconnect gate reads.  Callers on a superseded
+        client (owner mismatch in ``_tracked``) must not reach this method,
+        since it is not their wedge episode to attribute — but the timeout
+        is still real and must still reach :meth:`record_timeout_attempt`,
+        which every caller reaches unconditionally.
+        """
+        if self._timeout_count == 0:
+            self._wedge_onset_at = time.monotonic()
+            if is_connected:
+                state = (
+                    "connection appears half-open — socket still open but the "
+                    "server is not responding"
+                )
+            else:
+                state = "connection is not responding — socket is reconnecting"
+            logger.info(
+                "NATS request timed out (%s); %s, last successful request %s ago",
+                operation,
+                state,
+                self._seconds_since_ok(),
+            )
+        self._timeout_count += 1
+
+    def record_timeout_attempt(self) -> None:
+        """Bump the cumulative timeout counter. Called for every real timeout.
+
+        Unlike :meth:`record_timeout`, this is unconditional — a timeout on
+        a superseded client (owner mismatch in ``_tracked``) still re-raises
+        to the caller as a real timeout, and must still count toward the
+        measurable rate, even though it isn't this connection's
+        wedge episode to attribute for gating purposes.
+        """
+        self._total_timeouts += 1
+
+    def _seconds_since_ok(self) -> str:
+        """Return a human phrase for staleness since the last good request."""
+        if self._last_ok is None:
+            return "an unknown time"
+        return f"{time.monotonic() - self._last_ok:.0f}s"
+
+
+class _RelayOptions(TypedDict, total=False):
+    """The keyword options of :class:`NatsRelay`, each with a default."""
+
+    tls_handshake_first: bool
+    name: str
+    repo_name: str
+    stream_prefix: str
+
+
+class NatsRelay(InboxFetch):
+    """NATS-backed relay with JetStream messages and KV sessions.
+
+    All infrastructure (KV bucket, stream) is provisioned lazily on the
+    first method call via :meth:`_ensure_connected`.  Repeated calls are
+    idempotent.
+    """
+
+    consumes_on_fetch = True  # fetch acks every frame and the work queue deletes it
+
+    def __init__(
+        self,
+        url: str = "nats://localhost:4222",
+        auth: RelayAuth | None = None,
+        **options: Unpack[_RelayOptions],
+    ) -> None:
+        if unknown := options.keys() - _RelayOptions.__annotations__.keys():
+            msg = f"NatsRelay() got unexpected keyword options: {sorted(unknown)}"
+            raise TypeError(msg)
+        stream_prefix = options.get("stream_prefix", _DEFAULT_STREAM_PREFIX)
+        self._repo_name = repo_name = options.get("repo_name", "_default")
+        self._url = url
+        self._auth = auth
+        self._tls_handshake_first = options.get("tls_handshake_first", False)
+        self._name = options.get("name", "biff")
+        # Validate stream_prefix — must be a simple alphanumeric-dash token.
+        # Dots, wildcards, or spaces would break NATS subject routing.
+        if not stream_prefix or not all(c.isalnum() or c == "-" for c in stream_prefix):
+            msg = (
+                f"stream_prefix must be non-empty alphanumeric-dash: {stream_prefix!r}"
+            )
+            raise ValueError(msg)
+        # Shared resource names (DES-016) — constant across repos.
+        # stream_prefix allows tests to isolate from production streams.
+        self._stream_name = f"{stream_prefix}-inbox"
+        self._kv_bucket = f"{stream_prefix}-sessions"
+        self._wtmp_stream = f"{stream_prefix}-wtmp"
+        # Subject prefixes — repo-specific within shared streams.
+        self._stream_prefix = stream_prefix
+        self._subject_prefix = f"{stream_prefix}.{repo_name}.inbox"
+        self._wtmp_prefix = f"{stream_prefix}.{repo_name}.wtmp"
+        self._names_bucket = f"{stream_prefix}-names"
+        self._nc: NatsClient | None = None
+        self._fetches: set[asyncio.Task[object]] = set()
+        self._js: JetStreamContext | None = None
+        self._kv: KeyValue | None = None
+        self._names_kv: KeyValue | None = None
+        # Set only by close() — the permanent "the session is ending" state;
+        # a wedge teardown leaves it unset, so the next call redials. Checked
+        # by _live_nc_or_reconnect so a wake poke (_publish_inbox_notification,
+        # _publish_wall_notification) arriving after close() cannot resurrect a
+        # client nothing owns or will ever close.
+        self._closed = False
+        self._connect_lock = asyncio.Lock()
+        self._wtmp_available: bool = False
+        self._health = _ConnectionHealth(url)
+        self._setup = NatsSupport()
+        # Monotonic per-dial token.  Each new client dialed in
+        # ``_open_connection`` bumps it; the connection callbacks capture the
+        # value in force at their registration and no-op when it no longer
+        # matches, so a superseded client's late callback cannot mutate state
+        # for the live connection.
+        self._generation = 0
+        # Per-client counter of nats-py's *transparent* same-object reconnects
+        # (``reconnected_cb``).  Where ``_generation`` counts fresh dials,
+        # ``_reconnect_epoch`` counts in-place reconnects that leave the client
+        # object — and ``_generation`` — unchanged.  The pair
+        # ``(_generation, _reconnect_epoch)`` is the complete identity of the
+        # live transport: a force-reconnect whose gate observed an earlier epoch
+        # is a no-op against a client that has since healed itself in place
+        # (``nats-relay.tex`` ``reconnectEpoch`` / ``StaleForceTeardown``).
+        # ``is_connected`` cannot separate a wedged socket from a
+        # reconnected one — it is true in both — so the epoch carries the datum
+        # ``is_connected`` does not.
+        self._reconnect_epoch = 0
+        self._missing = MissingStore(logger)
+        # Session keys for which heartbeat() has already logged a missing-
+        # session warning -- caps the warning at once per key rather than
+        # once per heartbeat tick, which runs on a fixed interval forever.
+        self._heartbeat_missing_warned: set[str] = set()
+
+    def _cached_handles(
+        self,
+    ) -> tuple[JetStreamContext, KeyValue] | None:
+        """Return cached handles if connection is alive, else None."""
+        js, kv, nc, names_kv = self._js, self._kv, self._nc, self._names_kv
+        if (
+            js is not None
+            and kv is not None
+            and names_kv is not None
+            and nc is not None
+            and not nc.is_closed
+        ):
+            return js, kv
+        return None
+
+    def _raise_if_closed(self) -> None:
+        """Raise if :meth:`close` has already been called on this relay."""
+        if self._closed:
+            msg = "NatsRelay is closed"
+            raise ConnectionError(msg)
+
+    async def _ensure_connected(self) -> tuple[JetStreamContext, KeyValue]:
+        """Lazily connect and provision infrastructure.
+
+        Reuses an existing NATS connection if available.  Only creates a
+        new connection when none exists or the previous one was closed.
+
+        Rejects a terminally-closed relay in two places, not one: the
+        fast-path check below fails immediately for the common case (no
+        connection attempt racing at all); the check again inside
+        ``_connect_lock`` is the one that actually matters, closing a race
+        :meth:`close` also serializes on the same lock to win: whichever
+        of a concurrent ``close()``/``_ensure_connected()`` pair acquires
+        the lock first runs to completion before the other proceeds,
+        so a reconnect that was already in flight when ``close()`` arrives
+        finishes and is torn down cleanly by ``close()`` afterward, while
+        a reconnect that arrives after (or blocks behind) ``close()`` sees
+        ``_closed`` before it can install a new client — either way, no
+        client the relay does not intend to own is ever left standing.
+        """
+        self._raise_if_closed()
+        # Lock-free fast path: return cached handles if connection is alive.
+        cached = self._cached_handles()
+        if cached is not None:
+            return cached
+
+        # Slow path: serialize connection creation to prevent concurrent
+        # callers from each creating a separate NATS connection (DES-029) —
+        # and, as of the _closed check below, to prevent a concurrent
+        # close() from losing this race.
+        async with self._connect_lock:
+            self._raise_if_closed()
+            # Double-check after acquiring the lock — another caller may
+            # have already reconnected while we waited.
+            cached = self._cached_handles()
+            if cached is not None:
+                return cached
+            # Connection died or never existed — clear stale handles.
+            self._js = None
+            self._kv = None
+            return await self._open_connection()
+
+    async def _tracked[T](self, operation: str, awaitable: Awaitable[T]) -> T:
+        """Await a runtime JS/KV request, feeding connection-health diagnostics.
+
+        On ``nats: timeout`` the wedge onset is recorded once (with transport
+        state) before re-raising, so callers see identical behavior.  On
+        success any active wedge is cleared with a single recovery line.
+        This is the choke point every hot-loop relay method routes its
+        primary request through, so onset/recovery is logged once — never
+        once per ArrivalPoll pass.
+
+        Health accounting is charged to the client that *owned* the request,
+        captured before the await.  If keepalive declares that client down and
+        ``_ensure_connected`` dials a fresh one while the request is pending,
+        ``self._nc`` no longer matches ``owner`` when the request settles.  A
+        timeout or success on a superseded client is then a no-op for the live
+        connection — it must never force-reconnect a healthy client nor clear
+        the live client's wedge latch (Copilot: tracked-timeout race).
+        """
+        # INVARIANT: callers fetch the handle via ``_ensure_connected()``
+        # immediately before each ``_tracked``, with no ``await`` in between —
+        # so ``owner = self._nc`` at entry is the connection the awaitable runs
+        # on.  ``owner`` is the attribution token for the request; an ``await``
+        # in that gap could let a concurrent rebuild swap ``self._nc`` while the
+        # awaitable still runs on the stale handle, so a timeout on that handle
+        # would be misattributed to the fresh client and could spuriously
+        # force-reconnect it.  Sites issuing two sequential ``_tracked`` calls
+        # (``get_unread_summary``, ``heartbeat``) re-fetch the handle before the
+        # second one to preserve this.
+        owner = self._nc
+        self._health.record_attempt()
+        try:
+            result = await awaitable
+        except TimeoutError:
+            # Unconditional: a real timeout counts toward the measurable
+            # rate regardless of which client owns the wedge episode below.
+            self._health.record_timeout_attempt()
+            if self._nc is owner:
+                is_connected = owner is not None and owner.is_connected
+                self._health.record_timeout(operation, is_connected=is_connected)
+                # Proactive wedge recovery: only on a still-connected
+                # socket — if nats-py's keepalive already declared the connection
+                # down (is_connected False), it owns the reconnect.
+                if is_connected and self._health.should_force_reconnect(
+                    _WEDGE_FORCE_RECONNECT_THRESHOLD
+                ):
+                    # Capture the reconnect epoch at the gate (with the owner
+                    # identity above): if a transparent reconnect completes on
+                    # the same client before _force_reconnect re-checks under
+                    # the lock, the epoch advances and the teardown is skipped —
+                    # the wedge already healed (nats-relay.tex StaleForceTeardown).
+                    # No await separates this from the gate decision,
+                    # so self._reconnect_epoch is the gate-time value.
+                    await self._force_reconnect(self._reconnect_epoch)
+            raise
+        except (KeyNotFoundError, BucketNotFoundError, NotFoundError):
+            # A "not found" is the server answering — proof of liveness.
+            # Record success so last_ok/wedge counters stay accurate, then
+            # re-raise so callers see identical behavior.  Do NOT treat other
+            # errors (NoRespondersError, connection faults) as success.
+            if self._nc is owner:
+                self._health.record_success()
+                self._setup.finish("recovered")
+            raise
+        if self._nc is owner:
+            self._health.record_success()
+            self._setup.finish("recovered")
+        return result
+
+    async def _force_reconnect(self, gate_epoch: int) -> None:
+        """Tear down a half-open connection so the next call rebuilds it fresh.
+
+        Fired by :meth:`_tracked` after ``_WEDGE_FORCE_RECONNECT_THRESHOLD``
+        consecutive runtime timeouts on a still-connected socket — the
+        half-open signature (DES-041).  Rather than wait out the
+        ~60-80s keepalive floor, close the socket and clear the cached handles;
+        the next :meth:`_ensure_connected` dials a fresh client.
+
+        Serialised on ``_connect_lock`` against concurrent rebuilds
+        (``_ensure_connected`` / ``_open_connection`` / ``close``
+        all hold it — a race with any of them is now
+        prevented by the lock itself, not merely handled after the fact
+        by idempotence).  ``_tracked`` requests never run under that
+        lock, so acquiring it here cannot deadlock.  The wedged client is
+        still captured before the lock and re-checked under it, since a
+        rebuild or close can still have replaced or cleared
+        ``self._nc`` while this call waited its turn for the lock — a
+        mismatch there is a no-op — it never tears down a freshly built
+        connection.  The re-check also skips a client that
+        stopped being connected while we waited for the lock: if nats-py's own
+        keepalive flipped it to reconnecting after the ``_tracked`` gate saw it
+        connected, that reconnect owns recovery — do not tear it down.
+
+        The under-lock guard has two conjuncts, the complete transport identity
+        ``(generation, reconnectEpoch)`` (``nats-relay.tex``): force-close only
+        when *(i)* the client object is unchanged (``self._nc is wedged`` — the
+        DES-042 generation guard) *and* *(ii)* the reconnect epoch is unchanged
+        since the gate observed it (``self._reconnect_epoch == gate_epoch``).
+        If *either* advanced — a full redial bumped the object, or a transparent
+        same-object reconnect bumped the epoch — the wedge already healed and
+        the teardown is skipped.  The epoch conjunct closes the race where,
+        between the gate and this re-check, nats-py can complete a transparent
+        reconnect on the same client, leaving ``is_connected`` true exactly as
+        it was when wedged; only the advanced epoch distinguishes the healed
+        client from a still-wedged one, so tearing it down here would kill a
+        healthy client.
+        """
+        wedged = self._nc
+        if wedged is None or wedged.is_closed:
+            return
+        async with self._connect_lock:
+            if (
+                self._nc is not wedged
+                or wedged.is_closed
+                or not wedged.is_connected
+                or self._reconnect_epoch != gate_epoch
+            ):
+                return
+            logger.info(
+                "NATS wedge confirmed after %d timed-out requests — forcing reconnect",
+                _WEDGE_FORCE_RECONNECT_THRESHOLD,
+            )
+            await NatsSupport.close(wedged)
+            self._nc = self._js = self._kv = self._names_kv = None
+            # Discarding the client resets the epoch: a counter of reconnects on
+            # the current client is meaningless once there is no current client
+            # (nats-relay.tex: ForceReconnect sets reconnectEpoch' = 0, and the
+            # invariant connState in {disconnected, closed} => reconnectEpoch=0).
+            self._reconnect_epoch = 0
+
+    def _connection_callbacks(
+        self, generation: int
+    ) -> dict[str, Callable[..., Awaitable[None]]]:
+        """Return the nats-py lifecycle callbacks bound to *generation*.
+
+        A callback mutates connection state only while ``self._generation``
+        still equals *generation*.  When ``_force_reconnect`` closes a wedged
+        client and the next dial stores a fresh one, the old client's callbacks
+        keep firing asynchronously; the generation check makes each a no-op so
+        a superseded client can never null ``self._nc`` or the handles of the
+        live connection.
+        """
+
+        async def _on_disconnect() -> None:
+            if self._generation != generation:
+                return  # stale callback from a superseded client
+            # Health tracker owns the log line (with connection lifetime).
+            self._health.record_disconnected()
+            # Proactively invalidate cached handles so the next tool call
+            # reconnects instead of using stale JetStream/KV refs (DES-029).
+            self._js = self._kv = self._names_kv = None
+
+        async def _on_reconnect() -> None:
+            if self._generation != generation:
+                return  # stale callback from a superseded client
+            # Health tracker owns the log line (with recovery latency).
+            self._health.record_reconnected()
+            self._setup.finish("recovered")
+            # A transparent same-object reconnect completed: advance the epoch
+            # so a force-reconnect whose gate observed the earlier value skips
+            # the now-healed client (nats-relay.tex Reconnect).  The
+            # client object and _generation are unchanged — nats-py reconnects
+            # in place — so the epoch is the only signal that this happened.
+            self._reconnect_epoch += 1
+
+        async def _on_closed() -> None:
+            if self._generation != generation:
+                return  # stale callback from a superseded client
+            # nats-py gave up reconnecting (or the connection closed).  Drop
+            # the client so the next _ensure_connected builds a fresh one
+            # instead of reusing a dead connection.
+            self._health.record_closed()
+            self._setup.finish("closed")
+            self._nc = self._js = self._kv = self._names_kv = None
+
+        async def _on_error(exc: Exception) -> None:
+            if self._generation != generation:
+                return  # stale callback from a superseded client
+            self._setup.record(exc)
+
+        return {
+            "disconnected_cb": _on_disconnect,
+            "reconnected_cb": _on_reconnect,
+            "closed_cb": _on_closed,
+            "error_cb": _on_error,
+        }
+
+    async def _dial(self) -> NatsClient:
+        """Call ``nats.connect()``, raising a redacted error on failure.
+
+        ``auth_kwargs`` is a plain dict holding the raw token/seed/creds
+        value once ``RelayAuth.as_nats_kwargs`` expands it into it --
+        unlike ``RelayAuth`` itself, this dict has no ``repr=False``
+        protection. ``raise ... from None`` inside an ``except`` clause
+        does NOT prevent the raw exception (and the traceback frame
+        holding this dict) from staying reachable via the new exception's
+        ``__context__`` -- ``from None`` only suppresses *display* of the
+        chain, it does not clear ``__context__``. The structural fix used
+        here is to never raise while an exception is still being handled:
+        the ``except`` clause only records the failure kind, the
+        ``finally`` clause empties the dict, and the redacted
+        ``RelayConnectError`` is raised only after both complete --
+        verified empirically that this yields
+        ``RelayConnectError().__context__ is None``, not merely
+        display-suppressed.
+        """
+        auth_kwargs = self._auth.as_nats_kwargs() if self._auth is not None else {}
+        error_kind: str | None = None
+        nc = NatsClient()
+        connected = False
+        callbacks = self._connection_callbacks(self._generation)
+        try:
+            await nc.connect(
+                self._url,
+                name=self._name,
+                ping_interval=_PING_INTERVAL,
+                max_outstanding_pings=_MAX_OUTSTANDING_PINGS,
+                max_reconnect_attempts=1,
+                reconnect_time_wait=0,
+                connect_timeout=_INITIAL_CONNECT_TIMEOUT,
+                allow_reconnect=False,
+                disconnected_cb=callbacks["disconnected_cb"],
+                reconnected_cb=callbacks["reconnected_cb"],
+                closed_cb=callbacks["closed_cb"],
+                error_cb=callbacks["error_cb"],
+                token=auth_kwargs.get("token"),
+                nkeys_seed=auth_kwargs.get("nkeys_seed"),
+                user_credentials=auth_kwargs.get("user_credentials"),
+                # An explicit operator opt-in, never inferred from the URL: a
+                # TLS-terminating proxy needs the ClientHello first, but a
+                # native-TLS nats-server (also ``tls://``) must not get it.
+                tls_handshake_first=self._tls_handshake_first,
+            )
+            connected = True
+            nc.options.update(
+                allow_reconnect=True,
+                connect_timeout=DEFAULT_CONNECT_TIMEOUT,
+                max_reconnect_attempts=_MAX_RECONNECT_ATTEMPTS,
+                reconnect_time_wait=_RECONNECT_TIME_WAIT,
+            )
+        except Exception as exc:  # noqa: BLE001 — boundary: record only the
+            # exception kind here; never re-raise exc itself, or its frame
+            # (holding auth_kwargs) becomes reachable via __context__.
+            error_kind = type(exc).__name__
+            self._setup.finish("failed", error_kind)
+        finally:
+            auth_kwargs.clear()
+            if not connected:
+                with suppress(Exception):
+                    await NatsSupport.close(nc)
+        if error_kind is not None:
+            host = Scrub.relay_url(self._url)
+            raise RelayConnectError(f"Relay connection failed: {host}")
+        self._setup.finish("recovered")
+        return nc
+
+    async def _open_connection(self) -> tuple[JetStreamContext, KeyValue]:
+        """Create a new NATS connection and provision infrastructure.
+
+        Must be called while holding ``_connect_lock``.
+        """
+        nc = self._nc
+        is_new_connection = False
+        if nc is None or nc.is_closed:
+            is_new_connection = True
+            # Capture this dial's generation.  A callback belongs to the
+            # current client only while ``self._generation`` still equals the
+            # value it closed over; a superseded client's late callback finds a
+            # newer generation and no-ops.
+            self._generation += 1
+            # A fresh client has undergone no in-place reconnects; reset the
+            # epoch so it counts reconnects on *this* client only (nats-relay.tex
+            # invariant connState in {disconnected, closed} => reconnectEpoch=0).
+            self._reconnect_epoch = 0
+            nc = await self._dial()
+
+        provision_start = time.monotonic()
+        try:
+            # Bound provisioning: a disconnected/reconnecting connection
+            # (is_closed is False, is_connected is False) lets JetStream/KV
+            # calls block forever while we hold _connect_lock, wedging every
+            # relay caller.  Time it out so the lock is always
+            # released and callers get an error instead of hanging.
+            js, kv, names_kv = await asyncio.wait_for(
+                self._provision(nc), timeout=_CONNECT_PROVISION_TIMEOUT
+            )
+        except (Exception, asyncio.CancelledError) as exc:
+            if isinstance(exc, TimeoutError):
+                self._health.record_provision_timeout(_CONNECT_PROVISION_TIMEOUT)
+            # Tear the connection down so the next call reconnects fresh
+            # instead of reusing a wedged/half-open one.  Catches
+            # ``asyncio.CancelledError`` too (a ``BaseException``, not an
+            # ``Exception``): an outer ``asyncio.timeout()``/cancellation
+            # (e.g. ``_live_nc_or_reconnect``'s bounded fall-through) landing
+            # here while ``_provision`` is in flight must not skip this
+            # cleanup — a plain ``except Exception`` lets the cancellation
+            # fall straight through, leaking ``nc`` un-closed and leaving
+            # it neither installed on ``self._nc`` nor reachable to close
+            # later.  Re-raising after cleanup preserves cancellation
+            # semantics; ``asyncio.timeout()``'s own ``__aexit__`` converts
+            # it to ``TimeoutError`` at its boundary as usual.
+            await NatsSupport.close(nc)
+            self._nc = self._js = self._kv = self._names_kv = None
+            raise
+
+        self._nc, self._js, self._kv, self._names_kv = nc, js, kv, names_kv
+        provision_ms = (time.monotonic() - provision_start) * 1000
+        self._health.record_connected(provision_ms, is_new_connection=is_new_connection)
+        return js, kv
+
+    async def _provision(
+        self, nc: NatsClient
+    ) -> tuple[JetStreamContext, KeyValue, KeyValue]:
+        """Provision JetStream, the KV buckets, and the inbox stream on *nc*.
+
+        Run under a timeout by :meth:`_open_connection` so a disconnected
+        connection cannot block relay callers indefinitely.
+        Returns ``(js, sessions_kv, names_kv)``.
+        """
+        js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
+        setup = cast("JetStreamSetup", js)
+
+        # KV bucket for sessions — shared across all repos (DES-016).
+        # TTL auto-purges truly stale entries.  Never delete-recreate
+        # shared infrastructure; use the existing bucket on config
+        # mismatch.
+        kv_config = self._setup.key_value_config(self._kv_bucket, _KV_MAX_BYTES)
+        try:
+            kv = await setup.create_key_value(config=kv_config)
+        except BadRequestError:
+            logger.info(
+                "Shared KV bucket %s config differs, using as-is",
+                self._kv_bucket,
+            )
+            kv = await setup.key_value(self._kv_bucket)
+
+        # Inbox stream — shared WORK_QUEUE with wildcard subjects
+        # (DES-016).  Never delete-recreate shared infrastructure.
+        stream_config = StreamConfig(
+            name=self._stream_name,
+            subjects=[f"{self._stream_prefix}.*.inbox.>"],
+            retention=RetentionPolicy.WORK_QUEUE,
+            max_bytes=_STREAM_MAX_BYTES,
+            duplicate_window=_INBOX_DUPLICATE_WINDOW_SECONDS,
+        )
+        try:
+            await setup.add_stream(config=stream_config)
+        except BadRequestError as refused:
+            # Refused both for a config that differs from the stream that is
+            # there (reuse it) and for a stream the server will not create at
+            # all, such as one whose subjects another stream holds: then fail
+            # with the server's reason, not later reads with "missing".
+            try:
+                await setup.stream_info(self._stream_name)
+            except NotFoundError as missing:
+                msg = (
+                    f"stream {self._stream_name} could not be created: "
+                    f"{refused.description or refused}"
+                )
+                raise StoreMissingError(msg) from missing
+            logger.info(
+                "Shared stream %s config differs, using as-is",
+                self._stream_name,
+            )
+
+        # KV bucket for TTY name reservations — shared across all repos (DES-035).
+        # Separate from sessions: no repo prefix in keys, 1 MiB max.
+        names_config = self._setup.key_value_config(self._names_bucket, 1 * 1024 * 1024)
+        try:
+            names_kv = await setup.create_key_value(config=names_config)
+        except BadRequestError:
+            logger.info(
+                "Shared names KV bucket %s config differs, using as-is",
+                self._names_bucket,
+            )
+            names_kv = await setup.key_value(self._names_bucket)
+
+        await self._provision_wtmp(js)
+        return js, kv, names_kv
+
+    async def _provision_wtmp(self, js: JetStreamContext) -> None:
+        """Provision the shared wtmp stream, degrading gracefully on failure.
+
+        Non-fatal: any provisioning failure disables wtmp but leaves
+        core messaging fully operational.  Never delete-recreate
+        shared infrastructure (DES-016).
+        """
+        wtmp_config = StreamConfig(
+            name=self._wtmp_stream,
+            subjects=[f"{self._stream_prefix}.*.wtmp.>"],
+            retention=RetentionPolicy.LIMITS,
+            max_bytes=_STREAM_MAX_BYTES,
+            max_age=_WTMP_MAX_AGE,
+        )
+        try:
+            await cast("JetStreamSetup", js).add_stream(config=wtmp_config)
+            self._wtmp_available = True
+        except BadRequestError as exc:
+            if "maximum number of streams" in str(exc):
+                # INFO: wtmp degrades gracefully (session history disabled),
+                # core messaging is unaffected — a background provisioning
+                # event that must stay off the CLI terminal.
+                logger.info("Wtmp stream unavailable: %s", exc)
+                self._wtmp_available = False
+            else:
+                # Shared stream config differs — use as-is.
+                logger.info(
+                    "Shared wtmp stream %s config differs, using as-is",
+                    self._wtmp_stream,
+                )
+                self._wtmp_available = True
+        except Exception:
+            # INFO: degrades gracefully; a background connect/reconnect event
+            # that must not print into the interactive REPL.  The
+            # traceback stays in biff.log for diagnosis.
+            logger.info("Wtmp stream provisioning failed", exc_info=True)
+            self._wtmp_available = False
+
+    @property
+    def total_attempts(self) -> int:
+        """Cumulative tracked-request attempts since server start."""
+        return self._health.total_attempts
+
+    @property
+    def total_timeouts(self) -> int:
+        """Cumulative tracked-request timeouts since server start."""
+        return self._health.total_timeouts
+
+    @property
+    def connection_generation(self) -> int:
+        """Monotonic per-dial token — bumps once per *new* client.
+
+        Advances only when :meth:`_open_connection` dials a fresh
+        ``nats.connect`` (a client replacement after ``_force_reconnect``
+        or ``_on_closed``); nats-py's in-place keepalive reconnect reuses
+        the same client and leaves it unchanged.  Core-NATS subscribers
+        (the always-on talk SUB) compare against this to tell a client
+        replacement — which orphans their subscription on the closed
+        client and must be re-established — from a transparent reconnect,
+        which replays every SUB (``nats-relay.tex`` ``subGen``).
+        """
+        return self._generation
+
+    async def purge_data(self) -> None:
+        """Purge this repo's data from shared streams without deleting infrastructure.
+
+        Subject-filtered purge (DES-016): only removes KV keys and
+        messages belonging to this repo, leaving other repos' data
+        intact.  Keeps the shared bucket and streams themselves.
+
+        Purges the underlying KV stream (``KV_{bucket}``) directly
+        instead of calling ``kv.keys()`` which creates an ephemeral
+        consumer via ``kv.watch()`` — those leak on long-lived
+        connections.
+        """
+        js, _ = await self._ensure_connected()
+        kv_stream = f"KV_{self._kv_bucket}"
+        kv_subject = f"$KV.{self._kv_bucket}.{self._repo_name}.>"
+        with suppress(NotFoundError):
+            await js.purge_stream(kv_stream, subject=kv_subject)
+        # Name reservations (biff-names) are global, not repo-scoped —
+        # purge_data must not touch them. Names expire via KV TTL.
+        with suppress(NotFoundError):
+            await js.purge_stream(
+                self._stream_name, subject=f"{self._subject_prefix}.>"
+            )
+        with suppress(NotFoundError):
+            await js.purge_stream(self._wtmp_stream, subject=f"{self._wtmp_prefix}.>")
+
+    async def flush(self, *, timeout: int = 2) -> None:
+        """Flush pending NATS publishes to the server.
+
+        Ensures all buffered messages are sent before returning.
+        Critical for shutdown paths where the process may exit
+        immediately after.
+        """
+        if self._nc is not None and not self._nc.is_closed:
+            await self._nc.flush(timeout=timeout)
+
+    async def close(self) -> None:
+        """Close the NATS connection and release resources — permanently.
+
+        Sets the terminal ``_closed`` flag :meth:`_live_nc_or_reconnect`
+        and :meth:`_ensure_connected` check: nothing redials after this
+        call, unlike a wedge teardown.
+
+        Holds ``_connect_lock`` for the same reason :meth:`_ensure_connected`
+        does: a reconnect racing this call must not install a client after
+        ``close()`` has already run, and the *only* way to guarantee that
+        ordering — rather than hoping ``self._nc is None`` happens to read
+        back correctly — is for the two to serialize on the same lock.
+        Whichever acquires it first completes fully (a reconnect already
+        in flight finishes and is then torn down cleanly by ``close()``
+        right here; a reconnect that arrives after sees ``_closed`` set
+        inside the lock and never dials at all).
+        """
+        await self._settle_fetches(_FETCH_SETTLE_TIMEOUT)
+        async with self._connect_lock:
+            self._closed = True
+            if self._nc is not None:
+                await NatsSupport.close(self._nc)
+                self._nc = self._js = self._kv = self._names_kv = None
+
+    @staticmethod
+    def _subject_safe(value: str, what: str) -> str:
+        """Return *value* unless it is empty or holds a NATS subject metacharacter."""
+        if not value or any(c in value for c in (".", "*", ">", " ", ":")):
+            msg = f"Invalid {what}: {value!r}"
+            raise ValueError(msg)
+        return value
+
+    @staticmethod
+    def _validate_user(user: str) -> str:
+        """Reject usernames that could escape NATS subject boundaries.
+
+        NATS subjects use ``.`` as a separator and ``*``/``>`` as
+        wildcards.  Allowing these in usernames would let a crafted
+        name match unintended subjects. ``:`` is rejected too — it is
+        the separator :meth:`talk_notify_subject` uses to render its
+        ``user:tty`` fourth token, and :meth:`inbox_notify_subject`'s
+        disjointness from it depends on a bare user never containing one.
+        """
+        return NatsRelay._subject_safe(user, "username")
+
+    @staticmethod
+    def _validate_tty(tty: str) -> str:
+        """Reject TTY values that would break NATS subjects or KV keys."""
+        return NatsRelay._subject_safe(tty, "tty")
+
+    @staticmethod
+    def _validate_repo(repo: str) -> str:
+        """Reject repo names that could escape NATS subject boundaries.
+
+        ``:`` is not a NATS subject token separator, so no escape is
+        demonstrated for it here the way it is for ``_validate_user``'s
+        disjointness from ``talk_notify_subject``'s ``user:tty`` shape --
+        this is a defense-in-depth alignment with that rejected set, so
+        a future subject that does key on repo names the same way is not
+        the one place the family's rejected-character sets disagree.
+        """
+        return NatsRelay._subject_safe(repo, "repo name")
+
+    @staticmethod
+    def _validated_sender_key(sender_key: str, from_user: str) -> str:
+        """Return *sender_key* if well-formed and consistent, else ``""``."""
+        user, _, tty = sender_key.partition(":")
+        return sender_key if user and tty and user == from_user else ""
+
+    def _subject_for_key(
+        self, session_key: str, *, target_repo: str | None = None
+    ) -> str:
+        """NATS subject for a session key: ``biff.{repo}.inbox.{user}.{tty}``."""
+        user, tty = session_key.split(":", maxsplit=1)
+        self._validate_user(user)
+        self._validate_tty(tty)
+        repo = self._validate_repo(target_repo) if target_repo else self._repo_name
+        return f"{self._stream_prefix}.{repo}.inbox.{user}.{tty}"
+
+    def _user_subject(self, user: str) -> str:
+        """NATS subject for a user's broadcast inbox: ``biff.{repo}.inbox.{user}``.
+
+        3 tokens (distinct from the 4-token TTY subject).
+        """
+        self._validate_user(user)
+        return f"{self._subject_prefix}.{user}"
+
+    def _user_durable_name(self, user: str) -> str:
+        """Durable consumer name for a user's broadcast inbox.
+
+        Repo-prefixed (DES-016) to avoid collisions in shared streams.
+        Uses ``userinbox-`` suffix to avoid collision with TTY durable
+        names (``{repo}-inbox-{user}-{tty}``).
+        """
+        return f"{self._repo_name}-userinbox-{user}"
+
+    def _kv_key(self, session_key: str) -> str:
+        """KV key for a session: ``{repo}.{user}.{tty}`` (DES-016)."""
+        user, tty = session_key.split(":", maxsplit=1)
+        self._validate_user(user)
+        self._validate_tty(tty)
+        return f"{self._repo_name}.{user}.{tty}"
+
+    @staticmethod
+    def wall_kv_key(repo_name: str) -> str:
+        """KV key for the team wall: ``{repo}.wall`` (DES-016)."""
+        return f"{repo_name}.wall"
+
+    @property
+    def _wall_kv_key(self) -> str:
+        """Instance shorthand for :meth:`wall_kv_key`."""
+        return self.wall_kv_key(self._repo_name)
+
+    def talk_notify_subject(self, session_key: str) -> str:
+        """NATS core subject for talk frames addressed to *session_key*.
+
+        Keyed on the identity alone (talk.tex ``subjectOf~k = k``): the
+        globally-unique ``user:tty`` identity is the whole subject, so a
+        frame reaches the addressed ``user:tty`` whatever repository or
+        organization either party runs in.  Neither repository nor
+        organization is a routing coordinate — a reply routes to the peer's
+        identity taken from the frame, held locally.  Visibility
+        is the only gate, enforced at resolution, not on the subject.  A
+        session subscribes to ``subjectOf`` of its own key; a sender
+        publishes to ``subjectOf`` of the peer's key.  Core NATS (no
+        stream) — frames are dropped if nobody is listening.
+        """
+        user, _, tty = session_key.partition(":")
+        self._validate_user(user)
+        self._validate_tty(tty)
+        return f"{self._stream_prefix}.talk.notify.{user}:{tty}"
+
+    def channel_check_subject(self, session_key: str) -> str:
+        """NATS core subject for channel check requests to *session_key*.
+
+        Like :meth:`talk_notify_subject` it is keyed on the globally unique
+        ``user:tty`` identity alone, and its third token (``check``) keeps it
+        out of the inbox stream's ``*.inbox.>`` filter.  Core NATS: a request to
+        a session nobody is listening for is dropped, and the doctor's wait
+        times out.
+        """
+        user, _, tty = session_key.partition(":")
+        self._validate_user(user)
+        self._validate_tty(tty)
+        return f"{self._stream_prefix}.channel.check.{user}:{tty}"
+
+    async def request_channel_check(self, session_key: str) -> PendingCheck:
+        """Ask the session *session_key* to prove its channel events arrive.
+
+        Returns the wait for its acknowledgement; the caller closes it.  This is
+        what ``biff doctor`` calls: it sends the request and waits up to 30
+        seconds with :meth:`PendingCheck.confirmed`.
+        """
+        subject = self.channel_check_subject(session_key)
+        return await PendingCheck.start(await self.get_nc(), subject, session_key)
+
+    async def publish_channel_check_ack(
+        self, reply: str, session_key: str, token: str
+    ) -> None:
+        """Tell the doctor listening on *reply* that *session_key* saw the check."""
+        wire = CheckWire(await self._live_nc_or_reconnect())
+        await wire.acknowledge(reply, session_key, token)
+
+    async def publish_channel_check_refusal(self, reply: str, reason: str) -> None:
+        """Tell the doctor listening on *reply* why its request was refused."""
+        wire = CheckWire(await self._live_nc_or_reconnect())
+        await wire.refuse(reply, CheckRefusal(reason).to_payload())
+
+    def inbox_notify_subject(self, repo: str, user: str) -> str:
+        """NATS core subject for a broadcast-message wake poke to *user* in *repo*.
+
+        Repo-scoped (DES-062), unlike :meth:`talk_notify_subject`'s
+        identity-routed form: a broadcast poke names a bare ``user``, not a
+        globally-unique ``user:tty`` identity, so it cannot be routed the
+        same way.  It is scoped to the same repo as the durable subject it
+        signals — the repo-partitioned broadcast inbox
+        ``{stream_prefix}.{repo}.inbox.{user}`` (DES-013/DES-030) — waking
+        only the sessions in that repo that can read that inbox.  A
+        repo-less subject would wake every repo's sessions of *user* for an
+        inbox most of them cannot see.
+
+        Deliberately **not** ``{stream_prefix}.{repo}.inbox.notify.{user}``,
+        the shape this originally shipped with: the durable inbox stream is
+        provisioned with the wildcard filter
+        ``{stream_prefix}.*.inbox.>`` (:meth:`_provision`), and that pattern
+        matches *any* subject with ``inbox`` as its third token, poke
+        subject included.  A poke published on such a subject is silently
+        captured into the shared JetStream WORK_QUEUE stream — no
+        consumer ever reads it, retention has no ``max_age``/``max_msgs``
+        for this per-message case, so it sits there forever, permanently
+        consuming a slot in the shared 100 MiB budget and, over enough
+        broadcasts, evicting real undelivered messages.  Every poke
+        subject must be checked against the stream's *filter*, not just
+        compared as a literal string against other subjects: a subject can
+        be entirely distinct from every other subject in use and still
+        collide with a wildcard.  Putting ``notify`` where ``inbox`` was —
+        matching :meth:`talk_notify_subject`'s own stream-safe shape — is
+        what keeps this pattern from ever containing the ``inbox`` token
+        the durable stream filters on.
+
+        This also can never collide with a talk-notify subject, even for a
+        repo literally named ``talk``: :meth:`talk_notify_subject`'s fourth
+        token is always a session-scoped ``user:tty`` (containing ``:``),
+        while this subject's fourth token is always a bare ``user`` (never
+        containing ``:``, enforced by :meth:`_validate_user`) — the two
+        shapes are disjoint by construction, not by naming convention.
+        """
+        self._validate_user(user)
+        self._validate_repo(repo)
+        return f"{self._stream_prefix}.{repo}.notify.{user}"
+
+    def wall_notify_subject(self, repo: str) -> str:
+        """NATS core subject for a wall-change wake poke in *repo*.
+
+        Repo-scoped and **user-independent**, unlike
+        :meth:`inbox_notify_subject`'s per-user form: a wall is a team
+        broadcast, so a wall change must wake every session in the repo
+        regardless of which user owns it.  A wall poke names only the repo
+        (``{stream_prefix}.{repo}.wallnotify``); every session that can see
+        the repo subscribes to the same subject.
+
+        Stream-safe by the same discipline the inbox-notify subject
+        documents: the durable inbox stream filters on
+        ``{stream_prefix}.*.inbox.>`` and the wtmp stream on
+        ``{stream_prefix}.*.wtmp.>``.  This subject's third token is
+        ``wallnotify`` — neither ``inbox`` nor ``wtmp`` — so a poke
+        published here is never captured into either JetStream WORK_QUEUE
+        and left to rot in the shared budget.  It is a bare core-NATS
+        pub/sub subject with no JetStream retention at all.
+        """
+        self._validate_repo(repo)
+        return f"{self._stream_prefix}.{repo}.wallnotify"
+
+    async def _publish_wall_notification(self, repo: str) -> None:
+        """Publish a payload-less wake poke for a wall change in *repo*.
+
+        Mirrors :meth:`_publish_inbox_notification`'s error discipline:
+        resolves the client via :meth:`_live_nc_or_reconnect` and never
+        propagates a failure, since the KV write in :meth:`set_wall` /
+        :meth:`set_wall_for_repo` — the authoritative path — has already
+        succeeded by the time this runs.  The poke carries no payload; the
+        subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`wall_notify_subject`) only wakes the push loop, whose next
+        pass recomputes ``get_wall()``.  Without it a peer waits for its own
+        scheduled pass, which a wedged connection can delay for minutes.
+        """
+        try:
+            nc = await self._live_nc_or_reconnect()
+            await nc.publish(self.wall_notify_subject(repo), b"1")
+        except Exception:
+            logger.debug("Wall notification failed for %s", repo, exc_info=True)
+
+    async def get_nc(self) -> NatsClient:
+        """Return the raw NATS client, connecting if necessary.
+
+        Used by talk tools for core pub/sub subscriptions that
+        don't go through JetStream. Raises ``ConnectionError`` if
+        :meth:`close` has already been called — a terminally-closed relay
+        never dials again, via :meth:`_ensure_connected`'s own check.
+        """
+        await self._ensure_connected()
+        if self._nc is None:  # pragma: no cover — _ensure_connected guarantees this
+            msg = "NATS client not available after connect"
+            raise RuntimeError(msg)
+        return self._nc
+
+    # -- Messages --
+
+    async def deliver(
+        self,
+        message: Message,
+        *,
+        sender_key: str = "",
+        target_repo: str | None = None,
+    ) -> None:
+        """Publish a message to the recipient's JetStream subject.
+
+        If ``to_user`` contains a ``:`` (targeted), publish to the
+        TTY subject.  Otherwise (broadcast), publish to the user
+        subject — no session lookup, persists offline.
+
+        When *target_repo* is set, the message is published to that
+        repo's subject hierarchy (cross-repo delivery, DES-030).
+
+        After JetStream delivery, publishes a lightweight notification
+        on a core NATS subject so any active ``talk_listen`` call wakes
+        immediately.  The notification is best-effort — delivery succeeds
+        even if notification fails.
+
+        ``sender_key`` is the sender's session key (``user:tty``) so
+        the notification payload can identify the originating session.
+        Receivers use this to reject self-echo (same user, different tty).
+        If ``sender_key`` fails validation (bad format, user mismatch),
+        it is silently dropped rather than propagated.
+
+        Publishes with ``Nats-Msg-Id`` set to ``message.id``, so JetStream's
+        server-side deduplication catches a redelivery of the SAME message
+        (a caller retrying after an ack timeout) within the
+        stream's duplicate window — a publish that actually landed on the
+        server but whose ack was lost does not create a second copy.  This
+        only dedupes when the caller reuses the same ``Message`` instance
+        (and therefore the same ``id``) across a retry; a freshly
+        constructed ``Message`` for what is logically the same send will
+        not be recognized as a duplicate.
+        """
+        self._validate_user(message.from_user)
+        sender_key = self._validated_sender_key(sender_key, message.from_user)
+        js, _ = await self._ensure_connected()
+        headers = {"Nats-Msg-Id": str(message.id)}
+
+        if ":" in message.to_user:
+            # Targeted delivery — TTY subject
+            subject = self._subject_for_key(message.to_user, target_repo=target_repo)
+            await self._tracked(
+                "publish",
+                js.publish(
+                    subject, message.model_dump_json().encode(), headers=headers
+                ),
+            )
+        else:
+            # Broadcast — single user subject, no session lookup
+            self._validate_user(message.to_user)
+            repo = self._validate_repo(target_repo) if target_repo else self._repo_name
+            if target_repo:
+                subject = f"{self._stream_prefix}.{repo}.inbox.{message.to_user}"
+            else:
+                subject = self._user_subject(message.to_user)
+            await self._tracked(
+                "publish",
+                js.publish(
+                    subject, message.model_dump_json().encode(), headers=headers
+                ),
+            )
+            # Wake poke (DES-062): broadcast delivery has no session identity
+            # to target, so it cannot ride talk_notify_subject — a second
+            # always-on SUB per repo+user listens on the repo-scoped inbox
+            # subject instead. Best-effort; never fails delivery (the
+            # JetStream publish above already succeeded), and identical in
+            # shape to the pre-existing targeted-message poke below — but
+            # "never blocks" overstates it: both pokes resolve their client
+            # via _live_nc_or_reconnect, whose reconnect fall-through is
+            # bounded by _NOTIFY_RECONNECT_TIMEOUT (3s), not zero, when the
+            # cached client is gone. Moving either poke onto a background
+            # task would make the "never blocks" claim literally true, but
+            # background-task scheduling is a presentation-layer concern —
+            # this is core/relay code, which must not import presentation
+            # modules. The bound stays inline, deliberately.
+            await self._publish_inbox_notification(repo, message.to_user)
+
+        # Notify any active talk_listen subscriber (core NATS, fire-and-forget).
+        await self._publish_talk_notification(message.to_user, message, sender_key)
+
+    async def _live_nc_or_reconnect(self) -> NatsClient:
+        """Return ``self._nc`` if live, else reconnect via :meth:`get_nc`.
+
+        Best-effort notification publishes (:meth:`_publish_talk_notification`,
+        :meth:`_publish_inbox_notification`) need only the raw core-NATS
+        client, not JetStream/KV provisioning — but after a client rebuild
+        (``_force_reconnect``/``_on_closed`` clear ``self._nc``), reading
+        ``self._nc`` directly and bailing on ``None`` silently no-ops
+        instead of reconnecting.  Checking the cached client
+        first and only calling :meth:`get_nc` (``_ensure_connected``
+        underneath) when it is actually gone or closed avoids forcing a
+        full reconnect/re-provisioning cycle on every publish when the
+        client is already live — the common case.
+
+        ``self._nc is None or self._nc.is_closed`` is the *complete* and
+        *sufficient* staleness predicate here, not an approximation: every
+        path that discards the live client — ``_force_reconnect`` (wedge
+        teardown), ``_on_closed`` (nats-py gives up reconnecting), and
+        ``close()`` — sets ``self._nc`` to ``None`` (or
+        leaves it in a state where ``is_closed`` is ``True``) as part of
+        that same transition, unconditionally.  There is no reachable state
+        in which the live connection has been superseded or torn down but
+        ``self._nc`` still holds a non-``None``, non-closed reference to
+        it — nats-py's own in-place keepalive reconnect (``reconnected_cb``)
+        never replaces the client object at all, only ``connection_generation``-
+        bumping events do, and every one of those clears this exact pair of
+        conditions.  So a cached client that is neither ``None`` nor closed
+        is, by construction, the live one: there is nothing narrower to
+        check, and nothing broader (like requiring ``_js``/``_kv`` to also
+        be provisioned, which :meth:`get_nc`'s underlying
+        ``_ensure_connected`` does) is *necessary* for a bare core-NATS
+        publish, which never touches JetStream or KV at all.
+
+        Two additional guards close gaps a bare staleness check leaves
+        open. First, ``self._closed`` — set only by :meth:`close` —
+        short-circuits before touching the network
+        at all: a wake poke that fires after the session has explicitly
+        closed must not resurrect a connection nothing will ever close
+        again. Second, the fall-through to :meth:`get_nc` is wrapped in
+        :func:`asyncio.timeout`: unguarded, it can dial and fully
+        re-provision (bounded only by ``_CONNECT_PROVISION_TIMEOUT`` = 20s,
+        plus the dial itself) *inside* a caller that is supposed to be a
+        best-effort, near-instant poke — the "never blocks" claim above is
+        true only for the common case where ``nc`` is already live; the
+        reconnect fall-through needs its own, tighter bound to keep it
+        true when the client is down too.
+        """
+        self._raise_if_closed()
+        nc = self._nc
+        if nc is None or nc.is_closed:
+            async with asyncio.timeout(_NOTIFY_RECONNECT_TIMEOUT):
+                return await self.get_nc()
+        return nc
+
+    async def _publish_talk_notification(
+        self,
+        to_user: str,
+        message: Message | None = None,
+        sender_key: str = "",
+    ) -> None:
+        """Publish a talk notification so ``talk_listen`` wakes up.
+
+        The payload carries the sender, message body, and sender session
+        key so biffd's ``TalkFeed`` can show incoming talk messages
+        and reject self-echo.  Falls back to ``b"1"`` if no message.
+
+        The subject is ``subjectOf`` of the targeted recipient identity
+        (talk.tex): only a ``user:tty`` recipient names a single session to
+        wake.  A bare-user broadcast has no session identity, so no
+        instant-wake frame is published on this subject (see
+        :meth:`_publish_inbox_notification` for that case).
+
+        Best-effort: failures are logged at debug level and never
+        propagate — the JetStream delivery (the critical path) has
+        already succeeded.  Resolves the client via
+        :meth:`_live_nc_or_reconnect` rather than reading ``self._nc``
+        directly, so a poke issued right after a client rebuild (the
+        cached client discarded, not yet re-dialed) reconnects and still
+        publishes instead of silently no-opping on the stale reference.
+        """
+        if ":" not in to_user:
+            return
+        try:
+            nc = await self._live_nc_or_reconnect()
+            if message is not None:
+                data: dict[str, str] = {
+                    "from": message.from_user,
+                    "body": message.body,
+                    "to_key": to_user,
+                }
+                if sender_key:
+                    data["from_key"] = sender_key
+                if message.from_tty:
+                    data["from_tty"] = message.from_tty
+                payload = json.dumps(data).encode()
+            else:
+                payload = b"1"
+            await nc.publish(self.talk_notify_subject(to_user), payload)
+        except Exception:
+            logger.debug("Talk notification failed", exc_info=True)
+
+    async def _publish_inbox_notification(self, repo: str, user: str) -> None:
+        """Publish a payload-less wake poke for a broadcast message (DES-062).
+
+        Mirrors :meth:`_publish_talk_notification`'s error discipline
+        exactly: resolve the client via :meth:`_live_nc_or_reconnect` and never
+        propagate a failure, since
+        the JetStream delivery in :meth:`deliver` — the critical path —
+        has already succeeded by the time this runs.  The poke carries no
+        payload; the subscriber (the daemon's ``PushFeed``, which listens on
+        :meth:`inbox_notify_subject`) only wakes the push loop, which
+        recomputes the unread count on its own next pass.
+        """
+        await self._setup.poke(
+            self._live_nc_or_reconnect,
+            lambda: self.inbox_notify_subject(repo, user),
+            f"Inbox wake poke in {repo}",
+        )
+
+    def _durable_name(self, session_key: str) -> str:
+        """Durable consumer name for a session's inbox.
+
+        Repo-prefixed (DES-016) to avoid collisions in shared streams.
+        WORK_QUEUE streams allow only one consumer per filter subject.
+        Using a durable consumer lets repeated calls reuse the same
+        server-side consumer instead of racing with ephemeral cleanup.
+        """
+        return f"{self._repo_name}-inbox-{session_key.replace(':', '-')}"
+
+    async def fetch(self, session_key: str) -> list[Message]:
+        """Pull and ack all messages — WORK_QUEUE deletes them on ack."""
+        js, _ = await self._ensure_connected()
+        return await self._fetch_from_subject(
+            js,
+            subject=self._subject_for_key(session_key),
+            durable=self._durable_name(session_key),
+            stream=self._stream_name,
+        )
+
+    async def mark_read(self, session_key: str, ids: Sequence[UUID]) -> None:
+        """No-op — messages are consumed (deleted) by :meth:`fetch`."""
+
+    # -- Messages (user inbox) --
+
+    async def fetch_user_inbox(self, user: str) -> list[Message]:
+        """Pull and ack all messages from the user's broadcast inbox."""
+        self._validate_user(user)
+        js, _ = await self._ensure_connected()
+        return await self._fetch_from_subject(
+            js,
+            subject=self._user_subject(user),
+            durable=self._user_durable_name(user),
+            stream=self._stream_name,
+        )
+
+    async def mark_read_user_inbox(self, user: str, ids: Sequence[UUID]) -> None:
+        """Poke the user's other sessions: shared mail was consumed (deleted).
+
+        Nothing else tells them their unread count fell, now that no timer
+        recomputes it.  :meth:`fetch_user_inbox` did the consuming.
+        """
+        del ids  # the interface's; consuming is all the NATS relay needs
+        await self._publish_inbox_notification(self._repo_name, user)
+
+    async def get_unread_summary(self, session_key: str) -> UnreadSummary:
+        """Count unread messages across TTY and user inboxes.
+
+        Uses ``stream_info()`` with subject filters — zero consumers
+        created (DES-015).
+        """
+        js, _ = await self._ensure_connected()
+        user = session_key.split(":")[0]
+        tty_subject = self._subject_for_key(session_key)
+        user_subject = self._user_subject(user)
+
+        tty_count = user_count = 0
+        try:
+            tty_info = await self._tracked(
+                "stream_info",
+                js.stream_info(self._stream_name, subjects_filter=tty_subject),
+            )
+            if tty_info.state.subjects:
+                tty_count = tty_info.state.subjects.get(tty_subject, 0)
+        except NotFoundError as exc:
+            self._require_stream(exc)
+        # Re-anchor to the current connection: the first _tracked's await
+        # may have let a concurrent loop rebuild self._nc, leaving `js`
+        # stale.  Fast path returns cached handles, so `owner = self._nc` at
+        # _tracked entry matches the connection this awaitable runs on.
+        # Keep this outside the try so a rebuild raising BucketNotFoundError (a
+        # NotFoundError subclass) surfaces as a provisioning failure instead of
+        # being swallowed into a tty_count-only undercount.
+        js, _ = await self._ensure_connected()
+        try:
+            user_info = await self._tracked(
+                "stream_info",
+                js.stream_info(self._stream_name, subjects_filter=user_subject),
+            )
+            if user_info.state.subjects:
+                user_count = user_info.state.subjects.get(user_subject, 0)
+        except NotFoundError as exc:
+            self._require_stream(exc)
+        self._missing.found(self._stream_name)
+        return UnreadSummary(count=tty_count + user_count)
+
+    def _require_stream(self, exc: NotFoundError) -> None:
+        """Raise when *exc* says the inbox stream is gone; an absent subject is empty.
+
+        An empty inbox is normal, but a purged stream reads the same, so it is
+        warned about once and fails the read, which a poll reports as degraded.
+        """
+        if self._missing.gone(exc, self._stream_name):
+            msg = f"stream {self._stream_name} is missing"
+            raise StoreMissingError(msg) from exc
+
+    async def inbox_high_water(self, session_key: str) -> int:
+        """Return the larger stream sequence of the last message in either inbox.
+
+        A last-message-by-subject lookup creates no consumer (DES-015).  The
+        stream is shared by every inbox, so sequences have gaps; only their
+        order matters.  A read deletes the message, so the value can fall or
+        be 0, but the next arrival takes a sequence above every earlier one.
+        """
+        seqs = [0]
+        for subject in (
+            self._subject_for_key(session_key),
+            self._user_subject(session_key.split(":")[0]),
+        ):
+            js, _ = await self._ensure_connected()
+            try:
+                raw = await self._tracked(
+                    "get_last_msg", js.get_last_msg(self._stream_name, subject)
+                )
+            except NotFoundError as exc:
+                self._require_stream(exc)
+                logger.debug("no inbox message on %s in %s", subject, self._repo_name)
+                continue
+            seqs.append(raw.seq or 0)
+        self._missing.found(self._stream_name)
+        return max(seqs)
+
+    # -- Presence --
+
+    async def update_session(self, session: UserSession) -> None:
+        """Store session in KV using ``{user}.{tty}`` key."""
+        kv_key = self._kv_key(build_session_key(session.user, session.tty))
+        _, kv = await self._ensure_connected()
+        await self._tracked(
+            "kv.put", kv.put(kv_key, session.model_dump_json().encode())
+        )
+
+    async def get_session(self, session_key: str) -> UserSession | None:
+        """Read a single session from KV by ``{user}:{tty}`` key."""
+        kv_key = self._kv_key(session_key)
+        _, kv = await self._ensure_connected()
+        try:
+            entry = await self._tracked("kv.get", kv.get(kv_key))
+            if entry.value is None:
+                return None
+            return UserSession.model_validate_json(entry.value)
+        except (KeyNotFoundError, BucketNotFoundError):
+            return None
+
+    def _warn_heartbeat_missing_once(self, session_key: str) -> None:
+        """Warn once per session key that heartbeat found no session.
+
+        A session vanishing under a running heartbeat loop is anomalous --
+        warn once per key, not on every tick, since the loop runs on a
+        fixed interval for the life of the process.
+        """
+        if session_key not in self._heartbeat_missing_warned:
+            self._heartbeat_missing_warned.add(session_key)
+            logger.warning("Heartbeat found no session; skipping")
+
+    async def heartbeat(self, session_key: str, at: datetime | None = None) -> None:
+        """Update ``last_active`` for an existing session; skip a missing one.
+
+        A missing row (expired, deleted, not yet created) is skipped: writing a
+        bare ``UserSession`` would destroy tty_name, plan and hostname.  Only
+        ``last_active`` moves, and ``last_tool_at`` only forward to *at*.  The
+        write fails if the row changed since the read and is retried, so a plan
+        saved in between survives; one skipped tick is harmless (3-day TTL).
+        """
+        try:
+            existing = await self.update_session_if(
+                SessionEdit(session_key, lambda row: row.beat(at))
+            )
+        except (ValidationError, ValueError):
+            # INFO: runs in the background loop and must not print into the
+            # interactive REPL; biff.log records the anomaly.
+            logger.info("Corrupt session, skip heartbeat")
+            return
+        except SessionChangedError:
+            logger.info("Session changed concurrently, skip heartbeat")
+            return
+        if existing is None:
+            self._warn_heartbeat_missing_once(session_key)
+            return  # No session to heartbeat
+        self._heartbeat_missing_warned.discard(session_key)
+        # Refresh TTY name reservation to prevent TTL expiry (DES-035).
+        if existing.tty_name:
+            try:
+                await self.refresh_tty_reservation(
+                    existing.user, existing.tty_name, session_key
+                )
+            except Exception:
+                # INFO: runs inside the background heartbeat; a transient
+                # failure retries next tick.
+                logger.info("Failed to refresh TTY name reservation", exc_info=True)
+
+    async def get_sessions(self) -> list[UserSession]:
+        """Return all sessions for this repo (NATS KV TTL handles expiry).
+
+        Delegates to :meth:`_get_sessions_for_repo` with this relay's
+        own repo name.
+        """
+        return await self._get_sessions_for_repo(self._repo_name)
+
+    async def get_sessions_for_repos(self, repos: frozenset[str]) -> list[UserSession]:
+        """Return sessions from multiple repos via parallel per-repo queries.
+
+        Each repo gets its own ``stream_info`` call with a repo-scoped
+        ``subjects_filter`` (``$KV.{bucket}.{repo}.>``), keeping all
+        filtering server-side.  Results are merged and returned as a
+        single list.  Used by cross-repo commands (``/who``, ``/finger``)
+        when peers are configured (DES-030).
+        """
+        repo_results = await asyncio.gather(
+            *(self._get_sessions_for_repo(repo) for repo in repos)
+        )
+        return [s for batch in repo_results for s in batch]
+
+    async def discover_repos_for_org(self, org: str) -> frozenset[str]:
+        """Discover repos with active sessions under an org prefix.
+
+        Uses a single ``stream_info`` with ``subjects_filter`` scoped to
+        the org's KV key prefix (``$KV.{bucket}.{org}__>``).  Returns
+        repo names extracted from subject metadata — no session values
+        are fetched (DES-034).
+
+        Returns an empty frozenset on any error (transient NATS failures
+        must not break startup).
+        """
+        try:
+            return await self._discover_repos_for_org_inner(org)
+        except NotFoundError:
+            return frozenset()
+        except Exception:
+            # INFO: org discovery runs at session startup and is best-effort
+            # (returns empty on any transient failure) — it must not print a
+            # traceback into the interactive REPL.  biff.log keeps
+            # the full detail.
+            logger.info("Org discovery failed for %s", org, exc_info=True)
+            return frozenset()
+
+    async def discover_repos_for_orgs(self, orgs: Iterable[str]) -> frozenset[str]:
+        """Discover the repos of every org in *orgs* concurrently (DES-034)."""
+        names = tuple(orgs)
+        logger.debug("Org discovery: %s in bucket %s", names, self._kv_bucket)
+        found = await asyncio.gather(*map(self.discover_repos_for_org, names))
+        return frozenset[str]().union(*found)
+
+    async def _discover_repos_for_org_inner(self, org: str) -> frozenset[str]:
+        """Inner implementation — may raise on NATS errors."""
+        js, _ = await self._ensure_connected()
+        kv_stream = f"KV_{self._kv_bucket}"
+        kv_prefix = f"$KV.{self._kv_bucket}."
+        # org = "punt-labs", repos are keyed as "punt-labs__biff.user.tty"
+        # Filter: $KV.biff-sessions.punt-labs__> matches all repos under this org
+        org_filter = f"{kv_prefix}{org}__>"
+        info = await self._tracked(
+            "stream_info",
+            js.stream_info(kv_stream, subjects_filter=org_filter),
+        )
+        if not info.state.subjects:
+            return frozenset()
+        repos: set[str] = set()
+        for subject in info.state.subjects:
+            key = subject.removeprefix(kv_prefix)
+            parts = key.split(".", maxsplit=2)
+            if len(parts) < 2:
+                continue
+            repo = parts[0]
+            if parts[1] in RESERVED_KV_NAMESPACES:
+                continue
+            repos.add(repo)
+        return frozenset(repos)
+
+    async def _get_sessions_for_repo(self, repo: str) -> list[UserSession]:
+        """Return sessions for a single repo (server-side filtered).
+
+        Catches all errors and returns an empty list on failure so that
+        a transient error on one peer repo does not take down the entire
+        ``get_sessions_for_repos`` call.
+        """
+        try:
+            return await self._get_sessions_for_repo_inner(repo)
+        except NotFoundError:
+            return []
+        except Exception:
+            # INFO: a transient peer-repo query failure returns [] and
+            # self-recovers on the next call — it must not print a traceback
+            # into the interactive REPL.  biff.log keeps the detail.
+            logger.info("Failed to query sessions for repo %s", repo, exc_info=True)
+            return []
+
+    async def _get_sessions_for_repo_inner(self, repo: str) -> list[UserSession]:
+        """Inner implementation — may raise on NATS errors."""
+        js, kv = await self._ensure_connected()
+        kv_stream = f"KV_{self._kv_bucket}"
+        kv_prefix = f"$KV.{self._kv_bucket}."
+        repo_filter = f"{kv_prefix}{repo}.>"
+        info = await self._tracked(
+            "stream_info",
+            js.stream_info(kv_stream, subjects_filter=repo_filter),
+        )
+        if not info.state.subjects:
+            return []
+        session_keys: list[str] = []
+        for subject in info.state.subjects:
+            key = subject.removeprefix(kv_prefix)
+            parts = key.split(".", maxsplit=2)
+            if len(parts) != 3 or parts[0] != repo:
+                continue
+            if parts[1] in RESERVED_KV_NAMESPACES:
+                continue
+            session_keys.append(key)
+
+        async def _get_session(key: str) -> UserSession | None:
+            try:
+                entry = await kv.get(key)
+                if entry.value is None:
+                    return None
+                return UserSession.model_validate_json(entry.value)
+            except (KeyNotFoundError, ValidationError, ValueError):
+                return None
+
+        results = await asyncio.gather(*(_get_session(k) for k in session_keys))
+        return [s for s in results if s is not None]
+
+    async def delete_session(self, session_key: str) -> None:
+        """Remove a session from KV storage and its inbox consumer."""
+        kv_key = self._kv_key(session_key)
+        js, kv = await self._ensure_connected()
+        with suppress(KeyNotFoundError, BucketNotFoundError):
+            await kv.delete(kv_key)
+        # Delete the per-session inbox consumer.  fetch() already deletes
+        # its consumer after use; this catches the case where a session ends
+        # without a final fetch.  The user-level consumer (userinbox-{user})
+        # is likewise deleted by fetch_user_inbox(); inactive_threshold is
+        # the safety net for consumers orphaned by crashes.
+        try:
+            await js.delete_consumer(self._stream_name, self._durable_name(session_key))
+        except NotFoundError:
+            pass  # Already deleted by fetch() — expected.
+        except (TimeoutError, NatsError) as exc:
+            # INFO: the consumer auto-expires (inactive_threshold), so this
+            # teardown-path failure is self-healing and must not print into
+            # the interactive REPL.
+            logger.info(
+                "Consumer cleanup failed (will auto-expire): %s", type(exc).__name__
+            )
+
+    # -- TTY name reservation (DES-035) --
+
+    async def _ensure_names_kv(self) -> KeyValue:
+        """Return the names KV handle, connecting if necessary."""
+        await self._ensure_connected()
+        if self._names_kv is None:  # _open_connection sets it with the other handles
+            raise RelayConnectError("Relay connection has no names bucket")
+        return self._names_kv
+
+    async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:
+        """Atomically reserve a TTY name via NATS KV ``create()``.
+
+        Returns ``True`` on success, ``False`` if the name is already taken.
+        """
+        self._validate_user(user)
+        names_kv = await self._ensure_names_kv()
+        key = f"{user}.{name}"
+        try:
+            await names_kv.create(key, session_key.encode())
+            return True
+        except KeyWrongLastSequenceError:
+            return False
+
+    async def release_tty_name(self, user: str, name: str) -> None:
+        """Release a TTY name reservation."""
+        self._validate_user(user)
+        names_kv = await self._ensure_names_kv()
+        key = f"{user}.{name}"
+        with suppress(KeyNotFoundError, BucketNotFoundError):
+            await names_kv.delete(key)
+
+    async def refresh_tty_reservation(
+        self, user: str, name: str, session_key: str
+    ) -> None:
+        """Refresh a TTY name reservation to prevent TTL expiry.
+
+        Uses compare-and-set to avoid overwriting a reservation
+        legitimately claimed by another session after TTL lapse.
+        """
+        # INFO throughout: refresh runs inside the background heartbeat loop,
+        # and every branch here is a benign, self-recovering reservation race
+        # (TTL lapse, another session took the name, concurrent update).  At
+        # WARNING these would clear the CLI's stderr floor and print into the
+        # interactive REPL; at INFO biff.log keeps the detail.
+        self._validate_user(user)
+        names_kv = await self._ensure_names_kv()
+        key = f"{user}.{name}"
+        try:
+            entry = await names_kv.get(key)
+        except (KeyNotFoundError, BucketNotFoundError):
+            logger.info("TTY reservation gone, cannot refresh")
+            return
+        if entry.value is None or entry.value.decode() != session_key:
+            logger.info("TTY reservation owned by another session, skipping refresh")
+            return
+        try:
+            await names_kv.update(key, session_key.encode(), last=entry.revision)
+        except KeyWrongLastSequenceError:
+            logger.info("TTY reservation changed concurrently, skipping refresh")
+
+    async def get_tty_reservation_owner(self, user: str, name: str) -> str | None:
+        """Return the session key that holds *name*, or ``None``."""
+        self._validate_user(user)
+        names_kv = await self._ensure_names_kv()
+        key = f"{user}.{name}"
+        try:
+            entry = await names_kv.get(key)
+            return entry.value.decode() if entry.value else None
+        except (KeyNotFoundError, BucketNotFoundError):
+            return None
+
+    async def list_reserved_names(self, user: str) -> list[str]:
+        """List reserved TTY names for a user via stream_info subject filter.
+
+        Parses the tty_name from the KV subject
+        ``$KV.{names_bucket}.{user}.{tty_name}``.
+        """
+        self._validate_user(user)
+        js, _ = await self._ensure_connected()
+        kv_prefix = f"$KV.{self._names_bucket}."
+        user_filter = f"{kv_prefix}{user}.>"
+        try:
+            info = await js.stream_info(f"KV_{self._names_bucket}", user_filter)
+        except NotFoundError:
+            return []
+        if not info.state.subjects:
+            return []
+        names: list[str] = []
+        for subject in info.state.subjects:
+            key = subject.removeprefix(kv_prefix)
+            parts = key.split(".", maxsplit=1)
+            if len(parts) == 2 and parts[0] == user:
+                name = parts[1]
+                # Skip the session_id->tty reclaim namespace:
+                # {user}.sid.{session_id} is a hint, not a reserved tty name.
+                if name.startswith(f"{SID_HINT_NAMESPACE}."):
+                    continue
+                names.append(name)
+        return names
+
+    def _sid_hint_key(self, user: str, session_id: str) -> str:
+        """Names-KV key for a session_id reclaim hint: ``{user}.sid.{sid}``.
+
+        Validate both segments before building the subject key — the
+        session_id is a routing token that becomes a NATS subject segment,
+        so a dotted/special value could inject extra segments.
+        """
+        self._validate_user(user)
+        error = validate_routing_id(session_id)
+        if error is not None:
+            raise ValueError(error)
+        return f"{user}.{SID_HINT_NAMESPACE}.{session_id}"
+
+    async def get_session_tty_hint(self, user: str, session_id: str) -> str | None:
+        """Return the last tty_name this session_id claimed, or ``None``.
+
+        Survives clean-exit reservation release (the tty reservation is
+        gone, this hint is not), so a resumed session reclaims its prior
+        ``ttyN``.  Shares the names bucket's 3-day TTL.
+        """
+        names_kv = await self._ensure_names_kv()
+        try:
+            entry = await names_kv.get(self._sid_hint_key(user, session_id))
+            return entry.value.decode() if entry.value else None
+        except (KeyNotFoundError, BucketNotFoundError):
+            return None
+
+    async def set_session_tty_hint(self, user: str, session_id: str, name: str) -> None:
+        """Record the tty_name this session_id claimed (upsert).
+
+        Validate the name before writing (defense in depth): the value is
+        read back as a reclaim candidate and reserved as a KV key, so a
+        malformed or namespace-colliding name must never be persisted.
+        """
+        error = validate_reclaimable_name(name)
+        if error is not None:
+            raise ValueError(error)
+        kv = await self._ensure_names_kv()
+        await kv.put(self._sid_hint_key(user, session_id), name.encode())
+
+    # -- Session history (wtmp) --
+
+    def _wtmp_subject(self, user: str) -> str:
+        """NATS subject for a user's wtmp events: ``biff.{repo}.wtmp.{user}``."""
+        self._validate_user(user)
+        return f"{self._wtmp_prefix}.{user}"
+
+    async def append_wtmp(self, event: SessionEvent) -> None:
+        """Publish a session event to the wtmp stream."""
+        js, _ = await self._ensure_connected()
+        if not self._wtmp_available:
+            return
+        subject = self._wtmp_subject(event.user)
+        await self._tracked(
+            "publish", js.publish(subject, event.model_dump_json().encode())
+        )
+
+    async def get_wtmp(
+        self, *, user: str | None = None, count: int = 25
+    ) -> list[SessionEvent]:
+        """Fetch recent session events from the wtmp stream.
+
+        Returns up to *count* events, most recent first.  When *user*
+        is given, only events for that user are returned (filtered
+        by NATS subject).
+        """
+        js, _ = await self._ensure_connected()
+        if not self._wtmp_available:
+            return []
+        subject = self._wtmp_subject(user) if user else f"{self._wtmp_prefix}.>"
+        reader = WtmpReader(js, self._wtmp_stream, f"{self._repo_name}-wtmp-peek")
+        return await reader.recent(subject, max(1, min(count, 1000)))
+
+    async def last_session_repo(self, address: str) -> str | None:
+        """Return the repo of the latest event for session ``user:tty``.
+
+        Reads the user's wtmp across every repo (the stream keeps 30
+        days), so a write to an ended session can forward to the mailbox
+        of the repo that session ran in.
+        """
+        js, _ = await self._ensure_connected()
+        if not self._wtmp_available:
+            return None
+        user, tty = address.split(":", maxsplit=1)
+        self._validate_user(user)
+        reader = WtmpReader(js, self._wtmp_stream, f"{self._repo_name}-wtmp-scan")
+        return await reader.last_repo(f"{self._stream_prefix}.*.wtmp.{user}", tty)
+
+    # -- Wall (team broadcast) --
+
+    async def set_wall(self, wall: WallPost | None) -> None:
+        """Set or clear the team wall in the sessions KV bucket.
+
+        After the authoritative KV write, publishes a best-effort
+        wall-change wake poke so peers in this repo reconcile
+        their display queue on their next woken tick instead of waiting
+        for a scheduled poll.
+        """
+        _, kv = await self._ensure_connected()
+        if wall is None:
+            with suppress(KeyNotFoundError, BucketNotFoundError):
+                await kv.delete(self._wall_kv_key)
+        else:
+            await self._tracked(
+                "kv.put", kv.put(self._wall_kv_key, wall.model_dump_json().encode())
+            )
+        await self._publish_wall_notification(self._repo_name)
+
+    async def get_wall(self, *, repo: str | None = None) -> WallPost | None:
+        """Read the active wall, returning ``None`` if absent or expired.
+
+        When *repo* is given, reads that repo's wall instead of this
+        instance's own wall (cross-repo wall check, DES-030).
+        """
+        _, kv = await self._ensure_connected()
+        key = self.wall_kv_key(repo) if repo else self._wall_kv_key
+        try:
+            entry = await self._tracked("kv.get", kv.get(key))
+            if entry.value is None:
+                return None
+            wall = WallPost.model_validate_json(entry.value)
+        except BucketNotFoundError as exc:
+            self._missing.gone(exc, self._kv_bucket)
+            return None
+        except (KeyNotFoundError, ValidationError, ValueError):
+            return None
+        if wall.is_expired:
+            # Re-resolve the handle immediately before use (the same
+            # freshness discipline _tracked callers follow): the
+            # ``kv.get`` above is a genuine ``await``, during which a
+            # concurrent wedge teardown could have discarded the client the
+            # outer ``kv`` is bound to, stranding this delete on a closed
+            # connection instead of rebuilding.
+            _, kv = await self._ensure_connected()
+            # Delete at the revision read: a wall posted since then is not
+            # ours to remove, so read again and return that one.
+            if await self._delete_at(kv, key, entry.revision):
+                return None
+            return await self.get_wall(repo=repo)
+        return wall
+
+    async def set_wall_for_repo(self, repo: str, wall: WallPost | None) -> None:
+        """Set or clear a wall for a specific repo (cross-repo broadcast).
+
+        After the authoritative KV write, publishes a best-effort
+        wall-change wake poke to *repo* so its peers reconcile
+        promptly rather than at their next ``ArrivalPoll`` interval pass.
+
+        *repo* is validated before it reaches either the KV key or the
+        poke subject: a repo carrying a ``.`` would otherwise expand the
+        ``{repo}.wall`` key into extra tokens (and the poke path validates
+        anyway, so an unvalidated key write beside a validated poke would
+        diverge).
+        """
+        self._validate_repo(repo)
+        _, kv = await self._ensure_connected()
+        key = self.wall_kv_key(repo)
+        if wall is None:
+            with suppress(KeyNotFoundError, BucketNotFoundError):
+                await kv.delete(key)
+        else:
+            await kv.put(key, wall.model_dump_json().encode())
+        await self._publish_wall_notification(repo)

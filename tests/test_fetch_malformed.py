@@ -24,7 +24,7 @@ import pytest
 from biff.nats_relay import NatsRelay
 from biff.wire.models import Message
 
-_LOGGER_NAME = "biff.nats_inbox_fetch"
+_LOGGER_NAME = "biff.daemon.stores.nats_inbox_fetch"
 _REPLIES = itertools.count()
 _SUBJECT = "biff.test.inbox.eric.tty2"
 

@@ -21,8 +21,8 @@ import pytest
 from nats.js.errors import BucketNotFoundError, KeyNotFoundError, NotFoundError
 
 from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay
-from biff.nats_teardown import NatsTeardown
 from biff.wire.models import RelayConnectError, UserSession
+from biff.wire.nats_teardown import NatsTeardown
 
 _LOGGER_NAME = "biff.nats_relay"
 
@@ -363,7 +363,7 @@ class TestBoundedTeardown:
         nc = _fake_nc()
         nc.close = _hang
 
-        with patch("biff.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
+        with patch("biff.wire.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
             await asyncio.wait_for(NatsTeardown.close(nc), timeout=2.0)
 
     @pytest.mark.anyio()
@@ -371,7 +371,7 @@ class TestBoundedTeardown:
         relay, nc = _wedged_relay()
         nc.close = _hang
 
-        with patch("biff.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
+        with patch("biff.wire.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
             await asyncio.wait_for(
                 relay._force_reconnect(relay._reconnect_epoch), timeout=2.0
             )
@@ -543,7 +543,10 @@ class TestReconnectEpochGuard:
             assert relay._nc is None  # ... while the client is gone
 
         # Self-heal: the next dial resets the epoch and rebuilds the client.
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=_live_nc())):
+        with patch(
+            "biff.nats_relay.NatsClient",
+            MagicMock(return_value=_live_nc()),
+        ):
             await relay._ensure_connected()
         assert relay._reconnect_epoch == 0
         assert relay._nc is not None

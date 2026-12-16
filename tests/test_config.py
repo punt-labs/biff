@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from biff.config import (
+from biff.wire.config import (
     _apply_env_relay_overrides,
     _ConfigFields,
     _resolve_relay_fields,
@@ -17,8 +17,8 @@ from biff.config import (
     load_cli_config,
     load_mcp_config,
 )
-from biff.identity import GitHubIdentity
 from biff.wire.git_repo import _parse_repo_slug, get_repo_slug, sanitize_repo_name
+from biff.wire.identity import GitHubIdentity
 from biff.wire.models import RelayAuth
 
 from ._config_fields import extract_biff_fields
@@ -34,7 +34,7 @@ _F = "f"
 _STALE_BEARER = "stale-token"
 _UNCHANGED = "unchanged"
 
-_CONFIG_LOGGER = "biff.config"
+_CONFIG_LOGGER = "biff.wire.config"
 
 # chmod-based permission-denial tests don't work when running as root
 # (root bypasses the permission bits entirely).
@@ -320,8 +320,8 @@ def _write_bot_identity_fixture(repo_root: Path, handle: str = "claude") -> None
 class TestLoadCliConfig:
     """The CLI entry point uses the human-identity chain only."""
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_uses_remote_slug(
         self, _mock_gh: object, _mock_slug: object, tmp_path: Path
     ) -> None:
@@ -329,7 +329,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.repo_name == "punt-labs__biff"
 
-    @patch("biff.identity.get_github_identity")
+    @patch("biff.wire.identity.get_github_identity")
     @patch("biff.wire._stdlib.subprocess.run")
     def test_devin_proxy_keeps_repo_org_with_explicit_identity(
         self, run: MagicMock, github_identity: MagicMock, tmp_path: Path
@@ -339,15 +339,15 @@ class TestLoadCliConfig:
         run.return_value.stdout = (
             "https://git-manager.devin.ai/proxy/github.com/punt-labs/vox\n"
         )
-        with patch("biff.config.get_repo_common_root", return_value=str(repo)):
+        with patch("biff.wire.config.get_repo_common_root", return_value=str(repo)):
             resolved = load_cli_config(start=repo, user_override="devin")
         assert resolved.config.user == "devin"
         assert resolved.config.repo_name == "punt-labs__vox"
         assert resolved.config.orgs == ("punt-labs",)
         github_identity.assert_not_called()
 
-    @patch("biff.config.get_repo_slug", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_falls_back_to_dirname(
         self, _mock_gh: object, _mock_slug: object, tmp_path: Path
     ) -> None:
@@ -355,7 +355,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=repo)
         assert resolved.config.repo_name == sanitize_repo_name(repo.name)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_full_discovery(self, _mock_gh: object, tmp_path: Path) -> None:
         repo = _setup_repo_with_yaml(tmp_path)
         resolved = load_cli_config(start=repo)
@@ -368,7 +368,7 @@ class TestLoadCliConfig:
         )
         assert resolved.repo_root == repo
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_takes_precedence(
         self, _mock: object, tmp_path: Path
     ) -> None:
@@ -376,7 +376,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path, user_override="from-cli")
         assert resolved.config.user == "from-cli"
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_clears_display_name(
         self, _mock: object, tmp_path: Path
     ) -> None:
@@ -384,8 +384,8 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path, user_override="from-cli")
         assert resolved.config.display_name == ""
 
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_falls_back_to_os_user(
         self, _mock_git: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -394,8 +394,8 @@ class TestLoadCliConfig:
         assert resolved.config.user == "jfreeman"
         assert resolved.config.display_name == ""
 
-    @patch("biff.identity.get_os_user", return_value="jim")
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.get_os_user", return_value="jim")
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_launched_by_is_the_os_user_not_the_handle(
         self, _mock_git: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -406,9 +406,9 @@ class TestLoadCliConfig:
         assert resolved.config.user == "claude"
         assert resolved.config.launched_by == "jim"
 
-    @patch("biff.identity.owner_name", return_value="jmf-pobox")
-    @patch("biff.identity.get_os_user", return_value="jim")
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.owner_name", return_value="jmf-pobox")
+    @patch("biff.wire.identity.get_os_user", return_value="jim")
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_owner_git_is_captured_into_the_config(
         self,
         _mock_git: object,
@@ -420,7 +420,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path, user_override="claude")
         assert resolved.config.owner_git == "jmf-pobox"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_user_override_naming_an_agent_identity_is_that_agent(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -431,7 +431,7 @@ class TestLoadCliConfig:
         assert resolved.config.kind == "agent"
 
     @pytest.mark.parametrize("env", ["devin", "  devin  "])
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_biff_user_env_names_the_agent_without_an_override(
         self,
         _mock_gh: object,
@@ -448,7 +448,7 @@ class TestLoadCliConfig:
             assert resolved.config.user == "devin"
             assert resolved.config.kind == "agent"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_explicit_override_wins_over_biff_user(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -457,7 +457,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=repo, user_override="flag")
         assert resolved.config.user == "flag"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_blank_biff_user_falls_back_to_discovery(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -465,8 +465,8 @@ class TestLoadCliConfig:
         repo = _setup_repo_with_yaml(tmp_path)
         assert load_cli_config(start=repo).config.user == _KAI.login
 
-    @patch("biff.identity.get_os_user", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.get_os_user", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_exits_when_all_user_sources_fail(
         self, _mock_git: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -474,15 +474,15 @@ class TestLoadCliConfig:
         with pytest.raises(SystemExit, match="No user configured"):
             load_cli_config(start=tmp_path)
 
-    @patch("biff.config.find_git_root", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.find_git_root", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_no_repo_exits(
         self, _mock: object, _mock_root: object, tmp_path: Path
     ) -> None:
         with pytest.raises(SystemExit, match="Not in a git repository"):
             load_cli_config(start=tmp_path)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_zero_config_uses_local_relay(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -492,7 +492,7 @@ class TestLoadCliConfig:
         assert resolved.config.relay_url is None
         assert resolved.config.relay_auth is None
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_relay_auth_flows_through(self, _mock_gh: object, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
         biff_dir = tmp_path / ".punt-labs" / "biff"
@@ -503,7 +503,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_auth == RelayAuth(user_credentials="/creds")
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_relay_tls_handshake_first_flows_through(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -526,7 +526,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_tls_handshake_first is True
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI_NO_NAME)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI_NO_NAME)
     def test_empty_display_name_when_github_has_none(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -535,7 +535,7 @@ class TestLoadCliConfig:
         assert resolved.config.user == "kai"
         assert resolved.config.display_name == ""
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_ignores_disk_agent_identity(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -551,8 +551,8 @@ class TestLoadCliConfig:
         assert resolved.config.user == "kai"
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_rejects_bot_github_login_falls_back_to_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -571,8 +571,8 @@ class TestLoadCliConfig:
         assert resolved.config.display_name == ""
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_rejects_bot_github_login_differing_only_by_case(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -591,8 +591,8 @@ class TestLoadCliConfig:
         assert resolved.config.user == "jfreeman"
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_os_user", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_rejects_bot_github_login_exits_when_no_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -602,8 +602,8 @@ class TestLoadCliConfig:
             load_cli_config(start=repo)
 
     @_SKIP_AS_ROOT
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_corrupted_bot_identity_file_falls_back_with_warning(
         self,
         _mock_gh: object,
@@ -634,8 +634,8 @@ class TestLoadCliConfig:
         )
 
     @_SKIP_AS_ROOT
-    @patch("biff.identity.get_os_user", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_corrupted_bot_identity_file_exits_when_no_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -649,8 +649,8 @@ class TestLoadCliConfig:
         finally:
             identity_path.chmod(0o644)
 
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_uninitialized_ethos_submodule_falls_back_to_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -665,8 +665,8 @@ class TestLoadCliConfig:
         assert resolved.config.display_name == ""
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_os_user", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_BOT_IDENTITY)
+    @patch("biff.wire.identity.get_os_user", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_BOT_IDENTITY)
     def test_uninitialized_ethos_submodule_exits_when_no_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -675,7 +675,7 @@ class TestLoadCliConfig:
         with pytest.raises(SystemExit, match="Cannot confirm"):
             load_cli_config(start=repo)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_uses_github_login_when_no_matching_bot_identity(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -685,7 +685,7 @@ class TestLoadCliConfig:
         resolved = load_cli_config(start=repo)
         assert resolved.config.user == "kai"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_human_identity_with_github_field_is_not_rejected(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -703,7 +703,7 @@ class TestLoadCliConfig:
 class TestLoadMcpConfig:
     """The MCP entry point uses the agent-first chain (disk -> GitHub -> OS)."""
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_disk_identity_takes_precedence_over_github(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -714,7 +714,7 @@ class TestLoadMcpConfig:
         assert resolved.config.display_name == "Claude Agento"
         assert resolved.config.kind == "agent"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_falls_back_to_github_when_no_disk_identity(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -723,8 +723,8 @@ class TestLoadMcpConfig:
         assert resolved.config.user == "kai"
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_os_user", return_value="jfreeman")
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.get_os_user", return_value="jfreeman")
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_falls_back_to_os_user(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -733,8 +733,8 @@ class TestLoadMcpConfig:
         assert resolved.config.user == "jfreeman"
         assert resolved.config.display_name == ""
 
-    @patch("biff.identity.get_os_user", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=None)
+    @patch("biff.wire.identity.get_os_user", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=None)
     def test_exits_when_all_user_sources_fail(
         self, _mock_gh: object, _mock_os: object, tmp_path: Path
     ) -> None:
@@ -742,7 +742,7 @@ class TestLoadMcpConfig:
         with pytest.raises(SystemExit, match="No user configured"):
             load_mcp_config(start=tmp_path)
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_short_circuits_disk(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -752,7 +752,7 @@ class TestLoadMcpConfig:
         assert resolved.config.user == "from-cli"
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_naming_an_agent_identity_is_that_agent(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -765,7 +765,7 @@ class TestLoadMcpConfig:
         assert resolved.config.display_name == "Claude Agento"
         assert resolved.config.kind == "agent"
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_biff_user_env_names_the_agent_without_an_override(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -778,7 +778,7 @@ class TestLoadMcpConfig:
         assert resolved.config.user == "devin"
         assert resolved.config.kind == "agent"
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_override_outside_the_handle_grammar_stays_plain(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -793,7 +793,7 @@ class TestLoadMcpConfig:
         assert resolved.config.user == "Devin"
         assert resolved.config.kind == ""
 
-    @patch("biff.identity.get_github_identity", return_value=_FROM_GIT)
+    @patch("biff.wire.identity.get_github_identity", return_value=_FROM_GIT)
     def test_user_override_naming_a_human_identity_stays_plain(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -806,15 +806,15 @@ class TestLoadMcpConfig:
         assert resolved.config.display_name == ""
         assert resolved.config.kind == ""
 
-    @patch("biff.config.find_git_root", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.find_git_root", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_no_repo_exits(
         self, _mock: object, _mock_root: object, tmp_path: Path
     ) -> None:
         with pytest.raises(SystemExit, match="Not in a git repository"):
             load_mcp_config(start=tmp_path)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_zero_config_uses_local_relay(
         self, _mock_gh: object, tmp_path: Path
     ) -> None:
@@ -1179,7 +1179,7 @@ class TestApplyEnvRelayOverridesIntegration:
         for name in TestApplyEnvRelayOverrides._ENV_VARS:
             monkeypatch.delenv(name, raising=False)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_env_var_reaches_final_biff_config(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1195,7 +1195,7 @@ class TestApplyEnvRelayOverridesIntegration:
         assert resolved.config.relay_url == "tls://from-env:4222"
         assert resolved.config.relay_auth == RelayAuth(token=_ENV_BEARER)
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_env_var_blocked_by_committed_relay_without_opt_in(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1205,7 +1205,7 @@ class TestApplyEnvRelayOverridesIntegration:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_url == "nats://localhost:4222"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_env_var_wins_with_explicit_opt_in(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1219,7 +1219,7 @@ class TestApplyEnvRelayOverridesIntegration:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_url == "tls://from-env:4222"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_env_var_not_blocked_by_personal_local_yaml_relay(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1238,7 +1238,7 @@ class TestApplyEnvRelayOverridesIntegration:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_url == "tls://from-env:4222"
 
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_local_yaml_opt_in_cannot_authorize_env_override(
         self, _mock_gh: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -10,13 +10,13 @@ import pytest
 from nats.errors import Error as NatsError
 from typer.testing import CliRunner
 
-from biff import cli_direct_wall
 from biff.__main__ import app
 from biff.client.host_link import HostLink
-from biff.config import ResolvedConfig
+from biff.daemon.app import cli_direct_wall
+from biff.daemon.stores.relay_select import RelaySelector
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.relay_select import RelaySelector
+from biff.wire.config import ResolvedConfig
 from biff.wire.models import BiffConfig
 from tests._unused import unused
 
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
     from biff.wire.models import WallPost
 
 _RELAY_SETTING = {"BIFF_RELAY_URL": "nats://relay.invalid:4222"}

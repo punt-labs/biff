@@ -8,7 +8,7 @@ from typing import Final
 
 import pytest
 
-from biff.config import resolve_relay_config
+from biff.wire.config import resolve_relay_config
 
 _HIDDEN: Final = "SUAQZXJ7WKVPM9R"
 

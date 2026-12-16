@@ -1,17 +1,17 @@
-"""``biff.commands.status`` reports a relay's request and timeout counters."""
+"""``biff.daemon.operations.status`` reports a relay's request and timeout counters."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
-from biff.commands.status import status
+from biff.daemon.operations.status import status
 from biff.relay import LocalRelay
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.cli_context import CliContext
+    from biff.daemon.operations.cli_context import CliContext
 
 
 class CountingLocalRelay(LocalRelay):

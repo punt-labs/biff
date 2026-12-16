@@ -20,7 +20,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.chunking import chunk_message
+from biff.daemon.domain.chunking import chunk_message
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.relay import LocalRelay
@@ -33,8 +33,8 @@ from tests._state import session_key_of
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
-    from biff.daemon.relays import ResolvedSession
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
+    from biff.daemon.operations.relays import ResolvedSession
     from biff.server.state import ServerState
 
 

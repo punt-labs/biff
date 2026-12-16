@@ -16,8 +16,8 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
+from biff.daemon.domain.relay_port import Relay
 from biff.relay import LocalRelay
-from biff.relay_port import Relay
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.state import ServerState

@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
-from biff.run_dir import RunDir
+from biff.daemon.stores.server import BiffDaemon
+from biff.wire.run_dir import RunDir
+from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -77,7 +77,7 @@ async def test_health_reports_the_daemons_own_pid(daemon: BiffDaemon) -> None:
 
 
 async def test_health_reports_the_package_version(daemon: BiffDaemon) -> None:
-    assert (await health(daemon.port))["version"] == pkg_version("punt-biff")
+    assert (await health(daemon.port))["version"] == pkg_version("punt-biff-daemon")
 
 
 async def test_health_declares_one_json_content_type(daemon: BiffDaemon) -> None:

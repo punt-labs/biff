@@ -10,7 +10,7 @@ import pytest
 import yaml
 from fastmcp.tools.function_tool import FunctionTool
 
-from biff.config import resolve_relay_config
+from biff.wire.config import resolve_relay_config
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 

@@ -82,3 +82,14 @@ def test_runtime_dependency_is_imported(dist: str) -> None:
         f"{dist} is a runtime dependency but no module under src/biff "
         f"imports any of {sorted(names)}"
     )
+
+
+def test_daemon_modules_read_the_daemon_distribution_version() -> None:
+    """A wheel installed alone has no ``punt-biff`` metadata to read."""
+    root = Path("packages/punt-biff-daemon/src")
+    offenders = [
+        path.as_posix()
+        for path in sorted(root.rglob("*.py"))
+        if re.search(r"pkg_version\(\s*[\"']punt-biff[\"']", path.read_text())
+    ]
+    assert offenders == []

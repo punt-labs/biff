@@ -37,7 +37,7 @@ cross-deliver.
 
 Run:
     BIFF_TEST_NATS_URL=tls://connect.ngs.global \\
-        BIFF_TEST_NATS_CREDS=src/biff/data/demo.creds \\
+        BIFF_TEST_NATS_CREDS=packages/punt-biff-wire/src/biff/wire/data/demo.creds \\
         uv run pytest -m nats_hosted -v
 """
 
@@ -53,7 +53,7 @@ import pytest
 import pytest_asyncio
 
 from biff.nats_relay import NatsRelay
-from biff.relay_config import DEMO_RELAY_URL
+from biff.wire.relay_config import DEMO_RELAY_URL
 from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:

@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.config import (
+from biff.wire.atomic_file import AtomicFile
+from biff.wire.config import (
     ensure_gitignore_yaml,
     load_yaml_config,
     load_yaml_local,
     relay_layers_error,
     relay_section_to_write,
 )
-from biff.typed_yaml import PYYAML
-from biff.wire.atomic_file import AtomicFile
 from biff.wire.git_repo import yaml_config_dir
+from biff.wire.typed_yaml import PYYAML
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +23,7 @@ __all__ = ["YamlConfigFiles"]
 
 @final
 class YamlConfigFiles:
-    """Reads and writes the repo's config files through ``biff.config``."""
+    """Reads and writes the repo's config files through ``biff.wire.config``."""
 
     __slots__ = ()
 

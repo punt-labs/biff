@@ -11,7 +11,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.relays import ResolvedSession
+from biff.daemon.operations.relays import ResolvedSession
 from biff.wire.models import BiffConfig, RelayAuth
 from biff.wire.relay_seed import RelayConflictError, RelaySeed
 from biff.wire.supervision.health import HealthProbe

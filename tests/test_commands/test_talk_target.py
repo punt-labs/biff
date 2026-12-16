@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands._talk_target import TalkTarget
+from biff.daemon.operations._talk_target import TalkTarget
+from biff.daemon.operations.cli_context import CliContext
 from biff.wire.models import UserSession
 
 _ERIC_KEY = "eric:erichex1"

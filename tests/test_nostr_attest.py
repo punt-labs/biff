@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from biff.nostr_attest import OwnerAttestation, parse_conditions
-from biff.nostr_crypto import NostrCrypto
-from biff.nostr_event import NostrEvent, OwnerProof, Provenance
+from biff.daemon.domain.nostr_event import NostrEvent, OwnerProof, Provenance
+from biff.wire.nostr_attest import OwnerAttestation, parse_conditions
+from biff.wire.nostr_crypto import NostrCrypto
 
 # Test vectors from block/buzz docs/nips/NIP-OA.md at commit 298543f.
 OWNER_SECRET = bytes.fromhex("00" * 31 + "01")

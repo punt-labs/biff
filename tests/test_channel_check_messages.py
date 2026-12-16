@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.channel_check_messages import CheckAck, CheckRequest
+from biff.daemon.domain.channel_check_messages import CheckAck, CheckRequest
 
 
 class TestCheckRequest:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.spill_wiring import SpillWiring
+from biff.daemon.stores.spill_wiring import SpillWiring
 
 if TYPE_CHECKING:
     from pathlib import Path
