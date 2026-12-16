@@ -861,7 +861,7 @@ class NatsRelay(InboxFetch):
         connection cannot block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
-        js = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
+        js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
 
         # KV bucket for sessions — shared across all repos (DES-016).
         # TTL auto-purges truly stale entries.  Never delete-recreate
@@ -877,7 +877,7 @@ class NatsRelay(InboxFetch):
                 "Shared KV bucket %s config differs, using as-is",
                 self._kv_bucket,
             )
-            kv = await js.key_value(self._kv_bucket)  # pyright: ignore[reportUnknownMemberType]
+            kv = await js.key_value(self._kv_bucket)
 
         # Inbox stream — shared WORK_QUEUE with wildcard subjects
         # (DES-016).  Never delete-recreate shared infrastructure.
@@ -920,7 +920,7 @@ class NatsRelay(InboxFetch):
                 "Shared names KV bucket %s config differs, using as-is",
                 self._names_bucket,
             )
-            names_kv = await js.key_value(self._names_bucket)  # pyright: ignore[reportUnknownMemberType]
+            names_kv = await js.key_value(self._names_bucket)
 
         await self._provision_wtmp(js)
         return js, kv, names_kv
@@ -1004,17 +1004,15 @@ class NatsRelay(InboxFetch):
         kv_stream = f"KV_{self._kv_bucket}"
         kv_subject = f"$KV.{self._kv_bucket}.{self._repo_name}.>"
         with suppress(NotFoundError):
-            await js.purge_stream(kv_stream, subject=kv_subject)  # pyright: ignore[reportUnknownMemberType]
+            await js.purge_stream(kv_stream, subject=kv_subject)
         # Name reservations (biff-names) are global, not repo-scoped —
         # purge_data must not touch them. Names expire via KV TTL.
         with suppress(NotFoundError):
-            await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
+            await js.purge_stream(
                 self._stream_name, subject=f"{self._subject_prefix}.>"
             )
         with suppress(NotFoundError):
-            await js.purge_stream(  # pyright: ignore[reportUnknownMemberType]
-                self._wtmp_stream, subject=f"{self._wtmp_prefix}.>"
-            )
+            await js.purge_stream(self._wtmp_stream, subject=f"{self._wtmp_prefix}.>")
 
     async def flush(self, *, timeout: int = 2) -> None:
         """Flush pending NATS publishes to the server.

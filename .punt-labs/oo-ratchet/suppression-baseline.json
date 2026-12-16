@@ -1,10 +1,10 @@
 {
-  "total": 50,
+  "total": 45,
   "by_category": {
     "noqa": 25,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 10,
+    "pyright_ignore": 5,
     "file_level": 1,
     "per_file_ignores": 14
   },
@@ -36,7 +36,7 @@
     },
     "src/biff/nats_relay.py": {
       "noqa": 2,
-      "pyright_ignore": 10
+      "pyright_ignore": 5
     },
     "src/biff/plugins/claude_code/_hook_entry.py": {
       "noqa": 1,
@@ -95,5 +95,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:32:23Z"
+  "updated_at": "2026-12-16T05:33:43Z"
 }

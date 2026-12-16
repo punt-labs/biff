@@ -1573,3 +1573,4 @@
 {"ts":"2026-12-16T05:22:17Z","commit":"c3fc0628","source":null,"files_scored":419,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/relay_reach.py":{"avg_params":[2.5,1.5],"module_size":[55.0,59.0]}},"removed":[]}
 {"ts":"2026-12-16T05:31:03Z","commit":"e214e043","source":null,"files_scored":419,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/doctor.py":{"module_size":[235.0,254.0]}},"removed":[]}
 {"ts":"2026-12-16T05:32:22Z","commit":"4f01c5f6","source":null,"files_scored":419,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/__main__.py":{"module_size":[391.0,397.0]}},"removed":[]}
+{"ts":"2026-12-16T05:33:42Z","commit":"0c46599d","source":null,"files_scored":419,"files_improved":1,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/nats_relay.py":{"module_size":[1030.0,1028.0]}},"removed":[]}
