@@ -61,7 +61,6 @@
     "biff.daemon.harness_records",
     "biff.daemon.heartbeat",
     "biff.daemon.held_mail",
-    "biff.daemon.lifecycle",
     "biff.daemon.mail_transfer",
     "biff.daemon.methods",
     "biff.daemon.orgs",

@@ -8,9 +8,6 @@
     "biff.nats_relay",
     "biff.relay_select"
   ],
-  "biff.cli_install": [
-    "biff.daemon.lifecycle"
-  ],
   "biff.commands.key": [
     "biff.key_store",
     "biff.key_vault",
@@ -18,8 +15,5 @@
   ],
   "biff.doctor": [
     "biff.nats_relay"
-  ],
-  "biff.talk_state": [
-    "biff.talk_frame"
   ]
 }

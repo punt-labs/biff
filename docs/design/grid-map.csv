@@ -123,7 +123,7 @@ biff.daemon.handshake_log,daemon,domain,no,
 biff.daemon.harness_records,daemon,adapters,yes,owns durable files on disk through durable_file
 biff.daemon.heartbeat,daemon,application,no,
 biff.daemon.held_mail,daemon,application,no,
-biff.daemon.lifecycle,daemon,adapters,yes,"starts, stops and installs the biffd unit through supervision, which shells out"
+biff.daemon.lifecycle,core,adapters,yes,"starts, stops and installs the biffd unit through supervision, which shells out"
 biff.daemon.mail_transfer,daemon,application,no,
 biff.daemon.methods,daemon,application,no,
 biff.daemon.orgs,daemon,application,no,
@@ -385,7 +385,7 @@ biff.supervision.spec,core,domain,yes,a unit description; its only IO is resolvi
 biff.supervision.start_outcome,core,domain,no,
 biff.supervision.starter,core,adapters,no,
 biff.supervision.systemd,core,adapters,no,
-biff.talk_frame,daemon,adapters,yes,"one talk frame and how it goes out over the relay, which uses nats"
+biff.talk_frame,daemon,application,yes,"one talk frame and how it goes out over the relay; it reaches nats only through the relay it is handed, so no adapter is imported"
 biff.talk_latch,daemon,domain,no,
 biff.talk_lines,daemon,application,yes,owns a session's outgoing talk outboxes and awaits their sends
 biff.talk_handoff,daemon,domain,yes,"whether a talk frame reached the connection and how a failed send is worded"

@@ -11570,3 +11570,37 @@ one commit each. No behaviour changes.
 
 **Outcome.** Layers 21 to 11. Design 7, oo 4, coupling 14 and suppressions 54
 are unchanged.
+
+## DES-123: Two More Modules Move to the Ring Their Importers Need
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** The second ring-move PR of the layer burndown. It carries the
+`layers-policy-change` label because it edits the ring table. No code changes.
+
+**Decisions.**
+
+1. **`biff.daemon.lifecycle` moves from daemon_adapters to core_adapters.** It
+   installs, starts and stops the biffd unit through `supervision` and
+   `run_dir`, which are core. `biff daemon install` (daemon entry) and
+   `biff install` (CLI entry) both call it. One layer edge clears: `cli_install`.
+2. **`biff.talk_frame` moves from daemon_adapters to daemon_application.** It
+   builds a frame and hands it to the relay it is given. It reaches the NATS
+   connection only through a private Protocol checked at run time, and imports
+   no adapter. One layer edge clears: `talk_state`.
+3. **The registrations change in four places.** `pyproject.toml`,
+   `.punt-labs/oo-ratchet/rings.toml`, `tests/layer_map.json` and
+   `docs/design/grid-map.csv` agree. `tests/entry_reach.json` loses
+   `biff.daemon.lifecycle` from the `biff` program, which now reaches it as core.
+
+**Not done here.** Besides the three `commands.key` edges, six layer edges
+remain that no ring move clears without a policy choice: `cli_app` imports `daemon.app` and `cli_direct_wall` imports
+four daemon modules, because the CLI binary hosts `biff daemon` and the CI
+wall. Clearing them means either letting the CLI entry import the daemon entry
+as a composition root, or moving `cli_direct_wall` into the daemon component.
+Neither is decided. `doctor` importing `nats_relay` is the sixth.
+
+**Behavior changes.** None.
+
+**Outcome.** Layers 11 to 9. Design 7, oo 4, coupling 14 and suppressions 54
+are unchanged.
