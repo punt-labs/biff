@@ -20,17 +20,17 @@ from biff.git_hooks import (
     remove_git_hooks,
     resolve_hooks_dir,
 )
-from biff.marker_paths import enabled_marker_path
 from biff.personal_targets import PersonalTargets
 from biff.relay_check import LocalRelayCheck
 from biff.relay_reach import RelayReach
+from biff.wire.marker_paths import enabled_marker_path
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.marker_paths import Scope
-    from biff.models import RelayAuth
     from biff.plugins.contract import CheckResult
+    from biff.wire.marker_paths import Scope
+    from biff.wire.models import RelayAuth
 
 __all__ = ["GitCheckoutDeployments"]
 

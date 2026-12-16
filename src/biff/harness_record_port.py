@@ -10,8 +10,8 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from biff.daemon.session_key import SessionKey
-    from biff.frame_client import Hello
     from biff.stamp_reader import StampReader
+    from biff.wire.frame_client import Hello
 
 __all__ = ["HarnessRecordStore", "KeptSession"]
 

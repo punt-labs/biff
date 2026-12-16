@@ -8,7 +8,7 @@ from biff.config import load_cli_config
 from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionStore
-from biff.tty import get_hostname
+from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:
     from pathlib import Path

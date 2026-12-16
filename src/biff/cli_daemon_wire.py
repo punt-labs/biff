@@ -6,8 +6,8 @@ from typing import Self, final
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-from biff.command_result import CommandResult
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.command_result import CommandResult
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 __all__ = ["WireResult"]
 

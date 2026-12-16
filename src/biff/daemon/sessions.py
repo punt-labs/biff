@@ -23,20 +23,20 @@ from biff.daemon.session_hold import SessionHold, SessionLife
 from biff.daemon.session_key import SessionKey
 from biff.daemon.talk_channel import TalkChannel
 from biff.daemon.tasks import spawn_supervised
-from biff.frame_reply import ErrorCode
-from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Sequence
     from contextlib import AbstractAsyncContextManager
 
     from biff.daemon.relays import RelayPool, RelayTarget, ResolvedSession
-    from biff.frame_client import Hello
     from biff.harness_record_port import HarnessRecordStore
-    from biff.models import Message
     from biff.relay_port import Relay
     from biff.stamp_reader import StampReader
+    from biff.wire.frame_client import Hello
+    from biff.wire.models import Message
 
 __all__ = ["Session", "SessionStatus", "SessionTable"]
 

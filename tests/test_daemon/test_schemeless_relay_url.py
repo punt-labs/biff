@@ -13,8 +13,8 @@ from biff.daemon.disk_resolver import DiskResolver
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
-from biff.relay_seed import RelaySeed
 from biff.run_dir import RunDir
+from biff.wire.relay_seed import RelaySeed
 
 if TYPE_CHECKING:
     from pathlib import Path

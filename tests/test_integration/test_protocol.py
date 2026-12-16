@@ -16,7 +16,6 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 from mcp.types import TextContent
 
-from biff.models import BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
@@ -24,6 +23,7 @@ from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.state import ServerState
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient
+from biff.wire.models import BiffConfig, Message, UserSession
 from tests._session_reset import reset_session
 from tests._state import session_key_of
 

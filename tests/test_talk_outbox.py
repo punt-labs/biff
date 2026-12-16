@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from biff.line_report import LineReport
 from biff.talk_handoff import Handoff
 from biff.talk_outbox import LineReports, Outbox, Outgoing
-from biff.talk_types import MAX_BODY_LEN
+from biff.wire.line_report import LineReport
+from biff.wire.talk_types import MAX_BODY_LEN
 
 
 class _Relay:

@@ -14,9 +14,7 @@ from mcp.shared.exceptions import MCPError
 from biff.caller_identity import CallerIdentity
 from biff.client.errors import DaemonError
 from biff.client.held_reply import HeldReply
-from biff.frame_reply import ErrorCode
 from biff.marker_error import UnreadableMarkerError
-from biff.models import BiffConfig
 from biff.server import app
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.daemon_descriptions import DaemonDescriptions
@@ -24,9 +22,11 @@ from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink, Reply
 from biff.server.relay_lifecycle import RelayLifecycle
 from biff.server.server_factory import ServerFactory
-from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
-from biff.unloggable import UnloggableError
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
+from biff.wire.unloggable import UnloggableError
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 from tests._state import create_state
 from tests._unused import unused

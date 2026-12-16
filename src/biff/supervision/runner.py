@@ -6,12 +6,12 @@ import subprocess
 from typing import TYPE_CHECKING, ClassVar, Final, final
 
 from biff.process_run import ProcessRun
-from biff.supervision.errors import ServiceActionFailedError
+from biff.wire.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["Supervisor"]
 

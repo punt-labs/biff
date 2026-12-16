@@ -8,10 +8,10 @@ from typing import Self
 
 from biff.activation_source import ActivationSource
 from biff.key_source import KeySource, KeyTable
-from biff.models import BiffConfig
 from biff.relay_port import Relay
 from biff.role_source import RoleSource, RoleTable
 from biff.talk_state import TalkState
+from biff.wire.models import BiffConfig
 
 
 @dataclass(frozen=True)

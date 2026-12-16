@@ -13,7 +13,7 @@ from biff.history_format import (
     format_last as _format_last,
     pair_events as _pair_events,
 )
-from biff.models import SessionEvent
+from biff.wire.models import SessionEvent
 
 _HOME_KAI = "/home/kai"
 

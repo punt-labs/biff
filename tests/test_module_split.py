@@ -11,8 +11,9 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from tests.source_roots import biff_modules
+
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
 SPLIT = ROOT / "docs/design/module-split.csv"
 GRID_MAP = ROOT / "docs/design/grid-map.csv"
 
@@ -38,16 +39,6 @@ SUBPACKAGES = {
 }
 
 
-def _modules() -> set[str]:
-    found: set[str] = set()
-    for path in (SRC / "biff").rglob("*.py"):
-        parts = list(path.relative_to(SRC).with_suffix("").parts)
-        if parts[-1] == "__init__":
-            parts = parts[:-1]
-        found.add(".".join(parts))
-    return found
-
-
 def _rows() -> list[dict[str, str]]:
     with SPLIT.open(newline="") as handle:
         return list(csv.DictReader(handle))
@@ -56,7 +47,7 @@ def _rows() -> list[dict[str, str]]:
 def test_every_module_has_exactly_one_row() -> None:
     names = [row["module"] for row in _rows()]
 
-    assert sorted(names) == sorted(_modules())
+    assert sorted(names) == sorted(biff_modules())
 
 
 def test_every_row_names_a_distribution_and_one_of_its_subpackages() -> None:

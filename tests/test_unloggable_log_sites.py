@@ -15,7 +15,6 @@ from biff.cli_talk import TalkConversation
 from biff.cli_talk_view import TalkView
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code import hook
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
@@ -23,6 +22,7 @@ from biff.repl_display import ReplDisplay
 from biff.repl_inbox import ReplInbox
 from biff.server.channel_server import _HandshakeOnly  # pyright: ignore[reportPrivateUsage]
 from biff.session_handle import SessionHandleStore
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping

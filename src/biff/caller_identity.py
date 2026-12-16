@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from biff.session_routing import ID_RE, SessionRouting
+from biff.wire.session_routing import ID_RE, SessionRouting
 
 CALLER_KEY = "_caller"
 

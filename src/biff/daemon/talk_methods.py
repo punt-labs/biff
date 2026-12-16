@@ -6,12 +6,12 @@ import logging
 from typing import TYPE_CHECKING, ClassVar, final
 
 import biff.commands.talk as talk_commands
-from biff.command_result import CommandResult
 from biff.commands._session import update_current_session
 from biff.commands.talk_read import TalkReadout
 from biff.daemon.talk_feed import TalkTransport
 from biff.relay_errors import RELAY_ERRORS
-from biff.talk_types import TalkPhase
+from biff.wire.command_result import CommandResult
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext

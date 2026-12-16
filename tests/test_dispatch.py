@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.command_result import CommandResult
 from biff.dispatch import Call, available_commands, parse
+from biff.wire.command_result import CommandResult
 
 
 def _call(line: str) -> Call:

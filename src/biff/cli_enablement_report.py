@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.enablement import EnablementChange
-    from biff.marker_paths import Scope
+    from biff.wire.marker_paths import Scope
 
 __all__ = ["EnablementReport"]
 

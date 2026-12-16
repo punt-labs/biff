@@ -12,14 +12,14 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
-from biff.frame_reply import ErrorCode
 from biff.markers import PlanGate, write_plan_marker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

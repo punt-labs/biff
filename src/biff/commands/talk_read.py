@@ -7,20 +7,25 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Self, final
 
 import biff.commands.talk as talk_commands
-from biff.command_result import CommandResult
-from biff.formatting import address_label, format_talk_end, header_line, visible_text
-from biff.line_notes import LineNotes
-from biff.line_report import LineReport
-from biff.log_hint import LOG_HINT
-from biff.sender_text import SenderText
-from biff.talk_reading import Phase, TalkReading, TalkStanding
-from biff.talk_types import TalkPhase
-from biff.talk_wire import WireInvite, WireMessage
+from biff.wire.command_result import CommandResult
+from biff.wire.formatting import (
+    address_label,
+    format_talk_end,
+    header_line,
+    visible_text,
+)
+from biff.wire.line_notes import LineNotes
+from biff.wire.line_report import LineReport
+from biff.wire.log_hint import LOG_HINT
+from biff.wire.sender_text import SenderText
+from biff.wire.talk_reading import Phase, TalkReading, TalkStanding
+from biff.wire.talk_types import TalkPhase
+from biff.wire.talk_wire import WireInvite, WireMessage
 
 if TYPE_CHECKING:
     from biff.commands.talk import TalkContext
     from biff.talk_state import TalkState
-    from biff.talk_types import AgentDrain, PendingInvite, TalkNotification
+    from biff.wire.talk_types import AgentDrain, PendingInvite, TalkNotification
 
 __all__ = ["TalkReadout"]
 

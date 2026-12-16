@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff._formatting import TABLE_WIDTH, visible_width
-from biff.formatting import _NO_PRINTABLE_TEXT
-from biff.models import WallPost
 from biff.repl_notify import NotifyState
+from biff.wire._formatting import TABLE_WIDTH, visible_width
+from biff.wire.formatting import _NO_PRINTABLE_TEXT
+from biff.wire.models import WallPost
 
 
 class TestNotifyState:

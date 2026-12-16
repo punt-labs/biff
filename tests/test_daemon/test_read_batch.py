@@ -9,7 +9,7 @@ import pytest
 from biff.daemon import read_batch as read_batch_module
 from biff.daemon.read_batch import FLOOR_BYTES, ReadBatcher
 from biff.history_format import format_read
-from biff.models import Message
+from biff.wire.models import Message
 
 
 def _hostile_mail(count: int, chars: int) -> list[Message]:

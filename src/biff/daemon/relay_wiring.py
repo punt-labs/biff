@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from biff.daemon.relays import RelayFactory
     from biff.daemon.resolver import SessionResolver
     from biff.daemon.spill import Spill
-    from biff.relay_seed import RelaySeed
+    from biff.wire.relay_seed import RelaySeed
 
 __all__ = ["RelayWiring"]
 

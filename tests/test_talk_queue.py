@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from biff.invite_expiry import InviteExpiry
 from biff.talk_queue import TalkQueue
-from biff.talk_types import TalkNotification
+from biff.wire.invite_expiry import InviteExpiry
+from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:
     import pytest

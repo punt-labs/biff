@@ -9,16 +9,16 @@ from pathlib import Path
 
 from biff.daemon.session_drain import InboxDrain
 from biff.daemon.session_select import SessionSelectionError, SessionSelector
-from biff.models import BiffConfig, SessionEvent, UserSession
 from biff.relay_port import SESSION_TTL_SECONDS, Relay
-from biff.session_id import CLI_ROLE
-from biff.session_record import (
+from biff.wire.models import BiffConfig, SessionEvent, UserSession
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_record import (
     CliSessionEndedError,
     CliSessionRecord,
     SessionOwner,
 )
-from biff.session_routing import SessionRouting
-from biff.tty import claim_tty_name, validate_tty_name
+from biff.wire.session_routing import SessionRouting
+from biff.wire.tty import claim_tty_name, validate_tty_name
 
 logger = logging.getLogger(__name__)
 

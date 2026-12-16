@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.arrival_poll import ArrivalPoll
-from biff.frames import Event
+from biff.wire.frames import Event
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.daemon.sessions import Session
-    from biff.frames import EventKind
+    from biff.wire.frames import EventKind
 
 __all__ = ["Subscription"]
 

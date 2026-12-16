@@ -1,10 +1,6 @@
-.PHONY: help test lint type mdlint check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-layers update-layers require-full-ratchet-source report format build install clean depot lock-clean fuzz prob prob-session prfaq clean-tex
+.PHONY: help test lint type mdlint check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-layers update-layers report format build install clean depot lock-clean fuzz prob prob-session prfaq clean-tex
 
-ifneq ($(filter environment%,$(origin SRC)),)
-override undefine SRC
-endif
 .DEFAULT_GOAL := help
-SRC ?= src/biff/
 # Plain "=" so an environment value such as LAYERS_BASE=--allow-config-change
 # cannot waive a gate; only the command line or the CI step sets these.
 OO_BASE =
@@ -28,10 +24,10 @@ export DESIGN_BASE
 DESIGN_LAYERS ?=
 
 check-design: ## Fail on a design finding this branch adds against DESIGN_BASE
-	uv run oo-ratchet design check "$(SRC)" --base-ref "$${DESIGN_BASE}" $(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")
+	uv run oo-ratchet design check --base-ref "$${DESIGN_BASE}" $(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")
 
 design-rings: ## Report the four-ring layering advisories; never part of check
-	uv run oo-ratchet design list "$(SRC)" --layers .punt-labs/oo-ratchet/rings.toml
+	uv run oo-ratchet design list --layers .punt-labs/oo-ratchet/rings.toml
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -97,7 +93,7 @@ test-agent: ## Drive real Claude sessions through biff (requires ANTHROPIC_API_K
 
 smoke-release: ## Build a wheel and smoke-test it installed in a clean environment
 	rm -rf .tmp/smoke-dist
-	uv build --wheel --out-dir .tmp/smoke-dist
+	uv build --all-packages --wheel --out-dir .tmp/smoke-dist
 	bash scripts/smoke-release.sh candidate "$$(uv version --short)" .tmp/smoke-dist/*.whl
 
 .PHONY: smoke-release
@@ -141,7 +137,7 @@ build-api-docs: ## Build and verify the generated Python API reference
 .PHONY: check-comments check-docstrings check-dead build-api-docs
 
 type: ## Type check with mypy and pyright
-	uv run mypy src/ tests/ tools/
+	uv run mypy src/ tests/ tools/ packages/
 	uv run pyright
 
 # Keep this pin equal to the cli2 version bundled by the markdownlint-cli2-action
@@ -161,36 +157,32 @@ handoff-runtime-npm-cache:
 	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
 
 check-oo: ## Check the OO must-improve ratchet
-	uv run oo-ratchet oo check "$(SRC)" $(OO_BASE)
+	uv run oo-ratchet oo check $(OO_BASE)
 
-update-oo: ## Update touched OO baseline entries in SRC
-	uv run oo-ratchet oo $(OO_UPDATE) "$(SRC)" $(OO_BASE)
+update-oo: ## Update touched OO baseline entries
+	uv run oo-ratchet oo $(OO_UPDATE) $(OO_BASE)
 
 check-coupling: ## Check for coupling and cohesion regressions
-	uv run oo-ratchet coupling check "$(SRC)" $(COUPLING_BASE)
+	uv run oo-ratchet coupling check $(COUPLING_BASE)
 
-update-coupling: require-full-ratchet-source ## Update the coupling baseline with the full import graph
-	uv run oo-ratchet coupling $(COUPLING_UPDATE) "$(SRC)" $(COUPLING_BASE)
+update-coupling: ## Update the coupling baseline with the full import graph
+	uv run oo-ratchet coupling $(COUPLING_UPDATE) $(COUPLING_BASE)
 
 check-suppressions: ## Check for new lint and type suppressions
-	uv run oo-ratchet suppressions check "$(SRC)" $(SUPPRESSION_BASE)
+	uv run oo-ratchet suppressions check $(SUPPRESSION_BASE)
 
-update-suppressions: require-full-ratchet-source ## Update the suppression baseline for the full source tree
-	uv run oo-ratchet suppressions update "$(SRC)"
+update-suppressions: ## Update the suppression baseline for the full source tree
+	uv run oo-ratchet suppressions update
 
-# The layer contract covers the biff package only, whatever SRC is.
+# The layer contract covers every folder of the biff namespace.
 check-layers: ## Check package imports against the DES-088 layers
-	uv run oo-ratchet layers check src/biff $(LAYERS_BASE)
+	uv run oo-ratchet layers check $(LAYERS_BASE)
 
 update-layers: ## Shrink the layer baseline (adopts it on first run)
-	uv run oo-ratchet layers update src/biff
-
-require-full-ratchet-source:
-	@test "$(abspath $(SRC))" = "$(abspath src/biff/)" || { \
-		echo "Baseline update requires SRC=src/biff/" >&2; exit 1; }
+	uv run oo-ratchet layers update
 
 report: ## Advisory design diagnostics (non-failing)
-	-uv run oo-ratchet design list "$(SRC)"
+	-uv run oo-ratchet design list
 
 PROBCLI ?= $(HOME)/Applications/ProB/probcli
 PROB_SETSIZE ?= 2

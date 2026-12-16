@@ -7,8 +7,8 @@ import asyncio
 import pytest
 
 from biff.daemon.presence import PresenceRow
-from biff.session_routing import SessionRouting
 from biff.testing.caller import caller_for
+from biff.wire.session_routing import SessionRouting
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 
 __all__ = ["rig"]

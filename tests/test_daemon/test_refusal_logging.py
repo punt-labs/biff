@@ -11,9 +11,9 @@ import pytest
 from biff.client.errors import DaemonError
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import RelayPool
-from biff.frame_reply import ErrorCode
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig
 from tests._resolved import without_checkout
 
 if TYPE_CHECKING:

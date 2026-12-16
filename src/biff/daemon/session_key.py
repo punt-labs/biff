@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
-from biff.session_id import CLAUDE_CODE_ROLE, CLI_ROLE
+from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE
 
 if TYPE_CHECKING:
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
 
 __all__ = ["SessionKey"]
 

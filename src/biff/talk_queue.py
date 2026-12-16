@@ -7,13 +7,13 @@ import time
 from collections import deque
 from typing import TYPE_CHECKING, Self, final
 
-from biff.talk_types import QueuedNotification
+from biff.wire.talk_types import QueuedNotification
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from biff.invite_expiry import InviteExpiry
-    from biff.talk_types import TalkNotification
+    from biff.wire.invite_expiry import InviteExpiry
+    from biff.wire.talk_types import TalkNotification
 
 logger = logging.getLogger(__name__)
 

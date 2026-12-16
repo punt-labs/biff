@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Self, final
 from fastmcp.server.dependencies import get_context
 
 from biff.server.handshake_delivery import HandshakeDelivery
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine

@@ -11,7 +11,7 @@ import yaml
 from fastmcp.tools.function_tool import FunctionTool
 
 from biff.config import resolve_relay_config
-from biff.models import BiffConfig
+from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 
 if TYPE_CHECKING:

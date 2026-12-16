@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
-from biff.session_routing import ID_RE
+from biff.wire.session_routing import ID_RE
 
 _logger = logging.getLogger(__name__)
 

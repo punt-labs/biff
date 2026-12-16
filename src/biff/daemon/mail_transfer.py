@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from biff.models import Message
     from biff.relay_port import Relay
+    from biff.wire.models import Message
 
 __all__ = ["MailTransfer"]
 

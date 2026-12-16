@@ -16,10 +16,10 @@ from typer.testing import CliRunner
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
 from biff.enablement import RepoEnablement
-from biff.logging_config import configure_logging
-from biff.marker_paths import Scope
 from biff.nats_relay import NatsRelay
 from biff.server.entrypoints import McpServerOptions
+from biff.wire.logging_config import configure_logging
+from biff.wire.marker_paths import Scope
 
 
 @pytest.mark.parametrize(

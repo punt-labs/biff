@@ -7,11 +7,11 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from biff.client.errors import ConnectionLostError
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.client.connection import DaemonClient
-    from biff.frames import Event
+    from biff.wire.frames import Event
 
 __all__ = ["EventPump"]
 

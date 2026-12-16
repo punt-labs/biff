@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
 
 type RowChange = Callable[[UserSession], UserSession]
 

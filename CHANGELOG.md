@@ -4,6 +4,15 @@
 
 ### Changed
 
+- The first distribution leaves the single package: `punt-biff-wire` (the shared
+  rules and types: models, frames, session records, formatting and the
+  supervision specification) installs `biff.wire`, in a uv workspace under
+  `packages/`. `biff` is now a namespace shared by the distributions, so the
+  `biff/__init__.py` re-exports are gone and `from biff import BiffConfig`
+  becomes `from biff.wire.models import BiffConfig`. oo-ratchet scans every
+  folder of the namespace as one package, and its design baseline, layer
+  baseline and tests read all of them. `NatsRelay` and its health tracker no
+  longer assign the same values twice.
 - Internal refactors cut the design baseline from 7 to 6, the oo baseline from
   4 to 2, the coupling baseline from 13 to 9 and the suppression baseline from
   26 to 20: `TalkState` hands its sending, inbox, peer and subscription to four

@@ -25,7 +25,7 @@ from biff.talk_lines import TalkLines
 from biff.talk_peer import TalkPeer
 from biff.talk_sender import TalkSender
 from biff.talk_subscription import TalkSubscription
-from biff.talk_types import AgentDrain, TalkNotification, TalkPhase
+from biff.wire.talk_types import AgentDrain, TalkNotification, TalkPhase
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

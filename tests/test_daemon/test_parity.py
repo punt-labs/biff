@@ -11,10 +11,10 @@ from biff.cli_context import CliContext
 from biff.cli_daemon_wire import WireResult
 from biff.commands.inbox import Inbox
 from biff.history_format import format_read
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.session_id import CLI_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.models import BiffConfig
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.connection import DaemonClient
-    from biff.command_result import CommandResult
+    from biff.wire.command_result import CommandResult
     from tests.test_daemon.conftest import Harness
 
 type InProcess = Callable[[CliContext], Awaitable[CommandResult]]

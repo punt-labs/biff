@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from biff.chunking import chunk_message
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands._messaging import Courier
 from biff.commands.write_routing import WriteRouter
-from biff.tty import parse_address
+from biff.wire.command_result import CommandResult
+from biff.wire.tty import parse_address
 
 
 def _failed(to: str, error: str) -> CommandResult:

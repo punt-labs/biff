@@ -6,8 +6,8 @@ import asyncio
 import multiprocessing
 from pathlib import Path
 
-from biff.models import Message, UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import Message, UserSession
 
 
 def _deliver_many(directory: str, start: int, count: int) -> None:

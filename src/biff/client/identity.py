@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 
 from biff.client.environment import ClientEnvironment
-from biff.frame_client import ClientType, Hello
+from biff.wire.frame_client import ClientType, Hello
 
 __all__ = ["ClientIdentity"]
 

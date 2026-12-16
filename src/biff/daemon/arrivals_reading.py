@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import terminal_safe
-from biff.command_result import CommandResult
 from biff.daemon.session_standing import SessionStanding
+from biff.wire._formatting import terminal_safe
+from biff.wire.command_result import CommandResult
 
 if TYPE_CHECKING:
     from biff.daemon.params import Params

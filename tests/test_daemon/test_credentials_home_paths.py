@@ -13,10 +13,10 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_key import SessionKey
-from biff.frame_client import Hello
-from biff.models import RelayAuth
-from biff.relay_seed import RelayConflictError, RelaySeed
-from biff.session_id import CLAUDE_CODE_ROLE
+from biff.wire.frame_client import Hello
+from biff.wire.models import RelayAuth
+from biff.wire.relay_seed import RelayConflictError, RelaySeed
+from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:

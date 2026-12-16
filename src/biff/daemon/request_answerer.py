@@ -8,19 +8,19 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.daemon.acks import Acknowledgements
 from biff.daemon.refusal import RefusalError
-from biff.frame_base import MAX_FRAME_BYTES
-from biff.frame_reply import ErrorCode, Reply, ReplyError
-from biff.frames import Frames
-from biff.log_hint import LOG_HINT
 from biff.relay_errors import RELAY_ERRORS
+from biff.wire.frame_base import MAX_FRAME_BYTES
+from biff.wire.frame_reply import ErrorCode, Reply, ReplyError
+from biff.wire.frames import Frames
+from biff.wire.log_hint import LOG_HINT
 
 if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
     from biff.daemon.core import DaemonCore
     from biff.daemon.read_method import Acknowledge
     from biff.daemon.wire import Wire
-    from biff.frame_ack import Ack
-    from biff.frame_client import Request
+    from biff.wire.frame_ack import Ack
+    from biff.wire.frame_client import Request
 
 __all__ = ["REPLACED_REASON", "RequestAnswerer"]
 

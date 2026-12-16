@@ -13,8 +13,8 @@ import nats
 import pytest
 from nats.js.errors import NotFoundError
 
-from biff.models import Message
 from biff.nats_relay import NatsRelay
+from biff.wire.models import Message
 from tests._state import session_key_of
 
 if TYPE_CHECKING:

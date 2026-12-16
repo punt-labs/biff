@@ -6,7 +6,7 @@ import pytest
 
 from biff.cli_daemon_wire import WireResult
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 _TALK: dict[str, object] = {
     "phase": "connected",

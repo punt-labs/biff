@@ -135,9 +135,9 @@ the Rust wire crate.
 
 ```text
 packages/             # Python, one uv workspace
-  punt-biff-wire/     src/punt_biff_wire/
-  punt-biff-client/   src/punt_biff_client/    link/
-  punt-biff-daemon/   src/punt_biff_daemon/    app/  rest/  mcp/  events/  operations/  stores/  domain/
+  punt-biff-wire/     src/biff/wire/
+  punt-biff-client/   src/biff/client/    link/
+  punt-biff-daemon/   src/biff/daemon/    app/  rest/  mcp/  events/  operations/  stores/  domain/
 crates/               # Rust, one Cargo workspace
   punt-biff-wire/     src/
   punt-biff-client/   src/   link/
@@ -188,55 +188,33 @@ It does not read Rust: the three crates rely on the Rust compiler, which
 refuses undeclared dependencies and cycles between crates, and on clippy,
 Rust's lint tool, with warnings treated as errors.
 
-- **One configuration per distribution.** It lives in that distribution's own
-  `pyproject.toml`, and oo-ratchet checks each distribution alone.
-- **One line per subpackage.** Each ring lists the subpackages in it, as
-  `package.subpackage` and `package.subpackage.*`.
-- **The package's own `__init__.py`** goes in the outermost ring the
-  distribution has, because it re-exports from the others.
+- **One namespace, one configuration.** Every distribution installs into the
+  shared `biff` namespace: `punt-biff-wire` provides `biff.wire`, and the
+  others provide `biff.client`, `biff.daemon` and so on. No distribution has a
+  `biff/__init__.py`. The root `pyproject.toml` names the namespace and every
+  folder that holds a piece of it, and oo-ratchet scans them as one package:
+
+  ```toml
+  [tool.oo-ratchet]
+  namespace = "biff"
+  roots = ["src/biff", "packages/*/src/biff"]
+  ```
+
+- **One baseline directory.** `.punt-labs/oo-ratchet/` at the repository root
+  holds the baselines and audit logs for all distributions together, because
+  oo-ratchet keeps its state at the repository root.
+- **One line per subpackage.** The ring table in `pyproject.toml` lists the
+  subpackages in each ring, as `package.subpackage` and `package.subpackage.*`.
 - **A module in no ring fails the check**, so a new folder cannot appear
   without a decision about its ring.
 - **The allowance is zero.** New code starts at zero. Code moved from the
   single-package layout starts at its measured count and only goes down.
 
-`packages/punt-biff-daemon/pyproject.toml`:
+Ring table for the daemon (module names are relative to `biff`):
 
 ```toml
-[tool.oo-ratchet.layers]
-entry = ["punt_biff_daemon",
-         "punt_biff_daemon.app", "punt_biff_daemon.app.*",
-         "punt_biff_daemon.rest", "punt_biff_daemon.rest.*",
-         "punt_biff_daemon.mcp", "punt_biff_daemon.mcp.*",
-         "punt_biff_daemon.events", "punt_biff_daemon.events.*"]
-adapters = ["punt_biff_daemon.stores", "punt_biff_daemon.stores.*"]
-application = ["punt_biff_daemon.operations", "punt_biff_daemon.operations.*"]
-domain = ["punt_biff_daemon.domain", "punt_biff_daemon.domain.*"]
-
-[tool.oo-ratchet.goal.layers]
-mode = "enforce"
-allow = 0
-```
-
-`packages/punt-biff-client/pyproject.toml`:
-
-```toml
-[tool.oo-ratchet.layers]
-adapters = ["punt_biff_client", "punt_biff_client.link", "punt_biff_client.link.*"]
-
-[tool.oo-ratchet.goal.layers]
-mode = "enforce"
-allow = 0
-```
-
-`packages/punt-biff-wire/pyproject.toml`:
-
-```toml
-[tool.oo-ratchet.layers]
-domain = ["punt_biff_wire", "punt_biff_wire.*"]
-
-[tool.oo-ratchet.goal.layers]
-mode = "enforce"
-allow = 0
+[tool.oo-ratchet.layers.daemon_entry]
+prefixes = ["daemon", "daemon.app", "daemon.rest", "daemon.mcp", "daemon.events"]
 ```
 
 | Distribution | Allowed imports inside it | Example of a violation |
@@ -255,17 +233,11 @@ the two when biffd starts.
 
 | Command | What it does |
 |---------|--------------|
-| `oo-ratchet layers show src/punt_biff_daemon` | Run in a distribution's folder. Prints the module count, each violation and each module in no ring |
-| `oo-ratchet goal show src/punt_biff_daemon` | Run in a distribution's folder. Prints every check with its count and its allowance |
-| `make check` | Run at the repository root. For Python: oo-ratchet, lint, types and tests in each distribution. For Rust: clippy and tests in each crate |
+| `oo-ratchet layers show` | Run at the repository root. Scans every distribution. Prints the module count, each violation and each module in no ring |
+| `oo-ratchet goal show` | Run at the repository root. Prints every check with its count and its allowance |
+| `make check` | Run at the repository root. For Python: oo-ratchet, lint, types and tests across all distributions. For Rust: clippy and tests in each crate |
 
 oo-ratchet has five more checks besides layers (design, oo, coupling,
 suppressions and the overall goal). Each has its own allowance table, written
 by `/oo-ratchet:setup`, and each follows the same rule: zero for new code, the
 measured count for moved code.
-
-These ring tables were run with oo-ratchet 0.11.1 against scratch wire, client
-and daemon distributions with this layout. `oo-ratchet layers show` reported 0
-violations and 0 unassigned modules for each, and `domain -> entry: 1` when a
-daemon `domain` module imported `rest`. The other five checks were not run on
-the scratch code, and no Rust crate has been built.

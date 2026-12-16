@@ -20,13 +20,13 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff._formatting import TABLE_WIDTH, visible_width
 from biff.chunking import chunk_message
-from biff.formatting import _NO_PRINTABLE_TEXT
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
-from biff.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
 from biff.relay import LocalRelay
+from biff.wire._formatting import TABLE_WIDTH, visible_width
+from biff.wire.formatting import _NO_PRINTABLE_TEXT
+from biff.wire.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
 from tests._daemon_rig import DaemonCaller, DaemonRig, kai, relay, rig, running, state
 from tests._state import session_key_of
 
@@ -679,7 +679,7 @@ class TestPlanTool:
         self, kai: DaemonCaller
     ) -> None:
         # The "Plan unchanged (manual)" no-op echoes the existing session
-        # plan (biff.formatting.format_talk_echo) and must wrap it the same
+        # plan (biff.wire.formatting.format_talk_echo) and must wrap it the same
         # way as a fresh set.
         await kai.call(
             "plan", message="这是一段很长的中文文本用来测试自动换行是否正常工作" * 3

@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.models import BiffConfig, UserSession
 from biff.relay import LocalRelay
+from biff.wire.models import BiffConfig, UserSession
 from tests._daemon_rig import (
     DaemonCaller,
     DaemonRig,

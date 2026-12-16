@@ -11,8 +11,8 @@ from biff.daemon.read_batch import ReadBatcher
 from biff.daemon.read_steps import ReadSteps
 from biff.daemon.refusal import RefusalError
 from biff.daemon.uncancellable import Uncancellable
-from biff.frame_base import MAX_FRAME_BYTES
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_base import MAX_FRAME_BYTES
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

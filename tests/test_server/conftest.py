@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import BiffConfig
 from biff.server.state import ServerState
+from biff.wire.models import BiffConfig
 from tests._state import create_state
 from tests._unused import unused
 

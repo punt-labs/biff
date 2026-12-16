@@ -9,10 +9,10 @@ from typing import Final
 
 import pytest
 
-from biff import relay_seed
 from biff.client.errors import DaemonError
 from biff.config import resolve_relay_config
-from biff.frame_reply import ErrorCode
+from biff.wire import relay_seed
+from biff.wire.frame_reply import ErrorCode
 
 # Lowercase words that occur inside the messages below, so a substring match on
 # them would damage a real error; lengths 1, 3, 4 and 7.
@@ -154,7 +154,7 @@ def test_a_short_token_is_warned_about_once_without_its_value(
     monkeypatch.setenv("BIFF_RELAY_URL", "tls://relay.example:4222")
     monkeypatch.setenv("BIFF_RELAY_TOKEN", "Q" * length)
 
-    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+    with caplog.at_level(logging.WARNING, logger="biff.wire.relay_seed"):
         resolve_relay_config(_repo(tmp_path))
         resolve_relay_config(tmp_path)
 
@@ -174,7 +174,7 @@ def test_a_long_token_is_not_warned_about(
     monkeypatch.setenv("BIFF_RELAY_URL", "tls://relay.example:4222")
     monkeypatch.setenv("BIFF_RELAY_TOKEN", "Z" * 8)
 
-    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+    with caplog.at_level(logging.WARNING, logger="biff.wire.relay_seed"):
         resolve_relay_config(_repo(tmp_path))
 
     assert caplog.records == []
@@ -227,7 +227,7 @@ def test_the_warning_record_carries_no_character_of_the_secret(
 ) -> None:
     monkeypatch.setattr(relay_seed, "_WARNED", set[str]())
 
-    with caplog.at_level(logging.WARNING, logger="biff.relay_seed"):
+    with caplog.at_level(logging.WARNING, logger="biff.wire.relay_seed"):
         relay_seed.SecretStrength.warn(
             "BIFF_RELAY_TOKEN", relay_seed.SecretStrength.weakness(secret)
         )

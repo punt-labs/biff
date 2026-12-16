@@ -22,11 +22,11 @@ from biff.daemon.outbox import Outbox
 from biff.daemon.read_steps import ReadSteps
 from biff.daemon.session_drain import InboxDrain
 from biff.daemon.wire import Wire
-from biff.frame_reply import ErrorCode
-from biff.models import Message
 from biff.relay import LocalRelay
-from biff.session_id import CLI_ROLE
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import Message
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.consuming import ConsumingRelay
 
 if TYPE_CHECKING:

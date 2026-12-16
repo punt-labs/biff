@@ -6,13 +6,13 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from biff.models import WallPost
     from biff.relay_port import Relay
+    from biff.wire.models import WallPost
 
 __all__ = ["broadcast_wall_to_repos"]
 

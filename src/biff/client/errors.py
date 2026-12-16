@@ -6,8 +6,8 @@ import os
 from dataclasses import dataclass
 
 from biff.client.environment import ClientEnvironment
-from biff.frame_reply import ErrorCode
-from biff.unloggable import UnloggableError
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.unloggable import UnloggableError
 
 __all__ = [
     "ConnectionLostError",

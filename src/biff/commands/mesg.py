@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands._session import update_current_session
+from biff.wire.command_result import CommandResult
 
 _VALID_VALUES = frozenset(("on", "off", "y", "n"))
 

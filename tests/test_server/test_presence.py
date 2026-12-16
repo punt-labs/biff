@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from biff.commands.presence import Presence
-from biff.models import UserSession
+from biff.wire.models import UserSession
 
 
 def _now() -> datetime:

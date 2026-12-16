@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol, Self, final
 
-from biff.role_entry import RoleEntry
+from biff.wire.role_entry import RoleEntry
 
 __all__ = ["RoleSource", "RoleTable"]
 

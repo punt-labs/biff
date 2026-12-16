@@ -28,7 +28,6 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
-from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.run_dir import RunDir
 from biff.server.daemon_channel import DaemonChannelFeed
@@ -36,9 +35,10 @@ from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.server_factory import ServerFactory
-from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
-from biff.unread import read_session_unread
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
+from biff.wire.unread import read_session_unread
 from tests._mcp_golden import isolate_machine
 from tests._resolved import without_checkout
 from tests._state import create_state
@@ -49,10 +49,10 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.frame_client import Hello
-    from biff.frames import Event
     from biff.relay_port import Relay
     from biff.server.state import ServerState
+    from biff.wire.frame_client import Hello
+    from biff.wire.frames import Event
 
 pytestmark = pytest.mark.nats_local
 

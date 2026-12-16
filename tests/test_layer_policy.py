@@ -20,6 +20,8 @@ from typing import cast
 import pytest
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
+from tests.source_roots import SOURCE_ROOTS, biff_modules
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 EXPECTED_MAP = Path(__file__).with_name("layer_map.json")
@@ -126,15 +128,8 @@ def _specs() -> dict[str, dict[str, list[str]]]:
 
 
 def _modules() -> list[str]:
-    """Return every dotted module under ``src/biff`` except the root."""
-    names: list[str] = []
-    for path in sorted((SRC / "biff").rglob("*.py")):
-        parts = list(path.relative_to(SRC).with_suffix("").parts)
-        if parts[-1] == "__init__":
-            parts.pop()
-        if len(parts) > 1:
-            names.append(".".join(parts))
-    return names
+    """Return every dotted module of the namespace except the root."""
+    return biff_modules()
 
 
 def _grid_rows() -> list[dict[str, str]]:
@@ -453,16 +448,21 @@ ENTRY_POINTS: dict[str, tuple[str, tuple[str, ...]]] = {
         (PLUGIN, "setup", "link", "core"),
     ),
     "biffd": ("biff.daemon.app", ("daemon", "core")),
-    "import biff": ("biff", ("link", "core")),
 }
 
 
 def _source(module: str) -> tuple[str, bool]:
     """Return a module's source and whether it is a package."""
-    path = SRC / (module.replace(".", "/") + ".py")
-    if path.exists():
-        return path.read_text(), False
-    return (SRC / module.replace(".", "/") / "__init__.py").read_text(), True
+    for root in SOURCE_ROOTS:
+        path = root / (module.replace(".", "/") + ".py")
+        if path.exists():
+            return path.read_text(), False
+        package = root / module.replace(".", "/") / "__init__.py"
+        if package.exists():
+            return package.read_text(), True
+        if (root / module.replace(".", "/")).is_dir():
+            return "", True  # a namespace directory runs no code when imported
+    raise FileNotFoundError(module)
 
 
 def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set[str]:

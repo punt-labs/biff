@@ -8,20 +8,20 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, Self, final
 
-from biff.supervision.errors import (
+from biff.supervision.evidence import SupervisorEvidence
+from biff.wire.supervision.errors import (
     PortConflictError,
     ServiceActionFailedError,
     ServiceNotInstalledError,
     ServiceStillStartingError,
 )
-from biff.supervision.evidence import SupervisorEvidence
-from biff.supervision.health_wait import HealthWait
+from biff.wire.supervision.health_wait import HealthWait
 
 if TYPE_CHECKING:
-    from biff.supervision.backend import ServiceBackend
     from biff.supervision.holder import Holder
     from biff.supervision.port import PortState
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.backend import ServiceBackend
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["PortWatcher", "ServiceManager"]
 

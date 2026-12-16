@@ -11,7 +11,7 @@ from nats.aio.client import Client as NatsClient
 from biff.nats_teardown import NatsTeardown
 
 if TYPE_CHECKING:
-    from biff.models import RelayAuth
+    from biff.wire.models import RelayAuth
 
 __all__ = ["RelayReach"]
 

@@ -5,16 +5,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import terminal_safe
-from biff.formatting import format_talk_end, format_talk_line
-from biff.line_notes import LineNotes
 from biff.safe_lines import SafeLines
+from biff.wire._formatting import terminal_safe
+from biff.wire.formatting import format_talk_end, format_talk_line
+from biff.wire.line_notes import LineNotes
 
 if TYPE_CHECKING:
     from biff.repl_display import ReplDisplay
-    from biff.talk_reading import TalkReading
-    from biff.talk_wire import WireMessage
-    from biff.unreadable_reply import UnreadableReplyError
+    from biff.wire.talk_reading import TalkReading
+    from biff.wire.talk_wire import WireMessage
+    from biff.wire.unreadable_reply import UnreadableReplyError
 
 __all__ = ["TalkView"]
 

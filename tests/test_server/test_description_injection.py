@@ -11,15 +11,15 @@ import pytest
 from pydantic import ValidationError
 
 from biff.commands.talk_read import TalkReadout
-from biff.models import WallPost
 from biff.relay import LocalRelay
-from biff.sender_text import SenderText
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.talk_description import TalkDescription
 from biff.talk_state import TalkState
-from biff.talk_types import AgentDrain, PendingInvite
-from biff.talk_wire import WireInvite
-from biff.tty import is_talk_address, validate_routing_id, validate_tty_name
+from biff.wire.models import WallPost
+from biff.wire.sender_text import SenderText
+from biff.wire.talk_types import AgentDrain, PendingInvite
+from biff.wire.talk_wire import WireInvite
+from biff.wire.tty import is_talk_address, validate_routing_id, validate_tty_name
 from tests._arrivals import QUIET_ARRIVALS
 
 if TYPE_CHECKING:

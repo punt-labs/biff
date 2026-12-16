@@ -20,17 +20,17 @@ from typer.testing import CliRunner
 
 from biff.__main__ import _suppress_nats_noise, app
 from biff.client.errors import DaemonError, DaemonUnreachableError
-from biff.command_result import CommandResult
 from biff.config import ResolvedConfig
 from biff.doctor import installed_plugin_version
-from biff.frame_reply import ErrorCode
 from biff.git_hooks import GIT_HOOKS, deploy_git_hooks, resolve_hooks_dir
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
-from biff.logging_config import configure_logging
-from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.plugins.claude_code.claude_permissions import BIFF_RULES
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.command_result import CommandResult
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.logging_config import configure_logging
+from biff.wire.models import BiffConfig
+from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 
 runner = CliRunner()

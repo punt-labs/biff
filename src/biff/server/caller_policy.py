@@ -13,7 +13,7 @@ import typer
 from fastmcp.exceptions import ToolError
 
 from biff.caller_identity import CALLER_KEY, CallerIdentity, CallerIdentityError
-from biff.session_routing import ID_RE
+from biff.wire.session_routing import ID_RE
 
 type CallerBinder = Callable[[CallerIdentity], AbstractAsyncContextManager[None]]
 

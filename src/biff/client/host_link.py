@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from biff.client.connection_port import DaemonConnection
     from biff.client.identity import ClientIdentity
     from biff.run_dir_port import RunFiles
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["HostLink"]
 

@@ -6,15 +6,15 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from biff.commands._talk_accept import Acceptance
-from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_handoff import Handoff
-from biff.talk_types import TalkPhase
+from biff.wire.line_notes import LineNotes
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
-    from biff.command_result import CommandResult
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
+    from biff.wire.command_result import CommandResult
 
 logger = logging.getLogger(__name__)
 

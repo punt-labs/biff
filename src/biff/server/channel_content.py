@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from biff.session_routing import ID_RE
+from biff.wire.session_routing import ID_RE
 
 MAX_EVENT_LENGTH = 200
 MAX_SENDER_USER_LENGTH = 39

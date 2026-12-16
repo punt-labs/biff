@@ -6,16 +6,16 @@ import subprocess
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 from biff.supervision.detached import DetachedDaemon
-from biff.supervision.errors import ServiceActionFailedError
 from biff.supervision.host import ServiceHost
+from biff.wire.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.supervision.backend import ServiceBackend
     from biff.supervision.detached import Child
-    from biff.supervision.spec import ServiceSpec
     from biff.supervision.start_outcome import StartOutcome
+    from biff.wire.supervision.backend import ServiceBackend
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["Detacher", "HostStarter"]
 

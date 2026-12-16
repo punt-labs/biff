@@ -8,18 +8,22 @@ from typing import TYPE_CHECKING, Final, Literal, Self, final
 
 from biff.run_dir import RunDir
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.diagnosable import LoadReporting
-from biff.supervision.errors import (
+from biff.supervision.host import Detection, ServiceHost
+from biff.supervision.manager import ServiceManager
+from biff.supervision.port import PortProbe
+from biff.wire.supervision.diagnosable import LoadReporting
+from biff.wire.supervision.errors import (
     BinaryNotFoundError,
     PortConflictError,
     ServiceActionFailedError,
     ServiceNotInstalledError,
     ServiceStillStartingError,
 )
-from biff.supervision.health import HealthProbe, HealthProbes, HealthUnavailableError
-from biff.supervision.host import Detection, ServiceHost
-from biff.supervision.manager import ServiceManager
-from biff.supervision.port import PortProbe
+from biff.wire.supervision.health import (
+    HealthProbe,
+    HealthProbes,
+    HealthUnavailableError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

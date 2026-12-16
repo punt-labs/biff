@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from biff._stdlib import biff_data_dir
-from biff.unread import SessionUnread
+from biff.wire.unread import SessionUnread
 
 if TYPE_CHECKING:
     from pathlib import Path

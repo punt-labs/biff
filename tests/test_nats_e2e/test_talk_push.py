@@ -28,7 +28,7 @@ from tests._state import session_key_of
 if TYPE_CHECKING:
     from fastmcp import Client
 
-    from biff.models import BiffConfig
+    from biff.wire.models import BiffConfig
     from tests._daemon_relays import DaemonRelays
     from tests._daemon_rig import DaemonCaller, DaemonRig
 

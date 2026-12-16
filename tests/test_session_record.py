@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from biff.session_record import CliSessionRecord, SessionOwner
+from biff.wire.session_record import CliSessionRecord, SessionOwner
 from tests.test_daemon.session_records import T0, new_record
 
 

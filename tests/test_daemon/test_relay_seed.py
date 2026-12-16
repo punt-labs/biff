@@ -12,14 +12,14 @@ from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
-from biff.models import BiffConfig, RelayAuth
-from biff.relay_seed import RelayConflictError, RelaySeed
-from biff.supervision.health import HealthProbe
+from biff.wire.models import BiffConfig, RelayAuth
+from biff.wire.relay_seed import RelayConflictError, RelaySeed
+from biff.wire.supervision.health import HealthProbe
 from tests._resolved import without_checkout
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
 _TOK_A = "tok-A"

@@ -11,7 +11,7 @@ from biff.role_source import RoleTable
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.models import BiffConfig
+    from biff.wire.models import BiffConfig
 
 __all__ = ["without_checkout"]
 

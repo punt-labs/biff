@@ -14,7 +14,7 @@ from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionRouting
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from pathlib import Path

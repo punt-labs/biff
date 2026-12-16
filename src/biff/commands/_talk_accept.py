@@ -12,18 +12,18 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff.command_result import CommandResult
-from biff.line_notes import LineNotes
 from biff.pending_invites import Restored
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_handoff import Handoff
-from biff.talk_types import TalkPhase
+from biff.wire.command_result import CommandResult
+from biff.wire.line_notes import LineNotes
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     from biff.pending_invites import Restoration
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
-    from biff.talk_types import PendingInvite
+    from biff.wire.talk_types import PendingInvite
 
 logger = logging.getLogger(__name__)
 

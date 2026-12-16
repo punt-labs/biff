@@ -15,7 +15,7 @@ from tests.test_daemon.talk_bus import TalkBusRelay
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.models import Message, WallPost
+    from biff.wire.models import Message, WallPost
     from tests.test_daemon.talk_bus import BusMessage, TalkBus
 
 logger = logging.getLogger(__name__)

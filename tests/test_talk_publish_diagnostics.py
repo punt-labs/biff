@@ -18,12 +18,12 @@ from biff.commands.talk import (
     publish_auto_accept,
     send_line,
 )
-from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
 from biff.relay_port import Relay
 from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
-from biff.talk_types import TalkPhase
+from biff.wire.logging_config import configure_logging
+from biff.wire.talk_types import TalkPhase
 
 
 @pytest.mark.parametrize("operation", ["hangup", "withdraw", "auto-accept", "send"])

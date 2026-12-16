@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from biff.daemon.outbox import Outbox
-from biff.models import Message
+from biff.wire.models import Message
 
 _NOON = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 

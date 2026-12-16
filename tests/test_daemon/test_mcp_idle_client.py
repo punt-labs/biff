@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.models import BiffConfig
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.server_factory import ServerFactory
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
-from biff.session_routing import SessionRouting
 from biff.testing import NotificationTracker
 from biff.testing.caller import StampedClient, caller_for
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._daemon_rig import REPO, DaemonRig, config, rig
 from tests._state import create_state
 

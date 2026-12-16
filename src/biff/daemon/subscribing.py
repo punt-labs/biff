@@ -9,14 +9,14 @@ from biff.daemon.request_answerer import REPLACED_REASON, RequestAnswerer
 from biff.daemon.subscription import Subscription
 from biff.daemon.tasks import spawn_supervised
 from biff.daemon.wire import INTERNAL_ERROR, Wire
-from biff.frame_reply import ErrorCode, Reply
-from biff.log_hint import LOG_HINT
+from biff.wire.frame_reply import ErrorCode, Reply
+from biff.wire.log_hint import LOG_HINT
 
 if TYPE_CHECKING:
     from biff.daemon.attachment import Attachment
     from biff.daemon.core import DaemonCore
-    from biff.frame_client import Subscribe
-    from biff.frames import Event
+    from biff.wire.frame_client import Subscribe
+    from biff.wire.frames import Event
 
 __all__ = ["ArrivalSubscriber"]
 

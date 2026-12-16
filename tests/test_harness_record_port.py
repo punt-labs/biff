@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from biff.daemon.harness_records import HarnessRecords
-from biff.frame_client import Hello
 from biff.harness_record_port import HarnessRecordStore, KeptSession
+from biff.wire.frame_client import Hello
 
 
 def _kept() -> KeptSession:

@@ -11,11 +11,11 @@ from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from biff.client.errors import DaemonError
-from biff.frame_reply import ErrorCode
 from biff.server.app import UNNAMED_AFTER_CALLS
 from biff.server.process_session import PROCESS_SESSION
 from biff.server.state import ServerState
 from biff.testing.caller import caller_for
+from biff.wire.frame_reply import ErrorCode
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig
 
 __all__ = ["rig"]

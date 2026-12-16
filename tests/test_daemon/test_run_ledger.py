@@ -6,7 +6,7 @@ import pytest
 
 from biff.daemon.refusal import RefusalError
 from biff.daemon.run_ledger import _MAX_RETIRED_RUNS, RunLedger
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_reply import ErrorCode
 
 
 def test_a_newer_run_replaces_the_current_one_and_names_it() -> None:

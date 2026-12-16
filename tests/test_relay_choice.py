@@ -15,12 +15,12 @@ from biff.config import (
     resolve_relay_config,
 )
 from biff.identity import GitHubIdentity
-from biff.models import RelayAuth
 from biff.relay_config import (
     DEMO_CREDS_PATH,
     DEMO_RELAY_URL,
     RelayLocation,
 )
+from biff.wire.models import RelayAuth
 
 _S3CRET = "s3cret"
 _MINE = "mine"

@@ -20,21 +20,21 @@ from biff.daemon.session_pointer import CurrentPointer
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_store import CliSessionStore
 from biff.daemon.session_verbs import SessionVerbs
-from biff.models import BiffConfig, Message
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
-from biff.session_id import CLI_ROLE
-from biff.session_record import CliSessionRecord, SessionOwner
-from biff.session_routing import SessionRouting
-from biff.tty import get_hostname
+from biff.wire.models import BiffConfig, Message
+from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_record import CliSessionRecord, SessionOwner
+from biff.wire.session_routing import SessionRouting
+from biff.wire.tty import get_hostname
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
-    from biff.command_result import CommandResult
-    from biff.session_record import SessionState
+    from biff.wire.command_result import CommandResult
+    from biff.wire.session_record import SessionState
     from tests.test_daemon.conftest import Harness
 
 _WORK_REPO = "/work/repo"

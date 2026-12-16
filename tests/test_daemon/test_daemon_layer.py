@@ -20,10 +20,10 @@ from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
-from biff.frame_reply import ErrorCode
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.relay_seed import RelaySeed
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import BiffConfig
+from biff.wire.relay_seed import RelaySeed
 from tests._resolved import without_checkout
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
     from tests.test_daemon.conftest import Harness
 
 

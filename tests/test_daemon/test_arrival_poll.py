@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.daemon.sessions import Session
-    from biff.frames import EventKind
+    from biff.wire.frames import EventKind
 
 
 class _Relay:

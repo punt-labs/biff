@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 from biff.daemon.relay_identity import RELAY_PREFIX
-from biff.frame_client import ClientType, Hello
-from biff.models import Message
+from biff.wire.frame_client import ClientType, Hello
+from biff.wire.models import Message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

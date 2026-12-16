@@ -19,16 +19,16 @@ from biff.commands._talk_accept import Acceptance
 from biff.commands._talk_target import TalkTarget
 from biff.commands.talk import TalkEnding
 from biff.commands.talk_read import TalkReadout
-from biff.line_report import LineReport
-from biff.log_hint import LOG_HINT
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.talk_types import TalkPhase
+from biff.wire.line_report import LineReport
+from biff.wire.log_hint import LOG_HINT
+from biff.wire.models import BiffConfig
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.command_result import CommandResult
+    from biff.wire.command_result import CommandResult
 
 _KAI = "kai:kaihex01"
 _ZED = "zed:zzzhex01"  # above kai's key: kai does not auto-accept zed's invite

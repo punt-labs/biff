@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.key_source import KeyTable
-from biff.models import UserSession
+from biff.wire.models import UserSession
 
 
 async def test_a_listed_user_in_the_table_gets_its_key() -> None:

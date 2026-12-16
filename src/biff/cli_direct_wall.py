@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff import commands
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.config import load_cli_config
 from biff.nats_relay import NatsRelay
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_select import RelaySelector
-from biff.tty import build_session_key
+from biff.wire.command_result import CommandResult
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable

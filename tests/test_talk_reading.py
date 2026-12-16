@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.talk_reading import TalkReading
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.talk_reading import TalkReading
+from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._reading import QUIET_READING, quiet_reading
 
 

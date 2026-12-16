@@ -14,8 +14,8 @@ from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionIdError, SessionRouting
-from biff.unread import SessionUnread
+from biff.wire.session_routing import SessionIdError, SessionRouting
+from biff.wire.unread import SessionUnread
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping

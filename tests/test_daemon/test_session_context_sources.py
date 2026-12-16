@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, final
 
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.sessions import Session
-from biff.frame_client import Hello
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
+from biff.wire.frame_client import Hello
+from biff.wire.models import BiffConfig
 from tests._unused import unused
 
 if TYPE_CHECKING:
@@ -16,8 +16,8 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from biff.models import UserSession
-    from biff.role_entry import RoleEntry
+    from biff.wire.models import UserSession
+    from biff.wire.role_entry import RoleEntry
 
 
 @final

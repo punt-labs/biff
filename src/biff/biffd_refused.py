@@ -7,7 +7,7 @@ from typing import Self, final
 
 from fastmcp.exceptions import ToolError
 
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 __all__ = ["BiffdRefusedError"]
 

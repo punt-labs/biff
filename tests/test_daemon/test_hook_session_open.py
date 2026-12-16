@@ -15,12 +15,12 @@ from biff.active_marker import ActiveMarker
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.frame_reply import ErrorCode
 from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.relay import LocalRelay
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionRouting
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

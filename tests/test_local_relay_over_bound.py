@@ -6,9 +6,9 @@ import logging
 import uuid
 from typing import TYPE_CHECKING
 
-from biff.models import Message
 from biff.relay import LocalRelay
-from biff.tty import build_session_key
+from biff.wire.models import Message
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands._session import update_current_session
-from biff.tty import rename_tty, validate_tty_name
+from biff.wire.command_result import CommandResult
+from biff.wire.tty import rename_tty, validate_tty_name
 
 
 def _refusal(text: str, error: str) -> CommandResult:

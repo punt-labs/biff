@@ -6,8 +6,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff.failure_log import EpisodeLog
 from biff.relay_errors import RELAY_ERRORS, RelayLog
+from biff.wire.failure_log import EpisodeLog
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from biff.talk_reading import TalkReading
+from biff.wire.talk_reading import TalkReading
 
 if TYPE_CHECKING:
     from pydantic import JsonValue

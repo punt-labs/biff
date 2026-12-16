@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.daemon.session_key import SessionKey
-from biff.session_id import CLI_ROLE
+from biff.wire.session_id import CLI_ROLE
 
 
 def test_an_agent_key_is_not_a_cli_key() -> None:

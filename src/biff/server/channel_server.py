@@ -19,7 +19,7 @@ from biff.server.channel import CHANNEL_CAPABILITY, ChannelLink
 from biff.server.channel_handshake import ChannelHandshake, ClientGate
 from biff.server.client_summary import ClientSummary
 from biff.server.mcp_protocol import NotificationServer
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

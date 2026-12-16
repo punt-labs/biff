@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 from biff.daemon.subscribing import ArrivalSubscriber
-from biff.frame_client import Subscribe
-from biff.frame_reply import ErrorCode
+from biff.wire.frame_client import Subscribe
+from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
     import pytest

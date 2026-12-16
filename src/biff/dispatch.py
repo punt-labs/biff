@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from pydantic import JsonValue
 
-from biff.command_result import CommandResult
+from biff.wire.command_result import CommandResult
 
 _DURATION_RE = re.compile(r"^\d+[mhd]$")
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.enablement import RepoEnablement
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -6,8 +6,8 @@ import uuid
 from collections.abc import Sequence
 from typing import override
 
-from biff.models import Message, UnreadSummary
 from biff.relay import LocalRelay
+from biff.wire.models import Message, UnreadSummary
 
 __all__ = ["ConsumingRelay"]
 

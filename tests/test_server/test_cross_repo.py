@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import pytest
 
-from biff.formatting import WHO_SPECS, format_who
 from biff.history_format import LAST_SPECS, format_last
-from biff.models import BiffConfig, SessionEvent, UserSession
 from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
+from biff.wire.formatting import WHO_SPECS, format_who
+from biff.wire.models import BiffConfig, SessionEvent, UserSession
 from tests._config_fields import extract_biff_fields
 
 

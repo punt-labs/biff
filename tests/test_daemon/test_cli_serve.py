@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 
 from biff.cli_app import build_app
 from biff.daemon.environment import scrub_session_settings
-from biff.log_hint import LOG_HINT, LOG_PATH
 from biff.supervision.biffd import BIFFD_SPEC
+from biff.wire.log_hint import LOG_HINT, LOG_PATH
 
 runner = CliRunner()
 app = build_app()

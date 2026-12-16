@@ -12,8 +12,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from biff.marker_paths import Scope, scope_dir
 from biff.process_run import ProcessRun
+from biff.wire.marker_paths import Scope, scope_dir
 
 logger = logging.getLogger(__name__)
 

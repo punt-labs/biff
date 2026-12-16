@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.models import BiffConfig
+from biff.wire.models import BiffConfig
 
 if TYPE_CHECKING:
     from tests._daemon_rig import DaemonCaller, DaemonRig

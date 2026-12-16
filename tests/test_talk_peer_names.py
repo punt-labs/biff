@@ -9,7 +9,7 @@ import pytest
 
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkEnded, TalkOutcome
-from biff.talk_types import PendingInvite, TalkNotification
+from biff.wire.talk_types import PendingInvite, TalkNotification
 
 if TYPE_CHECKING:
     from biff.cli_link import DaemonLink

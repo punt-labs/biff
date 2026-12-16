@@ -33,7 +33,7 @@ from biff._cli_runtime import CliInvocation
 from biff.ci_workflow import check_ci_workflow
 from biff.enablement import RepoEnablement
 from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from collections.abc import Callable

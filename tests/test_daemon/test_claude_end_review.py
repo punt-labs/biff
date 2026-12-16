@@ -13,9 +13,9 @@ import pytest
 
 from biff.client.errors import DaemonError
 from biff.daemon.session_key import SessionKey
-from biff.frame_reply import ErrorCode
-from biff.models import Message
-from biff.session_id import CLAUDE_CODE_ROLE
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import Message
+from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import (
     ConsumingLogging,
     LoggingRelay,

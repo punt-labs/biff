@@ -5,14 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from biff.command_result import CommandResult
 from biff.daemon.arrivals_reading import ArrivalsReading
 from biff.daemon.channel_check_methods import ChannelCheckMethods
 from biff.daemon.session_end import SessionEnd
 from biff.daemon.session_host import SessionHost
 from biff.daemon.session_select import SessionSelector
 from biff.daemon.session_verbs import SessionVerbs
-from biff.tty import get_hostname
+from biff.wire.command_result import CommandResult
+from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

@@ -69,16 +69,14 @@ import ast
 import builtins
 import functools
 from collections.abc import Sequence
-from pathlib import Path
 from typing import final
 
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.unloggable import UnloggableError
-from biff.unreadable_reply import UnreadableReplyError
-
-SRC = Path(__file__).resolve().parent.parent / "src" / "biff"
+from biff.wire.unloggable import UnloggableError
+from biff.wire.unreadable_reply import UnreadableReplyError
+from tests.source_roots import biff_files, relative_to_namespace
 
 # biffd's own log belongs to the user running biffd, so it may carry a refusal
 # in full.
@@ -122,7 +120,7 @@ def _exception_families() -> tuple[frozenset[str], frozenset[str]]:
     handler for a base class holds a refusal when its ``try`` body can raise one.
     """
     bases: dict[str, set[str]] = {}
-    for path in SRC.rglob("*.py"):
+    for path in biff_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ClassDef):
                 names = {n for base in node.bases for n in _terminal_names(base)}
@@ -214,7 +212,7 @@ _ALLOWED: dict[_Key, str] = {
     ("commands/talk_read.py", "TalkReadout.take", "exception()"): (
         "sends over a relay, not biffd"
     ),
-    ("failure_log.py", "EpisodeLog.failed", "message: self._said(exc)"): (
+    ("wire/failure_log.py", "EpisodeLog.failed", "message: self._said(exc)"): (
         "_said gives the repr of a local failure, or the code of a refusal"
     ),
     ("integration/vox.py", "_probe_once_support", "exc_info=True"): (
@@ -244,7 +242,11 @@ _ALLOWED: dict[_Key, str] = {
     ("nats_relay.py", "NatsRelay._publish_talk_notification", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),
-    ("tty.py", "rename_tty", "exc_info=True"): "releases a name on a relay, not biffd",
+    (
+        "wire/tty.py",
+        "rename_tty",
+        "exc_info=True",
+    ): "releases a name on a relay, not biffd",
     ("nats_relay.py", "NatsRelay.heartbeat", "exc_info=True"): (
         "a NATS relay, not biffd"
     ),
@@ -640,8 +642,8 @@ class _Reach:
         self = super().__new__(cls)
         self._defs = {}
         self._imports = {}
-        for path in sorted(SRC.rglob("*.py")):
-            relative = path.relative_to(SRC).as_posix()
+        for path in biff_files():
+            relative = relative_to_namespace(path)
             tree = ast.parse(path.read_text(encoding="utf-8"))
             module = _module_name(relative)
             self._imports[module] = _imports_of(relative, tree)
@@ -1091,9 +1093,9 @@ def _sites_in(relative: str, source: str) -> list[_Site]:
 def _all_sites() -> list[_Site]:
     return [
         site
-        for path in sorted(SRC.rglob("*.py"))
+        for path in biff_files()
         for site in _sites_in(
-            path.relative_to(SRC).as_posix(), path.read_text(encoding="utf-8")
+            relative_to_namespace(path), path.read_text(encoding="utf-8")
         )
     ]
 

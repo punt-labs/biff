@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.models import WallPost
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.daemon_calls import DaemonCalls
 from biff.server.talk_description import TALK_BASE_DESCRIPTION
 from biff.server.wall_description import WALL_BASE_DESCRIPTION
-from biff.unread import read_session_unread
+from biff.wire.models import WallPost
+from biff.wire.unread import read_session_unread
 from tests._arrivals import QUIET_ARRIVALS
 from tests._trust_phrases import assert_no_trust_phrase
 from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot

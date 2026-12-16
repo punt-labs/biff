@@ -35,7 +35,7 @@ from biff.plugins.claude_code.hints import (
 )
 from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
@@ -64,7 +64,7 @@ def _biff_enablement() -> bool:
         OSError: A marker's directory cannot be searched.
     """
     from biff._stdlib import is_enabled
-    from biff.git_root import find_git_root
+    from biff.wire.git_root import find_git_root
 
     return (root := find_git_root()) is not None and is_enabled(root)
 
@@ -80,7 +80,7 @@ def _is_biff_enabled() -> bool:
 
 def _has_beads() -> bool:
     """Check whether beads is available (``.beads/`` exists in git root)."""
-    from biff.git_root import find_git_root
+    from biff.wire.git_root import find_git_root
 
     return (root := find_git_root()) is not None and (root / ".beads").is_dir()
 
@@ -88,7 +88,7 @@ def _has_beads() -> bool:
 def _is_lux_enabled() -> bool:
     """Check whether lux display mode is enabled (delegates to _stdlib)."""
     from biff._stdlib import is_lux_enabled
-    from biff.git_root import find_git_root
+    from biff.wire.git_root import find_git_root
 
     return (root := find_git_root()) is not None and is_lux_enabled(root)
 

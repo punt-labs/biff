@@ -24,13 +24,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from nats.js.errors import KeyNotFoundError
 
-from biff.models import Message, UserSession
 from biff.nats_relay import (
     _WEDGE_FORCE_RECONNECT_THRESHOLD,
     NatsRelay,
     _ConnectionHealth,
 )
-from biff.scrub import Scrub
+from biff.wire.models import Message, UserSession
+from biff.wire.scrub import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -50,10 +50,9 @@ _TRACKER_REFERENCE = re.compile(
 )
 _API_SYMBOLS = frozenset(
     {
-        "biff",
         "biff.cli_context.CliContext",
         "biff.commands",
-        "biff.command_result.CommandResult",
+        "biff.wire.command_result.CommandResult",
         "biff.commands.finger.finger",
         "biff.commands.last.last",
         "biff.commands.mesg.mesg",
@@ -66,11 +65,11 @@ _API_SYMBOLS = frozenset(
         "biff.commands.write.write",
         "biff.config.load_cli_config",
         "biff.config.load_mcp_config",
-        "biff.models.BiffConfig",
-        "biff.models.Message",
-        "biff.models.UnreadSummary",
-        "biff.models.UserSession",
-        "biff.models.WallPost",
+        "biff.wire.models.BiffConfig",
+        "biff.wire.models.Message",
+        "biff.wire.models.UnreadSummary",
+        "biff.wire.models.UserSession",
+        "biff.wire.models.WallPost",
         "biff.nats_relay.NatsRelay",
         "biff.relay.LocalRelay",
         "biff.relay_port.Relay",

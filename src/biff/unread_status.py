@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from biff.models import UnreadSummary
+    from biff.wire.models import UnreadSummary
 
 __all__ = ["StatusRow", "UnreadStatus"]
 

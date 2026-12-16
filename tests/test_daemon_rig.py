@@ -12,11 +12,11 @@ from fastmcp.exceptions import ToolError
 from biff.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.daemon.server import BiffDaemon
-from biff.models import BiffConfig
 from biff.server.mcp_link import McpLink
-from biff.session_routing import SessionRouting
 from biff.testing import NotificationTracker, RecordingClient
 from biff.testing.caller import StampedClient, caller_for
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._daemon_rig import (
     REPO,
     DaemonCaller,

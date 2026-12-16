@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.supervision.biffd import BIFFD_SPEC
-from biff.supervision.errors import ServiceActionFailedError
 from biff.supervision.manager import ServiceManager
 from biff.supervision.runner import Supervisor
+from biff.wire.supervision.errors import ServiceActionFailedError
 from tests.test_supervision.fake_backend import FakeBackend, port_probe
 from tests.test_supervision.scripted import ScriptedSupervisor
 

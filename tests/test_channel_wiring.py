@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.models import BiffConfig
 from biff.server import channel
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel import ChannelLink
@@ -22,6 +21,7 @@ from biff.server.channel_handshake import ChannelHandshake
 from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.state import ServerState
+from biff.wire.models import BiffConfig
 from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state
 from tests._unused import unused

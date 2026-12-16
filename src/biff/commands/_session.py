@@ -6,8 +6,8 @@ import logging
 from datetime import UTC, datetime
 
 from biff.cli_context import CliContext
-from biff.models import UserSession
-from biff.tty import get_hostname, get_pwd
+from biff.wire.models import UserSession
+from biff.wire.tty import get_hostname, get_pwd
 
 logger = logging.getLogger(__name__)
 

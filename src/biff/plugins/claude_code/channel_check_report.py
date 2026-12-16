@@ -11,19 +11,19 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from biff.formatting import sanitized_address
 from biff.plugins.claude_code.channel_check_ask import (
     CheckNotSentError,
     DaemonAsk,
     SessionsNotListedError,
 )
 from biff.plugins.contract import CheckResult
+from biff.wire.formatting import sanitized_address
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.models import UserSession
     from biff.plugins.claude_code.channel_check_ask import ChannelAsk
+    from biff.wire.models import UserSession
 
 __all__ = ["ChannelCheckReport"]
 

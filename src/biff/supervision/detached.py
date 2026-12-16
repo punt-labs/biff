@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff.supervision.errors import BinaryNotFoundError
 from biff.supervision.runner import Supervisor
+from biff.wire.supervision.errors import BinaryNotFoundError
 
 if TYPE_CHECKING:
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["Child", "DetachedDaemon"]
 

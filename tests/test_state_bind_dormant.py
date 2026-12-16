@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.models import BiffConfig
-from biff.session_routing import SessionRouting
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._state import create_state
 
 

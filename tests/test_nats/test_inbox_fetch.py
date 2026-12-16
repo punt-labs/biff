@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-from biff.models import Message
 from biff.nats_relay import NatsRelay
+from biff.wire.models import Message
 
 if TYPE_CHECKING:
     import pytest

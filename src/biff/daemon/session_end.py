@@ -7,16 +7,16 @@ import logging
 from contextlib import AsyncExitStack, nullcontext
 from typing import TYPE_CHECKING, Self, cast, final
 
-from biff.command_result import CommandResult
 from biff.daemon.held_mail import refile_held_mail
 from biff.daemon.mail_transfer import MailTransfer
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
-from biff.frame_reply import ErrorCode
-from biff.models import SessionEvent
 from biff.relay_errors import RELAY_ERRORS
 from biff.relay_port import SESSION_TTL_SECONDS
-from biff.tty import get_hostname
+from biff.wire.command_result import CommandResult
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.models import SessionEvent
+from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:
     import uuid

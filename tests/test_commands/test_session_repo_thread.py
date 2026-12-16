@@ -13,9 +13,9 @@ from biff.cli_context import CliContext
 from biff.commands._session import update_current_session
 from biff.commands.mesg import mesg
 from biff.commands.plan import plan
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.tty import get_pwd
+from biff.wire.models import BiffConfig
+from biff.wire.tty import get_pwd
 
 
 class TestFallbackThreadsRepoAndTtyName:

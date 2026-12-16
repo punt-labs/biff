@@ -19,11 +19,11 @@ from biff.config import (
     load_yaml_config,
     load_yaml_local,
 )
-from biff.config_error import ConfigFileError
 from biff.git_repo import get_repo_owner, yaml_config_dir
 from biff.identity import GitHubIdentity
-from biff.marker_paths import enabled_marker_path
-from biff.models import RelayAuth
+from biff.wire.config_error import ConfigFileError
+from biff.wire.marker_paths import enabled_marker_path
+from biff.wire.models import RelayAuth
 
 # ── get_repo_owner ──────────────────────────────────────────────────
 

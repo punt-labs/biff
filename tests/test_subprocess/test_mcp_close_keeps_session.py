@@ -18,11 +18,11 @@ import pytest
 from fastmcp.client.transports import StdioTransport
 
 from biff.git_repo import get_repo_slug, sanitize_repo_name
-from biff.models import WallPost
 from biff.nats_relay import NatsRelay
-from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
-from biff.unread import read_session_unread
+from biff.wire.models import WallPost
+from biff.wire.session_routing import SessionRouting
+from biff.wire.unread import read_session_unread
 from tests._biffd_guard import with_token
 
 if TYPE_CHECKING:

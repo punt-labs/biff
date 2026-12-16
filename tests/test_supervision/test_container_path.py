@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from biff.run_dir import RunDir
-from biff.supervision.health import HealthProbe
+from biff.wire.supervision.health import HealthProbe
 from tests._biffd_process import stop_biffd_on_port
 from tests._run import run
 

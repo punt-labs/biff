@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Self, final
 
-from biff.talk_types import PendingInvite
+from biff.wire.talk_types import PendingInvite
 
 if TYPE_CHECKING:
-    from biff.invite_expiry import InviteExpiry
-    from biff.talk_types import TalkNotification
+    from biff.wire.invite_expiry import InviteExpiry
+    from biff.wire.talk_types import TalkNotification
 
 __all__ = ["MAX_PENDING_INVITES", "PendingInvites", "Restoration", "Restored"]
 
@@ -60,7 +60,7 @@ class Restoration:
         command that accepts it: "try again" with the old address would send
         a new invite, and with the bare user would accept a session never
         answered.  The command comes only from
-        :attr:`~biff.talk_types.PendingInvite.accept_command`, which prints no
+        :attr:`~biff.wire.talk_types.PendingInvite.accept_command`, which prints no
         address outside the ``talk`` grammar: the newer invite's tty is the
         sender's text.  The newer invite is the one the put-back listed, never
         looked up again: it may age out in between.  *busy* says the session is

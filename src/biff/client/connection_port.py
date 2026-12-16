@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.frames import Event
+    from biff.wire.frames import Event
 
 __all__ = ["DaemonConnection"]
 

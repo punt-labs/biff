@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Protocol, Self, final
 
-from biff.models import UserSession
+from biff.wire.models import UserSession
 
 __all__ = ["KeySource", "KeyTable"]
 

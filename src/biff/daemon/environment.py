@@ -21,7 +21,7 @@ def scrub_session_settings(environ: MutableMapping[str, str]) -> tuple[str, ...]
     The daemon serves many users' sessions; a user or owner set where it was
     started would otherwise override each session's own configuration.  The
     ``BIFF_RELAY_*`` variables stay: they are the relay settings biffd is started
-    with (see ``biff.relay_seed``), and every client is compared with them.
+    with (see ``biff.wire.relay_seed``), and every client is compared with them.
     Returns the names removed, so the caller can say so.
     """
     removed = tuple(name for name in _SESSION_SETTINGS if name in environ)

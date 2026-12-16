@@ -8,8 +8,8 @@ from typing import Protocol, Self, cast, final
 
 from pydantic import ValidationError
 
-from biff._formatting import terminal_safe
-from biff.models import WallPost
+from biff.wire._formatting import terminal_safe
+from biff.wire.models import WallPost
 
 __all__ = ["ArrivalsSnapshot", "SnapshotHub", "SnapshotSink"]
 

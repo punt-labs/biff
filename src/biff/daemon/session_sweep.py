@@ -12,17 +12,17 @@ from biff.daemon.resolver import ResolveError
 from biff.daemon.session_end import RETENTION_SECONDS, SessionEnd
 from biff.daemon.session_host import SessionHost
 from biff.daemon.session_select import SessionSelector
-from biff.frame_client import Hello
 from biff.relay_errors import RELAY_ERRORS
-from biff.relay_seed import RelayConflictError
-from biff.tty import get_hostname
+from biff.wire.frame_client import Hello
+from biff.wire.relay_seed import RelayConflictError
+from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:
     from biff.daemon.relays import RelayPool
     from biff.daemon.resolver import SessionResolver
     from biff.daemon.sessions import SessionTable
-    from biff.session_record import CliSessionRecord
     from biff.session_store_port import SessionStore
+    from biff.wire.session_record import CliSessionRecord
 
 __all__ = ["SessionSweeper"]
 

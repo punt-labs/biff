@@ -24,6 +24,26 @@ _SHARED = frozenset(
 )
 
 
+def _is_source(path: Path) -> bool:
+    """Return whether ``path`` is under a ``biff`` namespace source directory."""
+    return path.is_relative_to("src/biff") or (
+        path.parts[0] == "packages" and path.parts[2:4] == ("src", "biff")
+    )
+
+
+def _is_test(path: Path) -> bool:
+    """Return whether ``path`` is under a ``tests`` directory of any distribution."""
+    return path.is_relative_to("tests") or (
+        path.parts[0] == "packages" and path.parts[2:3] == ("tests",)
+    )
+
+
+def _module(path: Path) -> str:
+    """Return the dotted module a source path defines."""
+    parts = path.with_suffix("").parts
+    return ".".join(parts[parts.index("src") + 1 :])
+
+
 def _imports(path: Path) -> set[str]:
     imported: set[str] = set()
     for node in ast.walk(ast.parse(path.read_bytes())):
@@ -36,7 +56,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def _importers(root: Path, source: set[Path]) -> set[Path] | None:
-    modules = {".".join(path.with_suffix("").parts[1:]) for path in source}
+    modules = {_module(path) for path in source}
     packages = {
         ".".join(parts[:depth])
         for module in modules
@@ -45,7 +65,9 @@ def _importers(root: Path, source: set[Path]) -> set[Path] | None:
     }
     matched: set[str] = set()
     tests: set[Path] = set()
-    for path in (root / "tests").rglob("test_*.py"):
+    for path in sorted(
+        {*root.glob("tests/**/test_*.py"), *root.glob("packages/*/tests/**/test_*.py")}
+    ):
         imports = _imports(path)
         matched.update(imports & modules)
         if imports & (modules | packages):
@@ -59,8 +81,8 @@ def select_tests(root: Path, staged: set[Path]) -> list[Path] | None:
         path.parts[0] in {".githooks", ".github", "tools"} for path in staged
     ):
         return None
-    source = {path for path in staged if path.is_relative_to("src/biff")}
-    changed_tests = {path for path in staged if path.is_relative_to("tests")}
+    source = {path for path in staged if _is_source(path)}
+    changed_tests = {path for path in staged if _is_test(path)}
     tests = {
         path
         for path in changed_tests

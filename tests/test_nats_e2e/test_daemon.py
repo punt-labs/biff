@@ -19,8 +19,8 @@ from biff.daemon.relays import ResolvedSession
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
 from biff.daemon.wire import Wire
-from biff.models import BiffConfig
 from biff.run_dir import RunDir
+from biff.wire.models import BiffConfig
 from tests._biffd_process import enabled_repo
 from tests._resolved import without_checkout
 
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from pathlib import Path
 
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
 
 pytestmark = pytest.mark.nats_local
 

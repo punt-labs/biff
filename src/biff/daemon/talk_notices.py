@@ -7,16 +7,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from biff._formatting import terminal_safe
 from biff.talk_queue import MAX_TALK_QUEUE
+from biff.wire._formatting import terminal_safe
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
     from pydantic import JsonValue
 
-    from biff.frames import EventKind
-    from biff.talk_types import TalkNotification
+    from biff.wire.frames import EventKind
+    from biff.wire.talk_types import TalkNotification
 
 __all__ = ["TalkNotice", "TalkNotices"]
 

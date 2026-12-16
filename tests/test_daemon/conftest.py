@@ -15,18 +15,18 @@ from biff.daemon.relays import ResolvedSession
 from biff.daemon.resolver import ResolveError
 from biff.daemon.server import BiffDaemon
 from biff.daemon.session_store import CliSessionStore
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
-from biff.relay_seed import RelaySeed
 from biff.run_dir import RunDir
+from biff.wire.models import BiffConfig
+from biff.wire.relay_seed import RelaySeed
 from tests._resolved import without_checkout
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
-    from biff.frame_client import ClientType, Hello
     from biff.relay_port import Relay
+    from biff.wire.frame_client import ClientType, Hello
 
 
 @final

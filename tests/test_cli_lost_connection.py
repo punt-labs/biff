@@ -26,7 +26,7 @@ from biff.client.errors import ConnectionLostError
 from biff.dispatch import Call
 from biff.repl_display import ReplDisplay
 from biff.repl_guard import ReplGuard
-from biff.talk_reading import TalkReading
+from biff.wire.talk_reading import TalkReading
 from tests._reading import quiet_reading
 from tests._unused import unused
 

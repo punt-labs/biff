@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff.tty import build_session_key
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from biff.models import UserSession
+    from biff.wire.models import UserSession
 
 __all__ = ["SessionAddress"]
 

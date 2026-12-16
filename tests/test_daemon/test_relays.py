@@ -9,10 +9,10 @@ import pytest
 
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.relays import RelayPool, ResolvedSession
-from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
+from biff.wire.models import BiffConfig, RelayAuth
 from tests._resolved import without_checkout
 
 _T = "t"

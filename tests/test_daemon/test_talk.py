@@ -9,22 +9,22 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff._formatting import HEADER_PREFIX
 from biff.cli_daemon_wire import WireResult
 from biff.cli_talk_outcome import TalkOutcome
-from biff.command_result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.daemon.talk_methods import TalkMethods
-from biff.formatting import format_talk_end
-from biff.invite_expiry import InviteExpiry
 from biff.talk_queue import MAX_TALK_QUEUE
+from biff.wire._formatting import HEADER_PREFIX
+from biff.wire.command_result import CommandResult
+from biff.wire.formatting import format_talk_end
+from biff.wire.invite_expiry import InviteExpiry
 from tests.test_daemon.talk_bus import TalkBus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.client.connection import DaemonClient
-    from biff.frames import Event
+    from biff.wire.frames import Event
     from tests.test_daemon.conftest import Harness
 
 

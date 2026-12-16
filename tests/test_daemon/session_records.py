@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.session_record import CliSessionRecord, SessionOwner
+from biff.wire.session_record import CliSessionRecord, SessionOwner
 
 T0 = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 T1 = T0 + timedelta(minutes=5)

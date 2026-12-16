@@ -14,8 +14,8 @@ from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.failures import FAILURES
 from biff.client.identity import ClientIdentity
 from biff.server.mcp_looks import McpLooks
-from biff.unloggable import UnloggableError
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.unloggable import UnloggableError
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

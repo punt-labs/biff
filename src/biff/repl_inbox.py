@@ -9,17 +9,17 @@ from biff.cli_daemon import DaemonCommand
 from biff.cli_talk import TalkConversation
 from biff.cli_talk_outcome import TalkUnavailableError
 from biff.cli_talk_view import TalkView
-from biff.models import WallPost
 from biff.repl_notify import NotifyState
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire.models import WallPost
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.cli_console import Console
     from biff.cli_link import DaemonLink
-    from biff.frames import Event
     from biff.repl_display import ReplDisplay
+    from biff.wire.frames import Event
 
 __all__ = ["CLEAR_LINE", "ReplInbox"]
 

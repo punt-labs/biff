@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from biff.models import Message, UserSession
 from biff.relay_port import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
+from biff.wire.models import Message, UserSession
 from tests._state import session_key_of
 
 

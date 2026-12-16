@@ -20,7 +20,6 @@ import pytest
 
 from biff.active_marker import ActiveMarker
 from biff.markers import PlanGate, write_plan_marker, write_wall_marker
-from biff.models import UserSession
 from biff.plugins.claude_code import _hook_entry
 from biff.plugins.claude_code.hook import (
     _has_active_session,
@@ -40,7 +39,8 @@ from biff.plugins.claude_code.hook import (
 )
 from biff.plugins.claude_code.session_errors import SessionNotEndedError
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionRouting
+from biff.wire.models import UserSession
+from biff.wire.session_routing import SessionRouting
 
 # Deterministic worktree root for hint file tests.
 _FAKE_WORKTREE = "/test/worktree"
@@ -533,7 +533,7 @@ class TestHandlePreCompact:
     def test_no_git_root(self) -> None:
         """When not in a git repo, returns generic compaction message."""
         with (
-            patch("biff.git_root.find_git_root", return_value=None),
+            patch("biff.wire.git_root.find_git_root", return_value=None),
             patch("biff.markers.read_plan_marker", return_value=None),
         ):
             result = handle_pre_compact()
@@ -1007,7 +1007,7 @@ class TestZSpecSessionEndCleanup:
 
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.git_root.find_git_root", return_value=fake_root),
+            patch("biff.wire.git_root.find_git_root", return_value=fake_root),
             patch("biff.git_repo.get_repo_slug", return_value=None),
         ):
             count = handle_session_end()
@@ -1183,7 +1183,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is True
 
     def test_lux_disabled(self, tmp_path: Path) -> None:
@@ -1191,19 +1191,19 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "n"\n---\n')
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_no_config_file(self, tmp_path: Path) -> None:
         """No display.local.md means lux is off."""
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_config_is_directory(self, tmp_path: Path) -> None:
         (tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md").mkdir(
             parents=True
         )
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_no_frontmatter(self, tmp_path: Path) -> None:
@@ -1211,7 +1211,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('display: "y"\n')
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_missing_closing_delimiter(self, tmp_path: Path) -> None:
@@ -1219,7 +1219,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n')
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_unquoted_value(self, tmp_path: Path) -> None:
@@ -1227,7 +1227,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: y\n---\n")
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is True
 
     def test_lux_single_quoted_value(self, tmp_path: Path) -> None:
@@ -1235,12 +1235,12 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: 'y'\n---\n")
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is True
 
     def test_lux_no_git_root(self) -> None:
         """No git root means lux is off."""
-        with patch("biff.git_root.find_git_root", return_value=None):
+        with patch("biff.wire.git_root.find_git_root", return_value=None):
             assert _is_lux_enabled() is False
 
     @pytest.mark.parametrize("content", ["", "---\n---\n"])
@@ -1248,7 +1248,7 @@ class TestIsLuxEnabled:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text(content)
-        with patch("biff.git_root.find_git_root", return_value=tmp_path):
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert _is_lux_enabled() is False
 
     def test_lux_unreadable_config(self, tmp_path: Path) -> None:
@@ -1256,7 +1256,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
         with (
-            patch("biff.git_root.find_git_root", return_value=tmp_path),
+            patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
             patch.object(Path, "read_text", side_effect=OSError("unreadable")),
         ):
             assert _is_lux_enabled() is False

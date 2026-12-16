@@ -15,8 +15,8 @@ import pytest
 
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.daemon.session_key import SessionKey
-from biff.frame_reply import ErrorCode
-from biff.session_id import CLAUDE_CODE_ROLE
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import (
     ConsumingLogging,
     LoggingRelay,
@@ -26,7 +26,7 @@ from tests.test_daemon.claude_seats import (
 )
 
 if TYPE_CHECKING:
-    from biff.models import SessionEvent
+    from biff.wire.models import SessionEvent
     from tests.test_daemon.conftest import Harness
 
 _ = logging_relay  # the autouse fixture, imported so pytest finds it here

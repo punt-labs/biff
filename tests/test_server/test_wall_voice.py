@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from biff.integration.wall_voice import VoxWallVoice
-from biff.models import WallPost
+from biff.wire.models import WallPost
 
 
 class _FakeVox:

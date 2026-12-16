@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.commands._status_report import StatusReport
+from biff.wire.command_result import CommandResult
 
 
 async def status(ctx: CliContext) -> CommandResult:

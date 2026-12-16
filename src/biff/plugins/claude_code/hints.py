@@ -64,8 +64,8 @@ def expand_branch_plan(branch: str) -> str:
     the title.  Otherwise return the branch name as-is, prefixed
     with ``→`` to indicate automatic provenance.
     """
-    from biff.models import truncate_plan
     from biff.plan_marker import PlanMarker
+    from biff.wire.models import truncate_plan
 
     m = _BEAD_BRANCH_RE.search(branch)
     return truncate_plan(f"→ {PlanMarker.expanded(m.group()) if m else branch}")
@@ -183,7 +183,7 @@ def handle_post_commit() -> str | None:
     if not subject:
         return None
 
-    from biff.models import truncate_plan
+    from biff.wire.models import truncate_plan
 
     hint = truncate_plan(f"✓ {subject}")
     hint_path = _plan_hint_path()

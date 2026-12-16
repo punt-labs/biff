@@ -10,7 +10,7 @@ import typer
 from biff.cli_enablement_report import EnablementReport
 from biff.git_repo import git_query
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 
 @pytest.fixture

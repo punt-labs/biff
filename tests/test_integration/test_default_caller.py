@@ -9,9 +9,9 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from biff._stdlib import is_enabled
-from biff.models import BiffConfig
 from biff.server.caller_policy import CallerPolicy
 from biff.testing import RecordingClient, Transcript
+from biff.wire.models import BiffConfig
 from tests._state import session_key_of
 
 if TYPE_CHECKING:

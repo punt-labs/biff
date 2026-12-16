@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from biff.daemon.disk_resolver import DiskResolver
-from biff.frame_client import Hello
+from biff.wire.frame_client import Hello
 from tests.git_checkout import make_repo, run_git
 
 if TYPE_CHECKING:

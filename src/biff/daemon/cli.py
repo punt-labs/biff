@@ -7,7 +7,7 @@ from typing import Annotated, final
 import typer
 
 from biff.daemon.foreground import Foreground
-from biff.default_port import DEFAULT_PORT
+from biff.wire.default_port import DEFAULT_PORT
 
 __all__ = ["DaemonCommands"]
 

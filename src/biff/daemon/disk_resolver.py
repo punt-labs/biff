@@ -9,19 +9,19 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff._stdlib import enablement_status
 from biff.config import load_cli_config, load_mcp_config
-from biff.config_failure import ConfigFailure
 from biff.daemon.refusal import RefusalError
 from biff.daemon.relays import ResolvedSession
 from biff.daemon.resolver import ResolveError
 from biff.ethos_team import EthosTeams
 from biff.nostr_directory import SessionKeys
+from biff.wire.config_failure import ConfigFailure
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from biff.frame_client import Hello
-    from biff.models import UserSession
-    from biff.role_entry import RoleEntry
+    from biff.wire.frame_client import Hello
+    from biff.wire.models import UserSession
+    from biff.wire.role_entry import RoleEntry
 
 __all__ = ["DiskResolver"]
 

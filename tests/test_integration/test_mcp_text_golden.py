@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.channel_ack_text import NOT_ACCEPTED
-from biff.models import BiffConfig
 from biff.nostr_directory import NostrDirectory
 from biff.relay import LocalRelay
 from biff.server.daemon_channel_tools import DaemonChannelAck
-from biff.session_routing import SessionRouting
 from biff.testing import RecordingClient
+from biff.wire.channel_ack_text import NOT_ACCEPTED
+from biff.wire.models import BiffConfig
+from biff.wire.session_routing import SessionRouting
 from tests._daemon_rig import running
 from tests._mcp_golden import (
     STEPS,

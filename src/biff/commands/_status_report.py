@@ -5,15 +5,15 @@ from __future__ import annotations
 from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import format_idle
-from biff.command_result import CommandResult
 from biff.commands._relay_counters import relay_counters_json
 from biff.commands._relay_line import RelayLine
-from biff.wall_format import format_wall_status_line
+from biff.wire._formatting import format_idle
+from biff.wire.command_result import CommandResult
+from biff.wire.wall_format import format_wall_status_line
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext
-    from biff.models import UserSession, WallPost
+    from biff.wire.models import UserSession, WallPost
 
 __all__ = ["StatusReport"]
 

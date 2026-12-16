@@ -6,24 +6,24 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff._formatting import terminal_safe
 from biff.cli_console import PromptedConsole, Tick
 from biff.cli_link import DaemonLink
 from biff.cli_talk_view import TalkView
 from biff.client.errors import ConnectionLostError, DaemonError, RequestTimeoutError
-from biff.invite_expiry import PENDING_INVITE_TTL
 from biff.repl_display import ReplDisplay
 from biff.safe_lines import SafeLines
-from biff.unloggable import UnloggableError
-from biff.unreadable_reply import UnreadableReplyError
+from biff.wire._formatting import terminal_safe
+from biff.wire.invite_expiry import PENDING_INVITE_TTL
+from biff.wire.unloggable import UnloggableError
+from biff.wire.unreadable_reply import UnreadableReplyError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.cli_console import Console
     from biff.cli_daemon import DaemonCommand
-    from biff.talk_reading import TalkReading
-    from biff.talk_wire import WireMessage
+    from biff.wire.talk_reading import TalkReading
+    from biff.wire.talk_wire import WireMessage
 
 __all__ = ["TalkConversation"]
 

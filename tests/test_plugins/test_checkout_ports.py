@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_rollback import ActivationWrites
-from biff.marker_paths import Scope
+from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path

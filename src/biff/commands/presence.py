@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self
 
-from biff.models import UserSession
-from biff.presence_liveness import live_sessions
+from biff.wire.models import UserSession
+from biff.wire.presence_liveness import live_sessions
 
 
 @dataclass(frozen=True, slots=True)

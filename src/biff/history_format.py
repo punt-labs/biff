@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from biff._formatting import (
+from biff.wire._formatting import (
     HEADER_PREFIX,
     ROW_PREFIX,
     ColumnSpec,
     format_table,
     terminal_safe,
 )
-from biff.formatting import address_label
-from biff.models import Message, SessionEvent
-from biff.repo_label import RepoLabel
-from biff.sender_text import SenderText
+from biff.wire.formatting import address_label
+from biff.wire.models import Message, SessionEvent
+from biff.wire.repo_label import RepoLabel
+from biff.wire.sender_text import SenderText
 
 __all__ = ["LAST_SPECS", "READ_SPECS", "format_last", "format_read", "pair_events"]
 

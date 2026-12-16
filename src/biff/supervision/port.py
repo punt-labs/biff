@@ -6,8 +6,12 @@ import socket
 import time
 from typing import TYPE_CHECKING, ClassVar, Final, Literal, Self, final
 
-from biff.supervision.health import HealthProbe, HealthUnavailableError, NotBiffdError
 from biff.supervision.holder import Holder
+from biff.wire.supervision.health import (
+    HealthProbe,
+    HealthUnavailableError,
+    NotBiffdError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -10,16 +10,16 @@ from biff.active_marker import ActiveMarker
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
 from biff.git_repo import get_repo_common_root, get_repo_slug, sanitize_repo_name
-from biff.git_root import find_git_root
-from biff.models import UnreadSummary
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.unread_file import write_unread_file
 from biff.unread_status import UnreadStatus
+from biff.wire.git_root import find_git_root
+from biff.wire.models import UnreadSummary
 
 if TYPE_CHECKING:
     from biff.client.connection_port import DaemonConnection
-    from biff.session_routing import SessionRouting
+    from biff.wire.session_routing import SessionRouting
 
 __all__ = ["DaemonSessionOpener"]
 

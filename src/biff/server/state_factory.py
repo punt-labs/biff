@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 from biff.checkout import Checkout
 from biff.config_files_port import ConfigFiles
-from biff.models import BiffConfig
 from biff.repo_toggle_port import RepoToggle
 from biff.server.state import ServerState
-from biff.tty import generate_tty
+from biff.wire.models import BiffConfig
+from biff.wire.tty import generate_tty
 
 if TYPE_CHECKING:
     from collections.abc import Callable

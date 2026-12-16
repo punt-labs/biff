@@ -13,7 +13,7 @@ from fastmcp.exceptions import ToolError
 
 from biff.server.daemon_descriptions import READ_MESSAGES_DESCRIPTION
 from biff.server.dormant_guard import track_activity
-from biff.tty import parse_address
+from biff.wire.tty import parse_address
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP

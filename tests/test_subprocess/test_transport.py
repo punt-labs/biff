@@ -43,7 +43,7 @@ def test_diagnostics_rotate_with_concurrent_process_roles(tmp_path: Path) -> Non
 import logging
 import sys
 from punt_observe.logging import Role
-from biff.logging_config import configure_logging
+from biff.wire.logging_config import configure_logging
 
 configure_logging(Role(sys.argv[1]))
 logger = logging.getLogger('biff.rotation')

@@ -12,9 +12,9 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff._stdlib import is_enabled
-from biff.models import BiffConfig
 from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient
+from biff.wire.models import BiffConfig
 from tests._state import create_state
 
 

@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Self
 
-from biff.models import SessionEvent
 from biff.relay import LocalRelay
+from biff.wire.models import SessionEvent
 
 
 class WtmpRelay(LocalRelay):

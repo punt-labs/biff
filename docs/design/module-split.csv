@@ -1,5 +1,4 @@
 module,component,ring,distribution,subpackage,users,judgement,reason
-biff,root,entry,punt-biff-client,link,,yes,"the root must export the client class only; today its initializer reads the punt-biff distribution version and lazily exports the daemon's relay classes, so it cannot sit in punt-biff-client until step 4 of PL-2066 removes them"
 biff.__main__,cli,entry,punt-biff-cli,cli,,no,
 biff._cli_runtime,cli,entry,punt-biff-cli,cli,,no,
 biff._enablement_artifacts,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
@@ -7,7 +6,6 @@ biff._enablement_plugins,setup,application,punt-biff-cli,commands,,yes,"stays on
 biff._enablement_rollback,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff._enablement_rollback.undo,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff._entry,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff._formatting,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff._nats_connection,daemon,adapters,punt-biff-daemon,stores,,no,
 biff._stdlib,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff._vendored_guide,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
@@ -17,7 +15,6 @@ biff.atomic_file,core,adapters,punt-biff-wire,wire,CDP,yes,"adapters code used b
 biff.biffd_refused,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.caller_identity,core,domain,punt-biff-client,link,MT,yes,"used by more than one client program, so it sits where they all may import it"
 biff.caller_stamp,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.channel_ack_text,core,domain,punt-biff-wire,wire,DM,yes,pure rules or types used by the daemon and by clients
 biff.channel_check_messages,daemon,domain,punt-biff-daemon,domain,,no,
 biff.channel_check_pending,daemon,adapters,punt-biff-daemon,stores,,yes,waits on a nats subscription for one session's reply
 biff.channel_check_port,daemon,domain,punt-biff-daemon,domain,,no,
@@ -61,7 +58,6 @@ biff.client.host_link,link,adapters,punt-biff-client,link,,no,
 biff.client.identity,link,domain,punt-biff-client,link,,no,
 biff.client.nudge,link,application,punt-biff-client,link,,no,
 biff.client.secret_text,link,domain,punt-biff-client,link,,no,
-biff.command_result,core,domain,punt-biff-wire,wire,CDS,yes,pure rules or types used by the daemon and by clients
 biff.commands,daemon,application,punt-biff-daemon,operations,,no,
 biff.commands._messaging,daemon,application,punt-biff-daemon,operations,,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.commands._relay_counters,daemon,application,punt-biff-daemon,operations,,no,
@@ -94,8 +90,6 @@ biff.commands.write,daemon,application,punt-biff-daemon,operations,,no,
 biff.commands.write_routing,daemon,application,punt-biff-daemon,operations,,no,
 biff.commands.write_target,daemon,application,punt-biff-daemon,operations,,no,
 biff.config,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.config_error,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
-biff.config_failure,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
 biff.config_files_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.daemon,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.acks,daemon,application,punt-biff-daemon,operations,,no,
@@ -181,24 +175,14 @@ biff.daemon.wake_pokes,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.wakes,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.wire,daemon,application,punt-biff-daemon,operations,,no,
 biff.data,core,domain,punt-biff-daemon,domain,-,yes,"no module imports it; unused, or reached only by name"
-biff.default_port,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
 biff.deferred_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.dispatch,cli,application,punt-biff-cli,commands,,yes,parses a REPL line and runs it in-process through the commands
 biff.display_queue,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.doctor,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.enablement,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.ethos_team,core,adapters,punt-biff-daemon,stores,D,no,
-biff.failure_log,core,domain,punt-biff-wire,wire,DM,yes,pure rules or types used by the daemon and by clients
-biff.formatting,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
-biff.frame_ack,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
-biff.frame_base,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
-biff.frame_client,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
-biff.frame_proof,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
-biff.frame_reply,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
-biff.frames,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
 biff.git_hooks,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.git_repo,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.git_root,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff.harness_record_port,daemon,application,punt-biff-daemon,operations,,no,
 biff.history_format,core,domain,punt-biff-daemon,domain,D,no,
 biff.hooks_notice,core,domain,punt-biff-cli,commands,CS,no,
@@ -207,7 +191,6 @@ biff.incomplete_restores,setup,domain,punt-biff-cli,commands,,yes,"stays on the 
 biff.integration,cli,adapters,punt-biff-cli,commands,,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.integration.wall_voice,cli,application,punt-biff-cli,commands,,no,
-biff.invite_expiry,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
 biff.key_custody,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.key_directory,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.key_errors,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
@@ -217,17 +200,11 @@ biff.key_store_errors,setup,domain,punt-biff-cli,commands,,yes,"stays on the cli
 biff.key_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.key_wiring,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.keychain_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.line_notes,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
-biff.line_report,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
 biff.local_tty_names,daemon,adapters,punt-biff-daemon,stores,,no,
-biff.log_hint,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
-biff.logging_config,core,domain,punt-biff-wire,wire,CDP,yes,pure rules or types used by the daemon and by clients
 biff.mailbox_line,daemon,domain,punt-biff-daemon,domain,,no,
 biff.marker_error,core,domain,punt-biff-mcp,mcp,M,no,
-biff.marker_paths,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff.markers,core,adapters,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.mcp_invocation,core,adapters,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
-biff.models,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
 biff.nats_connection,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.nats_inbox_fetch,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.nats_jetstream_setup,daemon,adapters,punt-biff-daemon,stores,,no,
@@ -236,7 +213,6 @@ biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.nats_session_rows,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.nats_teardown,core,adapters,punt-biff-wire,wire,DS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.nostr_attest,core,domain,punt-biff-cli,commands,S,no,
-biff.nostr_bech32,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff.nostr_crypto,core,domain,punt-biff-cli,commands,S,no,
 biff.nostr_directory,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.nostr_event,core,domain,punt-biff-daemon,domain,-,yes,"no module imports it; unused, or reached only by name"
@@ -288,34 +264,26 @@ biff.plugins.claude_code.warning_claim,plugins,adapters,punt-biff-hooks,plugins,
 biff.plugins.claude_code.warning_wording,plugins,adapters,punt-biff-hooks,plugins,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
 biff.plugins.contract,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.plugins.deployments_port,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.presence_liveness,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.prob_gate,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.process_run,core,adapters,punt-biff-wire,wire,CDLMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.relay_config,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.relay_config_error,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff.relay_errors,core,domain,punt-biff-daemon,domain,D,no,
 biff.relay_port,daemon,domain,punt-biff-daemon,domain,,yes,the relay protocol and its session lifetime constant; structural types only
 biff.relay_reach,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.relay_seed,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
 biff.relay_select,daemon,adapters,punt-biff-daemon,stores,,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
-biff.relay_url,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
 biff.repl_display,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.repl_guard,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.repl_inbox,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.repl_notify,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.repl_readline,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
-biff.repo_label,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.repo_toggle,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.repo_toggle_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
-biff.role_entry,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.role_source,core,domain,punt-biff-daemon,domain,D,no,
 biff.run_dir,core,adapters,punt-biff-wire,wire,CDMP,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.run_dir_port,core,application,punt-biff-client,link,L,no,
 biff.safe_lines,core,domain,punt-biff-cli,commands,C,no,
-biff.scrub,core,domain,punt-biff-wire,wire,DS,yes,pure rules or types used by the daemon and by clients
-biff.sender_text,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.server,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.server.app,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.server.arrivals_snapshot,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
@@ -367,31 +335,22 @@ biff.server.transport_runtime,mcp,entry,punt-biff-mcp,mcp,,yes,transitional dist
 biff.server.wall_description,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.session_edit,daemon,domain,punt-biff-daemon,domain,,no,
 biff.session_handle,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.session_id,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
 biff.session_pointer_port,core,application,punt-biff-wire,wire,CD,yes,"application code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.session_record,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
 biff.session_registry,daemon,application,punt-biff-daemon,operations,,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
-biff.session_routing,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
 biff.session_selector_factory,core,adapters,punt-biff-cli,commands,C,no,
 biff.session_store_port,core,application,punt-biff-wire,wire,CD,yes,"application code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.stamp_reader,daemon,application,punt-biff-daemon,operations,,no,
 biff.status_display,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.supervision,core,domain,punt-biff-daemon,domain,-,yes,"no module imports it; unused, or reached only by name"
-biff.supervision.backend,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
 biff.supervision.biffd,core,application,punt-biff-wire,wire,CDL,yes,"application code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.detached,core,adapters,punt-biff-client,link,L,no,
-biff.supervision.diagnosable,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
-biff.supervision.errors,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
 biff.supervision.evidence,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.supervision.health,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
-biff.supervision.health_wait,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
 biff.supervision.holder,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.host,core,adapters,punt-biff-wire,wire,CDL,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.launchd,core,adapters,punt-biff-wire,wire,CDL,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.manager,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.port,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.supervision.runner,core,adapters,punt-biff-wire,wire,CDL,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.supervision.spec,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
 biff.supervision.start_outcome,core,domain,punt-biff-client,link,L,no,
 biff.supervision.starter,core,adapters,punt-biff-client,link,L,no,
 biff.supervision.systemd,core,adapters,punt-biff-wire,wire,CDL,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
@@ -403,26 +362,68 @@ biff.talk_lines,daemon,application,punt-biff-daemon,operations,,yes,owns a sessi
 biff.talk_outbox,daemon,application,punt-biff-daemon,operations,,yes,"sends lines in order through talk_frame, so it is orchestration over an adapter"
 biff.talk_peer,daemon,domain,punt-biff-daemon,domain,,no,
 biff.talk_queue,daemon,domain,punt-biff-daemon,domain,,no,
-biff.talk_reading,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
 biff.talk_sender,daemon,application,punt-biff-daemon,operations,,yes,publishes one session's talk frames over its relay
 biff.talk_state,daemon,application,punt-biff-daemon,operations,,yes,the talk state machine; it takes its frames and relay from adapter modules
 biff.talk_subscription,daemon,application,punt-biff-daemon,operations,,yes,whether the server holds a session's talk subscription
-biff.talk_types,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
-biff.talk_wire,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
 biff.testing,testing,,punt-biff-testing,testing,,no,
 biff.testing.caller,testing,,punt-biff-testing,testing,,no,
 biff.testing.notifications,testing,,punt-biff-testing,testing,,no,
 biff.testing.transcript,testing,,punt-biff-testing,testing,,no,
-biff.tty,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
 biff.typed_yaml,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
-biff.unloggable,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
-biff.unread,core,domain,punt-biff-wire,wire,DP,yes,pure rules or types used by the daemon and by clients
 biff.unread_dir,core,adapters,punt-biff-client,link,MP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.unread_file,core,adapters,punt-biff-client,link,CP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.unread_status,core,domain,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
-biff.unreadable_reply,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
 biff.usage,core,adapters,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
-biff.wall_format,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
-biff.who_columns,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire,core,domain,punt-biff-wire,wire,,no,
+biff.wire._formatting,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.channel_ack_text,core,domain,punt-biff-wire,wire,DM,yes,pure rules or types used by the daemon and by clients
+biff.wire.command_result,core,domain,punt-biff-wire,wire,CDS,yes,pure rules or types used by the daemon and by clients
+biff.wire.config_error,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.config_failure,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.default_port,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.failure_log,core,domain,punt-biff-wire,wire,DM,yes,pure rules or types used by the daemon and by clients
+biff.wire.formatting,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.frame_ack,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
+biff.wire.frame_base,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.frame_client,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
+biff.wire.frame_proof,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
+biff.wire.frame_reply,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.frames,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
+biff.wire.git_root,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.invite_expiry,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.line_notes,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
+biff.wire.line_report,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.log_hint,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
+biff.wire.logging_config,core,domain,punt-biff-wire,wire,CDP,yes,pure rules or types used by the daemon and by clients
+biff.wire.marker_paths,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.models,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.nostr_bech32,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.presence_liveness,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.relay_config_error,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.relay_seed,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.relay_url,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
+biff.wire.repo_label,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.role_entry,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.scrub,core,domain,punt-biff-wire,wire,DS,yes,pure rules or types used by the daemon and by clients
+biff.wire.sender_text,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.session_id,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
+biff.wire.session_record,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
+biff.wire.session_routing,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision,core,domain,punt-biff-wire,wire,,no,
+biff.wire.supervision.backend,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision.diagnosable,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision.errors,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision.health,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision.health_wait,core,domain,punt-biff-wire,wire,CD,yes,pure rules or types used by the daemon and by clients
+biff.wire.supervision.spec,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
+biff.wire.talk_reading,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.talk_types,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.talk_wire,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.tty,core,domain,punt-biff-wire,wire,CDLMPST,yes,pure rules or types used by the daemon and by clients
+biff.wire.unloggable,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
+biff.wire.unread,core,domain,punt-biff-wire,wire,DP,yes,pure rules or types used by the daemon and by clients
+biff.wire.unreadable_reply,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.wall_format,core,domain,punt-biff-wire,wire,CDM,yes,pure rules or types used by the daemon and by clients
+biff.wire.who_columns,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.wtmp_reader,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.yaml_config_files,core,adapters,punt-biff-cli,commands,C,no,

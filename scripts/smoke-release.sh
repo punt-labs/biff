@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Install and exercise a release wheel without using the checkout or a relay.
-# Usage: bash scripts/smoke-release.sh candidate VERSION WHEEL
+# Usage: bash scripts/smoke-release.sh candidate VERSION WHEEL...
 #        bash scripts/smoke-release.sh published VERSION
 set -euo pipefail
 
 usage() {
-  printf '%s\n' 'Usage: smoke-release.sh candidate VERSION WHEEL | published VERSION'
+  printf '%s\n' 'Usage: smoke-release.sh candidate VERSION WHEEL... | published VERSION'
 }
 
 fail() {
@@ -20,19 +20,23 @@ fi
 channel="release"
 version=${2:-}
 case "${1:-}:$#" in
-  candidate:3)
-    channel="candidate wheel"
-    wheel_dir=$(cd -- "$(dirname -- "$3")" && pwd -P) || fail "Cannot resolve the candidate wheel path"
-    package="$wheel_dir/$(basename -- "$3")"
-    [[ -f "$package" && "$package" == *.whl ]] || fail "Expected an existing wheel"
+  candidate:[0-2])
+    channel="candidate wheels"
+    fail "Pass the candidate wheels: punt-biff and every distribution it needs"
     ;;
   candidate:*)
-    channel="candidate wheel"
-    fail "Pass exactly one candidate wheel"
+    channel="candidate wheels"
+    packages=()
+    for wheel in "${@:3}"; do
+      wheel_dir=$(cd -- "$(dirname -- "$wheel")" && pwd -P) || fail "Cannot resolve the candidate wheel path"
+      resolved="$wheel_dir/$(basename -- "$wheel")"
+      [[ -f "$resolved" && "$resolved" == *.whl ]] || fail "Expected an existing wheel"
+      packages+=("$resolved")
+    done
     ;;
   published:2)
     channel="production PyPI"
-    package="punt-biff==$version"
+    packages=("punt-biff==$version")
     ;;
   *)
     usage >&2
@@ -60,14 +64,14 @@ python="$work/venv/bin/python"
 install=("${clean[@]}" "$uv_bin" --no-config pip install --quiet --python "$python" --default-index https://pypi.org/simple/)
 if [[ "$channel" == "production PyPI" ]]; then
   for attempt in {1..5}; do
-    if "${install[@]}" --refresh-package punt-biff --only-binary punt-biff "$package" packaging; then
+    if "${install[@]}" --refresh-package punt-biff --only-binary punt-biff "${packages[@]}" packaging; then
       break
     fi
     [[ "$attempt" != 5 ]] || fail "Could not install the tagged version from PyPI"
     sleep 15
   done
 else
-  "${install[@]}" "$package" packaging
+  "${install[@]}" "${packages[@]}" packaging
 fi
 
 # A fresh HOME and git repo with no relay configured, so the CLI and the MCP

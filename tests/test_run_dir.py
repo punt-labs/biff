@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.default_port import DEFAULT_PORT
 from biff.run_dir import RunDir
+from biff.wire.default_port import DEFAULT_PORT
 
 
 def _mode(path: Path) -> int:

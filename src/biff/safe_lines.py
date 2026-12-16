@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Self, final
 
-from biff._formatting import terminal_safe
+from biff.wire._formatting import terminal_safe
 
 __all__ = ["SafeLines"]
 

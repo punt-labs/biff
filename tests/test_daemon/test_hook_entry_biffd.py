@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from biff.relay import LocalRelay
 from biff.session_handle import SessionHandleStore
-from biff.session_routing import SessionRouting
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness

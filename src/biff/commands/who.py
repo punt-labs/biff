@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
-from biff.formatting import format_who, log_dead_sessions
-from biff.presence_liveness import live_sessions
+from biff.wire.command_result import CommandResult
+from biff.wire.formatting import format_who, log_dead_sessions
+from biff.wire.presence_liveness import live_sessions
 
 
 async def who(ctx: CliContext) -> CommandResult:

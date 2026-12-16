@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from biff._cli_runtime import CliInvocation
 from biff.enablement import RepoEnablement
 from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
-from biff.marker_paths import Scope
 from biff.repo_toggle import EnablementToggle
+from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path

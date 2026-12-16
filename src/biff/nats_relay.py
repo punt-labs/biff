@@ -49,7 +49,11 @@ from pydantic import ValidationError
 
 from biff.channel_check_pending import CheckRefusal, PendingCheck
 from biff.channel_check_wire import CheckWire
-from biff.models import (
+from biff.nats_connection import NatsSupport
+from biff.nats_inbox_fetch import InboxFetch
+from biff.nats_missing import MissingStore, StoreMissingError
+from biff.session_edit import SessionChangedError, SessionEdit
+from biff.wire.models import (
     Message,
     RelayAuth,
     RelayConnectError,
@@ -58,12 +62,8 @@ from biff.models import (
     UserSession,
     WallPost,
 )
-from biff.nats_connection import NatsSupport
-from biff.nats_inbox_fetch import InboxFetch
-from biff.nats_missing import MissingStore, StoreMissingError
-from biff.scrub import Scrub
-from biff.session_edit import SessionChangedError, SessionEdit
-from biff.tty import (
+from biff.wire.scrub import Scrub
+from biff.wire.tty import (
     SID_HINT_NAMESPACE,
     build_session_key,
     validate_reclaimable_name,
@@ -421,12 +421,11 @@ class NatsRelay(InboxFetch):
             msg = f"NatsRelay() got unexpected keyword options: {sorted(unknown)}"
             raise TypeError(msg)
         stream_prefix = options.get("stream_prefix", _DEFAULT_STREAM_PREFIX)
-        repo_name = options.get("repo_name", "_default")
+        self._repo_name = repo_name = options.get("repo_name", "_default")
         self._url = url
         self._auth = auth
         self._tls_handshake_first = options.get("tls_handshake_first", False)
         self._name = options.get("name", "biff")
-        self._repo_name = repo_name
         # Validate stream_prefix — must be a simple alphanumeric-dash token.
         # Dots, wildcards, or spaces would break NATS subject routing.
         if not stream_prefix or not all(c.isalnum() or c == "-" for c in stream_prefix):

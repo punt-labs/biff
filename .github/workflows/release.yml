@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv build
+      - run: uv build --all-packages
       - run: uvx twine check dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -162,18 +162,25 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Fetch and verify this run's wheel from TestPyPI
+      - name: Fetch and verify this run's wheels from TestPyPI
         # Verify before installing: a wheel can carry .pth files that run at
         # every Python start, so nothing from TestPyPI is installed until its
         # bytes match this run's build. skip-existing keeps reruns working;
         # the hash comparison keeps them honest. Standard library only; no
         # package code runs here. Tested in tests/test_verify_testpypi.py.
-        run: python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" dist verified
+        # The verifier checks every file in its dist directory against one
+        # TestPyPI project, so each distribution gets its own directory.
+        run: |
+          mkdir -p split/punt-biff split/punt-biff-wire verified
+          mv dist/punt_biff_wire-* split/punt-biff-wire/
+          mv dist/punt_biff-* split/punt-biff/
+          python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" split/punt-biff verified/punt-biff
+          python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" split/punt-biff-wire verified/punt-biff-wire
       - name: Smoke-test the verified wheel in a clean environment
         # Installs only the verified wheel plus dependencies from PyPI into a
         # fresh venv, HOME and git repo, then sends and reads a message through
         # the installed CLI and the installed MCP server.
-        run: bash scripts/smoke-release.sh candidate "${GITHUB_REF_NAME#v}" verified/*.whl
+        run: bash scripts/smoke-release.sh candidate "${GITHUB_REF_NAME#v}" verified/*/*.whl
 
   pypi:
     needs: [test-install, relay-image-test]

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from biff.config import _extract_peers, _extract_team  # pyright: ignore[reportPrivateUsage]
-from biff.models import RelayAuth
 from biff.relay_config import RelayLayers
+from biff.wire.models import RelayAuth
 
 
 def extract_biff_fields(

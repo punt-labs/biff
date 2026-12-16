@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.client.connection import DaemonClient
-    from biff.models import SessionEvent
+    from biff.wire.models import SessionEvent
     from tests.test_daemon.conftest import Harness
 
 __all__ = [

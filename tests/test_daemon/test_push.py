@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
     from pathlib import Path
 
-    from biff.frames import Event
+    from biff.wire.frames import Event
     from tests.test_daemon.conftest import Harness
 
 _SOON = 2.0

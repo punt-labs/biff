@@ -13,8 +13,8 @@ from biff.server.channel_reading import Reading
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from biff.frames import Event
     from biff.server.arrivals_snapshot import ArrivalsSnapshot
+    from biff.wire.frames import Event
 
 __all__ = ["DaemonArrivals", "DaemonGate"]
 

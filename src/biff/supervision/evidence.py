@@ -6,13 +6,13 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Final, Self, final
 
-from biff.supervision.diagnosable import Diagnosable, PidReporting
-from biff.supervision.errors import ServiceActionFailedError
+from biff.wire.supervision.diagnosable import Diagnosable, PidReporting
+from biff.wire.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.supervision.backend import ServiceBackend
+    from biff.wire.supervision.backend import ServiceBackend
 
 __all__ = ["SupervisorEvidence"]
 

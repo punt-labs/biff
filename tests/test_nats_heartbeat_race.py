@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from nats.js.errors import KeyWrongLastSequenceError
 
-from biff.models import UserSession
 from biff.nats_relay import NatsRelay
+from biff.wire.models import UserSession
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff._formatting import terminal_safe
-from biff.formatting import sanitized_sender
+from biff.wire._formatting import terminal_safe
+from biff.wire.formatting import sanitized_sender
 
 if TYPE_CHECKING:
-    from biff.models import WallPost
+    from biff.wire.models import WallPost
 
 __all__ = ["VoxWallVoice"]
 

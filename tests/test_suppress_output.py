@@ -19,10 +19,10 @@ from biff.cli_context import CliContext
 from biff.commands._messaging import Delivery
 from biff.commands._talk_target import TalkTarget
 from biff.commands.write_routing import WriteRouter
-from biff.formatting import format_talk_echo, format_who
-from biff.models import BiffConfig, UserSession, WallPost
 from biff.relay import LocalRelay
-from biff.wall_format import format_wall_confirmation
+from biff.wire.formatting import format_talk_echo, format_who
+from biff.wire.models import BiffConfig, UserSession, WallPost
+from biff.wire.wall_format import format_wall_confirmation
 
 HOOK = str(
     Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "suppress-output.sh"

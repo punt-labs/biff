@@ -8,7 +8,7 @@ from typing import final
 from biff._stdlib import expand_bead_id
 from biff.git_repo import get_repo_common_root
 from biff.markers import clear_plan_marker, write_plan_marker
-from biff.session_routing import ID_RE
+from biff.wire.session_routing import ID_RE
 
 __all__ = ["PlanMarker"]
 

@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.cli_context import CliContext
-from biff.command_result import CommandResult
 from biff.history_format import format_last, pair_events
-from biff.tty import build_session_key
+from biff.wire.command_result import CommandResult
+from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:
-    from biff.models import SessionEvent
+    from biff.wire.models import SessionEvent
 
 
 def _entry(

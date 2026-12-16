@@ -15,11 +15,11 @@ import pytest
 
 from biff.cli_context import CliContext
 from biff.commands.talk_read import TalkReadout
-from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.talk_handoff import Handoff
 from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
+from biff.wire.models import BiffConfig
 from tests._unused import unused
 
 if TYPE_CHECKING:

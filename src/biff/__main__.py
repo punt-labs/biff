@@ -39,9 +39,9 @@ from biff.cli_talk import TalkConversation
 from biff.cli_watch import WatchCommand
 from biff.client.environment import ClientEnvironment
 from biff.doctor import installed_plugin_version
-from biff.git_root import find_git_root
-from biff.marker_paths import Scope
 from biff.safe_lines import SafeLines
+from biff.wire.git_root import find_git_root
+from biff.wire.marker_paths import Scope
 
 logger = logging.getLogger(__name__)
 

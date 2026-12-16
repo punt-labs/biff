@@ -15,15 +15,15 @@ from biff.daemon.durable_file import UnsyncedError, replace_durably
 from biff.daemon.refusal import RefusalError
 from biff.daemon.session_key import SessionKey
 from biff.daemon.unread_files import UnreadFiles
-from biff.frame_client import ClientType, Hello
-from biff.frame_reply import ErrorCode
 from biff.harness_record_port import KeptSession
-from biff.relay_seed import NO_RELAY_SETTINGS
+from biff.wire.frame_client import ClientType, Hello
+from biff.wire.frame_reply import ErrorCode
+from biff.wire.relay_seed import NO_RELAY_SETTINGS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from biff.relay_seed import RelaySeed
+    from biff.wire.relay_seed import RelaySeed
 
 __all__ = ["HarnessRecords", "KeptSession"]
 

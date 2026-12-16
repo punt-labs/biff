@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Final, final
 from urllib.parse import unquote, urlsplit
 
 from biff.client.secret_text import SecretText
-from biff.relay_seed import (
+from biff.wire.relay_seed import (
     MIN_SECRET_LENGTH,
     RELAY_VARIABLES,
     UNPROTECTED_BELOW,

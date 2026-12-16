@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.models import RelayAuth
-from biff.relay_seed import RelayConflictError, RelaySeed
+from biff.wire.models import RelayAuth
+from biff.wire.relay_seed import RelayConflictError, RelaySeed
 
 _URL = {"BIFF_RELAY_URL": "nats://relay.invalid:4222"}
 _ELSEWHERE = "nats://elsewhere:4222"

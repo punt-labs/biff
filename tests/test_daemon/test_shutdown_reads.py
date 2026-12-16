@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from biff.models import Message
+    from biff.wire.models import Message
     from tests.test_daemon.conftest import Harness
 
 _WAIT = 3.0

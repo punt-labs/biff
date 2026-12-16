@@ -11,8 +11,8 @@ from biff.supervision.launchd import LaunchdBackend
 from biff.supervision.systemd import SystemdBackend
 
 if TYPE_CHECKING:
-    from biff.supervision.backend import ServiceBackend
-    from biff.supervision.spec import ServiceSpec
+    from biff.wire.supervision.backend import ServiceBackend
+    from biff.wire.supervision.spec import ServiceSpec
 
 __all__ = ["Detection", "ServiceHost"]
 

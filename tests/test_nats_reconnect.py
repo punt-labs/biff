@@ -20,9 +20,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.js.errors import BucketNotFoundError, KeyNotFoundError, NotFoundError
 
-from biff.models import RelayConnectError, UserSession
 from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay
 from biff.nats_teardown import NatsTeardown
+from biff.wire.models import RelayConnectError, UserSession
 
 _LOGGER_NAME = "biff.nats_relay"
 

@@ -3,7 +3,7 @@
 The MCP ``talk``/``talk_end`` tools and the REPL modal loop both drive the same
 ephemeral :class:`~biff.talk_state.TalkState`. Each state-changing talk action
 is an async function returning
-:class:`~biff.command_result.CommandResult`; the MCP tool wraps each call with
+:class:`~biff.wire.command_result.CommandResult`; the MCP tool wraps each call with
 a ``refresh_talk`` description push, and the REPL wraps them in its interactive
 prompt/plan/modal-loop shell (DES-022).
 
@@ -18,22 +18,22 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff.command_result import CommandResult
 from biff.commands._talk_accept import Acceptance
 from biff.commands._talk_invite import Invitation
 from biff.commands._talk_target import TalkTarget
-from biff.formatting import format_talk_echo
-from biff.line_notes import LineNotes
 from biff.relay_errors import RELAY_ERRORS
 from biff.talk_handoff import Handoff
-from biff.talk_types import TalkPhase
-from biff.tty import parse_address
+from biff.wire.command_result import CommandResult
+from biff.wire.formatting import format_talk_echo
+from biff.wire.line_notes import LineNotes
+from biff.wire.talk_types import TalkPhase
+from biff.wire.tty import parse_address
 
 if TYPE_CHECKING:
-    from biff.models import BiffConfig
     from biff.relay_port import Relay
     from biff.talk_outbox import Outbox, Outgoing
     from biff.talk_state import TalkState
+    from biff.wire.models import BiffConfig
 
 logger = logging.getLogger(__name__)
 

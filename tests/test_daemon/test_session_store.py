@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from biff.daemon.session_store import CliSessionStore
-from biff.session_record import CliSessionEndedError, CliSessionRecord
-from biff.session_routing import SessionIdError
+from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
+from biff.wire.session_routing import SessionIdError
 from tests.test_daemon.session_records import T0, T1, T2, new_record
 
 

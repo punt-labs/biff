@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 
-from biff.line_report import LineReport
 from biff.talk_handoff import Handoff
 from biff.talk_lines import TalkLines
 from biff.talk_outbox import Outgoing
+from biff.wire.line_report import LineReport
 
 
 class _Publish:

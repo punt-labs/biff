@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.command_result import CommandResult
 from biff.commands.inbox import Inbox
 from biff.history_format import format_read
+from biff.wire.command_result import CommandResult
 
 if TYPE_CHECKING:
     from biff.cli_context import CliContext

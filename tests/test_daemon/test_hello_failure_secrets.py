@@ -13,7 +13,7 @@ from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
     from biff.daemon.relays import ResolvedSession
-    from biff.frame_client import Hello
+    from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
 _Q: Final = "QZXJ7WKVPM9R"

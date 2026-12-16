@@ -39,7 +39,6 @@ from mcp.types import (
 )
 from typer.testing import CliRunner
 
-from biff import failure_log
 from biff.__main__ import app
 from biff.channel_unavailable import ChannelUnavailableError
 from biff.server import channel, channel_server, handshake_delivery
@@ -54,6 +53,7 @@ from biff.server.channel_instructions import INSTRUCTIONS
 from biff.server.channel_server import ChannelServer, _HandshakeOnly
 from biff.server.handshake_delivery import HandshakeDelivery
 from biff.server.session_capture import SessionCaptureMiddleware
+from biff.wire import failure_log
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
 from tests._trust_phrases import assert_no_trust_phrase

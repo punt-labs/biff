@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from biff.cli_context import CliContext
-from biff.models import BiffConfig
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.talk_types import TalkPhase
+from biff.wire.models import BiffConfig
+from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     from pathlib import Path

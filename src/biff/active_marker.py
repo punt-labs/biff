@@ -6,7 +6,7 @@ import logging
 from typing import Self, final
 
 from biff._stdlib import active_dir
-from biff.unloggable import UnloggableError
+from biff.wire.unloggable import UnloggableError
 
 __all__ = ["ActiveMarker"]
 

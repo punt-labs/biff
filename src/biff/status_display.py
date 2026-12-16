@@ -5,12 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from biff.models import UnreadSummary
 from biff.unread_status import UnreadStatus
+from biff.wire.models import UnreadSummary
 
 if TYPE_CHECKING:
     from biff.display_queue import DisplayQueue
-    from biff.models import BiffConfig, WallPost
+    from biff.wire.models import BiffConfig, WallPost
 
 __all__ = ["StatusDisplay", "StatusFileWriter", "StatusSubject", "WallVoice"]
 

@@ -18,10 +18,10 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from biff.config_failure import ConfigFailure
-from biff.git_root import find_git_root
 from biff.plugins.contract import CheckResult
-from biff.scrub import Scrub
+from biff.wire.config_failure import ConfigFailure
+from biff.wire.git_root import find_git_root
+from biff.wire.scrub import Scrub
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
