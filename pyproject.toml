@@ -132,7 +132,7 @@ ignore = [
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["FBT", "PLC0415"]
-"src/biff/doctor.py" = ["FBT", "S603", "PLC0415"]
+"src/biff/doctor.py" = ["S603"]
 "src/biff/supervision/runner.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
 "src/biff/nostr_directory.py" = ["S603"]
@@ -944,7 +944,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 53
+allow = 51
 
 [tool.pytest.ini_options]
 minversion = "8.0"

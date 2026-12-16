@@ -1,12 +1,12 @@
 {
-  "total": 53,
+  "total": 51,
   "by_category": {
     "noqa": 25,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 10,
     "file_level": 1,
-    "per_file_ignores": 17
+    "per_file_ignores": 15
   },
   "by_file": {
     "src/biff/_stdlib.py": {
@@ -20,7 +20,7 @@
     },
     "src/biff/doctor.py": {
       "noqa": 1,
-      "per_file_ignores": 3
+      "per_file_ignores": 1
     },
     "src/biff/git_repo.py": {
       "noqa": 2
@@ -95,5 +95,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:22:18Z"
+  "updated_at": "2026-12-16T05:31:04Z"
 }
