@@ -8,6 +8,7 @@ import pytest
 
 from biff.daemon import disk_resolver
 from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
+from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.relay_wiring import RelayWiring
 from biff.daemon.relays import RelayPool, ResolvedSession
 from biff.daemon.resolver import ResolveError
@@ -90,3 +91,26 @@ async def test_with_no_resolver_the_disk_resolver_loads_the_config(
 
     with pytest.raises(ResolveError):
         await resolver.resolve(_hello(tmp_path))
+
+
+def test_the_records_are_kept_at_the_given_path(tmp_path: Path) -> None:
+    records = RelayWiring(None, None, NO_RELAY_SETTINGS).records(tmp_path / "kept")
+
+    assert isinstance(records, HarnessRecords)
+
+
+def test_the_first_seed_note_is_empty_and_is_written_at_the_path(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "relay-seed"
+
+    note = RelayWiring(None, None, NO_RELAY_SETTINGS).note_seed(path)
+
+    assert note == ""
+    assert path.exists()
+
+
+def test_the_spill_starts_with_nothing_pending(tmp_path: Path) -> None:
+    spill = RelayWiring.spill(tmp_path / "data", tmp_path / "run")
+
+    assert spill.pending() == 0

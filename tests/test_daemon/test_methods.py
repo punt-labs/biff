@@ -10,7 +10,6 @@ from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import Methods
 from biff.daemon.params import Params
 from biff.daemon.refusal import RefusalError
-from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_store import CliSessionStore
 from biff.daemon.sessions import SessionTable
 from biff.frame_reply import ErrorCode
@@ -72,9 +71,7 @@ def test_every_command_object_is_a_method(tmp_path: Path) -> None:
         org_refresh_interval=1.0,
         records=HarnessRecords(tmp_path / "harness-sessions"),
     )
-    methods = Methods(
-        SessionMethods(CliSessionStore(tmp_path), live), annotate_status=lambda r: r
-    )
+    methods = Methods(CliSessionStore(tmp_path), live, annotate_status=lambda r: r)
     assert set(methods.names) == {
         "who",
         "finger",

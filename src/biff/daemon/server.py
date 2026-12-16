@@ -17,15 +17,11 @@ from typing import TYPE_CHECKING, Self, final
 from biff.daemon.connection import ConnectionHandler
 from biff.daemon.core import DaemonCore
 from biff.daemon.handback import Handback
-from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.methods import Methods
 from biff.daemon.periodic_sweep import PeriodicSweep
 from biff.daemon.relay_wiring import RelayWiring
-from biff.daemon.seed_record import SeedRecord
-from biff.daemon.session_methods import SessionMethods
 from biff.daemon.session_restore import SessionRestore
 from biff.daemon.sessions import SessionTable
-from biff.daemon.spill_wiring import SpillWiring
 from biff.daemon.tasks import spawn_supervised
 from biff.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
@@ -106,6 +102,7 @@ class BiffDaemon:
         "_spill_task",
         "_started",
         "_sweeper",
+        "_wiring",
     )
 
     _run_dir: RunDir
@@ -118,6 +115,7 @@ class BiffDaemon:
     _server: Server | None
     _started: float
     _sweeper: PeriodicSweep
+    _wiring: RelayWiring
 
     def __new__(
         cls,
@@ -141,10 +139,11 @@ class BiffDaemon:
         self._port = port
         relay_seed = relays.relay_seed
         wiring = RelayWiring(relays.resolver, relays.relay_factory, relay_seed)
+        self._wiring = wiring
         resolver = wiring.resolver()
         pool = wiring.pool()
-        records = HarnessRecords(sessions.root.parent / "harness-sessions", relay_seed)
-        spill = SpillWiring(sessions.root.parent, run_dir.path).build()
+        records = wiring.records(sessions.root.parent / "harness-sessions")
+        spill = wiring.spill(sessions.root.parent, run_dir.path)
         live = SessionTable(
             heartbeat_interval=timings.heartbeat_interval,
             org_refresh_interval=timings.org_refresh_interval,
@@ -155,7 +154,8 @@ class BiffDaemon:
             pool=pool,
             sessions=live,
             methods=Methods(
-                SessionMethods(sessions, live),
+                sessions,
+                live,
                 timings.read_budget,
                 annotate_status=spill.annotate,
             ),
@@ -210,9 +210,7 @@ class BiffDaemon:
         """Restore the sessions, bind the listener and record its port."""
         await self._restore.run()
         handler = ConnectionHandler(self._run_dir.ensure_token(), self._core)
-        self._seed_note = SeedRecord(self._run_dir.path / "relay-seed").record(
-            self._core.relay_seed
-        )
+        self._seed_note = self._wiring.note_seed(self._run_dir.path / "relay-seed")
         if self._seed_note:
             logger.warning("biffd %s", self._seed_note)
         self._server = await ConnectionHandler.listen(
