@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Self, cast
 
 import pytest
 
-from biff.server import entrypoints
-from biff.server.entrypoints import McpServerOptions
+from biff.mcp import entrypoints
+from biff.mcp.entrypoints import McpServerOptions
 
 if TYPE_CHECKING:
     from biff.client.config_files_port import ConfigFiles

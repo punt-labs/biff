@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from biff.client.errors import ConnectionLostError
-from biff.server.mcp_link import MailSettlement
+from biff.mcp.mcp_link import MailSettlement
 
 if TYPE_CHECKING:
     import pytest

@@ -11,9 +11,9 @@ from fastmcp.client.transports import FastMCPTransport
 
 from biff.client.errors import DaemonError
 from biff.integration import vox
-from biff.server import app
-from biff.server.server_factory import ServerFactory
-from biff.server.state import ServerState
+from biff.mcp import app
+from biff.mcp.server_factory import ServerFactory
+from biff.mcp.state import ServerState
 from biff.testing.caller import StampedClient
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import BiffConfig
@@ -69,7 +69,7 @@ async def test_a_watcher_that_failed_is_logged_without_biffds_words(
         raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
 
     monkeypatch.setattr(app.LiveSession, "watch_enablement", failing)
-    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.app"):
         async with StampedClient(
             FastMCPTransport(ServerFactory.create_server(following))
         ):
@@ -97,7 +97,7 @@ async def test_a_watcher_failure_is_logged_while_the_server_still_runs(
         raise DaemonError(ErrorCode.SESSION_CONFLICT, "belongs to private-login")
 
     monkeypatch.setattr(app.LiveSession, "watch_enablement", failing)
-    with caplog.at_level(logging.WARNING, logger="biff.server.app"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.app"):
         async with StampedClient(
             FastMCPTransport(ServerFactory.create_server(following))
         ):

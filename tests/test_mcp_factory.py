@@ -16,8 +16,8 @@ from biff._cli_runtime import CliInvocation
 from biff.cli_display import status_display
 from biff.client.caller_identity import CallerIdentity
 from biff.client.unread_dir import UNREAD_DIR
-from biff.server.caller_policy import CallerPolicy
-from biff.server.entrypoints import McpServerOptions
+from biff.mcp.caller_policy import CallerPolicy
+from biff.mcp.entrypoints import McpServerOptions
 from biff.wire.models import BiffConfig
 from biff.yaml_config_files import YamlConfigFiles
 from tests._daemon_rig import REPO, DaemonRig, config, rig
@@ -27,7 +27,7 @@ __all__ = ["config", "rig"]
 
 @pytest.mark.usefixtures("tmp_path")
 def test_factory_creates_an_unbound_state_with_the_unread_directory() -> None:
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
         )
@@ -40,7 +40,7 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory() -> None:
 @pytest.mark.usefixtures("tmp_path")
 def test_factory_hands_the_cli_toggle_to_the_server_state() -> None:
     toggle = CliInvocation.repo_toggle()
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             toggle, YamlConfigFiles(), status_display()
         )
@@ -50,7 +50,7 @@ def test_factory_hands_the_cli_toggle_to_the_server_state() -> None:
 @pytest.mark.usefixtures("tmp_path")
 def test_factory_hands_the_cli_display_to_the_server_state() -> None:
     display = status_display()
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             CliInvocation.repo_toggle(), YamlConfigFiles(), display
         )
@@ -69,7 +69,7 @@ def test_default_caller_uses_startup_session_and_explicit_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "startup-session")
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="devin").create_server(
             CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
         )
@@ -103,7 +103,7 @@ def test_default_caller_has_no_new_flag() -> None:
 
 @pytest.mark.usefixtures("tmp_path")
 def test_explicit_user_gets_fresh_session_without_environment() -> None:
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         options = McpServerOptions(user="devin")
         options.create_server(
             CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
@@ -120,7 +120,7 @@ def test_explicit_user_gets_fresh_session_without_environment() -> None:
 
 @pytest.mark.usefixtures("tmp_path")
 def test_inferred_default_user_does_not_enable_unstamped_calls() -> None:
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user=None).create_server(
             CliInvocation.repo_toggle(),
             YamlConfigFiles(),
@@ -155,9 +155,7 @@ async def test_session_setup_logs_no_identity(
 
     # biffd's own log keeps the reason for its operator; this process's log is
     # what a person attaches to a report, and the tool error already says why.
-    messages = [
-        r.getMessage() for r in caplog.records if r.name.startswith("biff.server")
-    ]
+    messages = [r.getMessage() for r in caplog.records if r.name.startswith("biff.mcp")]
     assert any("biffd has not accepted this session" in m for m in messages)
     assert all("private-login" not in m and "Private Person" not in m for m in messages)
 
@@ -180,18 +178,18 @@ async def test_session_setup_with_the_feed_on_logs_no_other_users_words(
     ):
         await intruder.call("who")
     for _ in range(300):  # the feed opens its own connection once bound
-        if any(r.name == "biff.server.daemon_channel" for r in caplog.records):
+        if any(r.name == "biff.mcp.daemon_channel" for r in caplog.records):
             break
         await asyncio.sleep(0.01)
 
-    feed = [r for r in caplog.records if r.name == "biff.server.daemon_channel"]
+    feed = [r for r in caplog.records if r.name == "biff.mcp.daemon_channel"]
     assert feed, "the feed never logged its refusal"
     # This process's own log, messages and tracebacks formatted; biffd's log
     # (``biff.daemon``) is its operator's and keeps the reason.
     ours = "\n".join(
         caplog.handler.format(r)
         for r in caplog.records
-        if r.name.startswith("biff.server")
+        if r.name.startswith("biff.mcp")
     )
     assert "private-login" not in ours
     assert "Private Person" not in ours
@@ -201,7 +199,7 @@ async def test_session_setup_with_the_feed_on_logs_no_other_users_words(
 @pytest.mark.usefixtures("tmp_path")
 def test_factory_hands_the_cli_config_files_to_the_server_state() -> None:
     config_files = YamlConfigFiles()
-    with patch("biff.server.mcp_assembly.ServerFactory.create_server") as server:
+    with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             CliInvocation.repo_toggle(), config_files, status_display()
         )

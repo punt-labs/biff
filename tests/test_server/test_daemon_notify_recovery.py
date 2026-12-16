@@ -20,9 +20,9 @@ import pytest
 from fastmcp.server.context import _current_context
 from mcp.server.session import ServerSession
 
-from biff.server import handshake_delivery
-from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
+from biff.mcp import handshake_delivery
+from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.wall_description import WALL_BASE_DESCRIPTION
 from tests.test_server.test_daemon_descriptions import _Rig, _silent, _snapshot
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ class _InRequest:
 
 def _in_request(monkeypatch: pytest.MonkeyPatch) -> _InRequest:
     context = _InRequest()
-    monkeypatch.setattr("biff.server.handshake_delivery.get_context", lambda: context)
+    monkeypatch.setattr("biff.mcp.handshake_delivery.get_context", lambda: context)
     return context
 
 

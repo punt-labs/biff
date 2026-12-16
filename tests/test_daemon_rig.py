@@ -12,7 +12,7 @@ from fastmcp.exceptions import ToolError
 from biff.client.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.daemon.stores.server import BiffDaemon
-from biff.server.mcp_link import McpLink
+from biff.mcp.mcp_link import McpLink
 from biff.testing import NotificationTracker, RecordingClient
 from biff.testing.caller import StampedClient, caller_for
 from biff.wire.models import BiffConfig
@@ -43,7 +43,7 @@ from tests._transcripts import saved_transcripts
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
     from biff.testing import Transcript
 
 __all__ = [

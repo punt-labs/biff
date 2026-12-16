@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from biff.mcp.tools.poll_config import _parse_interval
 from biff.relay import LocalRelay
-from biff.server.tools.poll_config import _parse_interval
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonCaller, DaemonRig, rig, running
 

@@ -21,7 +21,7 @@ from tests._daemon_rig import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 __all__ = ["eric", "kai", "rig", "shared_data_dir", "state"]
 

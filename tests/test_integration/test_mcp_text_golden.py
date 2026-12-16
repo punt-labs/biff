@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
+from biff.mcp.daemon_channel_tools import DaemonChannelAck
 from biff.relay import LocalRelay
-from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.testing import RecordingClient
 from biff.wire.channel_ack_text import NOT_ACCEPTED
 from biff.wire.models import BiffConfig
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
     from biff.daemon.stores.channel_check_pending import PendingCheck
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 _NOPE = "nope"
 

@@ -11,14 +11,14 @@ import anyio
 from mcp.server.session import ServerSession
 from mcp.shared.message import SessionMessage
 
-from biff.channel_unavailable import ChannelUnavailableError
 from biff.client.unread_file import write_unread_file
 from biff.client.unread_status import UnreadStatus
+from biff.mcp import channel
+from biff.mcp.channel import ChannelLink
+from biff.mcp.channel_unavailable import ChannelUnavailableError
+from biff.mcp.handshake_delivery import HandshakeDelivery
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
-from biff.server import channel
-from biff.server.channel import ChannelLink
-from biff.server.handshake_delivery import HandshakeDelivery
 from biff.wire.models import Message, UnreadSummary
 
 if TYPE_CHECKING:

@@ -37,11 +37,11 @@ from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.stores.server import ATTACH_SECONDS, REQUEST_SECONDS, BiffDaemon
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink
+from biff.mcp.server_factory import ServerFactory
+from biff.mcp.state import ServerState
 from biff.relay import LocalRelay
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink
-from biff.server.server_factory import ServerFactory
-from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to, caller_for
 from biff.wire.models import BiffConfig
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from biff.client.caller_identity import CallerIdentity
     from biff.client.held_reply import HeldReply
     from biff.daemon.domain.relay_port import Relay
-    from biff.server.channel_server import ChannelServer
+    from biff.mcp.channel_server import ChannelServer
     from biff.testing import NotificationTracker
     from biff.wire.frame_client import Hello
     from tests._state import StateFields

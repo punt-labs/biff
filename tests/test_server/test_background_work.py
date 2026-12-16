@@ -9,14 +9,14 @@ from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from biff.server.background_work import BackgroundWork
-from biff.server.handshake_delivery import HandshakeDelivery
+from biff.mcp.background_work import BackgroundWork
+from biff.mcp.handshake_delivery import HandshakeDelivery
 
 if TYPE_CHECKING:
     import pytest
 
 _REQUEST: ContextVar[object] = ContextVar("request")
-_HERE = "biff.server.background_work"
+_HERE = "biff.mcp.background_work"
 
 
 async def _settle() -> None:

@@ -1,10 +1,10 @@
-"""Tests for ``biff.channel_unavailable``."""
+"""Tests for ``biff.mcp.channel_unavailable``."""
 
 from __future__ import annotations
 
 import pytest
 
-from biff.channel_unavailable import ChannelUnavailableError
+from biff.mcp.channel_unavailable import ChannelUnavailableError
 
 
 def test_the_error_carries_its_reason() -> None:

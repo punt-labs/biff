@@ -40,19 +40,19 @@ from mcp.types import (
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.channel_unavailable import ChannelUnavailableError
-from biff.server import channel, channel_server, handshake_delivery
-from biff.server.channel import (
+from biff.mcp import channel, channel_server, handshake_delivery
+from biff.mcp.channel import (
     CHANNEL_METHOD,
     CHANNEL_MODE_VARIABLE,
     ChannelLink,
     take_channel_mode,
 )
-from biff.server.channel_handshake import ChannelHandshake
-from biff.server.channel_instructions import INSTRUCTIONS
-from biff.server.channel_server import ChannelServer, _HandshakeOnly
-from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.session_capture import SessionCaptureMiddleware
+from biff.mcp.channel_handshake import ChannelHandshake
+from biff.mcp.channel_instructions import INSTRUCTIONS
+from biff.mcp.channel_server import ChannelServer, _HandshakeOnly
+from biff.mcp.channel_unavailable import ChannelUnavailableError
+from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.session_capture import SessionCaptureMiddleware
 from biff.wire import failure_log
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
@@ -609,13 +609,13 @@ class TestMcpEntry:
 
         with (
             patch(
-                "biff.server.mcp_assembly.ServerFactory.create_server",
+                "biff.mcp.mcp_assembly.ServerFactory.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
-            patch("biff.server.launch.StateBlueprint.build"),
-            patch("biff.server.mcp_assembly.McpAssembly.answer_from"),
+            patch("biff.mcp.launch.StateBlueprint.build"),
+            patch("biff.mcp.mcp_assembly.McpAssembly.answer_from"),
             patch(
-                "biff.server.entrypoints.load_mcp_config",
+                "biff.mcp.entrypoints.load_mcp_config",
                 return_value=MagicMock(repo_root=None),
             ),
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
@@ -1146,12 +1146,12 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
 
         with (
             patch(
-                "biff.server.mcp_assembly.ServerFactory.create_server",
+                "biff.mcp.mcp_assembly.ServerFactory.create_server",
                 return_value=ChannelServer[object]("biff"),
             ),
-            patch("biff.server.launch.StateBlueprint.build"),
-            patch("biff.server.mcp_assembly.McpAssembly.answer_from"),
-            patch("biff.server.entrypoints.load_mcp_config", side_effect=load_config),
+            patch("biff.mcp.launch.StateBlueprint.build"),
+            patch("biff.mcp.mcp_assembly.McpAssembly.answer_from"),
+            patch("biff.mcp.entrypoints.load_mcp_config", side_effect=load_config),
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
         ):
             assert runner.invoke(app, _SERVER_ARGS).exit_code == 0

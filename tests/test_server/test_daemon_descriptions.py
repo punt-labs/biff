@@ -11,14 +11,14 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.daemon_calls import DaemonCalls
-from biff.server.daemon_descriptions import DaemonDescriptions
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink
-from biff.server.server_factory import ServerFactory
-from biff.server.talk_description import TALK_BASE_DESCRIPTION
-from biff.server.wall_description import WALL_BASE_DESCRIPTION
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.daemon_calls import DaemonCalls
+from biff.mcp.daemon_descriptions import DaemonDescriptions
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink
+from biff.mcp.server_factory import ServerFactory
+from biff.mcp.talk_description import TALK_BASE_DESCRIPTION
+from biff.mcp.wall_description import WALL_BASE_DESCRIPTION
 from biff.wire.models import BiffConfig, WallPost
 from biff.wire.unread import read_session_unread
 from tests._arrivals import QUIET_ARRIVALS
@@ -29,8 +29,8 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.server.mcp_link import Reply
-    from biff.server.state import ServerState
+    from biff.mcp.mcp_link import Reply
+    from biff.mcp.state import ServerState
 
 
 async def _no_biffd(_identity: ClientIdentity) -> DaemonClient:
@@ -162,7 +162,7 @@ async def test_an_invite_that_expired_stops_showing_without_another_event(
     async def expired(_self: DaemonCalls, _method: str) -> Reply:
         return cast("Reply", _Reply())
 
-    monkeypatch.setattr("biff.server.invite_clock.PENDING_INVITE_TTL", 0.2)
+    monkeypatch.setattr("biff.mcp.invite_clock.PENDING_INVITE_TTL", 0.2)
     monkeypatch.setattr(DaemonCalls, "look", expired)
     snapshot = _snapshot(invites=[{"from": "eric", "tty": "tty1"}])
 

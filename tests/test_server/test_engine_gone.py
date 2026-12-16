@@ -24,6 +24,25 @@ DELETED = frozenset(
         "biff.directory_kqueue",
         "biff.local_watch",
         "biff.session_lock",
+        "biff.mcp.channel_arrivals",
+        "biff.mcp.channel_check_sub",
+        "biff.mcp.hook_activity",
+        "biff.mcp.poller_health",
+        "biff.mcp.poller_supervisor",
+        "biff.mcp.wake",
+        "biff.mcp.tools._descriptions",
+        "biff.mcp.tools._session",
+        "biff.mcp.tools._tasks",
+        "biff.mcp.tools.channel_ack",
+        "biff.mcp.tools.finger",
+        "biff.mcp.tools.last",
+        "biff.mcp.tools.mesg",
+        "biff.mcp.tools.messaging",
+        "biff.mcp.tools.plan",
+        "biff.mcp.tools.talk",
+        "biff.mcp.tools.tty",
+        "biff.mcp.tools.wall",
+        "biff.mcp.tools.who",
         "biff.server.channel_arrivals",
         "biff.server.channel_check_sub",
         "biff.server.hook_activity",
@@ -46,13 +65,13 @@ DELETED = frozenset(
     }
 )
 
-# Everything under biff.server.tools that exists, and so may load.
+# Everything under biff.mcp.tools that exists, and so may load.
 TOOLS = frozenset(
     {
-        "biff.server.tools",
-        "biff.server.tools.biff_relay",
-        "biff.server.tools.biff_toggle",
-        "biff.server.tools.poll_config",
+        "biff.mcp.tools",
+        "biff.mcp.tools.biff_relay",
+        "biff.mcp.tools.biff_toggle",
+        "biff.mcp.tools.poll_config",
     }
 )
 
@@ -68,7 +87,7 @@ _SCENARIOS = {
         "import biff.__main__\n"
         "from biff._cli_runtime import CliInvocation\n"
         "from biff.cli_display import status_display\n"
-        "from biff.server.entrypoints import McpServerOptions\n"
+        "from biff.mcp.entrypoints import McpServerOptions\n"
         "from biff.yaml_config_files import YamlConfigFiles\n"
         "McpServerOptions(user='rmh').create_server(\n"
         "    CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()\n"
@@ -105,7 +124,7 @@ def loaded(
 
 
 def _tool_modules(modules: frozenset[str]) -> frozenset[str]:
-    return frozenset(name for name in modules if name.startswith("biff.server.tools"))
+    return frozenset(name for name in modules if name.startswith("biff.mcp.tools"))
 
 
 def test_the_biff_command_loads_no_deleted_module(loaded: frozenset[str]) -> None:
@@ -124,4 +143,12 @@ def test_building_the_server_loads_every_existing_tool_module(
 
 @pytest.mark.parametrize("name", sorted(DELETED))
 def test_no_deleted_module_can_be_imported(name: str) -> None:
-    assert find_spec(name) is None
+    try:
+        spec = find_spec(name)
+    except ModuleNotFoundError:
+        return
+    assert spec is None
+
+
+def test_the_server_package_is_gone_from_every_source_root() -> None:
+    assert find_spec("biff.server") is None

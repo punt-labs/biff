@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.server.wall_description import WallDescription
+from biff.mcp.wall_description import WallDescription
 from biff.wire.models import WallPost
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from biff.channel_timer import OneShotTimer
+from biff.mcp.channel_timer import OneShotTimer
 
 
 class _Work:

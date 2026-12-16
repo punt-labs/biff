@@ -29,13 +29,13 @@ from biff.client.markers import (
     write_wall_marker,
 )
 from biff.daemon.operations.relays import ResolvedSession
+from biff.mcp.daemon_channel_tools import DaemonChannelAck
+from biff.mcp.dormant_guard import DISABLED_NOTICE
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink
+from biff.mcp.process_session import PROCESS_SESSION
+from biff.mcp.server_factory import ServerFactory
 from biff.relay import LocalRelay
-from biff.server.daemon_channel_tools import DaemonChannelAck
-from biff.server.dormant_guard import DISABLED_NOTICE
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink
-from biff.server.process_session import PROCESS_SESSION
-from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient, caller_for
 from biff.wire._stdlib import biff_data_dir
 from biff.wire.git_repo import get_repo_common_root

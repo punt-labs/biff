@@ -6,7 +6,7 @@ plugins:
       enable_inventory: true
       handlers:
         python:
-          paths: [src, packages/punt-biff-wire/src, packages/punt-biff-client/src, packages/punt-biff-daemon/src]
+          paths: [src, packages/punt-biff-wire/src, packages/punt-biff-client/src, packages/punt-biff-daemon/src, packages/punt-biff-mcp/src]
           options:
             docstring_style: google
             show_signature_annotations: true

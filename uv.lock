@@ -15,6 +15,7 @@ members = [
     "punt-biff",
     "punt-biff-client",
     "punt-biff-daemon",
+    "punt-biff-mcp",
     "punt-biff-wire",
 ]
 
@@ -1548,6 +1549,7 @@ dependencies = [
     { name = "psutil" },
     { name = "punt-biff-client" },
     { name = "punt-biff-daemon" },
+    { name = "punt-biff-mcp" },
     { name = "punt-biff-wire" },
     { name = "punt-observe" },
     { name = "pydantic" },
@@ -1601,6 +1603,7 @@ requires-dist = [
     { name = "psutil", specifier = ">=6.0,<8" },
     { name = "punt-biff-client", editable = "packages/punt-biff-client" },
     { name = "punt-biff-daemon", editable = "packages/punt-biff-daemon" },
+    { name = "punt-biff-mcp", editable = "packages/punt-biff-mcp" },
     { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
@@ -1678,6 +1681,31 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0.0,<3" },
     { name = "typer", specifier = ">=0.15.0,<1" },
     { name = "websockets", specifier = ">=16,<17" },
+]
+
+[[package]]
+name = "punt-biff-mcp"
+version = "1.28.1"
+source = { editable = "packages/punt-biff-mcp" }
+dependencies = [
+    { name = "anyio" },
+    { name = "fastmcp" },
+    { name = "mcp" },
+    { name = "punt-biff-client" },
+    { name = "punt-biff-wire" },
+    { name = "pydantic" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4,<5" },
+    { name = "fastmcp", specifier = ">=4.2.0,<4.3" },
+    { name = "mcp", specifier = ">=2.3.0,<3" },
+    { name = "punt-biff-client", editable = "packages/punt-biff-client" },
+    { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
+    { name = "pydantic", specifier = ">=2.0.0,<3" },
+    { name = "typer", specifier = ">=0.15.0,<1" },
 ]
 
 [[package]]

@@ -13,14 +13,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.server import channel
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.channel import ChannelLink
-from biff.server.channel_emitter import ChannelEmitter
-from biff.server.channel_handshake import ChannelHandshake
-from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
-from biff.server.handshake_delivery import HandshakeDelivery
-from biff.server.state import ServerState
+from biff.mcp import channel
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.channel import ChannelLink
+from biff.mcp.channel_emitter import ChannelEmitter
+from biff.mcp.channel_handshake import ChannelHandshake
+from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.state import ServerState
 from biff.wire.models import BiffConfig
 from tests._arrivals import QUIET_ARRIVALS
 from tests._state import create_state

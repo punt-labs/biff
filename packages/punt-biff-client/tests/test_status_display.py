@@ -9,7 +9,7 @@ from pathlib import Path
 from biff.client.display_queue import DisplayQueue
 from biff.client.status_display import StatusDisplay
 from biff.client.unread_status import UnreadStatus
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
 from biff.wire.models import BiffConfig, UnreadSummary, WallPost
 from tests._arrivals import QUIET_ARRIVALS
 

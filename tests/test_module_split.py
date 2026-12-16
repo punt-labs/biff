@@ -24,7 +24,8 @@ DISTRIBUTIONS = frozenset(
         "punt-biff-cli",
         "punt-biff-daemon",
         "punt-biff-mcp",
-        "punt-biff-hooks",
+        "punt-biff-harness",
+        "punt-biff-claude-code",
         "punt-biff-testing",
     }
 )
@@ -34,7 +35,8 @@ SUBPACKAGES = {
     "punt-biff-cli": {"cli", "commands"},
     "punt-biff-daemon": {"app", "operations", "stores", "domain"},
     "punt-biff-mcp": {"mcp"},
-    "punt-biff-hooks": {"plugins"},
+    "punt-biff-harness": {"harness"},
+    "punt-biff-claude-code": {"claude_code"},
     "punt-biff-testing": {"testing"},
 }
 

@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 from biff.__main__ import app
 from biff.client.usage import McpUsageMiddleware, UsageCapture
 from tests._daemon_rig import local_relay, running
+from tests.source_roots import SOURCE_ROOTS
 
 
 @pytest.fixture
@@ -111,8 +112,7 @@ def test_source_has_no_string_configured_unsafe_logging_apis() -> None:
         "logging.handlers.RotatingFileHandler",
         "logging.handlers.TimedRotatingFileHandler",
     }
-    source = Path(__file__).resolve().parents[1] / "src"
-    for path in source.rglob("*.py"):
+    for path in (p for root in SOURCE_ROOTS for p in root.rglob("*.py")):
         tree = ast.parse(path.read_bytes(), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):

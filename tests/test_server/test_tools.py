@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 
     from biff.daemon.domain.relay_port import Relay
     from biff.daemon.operations.relays import ResolvedSession
-    from biff.server.state import ServerState
+    from biff.mcp.state import ServerState
 
 
 _HOME_ERIC_PROJECT = "/home/eric/project"
@@ -203,6 +204,31 @@ class TestBiffEnableToggleTool:
         assert _deployed_hooks(repo) == set()
         assert "disabled" in await fn(action="disable")
         assert not (local / "enabled").exists()
+
+    async def test_opt_out_is_recorded_on_disable_and_cleared_on_enable(
+        self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
+    ) -> None:
+        repo = _git_init(tmp_path / "repo")
+        kai = await rig.client("kai", config=config, repo_root=repo)
+        fn = _get_tool_fn(kai, "biff")
+        marker = repo / ".punt-labs" / "biff" / "opt-out"
+
+        await fn(action="disable", scope="project", opt_out=True)
+        assert marker.is_file()
+
+        await fn(action="enable", scope="project", opt_out=True)
+        assert not marker.exists()
+        assert (repo / ".punt-labs" / "biff" / "enabled").is_file()
+
+    async def test_opt_out_at_local_scope_is_refused_with_the_tool_wording(
+        self, rig: DaemonRig, config: BiffConfig, tmp_path: Path
+    ) -> None:
+        repo = _git_init(tmp_path / "repo")
+        kai = await rig.client("kai", config=config, repo_root=repo)
+        fn = _get_tool_fn(kai, "biff")
+
+        with pytest.raises(ToolError, match=r"opt_out.*require --scope project"):
+            await fn(action="enable", scope="local", opt_out=True)
 
     async def test_enable_writes_marker_ci_and_hooks(
         self, rig: DaemonRig, config: BiffConfig, tmp_path: Path

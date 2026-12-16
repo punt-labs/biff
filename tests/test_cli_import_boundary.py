@@ -1,7 +1,7 @@
-"""Importing one ``biff.server`` module does not load the MCP server.
+"""Importing one ``biff.mcp`` module does not load the MCP server.
 
-The CLI's status display lives in ``biff.server``; reading it must not pull in
-``biff.server.app``.  The check runs in a fresh interpreter, because this test
+The CLI's status display lives in ``biff.mcp``; reading it must not pull in
+``biff.mcp.app``.  The check runs in a fresh interpreter, because this test
 process has imported the server already.
 """
 
@@ -16,7 +16,7 @@ def test_the_cli_status_display_does_not_load_the_server() -> None:
         [
             sys.executable,
             "-c",
-            ("import sys, biff.cli_display; print('biff.server.app' in sys.modules)"),
+            ("import sys, biff.cli_display; print('biff.mcp.app' in sys.modules)"),
         ],
         capture_output=True,
         text=True,

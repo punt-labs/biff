@@ -14,14 +14,14 @@ from mcp.shared.exceptions import MCPError
 from biff.client.caller_identity import CallerIdentity
 from biff.client.errors import DaemonError
 from biff.client.held_reply import HeldReply
-from biff.marker_error import UnreadableMarkerError
-from biff.server import app
-from biff.server.daemon_calls import DaemonCalls
-from biff.server.daemon_descriptions import DaemonDescriptions
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink, Reply
-from biff.server.relay_lifecycle import RelayLifecycle
-from biff.server.server_factory import ServerFactory
+from biff.mcp import app
+from biff.mcp.daemon_calls import DaemonCalls
+from biff.mcp.daemon_descriptions import DaemonDescriptions
+from biff.mcp.marker_error import UnreadableMarkerError
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink, Reply
+from biff.mcp.relay_lifecycle import RelayLifecycle
+from biff.mcp.server_factory import ServerFactory
 from biff.testing.caller import caller_for
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import BiffConfig
@@ -108,7 +108,7 @@ async def test_an_unreachable_biffd_is_not_said_to_have_refused(
     _wire(kai.state, failure)
 
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.app"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.app"),
         suppress(ToolError, MCPError),
     ):
         await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
@@ -123,7 +123,7 @@ async def test_a_refusal_is_logged_by_its_code_and_never_its_words(
     _wire(kai.state, _refused())
 
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.app"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.app"),
         suppress(ToolError, MCPError),
     ):
         await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
@@ -152,7 +152,7 @@ async def test_a_status_reply_that_is_not_an_object_is_logged_once(
         return Reply(text="", data=["not", "an", "object"], error=False)
 
     monkeypatch.setattr(DaemonCalls, "ask", ask)
-    with caplog.at_level(logging.WARNING, logger="biff.server.daemon_descriptions"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.daemon_descriptions"):
         names = [await shown.tty_name(), await shown.tty_name()]
 
     said = [r for r in caplog.records if "status" in r.getMessage()]
@@ -209,7 +209,7 @@ async def test_a_refused_refresh_logs_the_code_once_and_not_the_words(
     monkeypatch.setattr(McpLink, "look", refuse)
     shown, _ = _bound_descriptions(tmp_path, link)
 
-    with caplog.at_level(logging.WARNING, logger="biff.server.daemon_descriptions"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.daemon_descriptions"):
         await shown.refresh()
         await shown.refresh()
 
@@ -244,7 +244,7 @@ async def test_a_refused_mail_confirmation_logs_the_code_and_not_the_words(
     async def then() -> None:
         return None
 
-    with caplog.at_level(logging.WARNING, logger="biff.server.mcp_link"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.mcp_link"):
         await link.read("s-1", then)
         await link.close(settle_reads=True)
 
@@ -294,7 +294,7 @@ async def test_a_startup_that_biffd_refuses_logs_the_code_and_not_the_words(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"),
         RelayLifecycle.startup(),
     ):
         _raise(_refused())
@@ -308,7 +308,7 @@ async def test_a_startup_failure_that_is_not_a_refusal_keeps_its_reason(
     failure: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"),
         RelayLifecycle.startup(),
     ):
         _raise(failure)
@@ -322,7 +322,7 @@ async def test_a_tool_call_timeout_is_worded_as_the_call_and_logged_with_a_trace
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"),
         pytest.raises(MCPError, match="tool call timed out"),
     ):
         async with RelayLifecycle.tool_call(_Nothing()):
@@ -343,7 +343,7 @@ async def test_a_status_name_that_is_not_text_logs_the_names_type(
         return Reply(text="", data={"tty_name": 7}, error=False)
 
     monkeypatch.setattr(DaemonCalls, "ask", ask)
-    with caplog.at_level(logging.WARNING, logger="biff.server.daemon_descriptions"):
+    with caplog.at_level(logging.WARNING, logger="biff.mcp.daemon_descriptions"):
         await shown.tty_name()
 
     assert "int" in caplog.text
@@ -356,7 +356,7 @@ async def test_a_refusal_log_line_says_biffds_log_has_the_reason(
     _wire(kai.state, _refused())
 
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.app"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.app"),
         suppress(ToolError, MCPError),
     ):
         await kai.client.call_tool("who", {"_caller": caller_for("sess-1")})
@@ -418,7 +418,7 @@ async def test_an_unreadable_marker_raised_while_a_refusal_unwinds_logs_the_code
     marker.__context__ = _refusal()
 
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"),
         RelayLifecycle.startup(),
     ):
         _raise(marker)
@@ -431,7 +431,7 @@ async def test_an_unreadable_marker_at_startup_names_its_path_without_a_tracebac
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with (
-        caplog.at_level(logging.WARNING, logger="biff.server.relay_lifecycle"),
+        caplog.at_level(logging.WARNING, logger="biff.mcp.relay_lifecycle"),
         RelayLifecycle.startup(),
     ):
         _raise(UnreadableMarkerError("biff cannot read /m: denied"))

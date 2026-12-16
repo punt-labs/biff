@@ -323,10 +323,16 @@ class RepoEnablement:
         replace_workflow: bool,
     ) -> None:
         if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
-            msg = "--clear-opt-out and --replace-workflow require --scope project"
+            msg = (
+                "--clear-opt-out (the biff tool's opt_out) and --replace-workflow"
+                " require --scope project"
+            )
             raise ValueError(msg)
         if artifacts.present(opt_out) and not clear_opt_out:
-            msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
+            msg = (
+                f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out"
+                " (the biff tool: scope=project, opt_out=true)."
+            )
             raise ValueError(msg)
 
     def _inherit_project(self, artifacts: CheckoutArtifactStore) -> EnablementChange:

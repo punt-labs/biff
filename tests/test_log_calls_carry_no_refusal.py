@@ -326,25 +326,25 @@ _ALLOWED: dict[_Key, str] = {
     ("repl_readline.py", "setup._save_history", "exc_info=True"): (
         "a local history file"
     ),
-    ("server/app.py", "LiveSession._say_unanswered", "exc_info=trace"): (
+    ("mcp/app.py", "LiveSession._say_unanswered", "exc_info=trace"): (
         "trace is the account's, None for a refusal"
     ),
-    ("server/background_work.py", "BackgroundWork._after", "exc_info=True"): (
+    ("mcp/background_work.py", "BackgroundWork._after", "exc_info=True"): (
         "keeps the MCP client, asks no one"
     ),
-    ("server/channel_check.py", "ChannelCheck.send_owed", "exc_info=True"): (
+    ("mcp/channel_check.py", "ChannelCheck.send_owed", "exc_info=True"): (
         "sends to the MCP client"
     ),
-    ("server/channel_emitter.py", "ChannelEmitter._send", "exc_info=True"): (
+    ("mcp/channel_emitter.py", "ChannelEmitter._send", "exc_info=True"): (
         "sends to the MCP client"
     ),
-    ("server/channel_emitter.py", "ChannelEmitter._read", "exc_info=True"): (
+    ("mcp/channel_emitter.py", "ChannelEmitter._read", "exc_info=True"): (
         "sends to the MCP client"
     ),
-    ("server/tool_list_send.py", "ListChanged.publish", "exc_info=True"): (
+    ("mcp/tool_list_send.py", "ListChanged.publish", "exc_info=True"): (
         "sends to the MCP client"
     ),
-    ("server/tool_list_send.py", "ListChanged.send", "exc_info=True"): (
+    ("mcp/tool_list_send.py", "ListChanged.send", "exc_info=True"): (
         "sends to the MCP client"
     ),
 }

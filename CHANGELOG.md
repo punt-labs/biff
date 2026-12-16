@@ -4,6 +4,13 @@
 
 ### Changed
 
+- The fourth distribution leaves the single package: `punt-biff-mcp` (the
+  FastMCP server, its tools and channel events) installs `biff.mcp`. Imports
+  such as `biff.server.app` become `biff.mcp.app`.
+- The `biff` MCP tool takes one `opt_out` flag instead of `opt_out` and
+  `clear_opt_out`: with `action="disable"` it records an opt-out, with
+  `action="enable"` it clears one. The `biff enable --clear-opt-out` command
+  line flag is unchanged.
 - The third distribution leaves the single package: `punt-biff-daemon` (biffd:
   the relays, NATS, sessions, command handlers and talk state) installs
   `biff.daemon`, in the subpackages `app`, `domain`, `operations` and `stores`.

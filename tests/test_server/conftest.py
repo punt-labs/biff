@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.server.state import ServerState
+from biff.mcp.state import ServerState
 from biff.wire.models import BiffConfig
 from tests._state import create_state
 from tests._unused import unused

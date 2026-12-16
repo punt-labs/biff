@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from biff.checkout_reading import CheckoutReading
+from biff.mcp.checkout_reading import CheckoutReading
 
 
 def test_the_first_reader_takes_the_reading_and_the_rest_reuse_it() -> None:

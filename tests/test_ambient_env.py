@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tests.conftest import _AMBIENT_BIFF_SETTINGS, strip_ambient_biff_settings
+from tests.source_roots import SOURCE_ROOTS
 
 if TYPE_CHECKING:
     import pytest
-
-_SRC = Path(__file__).resolve().parent.parent / "src" / "biff"
 
 # Read on biff's behalf by punt_observe, so no literal appears under src/.
 _READ_BY_DEPENDENCIES = frozenset({"BIFF_TELEMETRY"})
@@ -40,7 +38,7 @@ def test_strip_removes_settings_that_were_set(
 
 def test_every_biff_setting_the_product_reads_is_stripped() -> None:
     read: set[str] = set(_READ_BY_DEPENDENCIES)
-    for path in _SRC.rglob("*.py"):
+    for path in (p for root in SOURCE_ROOTS for p in root.rglob("*.py")):
         text = path.read_text()
         literals = set(re.findall(r'"(BIFF_[A-Z_]+)"', text))
         symbols = set(re.findall(r"^(BIFF_[A-Z_]+)\b\s*[:=]", text, re.MULTILINE))

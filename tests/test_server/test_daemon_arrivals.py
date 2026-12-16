@@ -7,11 +7,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from biff.server.arrivals_snapshot import ArrivalsSnapshot
-from biff.server.channel_content import EventKind
-from biff.server.channel_emitter import ChannelEmitter
-from biff.server.channel_gate import Gate
-from biff.server.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
+from biff.mcp.channel_content import EventKind
+from biff.mcp.channel_emitter import ChannelEmitter
+from biff.mcp.channel_gate import Gate
+from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.wire.frames import Event
 from biff.wire.models import WallPost
 from tests._arrivals import QUIET_ARRIVALS

@@ -13,9 +13,9 @@ from biff.client.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, DaemonUnreachableError
 from biff.client.identity import ClientIdentity
-from biff.server.mcp_assembly import McpAssembly
-from biff.server.mcp_link import McpLink
-from biff.server.server_factory import ServerFactory
+from biff.mcp.mcp_assembly import McpAssembly
+from biff.mcp.mcp_link import McpLink
+from biff.mcp.server_factory import ServerFactory
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import BiffConfig

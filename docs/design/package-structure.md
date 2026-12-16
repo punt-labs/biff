@@ -242,7 +242,7 @@ tables. Each has `prefixes` (module names relative to `biff`) and `imports`
 a module belongs to the layer with the longest matching prefix. Prefixes are
 exact module or package names, never globs. A new module under a package
 prefix therefore lands in that package's layer without anyone placing it; for
-instance a new `biff.server.x` joins the layer of `biff.server`. Two tests catch
+instance a new `biff.mcp.x` joins the layer of `biff.mcp`. Two tests catch
 that: `test_every_module_keeps_its_layer` fails on a module absent from
 `tests/layer_map.json`, and `test_grid_map_covers_every_module_once` fails on a
 module absent from `docs/design/grid-map.csv`. Another test fails on a prefix
