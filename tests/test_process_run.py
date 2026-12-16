@@ -67,3 +67,11 @@ def test_exit_status_returns_the_status_of_a_run_on_the_terminal() -> None:
 def test_spawn_detached_starts_a_process_in_its_own_session() -> None:
     child = ProcessRun([sys.executable, "-c", "pass"], timeout=None).spawn_detached()
     assert child.wait(timeout=10) == 0
+
+
+def test_env_replaces_the_inherited_environment() -> None:
+    code = "import os; print(os.environ.get('PROCESS_RUN_PROBE'))"
+    done = ProcessRun(
+        [sys.executable, "-c", code], timeout=10, env={"PROCESS_RUN_PROBE": "seen"}
+    ).capture_text()
+    assert done.stdout.strip() == "seen"

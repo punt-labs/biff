@@ -8,7 +8,6 @@ import io
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tokenize
 import zlib
@@ -18,6 +17,8 @@ from pathlib import Path
 from docstring_parser import DocstringStyle, ParseError, parse
 from markdown import Markdown
 from markdown.util import HTML_PLACEHOLDER_RE
+
+from biff.process_run import ProcessRun
 
 _DOC_DIAGNOSTIC = re.compile(r".+:\d+: DOC(\d{3}): (.+)")
 _REQUIRED_DOC_CODES = {1, 2, 3, 102, 111, 304}
@@ -238,7 +239,7 @@ def _check_docstrings(source: Path) -> list[str]:
     if not files:
         return [f"No Python source files found: {source}"]
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
-    result = subprocess.run(
+    result = ProcessRun(
         [
             _executable("uv"),
             "tool",
@@ -258,12 +259,9 @@ def _check_docstrings(source: Path) -> list[str]:
             "true",
             *[str(path.resolve()) for path in files],
         ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        check=False,
+        timeout=None,
         env={**os.environ, "RUST_LOG": "error"},
-    )
+    ).capture_merged_text()
     findings = doclint_findings(result.returncode, result.stdout)
     if not findings:
         for path in files:

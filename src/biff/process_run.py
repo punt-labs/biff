@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Self, final
 
@@ -21,7 +21,7 @@ class ProcessRun:
     this class instead of repeating the exemption.
     """
 
-    __slots__ = ("_argv", "_cwd", "_stdin", "_timeout")
+    __slots__ = ("_argv", "_cwd", "_env", "_stdin", "_timeout")
 
     _argv: tuple[str, ...]
     # None waits as long as the program takes: callers that want no limit say so.
@@ -30,6 +30,8 @@ class ProcessRun:
     _cwd: Path | None
     # None gives the program no input.
     _stdin: str | None
+    # None lets the program inherit this process's environment.
+    _env: Mapping[str, str] | None
 
     def __new__(
         cls,
@@ -38,8 +40,9 @@ class ProcessRun:
         timeout: float | None,
         cwd: Path | None = None,
         stdin: str | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> Self:
-        """Hold *argv* to run, the seconds to wait, where to run it and its input."""
+        """Hold *argv*, the seconds to wait, its directory, input and environment."""
         if not argv:
             msg = "a command line needs an executable"
             raise ValueError(msg)
@@ -48,6 +51,7 @@ class ProcessRun:
         self._timeout = timeout
         self._cwd = cwd
         self._stdin = stdin
+        self._env = env
         return self
 
     def capture_bytes(self) -> subprocess.CompletedProcess[bytes]:
@@ -57,6 +61,7 @@ class ProcessRun:
             capture_output=True,
             check=False,
             cwd=self._cwd,
+            env=self._env,
             timeout=self._timeout,
         )
 
@@ -69,6 +74,7 @@ class ProcessRun:
             text=True,
             check=False,
             cwd=self._cwd,
+            env=self._env,
             timeout=self._timeout,
         )
 
@@ -81,6 +87,7 @@ class ProcessRun:
             text=True,
             check=False,
             cwd=self._cwd,
+            env=self._env,
             timeout=self._timeout,
         )
 
@@ -104,6 +111,7 @@ class ProcessRun:
             start_new_session=True,
             close_fds=True,
             cwd=self._cwd,
+            env=self._env,
         )
 
     def require_text(self) -> str:
@@ -121,5 +129,6 @@ class ProcessRun:
             text=True,
             check=True,
             cwd=self._cwd,
+            env=self._env,
             timeout=self._timeout,
         ).stdout

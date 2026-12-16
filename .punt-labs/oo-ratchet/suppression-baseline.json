@@ -1,12 +1,12 @@
 {
-  "total": 28,
+  "total": 27,
   "by_category": {
     "noqa": 9,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 1,
-    "per_file_ignores": 13
+    "per_file_ignores": 12
   },
   "by_file": {
     "src/biff/caller_stamp.py": {
@@ -40,9 +40,6 @@
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
     },
-    "tools/check_python_docs.py": {
-      "per_file_ignores": 1
-    },
     "tools/test_changed.py": {
       "per_file_ignores": 1
     },
@@ -71,5 +68,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T06:43:30Z"
+  "updated_at": "2026-12-16T06:45:06Z"
 }
