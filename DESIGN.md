@@ -11688,8 +11688,8 @@ baseline fell from 38 to 26 and the coupling baseline from 14 to 13.
 **Decisions.**
 
 1. **`ProcessRun` (`process_run.py`, ring `core_adapters`) is the one place
-   that launches a process from a literal argument list.** It holds the one
-   scoped `S603` ignore. `git_repo`, `_stdlib`, `identity`, `integration.vox`,
+   that launches a process from a literal argument list.** It holds the only
+   scoped `S603` ignore in library code apart from `doctor`'s. `git_repo`, `_stdlib`, `identity`, `integration.vox`,
    `prob_gate`, `nostr_directory`, `keychain_vault`, `supervision.runner`,
    `tools/check_python_docs.py` and `tools/test_changed.py` pass it an argument
    list instead of calling `subprocess` themselves, so their inline `noqa`
@@ -11709,8 +11709,11 @@ the coupling baseline refuses. A top-level `relay_config` import in `config.py`:
 it raises that file's efferent coupling. A keyword-only `local` on `biff_relay`:
 a test pins its positional order.
 
-**Behavior changes.** None. `ProcessRun` passes the same arguments to
-`subprocess.run`, except that its argument list is a tuple.
+**Behavior changes.** None for the commands run. `ProcessRun` passes the same
+arguments to `subprocess.run`, except that its argument list is a tuple. Ruff's
+`S607` (a program found on `PATH`) no longer checks the `git`, `gh` and `bd`
+call sites; they still rely on `PATH`. `tools/test_changed.py` prints git's
+stderr when `git diff` fails.
 
 **Outcome.** Suppressions 38 to 26, coupling 14 to 13. Layers 0, design 7 and
 oo 4 are unchanged.

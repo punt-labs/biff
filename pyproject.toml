@@ -130,8 +130,10 @@ ignore = [
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
-# ProcessRun is where a fixed command line is launched; callers go through it.
+# doctor sits in setup_application, which may not import core_adapters, so it
+# launches its own probe.
 "src/biff/doctor.py" = ["S603"]
+# ProcessRun is where a fixed command line is launched; callers go through it.
 "src/biff/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.

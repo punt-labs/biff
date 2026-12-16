@@ -97,6 +97,8 @@ def main() -> int:
         ],
         timeout=None,
     ).capture_bytes()
+    if listing.returncode:
+        sys.stderr.buffer.write(listing.stderr)
     listing.check_returncode()
     names = listing.stdout
     selected = select_tests(

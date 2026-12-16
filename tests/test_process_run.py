@@ -75,3 +75,18 @@ def test_env_replaces_the_inherited_environment() -> None:
         [sys.executable, "-c", code], timeout=10, env={"PROCESS_RUN_PROBE": "seen"}
     ).capture_text()
     assert done.stdout.strip() == "seen"
+
+
+def test_exit_status_honours_the_timeout() -> None:
+    with pytest.raises(subprocess.TimeoutExpired):
+        ProcessRun(
+            [sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.2
+        ).exit_status()
+
+
+def test_capture_bytes_feeds_stdin() -> None:
+    code = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
+    done = ProcessRun(
+        [sys.executable, "-c", code], timeout=10, stdin="abc"
+    ).capture_bytes()
+    assert done.stdout == b"abc"

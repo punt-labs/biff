@@ -18,7 +18,8 @@ class ProcessRun:
     never text a user typed, so no shell is involved and nothing is parsed.
     The one process-launch check the repo's linter applies to a variable
     argument list is scoped to this module, so every caller launches through
-    this class instead of repeating the exemption.
+    this class instead of repeating the exemption. The one exception is the
+    ``doctor`` probe, whose layer cannot import this module.
     """
 
     __slots__ = ("_argv", "_cwd", "_env", "_stdin", "_timeout")
@@ -28,7 +29,7 @@ class ProcessRun:
     _timeout: float | None
     # None runs in this process's own directory.
     _cwd: Path | None
-    # None gives the program no input.
+    # None lets the program inherit this process's own standard input.
     _stdin: str | None
     # None lets the program inherit this process's environment.
     _env: Mapping[str, str] | None
@@ -58,6 +59,7 @@ class ProcessRun:
         """Run it and return its exit status and raw stdout and stderr bytes."""
         return subprocess.run(
             self._argv,
+            input=None if self._stdin is None else self._stdin.encode(),
             capture_output=True,
             check=False,
             cwd=self._cwd,
@@ -82,6 +84,7 @@ class ProcessRun:
         """Run it and return its exit status and stdout with stderr folded in."""
         return subprocess.run(
             self._argv,
+            input=self._stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -92,13 +95,21 @@ class ProcessRun:
         )
 
     def exit_status(self) -> int:
-        """Run it on this process's terminal with no time limit; return its status."""
-        return subprocess.run(self._argv, check=False, cwd=self._cwd).returncode
+        """Run it on this process's terminal and return its exit status."""
+        return subprocess.run(
+            self._argv,
+            input=self._stdin,
+            text=True,
+            check=False,
+            cwd=self._cwd,
+            env=self._env,
+            timeout=self._timeout,
+        ).returncode
 
     def spawn_detached(self) -> subprocess.Popen[bytes]:
         """Start it in its own session with its streams closed; do not wait for it.
 
-        The child outlives this process.
+        The child outlives this process, so the timeout and input do not apply.
 
         Raises:
             OSError: The program cannot be started.
