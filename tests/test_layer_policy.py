@@ -79,7 +79,8 @@ def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
     ``MAY_IMPORT[C]`` and ``R'`` at or inside ``R``.  A plugin layer imports
     every ``link``, ``setup`` and ``core`` layer.  ``cli_entry`` also imports
     every plugin layer, since the ``biff`` command fills the plugin registry,
-    and ``mcp_entry``, since ``biff mcp`` is a ``biff`` subcommand.  So only
+    ``mcp_entry``, since ``biff mcp`` is a ``biff`` subcommand, and
+    ``daemon_entry``, since ``biff daemon`` is one too.  So only
     ``cli_entry`` (and ``testing``) import a plugin, and sibling plugins never
     import each other.  No production layer imports ``testing``; ``testing``
     imports every production layer.
@@ -105,7 +106,9 @@ def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
                 allowed.add(other)
         if name == "cli_entry":
             allowed |= {
-                n for n in names if n.startswith(ADAPTER_PREFIX) or n == "mcp_entry"
+                n
+                for n in names
+                if n.startswith(ADAPTER_PREFIX) or n in ("mcp_entry", "daemon_entry")
             }
         derived[name] = frozenset(allowed)
     return derived
@@ -373,8 +376,8 @@ def test_plugin_contract_modules_are_in_the_contract_layer(module: str) -> None:
 def test_only_the_daemon_imports_the_daemon() -> None:
     """The rules let only daemon layers import a daemon layer.
 
-    The code does not meet that yet: the layer baseline records the imports of
-    biffd's code that remain, and the migration removes them.
+    The one exception is ``cli_entry``, which may import ``daemon_entry``
+    because the ``biff`` binary hosts ``biff daemon``.
     """
     derived = derive_imports(_specs())
     importers = sorted(
@@ -382,7 +385,11 @@ def test_only_the_daemon_imports_the_daemon() -> None:
         for name, allowed in derived.items()
         if name != TESTING
         and not name.startswith("daemon_")
-        and any(other.startswith("daemon_") for other in allowed)
+        and any(
+            other.startswith("daemon_")
+            and (name, other) != ("cli_entry", "daemon_entry")
+            for other in allowed
+        )
     )
     assert importers == []
 
