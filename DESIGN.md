@@ -11677,3 +11677,43 @@ imports the daemon-side `relay_port` and `talk_state`, so it cannot.
 
 **Outcome.** Layers 5 to 0. Design 7, oo 4, coupling 14 and suppressions 38 are
 unchanged.
+
+## DES-126: One Class Launches Every Fixed Command Line
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** Batch 20 of the oo-ratchet burndown (PL-2204). The suppression
+baseline fell from 38 to 26 and the coupling baseline from 14 to 13.
+
+**Decisions.**
+
+1. **`ProcessRun` (`process_run.py`, ring `core_adapters`) is the one place
+   that launches a process from a literal argument list.** It holds the only
+   scoped `S603` ignore in library code apart from `doctor`'s. `git_repo`, `_stdlib`, `identity`, `integration.vox`,
+   `prob_gate`, `nostr_directory`, `keychain_vault`, `supervision.runner`,
+   `tools/check_python_docs.py` and `tools/test_changed.py` pass it an argument
+   list instead of calling `subprocess` themselves, so their inline `noqa`
+   comments and per-file ignores are gone. It never uses a shell.
+2. **`doctor` keeps its own `subprocess.run` and its `S603` per-file ignore.**
+   Its ring, `setup_application`, may not import `core_adapters`.
+3. **`ClaudeMdImport` keeps the file locking and writing; `ImportLines` and
+   `MarkdownText` (`claude_md_lines.py`) hold the text rules.** Fence scanning
+   and line editing share no state with the file handle, which put the file's
+   average LCOM at 0.79. It is now 0.36 and the new file's is 0.00.
+   `UNCLOSED_FENCE` moves with the text rules; `installer` imports it from there.
+
+**Rejected.** Raising `ProcessRun` into the domain ring so `doctor` could use
+it: a subprocess launcher is an adapter. Making the hook helpers public to drop
+one file-level `pyright` comment: it adds six public names to `hook.py`, which
+the coupling baseline refuses. A top-level `relay_config` import in `config.py`:
+it raises that file's efferent coupling. A keyword-only `local` on `biff_relay`:
+a test pins its positional order.
+
+**Behavior changes.** None for the commands run. `ProcessRun` passes the same
+arguments to `subprocess.run`, except that its argument list is a tuple. Ruff's
+`S607` (a program found on `PATH`) no longer checks the `git`, `gh` and `bd`
+call sites; they still rely on `PATH`. `tools/test_changed.py` prints git's
+stderr when `git diff` fails.
+
+**Outcome.** Suppressions 38 to 26, coupling 14 to 13. Layers 0, design 7 and
+oo 4 are unchanged.

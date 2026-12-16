@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, ClassVar, Final, final
 
+from biff.process_run import ProcessRun
 from biff.supervision.errors import ServiceActionFailedError
 
 if TYPE_CHECKING:
@@ -39,13 +40,7 @@ class Supervisor:
             subprocess.TimeoutExpired: The program did not answer within *timeout*
                 seconds (30 by default).
         """
-        return subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        return ProcessRun(argv, timeout=timeout).capture_text()
 
     @staticmethod
     def top_level_fields(text: str) -> dict[str, str]:
@@ -115,7 +110,7 @@ class Supervisor:
         Raises:
             OSError: The program is missing or cannot be run.
         """
-        return subprocess.run(argv, check=False).returncode
+        return ProcessRun(argv, timeout=None).exit_status()
 
     @staticmethod
     def spawn_detached(argv: Sequence[str]) -> subprocess.Popen[bytes]:
@@ -127,11 +122,4 @@ class Supervisor:
         Raises:
             OSError: The program cannot be started.
         """
-        return subprocess.Popen(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-            close_fds=True,
-        )
+        return ProcessRun(argv, timeout=None).spawn_detached()

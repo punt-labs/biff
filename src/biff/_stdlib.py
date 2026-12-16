@@ -22,6 +22,7 @@ from typing import cast
 from biff import git_repo
 from biff._entry import Entry
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
+from biff.process_run import ProcessRun
 
 # ── Config helpers ───────────────────────────────────────────────────
 
@@ -166,13 +167,9 @@ def expand_bead_id(message: str) -> str:
     if not _BEAD_ID_RE.fullmatch(message):
         return message
     try:
-        result = subprocess.run(  # noqa: S603
-            ["bd", "show", message, "--json", "-q"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
+        result = ProcessRun(
+            ["bd", "show", message, "--json", "-q"], timeout=5
+        ).capture_text()
         if result.returncode != 0:
             return message
         data = json.loads(result.stdout)

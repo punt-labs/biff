@@ -204,3 +204,14 @@
 {"ts":"2026-12-16T05:35:56Z","commit":"0849ed7f","source":null,"modules_scanned":419,"violations":5,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-16T05:41:15Z","commit":"a0fa10c7","source":null,"modules_scanned":419,"violations":5,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-16T06:05:16Z","commit":"e5872c29","source":null,"modules_scanned":419,"violations":0,"verdict":"pass","added":[],"removed":["biff.cli_app -> biff.daemon.app","biff.cli_direct_wall -> biff.cli_context","biff.cli_direct_wall -> biff.commands","biff.cli_direct_wall -> biff.nats_relay","biff.cli_direct_wall -> biff.relay_select"],"moved":{"biff.cli_direct_wall":["cli_entry","daemon_entry"]}}
+{"ts":"2026-12-16T06:30:54Z","commit":"e75e126a","source":null,"modules_scanned":419,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:33:58Z","commit":"101f01cd","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:35:10Z","commit":"2d5006ab","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:36:54Z","commit":"7d8fe5ad","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:38:01Z","commit":"c480ae54","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:38:56Z","commit":"5c0f5f0b","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:40:16Z","commit":"1c4993fb","source":null,"modules_scanned":420,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:43:41Z","commit":"26fa7e11","source":null,"modules_scanned":421,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:45:16Z","commit":"34f1d22d","source":null,"modules_scanned":421,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:51:21Z","commit":"7a4cb802","source":null,"modules_scanned":421,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-16T06:59:00Z","commit":"98752453","source":null,"modules_scanned":421,"violations":0,"verdict":"adopt","added":[],"removed":[]}

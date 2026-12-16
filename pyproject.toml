@@ -127,18 +127,17 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tools/check_python_docs.py" = ["S603"]
-"tools/test_changed.py" = ["S603"]
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
+# doctor sits in setup_application, which may not import core_adapters, so it
+# launches its own probe.
 "src/biff/doctor.py" = ["S603"]
+# ProcessRun is where a fixed command line is launched; callers go through it.
+"src/biff/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
-"src/biff/supervision/runner.py" = ["S603"]
-"src/biff/keychain_vault.py" = ["S603"]
-"src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
@@ -371,6 +370,7 @@ prefixes = [
     "_stdlib",
     "active_marker",
     "git_repo",
+    "process_run",
     "nats_teardown",
     "atomic_file",
     "unread_file",
@@ -945,10 +945,10 @@ allow = 7
 allow = 4
 
 [tool.oo-ratchet.goal.coupling]
-allow = 14
+allow = 13
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 38
+allow = 26
 
 [tool.pytest.ini_options]
 minversion = "8.0"

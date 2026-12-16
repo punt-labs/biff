@@ -5,11 +5,12 @@ from __future__ import annotations
 import ast
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from biff.process_run import ProcessRun
 
 _SHARED = frozenset(
     {
@@ -85,7 +86,7 @@ def main() -> int:
     if git is None:
         msg = "git is not on PATH"
         raise FileNotFoundError(msg)
-    names = subprocess.check_output(
+    listing = ProcessRun(
         [
             str(Path(git).absolute()),
             "diff",
@@ -93,18 +94,25 @@ def main() -> int:
             "--no-renames",
             "--name-only",
             "-z",
-        ]
-    )
+        ],
+        timeout=None,
+    ).capture_bytes()
+    if listing.returncode:
+        sys.stderr.buffer.write(listing.stderr)
+    listing.check_returncode()
+    names = listing.stdout
     selected = select_tests(
         Path.cwd(), {Path(os.fsdecode(name)) for name in names.split(b"\0") if name}
     )
     if selected == []:
         return 0
     command = [sys.executable, "-m", "pytest"]
-    code = subprocess.call([*command, *(str(path) for path in selected or [])])
+    code = ProcessRun(
+        [*command, *(str(path) for path in selected or [])], timeout=None
+    ).exit_status()
     if selected is not None and code == pytest.ExitCode.NO_TESTS_COLLECTED:
         # Only opt-in cases were affected. The default gate still has to run.
-        return subprocess.call(command)
+        return ProcessRun(command, timeout=None).exit_status()
     return code
 
 

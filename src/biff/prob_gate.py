@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
+from biff.process_run import ProcessRun
+
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _FAILURE = re.compile(
     r"(?im)(?:^!|\*\*\*.*(?:error|deadlock|counter)|"
@@ -199,14 +201,9 @@ def _run_step(
     _emit(f"--- {name} ---\n", sys.stdout)
     log_path = args.log_dir / f"{Path(args.spec).stem}-{name}.log"
     try:
-        result = subprocess.run(  # noqa: S603
-            [args.probcli, args.spec, *operation, *flags],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-            timeout=args.wall_timeout,
-        )
+        result = ProcessRun(
+            [args.probcli, args.spec, *operation, *flags], timeout=args.wall_timeout
+        ).capture_merged_text()
     except subprocess.TimeoutExpired as exc:
         return _report_timeout(log_path, exc)
     except OSError as exc:

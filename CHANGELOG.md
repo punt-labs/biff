@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Internal refactors cut the suppression baseline from 38 to 26 and the coupling
+  baseline from 14 to 13: one `ProcessRun` class launches every fixed command
+  line, and `ClaudeMdImport` hands its text rules to `ImportLines` and
+  `MarkdownText`. New modules: `process_run` and `claude_md_lines`. No command
+  or tool changes.
 - The CLI binary may import the daemon entry ring, and `cli_direct_wall` (the
   CI wall poster) moves to it, cutting the layer baseline from 5 findings to 0.
   No command or tool changes.

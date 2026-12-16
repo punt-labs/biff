@@ -246,7 +246,7 @@ class TestOwnerName:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = b"x\n"
             owner_name(None)
-        assert mock_run.call_args.args[0] == [
+        assert list(mock_run.call_args.args[0]) == [
             "git",
             "-C",
             ".",
@@ -259,7 +259,7 @@ class TestOwnerName:
             mock_run.return_value.returncode = 0
             mock_run.return_value.stdout = b"x\n"
             owner_name(tmp_path)
-        assert mock_run.call_args.args[0] == [
+        assert list(mock_run.call_args.args[0]) == [
             "git",
             "-C",
             str(tmp_path),

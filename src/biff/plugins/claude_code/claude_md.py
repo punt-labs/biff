@@ -19,7 +19,6 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
-import re
 import stat
 import tempfile
 from contextlib import contextmanager
@@ -27,15 +26,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_rollback import ActivationWrites
+from biff.plugins.claude_code.claude_md_lines import (
+    UNCLOSED_FENCE,
+    ImportLines,
+    MarkdownText,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-__all__ = ["UNCLOSED_FENCE", "ClaudeMdImport"]
+__all__ = ["ClaudeMdImport"]
 
 _NEW_FILE_MODE = 0o644
-UNCLOSED_FENCE = "CLAUDE.md ends inside an unclosed code fence; close it first"
-_TOOL_IMPORT = re.compile(r"@\.punt-labs/(?:local/)?[^/\s]+/CLAUDE\.md")
 
 
 @final
@@ -48,11 +50,11 @@ class ClaudeMdImport:
     user's hand-authored file.
     """
 
-    __slots__ = ("_host", "_import_line", "_lock_path")
+    __slots__ = ("_host", "_lines", "_lock_path")
 
     _host: Path
-    _import_line: str
     _lock_path: Path
+    _lines: ImportLines
 
     def __new__(cls, host_path: Path, import_line: str) -> Self:
         """Create an import manager for the selected CLAUDE.md file.
@@ -60,10 +62,10 @@ class ClaudeMdImport:
         Raises:
             ValueError: The import line is empty, multiline, or not an @ import.
         """
-        cls._validate(import_line)
+        lines = ImportLines(import_line)
         self = super().__new__(cls)
         self._host = host_path
-        self._import_line = import_line
+        self._lines = lines
         # Sibling lock file — a lock on the target itself would race the atomic
         # rename that replaces it, so serialize on a stable neighbour instead.
         # The name is tool-AGNOSTIC (``punt-import``, not ``biff-import``): vox,
@@ -79,7 +81,7 @@ class ClaudeMdImport:
         A pure read — no lock needed, since every write lands atomically and a
         read therefore never observes a torn file.
         """
-        return self._present(self._read())
+        return self._lines.present(self._read())
 
     def append_would_be_fenced(self) -> bool:
         """Return ``True`` when :meth:`register` would append into an open fence.
@@ -92,8 +94,7 @@ class ClaudeMdImport:
         if not self._host.is_file():
             return False
         text = self._read()
-        open_at = self._scan_fences(self._physical_lines(text))[1]
-        return not self._present(text) and open_at is not None
+        return not self._lines.present(text) and MarkdownText.is_left_open(text)
 
     def register(self) -> bool:
         """Append the import line if absent. Return ``True`` if the file changed.
@@ -105,11 +106,11 @@ class ClaudeMdImport:
         """
         with self._locked(), ActivationWrites.capture_locked(self._host.resolve()):
             text = self._read()
-            if self._present(text):
+            if self._lines.present(text):
                 return False
-            if self._scan_fences(self._physical_lines(text))[1] is not None:
+            if MarkdownText.is_left_open(text):
                 raise ValueError(UNCLOSED_FENCE)
-            self._write(self._inserted(text))
+            self._write(self._lines.inserted(text))
             return True
 
     def prune(self) -> bool:
@@ -120,168 +121,11 @@ class ClaudeMdImport:
         """
         with self._locked():
             text = self._read()
-            new_text = self._removed(text)
+            new_text = self._lines.removed(text)
             if new_text == text:
                 return False
             self._write(new_text)
             return True
-
-    # ── content transforms ───────────────────────────────────────────
-
-    def _present(self, text: str) -> bool:
-        """Return ``True`` when a top-level line matches the import line."""
-        lines = self._physical_lines(text)
-        flags = self._top_level_flags(lines)
-        return any(
-            top and self._line_matches(line)
-            for line, top in zip(lines, flags, strict=True)
-        )
-
-    def _inserted(self, text: str) -> str:
-        """Insert in sorted position without moving any existing host lines."""
-        eol = self._detect_eol(text)
-        lines = self._physical_lines(text)
-        position = len(lines)
-        for i, (line, top) in enumerate(
-            zip(lines, self._top_level_flags(lines), strict=True)
-        ):
-            bare = line.rstrip("\r\n")
-            if top and _TOOL_IMPORT.fullmatch(bare):
-                if bare > self._import_line:
-                    position = i
-                    break
-                position = i + 1
-        prefix = "".join(lines[:position])
-        if prefix and not prefix.endswith(("\n", "\r")):
-            prefix += eol
-        return f"{prefix}{self._import_line}{eol}{''.join(lines[position:])}"
-
-    def _removed(self, text: str) -> str:
-        """Return *text* with every top-level occurrence of the line removed."""
-        lines = self._physical_lines(text)
-        flags = self._top_level_flags(lines)
-        kept = [
-            line
-            for line, top in zip(lines, flags, strict=True)
-            if not (top and self._line_matches(line))
-        ]
-        return "".join(kept)
-
-    def _line_matches(self, line: str) -> bool:
-        """Match a physical line against the import line, net of its terminator."""
-        return line.rstrip("\r\n") == self._import_line
-
-    @staticmethod
-    def _physical_lines(text: str) -> list[str]:
-        """Split into physical lines, keeping each line's terminator."""
-        return text.splitlines(keepends=True)
-
-    @staticmethod
-    def _parse_fence(line: str) -> tuple[str, int] | None:
-        """Return ``(marker_char, run_length)`` if *line* is a fence delimiter.
-
-        A fence delimiter is a run of three or more of a single marker char
-        (a backtick or a tilde) after up to three leading spaces. An **indented**
-        line (a tab, or four or more leading spaces) is an inert indented-code
-        line, never a fence delimiter (§2.4). A backtick run followed later on
-        the line by another backtick is an inline code span, not a fence: a
-        backtick fence's info string cannot contain a backtick (CommonMark).
-        Returns ``None`` otherwise.
-        """
-        bare = line.rstrip("\r\n")
-        if bare.startswith("\t"):
-            return None
-        stripped = bare.lstrip(" ")
-        if len(bare) - len(stripped) >= 4:
-            return None
-        if not stripped or stripped[0] not in "`~":
-            return None
-        marker = stripped[0]
-        run = len(stripped) - len(stripped.lstrip(marker))
-        if run < 3 or (marker == "`" and "`" in stripped[run:]):
-            return None
-        return marker, run
-
-    @classmethod
-    def _fenced_ranges(cls, lines: list[str]) -> list[tuple[int, int]]:
-        """Return ``(open_idx, close_idx)`` index pairs of fenced blocks.
-
-        A fence that never closes runs to the last line, as in CommonMark.
-        """
-        ranges, open_at = cls._scan_fences(lines)
-        if open_at is not None:
-            ranges.append((open_at, len(lines) - 1))
-        return ranges
-
-    @classmethod
-    def _scan_fences(cls, lines: list[str]) -> tuple[list[tuple[int, int]], int | None]:
-        """Return the matched fenced blocks and the index of an opener left open.
-
-        A block opened by a run of *N* of a marker closes only on a later
-        **same-marker** delimiter of length ``>= N`` (CommonMark); a mismatched
-        marker, a shorter run, or a run followed by an info string (valid on an
-        opener only) is content, not a close, so an inner ``~~~`` or
-        ```` ```python ```` in a ```` ``` ```` block never toggles the state.
-        An opener that never closes is returned separately: Claude Code's
-        Markdown lexer treats it as running to the end of the file, so a line
-        after it is fenced.
-        Blocks do not nest — once open, every line up to the matching
-        close is content.
-        """
-        ranges: list[tuple[int, int]] = []
-        open_at: int | None = None
-        open_marker = ""
-        open_len = 0
-        for i, line in enumerate(lines):
-            fence = cls._parse_fence(line)
-            if open_at is None:
-                if fence is not None:
-                    open_at, (open_marker, open_len) = i, fence
-            elif (
-                fence is not None
-                and fence[0] == open_marker
-                and fence[1] >= open_len
-                and not line.rstrip("\r\n").lstrip(" ")[fence[1] :].strip(" ")
-            ):
-                ranges.append((open_at, i))
-                open_at = None
-        return ranges, open_at
-
-    @classmethod
-    def _top_level_flags(cls, lines: list[str]) -> list[bool]:
-        """Flag each line ``True`` when it is top-level (not in a code block).
-
-        A line is non-top-level when it lies inside a fenced block
-        (:meth:`_fenced_ranges`, including one that never closes) or is
-        itself an indented code-block line — a tab or four or more leading
-        spaces (§2.4). biff's own import line is
-        written at column 0 with no info string, so it is top-level by
-        construction unless it sits inside a fenced block.
-        """
-        inside: set[int] = set()
-        for open_idx, close_idx in cls._fenced_ranges(lines):
-            # Content and the closing delimiter are inside; the opener is not.
-            inside.update(range(open_idx + 1, close_idx + 1))
-        flags: list[bool] = []
-        for i, line in enumerate(lines):
-            leading_spaces = len(line) - len(line.lstrip(" "))
-            indented = line.startswith("\t") or leading_spaces >= 4
-            flags.append(i not in inside and not indented)
-        return flags
-
-    @staticmethod
-    def _detect_eol(text: str) -> str:
-        r"""Return the host file's EOL convention, defaulting to ``\\n``."""
-        crlf = text.find("\r\n")
-        lf = text.find("\n")
-        cr = text.find("\r")
-        if crlf != -1 and crlf == lf - 1:
-            return "\r\n"
-        if lf != -1 and (cr == -1 or lf < cr):
-            return "\n"
-        if cr != -1:
-            return "\r"
-        return "\n"
 
     # ── I/O ────────────────────────────────────────────────────────────
 
@@ -356,22 +200,3 @@ class ClaudeMdImport:
             with contextlib.suppress(OSError):
                 tmp.unlink(missing_ok=True)
             raise
-
-    @staticmethod
-    def _validate(import_line: str) -> None:
-        """Raise ``ValueError`` unless *import_line* is a lone top-level ``@`` line.
-
-        Validated at the construction boundary (PY-EH-1): the line is spliced
-        into the host file verbatim, so a padded, multi-line, or non-``@`` value
-        would inject a duplicate, a blank line, or inert markdown.
-        """
-        if not import_line or import_line.isspace():
-            raise ValueError("import line must be non-empty")
-        if "\n" in import_line or "\r" in import_line:
-            raise ValueError(f"import line must be a single line: {import_line!r}")
-        if import_line != import_line.strip():
-            raise ValueError(
-                f"import line must have no leading/trailing whitespace: {import_line!r}"
-            )
-        if not import_line.startswith("@"):
-            raise ValueError(f"import line must begin with '@': {import_line!r}")

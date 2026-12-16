@@ -1,17 +1,14 @@
 {
-  "total": 38,
+  "total": 26,
   "by_category": {
-    "noqa": 17,
+    "noqa": 9,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 1,
-    "per_file_ignores": 15
+    "per_file_ignores": 11
   },
   "by_file": {
-    "src/biff/_stdlib.py": {
-      "noqa": 2
-    },
     "src/biff/caller_stamp.py": {
       "noqa": 1
     },
@@ -21,15 +18,6 @@
     "src/biff/doctor.py": {
       "noqa": 1,
       "per_file_ignores": 1
-    },
-    "src/biff/git_repo.py": {
-      "noqa": 2
-    },
-    "src/biff/identity.py": {
-      "noqa": 1
-    },
-    "src/biff/integration/vox.py": {
-      "noqa": 1
     },
     "src/biff/nats_connection.py": {
       "noqa": 1
@@ -43,12 +31,6 @@
       "file_level": 1,
       "per_file_ignores": 1
     },
-    "src/biff/plugins/claude_code/collisions.py": {
-      "noqa": 1
-    },
-    "src/biff/prob_gate.py": {
-      "noqa": 1
-    },
     "src/biff/relay_reach.py": {
       "noqa": 1
     },
@@ -57,12 +39,6 @@
     },
     "src/biff/server/tools/biff_relay.py": {
       "noqa": 1
-    },
-    "tools/check_python_docs.py": {
-      "per_file_ignores": 1
-    },
-    "tools/test_changed.py": {
-      "per_file_ignores": 1
     },
     "tests/_run.py": {
       "per_file_ignores": 1
@@ -73,16 +49,10 @@
     "src/biff/__main__.py": {
       "per_file_ignores": 1
     },
+    "src/biff/process_run.py": {
+      "per_file_ignores": 1
+    },
     "src/biff/relay.py": {
-      "per_file_ignores": 1
-    },
-    "src/biff/supervision/runner.py": {
-      "per_file_ignores": 1
-    },
-    "src/biff/keychain_vault.py": {
-      "per_file_ignores": 1
-    },
-    "src/biff/nostr_directory.py": {
       "per_file_ignores": 1
     },
     "src/biff/plugins/claude_code/statusline.py": {
@@ -95,5 +65,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:41:14Z"
+  "updated_at": "2026-12-16T06:58:59Z"
 }

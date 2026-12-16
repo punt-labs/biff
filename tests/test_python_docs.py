@@ -440,7 +440,7 @@ def test_doclint_uses_isolated_pinned_dependencies(
     monkeypatch.setattr(sys, "argv", [str(_TOOL), "docstrings", str(path)])
 
     assert main() == int(bool(returncode))
-    assert runner.call_args.args[0][:9] == [
+    assert list(runner.call_args.args[0])[:9] == [
         str(shutil.which("uv")),
         "tool",
         "run",

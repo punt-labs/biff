@@ -11,6 +11,7 @@ from typing import final
 
 from biff.key_errors import VaultError
 from biff.key_vault import VaultKey
+from biff.process_run import ProcessRun
 
 _HEX_RE = re.compile(r"[0-9a-f]{1,128}")
 _KEYCHAIN_NOT_FOUND = 44
@@ -229,12 +230,6 @@ class MacKeychainVault:
         timeout: float | None = _SECURITY_TIMEOUT_SECONDS,
     ) -> str:
         """Run macOS ``security`` with *args*, feeding it *stdin*; return its output."""
-        done = subprocess.run(
-            ["/usr/bin/security", *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=timeout,
-        )
-        return done.stdout
+        return ProcessRun(
+            ["/usr/bin/security", *args], timeout=timeout, stdin=stdin
+        ).require_text()
