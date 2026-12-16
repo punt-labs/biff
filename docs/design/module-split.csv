@@ -264,12 +264,25 @@ biff.daemon.stores.disk_resolver,daemon,adapters,punt-biff-daemon,stores,,yes,re
 biff.daemon.stores.durable_file,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.ethos_team,core,adapters,punt-biff-daemon,stores,D,no,
 biff.daemon.stores.harness_records,daemon,adapters,punt-biff-daemon,stores,,yes,owns durable files on disk through durable_file
+biff.daemon.stores.local_files,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.local_mail,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.local_reservations,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.local_sessions,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.local_tty_names,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.nats_connection,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_deliver,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_health,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_inbox,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.nats_inbox_fetch,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.nats_jetstream_setup,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_link,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.nats_missing,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_naming,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_provision,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.nats_session_rows,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_sessions,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_tty_names,daemon,adapters,punt-biff-daemon,stores,,no,
+biff.daemon.stores.nats_wtmp_wall,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.relay_select,daemon,adapters,punt-biff-daemon,stores,,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
 biff.daemon.stores.relay_wiring,daemon,adapters,punt-biff-daemon,stores,,yes,chooses the daemon's session resolver and relay pool
 biff.daemon.stores.seed_key,daemon,adapters,punt-biff-daemon,stores,,no,
@@ -342,8 +355,8 @@ biff.mcp.tools.biff_toggle,mcp,application,punt-biff-mcp,mcp,,yes,transitional d
 biff.mcp.tools.poll_config,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.mcp.transport_runtime,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.mcp.wall_description,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,"keeps its name: its size-cap findings are keyed by module name, so a rename would read as new findings; renamed once the module is split under the cap"
-biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay; keeps its name for the same reason as nats_relay (its size-cap finding is keyed by module name)
+biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,"the NatsRelay that composes the concern mixins in `biff.daemon.stores.nats_*`; it keeps its name, which callers and the design ratchet use"
+biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay that composes the mixins in `biff.daemon.stores.local_*`; keeps its name for the same reason as nats_relay
 biff.testing,testing,,punt-biff-testing,testing,,no,
 biff.testing.caller,testing,,punt-biff-testing,testing,,no,
 biff.testing.notifications,testing,,punt-biff-testing,testing,,no,

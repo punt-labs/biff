@@ -49,7 +49,7 @@ class TestConnectPassesTlsHandshakeFirst:
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.nats_relay.NatsClient", return_value=nc):
+        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
             await relay._ensure_connected()
 
         assert connect.await_args is not None
@@ -66,7 +66,7 @@ class TestConnectPassesTlsHandshakeFirst:
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.nats_relay.NatsClient", return_value=nc):
+        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
             await relay._ensure_connected()
 
         assert connect.await_args is not None
@@ -86,7 +86,7 @@ class TestConnectPassesTlsHandshakeFirst:
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.nats_relay.NatsClient", return_value=nc):
+        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
             await relay._ensure_connected()
 
         assert connect.await_args is not None

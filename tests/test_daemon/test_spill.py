@@ -22,10 +22,10 @@ from biff.daemon.operations.relay_identity import RelayIdentity
 from biff.daemon.operations.spill import Spill
 from biff.daemon.operations.spill_entry import Held, Spilled
 from biff.daemon.stores.durable_file import UnsyncedError, replace_durably
+from biff.daemon.stores.nats_provision import _INBOX_DUPLICATE_WINDOW_SECONDS
 from biff.daemon.stores.seed_key import SeedKey
 from biff.daemon.stores.server import BiffDaemon
 from biff.daemon.stores.spill_file import SpillFile
-from biff.nats_relay import _INBOX_DUPLICATE_WINDOW_SECONDS
 from biff.relay import LocalRelay
 from biff.wire.command_result import CommandResult
 from biff.wire.models import BiffConfig, Message

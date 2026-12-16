@@ -52,7 +52,7 @@ async def test_a_refused_inbox_that_does_not_exist_fails_the_connection() -> Non
     relay = NatsRelay(url="tls://fake:4222", repo_name="test")
     nc = _client(inbox_exists=False)
     with (
-        patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)),
+        patch("biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)),
         pytest.raises(StoreMissingError, match=_OVERLAP),
     ):
         await relay.get_session("kai:abc123")
@@ -61,5 +61,5 @@ async def test_a_refused_inbox_that_does_not_exist_fails_the_connection() -> Non
 async def test_a_refused_inbox_that_exists_is_used_as_is() -> None:
     relay = NatsRelay(url="tls://fake:4222", repo_name="test")
     nc = _client(inbox_exists=True)
-    with patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)):
+    with patch("biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)):
         assert await relay.get_session("kai:abc123") is None

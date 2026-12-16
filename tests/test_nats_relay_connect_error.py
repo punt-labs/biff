@@ -101,7 +101,7 @@ class TestConnectFailureRaisesRelayConnectError:
         caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
         with (
             patch("nats.aio.transport.TcpTransport.connect", refused),
-            patch("biff.nats_relay._RECONNECT_TIME_WAIT", 0),
+            patch("biff.daemon.stores.nats_link._RECONNECT_TIME_WAIT", 0),
             pytest.raises(RelayConnectError),
         ):
             await relay._ensure_connected()
@@ -298,7 +298,7 @@ class TestAuthKwargsClearedOnConnectFailure:
         connect = nc.connect = AsyncMock()
         with (
             auth_kwargs,
-            patch("biff.nats_relay.NatsClient", return_value=nc),
+            patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc),
         ):
             await relay._ensure_connected()
 

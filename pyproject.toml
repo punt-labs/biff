@@ -156,9 +156,6 @@ ignore = [
 "packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
-# LocalRelay implements the relay protocol, whose methods take arguments a
-# filesystem relay has no use for.
-"packages/punt-biff-daemon/src/biff/relay/__init__.py" = ["ARG002"]
 "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py" = ["PLC0415"]
 "packages/punt-biff-claude-code/src/biff/claude_code/hints.py" = ["PLC0415"]
 "packages/punt-biff-claude-code/src/biff/claude_code/hook.py" = ["PLC0415"]
@@ -539,7 +536,20 @@ prefixes = [
     "daemon.stores.disk_resolver",
     "daemon.stores.unread_files",
     "daemon.stores.local_tty_names",
+    "daemon.stores.local_files",
+    "daemon.stores.local_mail",
+    "daemon.stores.local_reservations",
+    "daemon.stores.local_sessions",
     "daemon.stores.nats_connection",
+    "daemon.stores.nats_deliver",
+    "daemon.stores.nats_health",
+    "daemon.stores.nats_inbox",
+    "daemon.stores.nats_link",
+    "daemon.stores.nats_naming",
+    "daemon.stores.nats_provision",
+    "daemon.stores.nats_sessions",
+    "daemon.stores.nats_tty_names",
+    "daemon.stores.nats_wtmp_wall",
     "daemon.stores.nats_inbox_fetch",
     "daemon.stores.nats_jetstream_setup",
     "daemon.stores.nats_missing",
@@ -971,16 +981,16 @@ mode = "advise"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
-allow = 6
+allow = 1
 
 [tool.oo-ratchet.goal.oo]
-allow = 2
+allow = 0
 
 [tool.oo-ratchet.goal.coupling]
-allow = 9
+allow = 5
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 20
+allow = 19
 
 [tool.pytest.ini_options]
 minversion = "8.0"

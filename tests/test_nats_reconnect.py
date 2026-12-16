@@ -20,7 +20,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.js.errors import BucketNotFoundError, KeyNotFoundError, NotFoundError
 
-from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay
+from biff.daemon.stores.nats_link import _WEDGE_FORCE_RECONNECT_THRESHOLD
+from biff.nats_relay import NatsRelay
 from biff.wire.models import RelayConnectError, UserSession
 from biff.wire.nats_teardown import NatsTeardown
 
@@ -90,8 +91,10 @@ class TestProvisionTimeout:
             raise AssertionError("unreachable")
 
         with (
-            patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch(
+                "biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)
+            ),
+            patch("biff.daemon.stores.nats_link._CONNECT_PROVISION_TIMEOUT", 0.05),
             patch.object(relay, "_provision", _hang),
             pytest.raises(TimeoutError),
         ):
@@ -112,8 +115,10 @@ class TestProvisionTimeout:
             raise AssertionError("unreachable")
 
         with (
-            patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch(
+                "biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)
+            ),
+            patch("biff.daemon.stores.nats_link._CONNECT_PROVISION_TIMEOUT", 0.05),
             patch.object(relay, "_provision", _hang),
             pytest.raises(TimeoutError),
         ):
@@ -137,10 +142,10 @@ class TestProvisionTimeout:
 
         with (
             patch(
-                "biff.nats_relay.NatsClient",
+                "biff.daemon.stores.nats_link.NatsClient",
                 MagicMock(side_effect=_fresh_nc),
             ),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch("biff.daemon.stores.nats_link._CONNECT_PROVISION_TIMEOUT", 0.05),
             patch.object(relay, "_provision", _flaky),
         ):
             with pytest.raises(TimeoutError):
@@ -189,7 +194,7 @@ class TestHalfOpenWedgeRecovery:
         connect = self._connect_and_provision(
             relay, (MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
 
         stored = relay._nc
@@ -222,7 +227,7 @@ class TestHalfOpenWedgeRecovery:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         js, kv, names_kv = MagicMock(), MagicMock(), MagicMock()
         connect = self._connect_and_provision(relay, (js, kv, names_kv))
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
             assert relay._cached_handles() is not None
 
@@ -277,7 +282,9 @@ class TestProactiveWedgeDetector:
 
         js, kv, names_kv = MagicMock(), MagicMock(), MagicMock()
         relay._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
-        with patch("biff.nats_relay.NatsClient", MagicMock(side_effect=_fresh_nc)):
+        with patch(
+            "biff.daemon.stores.nats_link.NatsClient", MagicMock(side_effect=_fresh_nc)
+        ):
             result_js, result_kv = await relay._ensure_connected()
 
         assert result_js is js
@@ -406,7 +413,7 @@ class TestReconnectEpochGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", self._dial()):
+        with patch("biff.daemon.stores.nats_link.NatsClient", self._dial()):
             await relay._ensure_connected()
             assert relay._reconnect_epoch == 0
             stored = relay._nc
@@ -429,7 +436,7 @@ class TestReconnectEpochGuard:
         relay._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
         nc = _live_nc()  # socket reads healthy both wedged and healed
         connect = MagicMock(return_value=nc)
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -458,7 +465,9 @@ class TestReconnectEpochGuard:
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _live_nc()
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)):
+        with patch(
+            "biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)
+        ):
             await relay._ensure_connected()
             # Bind to a local so the identity narrowing stays on ``stored`` and
             # does not leak onto ``relay._nc`` across the teardown call below,
@@ -483,7 +492,7 @@ class TestReconnectEpochGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", self._dial()):
+        with patch("biff.daemon.stores.nats_link.NatsClient", self._dial()):
             await relay._ensure_connected()
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -516,7 +525,9 @@ class TestReconnectEpochGuard:
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _live_nc()  # socket reads is_connected True throughout the window
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)):
+        with patch(
+            "biff.daemon.stores.nats_link.NatsClient", MagicMock(return_value=nc)
+        ):
             await relay._ensure_connected()
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -544,7 +555,7 @@ class TestReconnectEpochGuard:
 
         # Self-heal: the next dial resets the epoch and rebuilds the client.
         with patch(
-            "biff.nats_relay.NatsClient",
+            "biff.daemon.stores.nats_link.NatsClient",
             MagicMock(return_value=_live_nc()),
         ):
             await relay._ensure_connected()
@@ -913,7 +924,7 @@ class TestCallbackGenerationGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()  # client A, generation 1
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -947,7 +958,7 @@ class TestCallbackGenerationGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
             assert relay._cached_handles() is not None
             stored = relay._nc
@@ -970,7 +981,7 @@ class TestCallbackGenerationGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -995,7 +1006,7 @@ class TestCallbackGenerationGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()  # client A, generation 1
             stored = relay._nc
             assert isinstance(stored, MagicMock)
@@ -1031,7 +1042,7 @@ class TestCallbackGenerationGuard:
         relay._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
+        with patch("biff.daemon.stores.nats_link.NatsClient", connect):
             await relay._ensure_connected()
             stored = relay._nc
             assert isinstance(stored, MagicMock)

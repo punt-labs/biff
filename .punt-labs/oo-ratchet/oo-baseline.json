@@ -2639,6 +2639,46 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/local_files.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.75,
+    "max_complexity": 7.0,
+    "avg_complexity": 2.62,
+    "module_size": 49.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/local_mail.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.6,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.3,
+    "module_size": 68.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/local_reservations.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.38,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 31.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/local_sessions.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.3,
+    "module_size": 86.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/local_tty_names.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 2.64,
@@ -2659,12 +2699,42 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_deliver.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.29,
+    "max_complexity": 6.0,
+    "avg_complexity": 2.57,
+    "module_size": 94.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_health.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.53,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.67,
+    "module_size": 150.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_inbox.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.29,
+    "max_complexity": 5.0,
+    "avg_complexity": 2.14,
+    "module_size": 86.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_inbox_fetch.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.5,
+    "avg_params": 2.43,
     "max_complexity": 9.0,
-    "avg_complexity": 3.38,
-    "module_size": 128.0,
+    "avg_complexity": 3.71,
+    "module_size": 116.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2679,6 +2749,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_link.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.35,
+    "max_complexity": 9.0,
+    "avg_complexity": 3.35,
+    "module_size": 243.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_missing.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
@@ -2689,12 +2769,62 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_naming.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.13,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.27,
+    "module_size": 65.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 6.0,
+    "avg_complexity": 5.0,
+    "module_size": 98.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_session_rows.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.38,
+    "avg_params": 2.0,
     "max_complexity": 6.0,
-    "avg_complexity": 2.38,
-    "module_size": 80.0,
+    "avg_complexity": 5.0,
+    "module_size": 57.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_sessions.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 9.0,
+    "avg_complexity": 3.38,
+    "module_size": 156.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_tty_names.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.33,
+    "max_complexity": 7.0,
+    "avg_complexity": 3.22,
+    "module_size": 112.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_wtmp_wall.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.25,
+    "max_complexity": 7.0,
+    "avg_complexity": 2.62,
+    "module_size": 89.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2791,20 +2921,20 @@
   },
   "packages/punt-biff-daemon/src/biff/nats_relay/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.03,
-    "max_complexity": 9.0,
-    "avg_complexity": 2.53,
-    "module_size": 1024.0,
-    "init_violations": 2.0,
+    "avg_params": 0.4,
+    "max_complexity": 6.0,
+    "avg_complexity": 2.2,
+    "module_size": 91.0,
+    "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "packages/punt-biff-daemon/src/biff/relay/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.34,
-    "max_complexity": 7.0,
-    "avg_complexity": 1.95,
-    "module_size": 249.0,
+    "avg_params": 0.75,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.75,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

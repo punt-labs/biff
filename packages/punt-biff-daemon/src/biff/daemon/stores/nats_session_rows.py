@@ -12,12 +12,10 @@ from nats.js.errors import (
 )
 
 from biff.daemon.domain.session_edit import SessionChangedError
+from biff.daemon.stores.nats_link import NatsLink
 from biff.wire.models import UserSession
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
-
-    from nats.js import JetStreamContext
     from nats.js.kv import KeyValue
 
     from biff.daemon.domain.session_edit import SessionEdit
@@ -28,31 +26,14 @@ _WRONG_LAST_SEQUENCE = 10071  # the JetStream error code for a stale revision
 _TRIES = 3  # a later heartbeat tick retries what these do not land
 
 
-class SessionRows:
+class SessionRows(NatsLink):
     """The compare-and-set a NATS relay applies to a session row.
 
-    A mixin of the relay: it needs the relay's connection, its request
-    accounting, its row key and its names bucket, declared below and supplied
-    by the relay.
+    A mixin of the relay: it needs the relay's connection and its request
+    accounting, which :class:`~biff.daemon.stores.nats_link.NatsLink` provides.
     """
 
     __slots__ = ()
-
-    def _kv_key(self, session_key: str) -> str:
-        raise NotImplementedError
-
-    async def _ensure_connected(self) -> tuple[JetStreamContext, KeyValue]:
-        raise NotImplementedError
-
-    async def _ensure_names_kv(self) -> KeyValue:
-        raise NotImplementedError
-
-    @staticmethod
-    def _validate_user(user: str) -> str:
-        raise NotImplementedError
-
-    async def _tracked[T](self, operation: str, awaitable: Awaitable[T]) -> T:
-        raise NotImplementedError
 
     async def update_session_if(self, edit: SessionEdit) -> UserSession | None:
         """Store ``edit.change(row)`` if no one wrote the row since it was read.
@@ -91,23 +72,6 @@ class SessionRows:
             return updated
         msg = f"session {edit.key} changed concurrently; gave up after {_TRIES} tries"
         raise SessionChangedError(msg)
-
-    async def release_tty_name_if(self, user: str, name: str, owner: str) -> bool:
-        """Delete *name*'s reservation only if *owner* still holds it.
-
-        ``kv.delete`` names the revision that was read and fails if the entry has
-        moved, so a name that changed hands after the check is never freed.
-        """
-        self._validate_user(user)
-        names = await self._ensure_names_kv()
-        key = f"{user}.{name}"
-        try:
-            entry = await names.get(key)
-        except (KeyNotFoundError, BucketNotFoundError):
-            return False
-        if not entry.value or entry.value.decode() != owner:
-            return False
-        return await self._delete_at(names, key, entry.revision)
 
     @staticmethod
     async def _delete_at(kv: KeyValue, key: str, revision: int | None) -> bool:

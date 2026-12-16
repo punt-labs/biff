@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import biff.nats_relay as nats_relay_module
+import biff.daemon.stores.nats_link as nats_link_module
 from biff.nats_relay import NatsRelay
 from biff.wire.models import Message, SessionEvent, UserSession, WallPost
 
@@ -730,7 +730,7 @@ class TestLiveNcOrReconnectBounds:
         A discarded client must redial within _NOTIFY_RECONNECT_TIMEOUT rather
         than the full provisioning deadline; an outage must not block the caller.
         """
-        monkeypatch.setattr(nats_relay_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
+        monkeypatch.setattr(nats_link_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
 
         relay = NatsRelay()
         relay._nc = None  # a wedge teardown discarded the cached client
@@ -756,7 +756,7 @@ class TestLiveNcOrReconnectBounds:
         already succeeded and is bounded/best-effort, never on the
         critical path, even when the reconnect it attempts is itself slow.
         """
-        monkeypatch.setattr(nats_relay_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
+        monkeypatch.setattr(nats_link_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
 
         relay = NatsRelay()
         relay._nc = None

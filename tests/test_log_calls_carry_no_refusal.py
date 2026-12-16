@@ -200,31 +200,6 @@ _ALLOWED: dict[_Key, str] = {
     ("harness/rollback/undo.py", "UndoWrite.restore", "exception()"): (
         "restores local files"
     ),
-    ("nats_relay/__init__.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    (
-        "nats_relay/__init__.py",
-        "NatsRelay._publish_wall_notification",
-        "exc_info=True",
-    ): ("a NATS relay, not biffd"),
-    (
-        "nats_relay/__init__.py",
-        "NatsRelay._publish_talk_notification",
-        "exc_info=True",
-    ): ("a NATS relay, not biffd"),
-    ("nats_relay/__init__.py", "NatsRelay.heartbeat", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay/__init__.py", "NatsRelay.discover_repos_for_org", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay/__init__.py", "NatsRelay._get_sessions_for_repo", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("relay/__init__.py", "LocalRelay._read_sessions", "exc_info=True"): (
-        "a local sessions file, not biffd"
-    ),
     ("wire/session_store.py", "CliSessionStore.list", "exc_info=True"): (
         "reads local session record files"
     ),

@@ -264,12 +264,25 @@ biff.daemon.stores.disk_resolver,daemon,adapters,yes,reads a hello's session con
 biff.daemon.stores.durable_file,daemon,adapters,no,
 biff.daemon.stores.ethos_team,core,adapters,yes,reads team YAML from disk; commands and formatting both use the role graph
 biff.daemon.stores.harness_records,daemon,adapters,yes,owns durable files on disk through durable_file
+biff.daemon.stores.local_files,daemon,adapters,no,
+biff.daemon.stores.local_mail,daemon,adapters,no,
+biff.daemon.stores.local_reservations,daemon,adapters,no,
+biff.daemon.stores.local_sessions,daemon,adapters,no,
 biff.daemon.stores.local_tty_names,daemon,adapters,no,
 biff.daemon.stores.nats_connection,daemon,adapters,no,
+biff.daemon.stores.nats_deliver,daemon,adapters,no,
+biff.daemon.stores.nats_health,daemon,adapters,no,
+biff.daemon.stores.nats_inbox,daemon,adapters,no,
 biff.daemon.stores.nats_inbox_fetch,daemon,adapters,no,
 biff.daemon.stores.nats_jetstream_setup,daemon,adapters,no,
+biff.daemon.stores.nats_link,daemon,adapters,no,
 biff.daemon.stores.nats_missing,daemon,adapters,no,
+biff.daemon.stores.nats_naming,daemon,adapters,no,
+biff.daemon.stores.nats_provision,daemon,adapters,no,
 biff.daemon.stores.nats_session_rows,daemon,adapters,no,
+biff.daemon.stores.nats_sessions,daemon,adapters,no,
+biff.daemon.stores.nats_tty_names,daemon,adapters,no,
+biff.daemon.stores.nats_wtmp_wall,daemon,adapters,no,
 biff.daemon.stores.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
 biff.daemon.stores.relay_wiring,daemon,adapters,yes,chooses the daemon's session resolver and relay pool
 biff.daemon.stores.seed_key,daemon,adapters,no,
