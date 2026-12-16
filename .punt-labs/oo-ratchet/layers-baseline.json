@@ -20,8 +20,7 @@
     "biff.nats_relay"
   ],
   "biff.doctor": [
-    "biff.nats_relay",
-    "biff.relay_check"
+    "biff.nats_relay"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

@@ -134,7 +134,7 @@ class TestCheckUserCommands:
 class TestCheckBiffFile:
     @patch("biff.doctor.find_git_root", return_value=None)
     def test_no_git_repo(self, _mock: object) -> None:
-        result = _check_biff_file()
+        result = _check_biff_file(GitCheckoutDeployments())
         assert not result.passed
         assert not result.required
 
@@ -143,13 +143,13 @@ class TestCheckBiffFile:
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text("relay:\n  url: tls://example\n")
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            result = _check_biff_file()
+            result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
 
     def test_zero_config_passes(self, tmp_path: Path) -> None:
         """No config.yaml still passes -- zero-config is valid."""
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            result = _check_biff_file()
+            result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
         assert "zero-config" in result.message
 

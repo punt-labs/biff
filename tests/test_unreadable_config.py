@@ -10,6 +10,7 @@ import pytest
 
 from biff import doctor
 from biff._cli_runtime import CliInvocation
+from biff.checkout_deployments import GitCheckoutDeployments
 from biff.config import load_yaml_config, load_yaml_local
 from biff.config_error import ConfigFileError
 from biff.enablement import RepoEnablement
@@ -85,7 +86,7 @@ def test_doctor_names_a_config_directory_it_cannot_read(
     monkeypatch.setattr(doctor, "find_git_root", lambda: biff_dir.parents[1])
     biff_dir.chmod(0)
 
-    result = doctor._check_biff_file()
+    result = doctor._check_biff_file(GitCheckoutDeployments())
 
     assert (result.passed, result.required, str(biff_dir) in result.message) == (
         False,

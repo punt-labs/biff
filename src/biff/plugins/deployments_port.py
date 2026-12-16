@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from biff.models import RelayAuth
     from biff.plugins.activation_journal import ActivationJournal
     from biff.plugins.artifacts_port import CheckoutArtifactStore
+    from biff.plugins.contract import CheckResult
 
 __all__ = ["CheckoutDeployments"]
 
@@ -77,6 +78,18 @@ class CheckoutDeployments(Protocol):
         Raises:
             SystemExit: Shared YAML is malformed or relay overrides are invalid.
         """
+        ...
+
+    def local_relay_check(self, repo_root: Path | None) -> CheckResult:
+        """Check the local filesystem relay for *repo_root* is usable."""
+        ...
+
+    def config_file_check(self, repo_root: Path) -> CheckResult:
+        """Check the checkout's ``config.yaml`` is readable and says what it sets."""
+        ...
+
+    def ci_workflow_check(self, repo_root: Path) -> CheckResult:
+        """Check the deployed CI workflow can notify through the checkout's relay."""
         ...
 
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:
