@@ -1,7 +1,7 @@
 {
-  "total": 38,
+  "total": 37,
   "by_category": {
-    "noqa": 17,
+    "noqa": 16,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
@@ -42,9 +42,6 @@
       "noqa": 1,
       "file_level": 1,
       "per_file_ignores": 1
-    },
-    "src/biff/plugins/claude_code/collisions.py": {
-      "noqa": 1
     },
     "src/biff/prob_gate.py": {
       "noqa": 1
@@ -95,5 +92,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:41:14Z"
+  "updated_at": "2026-12-16T06:30:44Z"
 }

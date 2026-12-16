@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import pathlib
 
+from biff import _stdlib, git_repo, git_root
 from biff.plugins.claude_code.hints import repo_common_root
 
 logger = logging.getLogger(__name__)
@@ -30,8 +31,6 @@ def detect_collisions(data: dict[str, object] | None = None) -> list[str]:
 
     Returns an empty list when there is no git root or no active dir.
     """
-    from biff import _stdlib, git_repo, git_root  # noqa: PLC0415
-
     repo_root = git_root.find_git_root(_payload_cwd(data))
     if repo_root is None:
         return []

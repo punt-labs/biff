@@ -204,3 +204,4 @@
 {"ts":"2026-12-16T05:35:56Z","commit":"0849ed7f","source":null,"modules_scanned":419,"violations":5,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-16T05:41:15Z","commit":"a0fa10c7","source":null,"modules_scanned":419,"violations":5,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-16T06:05:16Z","commit":"e5872c29","source":null,"modules_scanned":419,"violations":0,"verdict":"pass","added":[],"removed":["biff.cli_app -> biff.daemon.app","biff.cli_direct_wall -> biff.cli_context","biff.cli_direct_wall -> biff.commands","biff.cli_direct_wall -> biff.nats_relay","biff.cli_direct_wall -> biff.relay_select"],"moved":{"biff.cli_direct_wall":["cli_entry","daemon_entry"]}}
+{"ts":"2026-12-16T06:30:54Z","commit":"e75e126a","source":null,"modules_scanned":419,"violations":0,"verdict":"adopt","added":[],"removed":[]}
