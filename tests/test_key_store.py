@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from biff.key_errors import VaultError
 from biff.key_store import (
     CallerKind,
     KeyExistsError,
@@ -15,7 +16,6 @@ from biff.key_store import (
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
-from biff.key_vault import VaultError
 from biff.nostr_crypto import NostrCrypto
 from biff.owner_records import OwnerRecords
 from biff.passphrase_vault import PassphraseFileVault

@@ -1,4 +1,4 @@
-"""The vault interface, its error, and the OS keyring vault."""
+"""The vault interface and the OS keyring vault."""
 
 from __future__ import annotations
 
@@ -8,15 +8,9 @@ from typing import Protocol, final
 
 from keyring.errors import KeyringError
 
+from biff.key_errors import VaultError
+
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-
-
-class VaultError(Exception):
-    """A vault could not store or release a secret."""
-
-
-class CorruptKeyError(VaultError):
-    """A vault released a value that is not a key: damaged or tampered with."""
 
 
 @final

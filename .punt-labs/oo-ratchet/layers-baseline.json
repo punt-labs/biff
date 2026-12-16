@@ -13,7 +13,6 @@
   ],
   "biff.commands.key": [
     "biff.key_store",
-    "biff.key_vault",
     "biff.nostr_directory"
   ],
   "biff.doctor": [

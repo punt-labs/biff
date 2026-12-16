@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.key_vault import VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import VaultKey
 from biff.passphrase_vault import PassphraseFileVault
 
 SECRET = "ab" * 32

@@ -10,6 +10,7 @@ from typing import Self, final
 from biff._formatting import terminal_safe
 from biff.command_result import CommandResult
 from biff.commands.attestation_verdict import AttestationVerdict
+from biff.key_errors import CorruptKeyError, VaultError
 from biff.key_store import (
     KeyExistsError,
     KeyNotFoundError,
@@ -17,7 +18,6 @@ from biff.key_store import (
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
-from biff.key_vault import CorruptKeyError, VaultError
 from biff.nostr_attest import OwnerAttestation
 from biff.nostr_bech32 import Bech32Key
 from biff.nostr_directory import NostrDirectory

@@ -11,7 +11,8 @@ from typer.testing import CliRunner
 
 import biff.__main__ as cli
 from biff import cli_key, key_store
-from biff.key_vault import SecretVault, VaultError
+from biff.key_errors import VaultError
+from biff.key_vault import SecretVault
 from biff.nostr_bech32 import Bech32Key
 from biff.nostr_crypto import NostrCrypto
 from biff.nostr_directory import NostrDirectory

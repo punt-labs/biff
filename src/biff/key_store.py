@@ -9,7 +9,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Self, final
 
-from biff.key_vault import CorruptKeyError, SecretVault, VaultKey
+from biff.key_errors import CorruptKeyError
+from biff.key_vault import SecretVault, VaultKey
 from biff.nostr_attest import OwnerAttestation
 from biff.nostr_crypto import NostrCrypto
 from biff.owner_records import OwnerRecords

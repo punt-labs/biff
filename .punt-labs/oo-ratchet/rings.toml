@@ -69,6 +69,7 @@ domain = [
     "biff.nostr_event",
     "biff.pending_invites",
     "biff.incomplete_restores",
+    "biff.key_errors",
     "biff.plugins",
     "biff.plugins.activation_journal",
     "biff.plugins.artifacts_port",

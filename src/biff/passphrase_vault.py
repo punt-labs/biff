@@ -16,7 +16,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-from biff.key_vault import VaultError, VaultKey
+from biff.key_errors import VaultError
+from biff.key_vault import VaultKey
 
 _SCRYPT_N = 2**17
 _SCRYPT_R = 8
