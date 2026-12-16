@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from nats.aio.client import Client as NatsClient
 
-from biff.nats_teardown import NatsTeardown
+from biff.wire.nats_teardown import NatsTeardown
 
 if TYPE_CHECKING:
     from biff.wire.models import RelayAuth

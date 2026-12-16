@@ -8,17 +8,17 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.config import (
+from biff.wire._stdlib import is_enabled, write_enabled_marker
+from biff.wire.config import (
     _deep_merge,
     ensure_gitignore_yaml,
     load_cli_config,
     load_yaml_config,
     load_yaml_local,
 )
-from biff.identity import GitHubIdentity
-from biff.wire._stdlib import is_enabled, write_enabled_marker
 from biff.wire.config_error import ConfigFileError
 from biff.wire.git_repo import get_repo_owner, yaml_config_dir
+from biff.wire.identity import GitHubIdentity
 from biff.wire.marker_paths import enabled_marker_path
 from biff.wire.models import RelayAuth
 
@@ -283,9 +283,9 @@ _KAI = GitHubIdentity(login="kai", display_name="Kai Chen")
 
 
 class TestLoadConfigZeroConfig:
-    @patch("biff.config.get_repo_owner", return_value="punt-labs")
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_owner", return_value="punt-labs")
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_zero_config_derives_org(
         self, _gh: object, _slug: object, _owner: object, tmp_path: Path
     ) -> None:
@@ -294,8 +294,8 @@ class TestLoadConfigZeroConfig:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.orgs == ("punt-labs",)
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_zero_config_uses_local_relay(
         self, _gh: object, _slug: object, tmp_path: Path
     ) -> None:
@@ -304,8 +304,8 @@ class TestLoadConfigZeroConfig:
         assert resolved.config.relay_url is None
         assert resolved.config.relay_auth is None
 
-    @patch("biff.config.get_repo_owner", return_value=None)
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_owner", return_value=None)
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_zero_config_no_remote_no_orgs(
         self, _gh: object, _owner: object, tmp_path: Path
     ) -> None:
@@ -315,8 +315,8 @@ class TestLoadConfigZeroConfig:
         assert resolved.config.orgs == ()
         assert resolved.config.relay_url is None
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_relay_tls_handshake_first_via_local_only(
         self, _gh: object, _slug: object, tmp_path: Path
     ) -> None:
@@ -340,8 +340,8 @@ class TestLoadConfigZeroConfig:
 
 
 class TestLoadConfigYaml:
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_explicit_yaml_config(
         self, _gh: object, _slug: object, tmp_path: Path
     ) -> None:
@@ -356,8 +356,8 @@ class TestLoadConfigYaml:
         assert resolved.config.relay_url == "nats://custom:4222"
         assert resolved.config.orgs == ("my-org",)
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_yaml_local_overrides_shared(
         self, _gh: object, _slug: object, tmp_path: Path
     ) -> None:
@@ -371,9 +371,9 @@ class TestLoadConfigYaml:
         resolved = load_cli_config(start=tmp_path)
         assert resolved.config.relay_url == "tls://local-override"
 
-    @patch("biff.config.get_repo_owner", return_value="punt-labs")
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_owner", return_value="punt-labs")
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_yaml_config_without_orgs_derives_from_remote(
         self, _gh: object, _slug: object, _owner: object, tmp_path: Path
     ) -> None:
@@ -391,8 +391,8 @@ class TestLoadConfigYaml:
         assert resolved.config.orgs == ("punt-labs",)
         assert resolved.config.relay_url == "tls://custom"
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_yaml_with_auth(self, _gh: object, _slug: object, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
         biff_dir = tmp_path / ".punt-labs" / "biff"
@@ -406,8 +406,8 @@ class TestLoadConfigYaml:
             user_credentials="/path/to.creds"
         )
 
-    @patch("biff.config.get_repo_slug", return_value="punt-labs/biff")
-    @patch("biff.identity.get_github_identity", return_value=_KAI)
+    @patch("biff.wire.config.get_repo_slug", return_value="punt-labs/biff")
+    @patch("biff.wire.identity.get_github_identity", return_value=_KAI)
     def test_explicit_config_without_relay_gets_local_relay(
         self, _gh: object, _slug: object, tmp_path: Path
     ) -> None:

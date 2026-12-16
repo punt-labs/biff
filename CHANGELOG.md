@@ -7,7 +7,7 @@
 - The third distribution leaves the single package: `punt-biff-daemon` (biffd:
   the relays, NATS, sessions, command handlers and talk state) installs
   `biff.daemon`, in the subpackages `app`, `domain`, `operations` and `stores`.
-  The signing modules `nostr_attest` and `nostr_crypto`, the session store
+  The signing modules `nostr_attest` and `nostr_crypto`, the configuration and identity modules, the session store
   modules and the service-manager modules move into `punt-biff-wire`, which the
   command line also uses. Imports such as `biff.nats_relay` become
   `biff.daemon.stores.nats_relay`. No command or tool changes.

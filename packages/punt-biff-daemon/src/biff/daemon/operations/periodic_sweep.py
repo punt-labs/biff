@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from biff.daemon.operations.relays import RelayPool
     from biff.daemon.operations.resolver import SessionResolver
     from biff.daemon.operations.sessions import SessionTable
-    from biff.session_store_port import SessionStore
+    from biff.wire.session_store_port import SessionStore
 
 __all__ = ["PeriodicSweep"]
 

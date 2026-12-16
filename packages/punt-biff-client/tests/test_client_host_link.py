@@ -9,7 +9,7 @@ import pytest
 from biff.client.host import HostConnector
 from biff.client.host_link import HostLink
 from biff.client.nudge import DaemonNudge, DaemonPortFileError
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from pathlib import Path

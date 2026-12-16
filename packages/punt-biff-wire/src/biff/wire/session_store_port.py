@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from biff.session_pointer_port import SessionPointer
+    from biff.wire.session_pointer_port import SessionPointer
     from biff.wire.session_record import CliSessionRecord
 
 __all__ = ["SessionStore"]

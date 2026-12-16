@@ -15,7 +15,7 @@ import pytest
 
 from biff.cli_daemon_doctor import DaemonChecks, DaemonDiagnostics
 from biff.plugins.contract import CheckResult
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.host import Detection
 from tests._deployed_registry import deployed_registry

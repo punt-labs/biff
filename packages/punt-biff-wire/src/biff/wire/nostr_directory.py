@@ -14,9 +14,9 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Protocol, Self, cast, final
 
-from biff.typed_yaml import PYYAML
 from biff.wire.models import UserSession
 from biff.wire.process_run import ProcessRun
+from biff.wire.typed_yaml import PYYAML
 
 logger = logging.getLogger(__name__)
 

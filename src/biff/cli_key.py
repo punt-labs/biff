@@ -12,13 +12,13 @@ import typer
 
 from biff.commands.key import KeyCommands
 from biff.deferred_vault import deferred_vaults
-from biff.identity import resolve_human_identity
 from biff.key_store import CallerKind, KeyStore
 from biff.key_wiring import machine_vaults
-from biff.nostr_directory import NostrDirectory
 from biff.owner_records import OwnerRecords
 from biff.wire.command_result import CommandResult
 from biff.wire.git_root import find_git_root
+from biff.wire.identity import resolve_human_identity
+from biff.wire.nostr_directory import NostrDirectory
 
 
 @final

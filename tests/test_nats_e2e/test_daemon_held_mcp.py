@@ -28,7 +28,6 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.stores.server import BiffDaemon
 from biff.nats_relay import NatsRelay
-from biff.run_dir import RunDir
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
@@ -36,6 +35,7 @@ from biff.server.process_session import PROCESS_SESSION
 from biff.server.server_factory import ServerFactory
 from biff.testing.caller import StampedClient, caller_for
 from biff.wire.models import BiffConfig
+from biff.wire.run_dir import RunDir
 from biff.wire.session_routing import SessionRouting
 from biff.wire.session_store import CliSessionStore
 from biff.wire.unread import read_session_unread

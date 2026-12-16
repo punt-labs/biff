@@ -466,8 +466,15 @@ def _source(module: str) -> tuple[str, bool]:
 
 
 def _is_namespace_directory(name: str) -> bool:
-    """Whether *name* is a directory of some source root with no ``__init__``."""
-    return any((root / name.replace(".", "/")).is_dir() for root in SOURCE_ROOTS)
+    """Whether *name* is a directory of some source root that holds a module.
+
+    A directory left behind by a move, holding only ``__pycache__``, is not one.
+    """
+    return any(
+        next((root / name.replace(".", "/")).rglob("*.py"), None) is not None
+        for root in SOURCE_ROOTS
+        if (root / name.replace(".", "/")).is_dir()
+    )
 
 
 def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set[str]:
@@ -494,9 +501,13 @@ def _reach(entry: str, read: Callable[[str], tuple[str, bool]] = _source) -> set
         todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))
         source, is_package = read(module)
         for base, member in _biff_imports(source, module, is_package=is_package):
-            if base not in modules and not _is_namespace_directory(base):
-                msg = f"{module} imports {base}, which is not a biff module"
-                raise LookupError(msg)
+            if base not in modules:
+                if not _is_namespace_directory(base):
+                    msg = f"{module} imports {base}, which is not a biff module"
+                    raise LookupError(msg)
+                if member and f"{base}.{member}" not in modules:
+                    msg = f"{module} imports {base}.{member}, which is not a module"
+                    raise LookupError(msg)
             todo.append(f"{base}.{member}" if f"{base}.{member}" in modules else base)
     return seen
 
@@ -515,11 +526,13 @@ def _entry_reach() -> dict[str, list[str]]:
 
 
 def test_relative_imports_resolve_against_the_importing_package() -> None:
-    source = "from ..daemon import sessions\nfrom . import host\nimport biff.run_dir\n"
+    source = (
+        "from ..daemon import sessions\nfrom . import host\nimport biff.wire.run_dir\n"
+    )
     assert _biff_imports(source, "biff.client.connection", is_package=False) == {
         ("biff.daemon", "sessions"),
         ("biff.client", "host"),
-        ("biff.run_dir", ""),
+        ("biff.wire.run_dir", ""),
     }
     assert _biff_imports("from . import x\n", "biff.client", is_package=True) == {
         ("biff.client", "x"),
@@ -584,6 +597,23 @@ def test_reach_accepts_an_import_through_a_namespace_directory() -> None:
     read = _reading("biff.daemon.app.foreground", source)
     reached = _reach("biff.daemon.app.foreground", read)
     assert "biff.daemon.operations.commands" in reached
+
+
+def test_reach_rejects_a_missing_member_of_a_namespace_directory() -> None:
+    """A misspelled member of a directory without ``__init__`` fails."""
+    read = _reading("biff.daemon.app.foreground", "from biff.commands import nope\n")
+    with pytest.raises(LookupError, match=r"biff\.commands\.nope"):
+        _reach("biff.daemon.app.foreground", read)
+
+
+def test_reach_accepts_a_plain_import_of_a_namespace_directory() -> None:
+    read = _reading("biff.daemon.app.foreground", "import biff.commands\n")
+    assert "biff.commands" in _reach("biff.daemon.app.foreground", read)
+
+
+def test_reach_rejects_a_directory_that_holds_no_module() -> None:
+    """A directory holding only ``__pycache__`` is not a namespace package."""
+    assert not _is_namespace_directory("biff.supervision")
 
 
 def test_reach_rejects_an_import_of_a_missing_module() -> None:

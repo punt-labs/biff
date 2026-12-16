@@ -232,7 +232,7 @@ class RelayAuth:
     """Authentication credentials for a remote NATS relay.
 
     At most one field may be set.  Mutual exclusivity is enforced
-    at config-parse time in :func:`~biff.config.extract_biff_fields`.
+    at config-parse time in :func:`~biff.wire.config.extract_biff_fields`.
     """
 
     # repr=False on all three: a bare dataclass repr is a live secret leak

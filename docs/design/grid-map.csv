@@ -63,7 +63,6 @@ biff.client.unread_status,core,domain,no,
 biff.client.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"
 biff.commands.attestation_verdict,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
 biff.commands.key,setup,application,yes,"only `biff key` uses the key commands, and they sit on setup-side key custody"
-biff.config,core,adapters,yes,"discovers and loads config files; the client, the daemon and the CLI all read it"
 biff.daemon,daemon,domain,no,
 biff.daemon.app,daemon,domain,no,
 biff.daemon.app.app,daemon,entry,no,
@@ -206,9 +205,7 @@ biff.daemon.stores.nats_connection,daemon,adapters,no,
 biff.daemon.stores.nats_inbox_fetch,daemon,adapters,no,
 biff.daemon.stores.nats_jetstream_setup,daemon,adapters,no,
 biff.daemon.stores.nats_missing,daemon,adapters,no,
-biff.nats_relay,daemon,adapters,no,
 biff.daemon.stores.nats_session_rows,daemon,adapters,no,
-biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.daemon.stores.relay_select,daemon,adapters,yes,"builds a relay from configuration, so it is where the concrete adapters are chosen"
 biff.daemon.stores.relay_wiring,daemon,adapters,yes,chooses the daemon's session resolver and relay pool
 biff.daemon.stores.seed_key,daemon,adapters,no,
@@ -224,7 +221,6 @@ biff.doctor,setup,application,yes,"orchestrates every environment check; it also
 biff.enablement,setup,application,no,
 biff.git_hooks,setup,adapters,no,
 biff.hooks_notice,core,domain,yes,the notice every surface prints when no git hooks directory resolves
-biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.incomplete_restores,setup,domain,no,
 biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,no,
@@ -238,8 +234,7 @@ biff.key_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process
 biff.key_wiring,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.keychain_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.marker_error,core,domain,no,
-biff.nats_teardown,core,adapters,yes,closes a NATS client with a bounded wait so a half-open socket cannot hang the caller
-biff.nostr_directory,core,adapters,yes,runs ethos to keep public keys; both who (daemon) and key (CLI) use it
+biff.nats_relay,daemon,adapters,no,
 biff.owner_records,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.passphrase_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.personal_targets,setup,adapters,no,
@@ -287,8 +282,8 @@ biff.plugins.claude_code.warning_wording,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
 biff.plugins.deployments_port,setup,domain,no,
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
+biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
-biff.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.relay_reach,setup,adapters,yes,dials a NATS relay so doctor can tell whether it answers
 biff.repl_display,cli,domain,no,
 biff.repl_guard,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
@@ -296,7 +291,6 @@ biff.repl_inbox,cli,entry,yes,"a `biff` subcommand implementation that wires the
 biff.repl_notify,cli,domain,no,
 biff.repl_readline,cli,adapters,no,
 biff.repo_toggle,setup,application,no,
-biff.run_dir,core,adapters,no,
 biff.safe_lines,core,domain,no,
 biff.server,mcp,entry,no,
 biff.server.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
@@ -348,14 +342,11 @@ biff.server.tools.poll_config,mcp,application,yes,"code the `biff mcp` process r
 biff.server.transport_runtime,mcp,entry,no,
 biff.server.wall_description,mcp,domain,no,
 biff.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
-biff.session_pointer_port,core,application,yes,"what the session verbs ask of the per-repo session pointer, so they do not import the filesystem pointer"
 biff.session_selector_factory,core,adapters,yes,builds the selector over the stored-session adapters for the CLI
-biff.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.testing,testing,,no,
 biff.testing.caller,testing,,no,
 biff.testing.notifications,testing,,no,
 biff.testing.transcript,testing,,no,
-biff.typed_yaml,core,adapters,no,
 biff.wire,core,domain,no,
 biff.wire._entry,core,adapters,no,
 biff.wire._formatting,core,domain,no,
@@ -363,6 +354,7 @@ biff.wire._stdlib,core,adapters,yes,"path, enablement-marker and process helpers
 biff.wire.atomic_file,core,adapters,no,
 biff.wire.channel_ack_text,core,domain,no,
 biff.wire.command_result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
+biff.wire.config,core,adapters,yes,"discovers and loads config files; the client, the daemon and the CLI all read it"
 biff.wire.config_error,core,domain,no,
 biff.wire.config_failure,core,domain,yes,imports yaml only to name its error type; it does no IO
 biff.wire.data,core,domain,yes,a package of static data files with an empty init
@@ -377,6 +369,7 @@ biff.wire.frame_reply,core,domain,no,
 biff.wire.frames,core,domain,no,
 biff.wire.git_repo,core,adapters,no,
 biff.wire.git_root,core,domain,no,
+biff.wire.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.wire.invite_expiry,core,domain,no,
 biff.wire.lifecycle,core,adapters,yes,"starts, stops and installs the biffd unit through supervision, which shells out"
 biff.wire.line_notes,core,domain,no,
@@ -385,25 +378,31 @@ biff.wire.log_hint,core,domain,no,
 biff.wire.logging_config,core,domain,no,
 biff.wire.marker_paths,core,domain,no,
 biff.wire.models,core,domain,no,
+biff.wire.nats_teardown,core,adapters,yes,closes a NATS client with a bounded wait so a half-open socket cannot hang the caller
 biff.wire.nostr_attest,core,domain,no,
 biff.wire.nostr_bech32,core,domain,no,
 biff.wire.nostr_crypto,core,domain,no,
+biff.wire.nostr_directory,core,adapters,yes,runs ethos to keep public keys; both who (daemon) and key (CLI) use it
 biff.wire.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.wire.process_run,core,adapters,no,
+biff.wire.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.wire.relay_config_error,core,domain,no,
 biff.wire.relay_seed,core,domain,yes,"reads the process environment to build digests, which makes it less pure than the frame types beside it"
 biff.wire.relay_url,core,domain,yes,pure string handling of a configured URL; shown and compared without its userinfo
 biff.wire.repo_label,core,domain,yes,a repo name as a person reads it; pure string handling
 biff.wire.role_entry,core,domain,no,
+biff.wire.run_dir,core,adapters,no,
 biff.wire.scrub,core,domain,no,
 biff.wire.sender_text,core,domain,no,
 biff.wire.session_id,core,domain,no,
 biff.wire.session_lock,core,adapters,yes,"the lock on the stored session records, taken only by session_store"
 biff.wire.session_pointer,core,adapters,yes,"the repo's pointed session, read by the CLI and by biffd"
+biff.wire.session_pointer_port,core,application,yes,"what the session verbs ask of the per-repo session pointer, so they do not import the filesystem pointer"
 biff.wire.session_record,core,domain,yes,"one stored CLI session record, read by the CLI and by biffd"
 biff.wire.session_routing,core,domain,no,
 biff.wire.session_select,core,application,yes,chooses a stored session; the CLI and biffd both call it
 biff.wire.session_store,core,adapters,yes,the stored session records are one file the CLI and biffd both read and write
+biff.wire.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.wire.supervision,core,domain,no,
 biff.wire.supervision.backend,core,domain,no,
 biff.wire.supervision.biffd,core,application,no,
@@ -424,6 +423,7 @@ biff.wire.talk_reading,core,domain,no,
 biff.wire.talk_types,core,domain,no,
 biff.wire.talk_wire,core,domain,no,
 biff.wire.tty,core,domain,yes,"naming and address parsing are pure, but claim_tty_name also drives a relay through a type-only import"
+biff.wire.typed_yaml,core,adapters,no,
 biff.wire.unloggable,core,domain,no,
 biff.wire.unread,core,domain,no,
 biff.wire.unreadable_reply,core,domain,no,

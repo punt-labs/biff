@@ -36,7 +36,6 @@ from pydantic import ValidationError
 from biff.daemon.domain.mailbox_line import parse_mailbox_line
 from biff.daemon.domain.relay_port import SESSION_TTL_SECONDS
 from biff.daemon.stores.local_tty_names import LocalTtyNames
-from biff.relay_config import RelayLocation
 from biff.wire.atomic_file import AtomicFile
 from biff.wire.models import (
     Message,
@@ -45,6 +44,7 @@ from biff.wire.models import (
     UserSession,
     WallPost,
 )
+from biff.wire.relay_config import RelayLocation
 from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:

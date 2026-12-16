@@ -15,9 +15,9 @@ from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.operations.resolver import ResolveError
 from biff.daemon.stores.server import BiffDaemon
 from biff.relay import LocalRelay
-from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 from tests._resolved import without_checkout
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay

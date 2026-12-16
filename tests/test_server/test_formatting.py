@@ -10,7 +10,6 @@ import pytest
 
 from biff.daemon.domain.history_format import format_read
 from biff.daemon.domain.session_address import SessionAddress
-from biff.identity import owner_name
 from biff.wire._formatting import (
     ColumnSpec,
     clip_to_width,
@@ -20,6 +19,7 @@ from biff.wire._formatting import (
     wrap_cells,
 )
 from biff.wire.formatting import format_finger, format_finger_multi, format_who
+from biff.wire.identity import owner_name
 from biff.wire.models import Message, UserSession
 from biff.wire.role_entry import RoleEntry
 from biff.wire.tty import parse_address
@@ -605,7 +605,7 @@ class TestGitUserName:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        with caplog.at_level("DEBUG", logger="biff.identity"):
+        with caplog.at_level("DEBUG", logger="biff.wire.identity"):
             owner_name(self._repo(tmp_path, None))
         assert "user.name" in caplog.text
 

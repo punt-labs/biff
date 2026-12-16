@@ -18,7 +18,6 @@ from biff import doctor
 from biff.biffd_refused import BiffdRefusedError
 from biff.checkout import Checkout
 from biff.client.caller_identity import CallerIdentity
-from biff.config import load_yaml_config, load_yaml_local
 from biff.daemon.stores.ethos_team import EthosTeams
 from biff.doctor import Diagnostics
 from biff.plugins.claude_code import hook
@@ -26,6 +25,7 @@ from biff.plugins.contract import CheckResult
 from biff.relay_check import LocalRelayCheck
 from biff.server.caller_middleware import CallerIdentityMiddleware
 from biff.server.caller_policy import CallerPolicy
+from biff.wire.config import load_yaml_config, load_yaml_local
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, config, rig
 from tests._deployed_registry import deployed_registry

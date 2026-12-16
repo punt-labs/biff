@@ -10,8 +10,8 @@ from typing import Final
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.config import resolve_relay_config
 from biff.wire import relay_seed
+from biff.wire.config import resolve_relay_config
 from biff.wire.frame_reply import ErrorCode
 
 # Lowercase words that occur inside the messages below, so a substring match on

@@ -15,11 +15,10 @@ from typing import TYPE_CHECKING, override
 import pytest
 from typer.testing import CliRunner
 
-from biff import run_dir
 from biff.__main__ import app
-from biff.run_dir import RunDir
-from biff.wire import lifecycle
+from biff.wire import lifecycle, run_dir
 from biff.wire.default_port import DEFAULT_PORT
+from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.health import HealthProbe
 from biff.wire.supervision.holder import Holder

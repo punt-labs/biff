@@ -23,8 +23,8 @@ if TYPE_CHECKING:
 
     from biff.daemon.operations.cli_context import CliContext
     from biff.daemon.operations.sessions import Session, SessionTable
-    from biff.session_store_port import SessionStore
     from biff.wire.command_result import CommandResult
+    from biff.wire.session_store_port import SessionStore
 
 __all__ = ["Methods"]
 

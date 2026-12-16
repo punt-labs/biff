@@ -53,7 +53,7 @@ import pytest
 import pytest_asyncio
 
 from biff.nats_relay import NatsRelay
-from biff.relay_config import DEMO_RELAY_URL
+from biff.wire.relay_config import DEMO_RELAY_URL
 from biff.wire.talk_types import TalkNotification
 
 if TYPE_CHECKING:

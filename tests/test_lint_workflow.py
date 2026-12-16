@@ -43,7 +43,7 @@ def _answers_only_for(sha: str, pulls: str) -> str:
 
 
 TARGETS = ["check-oo", "check-coupling", "check-suppressions", "check-layers"]
-BEFORE = "609d79d5bd1246d4af45623d1550a406714fc349"
+BEFORE = "bb6539377f0c07e030d246bd28fef13912e5e814"
 STRICT_LAYERS_BASE = f"--base-ref {BEFORE} --require-base --tripwire"
 
 

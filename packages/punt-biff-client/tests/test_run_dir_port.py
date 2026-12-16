@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff.client.run_dir_port import RunFiles
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from pathlib import Path

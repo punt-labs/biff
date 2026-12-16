@@ -12,7 +12,7 @@ from biff.client.identity import ClientIdentity
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.run_dir import RunDir
+    from biff.wire.run_dir import RunDir
 
 pytestmark = pytest.mark.subprocess
 

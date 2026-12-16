@@ -4,7 +4,7 @@ Reads YAML config from ``.punt-labs/biff/`` (shared + local override)
 or runs in zero-config mode with defaults derived from the git remote.
 
 With no relay configured the local filesystem relay is used (see
-:mod:`biff.relay_config`).  Its data directory is private to the repo's
+:mod:`biff.wire.relay_config`).  Its data directory is private to the repo's
 main checkout (a linked worktree resolves to it)::
 
     <main checkout>/.punt-labs/local/biff/relay/
@@ -24,8 +24,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-from biff import identity
-from biff.typed_yaml import PYYAML
+import biff.wire.identity as identity
 from biff.wire._entry import Entry
 from biff.wire.config_error import ConfigFileError
 from biff.wire.config_failure import ConfigFailure, FileProblem
@@ -40,6 +39,7 @@ from biff.wire.git_root import find_git_root
 from biff.wire.models import BiffConfig, RelayAuth
 from biff.wire.relay_config_error import RelayConfigError
 from biff.wire.relay_seed import RelaySeed, SecretStrength
+from biff.wire.typed_yaml import PYYAML
 
 __all__ = ["ResolvedConfig", "load_cli_config", "load_mcp_config"]
 
@@ -248,8 +248,8 @@ def _has_orgs_key(raw: dict[str, object]) -> bool:
 
 
 def _relay_config() -> ModuleType:
-    """Return the ``biff.relay_config`` module, imported on first use."""
-    from biff import relay_config  # noqa: PLC0415
+    """Return the ``biff.wire.relay_config`` module, imported on first use."""
+    import biff.wire.relay_config as relay_config  # noqa: PLC0415
 
     return relay_config
 
@@ -686,7 +686,7 @@ def load_cli_config(
     names a ``kind: agent`` identity, as a hosted agent's host does. A GitHub
     login matching a known ``kind: agent`` identity is rejected even when
     ``get_github_identity`` resolves one -- see
-    :func:`biff.identity.resolve_human_identity` (DES-053).
+    :func:`biff.wire.identity.resolve_human_identity` (DES-053).
 
     Raises:
         SystemExit: No repository or human identity can be resolved, shared

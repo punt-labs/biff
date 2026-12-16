@@ -7,9 +7,14 @@ from pathlib import Path
 import pytest
 import yaml
 
-from biff import nostr_directory
-from biff.nostr_directory import LOOKUP_FAILED, EthosExt, NostrDirectory, SessionKeys
+from biff.wire import nostr_directory
 from biff.wire.models import UserSession
+from biff.wire.nostr_directory import (
+    LOOKUP_FAILED,
+    EthosExt,
+    NostrDirectory,
+    SessionKeys,
+)
 
 
 class _FakeEthos:

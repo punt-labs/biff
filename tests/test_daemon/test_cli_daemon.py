@@ -16,9 +16,9 @@ from biff.daemon.operations import methods as methods_module
 from biff.daemon.operations.methods import Methods
 from biff.daemon.operations.read_method import Outcome
 from biff.plugins.claude_code.hook import handle_pre_tool_use
-from biff.run_dir import RunDir
 from biff.wire._stdlib import biff_data_dir
 from biff.wire.command_result import CommandResult
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 from biff.wire.supervision.health import HealthProbes
 from biff.wire.unreadable_reply import UnreadableReplyError

@@ -226,7 +226,7 @@ class TestResolveRelayConfig:
 
         Regression coverage for the "second, independent relay-config
         reader" failure class docs/design/relay-env-overrides.md Sec 1 flags --
-        The checkout deployments delegate to `biff.config.resolve_relay_config`,
+        The checkout deployments delegate to `biff.wire.config.resolve_relay_config`,
         the same chain `_load_base_config` uses.
         """
         (tmp_path / ".git").mkdir()

@@ -13,10 +13,10 @@ import pytest
 from biff.daemon.domain.key_source import KeyTable
 from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.operations.who import who
-from biff.nostr_directory import SessionKeys
 from biff.relay import LocalRelay
-from biff.typed_yaml import PYYAML
 from biff.wire.models import UserSession
+from biff.wire.nostr_directory import SessionKeys
+from biff.wire.typed_yaml import PYYAML
 
 
 class TestWho:

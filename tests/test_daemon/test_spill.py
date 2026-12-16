@@ -27,9 +27,9 @@ from biff.daemon.stores.server import BiffDaemon
 from biff.daemon.stores.spill_file import SpillFile
 from biff.nats_relay import _INBOX_DUPLICATE_WINDOW_SECONDS
 from biff.relay import LocalRelay
-from biff.run_dir import RunDir
 from biff.wire.command_result import CommandResult
 from biff.wire.models import BiffConfig, Message
+from biff.wire.run_dir import RunDir
 from tests.test_daemon.claude_seats import until
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay

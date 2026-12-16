@@ -17,9 +17,9 @@ from punt_observe.logging import Role
 from biff.daemon.domain.environment import scrub_session_settings
 from biff.daemon.domain.handshake_log import HandshakeLog
 from biff.daemon.stores.seed_key import SeedKey
-from biff.run_dir import RunDir
 from biff.wire.logging_config import configure_logging
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 from biff.wire.supervision.biffd import PERMANENT_EXIT_STATUS
 

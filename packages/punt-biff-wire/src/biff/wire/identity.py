@@ -3,7 +3,7 @@
 Implements the DES-076 identity chains.  Sources (GitHub via ``gh``, OS
 user, ethos identity files on disk) feed two chains: the human chain used
 by the CLI and the agent-first chain used by the MCP server.  Nothing here
-reads biff's YAML config, so this module never imports ``biff.config``.
+reads biff's YAML config, so this module never imports ``biff.wire.config``.
 """
 
 from __future__ import annotations

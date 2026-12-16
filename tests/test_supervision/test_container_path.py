@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from biff.wire.supervision.health import HealthProbe
 from tests._biffd_process import stop_biffd_on_port
 from tests._run import run
@@ -32,7 +32,7 @@ _NUDGE: Final = textwrap.dedent("""\
     import dataclasses
     import sys
     from biff.client.host_link import HostLink
-    from biff.run_dir import RunDir
+    from biff.wire.run_dir import RunDir
     from biff.wire.supervision.biffd import BIFFD_SPEC
 
     spec = dataclasses.replace(

@@ -29,8 +29,8 @@ if TYPE_CHECKING:
     from fastmcp.client.client import CallToolResult
     from mcp import Client as MCPClient
 
-    from biff.run_dir import RunDir
     from biff.testing import NotificationTracker
+    from biff.wire.run_dir import RunDir
 
 pytestmark = pytest.mark.subprocess
 

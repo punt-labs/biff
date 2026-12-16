@@ -1,11 +1,11 @@
-"""Tests for ``biff.session_pointer_port``."""
+"""Tests for ``biff.wire.session_pointer_port``."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.session_pointer_port import SessionPointer
 from biff.wire.session_pointer import CurrentPointer
+from biff.wire.session_pointer_port import SessionPointer
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.relay_config import RelayLocation
+from biff.wire.relay_config import RelayLocation
 from biff.wire.tty import validate_reclaimable_name, validate_routing_id
 
 if TYPE_CHECKING:

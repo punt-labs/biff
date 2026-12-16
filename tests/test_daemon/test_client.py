@@ -20,13 +20,13 @@ from biff.client.errors import (
     UnprovenDaemonError,
 )
 from biff.client.identity import ClientIdentity
-from biff.run_dir import RunDir
 from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Hello
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import ErrorCode, Reply
 from biff.wire.frames import Frames
 from biff.wire.log_hint import LOG_HINT
+from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable

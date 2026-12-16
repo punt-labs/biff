@@ -36,9 +36,9 @@ for usage examples.
 
 ## Configuration and models
 
-::: biff.config.load_cli_config
+::: biff.wire.config.load_cli_config
 
-::: biff.config.load_mcp_config
+::: biff.wire.config.load_mcp_config
 
 ::: biff.wire.models.BiffConfig
 

@@ -18,7 +18,6 @@ import pytest
 from biff.daemon.operations.session_drain import InboxDrain
 from biff.daemon.operations.session_host import LEASE, RETENTION, SessionHost
 from biff.relay import LocalRelay
-from biff.session_store_port import SessionStore
 from biff.wire.models import BiffConfig, Message, UserSession
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
 from biff.wire.session_pointer import CurrentPointer
@@ -26,6 +25,7 @@ from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
 from biff.wire.session_routing import SessionRouting
 from biff.wire.session_select import SessionSelectionError, SessionSelector
 from biff.wire.session_store import CliSessionStore
+from biff.wire.session_store_port import SessionStore
 
 HOST = "host1"
 

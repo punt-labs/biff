@@ -18,8 +18,8 @@ from biff.daemon.operations.session_host import LEASE, RETENTION, SessionHost
 from biff.daemon.operations.session_verbs import SessionVerbs
 from biff.daemon.stores.server import BiffDaemon
 from biff.relay import LocalRelay
-from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig, Message
+from biff.wire.run_dir import RunDir
 from biff.wire.session_id import CLI_ROLE
 from biff.wire.session_pointer import CurrentPointer
 from biff.wire.session_record import CliSessionRecord, SessionOwner

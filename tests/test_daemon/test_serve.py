@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.daemon.stores.server import BiffDaemon
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:

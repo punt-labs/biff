@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal, Self, final
 
-from biff.run_dir import RunDir
+from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.diagnosable import LoadReporting
 from biff.wire.supervision.errors import (

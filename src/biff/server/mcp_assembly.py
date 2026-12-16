@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from biff.config import ResolvedConfig
 from biff.server.caller_policy import CallerPolicy
 from biff.server.daemon_channel import DaemonChannelFeed
 from biff.server.daemon_channel_tools import DaemonChannelAck
@@ -17,6 +16,7 @@ from biff.server.daemon_tools import DaemonReadTools
 from biff.server.daemon_write_tools import DaemonWriteTools
 from biff.server.launch import McpLaunch
 from biff.server.server_factory import ServerFactory
+from biff.wire.config import ResolvedConfig
 
 if TYPE_CHECKING:
     from biff.client.config_files_port import ConfigFiles

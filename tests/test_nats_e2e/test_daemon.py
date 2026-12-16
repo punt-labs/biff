@@ -18,8 +18,8 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.operations.wire import Wire
 from biff.daemon.stores.server import BiffDaemon
-from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 from tests._biffd_process import enabled_repo
 from tests._resolved import without_checkout

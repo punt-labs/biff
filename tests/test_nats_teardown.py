@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from biff.nats_teardown import NatsTeardown
+from biff.wire.nats_teardown import NatsTeardown
 
 
 class TestNatsTeardown:

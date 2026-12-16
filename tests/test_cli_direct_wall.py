@@ -12,11 +12,11 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.client.host_link import HostLink
-from biff.config import ResolvedConfig
 from biff.daemon.app import cli_direct_wall
 from biff.daemon.stores.relay_select import RelaySelector
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
+from biff.wire.config import ResolvedConfig
 from biff.wire.models import BiffConfig
 from tests._unused import unused
 

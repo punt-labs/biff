@@ -9,18 +9,10 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.config import (
-    ResolvedConfig,
-    load_cli_config,
-    resolve_relay_config,
-)
-from biff.identity import GitHubIdentity
-from biff.relay_config import (
-    DEMO_CREDS_PATH,
-    DEMO_RELAY_URL,
-    RelayLocation,
-)
+from biff.wire.config import ResolvedConfig, load_cli_config, resolve_relay_config
+from biff.wire.identity import GitHubIdentity
 from biff.wire.models import RelayAuth
+from biff.wire.relay_config import DEMO_CREDS_PATH, DEMO_RELAY_URL, RelayLocation
 
 _S3CRET = "s3cret"
 _MINE = "mine"
@@ -348,7 +340,7 @@ class TestLocalRelayLocation:
         assert RelayLocation.of(sub).path == repo.resolve() / self._ZONE
 
     def test_without_git_the_given_root_owns_the_relay(self, tmp_path: Path) -> None:
-        with patch("biff.relay_config.get_repo_common_root", return_value=""):
+        with patch("biff.wire.relay_config.get_repo_common_root", return_value=""):
             location = RelayLocation.of(tmp_path)
         assert location.path == tmp_path.resolve() / self._ZONE
 
@@ -402,7 +394,7 @@ class TestLocalRelayLocation:
 
     def test_loaded_config_uses_the_same_directory(self, tmp_path: Path) -> None:
         repo = _clone(tmp_path / "app", ("origin", "git@github.com:o/r.git"))
-        with patch("biff.identity.get_github_identity", return_value=_KAI):
+        with patch("biff.wire.identity.get_github_identity", return_value=_KAI):
             resolved: ResolvedConfig = load_cli_config(start=repo)
         assert resolved.data_dir == RelayLocation.of(repo).path
         assert resolved.config.repo_name == "o__r"

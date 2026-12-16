@@ -12,8 +12,8 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.stores.disk_resolver import DiskResolver
 from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.daemon.stores.server import BiffDaemon
-from biff.run_dir import RunDir
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:

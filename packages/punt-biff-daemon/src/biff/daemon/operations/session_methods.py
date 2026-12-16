@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from biff.daemon.domain.params import Params
     from biff.daemon.operations.sessions import Session, SessionTable
-    from biff.session_store_port import SessionStore
+    from biff.wire.session_store_port import SessionStore
 
 __all__ = ["SessionMethods"]
 

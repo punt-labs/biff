@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from biff.key_directory import KeyDirectory
-from biff.nostr_directory import NostrDirectory
+from biff.wire.nostr_directory import NostrDirectory
 
 
 def test_the_nostr_directory_is_a_key_directory(tmp_path: Path) -> None:

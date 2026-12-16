@@ -17,9 +17,9 @@ from fastmcp.client.transports import StdioTransport
 from mcp import Client as MCPClient, StdioServerParameters
 
 from biff.client.caller_identity import CALLER_KEY
-from biff.run_dir import RunDir
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for
+from biff.wire.run_dir import RunDir
 from tests._biffd_guard import with_token
 from tests._biffd_process import Biffd, enabled_repo, running_biffd
 

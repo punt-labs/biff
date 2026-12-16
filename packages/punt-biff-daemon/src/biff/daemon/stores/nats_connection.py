@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Protocol, Self
 
 from biff.daemon.domain.relay_errors import RelayLog
 from biff.daemon.stores._nats_connection import NatsConnectionSetup
-from biff.nats_teardown import NatsTeardown
+from biff.wire.nats_teardown import NatsTeardown
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

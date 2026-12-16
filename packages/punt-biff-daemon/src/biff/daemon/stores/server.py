@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from biff.daemon.operations.resolver import SessionResolver
     from biff.daemon.operations.sessions import SessionStatus
     from biff.daemon.operations.spill import Spill
-    from biff.run_dir import RunDir
+    from biff.wire.run_dir import RunDir
     from biff.wire.session_store import CliSessionStore
 
 __all__ = ["BiffDaemon", "DaemonStatus"]

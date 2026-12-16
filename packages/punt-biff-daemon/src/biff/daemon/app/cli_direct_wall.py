@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.config import load_cli_config
 from biff.daemon.domain.relay_errors import RELAY_ERRORS
 from biff.daemon.operations import commands
 from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.stores.relay_select import RelaySelector
 from biff.nats_relay import NatsRelay
 from biff.wire.command_result import CommandResult
+from biff.wire.config import load_cli_config
 from biff.wire.tty import build_session_key
 
 if TYPE_CHECKING:

@@ -38,7 +38,6 @@ from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.stores.server import ATTACH_SECONDS, REQUEST_SECONDS, BiffDaemon
 from biff.relay import LocalRelay
-from biff.run_dir import RunDir
 from biff.server.mcp_assembly import McpAssembly
 from biff.server.mcp_link import McpLink
 from biff.server.server_factory import ServerFactory
@@ -46,6 +45,7 @@ from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to, caller_for
 from biff.wire.models import BiffConfig
+from biff.wire.run_dir import RunDir
 from biff.wire.session_store import CliSessionStore
 from tests._mcp_golden import isolate_machine
 from tests._resolved import without_checkout

@@ -9,9 +9,9 @@ import typer
 
 from biff.client.mcp_invocation import McpInvocation
 from biff.client.usage import McpUsageMiddleware
-from biff.config import load_mcp_config
 from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
+from biff.wire.config import load_mcp_config
 
 if TYPE_CHECKING:
     from biff.client.config_files_port import ConfigFiles
