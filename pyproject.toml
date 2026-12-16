@@ -127,7 +127,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
 # doctor sits in setup_application, which may not import core_adapters, so it
@@ -953,7 +952,7 @@ allow = 3
 allow = 9
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 21
+allow = 20
 
 [tool.pytest.ini_options]
 minversion = "8.0"
