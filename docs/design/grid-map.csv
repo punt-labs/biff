@@ -237,6 +237,7 @@ biff.nats_inbox_fetch,daemon,adapters,no,
 biff.nats_missing,daemon,adapters,no,
 biff.nats_relay,daemon,adapters,no,
 biff.nats_session_rows,daemon,adapters,no,
+biff.nats_teardown,core,adapters,yes,closes a NATS client with a bounded wait so a half-open socket cannot hang the caller
 biff.nostr_attest,core,domain,no,
 biff.nostr_bech32,core,domain,no,
 biff.nostr_crypto,core,domain,no,
@@ -293,6 +294,7 @@ biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; 
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
 biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
+biff.relay_reach,setup,adapters,yes,dials a NATS relay so doctor can tell whether it answers
 biff.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files
 biff.relay_errors,core,domain,yes,an exception vocabulary built from nats classes; it does no IO of its own
 biff.relay_port,daemon,domain,yes,the relay protocol and its session lifetime constant; structural types only, so application code depends on it instead of the adapters

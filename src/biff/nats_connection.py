@@ -6,10 +6,13 @@ import logging
 from typing import TYPE_CHECKING, Protocol, Self
 
 from biff._nats_connection import NatsConnectionSetup
+from biff.nats_teardown import NatsTeardown
 from biff.relay_errors import RelayLog
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    from nats.aio.client import Client as NatsClient
 
 
 class _Publisher(Protocol):
@@ -36,6 +39,11 @@ class NatsSupport(NatsConnectionSetup):
         self = super().__new__(cls)
         self._pokes = RelayLog(logging.getLogger("biff.nats_relay"))
         return self
+
+    @staticmethod
+    async def close(nc: NatsClient) -> None:
+        """Close a client the relay is discarding; teardown noise stays inside."""
+        await NatsTeardown.close(nc)
 
     async def poke(
         self,

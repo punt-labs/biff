@@ -92,6 +92,12 @@ class CheckoutDeployments(Protocol):
         """Check the deployed CI workflow can notify through the checkout's relay."""
         ...
 
+    async def relay_reachable(
+        self, url: str, auth: RelayAuth | None, *, tls_handshake_first: bool
+    ) -> bool:
+        """Return whether the NATS relay at *url* accepts a connection."""
+        ...
+
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:
         """Check *targets* are untracked and ignored before personal writes.
 

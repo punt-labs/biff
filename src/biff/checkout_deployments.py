@@ -23,6 +23,7 @@ from biff.git_hooks import (
 from biff.marker_paths import enabled_marker_path
 from biff.personal_targets import PersonalTargets
 from biff.relay_check import LocalRelayCheck
+from biff.relay_reach import RelayReach
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,6 +93,15 @@ class GitCheckoutDeployments:
     def ci_workflow_check(repo_root: Path) -> CheckResult:
         """Check the deployed CI workflow can notify through the checkout's relay."""
         return LocalRelayCheck.ci_workflow(repo_root)
+
+    @staticmethod
+    async def relay_reachable(
+        url: str, auth: RelayAuth | None, *, tls_handshake_first: bool
+    ) -> bool:
+        """Return whether the NATS relay at *url* accepts a connection."""
+        return await RelayReach(
+            url, auth, tls_handshake_first=tls_handshake_first
+        ).connects()
 
     @staticmethod
     def verify_personal_targets(root: Path, *targets: Path) -> None:

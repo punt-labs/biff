@@ -368,6 +368,7 @@ prefixes = [
     "_stdlib",
     "active_marker",
     "git_repo",
+    "nats_teardown",
     "atomic_file",
     "unread_file",
     "config",
@@ -843,6 +844,7 @@ prefixes = [
     "personal_targets",
     "prob_gate",
     "relay_check",
+    "relay_reach",
     "session_handle",
 ]
 imports = [
@@ -930,7 +932,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 8
+allow = 7
 
 [tool.oo-ratchet.goal.design]
 allow = 7
@@ -942,7 +944,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 54
+allow = 53
 
 [tool.pytest.ini_options]
 minversion = "8.0"

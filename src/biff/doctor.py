@@ -25,7 +25,6 @@ from biff.scrub import Scrub
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from biff.models import RelayAuth
     from biff.plugins.contract import PluginRegistry
     from biff.plugins.deployments_port import CheckoutDeployments
 
@@ -157,67 +156,6 @@ def _check_user_commands(commands_dir: Path | None = None) -> CheckResult:
     )
 
 
-async def _test_nats_connection(
-    url: str, auth: RelayAuth | None, *, tls_handshake_first: bool
-) -> bool:
-    """Attempt a NATS connection with a short timeout.
-
-    Retries once after 500ms on failure to handle cold DNS cache
-    (first run after install).  Suppresses nats.py ERROR log on
-    the first attempt so a transient DNS timeout doesn't produce
-    a scary traceback.
-
-    Never raises a redacted ``RelayConnectError`` here -- the raw
-    ``nats.connect()`` failure is caught, its occurrence noted for the
-    retry loop, and discarded; no exception object carrying the URL or
-    auth kwargs ever needs to escape this function's boundary, so there is
-    nothing to redact.
-    """
-    import logging
-
-    import nats
-
-    from biff.nats_relay import safe_close
-
-    tls_kwargs: dict[str, bool] = (
-        {"tls_handshake_first": True} if tls_handshake_first else {}
-    )
-    nats_logger = logging.getLogger("nats")
-    saved_level = nats_logger.level
-
-    for attempt in range(2):
-        # Suppress nats.py ERROR on first attempt — transient DNS
-        # timeout produces a traceback that looks like a real failure.
-        if attempt == 0:
-            nats_logger.setLevel(logging.CRITICAL)
-        # Rebuilt fresh each iteration -- clearing it after attempt 0's
-        # failure must not starve the retry of its auth kwargs.
-        auth_kwargs: dict[str, str] = dict(auth.as_nats_kwargs()) if auth else {}
-        connected = False
-        try:
-            try:
-                nc = await nats.connect(  # pyright: ignore[reportUnknownMemberType]
-                    url,
-                    connect_timeout=3,
-                    **auth_kwargs,
-                    **tls_kwargs,
-                )
-            finally:
-                auth_kwargs.clear()
-        except Exception:  # noqa: BLE001 — retry once, then report unreachable
-            if attempt == 0:
-                await asyncio.sleep(0.5)
-        else:
-            connected = True
-            await safe_close(nc)
-        finally:
-            if attempt == 0:
-                nats_logger.setLevel(saved_level)
-        if connected:
-            return True
-    return False
-
-
 def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
     """Check the relay: the local one needs no network, a NATS one must connect.
 
@@ -241,7 +179,7 @@ def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
 
     try:
         reachable = asyncio.run(
-            _test_nats_connection(relay_url, relay_auth, tls_handshake_first=tls)
+            deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
         )
     except Exception as exc:  # noqa: BLE001
         detail = f"{type(exc).__name__}: {str(exc).replace(relay_url, host)}"

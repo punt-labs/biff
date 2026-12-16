@@ -11,9 +11,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.doctor": [
-    "biff.nats_relay"
-  ],
   "biff.talk_state": [
     "biff.talk_frame"
   ]
