@@ -281,6 +281,7 @@
   "biff.plugins.claude_code.statusline": "plugins_claude_code",
   "biff.plugins.claude_code.warning_claim": "plugins_claude_code",
   "biff.plugins.claude_code.warning_wording": "plugins_claude_code",
+  "biff.plugins.artifacts_port": "setup_domain",
   "biff.plugins.contract": "setup_domain",
   "biff.plugins.deployments_port": "setup_domain",
   "biff.presence_liveness": "core_domain",

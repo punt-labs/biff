@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from biff._enablement_artifacts import CheckoutArtifacts
 from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -22,6 +23,8 @@ from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from biff.marker_paths import Scope
 
 __all__ = ["GitCheckoutDeployments"]
 
@@ -45,6 +48,11 @@ class GitCheckoutDeployments:
             ValueError: the workflow is occupied and *replace* is false.
         """
         check_workflow_destination(root, replace=replace)
+
+    @staticmethod
+    def checkout_artifacts(root: Path, scope: Scope) -> CheckoutArtifacts:
+        """Return the flags, markers and guide of *scope* in *root*."""
+        return CheckoutArtifacts(root, scope)
 
     @staticmethod
     def verify_personal_targets(root: Path, *targets: Path) -> None:

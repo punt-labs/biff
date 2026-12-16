@@ -280,6 +280,7 @@ biff.plugins.claude_code.startup_warning,plugins,adapters,no,
 biff.plugins.claude_code.statusline,plugins,adapters,no,
 biff.plugins.claude_code.warning_claim,plugins,adapters,no,
 biff.plugins.claude_code.warning_wording,plugins,adapters,no,
+biff.plugins.artifacts_port,setup,domain,no,
 biff.plugins.contract,setup,domain,no,
 biff.plugins.deployments_port,setup,domain,no,
 biff.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"

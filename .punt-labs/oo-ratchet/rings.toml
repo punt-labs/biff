@@ -69,6 +69,7 @@ domain = [
     "biff.nostr_event",
     "biff.pending_invites",
     "biff.plugins",
+    "biff.plugins.artifacts_port",
     "biff.plugins.contract",
     "biff.plugins.deployments_port",
     "biff.presence_liveness",

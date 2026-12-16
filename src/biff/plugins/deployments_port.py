@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.marker_paths import Scope
+    from biff.plugins.artifacts_port import CheckoutArtifactStore
+
 __all__ = ["CheckoutDeployments"]
 
 
@@ -51,6 +54,10 @@ class CheckoutDeployments(Protocol):
 
     def workflow_current(self, root: Path) -> bool:
         """Return whether the CI workflow matches biff's render for *root*."""
+        ...
+
+    def checkout_artifacts(self, root: Path, scope: Scope) -> CheckoutArtifactStore:
+        """Return the flags, markers and guide of *scope* in *root*."""
         ...
 
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:

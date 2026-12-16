@@ -25,7 +25,6 @@
     "biff.relay_check"
   ],
   "biff.enablement": [
-    "biff._enablement_artifacts",
     "biff._enablement_rollback",
     "biff._enablement_rollback.undo"
   ],
