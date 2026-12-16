@@ -236,6 +236,7 @@
   "biff.models": "core_domain",
   "biff.nats_connection": "daemon_adapters",
   "biff.nats_inbox_fetch": "daemon_adapters",
+  "biff.nats_jetstream_setup": "daemon_adapters",
   "biff.nats_missing": "daemon_adapters",
   "biff.nats_relay": "daemon_adapters",
   "biff.nats_teardown": "core_adapters",

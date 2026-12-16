@@ -313,6 +313,7 @@ adapters = [
     "biff.markers",
     "biff.nats_connection",
     "biff.nats_inbox_fetch",
+    "biff.nats_jetstream_setup",
     "biff.nats_missing",
     "biff.nats_relay",
     "biff.nats_session_rows",

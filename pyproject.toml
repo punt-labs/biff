@@ -514,6 +514,7 @@ prefixes = [
     "local_tty_names",
     "nats_connection",
     "nats_inbox_fetch",
+    "nats_jetstream_setup",
     "nats_missing",
     "nats_relay",
     "nats_session_rows",
@@ -952,7 +953,7 @@ allow = 3
 allow = 10
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 26
+allow = 22
 
 [tool.pytest.ini_options]
 minversion = "8.0"
