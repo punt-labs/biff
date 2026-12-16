@@ -336,9 +336,6 @@ _ALLOWED: dict[_Key, str] = {
     ("server/channel_emitter.py", "ChannelEmitter._send", "exc_info=True"): (
         "sends to the MCP client"
     ),
-    ("server/channel_emitter.py", "ChannelEmitter._run_deferred", "exc_info=True"): (
-        "sends to the MCP client"
-    ),
     ("server/channel_emitter.py", "ChannelEmitter._read", "exc_info=True"): (
         "sends to the MCP client"
     ),

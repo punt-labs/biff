@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.channel_check_pending import CheckRefusal
@@ -56,10 +56,14 @@ class FakePending:
 class PushRelay(TalkBusRelay):
     """A talk-bus relay that also publishes a wake poke for mail and for a wall."""
 
-    def __init__(self, data_dir: Path, bus: TalkBus) -> None:
-        super().__init__(data_dir, bus)
+    _poke_bus: TalkBus
+    ack_failures: int  # the next this many acknowledgements fail to publish
+
+    def __new__(cls, data_dir: Path, bus: TalkBus) -> Self:
+        self = super().__new__(cls, data_dir, bus)
         self._poke_bus = bus
-        self.ack_failures = 0  # the next this many acknowledgements fail to publish
+        self.ack_failures = 0
+        return self
 
     def inbox_notify_subject(self, repo: str, user: str) -> str:
         return f"notify.{repo}.{user}"

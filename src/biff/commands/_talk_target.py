@@ -47,7 +47,7 @@ class TalkTarget:
             nats.errors.Error: The NATS presence query fails.
         """
         user, tty = parse_address(to)
-        pending = ctx.talk.pending_invites.get(user)
+        pending = ctx.talk.inbox.pending_invites.get(user)
         resolve_user, resolve_tty = (user, tty)
         if pending is not None and not tty:
             resolve_user, _, resolve_tty = pending.session_key.partition(":")
@@ -90,5 +90,5 @@ class TalkTarget:
         """
         if self.pending is None:
             return False
-        current = ctx.talk.pending_invites.get(self.user)
+        current = ctx.talk.inbox.pending_invites.get(self.user)
         return current is None or current.session_key != self.pending.session_key

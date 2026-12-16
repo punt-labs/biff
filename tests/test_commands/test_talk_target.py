@@ -58,7 +58,7 @@ async def test_an_address_of_another_session_answers_no_invite(
 
     assert target.relay_key == "eric:erichex2"
     assert target.pending is None
-    assert "eric" in ctx.talk.pending_invites  # peeked, never consumed
+    assert "eric" in ctx.talk.inbox.pending_invites  # peeked, never consumed
 
 
 async def test_an_address_with_no_live_session_is_refused(ctx: CliContext) -> None:
@@ -82,7 +82,7 @@ async def test_an_invite_withdrawn_after_resolving_has_changed(
     _invite_from_eric(ctx)
     target = await TalkTarget.resolve(ctx, "@eric:tty2")
 
-    ctx.talk.consume_pending_invite("eric")
+    ctx.talk.inbox.consume_pending_invite("eric")
 
     assert target.invite_changed(ctx)
 

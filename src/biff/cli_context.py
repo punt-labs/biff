@@ -60,7 +60,7 @@ class CliContext:
         progress.  A context that outlives its first change (a daemon session)
         changes through these methods instead.
         """
-        self.talk.set_tty_name(tty_name)
+        self.talk.sender.set_tty_name(tty_name)
         return self._carrying_talk(replace(self, tty_name=tty_name))
 
     def with_org_repos(self, org_repos: frozenset[str]) -> Self:

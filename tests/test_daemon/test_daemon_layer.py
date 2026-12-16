@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
@@ -40,12 +40,16 @@ if TYPE_CHECKING:
 class ClosingRelay(TalkBusRelay):
     """A talk-bus relay that records what the daemon held when it was closed."""
 
-    def __init__(
-        self, data_dir: Path, bus: TalkBus, daemon: BiffDaemon, closings: list[int]
-    ) -> None:
-        super().__init__(data_dir, bus)
+    _daemon: BiffDaemon
+    _closings: list[int]
+
+    def __new__(
+        cls, data_dir: Path, bus: TalkBus, daemon: BiffDaemon, closings: list[int]
+    ) -> Self:
+        self = super().__new__(cls, data_dir, bus)
         self._daemon = daemon
         self._closings = closings
+        return self
 
     async def close(self) -> None:
         self._closings.append(sum(s.attached for s in self._daemon.status().sessions))
@@ -333,18 +337,23 @@ async def test_a_closed_pool_hands_out_no_relay(tmp_path: Path) -> None:
 class StallingRelay(LocalRelay):
     """A relay whose first ``get_session`` waits, or fails, as the test says."""
 
-    def __init__(
-        self,
+    _entered: asyncio.Event
+    _release: asyncio.Event
+    _failure: OSError | None
+
+    def __new__(
+        cls,
         data_dir: Path,
         *,
         entered: asyncio.Event,
         release: asyncio.Event,
         failure: OSError | None,
-    ) -> None:
-        super().__init__(data_dir)
+    ) -> Self:
+        self = super().__new__(cls, data_dir)
         self._entered = entered
         self._release = release
         self._failure = failure
+        return self
 
     async def get_session(self, session_key: str) -> UserSession | None:
         self._entered.set()

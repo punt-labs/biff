@@ -151,7 +151,7 @@ class TestAcceptRestoresPendingInvite:
         )
         talk.receive(self._invite_frame("kai:kaihex01"))
         talk.drain_for_agent()  # record the pending invite
-        assert "jfreeman" in talk.pending_invites
+        assert "jfreeman" in talk.inbox.pending_invites
         ctx = MagicMock()
         ctx.talk = talk
         ctx.relay = relay
@@ -164,7 +164,7 @@ class TestAcceptRestoresPendingInvite:
         await talk_commands.talk(ctx, "@jfreeman", "")
 
         assert talk.phase is TalkPhase.IDLE  # not stranded CONNECTED
-        assert "jfreeman" in talk.pending_invites  # restored for a retry
+        assert "jfreeman" in talk.inbox.pending_invites  # restored for a retry
 
 
 class TestPublishAutoAccept:

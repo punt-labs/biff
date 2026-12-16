@@ -377,13 +377,11 @@ class DaemonRig:
             self.stack.push_async_callback(channel.close)
         server = ServerFactory.create_server(state, default_caller=default_caller)
         McpAssembly.answer_from(link, server, state)
-        legacy: dict[str, object] = (
-            {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
-        )
-        client = StampedClient(
+        client = StampedClient.declaring(
+            caller_for(session) if stamped else None,
             FastMCPTransport(server),
-            caller=caller_for(session) if stamped else None,
-            **legacy,
+            message_handler=tracker,
+            mode="auto" if tracker is None else "legacy",
         )
         await self.stack.enter_async_context(client)
         recording = SessionRecordingClient(

@@ -1194,3 +1194,21 @@ class TestAStartupNotifyBeforeTheStreamAttaches:
 
         assert caplog.records == []
         assert delivery._pending_notify
+
+
+class TestStreamsCloseOnExit:
+    """Leaving ``async with`` closes an observed stream, as the SDK's streams do."""
+
+    async def test_a_write_stream_is_closed_when_the_block_ends(self) -> None:
+        sender, _receiver = anyio.create_memory_object_stream[SessionMessage](1)
+        link = channel.ChannelLink()
+        async with link.observe(sender) as stream:
+            assert stream.is_open
+        assert not stream.is_open
+
+    async def test_a_read_stream_reports_its_end_when_the_block_ends(self) -> None:
+        _sender, receiver = anyio.create_memory_object_stream[SessionMessage](1)
+        ended: list[bool] = []
+        async with channel.ObservedReadStream(receiver, lambda: ended.append(True)):
+            assert not ended
+        assert ended == [True]

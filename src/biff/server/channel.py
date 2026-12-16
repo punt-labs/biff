@@ -6,7 +6,9 @@ import asyncio
 import logging
 import os
 import time
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, MutableMapping
+from contextlib import AbstractAsyncContextManager
 from types import TracebackType
 from typing import Protocol, Self
 
@@ -76,7 +78,26 @@ class _Source(Protocol):
         """Close the stream."""
 
 
-class ObservedReadStream:
+class _ClosesOnExit[T](AbstractAsyncContextManager[T], ABC):
+    """Leaving the ``async with`` block closes the stream, as the SDK's do."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    async def aclose(self) -> None:
+        """Close the stream."""
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        """Close on exit."""
+        await self.aclose()
+
+
+class ObservedReadStream(_ClosesOnExit["ObservedReadStream"]):
     """A read stream that reports when the client's input ends.
 
     After end of input the SDK's dispatcher stops writing but keeps running
@@ -124,21 +145,8 @@ class ObservedReadStream:
         self._on_end()
         await self._inner.aclose()
 
-    async def __aenter__(self) -> Self:
-        """Enter the wrapped stream's context."""
-        return self
 
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
-    ) -> None:
-        """Close on exit, as the SDK's streams do."""
-        await self.aclose()
-
-
-class ObservedWriteStream:
+class ObservedWriteStream(_ClosesOnExit["ObservedWriteStream"]):
     """A write stream that remembers when a write failed.
 
     The SDK's dispatcher swallows ``BrokenResourceError`` and
@@ -174,19 +182,6 @@ class ObservedWriteStream:
         """Close the stream; later sends are refused."""
         self._is_open = False
         await self._inner.aclose()
-
-    async def __aenter__(self) -> Self:
-        """Enter the wrapped stream's context."""
-        return self
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
-    ) -> None:
-        """Close on exit, as the SDK's streams do."""
-        await self.aclose()
 
 
 class ChannelLink:

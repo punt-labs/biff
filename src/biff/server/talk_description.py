@@ -23,23 +23,8 @@ TALK_BASE_DESCRIPTION = (
 )
 
 
-class _TalkReading(Protocol):
-    """What a description reads of a session's held talk state."""
-
-    @property
-    def phase(self) -> TalkPhase:
-        """The conversation's phase."""
-        ...
-
-    @property
-    def partner(self) -> str:
-        """The partner user, or this session's own user when idle."""
-        ...
-
-    @property
-    def partner_tty(self) -> str:
-        """The partner's tty, or this session's own tty when idle."""
-        ...
+class _InboxReading(Protocol):
+    """What a description reads of the frames and invites a session holds."""
 
     @property
     def pending_invites(self) -> Mapping[str, PendingInvite]:
@@ -54,6 +39,39 @@ class _TalkReading(Protocol):
     @property
     def queued_invite_users(self) -> tuple[str, ...]:
         """The senders of undrained invites."""
+        ...
+
+
+class _PeerReading(Protocol):
+    """What a description reads of the other end of a talk."""
+
+    @property
+    def user(self) -> str:
+        """The partner user, or this session's own user when idle."""
+        ...
+
+    @property
+    def tty(self) -> str:
+        """The partner's tty, or this session's own tty when idle."""
+        ...
+
+
+class _TalkReading(Protocol):
+    """What a description reads of a session's held talk state."""
+
+    @property
+    def phase(self) -> TalkPhase:
+        """The conversation's phase."""
+        ...
+
+    @property
+    def peer(self) -> _PeerReading:
+        """The partner, or this session itself when idle."""
+        ...
+
+    @property
+    def inbox(self) -> _InboxReading:
+        """The frames and invites the session holds."""
         ...
 
 
@@ -75,7 +93,7 @@ class TalkDescription:
         into ``pendingInvites`` or is still queued and undrained — an unsolicited
         invite is shown with the command that accepts it, never as a chat message.
         """
-        invites = talk.pending_invites
+        invites = talk.inbox.pending_invites
         if invites:
             ordered = sorted(invites.values(), key=lambda inv: inv.user)
             who = ", ".join(SenderText.quoted(inv.user) for inv in ordered)
@@ -88,10 +106,10 @@ class TalkDescription:
             return f"[TALK] {who} wants to talk — call talk_read to see it{accept}."
         connected = talk.phase is TalkPhase.CONNECTED
         return TalkDescription._standing(
-            talk.queued_invite_users,
-            talk.queued,
-            talk.partner if connected else "",
-            talk.partner_tty,
+            talk.inbox.queued_invite_users,
+            talk.inbox.queued,
+            talk.peer.user if connected else "",
+            talk.peer.tty,
         )
 
     @staticmethod
@@ -146,6 +164,6 @@ class TalkDescription:
         refresh, never leaving a stale accept-hint teaser.
         """
         pending = tuple(
-            sorted(inv.session_key for inv in talk.pending_invites.values())
+            sorted(inv.session_key for inv in talk.inbox.pending_invites.values())
         )
-        return (pending, talk.queued, talk.phase.name)
+        return (pending, talk.inbox.queued, talk.phase.name)

@@ -29,7 +29,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import suppress
 from datetime import datetime
-from typing import TYPE_CHECKING, TypedDict, Unpack
+from typing import TYPE_CHECKING, TypedDict, Unpack, cast
 from uuid import UUID
 
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
@@ -76,6 +76,8 @@ from biff.wtmp_reader import (
 if TYPE_CHECKING:
     from nats.js.client import JetStreamContext
     from nats.js.kv import KeyValue
+
+    from biff.nats_jetstream_setup import JetStreamSetup
 
 logger = logging.getLogger(__name__)
 
@@ -862,6 +864,7 @@ class NatsRelay(InboxFetch):
         Returns ``(js, sessions_kv, names_kv)``.
         """
         js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
+        setup = cast("JetStreamSetup", js)
 
         # KV bucket for sessions — shared across all repos (DES-016).
         # TTL auto-purges truly stale entries.  Never delete-recreate
@@ -869,15 +872,13 @@ class NatsRelay(InboxFetch):
         # mismatch.
         kv_config = self._setup.key_value_config(self._kv_bucket, _KV_MAX_BYTES)
         try:
-            kv = await js.create_key_value(  # pyright: ignore[reportUnknownMemberType]
-                config=kv_config,
-            )
+            kv = await setup.create_key_value(config=kv_config)
         except BadRequestError:
             logger.info(
                 "Shared KV bucket %s config differs, using as-is",
                 self._kv_bucket,
             )
-            kv = await js.key_value(self._kv_bucket)
+            kv = await setup.key_value(self._kv_bucket)
 
         # Inbox stream — shared WORK_QUEUE with wildcard subjects
         # (DES-016).  Never delete-recreate shared infrastructure.
@@ -889,14 +890,14 @@ class NatsRelay(InboxFetch):
             duplicate_window=_INBOX_DUPLICATE_WINDOW_SECONDS,
         )
         try:
-            await js.add_stream(config=stream_config)  # pyright: ignore[reportUnknownMemberType]
+            await setup.add_stream(config=stream_config)
         except BadRequestError as refused:
             # Refused both for a config that differs from the stream that is
             # there (reuse it) and for a stream the server will not create at
             # all, such as one whose subjects another stream holds: then fail
             # with the server's reason, not later reads with "missing".
             try:
-                await js.stream_info(self._stream_name)
+                await setup.stream_info(self._stream_name)
             except NotFoundError as missing:
                 msg = (
                     f"stream {self._stream_name} could not be created: "
@@ -912,15 +913,13 @@ class NatsRelay(InboxFetch):
         # Separate from sessions: no repo prefix in keys, 1 MiB max.
         names_config = self._setup.key_value_config(self._names_bucket, 1 * 1024 * 1024)
         try:
-            names_kv = await js.create_key_value(  # pyright: ignore[reportUnknownMemberType]
-                config=names_config,
-            )
+            names_kv = await setup.create_key_value(config=names_config)
         except BadRequestError:
             logger.info(
                 "Shared names KV bucket %s config differs, using as-is",
                 self._names_bucket,
             )
-            names_kv = await js.key_value(self._names_bucket)
+            names_kv = await setup.key_value(self._names_bucket)
 
         await self._provision_wtmp(js)
         return js, kv, names_kv
@@ -940,7 +939,7 @@ class NatsRelay(InboxFetch):
             max_age=_WTMP_MAX_AGE,
         )
         try:
-            await js.add_stream(config=wtmp_config)  # pyright: ignore[reportUnknownMemberType]
+            await cast("JetStreamSetup", js).add_stream(config=wtmp_config)
             self._wtmp_available = True
         except BadRequestError as exc:
             if "maximum number of streams" in str(exc):

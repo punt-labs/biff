@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Self, override
 
 import pytest
 
@@ -26,9 +26,12 @@ class _ConsumingRelay(LocalRelay):
 
     consumes_on_fetch = True
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
+    user_inbox_down: bool
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
         self.user_inbox_down = False
+        return self
 
     async def fetch(self, session_key: str) -> list[Message]:
         unread = await super().fetch(session_key)

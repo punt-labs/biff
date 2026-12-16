@@ -130,7 +130,7 @@ async def test_an_unanswered_invite_expires(
     pair: _Pair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await pair.say(pair.kai, pair.eric_at, "")
-    monkeypatch.setattr("biff.talk_state._EXPIRY", InviteExpiry(0.0))
+    monkeypatch.setattr("biff.talk_inbox._EXPIRY", InviteExpiry(0.0))
     seen = await pair.read(pair.eric)
     assert seen["invites"] == []
 

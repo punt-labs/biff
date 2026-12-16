@@ -11717,3 +11717,54 @@ stderr when `git diff` fails.
 
 **Outcome.** Suppressions 38 to 26, coupling 14 to 13. Layers 0, design 7 and
 oo 4 are unchanged.
+
+## DES-127: Talk Sessions, the Channel Timer and the Test Client Shed Their Constructors
+
+**Date:** 2026-12-16
+**Status:** SETTLED
+**Topic:** Batch 21 of the oo-ratchet burndown (PL-2204), nine kept rounds. The
+design baseline fell from 7 to 6, oo from 4 to 2, coupling from 13 to 9 and
+suppressions from 26 to 20. Layers stay at 0.
+
+**Decisions.**
+
+1. **`TalkState` hands its work to four classes.** `TalkSender`
+   (`talk_sender.py`), `TalkSubscription` (`talk_subscription.py`), `TalkPeer`
+   (`talk_peer.py`, domain ring) and `TalkInbox` (`talk_inbox.py`) hold the
+   sending, subscription, peer and inbox state, including the owed accept.
+   `TalkState` went from 40 methods to 24 and its average LCOM from 0.77 to
+   0.50. Callers read `talk.peer`, `talk.inbox`, `talk.sender` and
+   `talk.subscription`.
+2. **`RelayWiring` builds the daemon's session records, seed note and spill.**
+   `Methods` builds its own `SessionMethods`. `daemon/server.py` imports 10
+   modules, not 14.
+3. **`JetStreamSetup` (`nats_jetstream_setup.py`) types the provisioning
+   calls.** `nats_relay` casts the JetStream context to it, so four pyright
+   ignores are gone.
+4. **`OneShotTimer` (`channel_timer.py`, ring `core_domain`) owns the deferred
+   send's timer handle, task and cancel/arm/stop steps.** `ChannelEmitter`
+   keeps one `OneShotTimer`; its file's average LCOM is 0.49, not 0.53. A failed
+   firing logs through `UnloggableError.traceable`, so no refusal text reaches
+   a log.
+5. **The status line and the test child-process helper launch through
+   `ProcessRun`.** The `S602` ignore on `statusline.py` and the `S603` ignore
+   on `tests/_run.py` are gone.
+6. **`StampedClient` has no `__init__`.** Its caller is a class default;
+   `StampedClient.declaring(caller, ...)` builds a client with another one.
+7. **`LocalRelay` builds itself in `__new__`, and the observed streams in
+   `server/channel.py` share a `_ClosesOnExit` base.**
+
+**Rejected.** Moving `_ConnectionHealth` out of `nats_relay.py`: the average
+LCOM of what stays rises, and the coupling baseline refuses it. Converting
+`NatsRelay.__init__` to `__new__`: the class-level declarations grow the module,
+which the oo baseline refuses. A top-level `psutil` import in `caller_stamp.py`:
+a test requires a broken `psutil` to fail the stamping hook closed, which needs
+the import at call time. Dropping a parameter from `biff key attest`: Typer
+offers no public way to read its context outside a parameter. A narrower
+exception in `relay_reach.py`: an unlisted error from `nats` would crash
+`biff doctor` instead of reporting the relay unreachable.
+
+**Behavior changes.** None. Constructors, callers and tests moved; no command,
+tool or wire format changed.
+
+**Outcome.** Design 7 to 6, oo 4 to 2, coupling 13 to 9, suppressions 26 to 20.

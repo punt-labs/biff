@@ -19,7 +19,7 @@ async def _adopt(ctx: CliContext, claimed: str) -> None:
     # name, not the stale original.
     object.__setattr__(ctx, "tty_name", claimed)
     # Keep the talk state's outgoing from_tty in sync with the new name.
-    ctx.talk.set_tty_name(claimed)
+    ctx.talk.sender.set_tty_name(claimed)
 
     await update_current_session(ctx, tty_name=claimed)
     # Keep the resume-reclaim hint current so the next resume reclaims the

@@ -1,4 +1,4 @@
-"""Choose the daemon's session resolver and relay pool for this host."""
+"""Choose the daemon's session resolver, relay pool and kept records for this host."""
 
 from __future__ import annotations
 
@@ -6,12 +6,18 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.credentials_home_resolver import CredentialsHomeResolver
 from biff.daemon.disk_resolver import DiskResolver
+from biff.daemon.harness_records import HarnessRecords
 from biff.daemon.relays import RelayPool
+from biff.daemon.seed_record import SeedRecord
+from biff.daemon.spill_wiring import SpillWiring
 from biff.relay_select import RelaySelector
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from biff.daemon.relays import RelayFactory
     from biff.daemon.resolver import SessionResolver
+    from biff.daemon.spill import Spill
     from biff.relay_seed import RelaySeed
 
 __all__ = ["RelayWiring"]
@@ -51,6 +57,19 @@ class RelayWiring:
     def pool(self) -> RelayPool:
         """Return the pool that opens relays with the factory."""
         return RelayPool(self._factory or self.selecting())
+
+    def records(self, path: Path) -> HarnessRecords:
+        """Return the harness sessions kept at *path*, as this seed's sessions."""
+        return HarnessRecords(path, self._seed)
+
+    def note_seed(self, path: Path) -> str:
+        """Record the seed at *path*; say what changed since the last start."""
+        return SeedRecord(path).record(self._seed)
+
+    @staticmethod
+    def spill(data_dir: Path, run_dir: Path) -> Spill:
+        """Return the spill kept in *data_dir*, falling back to *run_dir*."""
+        return SpillWiring(data_dir, run_dir).build()
 
     @staticmethod
     def selecting() -> RelayFactory:

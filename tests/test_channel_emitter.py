@@ -1195,10 +1195,10 @@ class TestClose:
         await rig.emitter.check()
         em = rig.emitter
         async with em._lock:  # a check in progress when the timer fires
-            em._fire()
+            em._timer._fire()
             await asyncio.sleep(0)
             em._rearm()
-            armed_by_check = em._timer
+            armed_by_check = em._timer._handle
         await asyncio.sleep(0.01)
         assert armed_by_check is not None
         assert armed_by_check.cancelled()
@@ -1456,7 +1456,7 @@ class TestCloseCancelsTheHandle:
         await rig.emitter.check()
         rig.mail()
         await rig.emitter.check()
-        handle = rig.emitter._timer
+        handle = rig.emitter._timer._handle
         assert handle is not None
 
         await rig.emitter.close()
@@ -1482,7 +1482,7 @@ class TestFiredHandle:
         rig.sink.on_send.append(note)
         rig.clock.advance(31)
 
-        rig.emitter._fire()
+        rig.emitter._timer._fire()
         await asyncio.sleep(0.05)
 
         assert armed_during_send == [False]

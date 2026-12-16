@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+from biff.process_run import ProcessRun
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
@@ -26,13 +28,9 @@ def run(
     ``check`` defaults to true so a child that fails raises in the test that
     started it. ``stdin`` is fed to the child as its standard input.
     """
-    return subprocess.run(
-        list(args),
-        cwd=cwd,
-        env=env,
-        input=stdin,
-        capture_output=True,
-        text=True,
-        check=check,
-        timeout=timeout,
-    )
+    done = ProcessRun(
+        args, timeout=timeout, cwd=cwd, stdin=stdin, env=env
+    ).capture_text()
+    if check:
+        done.check_returncode()
+    return done

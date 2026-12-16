@@ -53,6 +53,6 @@ class SessionStanding:
             "plan": "" if row is None else row.plan,
             "tty_name": "" if row is None else row.tty_name,
             "phase": ctx.talk.phase.name.lower(),
-            "partner": ctx.talk.partner,
-            "partner_tty": ctx.talk.partner_tty,
+            "partner": ctx.talk.peer.user,
+            "partner_tty": ctx.talk.peer.tty,
         }

@@ -127,7 +127,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
 # doctor sits in setup_application, which may not import core_adapters, so it
@@ -138,7 +137,6 @@ ignore = [
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
-"src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
@@ -425,6 +423,7 @@ prefixes = [
     "_formatting",
     "caller_identity",
     "channel_ack_text",
+    "channel_timer",
     "chunking",
     "command_result",
     "config_error",
@@ -514,6 +513,7 @@ prefixes = [
     "local_tty_names",
     "nats_connection",
     "nats_inbox_fetch",
+    "nats_jetstream_setup",
     "nats_missing",
     "nats_relay",
     "nats_session_rows",
@@ -616,7 +616,10 @@ prefixes = [
     "talk_frame",
     "talk_lines",
     "talk_outbox",
+    "talk_inbox",
+    "talk_sender",
     "talk_state",
+    "talk_subscription",
 ]
 imports = [
     "core_application",
@@ -648,6 +651,7 @@ prefixes = [
     "session_edit",
     "talk_handoff",
     "talk_latch",
+    "talk_peer",
     "talk_queue",
 ]
 imports = [
@@ -939,16 +943,16 @@ mode = "advise"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
-allow = 7
+allow = 6
 
 [tool.oo-ratchet.goal.oo]
-allow = 4
+allow = 2
 
 [tool.oo-ratchet.goal.coupling]
-allow = 13
+allow = 9
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 26
+allow = 20
 
 [tool.pytest.ini_options]
 minversion = "8.0"

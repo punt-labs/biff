@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Callable, Coroutine, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -405,10 +406,14 @@ class TestKeyIsTheRecordsDerivedKey:
 class _FailingMailbox(LocalRelay):
     """LocalRelay whose user-mailbox write fails on the Nth delivery."""
 
-    def __init__(self, data_dir: Path, *, fail_on: int) -> None:
-        super().__init__(data_dir)
+    _fail_on: int
+    _mailbox_writes: int
+
+    def __new__(cls, data_dir: Path, *, fail_on: int) -> Self:
+        self = super().__new__(cls, data_dir)
         self._fail_on = fail_on
         self._mailbox_writes = 0
+        return self
 
     async def deliver(
         self,
@@ -441,9 +446,12 @@ class _UnconfirmedAck(_ConsumingFetch):
 
     unconfirmed = "two"
 
-    def __init__(self, data_dir: Path, *, fail_on: int) -> None:
-        super().__init__(data_dir, fail_on=fail_on)
+    _queued_once: bool
+
+    def __new__(cls, data_dir: Path, *, fail_on: int) -> Self:
+        self = super().__new__(cls, data_dir, fail_on=fail_on)
         self._queued_once = True
+        return self
 
     async def fetch(self, session_key: str) -> list[Message]:
         unread = await _FailingMailbox.fetch(self, session_key)

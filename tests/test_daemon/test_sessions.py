@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Self, cast
 
 import pytest
 
@@ -228,9 +228,12 @@ async def test_the_refusal_names_the_run_and_the_way_forward(harness: Harness) -
 class HistoryRelay(LocalRelay):
     """A local relay that keeps session history, as the NATS relay does."""
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
-        self.events: list[SessionEvent] = []
+    events: list[SessionEvent]
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
+        self.events = []
+        return self
 
     async def append_wtmp(self, event: SessionEvent) -> None:
         self.events.append(event)

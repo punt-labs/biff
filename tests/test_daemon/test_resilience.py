@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, Self, cast, override
 
 import pytest
 
@@ -31,14 +31,22 @@ _WAIT = 5.0
 class FlakyRelay(LocalRelay):
     """A local relay a test can break: an outage, a bug, or slowness."""
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
+    outage: bool
+    bug: bool
+    heartbeat_bug: bool
+    slow_session: float
+    slow_who: float
+    closed: bool
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
         self.outage = False
         self.bug = False
         self.heartbeat_bug = False
         self.slow_session = 0.0
         self.slow_who = 0.0
         self.closed = False
+        return self
 
     def _check(self) -> None:
         if self.outage:
@@ -248,9 +256,10 @@ async def test_a_relay_that_never_answers_the_hello_is_a_named_timeout(
     harness: Harness,
 ) -> None:
     class Slow(FlakyRelay):
-        def __init__(self, data_dir: Path) -> None:
-            super().__init__(data_dir)
+        def __new__(cls, data_dir: Path) -> Self:
+            self = super().__new__(cls, data_dir)
             self.slow_session = 30.0
+            return self
 
     harness.factory.relay_type = Slow
     with pytest.raises(DaemonError, match=r"relay did not answer within") as caught:

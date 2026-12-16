@@ -24,6 +24,7 @@ biff.channel_check_port,daemon,domain,no,
 biff.channel_check_wire,daemon,adapters,yes,the channel-check request and reply on the relay; it imports nats
 biff.channel_unavailable,mcp,domain,no,
 biff.channel_ack_text,core,domain,no,
+biff.channel_timer,core,domain,no,
 biff.chunking,core,domain,no,
 biff.checkout_deployments,setup,adapters,no,
 biff.ci_workflow,setup,adapters,no,
@@ -235,6 +236,7 @@ biff.markers,core,adapters,no,
 biff.models,core,domain,no,
 biff.nats_connection,daemon,adapters,no,
 biff.nats_inbox_fetch,daemon,adapters,no,
+biff.nats_jetstream_setup,daemon,adapters,no,
 biff.nats_missing,daemon,adapters,no,
 biff.nats_relay,daemon,adapters,no,
 biff.nats_session_rows,daemon,adapters,no,
@@ -394,13 +396,17 @@ biff.supervision.start_outcome,core,domain,no,
 biff.supervision.starter,core,adapters,no,
 biff.supervision.systemd,core,adapters,no,
 biff.talk_frame,daemon,application,yes,"one talk frame and how it goes out over the relay; it reaches nats only through the relay it is handed, so no adapter is imported"
+biff.talk_inbox,daemon,application,yes,"the received frames and drained invites of a talk session"
 biff.talk_latch,daemon,domain,no,
 biff.talk_lines,daemon,application,yes,owns a session's outgoing talk outboxes and awaits their sends
 biff.talk_handoff,daemon,domain,yes,"whether a talk frame reached the connection and how a failed send is worded"
 biff.talk_outbox,daemon,application,yes,"sends lines in order through talk_frame, so it is orchestration over an adapter"
+biff.talk_peer,daemon,domain,no,
 biff.talk_queue,daemon,domain,no,
 biff.talk_reading,core,domain,no,
+biff.talk_sender,daemon,application,yes,"publishes one session's talk frames over its relay"
 biff.talk_state,daemon,application,yes,the talk state machine; it takes its frames and relay from adapter modules
+biff.talk_subscription,daemon,application,yes,"whether the server holds a session's talk subscription"
 biff.talk_types,core,domain,no,
 biff.talk_wire,core,domain,no,
 biff.testing,testing,,no,

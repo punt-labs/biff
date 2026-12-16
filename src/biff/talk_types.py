@@ -39,7 +39,7 @@ default for a missing ``from``.
 MAX_BODY_LEN = 512
 """Message body length cap (talk.tex ``maxBodyLen``).
 
-The single wire-boundary bound on a frame body.  ``TalkState._publish``
+The single wire-boundary bound on a frame body.  ``TalkFrame.publish``
 truncates outbound bodies here, but a custom or malicious publisher can post a
 frame directly to the per-identity subject and bypass that path — every wire
 field is attacker-controlled (DES-046) — so the *inbound* boundary

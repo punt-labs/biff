@@ -56,7 +56,9 @@ class TestSDKCanCallBiffTools:
             env={"HOME": str(biffd.home), "PUNT_TELEMETRY": "off"},
             cwd=str(repo),
         )
-        async with StampedClient(transport, caller=caller_for("kai-session")) as client:
+        async with StampedClient.declaring(
+            caller_for("kai-session"), transport
+        ) as client:
             await client.call_tool("plan", {"message": "working on SDK spike"})
 
             # SDK session: eric fingers kai while kai's server is live

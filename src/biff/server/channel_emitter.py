@@ -21,6 +21,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from typing import Self, final
 
+from biff.channel_timer import OneShotTimer
 from biff.channel_unavailable import ChannelUnavailableError
 from biff.failure_log import TRANSPORT_ERRORS, EpisodeLog
 from biff.server.channel_check import ChannelCheck
@@ -192,8 +193,7 @@ class ChannelEmitter:
     _gate: ReadinessGate
     _held: _HeldKinds
     _frees_dormant: bool
-    _timer: asyncio.TimerHandle | None
-    _timer_task: asyncio.Task[None] | None
+    _timer: OneShotTimer
 
     def __new__(
         cls,
@@ -227,8 +227,10 @@ class ChannelEmitter:
             lambda kind, exc: self._log.failed(f"channel retry ({kind.value})", exc),
         )
         self._frees_dormant = False
-        self._timer = None
-        self._timer_task = None
+        self._timer = OneShotTimer(
+            self.deferred_send,
+            lambda exc: self._log.failed("channel deferred send", exc),
+        )
         return self
 
     # -- Gates ---------------------------------------------------------------
@@ -240,7 +242,7 @@ class ChannelEmitter:
 
     def is_timer_armed(self) -> bool:
         """Whether the one-shot deferred send is armed."""
-        return self._timer is not None
+        return self._timer.armed
 
     @property
     def held(self) -> frozenset[EventKind]:
@@ -359,12 +361,7 @@ class ChannelEmitter:
         The timer is cancelled and a firing in progress is ended and waited for,
         so a send for the old session cannot record itself against the new one.
         """
-        self._cancel_timer()
-        task, self._timer_task = self._timer_task, None
-        if task is not None and not task.done():
-            task.cancel()
-            # Not a suppress: a cancellation aimed at the caller must reach it.
-            await asyncio.gather(task, return_exceptions=True)
+        await self._timer.stop()
         self._held.clear()
 
     async def deferred_send(self) -> None:
@@ -447,30 +444,12 @@ class ChannelEmitter:
 
     # -- The one timer -------------------------------------------------------
 
-    def _cancel_timer(self) -> None:
-        """Cancel the armed timer, if any."""
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
-
     def _rearm(self) -> None:
         """Arm the deferred send for the earliest held kind; cancel it if none."""
-        self._cancel_timer()
+        self._timer.cancel()
         if self._held.is_empty or self._link is None or not self._link.is_open:
             return
-        delay = self._held.next_delay()
-        self._timer = asyncio.get_running_loop().call_later(delay, self._fire)
-
-    def _fire(self) -> None:
-        self._timer = None  # this handle has fired; a check may arm the next one
-        self._timer_task = asyncio.ensure_future(self._run_deferred())
-
-    async def _run_deferred(self) -> None:
-        try:
-            await self.deferred_send()
-        except Exception as exc:  # a bug in the sender, not a transport failure
-            logger.debug("deferred send failed", exc_info=True)
-            self._log.failed("channel deferred send", exc)
+        self._timer.arm(self._held.next_delay())
 
     # -- Reading what is true now --------------------------------------------
 

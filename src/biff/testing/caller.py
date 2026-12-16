@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from fastmcp import Client
 
@@ -12,7 +12,10 @@ from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     import mcp.types
+    from fastmcp.client.client import ConnectMode
+    from fastmcp.client.messages import MessageHandler
     from fastmcp.client.progress import ProgressHandler
+    from fastmcp.client.transports import ClientTransport
 
     from biff.server.state import ServerState
 
@@ -20,26 +23,36 @@ if TYPE_CHECKING:
 # which a test cannot corroborate, so the fixture states one directly.
 DEFAULT_CALLER: dict[str, str] = {"session_id": "test-session", "agent_id": "4242"}
 
-_KEEP = object()
-
 
 class StampedClient(Client[Any]):
     """A :class:`fastmcp.Client` whose tool calls carry ``_caller``.
 
-    ``caller`` defaults to :data:`DEFAULT_CALLER`.  Pass another mapping to
-    act as a different session or a subagent, or ``None`` to send no
-    ``_caller`` at all (the unidentified-call path).  A ``_caller`` already
+    The caller is :data:`DEFAULT_CALLER`.  :meth:`declaring` builds one that acts
+    as a different session or a subagent, or sends no ``_caller`` at all (the
+    unidentified-call path).  A ``_caller`` already
     present in a call's arguments is never replaced.
     """
 
-    def __init__(
-        self,
-        *args: Any,
-        caller: dict[str, str] | object | None = _KEEP,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(*args, **kwargs)
-        self._caller = DEFAULT_CALLER if caller is _KEEP else caller
+    # None is a client that sends no ``_caller``, the unidentified-call path.
+    _caller: dict[str, str] | None = DEFAULT_CALLER
+
+    @classmethod
+    def declaring(
+        cls,
+        caller: dict[str, str] | None,
+        transport: ClientTransport,
+        *,
+        message_handler: MessageHandler | None = None,
+        mode: ConnectMode = "auto",
+    ) -> Self:
+        """Build a client over *transport* whose calls carry *caller*.
+
+        ``None`` sends no ``_caller``.  *message_handler* and *mode* are the
+        two options of fastmcp's ``Client`` the tests use.
+        """
+        client = cls(transport, message_handler=message_handler, mode=mode)
+        client._caller = caller
+        return client
 
     async def call_tool_mcp(
         self,

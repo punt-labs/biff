@@ -184,12 +184,12 @@ class TalkFeed:
     def _confirm(self) -> None:
         """Record that the server holds the subscription; talk reads report it."""
         self._subscribed.set()
-        self._talk.confirm_subscription()
+        self._talk.subscription.confirm()
 
     def _unconfirm(self) -> None:
         """Record that the subscription is gone or not yet confirmed."""
         self._subscribed.clear()
-        self._talk.lose_subscription()
+        self._talk.subscription.lose()
 
     async def _unsubscribe(self) -> None:
         self._unconfirm()
@@ -218,7 +218,7 @@ class TalkFeed:
             # frame, and a resubscribe cancelling this callback would cancel it.
             spawn_supervised(self._talk.lines.sending(), "talk lines on accept")
         if TalkNotice.is_noticed(notif):
-            self._notices.publish(TalkNotice.of(notif, pending=self._talk.queued))
+            self._notices.publish(TalkNotice.of(notif, pending=self._talk.inbox.queued))
 
     @staticmethod
     def _frame(data: bytes) -> dict[str, object]:

@@ -14,6 +14,7 @@ from biff.daemon.params import Params
 from biff.daemon.plan_method import PlanMethod
 from biff.daemon.read_method import Outcome, ReadMethod
 from biff.daemon.refusal import RefusalError
+from biff.daemon.session_methods import SessionMethods
 from biff.daemon.talk_methods import TalkMethods
 from biff.frame_reply import ErrorCode
 
@@ -22,8 +23,8 @@ if TYPE_CHECKING:
 
     from biff.cli_context import CliContext
     from biff.command_result import CommandResult
-    from biff.daemon.session_methods import SessionMethods
-    from biff.daemon.sessions import Session
+    from biff.daemon.sessions import Session, SessionTable
+    from biff.session_store_port import SessionStore
 
 __all__ = ["Methods"]
 
@@ -49,19 +50,20 @@ class Methods:
 
     def __new__(
         cls,
-        sessions: SessionMethods,
+        records: SessionStore,
+        live: SessionTable,
         read_budget: int | None = None,
         *,
         annotate_status: Callable[[CommandResult], CommandResult],
     ) -> Self:
         """Create the table of every served method.
 
-        *sessions* serves the ``session_*`` methods.  *read_budget* is the most
+        *records* and *live* serve the ``session_*`` methods.  *read_budget* is the most
         mail, in bytes of JSON, one ``read`` reply carries; the rest stays
         unread for the next ``read``.
         """
         self = super().__new__(cls)
-        self._sessions = sessions
+        self._sessions = SessionMethods(records, live)
         self._read = ReadMethod(read_budget)
         self._annotate_status = annotate_status
         self._table = {

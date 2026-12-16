@@ -6,7 +6,7 @@ import asyncio
 import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from biff.relay import LocalRelay
 
@@ -118,17 +118,27 @@ class TalkBus:
 class TalkBusRelay(LocalRelay):
     """A local relay whose talk frames travel over a shared :class:`TalkBus`."""
 
-    def __init__(self, data_dir: Path, bus: TalkBus) -> None:
-        super().__init__(data_dir)
+    _bus: TalkBus
+    generation: int
+    down: bool
+    stale: bool
+    failed_dials: Counter[str]  # per session key
+    crash: Exception | None
+    dial_fails: bool
+    failed_acquisitions: Counter[str]  # per session key
+
+    def __new__(cls, data_dir: Path, bus: TalkBus) -> Self:
+        self = super().__new__(cls, data_dir)
         self._bus = bus
         self.generation = 1
         self.down = False
         self.stale = False
-        self.failed_dials: Counter[str] = Counter()  # per session key
-        self.crash: Exception | None = None
+        self.failed_dials = Counter()
+        self.crash = None
         self.dial_fails = False
-        self.failed_acquisitions: Counter[str] = Counter()  # per session key
+        self.failed_acquisitions = Counter()
         bus.relays.append(self)
+        return self
 
     @property
     def connection_generation(self) -> int:

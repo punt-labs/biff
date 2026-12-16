@@ -763,6 +763,9 @@ class TestRunOriginal:
     def test_simple_command(self):
         assert _run_original("echo hello", "") == "hello"
 
+    def test_output_that_is_not_text_counts_as_a_failed_command(self) -> None:
+        assert _run_original("printf '\\377'", "") is None
+
     def test_stdin_passthrough(self):
         result = _run_original("cat", "input data")
         assert result == "input data"

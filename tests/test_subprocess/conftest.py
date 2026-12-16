@@ -71,7 +71,9 @@ async def biff_client(shared_data_dir: Path, repo: Path) -> AsyncIterator[Client
     """MCP client connected to a biff subprocess for user 'kai'."""
     user = "kai"
     transport = _make_transport(user, shared_data_dir, repo)
-    async with StampedClient(transport, caller=caller_for(f"{user}-session")) as client:
+    async with StampedClient.declaring(
+        caller_for(f"{user}-session"), transport
+    ) as client:
         yield client
 
 
@@ -83,7 +85,9 @@ async def kai_client(shared_data_dir: Path, repo: Path) -> AsyncIterator[Client[
     """MCP client connected to a biff subprocess for user 'kai'."""
     user = "kai"
     transport = _make_transport(user, shared_data_dir, repo)
-    async with StampedClient(transport, caller=caller_for(f"{user}-session")) as client:
+    async with StampedClient.declaring(
+        caller_for(f"{user}-session"), transport
+    ) as client:
         yield client
 
 
@@ -119,14 +123,14 @@ async def legacy_kai_client(
 def second_kai_client(shared_data_dir: Path, repo: Path) -> Client[Any]:
     """A second, unentered client of user 'kai', in a session of its own."""
     transport = _make_transport("kai", shared_data_dir, repo)
-    return StampedClient(transport, caller=caller_for("kai-second-session"))
+    return StampedClient.declaring(caller_for("kai-second-session"), transport)
 
 
 @pytest.fixture
 async def eric_client(shared_data_dir: Path, repo: Path) -> AsyncIterator[Client[Any]]:
     """MCP client connected to a biff subprocess for user 'eric'."""
     transport = _make_transport("eric", shared_data_dir, repo)
-    async with StampedClient(transport, caller=caller_for("eric-session")) as client:
+    async with StampedClient.declaring(caller_for("eric-session"), transport) as client:
         yield client
 
 

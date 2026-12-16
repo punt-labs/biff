@@ -37,14 +37,14 @@ async def test_call_tool_stamps_the_default_caller() -> None:
 async def test_a_test_can_override_the_caller() -> None:
     mcp, seen = _server()
     other = {"session_id": "other", "agent_id": "sub-1"}
-    async with StampedClient(FastMCPTransport(mcp), caller=other) as client:
+    async with StampedClient.declaring(other, FastMCPTransport(mcp)) as client:
         await client.call_tool("echo", {"message": "hi"})
     assert seen == [{"_caller": other}]
 
 
 async def test_a_test_can_omit_the_caller() -> None:
     mcp, seen = _server()
-    async with StampedClient(FastMCPTransport(mcp), caller=None) as client:
+    async with StampedClient.declaring(None, FastMCPTransport(mcp)) as client:
         await client.call_tool("echo", {"message": "hi"})
     assert seen == [{"_caller": None}]
 

@@ -65,9 +65,9 @@ async def test_biffd_failure_allows_discovery_and_reports_tool_error(
         state,
     )
     async with asyncio.timeout(5):
-        async with StampedClient(
+        async with StampedClient.declaring(
+            None if explicit_user else DEFAULT_CALLER,
             FastMCPTransport(server),
-            caller=None if explicit_user else DEFAULT_CALLER,
             mode="legacy",
         ) as client:
             assert client.initialize_result is not None

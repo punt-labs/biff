@@ -137,6 +137,6 @@ async def test_create_server_strips_and_refuses_on_a_real_tool(rig: DaemonRig) -
     )
     ok = await kai.client.call_tool("who")
     assert not ok.is_error
-    async with StampedClient(kai.client.transport, caller=None) as client:
+    async with StampedClient.declaring(None, kai.client.transport) as client:
         with pytest.raises(ToolError, match="stamping hook"):
             await client.call_tool("who")

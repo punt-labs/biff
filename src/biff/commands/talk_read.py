@@ -79,7 +79,7 @@ class TalkReadout:
             logger.exception("talk read could not finish its sends")
             broken = True
         except BaseException:
-            talk.requeue(drain.messages)
+            talk.inbox.requeue(drain.messages)
             raise
         return cls(
             drain,
@@ -87,8 +87,8 @@ class TalkReadout:
             reports=talk.lines.reports.take(),
             waiting=cls.waiting_of(talk),
             standing=cls.standing_of(talk),
-            dropped=talk.take_dropped(),
-            ready=talk.subscribed,
+            dropped=talk.inbox.take_dropped(),
+            ready=talk.subscription.live,
             broken=broken,
         )
 
@@ -110,7 +110,7 @@ class TalkReadout:
         if talk.phase is TalkPhase.IDLE:
             return TalkStanding(phase="idle", peer="")
         phase: Phase = "inviting" if talk.phase is TalkPhase.INVITING else "connected"
-        return TalkStanding(phase=phase, peer=talk.partner_display)
+        return TalkStanding(phase=phase, peer=talk.peer.display)
 
     @staticmethod
     async def publish_owed_accept(ctx: TalkContext) -> bool:
@@ -126,12 +126,12 @@ class TalkReadout:
         ``False`` when both attempts failed and it is still owed.
         """
         talk = ctx.talk
-        owed = talk.owed_accept
+        owed = talk.inbox.owed_accept
         if owed is None:
             return True
         if not await talk_commands.publish_auto_accept(ctx, to_key=owed.nfrom_key):
             return False
-        talk.accept_sent(owed)
+        talk.inbox.accept_sent(owed)
         return True
 
     def rendered(self) -> str:

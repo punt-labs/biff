@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from biff.daemon.orgs import OrgRepos
 from biff.relay import LocalRelay
@@ -20,12 +20,18 @@ if TYPE_CHECKING:
 class Discovering(LocalRelay):
     """A relay that can name the repos of an org, and can fail to."""
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
-        self.repos: frozenset[str] = frozenset({"alpha"})
+    repos: frozenset[str]
+    calls: int
+    fail: bool
+    searched: list[frozenset[str]]
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
+        self.repos = frozenset({"alpha"})
         self.calls = 0
         self.fail = False
-        self.searched: list[frozenset[str]] = []
+        self.searched = []
+        return self
 
     async def get_sessions_for_repos(self, repos: frozenset[str]) -> list[UserSession]:
         self.searched.append(repos)

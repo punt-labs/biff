@@ -28,7 +28,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Self
 
 from pydantic import ValidationError
 
@@ -64,13 +64,20 @@ class LocalRelay:
 
     consumes_on_fetch = False  # mail stays in its inbox file until mark_read
 
-    def __init__(self, data_dir: Path) -> None:
+    _data_dir: Path
+    _names: LocalTtyNames
+    # Session keys for which heartbeat() has already logged a missing-
+    # session warning -- caps the warning at once per key rather than
+    # once per heartbeat tick, which runs on a fixed interval forever.
+    _heartbeat_missing_warned: set[str]
+
+    def __new__(cls, data_dir: Path) -> Self:
+        """Create a relay that keeps its files under *data_dir*."""
+        self = super().__new__(cls)
         self._data_dir = data_dir
         self._names = LocalTtyNames(data_dir, self._validate_user)
-        # Session keys for which heartbeat() has already logged a missing-
-        # session warning -- caps the warning at once per key rather than
-        # once per heartbeat tick, which runs on a fixed interval forever.
-        self._heartbeat_missing_warned: set[str] = set()
+        self._heartbeat_missing_warned = set()
+        return self
 
     @property
     def data_dir(self) -> Path:
