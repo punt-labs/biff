@@ -178,6 +178,7 @@ class Session:
             repo_root=resolved.repo_root,
             roles=resolved.roles,
             keys=resolved.keys,
+            activation=resolved.activation,
         )
         return cls(
             hello=hello,

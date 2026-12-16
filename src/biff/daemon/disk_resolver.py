@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from biff._stdlib import enablement_status
 from biff.config import load_cli_config, load_mcp_config
 from biff.config_failure import ConfigFailure
 from biff.daemon.refusal import RefusalError
@@ -67,6 +68,7 @@ class DiskResolver:
             repo_root=resolved.repo_root,
             roles=_RepoRoles(resolved.repo_root),
             keys=_RepoKeys(resolved.repo_root),
+            activation=_RepoActivation.of(resolved.repo_root),
         )
 
     @staticmethod
@@ -119,3 +121,31 @@ class _RepoKeys:
     async def lookup(self, sessions: Iterable[UserSession]) -> dict[str, str]:
         """Return the published key of each session user that has one."""
         return await SessionKeys.for_repo(self._repo_root).lookup(sessions)
+
+
+@final
+class _RepoActivation:
+    """Reads the activation markers of one checkout each time it is asked."""
+
+    __slots__ = ("_repo_root",)
+
+    _repo_root: Path
+
+    def __new__(cls, repo_root: Path) -> Self:
+        """Describe the activation of the checkout at *repo_root*."""
+        self = super().__new__(cls)
+        self._repo_root = repo_root
+        return self
+
+    @classmethod
+    def of(cls, repo_root: Path | None) -> Self | None:
+        """Return the activation of *repo_root*, none when the session has no checkout.
+
+        ``None`` is the documented absence: a session outside any checkout has
+        no marker to describe.
+        """
+        return None if repo_root is None else cls(repo_root)
+
+    def status(self) -> str:
+        """Describe the marker that decides whether biff is on in the checkout."""
+        return enablement_status(self._repo_root)

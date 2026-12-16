@@ -128,6 +128,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/biff/activation_source.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 7.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/biff/active_marker.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
@@ -316,7 +326,7 @@
     "avg_params": 0.6,
     "max_complexity": 2.0,
     "avg_complexity": 1.2,
-    "module_size": 47.0,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -694,7 +704,7 @@
     "avg_params": 2.5,
     "max_complexity": 5.0,
     "avg_complexity": 2.75,
-    "module_size": 72.0,
+    "module_size": 71.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1184,10 +1194,10 @@
   },
   "src/biff/daemon/disk_resolver.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 0.89,
     "max_complexity": 6.0,
-    "avg_complexity": 1.83,
-    "module_size": 68.0,
+    "avg_complexity": 1.67,
+    "module_size": 83.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1469,7 +1479,7 @@
     "avg_params": 0.86,
     "max_complexity": 5.0,
     "avg_complexity": 2.43,
-    "module_size": 108.0,
+    "module_size": 110.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1720,7 +1730,7 @@
     "avg_params": 0.92,
     "max_complexity": 9.0,
     "avg_complexity": 2.0,
-    "module_size": 381.0,
+    "module_size": 382.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

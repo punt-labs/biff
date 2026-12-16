@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -129,3 +130,30 @@ class TestStatus:
         assert "\x1b[2J" not in result.text
         assert "\x1b[2K" not in result.text
         assert "dep[2Jloy freeze" in result.text
+
+
+class _Activation:
+    """Reports one fixed activation line."""
+
+    def status(self) -> str:
+        return "Biff checkout: enabled"
+
+
+class TestStatusActivation:
+    async def test_the_activation_line_comes_from_the_context(
+        self, ctx: CliContext
+    ) -> None:
+        result = await status(replace(ctx, activation=_Activation()))
+        assert result.text.endswith("\nBiff checkout: enabled")
+        json_data = result.json_data
+        assert isinstance(json_data, dict)
+        assert json_data["activation"] == "Biff checkout: enabled"
+
+    async def test_a_session_in_no_checkout_has_no_activation_line(
+        self, ctx: CliContext
+    ) -> None:
+        result = await status(ctx)
+        assert "Biff checkout" not in result.text
+        json_data = result.json_data
+        assert isinstance(json_data, dict)
+        assert "activation" not in json_data

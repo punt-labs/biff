@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Self
 
+from biff.activation_source import ActivationSource
 from biff.key_source import KeySource, KeyTable
 from biff.models import BiffConfig
 from biff.relay_port import Relay
@@ -27,6 +28,8 @@ class CliContext:
     repo_root: Path | None = None
     roles: RoleSource = field(default_factory=RoleTable.empty)
     keys: KeySource = field(default_factory=KeyTable.empty)
+    # None for a session in no checkout: there is no marker to describe.
+    activation: ActivationSource | None = None
     talk: TalkState = field(init=False)
 
     def __post_init__(self) -> None:

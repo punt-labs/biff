@@ -11,9 +11,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.commands._status_report": [
-    "biff._stdlib"
-  ],
   "biff.commands.key": [
     "biff.key_store",
     "biff.key_vault",
