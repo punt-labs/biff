@@ -1844,7 +1844,8 @@ class NatsRelay(InboxFetch):
     async def _ensure_names_kv(self) -> KeyValue:
         """Return the names KV handle, connecting if necessary."""
         await self._ensure_connected()
-        assert self._names_kv is not None  # noqa: S101 — guaranteed by _open_connection
+        if self._names_kv is None:  # _open_connection sets it with the other handles
+            raise RelayConnectError("Relay connection has no names bucket")
         return self._names_kv
 
     async def reserve_tty_name(self, user: str, name: str, session_key: str) -> bool:
