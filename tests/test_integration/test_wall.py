@@ -10,9 +10,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from biff.atomic_file import AtomicFile
 from biff.testing import RecordingClient
 from biff.wire._formatting import TABLE_WIDTH, visible_width
+from biff.wire.atomic_file import AtomicFile
 from biff.wire.models import WallPost
 
 

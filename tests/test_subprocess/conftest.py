@@ -16,7 +16,7 @@ import pytest
 from fastmcp.client.transports import StdioTransport
 from mcp import Client as MCPClient, StdioServerParameters
 
-from biff.caller_identity import CALLER_KEY
+from biff.client.caller_identity import CALLER_KEY
 from biff.run_dir import RunDir
 from biff.testing import NotificationTracker, RecordingClient, Transcript
 from biff.testing.caller import StampedClient, caller_for

@@ -14,7 +14,7 @@ from fastmcp.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus as NotificationBus
 
 from biff.checkout import Checkout
-from biff.display_queue import DisplayQueue
+from biff.client.display_queue import DisplayQueue
 from biff.server.arrivals_snapshot import SnapshotHub
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_emitter import ChannelEmitter
@@ -24,9 +24,9 @@ from biff.wire.session_routing import SessionRouting
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from biff.config_files_port import ConfigFiles
-    from biff.repo_toggle_port import RepoToggle
-    from biff.status_display import StatusDisplay
+    from biff.client.config_files_port import ConfigFiles
+    from biff.client.repo_toggle_port import RepoToggle
+    from biff.client.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

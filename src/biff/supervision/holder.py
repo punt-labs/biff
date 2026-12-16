@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address, ip_address
 from typing import ClassVar, Final
 
-from biff.supervision.runner import Supervisor
+from biff.wire.supervision.runner import Supervisor
 
 __all__ = ["Holder"]
 

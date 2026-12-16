@@ -11,8 +11,8 @@ import logging
 import os
 from pathlib import Path
 
-from biff._stdlib import ensure_real_dir, is_regular_file
-from biff.git_repo import git_query
+from biff.wire._stdlib import ensure_real_dir, is_regular_file
+from biff.wire.git_repo import git_query
 from biff.wire.git_root import find_git_root
 
 logger = logging.getLogger(__name__)

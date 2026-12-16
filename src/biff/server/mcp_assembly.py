@@ -19,12 +19,12 @@ from biff.server.launch import McpLaunch
 from biff.server.server_factory import ServerFactory
 
 if TYPE_CHECKING:
-    from biff.config_files_port import ConfigFiles
-    from biff.repo_toggle_port import RepoToggle
+    from biff.client.config_files_port import ConfigFiles
+    from biff.client.repo_toggle_port import RepoToggle
+    from biff.client.status_display import StatusDisplay
     from biff.server.channel_server import ChannelServer
     from biff.server.mcp_link import McpLink
     from biff.server.state import ServerState
-    from biff.status_display import StatusDisplay
 
 __all__ = ["McpAssembly"]
 

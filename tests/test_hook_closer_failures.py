@@ -12,7 +12,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
-from biff.markers import PlanGate, write_plan_marker
+from biff.client.markers import PlanGate, write_plan_marker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook import handle_session_end
 from biff.plugins.claude_code.hook_daemon import HookDaemon

@@ -8,7 +8,7 @@ import pytest
 
 from biff.checkout_deployments import GitCheckoutDeployments
 from biff.git_hooks import GIT_HOOKS
-from biff.git_repo import git_query
+from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope, scope_dir
 
 _WORKFLOW = Path(".github") / "workflows" / "biff-notify.yml"
@@ -109,7 +109,7 @@ class TestGitCheckoutDeployments:
 class TestActivation:
     @pytest.fixture(autouse=True)
     def _biff_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("biff._stdlib.biff_on_path", lambda: True)
+        monkeypatch.setattr("biff.wire._stdlib.biff_on_path", lambda: True)
 
     def test_a_checkout_with_no_marker_is_off(self, tmp_path: Path) -> None:
         shared = tmp_path / ".punt-labs" / "biff" / "enabled"

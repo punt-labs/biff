@@ -7,8 +7,8 @@ from typing import final
 
 import typer
 
-from biff import _stdlib
 from biff.daemon.lifecycle import BiffdService
+from biff.wire import _stdlib
 
 __all__ = ["MachineScope"]
 

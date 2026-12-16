@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.process_run import ProcessRun
+from biff.wire.process_run import ProcessRun
 
 _SHARED = frozenset(
     {

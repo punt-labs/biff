@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Self, final
 from biff.active_marker import ActiveMarker
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
-from biff.git_repo import get_repo_common_root, get_repo_slug, sanitize_repo_name
+from biff.client.unread_file import write_unread_file
+from biff.client.unread_status import UnreadStatus
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
-from biff.unread_file import write_unread_file
-from biff.unread_status import UnreadStatus
+from biff.wire.git_repo import get_repo_common_root, get_repo_slug, sanitize_repo_name
 from biff.wire.git_root import find_git_root
 from biff.wire.models import UnreadSummary
 

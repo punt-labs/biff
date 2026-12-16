@@ -7,8 +7,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff._entry import Entry
-from biff._stdlib import ensure_real_dir
+from biff.wire._entry import Entry
+from biff.wire._stdlib import ensure_real_dir
 
 if TYPE_CHECKING:
     from pathlib import Path

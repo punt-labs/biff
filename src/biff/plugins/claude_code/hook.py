@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from biff.markers import PlanGate
+from biff.client.markers import PlanGate
 from biff.plugins.claude_code.collisions import detect_collisions
 from biff.plugins.claude_code.hints import (
     check_plan_hint,
@@ -63,7 +63,7 @@ def _biff_enablement() -> bool:
     Raises:
         OSError: A marker's directory cannot be searched.
     """
-    from biff._stdlib import is_enabled
+    from biff.wire._stdlib import is_enabled
     from biff.wire.git_root import find_git_root
 
     return (root := find_git_root()) is not None and is_enabled(root)
@@ -87,7 +87,7 @@ def _has_beads() -> bool:
 
 def _is_lux_enabled() -> bool:
     """Check whether lux display mode is enabled (delegates to _stdlib)."""
-    from biff._stdlib import is_lux_enabled
+    from biff.wire._stdlib import is_lux_enabled
     from biff.wire.git_root import find_git_root
 
     return (root := find_git_root()) is not None and is_lux_enabled(root)
@@ -188,7 +188,7 @@ def _pre_tool_use_deny(reason: str) -> dict[str, object]:
 
 def _has_active_session() -> bool:
     """Check whether any biff MCP server session is active."""
-    from biff._stdlib import active_dir
+    from biff.wire._stdlib import active_dir
 
     adir = active_dir()
     return adir.is_dir() and any(f.is_file() for f in adir.iterdir())
@@ -392,7 +392,7 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
     escaped_msg = json.dumps(msg, ensure_ascii=False)[1:-1]
 
     # Check if a wall is already active to avoid redundant suggestions.
-    from biff.markers import read_wall_marker
+    from biff.client.markers import read_wall_marker
 
     wall_active = read_wall_marker(repo_common_root(data)) is not None
 
@@ -457,7 +457,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     for om9's core mechanism ("one session's start wipes every session's
     marker").
     """
-    from biff.markers import read_wall_marker
+    from biff.client.markers import read_wall_marker
 
     data = data or {}
     worktree = repo_common_root(data)
@@ -519,7 +519,7 @@ def handle_pre_compact(data: dict[str, object] | None = None) -> str:
     identified session's plan is read by identity alone; an identity-less
     caller's shared-bucket plan needs a resolved repo root.
     """
-    from biff.markers import read_plan_marker
+    from biff.client.markers import read_plan_marker
 
     data = data or {}
     identity = _resolve_identity(data)

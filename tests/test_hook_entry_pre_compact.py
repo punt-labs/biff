@@ -7,7 +7,7 @@ import os
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff.markers import write_plan_marker
+from biff.client.markers import write_plan_marker
 from biff.plugins.claude_code import _hook_entry
 
 if TYPE_CHECKING:

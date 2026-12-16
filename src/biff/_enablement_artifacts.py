@@ -9,11 +9,11 @@ import stat
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from biff._entry import Entry
-from biff._stdlib import ensure_real_dir, write_enabled_marker
 from biff._vendored_guide import VendoredGuide
-from biff.git_repo import git_query
 from biff.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
+from biff.wire._entry import Entry
+from biff.wire._stdlib import ensure_real_dir, write_enabled_marker
+from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:

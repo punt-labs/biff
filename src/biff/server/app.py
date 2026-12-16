@@ -21,7 +21,7 @@ from biff.server.state import ServerState
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from biff.caller_identity import CallerIdentity
+    from biff.client.caller_identity import CallerIdentity
 
 logger = logging.getLogger(__name__)
 

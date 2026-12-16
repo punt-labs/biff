@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 import psutil
 
-from biff._stdlib import active_dir, biff_data_dir
 from biff.client.host_link import HostLink
 from biff.client.identity import ClientIdentity
 from biff.run_dir import RunDir
 from biff.session_handle import SessionHandleStore
+from biff.wire._stdlib import active_dir, biff_data_dir
 from biff.wire.session_routing import SessionIdError, SessionRouting
 from biff.wire.unread import SessionUnread
 

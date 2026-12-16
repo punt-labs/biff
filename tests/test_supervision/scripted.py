@@ -6,7 +6,7 @@ import subprocess
 from collections import deque
 from typing import TYPE_CHECKING, Self, final
 
-from biff.supervision.runner import Supervisor
+from biff.wire.supervision.runner import Supervisor
 
 if TYPE_CHECKING:
     import pytest

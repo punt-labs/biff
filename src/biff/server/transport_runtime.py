@@ -12,12 +12,12 @@ from biff.config import ResolvedConfig
 from biff.server.mcp_assembly import McpAssembly
 
 if TYPE_CHECKING:
-    from biff.config_files_port import ConfigFiles
-    from biff.repo_toggle_port import RepoToggle
+    from biff.client.config_files_port import ConfigFiles
+    from biff.client.repo_toggle_port import RepoToggle
+    from biff.client.status_display import StatusDisplay
     from biff.server.channel_server import ChannelServer
     from biff.server.entrypoints import McpServerOptions
     from biff.server.state import ServerState
-    from biff.status_display import StatusDisplay
 
 _logger = logging.getLogger(__name__)
 

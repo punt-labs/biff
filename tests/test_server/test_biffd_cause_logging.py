@@ -11,7 +11,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
-from biff.caller_identity import CallerIdentity
+from biff.client.caller_identity import CallerIdentity
 from biff.client.errors import DaemonError
 from biff.client.held_reply import HeldReply
 from biff.marker_error import UnreadableMarkerError

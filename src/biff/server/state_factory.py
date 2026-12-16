@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from biff.checkout import Checkout
-from biff.config_files_port import ConfigFiles
-from biff.repo_toggle_port import RepoToggle
+from biff.client.config_files_port import ConfigFiles
+from biff.client.repo_toggle_port import RepoToggle
 from biff.server.state import ServerState
 from biff.wire.models import BiffConfig
 from biff.wire.tty import generate_tty
@@ -16,7 +16,7 @@ from biff.wire.tty import generate_tty
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.status_display import StatusDisplay
+    from biff.client.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

@@ -7,18 +7,18 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from biff.client.mcp_invocation import McpInvocation
+from biff.client.usage import McpUsageMiddleware
 from biff.config import load_mcp_config
-from biff.mcp_invocation import McpInvocation
 from biff.server.channel import take_channel_mode
 from biff.server.transport_runtime import McpServerBuilder, stdio_lifecycle
-from biff.usage import McpUsageMiddleware
 
 if TYPE_CHECKING:
-    from biff.config_files_port import ConfigFiles
-    from biff.repo_toggle_port import RepoToggle
+    from biff.client.config_files_port import ConfigFiles
+    from biff.client.repo_toggle_port import RepoToggle
+    from biff.client.status_display import StatusDisplay
     from biff.server.channel_server import ChannelServer
     from biff.server.state import ServerState
-    from biff.status_display import StatusDisplay
 
 _User = Annotated[
     str | None, typer.Option(help="Your username. Auto-detected from GitHub CLI.")

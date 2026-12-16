@@ -801,7 +801,7 @@ class TestInstallProvisionsHome:
             raise PermissionError(13, "Permission denied", str(tmp_path))
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
-        monkeypatch.setattr("biff._stdlib.provision_home", refuse)
+        monkeypatch.setattr("biff.wire._stdlib.provision_home", refuse)
 
         def no_claude(_cmd: str) -> str | None:
             return None

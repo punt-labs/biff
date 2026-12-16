@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from biff.client.status_display import StatusDisplay
+from biff.client.unread_file import write_unread_file
 from biff.integration import vox
 from biff.integration.wall_voice import VoxWallVoice
-from biff.status_display import StatusDisplay
-from biff.unread_file import write_unread_file
 
 __all__ = ["status_display"]
 

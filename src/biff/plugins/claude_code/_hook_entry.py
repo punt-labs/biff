@@ -7,8 +7,8 @@ load before a single line of handler code runs.
 This module is the dispatcher for ``biff-hook``, which imports only
 ``biff.plugins.claude_code.hook`` (typer + stdlib) and the stdlib-only
 ``biff.plugins.claude_code.hints`` (the git-hook path), and dispatches directly to
-handler functions.  Hook handlers use lazy imports from ``biff._stdlib``
-(stdlib-only) and ``biff.markers`` (stdlib-only), avoiding the full
+handler functions.  Hook handlers use lazy imports from ``biff.wire._stdlib``
+(stdlib-only) and ``biff.client.markers`` (stdlib-only), avoiding the full
 dependency tree entirely.
 
 Import cost: ~0.2s (typer) vs ~4.7s (full CLI).

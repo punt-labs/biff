@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff._stdlib import active_dir
 from biff.active_marker import ActiveMarker
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
@@ -19,6 +18,7 @@ from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.relay import LocalRelay
 from biff.session_handle import SessionHandleStore
+from biff.wire._stdlib import active_dir
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_routing import SessionRouting
 

@@ -19,10 +19,10 @@ from biff import run_dir
 from biff.__main__ import app
 from biff.daemon import lifecycle
 from biff.run_dir import RunDir
-from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.holder import Holder
 from biff.supervision.port import PortProbe
 from biff.wire.default_port import DEFAULT_PORT
+from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.health import HealthProbe
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (

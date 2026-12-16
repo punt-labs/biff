@@ -32,7 +32,7 @@ from weakref import WeakKeyDictionary
 import pytest
 from fastmcp.client.transports import FastMCPTransport
 
-from biff.caller_identity import CALLER_KEY
+from biff.client.caller_identity import CALLER_KEY
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.daemon.relays import ResolvedSession
@@ -57,7 +57,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from biff.caller_identity import CallerIdentity
+    from biff.client.caller_identity import CallerIdentity
     from biff.client.held_reply import HeldReply
     from biff.relay_port import Relay
     from biff.server.channel_server import ChannelServer

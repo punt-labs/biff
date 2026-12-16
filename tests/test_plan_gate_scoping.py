@@ -17,15 +17,15 @@ from unittest.mock import patch
 
 import pytest
 
-from biff._stdlib import biff_data_dir
-from biff.git_repo import get_repo_common_root
-from biff.markers import PlanGate, hint_dir, write_plan_marker
-from biff.plan_marker import PlanMarker
+from biff.client.markers import PlanGate, hint_dir, write_plan_marker
+from biff.client.plan_marker import PlanMarker
 from biff.plugins.claude_code.hook import (
     handle_pre_compact,
     handle_pre_tool_use,
     handle_session_start,
 )
+from biff.wire._stdlib import biff_data_dir
+from biff.wire.git_repo import get_repo_common_root
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -184,7 +184,7 @@ def _active_session(  # pyright: ignore[reportUnusedFunction]
     active = tmp_path / "active-marker-dir"
     active.mkdir(parents=True, exist_ok=True)
     (active / "someone").write_text("someone:tty\nrepo\n")
-    with patch("biff._stdlib.active_dir", return_value=active):
+    with patch("biff.wire._stdlib.active_dir", return_value=active):
         yield
 
 
@@ -294,7 +294,7 @@ class TestSkippedSharedPlanIsDiagnosable:
         repo = _make_repo(tmp_path / "repo")
         with patch("pathlib.Path.home", return_value=tmp_path / "home"):
             write_plan_marker(get_repo_common_root(str(repo)), None, "cli plan")
-            with caplog.at_level("INFO", logger="biff.markers"):
+            with caplog.at_level("INFO", logger="biff.client.markers"):
                 result = handle_pre_tool_use(
                     {"session_id": "skewed-session", "cwd": str(repo)}
                 )
@@ -311,7 +311,7 @@ class TestSkippedSharedPlanIsDiagnosable:
         repo = _make_repo(tmp_path / "repo")
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            caplog.at_level("INFO", logger="biff.markers"),
+            caplog.at_level("INFO", logger="biff.client.markers"),
         ):
             handle_pre_tool_use({"session_id": "s", "cwd": str(repo)})
         assert not any("shared" in r.getMessage() for r in caplog.records)
@@ -372,7 +372,7 @@ class TestPlanWrittenByAnOlderMcpServer:
             legacy = hint_dir(root) / "plan" / "sid-old"
             legacy.parent.mkdir(parents=True)
             legacy.write_text("plan from the old server")
-            with caplog.at_level("WARNING", logger="biff.markers"):
+            with caplog.at_level("WARNING", logger="biff.client.markers"):
                 result = handle_pre_tool_use(
                     {"session_id": "sid-old", "cwd": str(repo)}
                 )
@@ -401,7 +401,7 @@ class TestSessionStartSurvivesAnUnclearableMarker:
         ):
             stuck = biff_data_dir() / "plans" / "sid-stuck"
             stuck.mkdir(parents=True)  # a directory where the marker file belongs
-            with caplog.at_level("WARNING", logger="biff.markers"):
+            with caplog.at_level("WARNING", logger="biff.client.markers"):
                 context = handle_session_start(
                     {"session_id": "sid-stuck", "cwd": str(repo)}
                 )

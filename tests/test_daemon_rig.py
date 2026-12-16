@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp.exceptions import ToolError
 
-from biff.caller_identity import CallerIdentity
+from biff.client.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
 from biff.daemon.server import BiffDaemon
 from biff.server.mcp_link import McpLink

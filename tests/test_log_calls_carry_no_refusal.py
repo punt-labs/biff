@@ -200,7 +200,7 @@ _ALLOWED: dict[_Key, str] = {
     ("_enablement_rollback/undo.py", "UndoWrite.restore", "exception()"): (
         "restores local files"
     ),
-    ("git_repo.py", "get_repo_common_root", "exc_info=True"): (
+    ("wire/git_repo.py", "get_repo_common_root", "exc_info=True"): (
         "the git subprocess runs in this process only"
     ),
     ("client/host.py", "HostConnector._discover.work", "exc_info=True"): (
@@ -312,7 +312,9 @@ _ALLOWED: dict[_Key, str] = {
         "StartupWarning._closed",
         "exc_info=True",
     ): ("local policy checks"),
-    ("unread_file.py", "write_unread_file", "exc_info=True"): ("writes a local file"),
+    ("client/unread_file.py", "write_unread_file", "exc_info=True"): (
+        "writes a local file"
+    ),
     ("plugins/claude_code/warning_claim.py", "WarningClaim.take", "exc_info=True"): (
         "a local marker file"
     ),

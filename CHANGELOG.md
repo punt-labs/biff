@@ -4,6 +4,12 @@
 
 ### Changed
 
+- The second distribution leaves the single package: `punt-biff-client` (the
+  connection to biffd, the host link, the local read cache, the marker and
+  unread files, usage telemetry) installs `biff.client`. Ten adapters the client
+  shares with biffd (`_stdlib`, `git_repo`, `process_run`, the service-manager
+  modules under `supervision` and others) move into `punt-biff-wire`. Imports
+  such as `biff.usage` become `biff.client.usage`. No command or tool changes.
 - The first distribution leaves the single package: `punt-biff-wire` (the shared
   rules and types: models, frames, session records, formatting and the
   supervision specification) installs `biff.wire`, in a uv workspace under

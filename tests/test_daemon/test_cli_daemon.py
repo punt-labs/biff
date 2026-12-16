@@ -8,17 +8,17 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff._stdlib import biff_data_dir
 from biff.cli_daemon import DaemonCommand
 from biff.client.errors import DaemonUnreachableError
+from biff.client.markers import PlanGate
 from biff.client.nudge import DaemonNudge
 from biff.daemon import methods as methods_module
 from biff.daemon.methods import Methods
 from biff.daemon.read_method import Outcome
 from biff.daemon.session_store import CliSessionStore
-from biff.markers import PlanGate
 from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
+from biff.wire._stdlib import biff_data_dir
 from biff.wire.command_result import CommandResult
 from biff.wire.supervision.health import HealthProbes
 from biff.wire.unreadable_reply import UnreadableReplyError
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
     from typer.testing import Result
 
+    from biff.client.start_outcome import StartOutcome
     from biff.daemon.sessions import Session
-    from biff.supervision.start_outcome import StartOutcome
     from tests.test_daemon.conftest import Harness
 
 
@@ -130,7 +130,7 @@ def gated(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], bool]:
     active = repo.parent / "active"
     active.mkdir()
     (active / "someone").write_text("someone:tty\nrepo\n")
-    monkeypatch.setattr("biff._stdlib.active_dir", lambda: active)
+    monkeypatch.setattr("biff.wire._stdlib.active_dir", lambda: active)
     payload: dict[str, object] = {"session_id": "claude-sess", "cwd": str(repo)}
     return lambda: handle_pre_tool_use(payload) is None
 

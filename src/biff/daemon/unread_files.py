@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from biff._stdlib import biff_data_dir
+from biff.wire._stdlib import biff_data_dir
 from biff.wire.unread import SessionUnread
 
 if TYPE_CHECKING:

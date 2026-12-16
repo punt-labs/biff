@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from biff.atomic_file import AtomicFile
 from biff.config import (
     ensure_gitignore_yaml,
     load_yaml_config,
@@ -12,8 +11,9 @@ from biff.config import (
     relay_layers_error,
     relay_section_to_write,
 )
-from biff.git_repo import yaml_config_dir
 from biff.typed_yaml import PYYAML
+from biff.wire.atomic_file import AtomicFile
+from biff.wire.git_repo import yaml_config_dir
 
 if TYPE_CHECKING:
     from pathlib import Path

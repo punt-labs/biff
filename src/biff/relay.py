@@ -32,11 +32,11 @@ from typing import IO, TYPE_CHECKING, Self
 
 from pydantic import ValidationError
 
-from biff.atomic_file import AtomicFile
 from biff.local_tty_names import LocalTtyNames
 from biff.mailbox_line import parse_mailbox_line
 from biff.relay_config import RelayLocation
 from biff.relay_port import SESSION_TTL_SECONDS
+from biff.wire.atomic_file import AtomicFile
 from biff.wire.models import (
     Message,
     SessionEvent,

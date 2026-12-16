@@ -5,15 +5,11 @@ biff._enablement_artifacts,setup,adapters,no,
 biff._enablement_plugins,setup,application,no,
 biff._enablement_rollback,setup,adapters,no,
 biff._enablement_rollback.undo,setup,adapters,no,
-biff._entry,core,adapters,no,
 biff._nats_connection,daemon,adapters,no,
-biff._stdlib,core,adapters,yes,"path, enablement-marker and process helpers for hooks in one module; the IO helpers decide the ring"
 biff._vendored_guide,setup,adapters,no,
 biff.activation_source,core,domain,no,
 biff.active_marker,core,adapters,no,
-biff.atomic_file,core,adapters,no,
 biff.biffd_refused,mcp,domain,no,
-biff.caller_identity,core,domain,no,
 biff.caller_stamp,setup,adapters,yes,stamps the harness caller into tool calls; only the Claude Code adapter uses it
 biff.channel_check_messages,daemon,domain,no,
 biff.channel_check_pending,daemon,adapters,yes,waits on a nats subscription for one session's reply
@@ -46,9 +42,13 @@ biff.cli_talk_outcome,cli,domain,no,
 biff.cli_talk_view,cli,domain,yes,a pure terminal rendering of talk lines that also calls the commands.talk_read rendering
 biff.cli_watch,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.client,link,domain,no,
+biff.client.caller_identity,core,domain,no,
+biff.client.config_files_port,core,domain,no,
 biff.client.connection,link,adapters,no,
 biff.client.connection_port,link,application,no,
+biff.client.detached,core,adapters,yes,spawns the daemon as a detached process
 biff.client.dialer_port,link,application,no,
+biff.client.display_queue,core,domain,no,
 biff.client.environment,link,domain,no,
 biff.client.errors,link,domain,no,
 biff.client.failures,link,domain,no,
@@ -56,8 +56,20 @@ biff.client.held_reply,link,application,no,
 biff.client.host,link,application,no,
 biff.client.host_link,link,adapters,no,
 biff.client.identity,link,domain,no,
+biff.client.markers,core,adapters,no,
+biff.client.mcp_invocation,core,adapters,yes,"what the root CLI hands the MCP entry: user, usage pipeline, toggle, display"
 biff.client.nudge,link,application,no,
+biff.client.plan_marker,core,adapters,no,
+biff.client.repo_toggle_port,core,domain,no,
+biff.client.run_dir_port,core,application,yes,"what the client asks of the files a running biffd leaves in its run directory, so it does not import the filesystem adapter"
 biff.client.secret_text,link,domain,no,
+biff.client.start_outcome,core,domain,no,
+biff.client.starter,core,adapters,no,
+biff.client.status_display,core,domain,no,
+biff.client.unread_dir,core,adapters,no,
+biff.client.unread_file,core,adapters,no,
+biff.client.unread_status,core,domain,no,
+biff.client.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"
 biff.commands,daemon,application,no,
 biff.commands._messaging,daemon,application,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.commands._relay_counters,daemon,application,no,
@@ -90,7 +102,6 @@ biff.commands.write,daemon,application,no,
 biff.commands.write_routing,daemon,application,no,
 biff.commands.write_target,daemon,application,no,
 biff.config,core,adapters,yes,"discovers and loads config files; the client, the daemon and the CLI all read it"
-biff.config_files_port,core,domain,no,
 biff.daemon,daemon,domain,no,
 biff.daemon.acks,daemon,application,no,
 biff.daemon.activity_count,daemon,application,no,
@@ -177,12 +188,10 @@ biff.daemon.wire,daemon,application,no,
 biff.data,core,domain,yes,a package of static data files with an empty init
 biff.deferred_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.dispatch,cli,application,yes,parses a REPL line and runs it in-process through the commands
-biff.display_queue,core,domain,no,
 biff.doctor,setup,application,yes,"orchestrates every environment check; it also probes NATS, which a setup-application module may not import"
 biff.enablement,setup,application,no,
 biff.ethos_team,core,adapters,yes,reads team YAML from disk; commands and formatting both use the role graph
 biff.git_hooks,setup,adapters,no,
-biff.git_repo,core,adapters,no,
 biff.harness_record_port,daemon,application,no,
 biff.history_format,core,domain,no,
 biff.hooks_notice,core,domain,yes,the notice every surface prints when no git hooks directory resolves
@@ -203,8 +212,6 @@ biff.keychain_vault,setup,adapters,yes,key custody runs in the `biff key` CLI pr
 biff.local_tty_names,daemon,adapters,no,
 biff.mailbox_line,daemon,domain,no,
 biff.marker_error,core,domain,no,
-biff.markers,core,adapters,no,
-biff.mcp_invocation,core,adapters,yes,"what the root CLI hands the MCP entry: user, usage pipeline, toggle, display"
 biff.nats_connection,daemon,adapters,no,
 biff.nats_inbox_fetch,daemon,adapters,no,
 biff.nats_jetstream_setup,daemon,adapters,no,
@@ -220,7 +227,6 @@ biff.owner_records,setup,adapters,yes,key custody runs in the `biff key` CLI pro
 biff.passphrase_vault,setup,adapters,yes,key custody runs in the `biff key` CLI process so the owner key stays out of agents' reach; only the CLI and commands.key use it
 biff.pending_invites,daemon,domain,no,
 biff.personal_targets,setup,adapters,no,
-biff.plan_marker,core,adapters,no,
 biff.plugins,setup,domain,yes,the plugin contract: protocols and a registry that every adapter implements
 biff.plugins.activation_journal,setup,domain,no,
 biff.plugins.artifacts_port,setup,domain,no,
@@ -265,7 +271,6 @@ biff.plugins.claude_code.warning_wording,plugins,adapters,no,
 biff.plugins.contract,setup,domain,no,
 biff.plugins.deployments_port,setup,domain,no,
 biff.prob_gate,setup,adapters,yes,a ProB model-check runner for development; no product code imports it
-biff.process_run,core,adapters,no,
 biff.relay,daemon,adapters,yes,the file-backed LocalRelay; it reads and writes the relay directory
 biff.relay_check,setup,adapters,yes,"probes whether the local relay directory is writable, for doctor"
 biff.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files
@@ -279,10 +284,8 @@ biff.repl_inbox,cli,entry,yes,"a `biff` subcommand implementation that wires the
 biff.repl_notify,cli,domain,no,
 biff.repl_readline,cli,adapters,no,
 biff.repo_toggle,setup,application,no,
-biff.repo_toggle_port,core,domain,no,
 biff.role_source,core,domain,no,
 biff.run_dir,core,adapters,no,
-biff.run_dir_port,core,application,yes,"what the client asks of the files a running biffd leaves in its run directory, so it does not import the filesystem adapter"
 biff.safe_lines,core,domain,no,
 biff.server,mcp,entry,no,
 biff.server.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
@@ -340,20 +343,11 @@ biff.session_registry,daemon,application,yes,"registers a session across the rel
 biff.session_selector_factory,core,adapters,yes,builds the selector over the stored-session adapters for the CLI
 biff.session_store_port,core,application,yes,"what the session verbs ask of the stored sessions, so they do not import the filesystem store"
 biff.stamp_reader,daemon,application,no,
-biff.status_display,core,domain,no,
 biff.supervision,core,domain,no,
-biff.supervision.biffd,core,application,no,
-biff.supervision.detached,core,adapters,yes,spawns the daemon as a detached process
 biff.supervision.evidence,core,adapters,no,
 biff.supervision.holder,core,adapters,no,
-biff.supervision.host,core,adapters,yes,"picks launchd, systemd or a detached process, so it is where the platform adapters are chosen"
-biff.supervision.launchd,core,adapters,no,
 biff.supervision.manager,core,adapters,no,
 biff.supervision.port,core,adapters,no,
-biff.supervision.runner,core,adapters,no,
-biff.supervision.start_outcome,core,domain,no,
-biff.supervision.starter,core,adapters,no,
-biff.supervision.systemd,core,adapters,no,
 biff.talk_frame,daemon,application,yes,"one talk frame and how it goes out over the relay; it reaches nats only through the relay it is handed, so no adapter is imported"
 biff.talk_handoff,daemon,domain,yes,whether a talk frame reached the connection and how a failed send is worded
 biff.talk_inbox,daemon,application,yes,the received frames and drained invites of a talk session
@@ -370,12 +364,11 @@ biff.testing.caller,testing,,no,
 biff.testing.notifications,testing,,no,
 biff.testing.transcript,testing,,no,
 biff.typed_yaml,core,adapters,no,
-biff.unread_dir,core,adapters,no,
-biff.unread_file,core,adapters,no,
-biff.unread_status,core,domain,no,
-biff.usage,core,adapters,yes,"usage schemas and MCP call instrumentation in one module, used by the CLI and the MCP process"
 biff.wire,core,domain,no,
+biff.wire._entry,core,adapters,no,
 biff.wire._formatting,core,domain,no,
+biff.wire._stdlib,core,adapters,yes,"path, enablement-marker and process helpers for hooks in one module; the IO helpers decide the ring"
+biff.wire.atomic_file,core,adapters,no,
 biff.wire.channel_ack_text,core,domain,no,
 biff.wire.command_result,core,domain,yes,"every program builds or reads a CommandResult, so it is shared"
 biff.wire.config_error,core,domain,no,
@@ -389,6 +382,7 @@ biff.wire.frame_client,core,domain,no,
 biff.wire.frame_proof,core,domain,no,
 biff.wire.frame_reply,core,domain,no,
 biff.wire.frames,core,domain,no,
+biff.wire.git_repo,core,adapters,no,
 biff.wire.git_root,core,domain,no,
 biff.wire.invite_expiry,core,domain,no,
 biff.wire.line_notes,core,domain,no,
@@ -399,6 +393,7 @@ biff.wire.marker_paths,core,domain,no,
 biff.wire.models,core,domain,no,
 biff.wire.nostr_bech32,core,domain,no,
 biff.wire.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
+biff.wire.process_run,core,adapters,no,
 biff.wire.relay_config_error,core,domain,no,
 biff.wire.relay_seed,core,domain,yes,"reads the process environment to build digests, which makes it less pure than the frame types beside it"
 biff.wire.relay_url,core,domain,yes,pure string handling of a configured URL; shown and compared without its userinfo
@@ -411,11 +406,16 @@ biff.wire.session_record,core,domain,yes,"one stored CLI session record, read by
 biff.wire.session_routing,core,domain,no,
 biff.wire.supervision,core,domain,no,
 biff.wire.supervision.backend,core,domain,no,
+biff.wire.supervision.biffd,core,application,no,
 biff.wire.supervision.diagnosable,core,domain,no,
 biff.wire.supervision.errors,core,domain,no,
 biff.wire.supervision.health,core,domain,no,
 biff.wire.supervision.health_wait,core,domain,no,
+biff.wire.supervision.host,core,adapters,yes,"picks launchd, systemd or a detached process, so it is where the platform adapters are chosen"
+biff.wire.supervision.launchd,core,adapters,no,
+biff.wire.supervision.runner,core,adapters,no,
 biff.wire.supervision.spec,core,domain,yes,a unit description; its only IO is resolving an executable with shutil.which
+biff.wire.supervision.systemd,core,adapters,no,
 biff.wire.talk_reading,core,domain,no,
 biff.wire.talk_types,core,domain,no,
 biff.wire.talk_wire,core,domain,no,

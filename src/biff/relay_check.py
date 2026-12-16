@@ -5,12 +5,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from biff._entry import Entry
 from biff.config import load_config_file, load_yaml_config
-from biff.git_repo import yaml_config_dir
 from biff.plugins.contract import CheckResult
 from biff.relay_config import RelayFile, RelayLocation
+from biff.wire._entry import Entry
 from biff.wire.config_error import ConfigFileError
+from biff.wire.git_repo import yaml_config_dir
 from biff.wire.relay_config_error import RelayConfigError
 
 _CONFIG_FILES = ("config.yaml", "config.local.yaml")

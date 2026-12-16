@@ -22,8 +22,8 @@ from typing import cast
 
 import yaml
 
-from biff.git_repo import git_query
-from biff.process_run import ProcessRun
+from biff.wire.git_repo import git_query
+from biff.wire.process_run import ProcessRun
 
 logger = logging.getLogger(__name__)
 

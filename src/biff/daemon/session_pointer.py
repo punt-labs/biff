@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from biff._stdlib import biff_data_dir
+from biff.wire._stdlib import biff_data_dir
 
 _KEY_HEX_CHARS = 16
 

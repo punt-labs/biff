@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from biff import git_repo
-from biff.git_repo import get_repo_slug
+from biff.wire import git_repo
+from biff.wire.git_repo import get_repo_slug
 
 _GATEWAY = "http://192.168.20.102:8081/github/"
 

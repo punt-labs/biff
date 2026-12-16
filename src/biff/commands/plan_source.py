@@ -32,7 +32,7 @@ class PlanWrite:
     plan-gate marker that a new session clears.
 
     What only the calling process can do is the caller's: expanding a bead id
-    and writing that marker (:class:`biff.plan_marker.PlanMarker`).
+    and writing that marker (:class:`biff.client.plan_marker.PlanMarker`).
     """
 
     __slots__ = ("_ctx", "_kept", "_message", "_source")

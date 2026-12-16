@@ -6,19 +6,19 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
-from biff._stdlib import is_enabled
+from biff.client.config_files_port import ConfigFiles
 from biff.client.host_link import HostLink
+from biff.client.repo_toggle_port import RepoToggle
+from biff.client.unread_dir import UNREAD_DIR
 from biff.config import ResolvedConfig
-from biff.config_files_port import ConfigFiles
-from biff.repo_toggle_port import RepoToggle
 from biff.run_dir import RunDir
 from biff.server.mcp_link import McpLink
 from biff.server.state import ServerState
 from biff.server.state_factory import StateBlueprint
-from biff.unread_dir import UNREAD_DIR
+from biff.wire._stdlib import is_enabled
 
 if TYPE_CHECKING:
-    from biff.status_display import StatusDisplay
+    from biff.client.status_display import StatusDisplay
 
 
 @dataclass(frozen=True)

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.caller_identity import CallerIdentity
+    from biff.client.caller_identity import CallerIdentity
 
 __all__ = ["ServerFactory"]
 

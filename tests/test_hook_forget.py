@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff._stdlib import active_dir
 from biff.active_marker import ActiveMarker
 from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.plugins.claude_code.hook_daemon import HookDaemon
 from biff.session_handle import SessionHandleStore
+from biff.wire._stdlib import active_dir
 from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:

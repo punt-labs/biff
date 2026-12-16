@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.supervision.biffd import BIFFD_SPEC
 from biff.supervision.holder import Holder
 from biff.supervision.manager import ServiceManager
+from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import PortConflictError
 from tests.test_supervision.fake_backend import FakeBackend, port_probe
 

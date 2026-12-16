@@ -19,9 +19,9 @@ from biff.daemon.handshake_log import HandshakeLog
 from biff.daemon.seed_key import SeedKey
 from biff.daemon.session_store import CliSessionStore
 from biff.run_dir import RunDir
-from biff.supervision.biffd import PERMANENT_EXIT_STATUS
 from biff.wire.logging_config import configure_logging
 from biff.wire.relay_seed import RelaySeed
+from biff.wire.supervision.biffd import PERMANENT_EXIT_STATUS
 
 if TYPE_CHECKING:
     from biff.daemon.server import BiffDaemon

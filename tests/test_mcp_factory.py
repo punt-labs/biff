@@ -13,11 +13,11 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
-from biff.caller_identity import CallerIdentity
 from biff.cli_display import status_display
+from biff.client.caller_identity import CallerIdentity
+from biff.client.unread_dir import UNREAD_DIR
 from biff.server.caller_policy import CallerPolicy
 from biff.server.entrypoints import McpServerOptions
-from biff.unread_dir import UNREAD_DIR
 from biff.wire.models import BiffConfig
 from biff.yaml_config_files import YamlConfigFiles
 from tests._daemon_rig import REPO, DaemonRig, config, rig
