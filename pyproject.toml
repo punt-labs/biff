@@ -127,7 +127,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tools/test_changed.py" = ["S603"]
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
@@ -947,7 +946,7 @@ allow = 4
 allow = 13
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 27
+allow = 26
 
 [tool.pytest.ini_options]
 minversion = "8.0"
