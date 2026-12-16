@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
+from biff._enablement_rollback import ActivationWrites
 from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -53,6 +54,11 @@ class GitCheckoutDeployments:
     def checkout_artifacts(root: Path, scope: Scope) -> CheckoutArtifacts:
         """Return the flags, markers and guide of *scope* in *root*."""
         return CheckoutArtifacts(root, scope)
+
+    @staticmethod
+    def activation_journal() -> ActivationWrites:
+        """Return an empty journal for one activation's writes."""
+        return ActivationWrites()
 
     @staticmethod
     def verify_personal_targets(root: Path, *targets: Path) -> None:

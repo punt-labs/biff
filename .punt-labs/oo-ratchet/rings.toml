@@ -70,6 +70,7 @@ domain = [
     "biff.pending_invites",
     "biff.incomplete_restores",
     "biff.plugins",
+    "biff.plugins.activation_journal",
     "biff.plugins.artifacts_port",
     "biff.plugins.contract",
     "biff.plugins.deployments_port",

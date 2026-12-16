@@ -78,6 +78,22 @@ class TestAFileEditedAfterBiffWroteIt:
         assert f"{path}: edited since biff wrote it; left as it is" in err
 
 
+class TestARecordingStartsEmpty:
+    def test_notes_from_an_earlier_recording_are_dropped(self, tmp_path: Path) -> None:
+        path = tmp_path / "notes.txt"
+        path.write_text("one")
+        journal = ActivationWrites()
+        with pytest.raises(RuntimeError, match="boom"), journal.recording() as writes:
+            writes.apply(lambda: path.write_text("two"), path)
+            path.write_text("three")
+            msg = "boom"
+            raise RuntimeError(msg)
+        assert journal.incomplete
+        with journal.recording():
+            pass
+        assert not journal.incomplete
+
+
 class TestWhyARestoreIsSkipped:
     def test_a_directory_reached_through_a_link_is_reported(
         self, tmp_path: Path

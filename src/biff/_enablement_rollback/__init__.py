@@ -43,6 +43,14 @@ class ActivationWrites(ExitStack):
         """The restores that could not be completed, once the stack has exited."""
         return IncompleteRestores(tuple(self._incomplete))
 
+    def recording(self) -> Self:
+        """Return the context that undoes the recorded writes when its block raises.
+
+        Notes left by an earlier recording are dropped: the journal describes one.
+        """
+        self._incomplete.clear()
+        return self
+
     def apply[T](
         self, action: Callable[[], T], *paths: Path, lock: Path | None = None
     ) -> T:

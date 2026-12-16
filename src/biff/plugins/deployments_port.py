@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.marker_paths import Scope
+    from biff.plugins.activation_journal import ActivationJournal
     from biff.plugins.artifacts_port import CheckoutArtifactStore
 
 __all__ = ["CheckoutDeployments"]
@@ -58,6 +59,10 @@ class CheckoutDeployments(Protocol):
 
     def checkout_artifacts(self, root: Path, scope: Scope) -> CheckoutArtifactStore:
         """Return the flags, markers and guide of *scope* in *root*."""
+        ...
+
+    def activation_journal(self) -> ActivationJournal:
+        """Return an empty journal for one activation's writes."""
         ...
 
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:

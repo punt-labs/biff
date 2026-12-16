@@ -78,6 +78,17 @@ class TestGitCheckoutDeployments:
         assert artifacts.remove_marker()
         assert not artifacts.present(marker)
 
+    def test_a_failed_activation_journal_undoes_its_writes(self, repo: Path) -> None:
+        target = repo / "note.txt"
+        target.write_text("one")
+        journal = GitCheckoutDeployments().activation_journal()
+        with pytest.raises(RuntimeError, match="stop"), journal.recording():
+            journal.apply(lambda: target.write_text("two"), target)
+            msg = "stop"
+            raise RuntimeError(msg)
+        assert target.read_text() == "one"
+        assert not journal.incomplete
+
     def test_remove_workflow_leaves_a_foreign_file(self, repo: Path) -> None:
         target = repo / _WORKFLOW
         target.parent.mkdir(parents=True)

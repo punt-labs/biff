@@ -42,13 +42,13 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_plugins import CheckoutPlugins
-from biff._enablement_rollback import ActivationWrites
 from biff.incomplete_restores import IncompleteRestores
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.plugins.activation_journal import ActivationJournal
     from biff.plugins.artifacts_port import CheckoutArtifactStore
     from biff.plugins.contract import PermissionReport, PluginRegistry
     from biff.plugins.deployments_port import CheckoutDeployments
@@ -217,9 +217,9 @@ class RepoEnablement:
     def _activate(
         self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        writes = ActivationWrites()
+        writes = self._deployments.activation_journal()
         try:
-            with writes:
+            with writes.recording():
                 result = self._apply_activation(
                     artifacts, writes, refresh=refresh, clear=clear
                 )
@@ -239,7 +239,7 @@ class RepoEnablement:
     def _apply_activation(
         self,
         artifacts: CheckoutArtifactStore,
-        writes: ActivationWrites,
+        writes: ActivationJournal,
         *,
         refresh: bool,
         clear: Path | None,
@@ -293,7 +293,7 @@ class RepoEnablement:
     def _deploy(
         self,
         artifacts: CheckoutArtifactStore,
-        writes: ActivationWrites,
+        writes: ActivationJournal,
         *,
         refresh: bool,
         clear: Path | None,
@@ -432,7 +432,7 @@ class RepoEnablement:
     def _enable_artifacts(
         self,
         artifacts: CheckoutArtifactStore,
-        writes: ActivationWrites,
+        writes: ActivationJournal,
         *,
         refresh: bool,
     ) -> dict[str, bool]:
