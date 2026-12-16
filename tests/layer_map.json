@@ -207,6 +207,7 @@
   "biff.identity": "core_adapters",
   "biff.incomplete_restores": "setup_domain",
   "biff.key_custody": "setup_domain",
+  "biff.key_directory": "setup_domain",
   "biff.key_errors": "setup_domain",
   "biff.key_store_errors": "setup_domain",
   "biff.integration": "cli_adapters",

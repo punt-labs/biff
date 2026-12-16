@@ -11,9 +11,6 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.commands.key": [
-    "biff.nostr_directory"
-  ],
   "biff.doctor": [
     "biff.nats_relay"
   ],

@@ -11,6 +11,7 @@ from biff._formatting import terminal_safe
 from biff.command_result import CommandResult
 from biff.commands.attestation_verdict import AttestationVerdict
 from biff.key_custody import KeyCustody
+from biff.key_directory import KeyDirectory
 from biff.key_errors import CorruptKeyError, VaultError
 from biff.key_store_errors import (
     KeyExistsError,
@@ -20,7 +21,6 @@ from biff.key_store_errors import (
 )
 from biff.nostr_attest import OwnerAttestation
 from biff.nostr_bech32 import Bech32Key
-from biff.nostr_directory import NostrDirectory
 
 LIFETIME_ENV = "BIFF_ATTESTATION_HOURS"
 DEVELOPER_HOURS = 24
@@ -67,11 +67,11 @@ class KeyCommands:
     __slots__ = ("_clock", "_directory", "_store")
 
     _store: KeyCustody
-    _directory: NostrDirectory
+    _directory: KeyDirectory
     _clock: Callable[[], float]
 
     def __new__(
-        cls, store: KeyCustody, directory: NostrDirectory, clock: Callable[[], float]
+        cls, store: KeyCustody, directory: KeyDirectory, clock: Callable[[], float]
     ) -> Self:
         """Create keys in *store*, publish to *directory*, tell time by *clock*."""
         self = super().__new__(cls)
@@ -326,7 +326,7 @@ class KeyCommands:
         rewrites its namespace cannot name a key it controls.
         """
         owner = fields.get("owner", "")
-        if owner and not NostrDirectory.is_handle(owner):
+        if owner and not self._directory.is_handle(owner):
             shown = terminal_safe(owner)
             text = f"authorized by @{shown}: invalid; the owner is not a handle"
             return AttestationVerdict(shown, "invalid", "", text)

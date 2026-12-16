@@ -205,6 +205,7 @@ biff.stamp_reader,daemon,application,no,
 biff.identity,core,adapters,yes,"resolves the session identity from git, ethos and the OS, so it does IO for every component"
 biff.incomplete_restores,setup,domain,no,
 biff.key_custody,setup,domain,no,
+biff.key_directory,setup,domain,no,
 biff.key_errors,setup,domain,no,
 biff.key_store_errors,setup,domain,no,
 biff.integration,cli,adapters,yes,the vox integration shells out to a voice daemon

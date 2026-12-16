@@ -70,6 +70,7 @@ domain = [
     "biff.pending_invites",
     "biff.incomplete_restores",
     "biff.key_custody",
+    "biff.key_directory",
     "biff.key_errors",
     "biff.key_store_errors",
     "biff.plugins",
