@@ -536,5 +536,5 @@ def _run_original(command: str, stdin_data: str) -> str | None:
         if result.returncode != 0:
             return None
         return result.stdout.strip()
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError, UnicodeDecodeError):
         return None
