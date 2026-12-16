@@ -12,7 +12,10 @@ from biff.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     import mcp.types
+    from fastmcp.client.client import ConnectMode
+    from fastmcp.client.messages import MessageHandler
     from fastmcp.client.progress import ProgressHandler
+    from fastmcp.client.transports import ClientTransport
 
     from biff.server.state import ServerState
 
@@ -33,16 +36,21 @@ class StampedClient(Client[Any]):
     # None is a client that sends no ``_caller``, the unidentified-call path.
     _caller: dict[str, str] | None = DEFAULT_CALLER
 
-    # The arguments after the caller go to fastmcp's untyped ``Client`` unchanged.
     @classmethod
     def declaring(
         cls,
         caller: dict[str, str] | None,
-        *args: Any,
-        **kwargs: Any,
+        transport: ClientTransport,
+        *,
+        message_handler: MessageHandler | None = None,
+        mode: ConnectMode = "auto",
     ) -> Self:
-        """Build a client whose calls carry *caller*, or none when it is ``None``."""
-        client = cls(*args, **kwargs)
+        """Build a client over *transport* whose calls carry *caller*.
+
+        ``None`` sends no ``_caller``.  *message_handler* and *mode* are the
+        two options of fastmcp's ``Client`` the tests use.
+        """
+        client = cls(transport, message_handler=message_handler, mode=mode)
         client._caller = caller
         return client
 

@@ -68,11 +68,11 @@ async def _idle(
     feed = McpAssembly.feed_channel_from(link, state)
     server = ServerFactory.create_server(state)
     McpAssembly.answer_from(link, server, state)
-    extra: dict[str, object] = (
-        {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
-    )
     stamped = StampedClient.declaring(
-        caller_for("s-held"), FastMCPTransport(server), **extra
+        caller_for("s-held"),
+        FastMCPTransport(server),
+        message_handler=tracker,
+        mode="auto" if tracker is None else "legacy",
     )
     await rig.stack.enter_async_context(stamped)
     rig.stack.push_async_callback(feed.close)
