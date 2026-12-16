@@ -53,6 +53,15 @@ class CheckoutDeployments(Protocol):
         """Return whether the CI workflow matches biff's render for *root*."""
         ...
 
+    def verify_personal_targets(self, root: Path, *targets: Path) -> None:
+        """Check *targets* are untracked and ignored before personal writes.
+
+        Raises:
+            ValueError: a target is tracked, resolves outside *root*, or
+                cannot be made ignored.
+        """
+        ...
+
     def marker_decision(self, root: Path) -> tuple[bool, Path]:
         """Return whether biff is on for *root* and the marker that decided it.
 

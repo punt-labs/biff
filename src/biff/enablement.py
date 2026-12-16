@@ -46,7 +46,6 @@ from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
 from biff._enablement_rollback.undo import IncompleteRestores
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
-from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -324,7 +323,7 @@ class RepoEnablement:
 
     def _inherit_project(self, disabled: Path) -> EnablementChange:
         if CheckoutArtifacts.present(disabled):
-            PersonalTargets(self._root).verify(disabled)
+            self._deployments.verify_personal_targets(self._root, disabled)
             disabled.unlink()
         return EnablementChange(
             ci_workflow_changed=False,
@@ -417,7 +416,7 @@ class RepoEnablement:
         ]
         if enable:
             targets.extend(artifacts.guide.paths)
-        PersonalTargets(base).verify(*targets)
+        self._deployments.verify_personal_targets(base, *targets)
 
     def _enable_artifacts(
         self,

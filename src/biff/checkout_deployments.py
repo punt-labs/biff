@@ -18,6 +18,7 @@ from biff.git_hooks import (
     resolve_hooks_dir,
 )
 from biff.marker_paths import enabled_marker_path
+from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,6 +45,16 @@ class GitCheckoutDeployments:
             ValueError: the workflow is occupied and *replace* is false.
         """
         check_workflow_destination(root, replace=replace)
+
+    @staticmethod
+    def verify_personal_targets(root: Path, *targets: Path) -> None:
+        """Check *targets* are untracked and ignored before personal writes.
+
+        Raises:
+            ValueError: a target is tracked, resolves outside *root*, or
+                cannot be made ignored.
+        """
+        PersonalTargets(root).verify(*targets)
 
     @staticmethod
     def deploy_workflow(root: Path) -> bool:

@@ -27,8 +27,7 @@
   "biff.enablement": [
     "biff._enablement_artifacts",
     "biff._enablement_rollback",
-    "biff._enablement_rollback.undo",
-    "biff.personal_targets"
+    "biff._enablement_rollback.undo"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

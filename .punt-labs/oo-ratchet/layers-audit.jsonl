@@ -186,3 +186,4 @@
 {"ts":"2026-12-15T21:29:42Z","commit":"c59589e2","source":null,"modules_scanned":408,"violations":20,"verdict":"pass","added":[],"removed":["biff.commands.finger -> biff.ethos_team"]}
 {"ts":"2026-12-15T21:31:30Z","commit":"749e6b24","source":null,"modules_scanned":409,"violations":19,"verdict":"pass","added":[],"removed":["biff.commands.who -> biff.nostr_directory"]}
 {"ts":"2026-12-15T21:35:44Z","commit":"1e57f0b4","source":null,"modules_scanned":410,"violations":18,"verdict":"pass","added":[],"removed":["biff.commands._status_report -> biff._stdlib"]}
+{"ts":"2026-12-16T01:43:04Z","commit":"34d42a75","source":null,"modules_scanned":410,"violations":17,"verdict":"pass","added":[],"removed":["biff.enablement -> biff.personal_targets"]}

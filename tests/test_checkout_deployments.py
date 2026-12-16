@@ -50,6 +50,20 @@ class TestGitCheckoutDeployments:
         assert deployments.remove_workflow(repo)
         assert not (repo / _WORKFLOW).exists()
 
+    def test_a_tracked_personal_target_is_refused(self, repo: Path) -> None:
+        target = repo / "CLAUDE.local.md"
+        target.write_text("x\n")
+        assert git_query(repo, "add", "-f", "CLAUDE.local.md").returncode == 0
+        with pytest.raises(ValueError, match="Personal target is tracked"):
+            GitCheckoutDeployments().verify_personal_targets(repo, target)
+
+    def test_an_untracked_personal_target_is_ignored_after_verifying(
+        self, repo: Path
+    ) -> None:
+        target = repo / "CLAUDE.local.md"
+        GitCheckoutDeployments().verify_personal_targets(repo, target)
+        assert git_query(repo, "check-ignore", "-q", "CLAUDE.local.md").returncode == 0
+
     def test_remove_workflow_leaves_a_foreign_file(self, repo: Path) -> None:
         target = repo / _WORKFLOW
         target.parent.mkdir(parents=True)
