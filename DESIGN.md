@@ -11646,3 +11646,34 @@ it never reaches; it no longer vanishes under `python -O`.
 
 **Outcome.** Layers 11 to 5. Suppressions 54 to 38. Design 7, oo 4 and
 coupling 14 are unchanged.
+
+## DES-125: The CLI Binary Hosts the Daemon Entry Ring
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** The third ring-policy PR of the layer burndown. It carries the
+`layers-policy-change` label because it edits the ring table. No code changes.
+It takes the recommendation of DES-123.
+
+**Decisions.**
+
+1. **`cli_entry` may import `daemon_entry`.** The `biff` binary hosts
+   `biff daemon`, so its entry ring composes the daemon entry ring. This clears
+   the edge `cli_app` to `daemon.app`.
+2. **`cli_direct_wall` moves from `cli_entry` to `daemon_entry`.** The CI wall
+   poster builds a relay, selects it and runs the wall command itself, so it
+   belongs with the daemon entry ring, which may import the daemon adapters and
+   application. This clears four edges: to `cli_context`, `commands`,
+   `nats_relay` and `relay_select`. `__main__` imports it, which decision 1
+   allows.
+3. **The registrations change in three places.** `pyproject.toml`,
+   `tests/layer_map.json` and `docs/design/grid-map.csv` agree. `rings.toml`
+   lists rings, not components, so it is unchanged.
+
+**Rejected.** Moving `cli_context` or `commands` to a CLI ring: `cli_context`
+imports the daemon-side `relay_port` and `talk_state`, so it cannot.
+
+**Behavior changes.** None.
+
+**Outcome.** Layers 5 to 0. Design 7, oo 4, coupling 14 and suppressions 38 are
+unchanged.

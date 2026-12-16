@@ -1,11 +1,1 @@
-{
-  "biff.cli_app": [
-    "biff.daemon.app"
-  ],
-  "biff.cli_direct_wall": [
-    "biff.cli_context",
-    "biff.commands",
-    "biff.nats_relay",
-    "biff.relay_select"
-  ]
-}
+{}

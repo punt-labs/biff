@@ -6,6 +6,7 @@
     "biff.channel_check_port",
     "biff.channel_check_wire",
     "biff.cli_context",
+    "biff.cli_direct_wall",
     "biff.commands",
     "biff.commands._messaging",
     "biff.commands._relay_counters",
