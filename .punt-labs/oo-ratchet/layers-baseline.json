@@ -12,7 +12,6 @@
     "biff.daemon.lifecycle"
   ],
   "biff.commands.key": [
-    "biff.key_store",
     "biff.nostr_directory"
   ],
   "biff.doctor": [

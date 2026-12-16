@@ -10,11 +10,11 @@ from typing import Self, final
 from biff._formatting import terminal_safe
 from biff.command_result import CommandResult
 from biff.commands.attestation_verdict import AttestationVerdict
+from biff.key_custody import KeyCustody
 from biff.key_errors import CorruptKeyError, VaultError
-from biff.key_store import (
+from biff.key_store_errors import (
     KeyExistsError,
     KeyNotFoundError,
-    KeyStore,
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
@@ -66,12 +66,12 @@ class KeyCommands:
 
     __slots__ = ("_clock", "_directory", "_store")
 
-    _store: KeyStore
+    _store: KeyCustody
     _directory: NostrDirectory
     _clock: Callable[[], float]
 
     def __new__(
-        cls, store: KeyStore, directory: NostrDirectory, clock: Callable[[], float]
+        cls, store: KeyCustody, directory: NostrDirectory, clock: Callable[[], float]
     ) -> Self:
         """Create keys in *store*, publish to *directory*, tell time by *clock*."""
         self = super().__new__(cls)
