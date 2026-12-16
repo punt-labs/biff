@@ -350,7 +350,7 @@ async def end_talk(ctx: TalkContext) -> bool:
     partner_key = talk_state.peer.key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
-    # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
+    # The publish is a no-op on a non-NATS relay (``TalkFrame.publish`` guards
     # the transport), so it is issued unconditionally — no relay-type gate here.
     try:
         if was_inviting:

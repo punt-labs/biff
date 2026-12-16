@@ -66,7 +66,6 @@ class TalkState:
     _peer: TalkPeer
     _inbox: TalkInbox
     _lines: TalkLines
-    # None is "no mutual-invite accept is owed", not a failure.
     _subscription: TalkSubscription
     _crossed: bool  # the partner accepted our invite too; see resume_invite
 
