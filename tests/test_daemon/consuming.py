@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from pathlib import Path
 from typing import override
 
 from biff.models import Message, UnreadSummary
@@ -19,9 +18,6 @@ class ConsumingRelay(LocalRelay):
     ``NatsRelay.fetch`` acks every frame it pulls, a work queue deletes an acked
     frame, and ``mark_read`` is a no-op because the mail is already gone.
     """
-
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
 
     consumes_on_fetch = True
 

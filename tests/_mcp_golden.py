@@ -14,7 +14,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, Self
 
 from biff.models import SessionEvent
 from biff.nostr_directory import NostrDirectory
@@ -296,11 +296,16 @@ class HistoryRelay(LocalRelay):
     time of *clock* instead; every other event keeps the time it came with.
     """
 
-    def __init__(self, data_dir: Path, *, own_key: str, clock: datetime) -> None:
-        super().__init__(data_dir)
+    _own_key: str
+    _clock: datetime
+    _events: list[SessionEvent]
+
+    def __new__(cls, data_dir: Path, *, own_key: str, clock: datetime) -> Self:
+        self = super().__new__(cls, data_dir)
         self._own_key = own_key
         self._clock = clock
-        self._events: list[SessionEvent] = []
+        self._events = []
+        return self
 
     async def append_wtmp(self, event: SessionEvent) -> None:
         """Remember *event*, its time the injected clock's when it is the server's."""

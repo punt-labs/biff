@@ -8,6 +8,7 @@ adds in-memory storage so command tests can exercise the full
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Self
 
 from biff.models import SessionEvent
 from biff.relay import LocalRelay
@@ -16,9 +17,12 @@ from biff.relay import LocalRelay
 class WtmpRelay(LocalRelay):
     """LocalRelay extended with in-memory wtmp storage."""
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
-        self._wtmp: list[SessionEvent] = []
+    _wtmp: list[SessionEvent]
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
+        self._wtmp = []
+        return self
 
     async def append_wtmp(self, event: SessionEvent) -> None:
         self._wtmp.append(event)

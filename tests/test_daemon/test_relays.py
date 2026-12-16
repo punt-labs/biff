@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -103,10 +104,14 @@ def test_two_repos_on_one_nats_server_get_two_relays_scoped_to_their_repo(
 class _ClosingRelay(LocalRelay):
     """A local relay whose close can fail in a chosen way."""
 
-    def __init__(self, data_dir: Path, failure: BaseException | None) -> None:
-        super().__init__(data_dir)
+    _failure: BaseException | None
+    closed: bool
+
+    def __new__(cls, data_dir: Path, failure: BaseException | None) -> Self:
+        self = super().__new__(cls, data_dir)
         self._failure = failure
         self.closed = False
+        return self
 
     async def close(self) -> None:
         self.closed = True

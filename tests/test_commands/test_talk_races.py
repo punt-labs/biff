@@ -67,15 +67,24 @@ class _Relay(LocalRelay):
     (cancelled) or ``"fail"`` (a relay error).
     """
 
-    def __init__(self, data_dir: Path) -> None:
-        super().__init__(data_dir)
-        self.log: list[tuple[str, str]] = []
+    log: list[tuple[str, str]]
+    gate: asyncio.Event
+    stall: set[str]
+    cut_after_handoff: set[str]
+    cut_while_dialling: bool
+    dial_gate: asyncio.Event | None
+    held_dial: str
+
+    def __new__(cls, data_dir: Path) -> Self:
+        self = super().__new__(cls, data_dir)
+        self.log = []
         self.gate = asyncio.Event()
         self.stall = {"message"}
-        self.cut_after_handoff: set[str] = set()
+        self.cut_after_handoff = set()
         self.cut_while_dialling = False
-        self.dial_gate: asyncio.Event | None = None
+        self.dial_gate = None
         self.held_dial = "ok"
+        return self
 
     def dial_held(self) -> bool:
         """Whether a dial took the gate and waits on it."""
