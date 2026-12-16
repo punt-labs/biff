@@ -14,6 +14,16 @@
       "file_level": 1,
       "per_file_ignores": 1
     },
+    "packages/punt-biff-cli/src/biff/commands/doctor.py": {
+      "noqa": 1,
+      "per_file_ignores": 1
+    },
+    "packages/punt-biff-cli/src/biff/commands/relay_reach.py": {
+      "noqa": 1
+    },
+    "packages/punt-biff-cli/src/biff/commands/repl_readline.py": {
+      "noqa": 1
+    },
     "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
       "noqa": 1
     },
@@ -28,16 +38,6 @@
       "noqa": 1
     },
     "packages/punt-biff-wire/src/biff/wire/config.py": {
-      "noqa": 1
-    },
-    "src/biff/doctor.py": {
-      "noqa": 1,
-      "per_file_ignores": 1
-    },
-    "src/biff/relay_reach.py": {
-      "noqa": 1
-    },
-    "src/biff/repl_readline.py": {
       "noqa": 1
     },
     "**/tests/*": {
@@ -59,5 +59,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T18:27:19Z"
+  "updated_at": "2026-12-16T19:13:10Z"
 }

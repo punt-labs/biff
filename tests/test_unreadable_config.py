@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from biff import doctor
-from biff._cli_runtime import CliInvocation
-from biff.checkout_deployments import GitCheckoutDeployments
-from biff.enablement import RepoEnablement
+from biff.cli.runtime import CliInvocation
+from biff.commands import doctor
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.enablement import RepoEnablement
 from biff.wire.config import load_yaml_config, load_yaml_local
 from biff.wire.config_error import ConfigFileError
 from biff.wire.marker_paths import Scope

@@ -21,9 +21,9 @@ from typer.testing import CliRunner
 from biff.__main__ import _suppress_nats_noise, app
 from biff.claude_code.claude_permissions import BIFF_RULES
 from biff.client.errors import DaemonError, DaemonUnreachableError
-from biff.doctor import installed_plugin_version
-from biff.git_hooks import GIT_HOOKS, deploy_git_hooks, resolve_hooks_dir
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.commands.doctor import installed_plugin_version
+from biff.commands.git_hooks import GIT_HOOKS, deploy_git_hooks, resolve_hooks_dir
+from biff.commands.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.nats_relay import NatsRelay
 from biff.wire.command_result import CommandResult
 from biff.wire.config import ResolvedConfig

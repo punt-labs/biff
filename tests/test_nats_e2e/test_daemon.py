@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.cli_daemon import DaemonCommand
+from biff.cli.daemon import DaemonCommand
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
 from biff.daemon.operations.relays import ResolvedSession

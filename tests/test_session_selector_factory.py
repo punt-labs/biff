@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff import session_selector_factory as selector_factory
-from biff.session_selector_factory import SessionSelectorFactory
+from biff.commands import session_selector_factory as selector_factory
+from biff.commands.session_selector_factory import SessionSelectorFactory
 from biff.wire.config import ResolvedConfig
 from biff.wire.models import BiffConfig
 from biff.wire.session_pointer import CurrentPointer

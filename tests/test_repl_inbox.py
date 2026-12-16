@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from biff.repl_display import ReplDisplay
-from biff.repl_inbox import CLEAR_LINE, ReplInbox
+from biff.cli.repl_inbox import CLEAR_LINE, ReplInbox
+from biff.commands.repl_display import ReplDisplay
 
 
 def _inbox(console: MagicMock) -> ReplInbox:

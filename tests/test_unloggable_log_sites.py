@@ -12,16 +12,16 @@ import pytest
 from biff.claude_code import hook
 from biff.claude_code.daemon_session_end import DaemonSessionCloser
 from biff.claude_code.hook_daemon import HookDaemon
-from biff.cli_events import EventPump
-from biff.cli_link import DaemonLink
-from biff.cli_talk import TalkConversation
-from biff.cli_talk_view import TalkView
+from biff.cli.events import EventPump
+from biff.cli.link import DaemonLink
+from biff.cli.repl_inbox import ReplInbox
+from biff.cli.talk import TalkConversation
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
 from biff.client.session_handle import SessionHandleStore
+from biff.commands.cli_talk_view import TalkView
+from biff.commands.repl_display import ReplDisplay
 from biff.mcp.channel_server import _HandshakeOnly  # pyright: ignore[reportPrivateUsage]
-from biff.repl_display import ReplDisplay
-from biff.repl_inbox import ReplInbox
 from biff.wire.frame_reply import ErrorCode
 
 if TYPE_CHECKING:
@@ -32,8 +32,8 @@ if TYPE_CHECKING:
     from mcp.shared.dispatcher import DispatchContext
     from mcp.shared.transport_context import TransportContext
 
-    from biff.cli_console import Console
     from biff.client.connection import DaemonClient
+    from biff.commands.cli_console import Console
 
 _OTHER = "private-login"
 

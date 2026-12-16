@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.key_store import CallerKind, KeyStore
-from biff.owner_records import OwnerRecords
+from biff.commands.key_store import CallerKind, KeyStore
+from biff.commands.owner_records import OwnerRecords
 from tests._memory_vault import MemoryVault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.key_custody import KeyCustody
+    from biff.commands.key_custody import KeyCustody
 
 
 def test_the_key_store_is_a_key_custody(tmp_path: Path) -> None:

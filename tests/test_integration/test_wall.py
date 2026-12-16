@@ -158,10 +158,10 @@ class TestWallVoxIntegration:
     async def test_speak_called_on_new_wall(self, kai: RecordingClient) -> None:
         with (
             patch(
-                "biff.integration.vox.vox_binary",
+                "biff.commands.integration.vox.vox_binary",
                 return_value="/usr/local/bin/vox",
             ),
-            patch("biff.integration.vox.speak_fire_and_forget") as mock_speak,
+            patch("biff.commands.integration.vox.speak_fire_and_forget") as mock_speak,
         ):
             await kai.call("wall", message="deploy freeze")
             mock_speak.assert_called_once()
@@ -171,17 +171,17 @@ class TestWallVoxIntegration:
 
     async def test_speak_not_called_on_clear(self, kai: RecordingClient) -> None:
         await kai.call("wall", message="temp")
-        with patch("biff.integration.vox.speak_fire_and_forget") as mock_speak:
+        with patch("biff.commands.integration.vox.speak_fire_and_forget") as mock_speak:
             await kai.call("wall", clear=True)
             mock_speak.assert_not_called()
 
     async def test_vibes_from_emoticon(self, kai: RecordingClient) -> None:
         with (
             patch(
-                "biff.integration.vox.vox_binary",
+                "biff.commands.integration.vox.vox_binary",
                 return_value="/usr/local/bin/vox",
             ),
-            patch("biff.integration.vox.speak_fire_and_forget") as mock_speak,
+            patch("biff.commands.integration.vox.speak_fire_and_forget") as mock_speak,
         ):
             await kai.call("wall", message="shipped :D")
             vibes = mock_speak.call_args[1]["vibe_tags"]
@@ -190,10 +190,10 @@ class TestWallVoxIntegration:
     async def test_no_vox_is_silent(self, kai: RecordingClient) -> None:
         with (
             patch(
-                "biff.integration.vox.vox_binary",
+                "biff.commands.integration.vox.vox_binary",
                 return_value=None,
             ),
-            patch("biff.integration.vox.speak_fire_and_forget") as mock_speak,
+            patch("biff.commands.integration.vox.speak_fire_and_forget") as mock_speak,
         ):
             await kai.call("wall", message="no vox here")
             # speak_fire_and_forget is still called — it checks

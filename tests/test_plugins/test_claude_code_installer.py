@@ -6,9 +6,9 @@ import json
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff._cli_runtime import CliInvocation
 from biff.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
 from biff.claude_code.installer import ClaudeCodeInstaller
+from biff.cli.runtime import CliInvocation
 from biff.harness.contract import Installer
 
 if TYPE_CHECKING:

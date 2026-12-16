@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.prob_gate import (
+from biff.commands.prob_gate import (
     _MODEL_CHECK_PROOF,
     _SAFETY_COUNTERS,
     _SESSION_PREDICATES,
@@ -92,7 +92,7 @@ def test_full_output_saved_and_failure_stops_later_checks(
         ),
         subprocess.CompletedProcess(["probcli"], 0, output),
     ]
-    with patch("biff.prob_gate.subprocess.run", side_effect=results) as run:
+    with patch("biff.commands.prob_gate.subprocess.run", side_effect=results) as run:
         assert (
             main(
                 [
@@ -116,7 +116,9 @@ def test_full_output_saved_and_failure_stops_later_checks(
 
 
 def test_missing_checker_fails(tmp_path: Path) -> None:
-    with patch("biff.prob_gate.subprocess.run", side_effect=FileNotFoundError()):
+    with patch(
+        "biff.commands.prob_gate.subprocess.run", side_effect=FileNotFoundError()
+    ):
         assert (
             main(
                 [
@@ -136,7 +138,7 @@ def test_make_gate_has_no_output_filtering() -> None:
     makefile = (Path(__file__).parents[1] / "Makefile").read_text()
     target = makefile.split("prob: ##", 1)[1].split("prob-session:", 1)[0]
     assert "|" not in target
-    assert "biff.prob_gate" in target
+    assert "biff.commands.prob_gate" in target
 
 
 def test_completed_model_check_is_not_a_counterexample() -> None:
@@ -186,7 +188,7 @@ def test_ambiguous_coverage_fails_parser_and_gate(
     assert not check_output(output, 0, _MODEL_CHECK_PROOF)
     outputs = [*_successful_outputs()[:-1], output]
     with patch(
-        "biff.prob_gate.subprocess.run",
+        "biff.commands.prob_gate.subprocess.run",
         side_effect=[
             subprocess.CompletedProcess(["probcli"], 0, text) for text in outputs
         ],
@@ -227,7 +229,7 @@ def test_session_translation_failure_stops_before_proofs(tmp_path: Path) -> None
         f"MACHINE session\nINVARIANT\n{stale}\nINITIALISATION\nskip"
     )
     with patch(
-        "biff.prob_gate.subprocess.run",
+        "biff.commands.prob_gate.subprocess.run",
         return_value=subprocess.CompletedProcess(["probcli"], 0, "loaded\n"),
     ) as run:
         assert (
@@ -271,7 +273,7 @@ def test_session_close_requires_cleanup_and_frames_routing() -> None:
 def test_all_steps_complete_successfully(tmp_path: Path) -> None:
     outputs = _successful_outputs()
     with patch(
-        "biff.prob_gate.subprocess.run",
+        "biff.commands.prob_gate.subprocess.run",
         side_effect=[
             subprocess.CompletedProcess(["probcli"], 0, output) for output in outputs
         ],
@@ -332,7 +334,7 @@ def test_subprocess_timeout_preserves_output_before_explanation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], output: str | bytes | None
 ) -> None:
     exc = subprocess.TimeoutExpired("probcli", 60, output=output)
-    with patch("biff.prob_gate.subprocess.run", side_effect=exc) as run:
+    with patch("biff.commands.prob_gate.subprocess.run", side_effect=exc) as run:
         assert (
             main(
                 [
@@ -376,7 +378,7 @@ def test_operation_and_wall_timeouts_are_independent(
     if wall_timeout is not None:
         argv.extend(["--wall-timeout", wall_timeout])
     with patch(
-        "biff.prob_gate.subprocess.run",
+        "biff.commands.prob_gate.subprocess.run",
         side_effect=[
             subprocess.CompletedProcess(["probcli"], 0, output)
             for output in _successful_outputs()
@@ -412,7 +414,7 @@ def test_invalid_bounds_fail_before_execution(
 ) -> None:
     log_dir = tmp_path / "logs"
     with (
-        patch("biff.prob_gate.subprocess.run") as run,
+        patch("biff.commands.prob_gate.subprocess.run") as run,
         pytest.raises(SystemExit) as exc,
     ):
         main(
@@ -436,7 +438,7 @@ def test_stale_model_check_log_cannot_supply_missing_coverage(tmp_path: Path) ->
     log_path.write_text(_MODEL_OUTPUT)
     outputs = [*_successful_outputs()[:-1], _MODEL_CHECK_PROOF]
     with patch(
-        "biff.prob_gate.subprocess.run",
+        "biff.commands.prob_gate.subprocess.run",
         side_effect=[
             subprocess.CompletedProcess(["probcli"], 0, output) for output in outputs
         ],

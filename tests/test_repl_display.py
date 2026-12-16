@@ -1,4 +1,4 @@
-"""Tests for ReplDisplay (biff.repl_display).
+"""Tests for ReplDisplay (biff.commands.repl_display).
 
 Session-scoped display preferences for the REPL — the ``timestamps``
 toggle and its ``[HH:MM]`` stamp rendering.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from biff.repl_display import ReplDisplay
+from biff.commands.repl_display import ReplDisplay
 
 
 class TestReplDisplay:

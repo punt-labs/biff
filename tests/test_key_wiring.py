@@ -9,17 +9,17 @@ import keyring.backends.fail
 import pytest
 from keyring.errors import KeyringError
 
-from biff import key_wiring
-from biff.key_errors import VaultError
-from biff.key_vault import KeyringVault, SecretVault, VaultKey
-from biff.key_wiring import (
+from biff.commands import key_wiring
+from biff.commands.key_errors import VaultError
+from biff.commands.key_vault import KeyringVault, SecretVault, VaultKey
+from biff.commands.key_wiring import (
     KeyringProbe,
     SystemKeyring,
     TtyPassphrase,
     machine_vaults,
 )
-from biff.keychain_vault import MacKeychainVault
-from biff.passphrase_vault import PassphraseFileVault
+from biff.commands.keychain_vault import MacKeychainVault
+from biff.commands.passphrase_vault import PassphraseFileVault
 from tests._unused import unused
 
 
@@ -75,7 +75,7 @@ def test_headless_linux_falls_back_to_an_encrypted_file(tmp_path: Path) -> None:
 def test_the_fallback_to_a_file_is_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="biff.key_wiring"):
+    with caplog.at_level(logging.WARNING, logger="biff.commands.key_wiring"):
         _vaults(tmp_path, "linux", _Probe(usable=False))
     assert "no keyring backend" in caplog.text
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff._enablement_artifacts import CheckoutArtifacts
+from biff.commands.enablement_artifacts import CheckoutArtifacts
 from biff.harness.rollback import ActivationWrites
 from biff.wire.marker_paths import Scope
 

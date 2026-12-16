@@ -1,10 +1,10 @@
-"""Tests for REPL notification state (biff.repl_notify)."""
+"""Tests for REPL notification state (biff.commands.repl_notify)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.repl_notify import NotifyState
+from biff.commands.repl_notify import NotifyState
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.formatting import _NO_PRINTABLE_TEXT
 from biff.wire.models import WallPost

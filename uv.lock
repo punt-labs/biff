@@ -14,6 +14,7 @@ resolution-markers = [
 members = [
     "punt-biff",
     "punt-biff-claude-code",
+    "punt-biff-cli",
     "punt-biff-client",
     "punt-biff-daemon",
     "punt-biff-harness",
@@ -1550,6 +1551,7 @@ dependencies = [
     { name = "nostr-sdk" },
     { name = "psutil" },
     { name = "punt-biff-claude-code" },
+    { name = "punt-biff-cli" },
     { name = "punt-biff-client" },
     { name = "punt-biff-daemon" },
     { name = "punt-biff-harness" },
@@ -1606,6 +1608,7 @@ requires-dist = [
     { name = "nostr-sdk", specifier = ">=0.45,<0.46" },
     { name = "psutil", specifier = ">=6.0,<8" },
     { name = "punt-biff-claude-code", editable = "packages/punt-biff-claude-code" },
+    { name = "punt-biff-cli", editable = "packages/punt-biff-cli" },
     { name = "punt-biff-client", editable = "packages/punt-biff-client" },
     { name = "punt-biff-daemon", editable = "packages/punt-biff-daemon" },
     { name = "punt-biff-harness", editable = "packages/punt-biff-harness" },
@@ -1665,6 +1668,43 @@ requires-dist = [
     { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
+    { name = "typer", specifier = ">=0.15.0,<1" },
+]
+
+[[package]]
+name = "punt-biff-cli"
+version = "1.28.1"
+source = { editable = "packages/punt-biff-cli" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "keyring" },
+    { name = "nats-py", extra = ["nkeys"] },
+    { name = "punt-biff-claude-code" },
+    { name = "punt-biff-client" },
+    { name = "punt-biff-daemon" },
+    { name = "punt-biff-harness" },
+    { name = "punt-biff-mcp" },
+    { name = "punt-biff-wire" },
+    { name = "punt-observe" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=46,<51" },
+    { name = "keyring", specifier = ">=25,<26" },
+    { name = "nats-py", extras = ["nkeys"], specifier = ">=2.13.1,<3" },
+    { name = "punt-biff-claude-code", editable = "packages/punt-biff-claude-code" },
+    { name = "punt-biff-client", editable = "packages/punt-biff-client" },
+    { name = "punt-biff-daemon", editable = "packages/punt-biff-daemon" },
+    { name = "punt-biff-harness", editable = "packages/punt-biff-harness" },
+    { name = "punt-biff-mcp", editable = "packages/punt-biff-mcp" },
+    { name = "punt-biff-wire", editable = "packages/punt-biff-wire" },
+    { name = "punt-observe", specifier = "==0.1.1" },
+    { name = "pydantic", specifier = ">=2.0.0,<3" },
+    { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "typer", specifier = ">=0.15.0,<1" },
 ]
 

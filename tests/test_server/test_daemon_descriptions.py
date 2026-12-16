@@ -69,7 +69,7 @@ def _silent(*_args: object, **_kwargs: object) -> None:
 
 @pytest.fixture
 def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Rig:
-    monkeypatch.setattr("biff.integration.vox.speak_fire_and_forget", _silent)
+    monkeypatch.setattr("biff.commands.integration.vox.speak_fire_and_forget", _silent)
     return _Rig(tmp_path)
 
 

@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff._cli_runtime import CliInvocation
-from biff._vendored_guide import VendoredGuide
-from biff.ci_workflow import check_workflow_destination
-from biff.enablement import RepoEnablement
+from biff.cli.runtime import CliInvocation
+from biff.commands.ci_workflow import check_workflow_destination
+from biff.commands.enablement import RepoEnablement
+from biff.commands.vendored_guide import VendoredGuide
 from biff.wire._entry import Entry
 from biff.wire.marker_paths import Scope
 

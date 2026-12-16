@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.cli_console import PromptedConsole, Tick
+from biff.commands.cli_console import PromptedConsole, Tick
 from tests.test_daemon.terminal import Typist, eventually
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ async def test_a_quiet_terminal_ticks_after_the_idle_timeout(
     console: tuple[PromptedConsole, Typist], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shown, _ = console
-    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.05)
+    monkeypatch.setattr("biff.commands.cli_console._WAKE_SECONDS", 0.05)
     assert await shown.next(asyncio.Event()) is Tick.IDLE
 
 

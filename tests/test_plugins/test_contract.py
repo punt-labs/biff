@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.checkout_deployments import GitCheckoutDeployments
-from biff.doctor import Diagnostics
-from biff.enablement import RepoEnablement
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.doctor import Diagnostics
+from biff.commands.enablement import RepoEnablement
 from biff.harness.contract import CheckResult, Installer, PluginRegistry
 from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry
@@ -209,7 +209,7 @@ def _biff_checks_pass(monkeypatch: pytest.MonkeyPatch) -> None:
         return CheckResult(name="stub", passed=True, message="ok")
 
     for name in _BIFF_CHECKS:
-        monkeypatch.setattr(f"biff.doctor.{name}", passed)
+        monkeypatch.setattr(f"biff.commands.doctor.{name}", passed)
 
 
 class TestDoctorThroughRegistry:

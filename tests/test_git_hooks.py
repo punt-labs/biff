@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.git_hooks import (
+from biff.commands.git_hooks import (
     _MARKER_END,
     _MARKER_START,
     GIT_HOOKS,

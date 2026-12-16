@@ -12,14 +12,14 @@ from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff._cli_runtime import CliInvocation
-from biff.cli_display import status_display
+from biff.cli.runtime import CliInvocation
 from biff.client.caller_identity import CallerIdentity
 from biff.client.unread_dir import UNREAD_DIR
+from biff.commands.cli_display import status_display
+from biff.commands.yaml_config_files import YamlConfigFiles
 from biff.mcp.caller_policy import CallerPolicy
 from biff.mcp.entrypoints import McpServerOptions
 from biff.wire.models import BiffConfig
-from biff.yaml_config_files import YamlConfigFiles
 from tests._daemon_rig import REPO, DaemonRig, config, rig
 
 __all__ = ["config", "rig"]

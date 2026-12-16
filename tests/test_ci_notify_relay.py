@@ -9,14 +9,14 @@ from unittest.mock import patch
 import pytest
 
 from biff.__main__ import enable
-from biff._cli_runtime import CliInvocation
-from biff.checkout_deployments import GitCheckoutDeployments
+from biff.cli.runtime import CliInvocation
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
+from biff.commands.enablement import RepoEnablement
+from biff.commands.relay_check import LocalRelayCheck
 from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.operations.wall import wall
-from biff.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
-from biff.enablement import RepoEnablement
 from biff.relay import LocalRelay
-from biff.relay_check import LocalRelayCheck
 from biff.wire.marker_paths import Scope
 from biff.wire.models import BiffConfig
 
@@ -66,7 +66,7 @@ class TestNotifyWarning:
 
         repo = _repo(tmp_path)
         RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT).enable()
-        with patch("biff.doctor.find_git_root", return_value=repo):
+        with patch("biff.commands.doctor.find_git_root", return_value=repo):
             result = _check_ci_workflow(GitCheckoutDeployments())
         assert not result.passed
         assert "BIFF_RELAY_URL" in result.message

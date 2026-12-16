@@ -12,7 +12,7 @@ from typing import get_args
 
 import pytest
 
-from biff.cli_talk_view import TalkView
+from biff.commands.cli_talk_view import TalkView
 from biff.daemon.operations.talk_read import TalkReadout
 from biff.wire.line_notes import LineNotes
 from biff.wire.line_report import LineOutcome, LineReport

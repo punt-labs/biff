@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, cast
 
-from biff.cli_events import EventPump
-from biff.cli_pump_task import PumpTask
+from biff.cli.events import EventPump
+from biff.cli.pump_task import PumpTask
 from biff.wire.frames import Event
 
 if TYPE_CHECKING:

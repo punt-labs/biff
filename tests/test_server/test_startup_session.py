@@ -10,7 +10,7 @@ import pytest
 from fastmcp.client.transports import FastMCPTransport
 
 from biff.client.errors import DaemonError
-from biff.integration import vox
+from biff.commands.integration import vox
 from biff.mcp import app
 from biff.mcp.server_factory import ServerFactory
 from biff.mcp.state import ServerState

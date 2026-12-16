@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from biff.key_errors import VaultError
-from biff.key_vault import VaultKey
-from biff.passphrase_vault import PassphraseFileVault
+from biff.commands.key_errors import VaultError
+from biff.commands.key_vault import VaultKey
+from biff.commands.passphrase_vault import PassphraseFileVault
 
 SECRET = "ab" * 32
 PHRASE = "correct horse battery"

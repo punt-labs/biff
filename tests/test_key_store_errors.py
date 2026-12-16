@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.key_store_errors import (
+from biff.commands.key_store_errors import (
     KeyExistsError,
     KeyNotFoundError,
     OwnerKeyDeniedError,

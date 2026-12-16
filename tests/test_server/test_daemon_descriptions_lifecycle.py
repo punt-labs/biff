@@ -35,7 +35,7 @@ class _Answer:
 
 @pytest.fixture
 def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Rig:
-    monkeypatch.setattr("biff.integration.vox.speak_fire_and_forget", _silent)
+    monkeypatch.setattr("biff.commands.integration.vox.speak_fire_and_forget", _silent)
     return _Rig(tmp_path)
 
 
@@ -373,7 +373,7 @@ async def test_a_forged_sender_is_bounded_in_the_spoken_wall(
         del vibe_tags
         spoken.append(text)
 
-    monkeypatch.setattr("biff.integration.vox.speak_fire_and_forget", capture)
+    monkeypatch.setattr("biff.commands.integration.vox.speak_fire_and_forget", capture)
 
     await rig.shown.show(_snapshot(wall=_forged_wall()), rig.shown.ticket())
 

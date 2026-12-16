@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.checkout_deployments import GitCheckoutDeployments
-from biff.git_hooks import GIT_HOOKS
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.git_hooks import GIT_HOOKS
 from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope, scope_dir
 

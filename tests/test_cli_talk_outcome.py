@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.cli_daemon_wire import WireResult
-from biff.cli_talk_outcome import TalkEnded, TalkOutcome
+from biff.commands.cli_daemon_wire import WireResult
+from biff.commands.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.wire.unreadable_reply import UnreadableReplyError
 
 _TALK: dict[str, object] = {

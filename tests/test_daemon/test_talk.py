@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.cli_daemon_wire import WireResult
-from biff.cli_talk_outcome import TalkOutcome
+from biff.commands.cli_daemon_wire import WireResult
+from biff.commands.cli_talk_outcome import TalkOutcome
 from biff.daemon.domain.talk_queue import MAX_TALK_QUEUE
 from biff.daemon.operations._talk_accept import Acceptance
 from biff.daemon.operations.talk_methods import TalkMethods

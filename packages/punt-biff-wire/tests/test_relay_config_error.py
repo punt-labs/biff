@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.relay_check import LocalRelayCheck
+from biff.commands.relay_check import LocalRelayCheck
 from biff.wire.relay_config import RelayFile
 from biff.wire.relay_config_error import RelayConfigError
 

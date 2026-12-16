@@ -1,5 +1,6 @@
 {
   "biff": [
+    "biff.cli",
     "biff.commands",
     "biff.daemon",
     "biff.daemon.app",

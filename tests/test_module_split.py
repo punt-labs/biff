@@ -27,6 +27,7 @@ DISTRIBUTIONS = frozenset(
         "punt-biff-harness",
         "punt-biff-claude-code",
         "punt-biff-testing",
+        "punt-biff",
     }
 )
 SUBPACKAGES = {
@@ -38,6 +39,7 @@ SUBPACKAGES = {
     "punt-biff-harness": {"harness"},
     "punt-biff-claude-code": {"claude_code"},
     "punt-biff-testing": {"testing"},
+    "punt-biff": {"__main__"},
 }
 
 

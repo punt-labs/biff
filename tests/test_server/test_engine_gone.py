@@ -85,10 +85,10 @@ _SCENARIOS = {
     "build": (
         "import json, sys\n"
         "import biff.__main__\n"
-        "from biff._cli_runtime import CliInvocation\n"
-        "from biff.cli_display import status_display\n"
+        "from biff.cli.runtime import CliInvocation\n"
+        "from biff.commands.cli_display import status_display\n"
         "from biff.mcp.entrypoints import McpServerOptions\n"
-        "from biff.yaml_config_files import YamlConfigFiles\n"
+        "from biff.commands.yaml_config_files import YamlConfigFiles\n"
         "McpServerOptions(user='rmh').create_server(\n"
         "    CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()\n"
         ")\n"

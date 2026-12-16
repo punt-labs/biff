@@ -14,8 +14,8 @@ from punt_observe.logging import Role
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff._cli_runtime import CliInvocation
-from biff.enablement import RepoEnablement
+from biff.cli.runtime import CliInvocation
+from biff.commands.enablement import RepoEnablement
 from biff.mcp.entrypoints import McpServerOptions
 from biff.nats_relay import NatsRelay
 from biff.wire.logging_config import configure_logging
@@ -124,12 +124,12 @@ def test_checkout_outcome_changed_then_unchanged(
     )
     if operation == "disable":
         manager.enable()
-    caplog.set_level(logging.INFO, logger="biff.enablement")
+    caplog.set_level(logging.INFO, logger="biff.commands.enablement")
     caplog.clear()
     action = manager.enable if operation == "enable" else manager.disable
     assert not action().failed
     assert not action().failed
-    records = [r for r in caplog.records if r.name == "biff.enablement"]
+    records = [r for r in caplog.records if r.name == "biff.commands.enablement"]
     assert len(records) == 2
     assert f"operation={operation} outcome=changed " in records[0].message
     labels = records[0].message.split("changes=")[1].split(",")
@@ -153,7 +153,7 @@ def test_enable_reports_marker_or_guide_only_changes(
     manager.enable()
     (private_repo / ".punt-labs/biff" / artifact).unlink()
     caplog.clear()
-    caplog.set_level(logging.INFO, logger="biff.enablement")
+    caplog.set_level(logging.INFO, logger="biff.commands.enablement")
     manager.enable()
     label = "marker" if artifact == "enabled" else "guide"
     assert caplog.messages == [
@@ -181,7 +181,7 @@ def test_marker_symlinks_report_changed_without_touching_targets(
         target.write_text("private-content")
     marker.symlink_to(target)
     caplog.clear()
-    caplog.set_level(logging.INFO, logger="biff.enablement")
+    caplog.set_level(logging.INFO, logger="biff.commands.enablement")
     action = manager.enable if operation == "enable" else manager.disable
     assert not action().failed
     assert not marker.is_symlink()
@@ -202,10 +202,10 @@ def test_marker_symlinks_report_changed_without_touching_targets(
 def test_enable_error_does_not_log_success_or_exception_content(
     private_repo: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="biff.enablement")
+    caplog.set_level(logging.INFO, logger="biff.commands.enablement")
     with (
         patch(
-            "biff.checkout_deployments.deploy_ci_workflow",
+            "biff.commands.checkout_deployments.deploy_ci_workflow",
             side_effect=OSError("private-error"),
         ),
         pytest.raises(OSError),
@@ -213,7 +213,7 @@ def test_enable_error_does_not_log_success_or_exception_content(
         RepoEnablement(
             private_repo, CliInvocation.plugin_registry(), Scope.PROJECT
         ).enable()
-    assert not [r for r in caplog.records if r.name == "biff.enablement"]
+    assert not [r for r in caplog.records if r.name == "biff.commands.enablement"]
     assert "private" not in caplog.text
 
 

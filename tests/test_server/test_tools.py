@@ -21,9 +21,9 @@ from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.commands.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.commands.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.daemon.domain.chunking import chunk_message
-from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.relay import LocalRelay
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.formatting import _NO_PRINTABLE_TEXT

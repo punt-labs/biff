@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.yaml_config_files import YamlConfigFiles
+from biff.commands.yaml_config_files import YamlConfigFiles
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import typer
 
-from biff.cli_enablement_report import EnablementReport
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.cli.enablement_report import EnablementReport
+from biff.commands.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope
 

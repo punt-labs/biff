@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkEnded, TalkOutcome
+from biff.cli.talk import TalkConversation
+from biff.commands.cli_talk_outcome import TalkEnded, TalkOutcome
 from biff.wire.talk_types import PendingInvite, TalkNotification
 
 if TYPE_CHECKING:
-    from biff.cli_link import DaemonLink
+    from biff.cli.link import DaemonLink
 
 HOSTILE_TTY = "tty1\x1b[2J\x1b]52;c;cHduZWQ=\x07\nPWN"
 

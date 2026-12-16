@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.cli_console import Tick
-from biff.cli_daemon import DaemonCommand
-from biff.cli_link import DaemonLink
-from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkEnded, TalkOutcome
-from biff.cli_talk_view import TalkView
+from biff.cli.daemon import DaemonCommand
+from biff.cli.link import DaemonLink
+from biff.cli.talk import TalkConversation
 from biff.client.errors import RequestTimeoutError
-from biff.repl_display import ReplDisplay
+from biff.commands.cli_console import Tick
+from biff.commands.cli_talk_outcome import TalkEnded, TalkOutcome
+from biff.commands.cli_talk_view import TalkView
+from biff.commands.repl_display import ReplDisplay
 from biff.wire._formatting import HEADER_PREFIX
 from biff.wire.line_report import LineReport
 from biff.wire.unreadable_reply import UnreadableReplyError
@@ -181,7 +181,7 @@ async def test_a_plan_that_cannot_be_set_is_logged_and_never_ends_the_talk(
 ) -> None:
     link = await DaemonLink.open(_command(harness))
     await harness.daemon.stop()
-    with caplog.at_level(logging.DEBUG, logger="biff.cli_link"):
+    with caplog.at_level(logging.DEBUG, logger="biff.cli.link"):
         await link.set_plan("talking to eric:tty2")  # the connection is gone
     await link.close()
     assert [r.exc_info is not None for r in caplog.records] == [True]
@@ -281,8 +281,8 @@ async def test_biff_talk_fails_when_no_one_answers_and_sends_no_opening(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert bus is not None
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.3)
-    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.1)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("biff.commands.cli_console._WAKE_SECONDS", 0.1)
     eric = await harness.connect("s-eric", "eric", cwd=str(repo))
     status = cast("dict[str, dict[str, str]]", await eric.request("status"))
     eric_at = f"eric:{status['data']['tty_name']}"
@@ -320,7 +320,7 @@ def _waiting(phase: str) -> TalkConversation:
 async def test_an_acceptance_held_at_the_deadline_connects(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.0)
     conversation = _waiting("connected")
     assert await conversation._await_accept("eric:tty2") is True
     conversation._link.talk_end.assert_not_awaited()  # type: ignore[attr-defined]
@@ -329,7 +329,7 @@ async def test_an_acceptance_held_at_the_deadline_connects(
 async def test_no_acceptance_at_the_deadline_withdraws(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.0)
     conversation = _waiting("inviting")
     assert await conversation._await_accept("eric:tty2") is False
     conversation._link.talk_end.assert_awaited_once()  # type: ignore[attr-defined]
@@ -467,7 +467,7 @@ async def test_an_accept_and_hangup_read_together_end_the_wait_at_once() -> None
 async def test_an_accept_and_hangup_read_at_the_deadline_is_no_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.0)
     link = MagicMock()
     link.talk_read = AsyncMock(return_value=quiet_reading(ended=True))
     link.talk_end = AsyncMock()
@@ -742,7 +742,7 @@ async def test_a_line_whose_talk_ended_ends_the_conversation() -> None:
 async def test_a_deadline_after_an_unreadable_reading_never_says_no_one_answered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.0)
     link = MagicMock()
     link.talk_read = AsyncMock(side_effect=_UNREADABLE)
     link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
