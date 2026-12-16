@@ -137,13 +137,13 @@ async def test_a_servers_exit_leaves_its_row_while_a_sibling_runs_its_passes(
     shared_data_dir: Path, repo: Path, nats_server: str, watcher: NatsRelay
 ) -> None:
     key_a = SessionRouting("a-session").session_key("kai")
-    async with StampedClient(
-        _server(shared_data_dir, repo, nats_server), caller=caller_for("b-session")
+    async with StampedClient.declaring(
+        caller_for("b-session"), _server(shared_data_dir, repo, nats_server)
     ) as sibling:
         await sibling.call_tool("plan", {"message": "sibling"})
         others = _servers()
-        async with StampedClient(
-            _server(shared_data_dir, repo, nats_server), caller=caller_for("a-session")
+        async with StampedClient.declaring(
+            caller_for("a-session"), _server(shared_data_dir, repo, nats_server)
         ) as closing:
             await closing.call_tool("plan", {"message": "closing"})
             before = key_a in await _keys(watcher)

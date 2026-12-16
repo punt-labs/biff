@@ -71,8 +71,8 @@ async def _idle(
     extra: dict[str, object] = (
         {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
     )
-    stamped = StampedClient(
-        FastMCPTransport(server), caller=caller_for("s-held"), **extra
+    stamped = StampedClient.declaring(
+        caller_for("s-held"), FastMCPTransport(server), **extra
     )
     await rig.stack.enter_async_context(stamped)
     rig.stack.push_async_callback(feed.close)

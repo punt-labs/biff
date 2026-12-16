@@ -168,7 +168,9 @@ class _Rig:
         feed = McpAssembly.feed_channel_from(link, state)
         server = ServerFactory.create_server(state)
         McpAssembly.answer_from(link, server, state)
-        stamped = StampedClient(FastMCPTransport(server), caller=caller_for(session_id))
+        stamped = StampedClient.declaring(
+            caller_for(session_id), FastMCPTransport(server)
+        )
         await self.stack.enter_async_context(stamped)
         await stamped.call_tool("who", {})  # the first call binds the session
         # biffd's first event on the feed's subscription is its summary, sent once

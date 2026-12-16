@@ -1600,3 +1600,4 @@
 {"ts":"2026-12-16T08:18:38Z","commit":"d1647d8a","source":null,"files_scored":427,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/server/channel_emitter.py":{"avg_params":[0.63,0.69],"module_size":[302.0,286.0]}},"removed":[],"backfilled":["src/biff/channel_timer.py"]}
 {"ts":"2026-12-16T08:30:30Z","commit":"f6ef85b4","source":null,"files_scored":427,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/channel_timer.py":{"module_size":[51.0,54.0]}},"removed":[]}
 {"ts":"2026-12-16T08:32:29Z","commit":"ca04213c","source":null,"files_scored":427,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-16T08:36:48Z","commit":"3aecc4c8","source":null,"files_scored":427,"files_improved":1,"files_regressed":0,"verdict":"pass","deltas":{"src/biff/testing/caller.py":{"avg_complexity":[1.75,1.5],"module_size":[39.0,38.0],"init_violations":[1.0,0.0]}},"removed":[]}

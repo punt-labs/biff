@@ -183,8 +183,8 @@ async def test_a_session_biffd_holds_shows_the_tty_name_biffd_gave_it(
     link = rig.link("kai")
     McpAssembly.answer_from(link, server, state)
 
-    async with StampedClient(
-        FastMCPTransport(server), caller=caller_for("s-named")
+    async with StampedClient.declaring(
+        caller_for("s-named"), FastMCPTransport(server)
     ) as client:
         await client.call_tool("who", {})
         path = SessionRouting("s-named").unread_path(unread)
@@ -216,8 +216,8 @@ async def test_a_wall_posted_before_a_session_attaches_reaches_its_status_file(
     link = rig.link("kai")
     McpAssembly.answer_from(link, server, state)
 
-    async with StampedClient(
-        FastMCPTransport(server), caller=caller_for("s-wall")
+    async with StampedClient.declaring(
+        caller_for("s-wall"), FastMCPTransport(server)
     ) as client:
         await client.call_tool("who", {})
         path = SessionRouting("s-wall").unread_path(unread)

@@ -380,9 +380,9 @@ class DaemonRig:
         legacy: dict[str, object] = (
             {} if tracker is None else {"message_handler": tracker, "mode": "legacy"}
         )
-        client = StampedClient(
+        client = StampedClient.declaring(
+            caller_for(session) if stamped else None,
             FastMCPTransport(server),
-            caller=caller_for(session) if stamped else None,
             **legacy,
         )
         await self.stack.enter_async_context(client)
