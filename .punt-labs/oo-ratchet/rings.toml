@@ -331,6 +331,7 @@ adapters = [
     "biff.plugins.claude_code.claude_argv",
     "biff.plugins.claude_code.claude_launch",
     "biff.plugins.claude_code.claude_md",
+    "biff.plugins.claude_code.claude_md_lines",
     "biff.plugins.claude_code.claude_permissions",
     "biff.plugins.claude_code.daemon_session",
     "biff.plugins.claude_code.daemon_session_end",
