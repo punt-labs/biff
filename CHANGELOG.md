@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Two more modules move to the rings their importers need
+  (`daemon.lifecycle` to core adapters, `talk_frame` to daemon application),
+  cutting the layer baseline from 11 to 9 findings. No command or tool changes.
 - Internal refactors cut the layer baseline from 21 to 11 findings: `status`,
   `who`, `finger`, `enablement`, `doctor` and the wall broadcast reach their
   collaborators through ports. New modules: `incomplete_restores`,

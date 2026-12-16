@@ -7,11 +7,5 @@
     "biff.commands",
     "biff.nats_relay",
     "biff.relay_select"
-  ],
-  "biff.cli_install": [
-    "biff.daemon.lifecycle"
-  ],
-  "biff.talk_state": [
-    "biff.talk_frame"
   ]
 }
