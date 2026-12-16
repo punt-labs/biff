@@ -13,6 +13,7 @@ from biff.ci_workflow import (
     deploy_ci_workflow,
     remove_ci_workflow,
 )
+from biff.config import resolve_relay_config
 from biff.git_hooks import (
     check_git_hooks,
     deploy_git_hooks,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.marker_paths import Scope
+    from biff.models import RelayAuth
 
 __all__ = ["GitCheckoutDeployments"]
 
@@ -59,6 +61,20 @@ class GitCheckoutDeployments:
     def activation_journal() -> ActivationWrites:
         """Return an empty journal for one activation's writes."""
         return ActivationWrites()
+
+    @staticmethod
+    def resolve_relay_config(
+        repo_root: Path | None,
+    ) -> tuple[str | None, RelayAuth | None, bool]:
+        """Resolve the relay URL, auth and TLS handshake mode for *repo_root*.
+
+        A ``None`` URL means the local filesystem relay; a ``None`` root uses
+        zero-config defaults.
+
+        Raises:
+            SystemExit: Shared YAML is malformed or relay overrides are invalid.
+        """
+        return resolve_relay_config(repo_root)
 
     @staticmethod
     def verify_personal_targets(root: Path, *targets: Path) -> None:

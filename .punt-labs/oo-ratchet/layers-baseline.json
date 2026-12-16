@@ -20,7 +20,6 @@
     "biff.nats_relay"
   ],
   "biff.doctor": [
-    "biff.config",
     "biff.nats_relay",
     "biff.relay_check"
   ],

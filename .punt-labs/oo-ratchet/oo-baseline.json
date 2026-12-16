@@ -259,8 +259,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.07,
     "max_complexity": 2.0,
-    "avg_complexity": 1.14,
-    "module_size": 72.0,
+    "avg_complexity": 1.13,
+    "module_size": 79.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1950,10 +1950,10 @@
   },
   "src/biff/doctor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.65,
+    "avg_params": 0.75,
     "max_complexity": 9.0,
-    "avg_complexity": 3.88,
-    "module_size": 281.0,
+    "avg_complexity": 4.0,
+    "module_size": 275.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2993,7 +2993,7 @@
     "avg_params": 1.07,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 37.0,
+    "module_size": 42.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

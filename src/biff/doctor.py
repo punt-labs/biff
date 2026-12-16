@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from biff.config import resolve_relay_config
 from biff.config_failure import ConfigFailure
 from biff.git_root import find_git_root
 from biff.plugins.contract import CheckResult
@@ -159,18 +158,6 @@ def _check_user_commands(commands_dir: Path | None = None) -> CheckResult:
     )
 
 
-def _resolve_relay_config() -> tuple[str | None, RelayAuth | None, bool]:
-    """Resolve relay settings without requiring user identity.
-
-    Delegate to the CLI's file and environment resolution chain so doctor
-    reports the relay commands actually connect to.
-
-    Raises:
-        SystemExit: Shared YAML is malformed or relay overrides are invalid.
-    """
-    return resolve_relay_config(find_git_root())
-
-
 async def _test_nats_connection(
     url: str, auth: RelayAuth | None, *, tls_handshake_first: bool
 ) -> bool:
@@ -232,10 +219,14 @@ async def _test_nats_connection(
     return False
 
 
-def _check_relay() -> CheckResult:
-    """Check the relay: the local one needs no network, a NATS one must connect."""
+def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
+    """Check the relay: the local one needs no network, a NATS one must connect.
+
+    The relay is resolved through the CLI's file and environment chain, so
+    doctor reports the relay commands actually connect to.
+    """
     try:
-        relay_url, relay_auth, tls = _resolve_relay_config()
+        relay_url, relay_auth, tls = deployments.resolve_relay_config(find_git_root())
     except SystemExit as exc:
         # An unreadable config file or an invalid relay override: say so, and
         # let the checks after this one run.
@@ -381,15 +372,12 @@ class Diagnostics:
         return int(failed > 0)
 
     def _checks(self) -> Iterator[CheckResult]:
-        for check in (
-            _check_gh_cli,
-            _check_plugin_installed,
-            _check_user_commands,
-            _check_relay,
-            _check_biff_file,
-        ):
-            yield check()
         deployments = self._plugins.deployments()
+        yield _check_gh_cli()
+        yield _check_plugin_installed()
+        yield _check_user_commands()
+        yield _check_relay(deployments)
+        yield _check_biff_file()
         yield _check_enabled(deployments)
         yield _check_git_hooks(deployments)
         yield _check_ci_workflow(deployments)

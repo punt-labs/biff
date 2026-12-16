@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from biff.marker_paths import Scope
+    from biff.models import RelayAuth
     from biff.plugins.activation_journal import ActivationJournal
     from biff.plugins.artifacts_port import CheckoutArtifactStore
 
@@ -17,8 +18,8 @@ __all__ = ["CheckoutDeployments"]
 class CheckoutDeployments(Protocol):
     """The CI workflow and git hooks ``enable`` writes into a checkout.
 
-    It also says whether biff is on there: the markers ``enable`` and
-    ``disable`` write decide that.
+    It also says whether biff is on there, which the markers ``enable`` and
+    ``disable`` write decide, and which relay the checkout is configured for.
     """
 
     def hooks_dir_resolved(self, root: Path) -> bool:
@@ -63,6 +64,19 @@ class CheckoutDeployments(Protocol):
 
     def activation_journal(self) -> ActivationJournal:
         """Return an empty journal for one activation's writes."""
+        ...
+
+    def resolve_relay_config(
+        self, repo_root: Path | None
+    ) -> tuple[str | None, RelayAuth | None, bool]:
+        """Resolve the relay URL, auth and TLS handshake mode for *repo_root*.
+
+        A ``None`` URL means the local filesystem relay; a ``None`` root uses
+        zero-config defaults.
+
+        Raises:
+            SystemExit: Shared YAML is malformed or relay overrides are invalid.
+        """
         ...
 
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:
