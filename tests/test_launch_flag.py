@@ -8,10 +8,10 @@ from pathlib import Path
 import psutil
 import pytest
 
-from biff.plugins.claude_code.channel_gates import ClosedGate
-from biff.plugins.claude_code.claude_argv import ClaudeArgv
-from biff.plugins.claude_code.launch_flag import LaunchFlagGate
-from biff.plugins.claude_code.managed_policy import ManagedPolicy
+from biff.claude_code.channel_gates import ClosedGate
+from biff.claude_code.claude_argv import ClaudeArgv
+from biff.claude_code.launch_flag import LaunchFlagGate
+from biff.claude_code.managed_policy import ManagedPolicy
 
 DEV = "--dangerously-load-development-channels"
 BIFF = "plugin:biff@punt-labs"

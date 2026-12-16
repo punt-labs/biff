@@ -14,15 +14,15 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.plugins.claude_code import _hook_entry, hook
-from biff.plugins.claude_code.channel_gates import ChannelGate, ClosedGate, EnvGate
-from biff.plugins.claude_code.launch_flag import LaunchFlagGate
-from biff.plugins.claude_code.managed_policy import ManagedPolicy
-from biff.plugins.claude_code.managed_sources import ManagedSources
-from biff.plugins.claude_code.poll_command import PollCommand
-from biff.plugins.claude_code.session_output import with_channel_warning
-from biff.plugins.claude_code.startup_warning import StartupWarning
-from biff.plugins.claude_code.warning_claim import WarningClaim
+from biff.claude_code import _hook_entry, hook
+from biff.claude_code.channel_gates import ChannelGate, ClosedGate, EnvGate
+from biff.claude_code.launch_flag import LaunchFlagGate
+from biff.claude_code.managed_policy import ManagedPolicy
+from biff.claude_code.managed_sources import ManagedSources
+from biff.claude_code.poll_command import PollCommand
+from biff.claude_code.session_output import with_channel_warning
+from biff.claude_code.startup_warning import StartupWarning
+from biff.claude_code.warning_claim import WarningClaim
 from biff.wire.git_root import find_git_root
 
 DEV = "--dangerously-load-development-channels"
@@ -480,9 +480,7 @@ class TestWarningFailure:
     def test_import_failure_is_survived(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        with patch.dict(
-            sys.modules, {"biff.plugins.claude_code.startup_warning": None}
-        ):
+        with patch.dict(sys.modules, {"biff.claude_code.startup_warning": None}):
             hook._run_session_start(resume=False)
         text = _text(json.loads(capsys.readouterr().out))
         assert text.startswith("Biff session starting. biff could not check")
@@ -531,7 +529,9 @@ def run(
     monkeypatch.setenv("CLAUDE_PID", "4242")
     monkeypatch.setattr(hook, "_biff_enablement", lambda: True)
     monkeypatch.setattr(hook, "_open_session", _ignore)
-    monkeypatch.setattr("biff.caller_stamp._live_ancestors", lambda: frozenset({4242}))
+    monkeypatch.setattr(
+        "biff.client.caller_stamp._live_ancestors", lambda: frozenset({4242})
+    )
 
     def go(
         argv: list[str],

@@ -7,7 +7,7 @@ from importlib.metadata import PackageNotFoundError, version as package_version
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.doctor import Diagnostics
-from biff.plugins.contract import CheckResult
+from biff.harness.contract import CheckResult
 from biff.wire.log_hint import LOG_PATH
 from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC

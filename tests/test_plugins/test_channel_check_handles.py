@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.plugins.claude_code.channel_check_handles import CheckHandles
+from biff.claude_code.channel_check_handles import CheckHandles
 
 if TYPE_CHECKING:
     from pathlib import Path

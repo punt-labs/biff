@@ -18,10 +18,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from biff.active_marker import ActiveMarker
-from biff.client.markers import PlanGate, write_plan_marker, write_wall_marker
-from biff.plugins.claude_code import _hook_entry
-from biff.plugins.claude_code.hook import (
+from biff.claude_code import _hook_entry
+from biff.claude_code.active_marker import ActiveMarker
+from biff.claude_code.hook import (
     _has_active_session,
     _is_lux_enabled,
     _open_session,
@@ -37,8 +36,9 @@ from biff.plugins.claude_code.hook import (
     handle_session_resume,
     handle_session_start,
 )
-from biff.plugins.claude_code.session_errors import SessionNotEndedError
-from biff.session_handle import SessionHandleStore
+from biff.claude_code.session_errors import SessionNotEndedError
+from biff.client.markers import PlanGate, write_plan_marker, write_wall_marker
+from biff.client.session_handle import SessionHandleStore
 from biff.wire.models import UserSession
 from biff.wire.session_routing import SessionRouting
 
@@ -51,7 +51,7 @@ def _hint_mocks(tmp_path: Path):
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
         patch(
-            "biff.plugins.claude_code.hook.repo_common_root",
+            "biff.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
     )
@@ -174,7 +174,7 @@ class TestHandlePostPr:
         assert "/wall" in result
         assert '" 10m' in result
 
-    @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_plugin_prefix(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
@@ -186,7 +186,7 @@ class TestHandlePostPr:
         assert result is not None
         assert "Created PR #42" in result
 
-    @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_response_as_dict(self, _wall: object, _lux: object) -> None:
         """tool_response may arrive as dict instead of JSON string."""
@@ -199,7 +199,7 @@ class TestHandlePostPr:
         assert result is not None
         assert "Created PR #42" in result
 
-    @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_with_title(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
@@ -212,7 +212,7 @@ class TestHandlePostPr:
         assert "Merged PR #42" in result
         assert "feat: hook dispatcher" in result
 
-    @patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_pull_number_field(self, _wall: object, _lux: object) -> None:
         """Both pullNumber and pull_number field names are accepted."""
@@ -296,7 +296,7 @@ class TestHandlePostPr:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
-            patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False),
+            patch("biff.claude_code.hook._is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
         assert result is None
@@ -310,7 +310,7 @@ class TestHandlePostPr:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
-            patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -338,19 +338,17 @@ class TestHandleSessionStart:
     """SessionStart(startup) handler — branch detection and nudges."""
 
     def test_includes_tty_nudge(self) -> None:
-        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
+        with patch("biff.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "/tty" in result
 
     def test_includes_read_nudge(self) -> None:
-        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
+        with patch("biff.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "/read" in result
 
     def test_branch_included_in_plan_nudge(self) -> None:
-        with patch(
-            "biff.plugins.claude_code.hook.git_branch", return_value="feature/auth"
-        ):
+        with patch("biff.claude_code.hook.git_branch", return_value="feature/auth"):
             result = handle_session_start()
         assert "→ feature/auth" in result
         assert 'source="auto"' in result
@@ -358,7 +356,7 @@ class TestHandleSessionStart:
     def test_bead_branch_expanded(self) -> None:
         with (
             patch(
-                "biff.plugins.claude_code.hook.git_branch",
+                "biff.claude_code.hook.git_branch",
                 return_value="jmf/biff-ka4",
             ),
             patch(
@@ -370,19 +368,19 @@ class TestHandleSessionStart:
         assert "→ biff-ka4: post-checkout hook" in result
 
     def test_no_branch_still_returns_context(self) -> None:
-        with patch("biff.plugins.claude_code.hook.git_branch", return_value=""):
+        with patch("biff.claude_code.hook.git_branch", return_value=""):
             result = handle_session_start()
         assert "Biff session starting" in result
         assert "/plan" in result
 
     def test_main_branch_included(self) -> None:
-        with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
+        with patch("biff.claude_code.hook.git_branch", return_value="main"):
             result = handle_session_start()
         assert "→ main" in result
 
     def test_quotes_in_branch_escaped(self) -> None:
         with patch(
-            "biff.plugins.claude_code.hook.git_branch",
+            "biff.claude_code.hook.git_branch",
             return_value='feature/"quotes"',
         ):
             result = handle_session_start()
@@ -397,7 +395,7 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            patch("biff.claude_code.hook.git_branch", return_value="main"),
         ):
             write_wall_marker(_FAKE_WORKTREE, "deploy freeze", future)
             result = handle_session_start()
@@ -409,7 +407,7 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            patch("biff.claude_code.hook.git_branch", return_value="main"),
         ):
             result = handle_session_start()
         assert "Active wall" not in result
@@ -437,7 +435,7 @@ class TestOpenSessionFromHook:
 
         opener = AsyncMock()
         with patch(
-            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            "biff.claude_code.daemon_session.DaemonSessionOpener.for_host",
             return_value=opener,
         ):
             _open_session({"session_id": "sid-1", "source": "resume"})
@@ -452,7 +450,7 @@ class TestOpenSessionFromHook:
         opener = AsyncMock()
         opener.open.side_effect = OSError("biffd unreachable")
         with patch(
-            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            "biff.claude_code.daemon_session.DaemonSessionOpener.for_host",
             return_value=opener,
         ):
             _open_session({"session_id": "sid-1"})  # must not raise
@@ -462,7 +460,7 @@ class TestOpenSessionFromHook:
         opener = AsyncMock()
         opener.open.side_effect = OSError("biffd unreachable")
         with patch(
-            "biff.plugins.claude_code.daemon_session.DaemonSessionOpener.for_host",
+            "biff.claude_code.daemon_session.DaemonSessionOpener.for_host",
             return_value=opener,
         ):
             _open_session({"session_id": "sid-1"})
@@ -510,14 +508,14 @@ class TestHandlePreCompact:
 
     def test_without_plan_marker(self) -> None:
         """When no plan marker, returns generic compaction message."""
-        with patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""):
+        with patch("biff.claude_code.hook.repo_common_root", return_value=""):
             result = handle_pre_compact({"session_id": "sid-1"})
         assert "resumed after compaction" in result
         assert "/read" in result
 
     def test_no_data_returns_generic_message(self) -> None:
         """Called with no payload at all (defensive default) still works."""
-        with patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""):
+        with patch("biff.claude_code.hook.repo_common_root", return_value=""):
             result = handle_pre_compact()
         assert "resumed after compaction" in result
 
@@ -604,7 +602,7 @@ class TestHandleSessionEnd:
             def end(self) -> int:
                 return 1
 
-        with patch("biff.plugins.claude_code.hook._lifecycle", return_value=Ended()):
+        with patch("biff.claude_code.hook._lifecycle", return_value=Ended()):
             handle_session_end({"session_id": "sid-1"})
 
         assert [p.name for p in plans.iterdir()] == ["sid-2"]
@@ -619,7 +617,7 @@ class TestHandleSessionEnd:
                 raise SessionNotEndedError("biffd refused")
 
         with (
-            patch("biff.plugins.claude_code.hook._lifecycle", return_value=Refusing()),
+            patch("biff.claude_code.hook._lifecycle", return_value=Refusing()),
             pytest.raises(SessionNotEndedError),
         ):
             handle_session_end({"session_id": "sid-1"})
@@ -648,9 +646,9 @@ def _gate_mocks(*, plan: bool):
     exercised (the liveness check is tested separately).
     """
     return (
-        patch("biff.plugins.claude_code.hook._has_active_session", return_value=True),
+        patch("biff.claude_code.hook._has_active_session", return_value=True),
         patch(
-            "biff.plugins.claude_code.hook.repo_common_root",
+            "biff.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
         patch("biff.client.markers.PlanGate.has", return_value=plan),
@@ -700,9 +698,7 @@ class TestHasActiveSession:
 
     def test_pre_tool_use_returns_none_without_active_session(self) -> None:
         """handle_pre_tool_use returns None when no MCP server is running."""
-        with patch(
-            "biff.plugins.claude_code.hook._has_active_session", return_value=False
-        ):
+        with patch("biff.claude_code.hook._has_active_session", return_value=False):
             result = handle_pre_tool_use({})
         assert result is None
 
@@ -778,11 +774,9 @@ class TestHandlePreToolUse:
             return identity == other_identity
 
         with (
+            patch("biff.claude_code.hook._has_active_session", return_value=True),
             patch(
-                "biff.plugins.claude_code.hook._has_active_session", return_value=True
-            ),
-            patch(
-                "biff.plugins.claude_code.hook.repo_common_root",
+                "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch(
@@ -826,11 +820,9 @@ class TestHandlePreToolUse:
             return identity == my_session
 
         with (
+            patch("biff.claude_code.hook._has_active_session", return_value=True),
             patch(
-                "biff.plugins.claude_code.hook._has_active_session", return_value=True
-            ),
-            patch(
-                "biff.plugins.claude_code.hook.repo_common_root",
+                "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch("biff.client.markers.PlanGate.has", side_effect=_plan_by_identity),
@@ -855,17 +847,15 @@ class TestPreToolUseFailsClosed:
     def test_marker_read_error_emits_deny(self) -> None:
         emitted: list[dict[str, object]] = []
         with (
-            patch("biff.plugins.claude_code.hook._biff_enablement", return_value=True),
-            patch("biff.plugins.claude_code.hook._read_hook_input", return_value={}),
+            patch("biff.claude_code.hook._biff_enablement", return_value=True),
+            patch("biff.claude_code.hook._read_hook_input", return_value={}),
+            patch("biff.claude_code.hook._has_active_session", return_value=True),
             patch(
-                "biff.plugins.claude_code.hook._has_active_session", return_value=True
-            ),
-            patch(
-                "biff.plugins.claude_code.hook.repo_common_root",
+                "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch("biff.client.markers.PlanGate.has", side_effect=OSError("boom")),
-            patch("biff.plugins.claude_code.hook._emit", side_effect=emitted.append),
+            patch("biff.claude_code.hook._emit", side_effect=emitted.append),
         ):
             cc_pre_tool_use()
         assert len(emitted) == 1
@@ -905,7 +895,7 @@ class TestZSpecPlanConsistency:
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-1", "stale plan")
             assert PlanGate.has(_FAKE_WORKTREE, "sid-1")
-            with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
+            with patch("biff.claude_code.hook.git_branch", return_value="main"):
                 handle_session_start({"session_id": "sid-1"})
             assert not PlanGate.has(_FAKE_WORKTREE, "sid-1")
 
@@ -923,7 +913,7 @@ class TestZSpecPlanConsistency:
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-sibling", "sibling's plan")
-            with patch("biff.plugins.claude_code.hook.git_branch", return_value="main"):
+            with patch("biff.claude_code.hook.git_branch", return_value="main"):
                 handle_session_start({"session_id": "sid-new"})
             assert PlanGate.has(_FAKE_WORKTREE, "sid-sibling")
 
@@ -959,15 +949,15 @@ class TestZSpecSessionEndCleanup:
         client = AsyncMock()
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=False),
-            patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
+            patch("biff.claude_code.hook._is_biff_enabled", return_value=False),
+            patch("biff.claude_code.hook._read_hook_input", return_value=data),
             patch(
                 "biff.client.connection.DaemonClient.connect",
                 return_value=client,
                 side_effect=None if daemon_running else FileNotFoundError("no token"),
             ) as connect,
             patch("biff.client.host_link.DaemonNudge.for_host") as nudge,
-            patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
+            patch("biff.claude_code.hook.handle_session_end") as regular_end,
         ):
             cc_session_end()
         regular_end.assert_not_called()
@@ -1023,8 +1013,8 @@ class TestZSpecSessionEndCleanup:
 def _lux_mocks(*, beads: bool = True, lux: bool = True):
     """Patch beads + lux detection for consumer hook tests."""
     return (
-        patch("biff.plugins.claude_code.hook._has_beads", return_value=beads),
-        patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=lux),
+        patch("biff.claude_code.hook._has_beads", return_value=beads),
+        patch("biff.claude_code.hook._is_lux_enabled", return_value=lux),
     )
 
 
@@ -1138,7 +1128,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1153,7 +1143,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=False),
+            patch("biff.claude_code.hook._is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1168,7 +1158,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.plugins.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1365,9 +1355,7 @@ class TestPreToolStampDispatch:
             "tool_input": {"message": "hi"},
         }
         monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-        monkeypatch.setattr(
-            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
-        )
+        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
         _hook_entry._cc_pre_tool_stamp()
         out = json.loads(capsys.readouterr().out)
         updated = out["hookSpecificOutput"]["updatedInput"]
@@ -1392,15 +1380,13 @@ class TestPreToolStampDispatch:
             "tool_input": {"message": "private-message"},
             **identity,
         }
-        monkeypatch.setattr(
-            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
-        )
-        with patch("biff.caller_stamp.main_agent_id", return_value=None):
+        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        with patch("biff.client.caller_stamp.main_agent_id", return_value=None):
             _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert spec["permissionDecision"] == "deny"
         (record,) = caplog.records
-        assert record.name == "biff.caller_stamp"
+        assert record.name == "biff.client.caller_stamp"
         assert record.levelno == logging.WARNING
         assert record.getMessage() == (
             "Caller stamping denied: caller identity unavailable"
@@ -1422,15 +1408,13 @@ class TestPreToolStampDispatch:
         def _boom(_env: object) -> str | None:
             raise RuntimeError("psutil exploded")
 
-        monkeypatch.setattr("biff.caller_stamp.main_agent_id", _boom)
+        monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
         payload: dict[str, object] = {
             "session_id": "s",
             "tool_name": "mcp__plugin_biff_tty__who",
             "tool_input": {},
         }
-        monkeypatch.setattr(
-            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
-        )
+        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
         _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert spec["permissionDecision"] == "deny"
@@ -1445,7 +1429,7 @@ class TestPreToolStampDispatch:
     ) -> None:
         # A broken psutil must reach the stamp's fail-closed handler, so the
         # import happens when the ancestors are listed, not when the module loads.
-        monkeypatch.delitem(sys.modules, "biff.caller_stamp", raising=False)
+        monkeypatch.delitem(sys.modules, "biff.client.caller_stamp", raising=False)
         monkeypatch.setitem(sys.modules, "psutil", None)
         monkeypatch.setenv("CLAUDE_PID", "1")
         payload: dict[str, object] = {
@@ -1453,9 +1437,7 @@ class TestPreToolStampDispatch:
             "tool_name": "mcp__plugin_biff_tty__who",
             "tool_input": {},
         }
-        monkeypatch.setattr(
-            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
-        )
+        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
         _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert spec["permissionDecision"] == "deny"
@@ -1468,14 +1450,12 @@ class TestPreToolStampDispatch:
         def _boom(_env: object) -> str | None:
             raise RuntimeError("psutil exploded")
 
-        monkeypatch.setattr("biff.caller_stamp.main_agent_id", _boom)
+        monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
         payload: dict[str, object] = {
             "session_id": "s",
             "tool_name": "mcp__other__x",
             "tool_input": {},
         }
-        monkeypatch.setattr(
-            "biff.plugins.claude_code.hook._read_hook_input", lambda: payload
-        )
+        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
         _hook_entry._cc_pre_tool_stamp()
         assert capsys.readouterr().out == ""

@@ -23,7 +23,6 @@ from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 from tests.source_roots import SOURCE_ROOTS, biff_modules
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
 EXPECTED_MAP = Path(__file__).with_name("layer_map.json")
 ENTRY_REACH = Path(__file__).with_name("entry_reach.json")
 GRID_MAP = ROOT / "docs/design/grid-map.csv"
@@ -33,6 +32,9 @@ RINGS = ("domain", "application", "adapters", "entry")
 TESTING = "testing"
 PLUGIN = "plugins"
 ADAPTER_PREFIX = f"{PLUGIN}_"
+# Each harness is one distribution whose package is named for it, directly under
+# the namespace.  A harness joins this list when its distribution lands.
+HARNESS_TOOLS = ("claude_code",)
 
 # The components each component may import, its own first.  One component per
 # program: biffd is `daemon`, `biff mcp` is `mcp`, the `biff` command is `cli`;
@@ -140,13 +142,12 @@ def _grid_rows() -> list[dict[str, str]]:
 def _adapter_tool(module: str) -> str:
     """Return the tool whose adapter package holds ``module``, or ``""``.
 
-    An adapter is a package under ``biff/plugins/``; a plain module there,
-    such as ``plugins/contract.py``, is shared plugin code, not an adapter.
+    An adapter is the package of one harness distribution, such as
+    ``biff.claude_code``; ``biff.harness`` holds the contract they share and is
+    not an adapter.
     """
     parts = module.split(".")
-    if parts[:2] != ["biff", "plugins"] or len(parts) < 3:
-        return ""
-    return parts[2] if (SRC / "biff" / "plugins" / parts[2]).is_dir() else ""
+    return parts[1] if len(parts) > 1 and parts[1] in HARNESS_TOOLS else ""
 
 
 def _grid_layer(row: dict[str, str]) -> str:
@@ -220,13 +221,13 @@ def _misplaced_adapters(
     sibling's longer prefix claims is caught even when the root is right.
     """
     names = [
-        *(f"biff.plugins.{a}" for a in adapters),
-        *(m for m in modules if m.startswith("biff.plugins.") and m.count(".") > 2),
+        *(f"biff.{a}" for a in adapters),
+        *(m for m in modules if m.count(".") > 1),
     ]
     found = {
-        (name, name.split(".")[2]): declared.layer(name)
+        (name, name.split(".")[1]): declared.layer(name)
         for name in names
-        if name.split(".")[2] in adapters
+        if name.split(".")[1] in adapters
     }
     return {
         name: str(layer)
@@ -236,63 +237,79 @@ def _misplaced_adapters(
 
 
 def test_every_plugin_adapter_has_its_own_layer() -> None:
-    """Each ``plugins/<tool>/`` is a layer named for the tool, shared with no one.
+    """Each harness package is a layer named for the tool, shared with no one.
 
     Falling into the contract layer would let the application ring import it
     directly; sharing a sibling's layer would let the two adapters import each
     other.
     """
     adapters = [
-        path.name
-        for path in (SRC / "biff/plugins").iterdir()
-        if (path / "__init__.py").is_file()
+        tool
+        for tool in HARNESS_TOOLS
+        if any(
+            (root / "biff" / tool / "__init__.py").is_file() for root in SOURCE_ROOTS
+        )
     ]
-    assert adapters
+    assert adapters == list(HARNESS_TOOLS)
     declared = DeclaredLayers(_layer_table())
     assert _misplaced_adapters(declared, adapters, _modules()) == {}
 
 
+def test_every_declared_plugin_layer_is_a_listed_harness() -> None:
+    """A harness layer added to pyproject.toml must join ``HARNESS_TOOLS``.
+
+    Without this, a new harness package would escape the per-adapter layer
+    check above, and only the grid-map check would fail, naming the wrong layer.
+    """
+    declared = {
+        name.removeprefix(ADAPTER_PREFIX)
+        for name in _layer_table()
+        if name.startswith(ADAPTER_PREFIX)
+    }
+    assert declared == set(HARNESS_TOOLS)
+
+
 def test_adapters_sharing_or_missing_a_layer_are_caught() -> None:
     table: dict[str, object] = {
-        "setup_domain": {"prefixes": ["plugins"], "imports": []},
+        "setup_domain": {"prefixes": ["harness"], "imports": []},
         "plugins_claude_code": {
             "prefixes": [
-                "plugins.claude_code",
-                "plugins.codex",
-                "plugins.codex.sender",
+                "claude_code",
+                "codex",
+                "codex.sender",
             ],
             "imports": [],
         },
-        "plugins_codex": {"prefixes": ["plugins.codex.reader"], "imports": []},
+        "plugins_codex": {"prefixes": ["codex.reader"], "imports": []},
     }
     misplaced = _misplaced_adapters(
         DeclaredLayers(table),
         ["claude_code", "codex", "devin"],
-        ["biff.plugins.codex.sender", "biff.plugins.codex.reader"],
+        ["biff.codex.sender", "biff.codex.reader"],
     )
     assert misplaced == {
-        "biff.plugins.codex": "plugins_claude_code",
-        "biff.plugins.devin": "setup_domain",
-        "biff.plugins.codex.sender": "plugins_claude_code",
+        "biff.codex": "plugins_claude_code",
+        "biff.devin": "None",
+        "biff.codex.sender": "plugins_claude_code",
     }
 
 
 def test_a_submodule_claimed_by_a_siblings_prefix_is_caught() -> None:
     """The adapter root is right; one submodule is claimed by another layer."""
     table: dict[str, object] = {
-        "setup_domain": {"prefixes": ["plugins"], "imports": []},
+        "setup_domain": {"prefixes": ["harness"], "imports": []},
         "plugins_claude_code": {
-            "prefixes": ["plugins.claude_code", "plugins.codex.sender"],
+            "prefixes": ["claude_code", "codex.sender"],
             "imports": [],
         },
-        "plugins_codex": {"prefixes": ["plugins.codex"], "imports": []},
+        "plugins_codex": {"prefixes": ["codex"], "imports": []},
     }
     misplaced = _misplaced_adapters(
         DeclaredLayers(table),
         ["claude_code", "codex"],
-        ["biff.plugins.codex.sender"],
+        ["biff.codex.sender"],
     )
-    assert misplaced == {"biff.plugins.codex.sender": "plugins_claude_code"}
+    assert misplaced == {"biff.codex.sender": "plugins_claude_code"}
 
 
 def test_only_cli_entry_and_testing_import_a_plugin_adapter() -> None:
@@ -363,7 +380,7 @@ def test_every_prefix_names_a_module_or_package() -> None:
     assert dead == []
 
 
-@pytest.mark.parametrize("module", ["biff.plugins.contract", "biff.plugins"])
+@pytest.mark.parametrize("module", ["biff.harness.contract", "biff.harness"])
 def test_plugin_contract_modules_are_in_the_contract_layer(module: str) -> None:
     assert DeclaredLayers(_layer_table()).layer(module) == "setup_domain"
 
@@ -444,7 +461,7 @@ ENTRY_POINTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "biff": ("biff.__main__", ("cli", "setup", "link", "core", "mcp", PLUGIN)),
     "biff mcp server": ("biff.mcp.entrypoints", ("mcp", "link", "core")),
     "biff-hook": (
-        "biff.plugins.claude_code._hook_runtime",
+        "biff.claude_code._hook_runtime",
         (PLUGIN, "setup", "link", "core"),
     ),
     "biffd": ("biff.daemon.app.app", ("daemon", "core")),

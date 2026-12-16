@@ -10,11 +10,11 @@ import typer
 from punt_observe.logging import Role
 
 from biff.checkout_deployments import GitCheckoutDeployments
+from biff.claude_code.installer import ClaudeCodeInstaller
 from biff.cli_display import status_display
 from biff.client.mcp_invocation import McpInvocation
 from biff.client.usage import UsageCapture
-from biff.plugins.claude_code.installer import ClaudeCodeInstaller
-from biff.plugins.contract import PluginRegistry
+from biff.harness.contract import PluginRegistry
 from biff.repo_toggle import EnablementToggle
 from biff.wire.logging_config import configure_logging
 from biff.yaml_config_files import YamlConfigFiles

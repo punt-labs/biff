@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.session_handle import SessionHandleStore
+from biff.client.session_handle import SessionHandleStore
 from biff.wire.session_routing import SessionIdError, SessionRouting
 
 

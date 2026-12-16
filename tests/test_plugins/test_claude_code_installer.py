@@ -7,12 +7,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from biff._cli_runtime import CliInvocation
-from biff.plugins.claude_code.claude_permissions import (
-    BIFF_RULES,
-    ProjectPermissions,
-)
-from biff.plugins.claude_code.installer import ClaudeCodeInstaller
-from biff.plugins.contract import Installer
+from biff.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
+from biff.claude_code.installer import ClaudeCodeInstaller
+from biff.harness.contract import Installer
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,7 +92,7 @@ class TestGuideImport:
 
 class TestStatuslineCheck:
     def _check(self, settings: Path) -> tuple[bool, bool, str]:
-        with patch("biff.plugins.claude_code.installer.SETTINGS_PATH", settings):
+        with patch("biff.claude_code.installer.SETTINGS_PATH", settings):
             result = next(iter(ClaudeCodeInstaller().check(None)))
         return result.passed, result.required, result.message
 

@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from biff.claude_code.channel_check_ask import DaemonAsk
+from biff.claude_code.doctor_checks import DoctorChecks
 from biff.nats_relay import NatsRelay
-from biff.plugins.claude_code.channel_check_ask import DaemonAsk
-from biff.plugins.claude_code.doctor_checks import DoctorChecks
 from biff.wire.models import UserSession
 from tests.test_subprocess.test_channel_check import _session_key, repo_name
 from tests.test_subprocess.test_channel_mode import _Server
@@ -25,7 +25,7 @@ from tests.test_subprocess.test_channel_mode import _Server
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.contract import CheckResult
+    from biff.harness.contract import CheckResult
     from tests._biffd_process import Biffd
 
 pytestmark = [pytest.mark.subprocess, pytest.mark.nats_local]

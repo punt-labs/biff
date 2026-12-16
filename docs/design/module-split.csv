@@ -3,13 +3,48 @@ biff.__main__,cli,entry,punt-biff-cli,cli,,no,
 biff._cli_runtime,cli,entry,punt-biff-cli,cli,,no,
 biff._enablement_artifacts,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff._enablement_plugins,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff._enablement_rollback,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff._enablement_rollback.undo,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff._vendored_guide,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.active_marker,core,adapters,punt-biff-claude-code,claude_code,P,no,
-biff.caller_stamp,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.checkout_deployments,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.ci_workflow,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.claude_code,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code._hook_cli,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code._hook_dispatch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code._hook_entry,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code._hook_foreground,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code._hook_runtime,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.active_marker,plugins,adapters,punt-biff-claude-code,claude_code,P,no,
+biff.claude_code.channel_check_ask,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.channel_check_handles,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.channel_check_report,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.channel_gates,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claude_argv,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claude_launch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claude_md,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claude_md_lines,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claude_permissions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.collisions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.daemon_session,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.daemon_session_end,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.doctor_checks,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.hints,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.hook,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.hook_daemon,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.installer,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.launch_flag,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.managed_policy,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.managed_sources,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.marker_note,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.permission_change,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.plugin_root,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.poll_command,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.session_errors,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.session_lifecycle,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.session_output,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.settings_rules,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.startup_warning,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.statusline,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.warning_claim,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.warning_wording,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.cli_app,cli,entry,punt-biff-cli,cli,,no,
 biff.cli_console,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.cli_daemon,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
@@ -29,6 +64,7 @@ biff.cli_talk_view,cli,domain,punt-biff-cli,commands,,yes,a pure terminal render
 biff.cli_watch,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.client,link,domain,punt-biff-client,link,,no,
 biff.client.caller_identity,core,domain,punt-biff-client,link,MT,yes,"used by more than one client program, so it sits where they all may import it"
+biff.client.caller_stamp,setup,adapters,punt-biff-client,link,,yes,"used by the Claude Code harness and the command line, so it lives with the client"
 biff.client.config_files_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.connection,link,adapters,punt-biff-client,link,,no,
 biff.client.connection_port,link,application,punt-biff-client,link,,no,
@@ -49,6 +85,7 @@ biff.client.plan_marker,core,adapters,punt-biff-client,link,CMP,yes,"used by mor
 biff.client.repo_toggle_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.run_dir_port,core,application,punt-biff-client,link,L,no,
 biff.client.secret_text,link,domain,punt-biff-client,link,,no,
+biff.client.session_handle,setup,adapters,punt-biff-client,link,,yes,"used by the Claude Code harness and the command line, so it lives with the client"
 biff.client.start_outcome,core,domain,punt-biff-client,link,L,no,
 biff.client.starter,core,adapters,punt-biff-client,link,L,no,
 biff.client.status_display,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
@@ -215,8 +252,15 @@ biff.dispatch,cli,application,punt-biff-cli,commands,,yes,parses a REPL line and
 biff.doctor,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.enablement,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.git_hooks,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.harness,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
+biff.harness.activation_journal,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
+biff.harness.artifacts_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
+biff.harness.contract,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
+biff.harness.deployments_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
+biff.harness.incomplete_restores,setup,domain,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
+biff.harness.rollback,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
+biff.harness.rollback.undo,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
 biff.hooks_notice,core,domain,punt-biff-cli,commands,CS,no,
-biff.incomplete_restores,setup,domain,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.integration,cli,adapters,punt-biff-cli,commands,,yes,the vox integration shells out to a voice daemon
 biff.integration.vox,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.integration.wall_voice,cli,application,punt-biff-cli,commands,,no,
@@ -287,49 +331,6 @@ biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,"keeps its name: its
 biff.owner_records,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.passphrase_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.personal_targets,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.plugins,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.plugins.activation_journal,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.plugins.artifacts_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.plugins.claude_code,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code._hook_cli,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code._hook_dispatch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code._hook_entry,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code._hook_foreground,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code._hook_runtime,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.channel_check_ask,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.channel_check_handles,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.channel_check_report,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.channel_gates,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.claude_argv,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.claude_launch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.claude_md,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.claude_md_lines,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.claude_permissions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.collisions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.daemon_session,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.daemon_session_end,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.doctor_checks,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.hints,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.hook,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.hook_daemon,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.installer,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.launch_flag,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.managed_policy,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.managed_sources,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.marker_note,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.permission_change,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.plugin_root,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.poll_command,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.session_errors,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.session_lifecycle,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.session_output,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.settings_rules,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.startup_warning,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.statusline,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.warning_claim,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.claude_code.warning_wording,plugins,adapters,punt-biff-claude-code,claude_code,,yes,transitional distribution; hook logic becomes daemon operations (PL-2069)
-biff.plugins.contract,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.plugins.deployments_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
 biff.prob_gate,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay; keeps its name for the same reason as nats_relay (its size-cap finding is keyed by module name)
 biff.relay_check,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
@@ -341,7 +342,6 @@ biff.repl_notify,cli,domain,punt-biff-cli,commands,,yes,the command line has sub
 biff.repl_readline,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.repo_toggle,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.safe_lines,core,domain,punt-biff-cli,commands,C,no,
-biff.session_handle,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.session_selector_factory,core,adapters,punt-biff-cli,commands,C,no,
 biff.testing,testing,,punt-biff-testing,testing,,no,
 biff.testing.caller,testing,,punt-biff-testing,testing,,no,

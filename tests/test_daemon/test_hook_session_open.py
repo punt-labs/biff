@@ -10,14 +10,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.active_marker import ActiveMarker
+from biff.claude_code.active_marker import ActiveMarker
+from biff.claude_code.daemon_session import DaemonSessionOpener
+from biff.claude_code.hook_daemon import HookDaemon
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
-from biff.plugins.claude_code.hook_daemon import HookDaemon
+from biff.client.session_handle import SessionHandleStore
 from biff.relay import LocalRelay
-from biff.session_handle import SessionHandleStore
 from biff.wire._stdlib import active_dir
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_routing import SessionRouting
@@ -176,9 +176,7 @@ async def test_a_partial_open_ends_the_session_it_started(
         msg = "disk full"
         raise OSError(msg)
 
-    monkeypatch.setattr(
-        "biff.plugins.claude_code.daemon_session.write_unread_file", broken
-    )
+    monkeypatch.setattr("biff.claude_code.daemon_session.write_unread_file", broken)
     handles = SessionHandleStore(tmp_path / "sessions")
     opener = DaemonSessionOpener(
         HookDaemon(

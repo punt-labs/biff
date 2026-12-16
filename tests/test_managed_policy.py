@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code.managed_policy import ManagedPolicy, ManagedPolicyGate
-from biff.plugins.claude_code.managed_sources import ManagedSources
+from biff.claude_code.managed_policy import ManagedPolicy, ManagedPolicyGate
+from biff.claude_code.managed_sources import ManagedSources
 
 BIFF_ENTRY = {"marketplace": "punt-labs", "plugin": "biff"}
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.active_marker import ActiveMarker
+from biff.claude_code.active_marker import ActiveMarker
 
 
 @pytest.fixture(autouse=True)
@@ -54,7 +54,7 @@ class TestWriteLogged:
         active = _home / ".punt-labs" / "biff" / "active"
         active.parent.mkdir(parents=True)
         active.write_text("not a directory")
-        with caplog.at_level(logging.WARNING, logger="biff.active_marker"):
+        with caplog.at_level(logging.WARNING, logger="biff.claude_code.active_marker"):
             ActiveMarker("repo", "kai:abc").write_logged()
         assert "Failed to write active marker" in caplog.text
 
@@ -64,7 +64,7 @@ class TestWriteLogged:
         active = _home / ".punt-labs" / "biff" / "active"
         active.parent.mkdir(parents=True)
         active.write_text("not a directory")
-        with caplog.at_level(logging.WARNING, logger="biff.active_marker"):
+        with caplog.at_level(logging.WARNING, logger="biff.claude_code.active_marker"):
             ActiveMarker("repo", "kai:abc").write_logged()
         assert "Traceback" in caplog.text
         assert str(active) in caplog.text

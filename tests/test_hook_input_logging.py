@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.plugins.claude_code._hook_entry import _cc_session_start
-from biff.plugins.claude_code.hook import _read_hook_input
-from biff.plugins.claude_code.startup_warning import StartupWarning
+from biff.claude_code._hook_entry import _cc_session_start
+from biff.claude_code.hook import _read_hook_input
+from biff.claude_code.startup_warning import StartupWarning
 
 
 def _unchanged(
@@ -32,13 +32,9 @@ def test_malformed_session_start(
     with (
         os.fdopen(read_fd) as stdin,
         patch("sys.stdin", stdin),
-        patch(
-            "biff.plugins.claude_code.hook._open_session", return_value=""
-        ) as open_session,
+        patch("biff.claude_code.hook._open_session", return_value="") as open_session,
         patch.object(StartupWarning, "add_to", new=_unchanged),
-        patch(
-            "biff.plugins.claude_code.hook.handle_session_start", return_value="context"
-        ),
+        patch("biff.claude_code.hook.handle_session_start", return_value="context"),
     ):
         _cc_session_start()
     open_session.assert_called_once_with({})

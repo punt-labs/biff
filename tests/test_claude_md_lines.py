@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.plugins.claude_code.claude_md_lines import ImportLines, MarkdownText
+from biff.claude_code.claude_md_lines import ImportLines, MarkdownText
 
 _LINE = "@.punt-labs/biff/CLAUDE.md"
 

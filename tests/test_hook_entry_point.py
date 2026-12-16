@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-from biff.plugins.claude_code._hook_runtime import main
+from biff.claude_code._hook_runtime import main
 
 
 def test_biff_hook_console_script_is_hook_runtime_main() -> None:

@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 import pytest
 
-from biff._enablement_rollback import ActivationWrites
-from biff._enablement_rollback.undo import FileState, UndoWrite
-from biff.plugins.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
-from biff.plugins.claude_code.permission_change import PermissionChange
+from biff.claude_code.claude_permissions import BIFF_RULES, ProjectPermissions
+from biff.claude_code.permission_change import PermissionChange
+from biff.harness.rollback import ActivationWrites
+from biff.harness.rollback.undo import FileState, UndoWrite
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -117,7 +117,7 @@ class TestWhyARestoreIsSkipped:
         path.write_text("same")
         journal = ActivationWrites()
         with (
-            caplog.at_level(logging.DEBUG, logger="biff._enablement_rollback.undo"),
+            caplog.at_level(logging.DEBUG, logger="biff.harness.rollback.undo"),
             pytest.raises(RuntimeError, match="boom"),
             journal as writes,
         ):

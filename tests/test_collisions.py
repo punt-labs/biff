@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff.plugins.claude_code.collisions import detect_collisions
-from biff.plugins.claude_code.hook import handle_session_start
+from biff.claude_code.collisions import detect_collisions
+from biff.claude_code.hook import handle_session_start
 
 if TYPE_CHECKING:
     import pytest
@@ -28,11 +28,11 @@ def _worktree_is(worktree: str) -> Generator[None]:
     """Make collision detection and session start agree on the worktree root."""
     with (
         patch(
-            "biff.plugins.claude_code.collisions.repo_common_root",
+            "biff.claude_code.collisions.repo_common_root",
             return_value=worktree,
         ),
         patch(
-            "biff.plugins.claude_code.hook.repo_common_root",
+            "biff.claude_code.hook.repo_common_root",
             return_value=worktree,
         ),
     ):
@@ -188,7 +188,7 @@ class TestDetectCollisions:
         fake_root.mkdir()
         m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
         with (
-            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            patch("biff.claude_code.hook.git_branch", return_value="main"),
             m_home,
             m_wt,
             m_git,
@@ -208,7 +208,7 @@ class TestDetectCollisions:
         fake_root.mkdir()
         m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
         with (
-            patch("biff.plugins.claude_code.hook.git_branch", return_value="main"),
+            patch("biff.claude_code.hook.git_branch", return_value="main"),
             m_home,
             m_wt,
             m_git,
@@ -235,9 +235,7 @@ class TestUnreadableActiveFilesAreLogged:
             m_wt,
             m_git,
             m_slug,
-            caplog.at_level(
-                logging.WARNING, logger="biff.plugins.claude_code.collisions"
-            ),
+            caplog.at_level(logging.WARNING, logger="biff.claude_code.collisions"),
         ):
             assert detect_collisions() == []
         assert "is unreadable: UnicodeDecodeError" in caplog.text

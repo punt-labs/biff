@@ -10,14 +10,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from biff.client.session_handle import SessionHandleStore
 from biff.relay import LocalRelay
-from biff.session_handle import SessionHandleStore
 from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness
 
-_ENTRY = "from biff.plugins.claude_code._hook_runtime import main; main()"
+_ENTRY = "from biff.claude_code._hook_runtime import main; main()"
 
 
 def _enabled_repo(path: Path) -> Path:

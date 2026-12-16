@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from biff.plugins.contract import CheckResult
+from biff.harness.contract import CheckResult
 from biff.wire._entry import Entry
 from biff.wire.config import load_config_file, load_yaml_config
 from biff.wire.config_error import ConfigFileError

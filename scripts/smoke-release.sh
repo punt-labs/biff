@@ -42,6 +42,8 @@ case "${1:-}:$#" in
       "punt-biff-client==$version"
       "punt-biff-daemon==$version"
       "punt-biff-mcp==$version"
+      "punt-biff-claude-code==$version"
+      "punt-biff-harness==$version"
     )
     ;;
   *)

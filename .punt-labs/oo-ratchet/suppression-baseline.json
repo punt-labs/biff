@@ -9,6 +9,14 @@
     "per_file_ignores": 9
   },
   "by_file": {
+    "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
+      "noqa": 1,
+      "file_level": 1,
+      "per_file_ignores": 1
+    },
+    "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
+      "noqa": 1
+    },
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
       "noqa": 1
     },
@@ -22,16 +30,8 @@
     "packages/punt-biff-wire/src/biff/wire/config.py": {
       "noqa": 1
     },
-    "src/biff/caller_stamp.py": {
-      "noqa": 1
-    },
     "src/biff/doctor.py": {
       "noqa": 1,
-      "per_file_ignores": 1
-    },
-    "src/biff/plugins/claude_code/_hook_entry.py": {
-      "noqa": 1,
-      "file_level": 1,
       "per_file_ignores": 1
     },
     "src/biff/relay_reach.py": {
@@ -52,12 +52,12 @@
     "packages/punt-biff-daemon/src/biff/relay/__init__.py": {
       "per_file_ignores": 1
     },
-    "src/biff/plugins/claude_code/hints.py": {
+    "packages/punt-biff-claude-code/src/biff/claude_code/hints.py": {
       "per_file_ignores": 1
     },
-    "src/biff/plugins/claude_code/hook.py": {
+    "packages/punt-biff-claude-code/src/biff/claude_code/hook.py": {
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T17:58:01Z"
+  "updated_at": "2026-12-16T18:27:19Z"
 }

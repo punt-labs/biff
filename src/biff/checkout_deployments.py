@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from biff._enablement_artifacts import CheckoutArtifacts
-from biff._enablement_rollback import ActivationWrites
 from biff.ci_workflow import (
     check_ci_workflow,
     check_workflow_destination,
@@ -18,6 +17,7 @@ from biff.git_hooks import (
     remove_git_hooks,
     resolve_hooks_dir,
 )
+from biff.harness.rollback import ActivationWrites
 from biff.personal_targets import PersonalTargets
 from biff.relay_check import LocalRelayCheck
 from biff.relay_reach import RelayReach
@@ -28,7 +28,7 @@ from biff.wire.marker_paths import enabled_marker_path
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.contract import CheckResult
+    from biff.harness.contract import CheckResult
     from biff.wire.marker_paths import Scope
     from biff.wire.models import RelayAuth
 

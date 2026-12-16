@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.client.connection import DaemonClient
-from biff.client.errors import DaemonUnreachableError
-from biff.plugins.claude_code.channel_check_ask import (
+from biff.claude_code.channel_check_ask import (
     CheckNotSentError,
     DaemonAsk,
     SessionsNotListedError,
 )
-from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
+from biff.claude_code.channel_check_report import ChannelCheckReport
+from biff.client.connection import DaemonClient
+from biff.client.errors import DaemonUnreachableError
 from tests._unused import unused
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus

@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
-from biff.plugins.claude_code.session_errors import SessionNotEndedError
-from biff.plugins.claude_code.session_lifecycle import SessionLifecycle
+from biff.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.claude_code.session_errors import SessionNotEndedError
+from biff.claude_code.session_lifecycle import SessionLifecycle
 
 if TYPE_CHECKING:
-    from biff.plugins.claude_code.daemon_session_end import EndOutcome
+    from biff.claude_code.daemon_session_end import EndOutcome
 
 
 class _Recording:

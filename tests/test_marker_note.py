@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.plugins.claude_code.marker_note import UnreadableMarkerNote
+from biff.claude_code.marker_note import UnreadableMarkerNote
 
 
 def test_the_note_names_the_path_and_the_reason() -> None:

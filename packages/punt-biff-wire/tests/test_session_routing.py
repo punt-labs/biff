@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
+from biff.claude_code.statusline import run_statusline
 from biff.client.caller_identity import CallerIdentity, CallerIdentityError
-from biff.plugins.claude_code.statusline import run_statusline
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
 from biff.wire.session_routing import SessionIdError, SessionRouting
 
@@ -92,7 +92,7 @@ def test_statusline_reads_the_file_the_server_writes(tmp_path: Path) -> None:
         json.dumps({"user": "kai", "count": 4, "tty_name": "tty1", "display_items": []})
     )
     with patch(
-        "biff.plugins.claude_code.statusline.sys.stdin",
+        "biff.claude_code.statusline.sys.stdin",
         io.StringIO(json.dumps({"session_id": sid})),
     ):
         result = run_statusline(tmp_path / "stash.json", unread_dir)

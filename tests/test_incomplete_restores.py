@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.incomplete_restores import IncompleteRestores
+from biff.harness.incomplete_restores import IncompleteRestores
 
 
 class TestIncompleteRestores:

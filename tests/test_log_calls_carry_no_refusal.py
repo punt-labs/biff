@@ -197,7 +197,7 @@ type _Key = tuple[str, str, str]
 # traceback request, ``exception()``, ``**...`` of a spread argument, or
 # ``message: ...`` of a message argument that names the caught exception.
 _ALLOWED: dict[_Key, str] = {
-    ("_enablement_rollback/undo.py", "UndoWrite.restore", "exception()"): (
+    ("harness/rollback/undo.py", "UndoWrite.restore", "exception()"): (
         "restores local files"
     ),
     ("nats_relay/__init__.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
@@ -240,17 +240,17 @@ _ALLOWED: dict[_Key, str] = {
         "exc_info=True",
     ): "releases a name on a relay, not biffd",
     (
-        "plugins/claude_code/_hook_cli.py",
+        "claude_code/_hook_cli.py",
         "HookAwareCli.invoke",
         "message: ForegroundHook.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
     (
-        "plugins/claude_code/_hook_dispatch.py",
+        "claude_code/_hook_dispatch.py",
         "_run_detached",
         "message: ForegroundHook.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
     (
-        "plugins/claude_code/_hook_foreground.py",
+        "claude_code/_hook_foreground.py",
         "ForegroundHook.run",
         "message: cls.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
@@ -272,54 +272,54 @@ _ALLOWED: dict[_Key, str] = {
     ("integration/vox.py", "_spawn", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("plugins/claude_code/hook.py", "cc_pre_tool_use", "exc_info=True"): (
+    ("claude_code/hook.py", "cc_pre_tool_use", "exc_info=True"): (
         "the plan gate reads a local marker"
     ),
     (
-        "plugins/claude_code/managed_sources.py",
+        "claude_code/managed_sources.py",
         "ManagedSources.plist",
         "exc_info=True",
     ): ("reads local files"),
     (
-        "plugins/claude_code/managed_sources.py",
+        "claude_code/managed_sources.py",
         "ManagedSources._drop_ins",
         "exc_info=True",
     ): ("reads local files"),
     (
-        "plugins/claude_code/managed_sources.py",
+        "claude_code/managed_sources.py",
         "ManagedSources._json",
         "exc_info=True",
     ): ("reads local files"),
-    ("plugins/claude_code/plugin_root.py", "PluginRoot.name", "exc_info=True"): (
+    ("claude_code/plugin_root.py", "PluginRoot.name", "exc_info=True"): (
         "reads a local file"
     ),
     (
-        "plugins/claude_code/session_output.py",
+        "claude_code/session_output.py",
         "with_channel_warning",
         "exc_info=True",
     ): ("local policy checks"),
     (
-        "plugins/claude_code/startup_warning.py",
+        "claude_code/startup_warning.py",
         "StartupWarning.for_machine",
         "exc_info=True",
     ): ("local policy checks"),
     (
-        "plugins/claude_code/startup_warning.py",
+        "claude_code/startup_warning.py",
         "StartupWarning.add_to",
         "exc_info=True",
     ): ("local policy checks"),
     (
-        "plugins/claude_code/startup_warning.py",
+        "claude_code/startup_warning.py",
         "StartupWarning._closed",
         "exc_info=True",
     ): ("local policy checks"),
     ("client/unread_file.py", "write_unread_file", "exc_info=True"): (
         "writes a local file"
     ),
-    ("plugins/claude_code/warning_claim.py", "WarningClaim.take", "exc_info=True"): (
+    ("claude_code/warning_claim.py", "WarningClaim.take", "exc_info=True"): (
         "a local marker file"
     ),
-    ("plugins/claude_code/warning_claim.py", "WarningClaim._prune", "exc_info=True"): (
+    ("claude_code/warning_claim.py", "WarningClaim._prune", "exc_info=True"): (
         "a local marker file"
     ),
     ("repl_readline.py", "setup", "exc_info=True"): ("a local history file"),
