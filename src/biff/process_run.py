@@ -72,6 +72,18 @@ class ProcessRun:
             timeout=self._timeout,
         )
 
+    def capture_merged_text(self) -> subprocess.CompletedProcess[str]:
+        """Run it and return its exit status and stdout with stderr folded in."""
+        return subprocess.run(
+            self._argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            cwd=self._cwd,
+            timeout=self._timeout,
+        )
+
     def require_text(self) -> str:
         """Run it and return its stdout, raising when it exits non-zero.
 

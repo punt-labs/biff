@@ -47,3 +47,9 @@ def test_require_text_raises_on_a_non_zero_exit() -> None:
         ProcessRun(
             [sys.executable, "-c", "raise SystemExit(2)"], timeout=10
         ).require_text()
+
+
+def test_capture_merged_text_folds_stderr_into_stdout() -> None:
+    code = "import sys; print('out'); print('err', file=sys.stderr)"
+    done = ProcessRun([sys.executable, "-c", code], timeout=10).capture_merged_text()
+    assert sorted(done.stdout.split()) == ["err", "out"]
