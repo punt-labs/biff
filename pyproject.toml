@@ -132,15 +132,14 @@ ignore = [
 "tests/_run.py" = ["S603"]
 "tests/*" = ["S101", "SLF001"]
 "src/biff/__main__.py" = ["PLC0415"]
-"src/biff/doctor.py" = ["S603"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
+"src/biff/doctor.py" = ["S603"]
 "src/biff/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
 "src/biff/supervision/runner.py" = ["S603"]
 "src/biff/keychain_vault.py" = ["S603"]
-"src/biff/nostr_directory.py" = ["S603"]
 "src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
@@ -951,7 +950,7 @@ allow = 4
 allow = 14
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 32
+allow = 31
 
 [tool.pytest.ini_options]
 minversion = "8.0"

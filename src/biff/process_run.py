@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Self, final
 
 __all__ = ["ProcessRun"]
@@ -20,25 +21,39 @@ class ProcessRun:
     this class instead of repeating the exemption.
     """
 
-    __slots__ = ("_argv", "_timeout")
+    __slots__ = ("_argv", "_cwd", "_timeout")
 
     _argv: tuple[str, ...]
-    _timeout: float
+    # None waits as long as the program takes: callers that want no limit say so.
+    _timeout: float | None
+    # None runs in this process's own directory.
+    _cwd: Path | None
 
-    def __new__(cls, argv: Sequence[str], *, timeout: float) -> Self:
-        """Hold *argv* to run and the seconds to wait for it."""
+    def __new__(
+        cls,
+        argv: Sequence[str],
+        *,
+        timeout: float | None,
+        cwd: Path | None = None,
+    ) -> Self:
+        """Hold *argv* to run, the seconds to wait for it and where to run it."""
         if not argv:
             msg = "a command line needs an executable"
             raise ValueError(msg)
         self = super().__new__(cls)
         self._argv = tuple(argv)
         self._timeout = timeout
+        self._cwd = cwd
         return self
 
     def capture_bytes(self) -> subprocess.CompletedProcess[bytes]:
         """Run it and return its exit status and raw stdout and stderr bytes."""
         return subprocess.run(
-            self._argv, capture_output=True, check=False, timeout=self._timeout
+            self._argv,
+            capture_output=True,
+            check=False,
+            cwd=self._cwd,
+            timeout=self._timeout,
         )
 
     def capture_text(self) -> subprocess.CompletedProcess[str]:
@@ -48,5 +63,6 @@ class ProcessRun:
             capture_output=True,
             text=True,
             check=False,
+            cwd=self._cwd,
             timeout=self._timeout,
         )

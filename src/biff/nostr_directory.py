@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Protocol, Self, cast, final
 
 from biff.models import UserSession
+from biff.process_run import ProcessRun
 from biff.typed_yaml import PYYAML
 
 logger = logging.getLogger(__name__)
@@ -100,14 +101,9 @@ class EthosExt:
         ethos: str, cwd: Path | None, args: list[str]
     ) -> subprocess.CompletedProcess[str]:
         try:
-            return subprocess.run(
-                [ethos, *args],
-                capture_output=True,
-                text=True,
-                check=False,
-                cwd=cwd,
-                timeout=_ETHOS_TIMEOUT_SECONDS,
-            )
+            return ProcessRun(
+                [ethos, *args], timeout=_ETHOS_TIMEOUT_SECONDS, cwd=cwd
+            ).capture_text()
         except subprocess.TimeoutExpired as exc:
             msg = f"ethos {' '.join(args[:2])} timed out after {exc.timeout:g}s"
             raise OSError(msg) from exc
