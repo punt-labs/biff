@@ -16,9 +16,6 @@
     "biff.key_vault",
     "biff.nostr_directory"
   ],
-  "biff.commands.wall_broadcast": [
-    "biff.nats_relay"
-  ],
   "biff.doctor": [
     "biff.nats_relay"
   ],
