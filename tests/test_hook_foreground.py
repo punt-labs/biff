@@ -7,14 +7,14 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.plugins.claude_code._hook_dispatch import run_hook
+from biff.claude_code._hook_dispatch import run_hook
 
 
 def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
     """The original exception propagates with one sanitized ERROR record."""
     error = RuntimeError("secret-payload")
     with (
-        patch("biff.plugins.claude_code._hook_foreground._dispatch", side_effect=error),
+        patch("biff.claude_code._hook_foreground._dispatch", side_effect=error),
         pytest.raises(RuntimeError) as raised,
     ):
         run_hook(detached=False)
@@ -24,7 +24,7 @@ def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
     assert record.levelno == logging.ERROR
     assert record.getMessage().startswith(
         "hook_foreground_failed error=RuntimeError at "
-        "biff.plugins.claude_code._hook_foreground.invoke:"
+        "biff.claude_code._hook_foreground.invoke:"
     )
     assert record.getMessage().rsplit(":", 1)[1].isdigit()
     assert "secret-payload" not in caplog.text
@@ -34,7 +34,7 @@ def test_foreground_failure(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_foreground_success(caplog: pytest.LogCaptureFixture) -> None:
     """Successful foreground dispatch is silent."""
-    with patch("biff.plugins.claude_code._hook_foreground._dispatch") as dispatch:
+    with patch("biff.claude_code._hook_foreground._dispatch") as dispatch:
         run_hook(detached=False)
     dispatch.assert_called_once_with()
     assert not caplog.records
@@ -44,7 +44,7 @@ def test_foreground_exit(caplog: pytest.LogCaptureFixture) -> None:
     """An intentional process exit is not an unexpected fault."""
     with (
         patch(
-            "biff.plugins.claude_code._hook_foreground._dispatch",
+            "biff.claude_code._hook_foreground._dispatch",
             side_effect=SystemExit(2),
         ),
         pytest.raises(SystemExit) as raised,
@@ -59,12 +59,10 @@ def test_detached_failure_unchanged(caplog: pytest.LogCaptureFixture) -> None:
     with (
         caplog.at_level(logging.INFO),
         patch(
-            "biff.plugins.claude_code._hook_foreground.ForegroundHook.invoke",
+            "biff.claude_code._hook_foreground.ForegroundHook.invoke",
             side_effect=RuntimeError("secret"),
         ),
-        patch(
-            "biff.plugins.claude_code._hook_foreground.ForegroundHook.run"
-        ) as foreground,
+        patch("biff.claude_code._hook_foreground.ForegroundHook.run") as foreground,
         pytest.raises(RuntimeError),
     ):
         run_hook(detached=True)
@@ -76,7 +74,7 @@ def test_detached_failure_unchanged(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.records[0].getMessage().startswith("Starting session cleanup: pid=")
     assert caplog.records[1].getMessage().startswith("Session cleanup failed: pid=")
     assert (
-        "error=RuntimeError at biff.plugins.claude_code._hook_dispatch._run_detached:"
+        "error=RuntimeError at biff.claude_code._hook_dispatch._run_detached:"
         in caplog.text
     )
     assert "secret" not in caplog.text

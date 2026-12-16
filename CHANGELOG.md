@@ -4,6 +4,14 @@
 
 ### Changed
 
+- The fifth and sixth distributions leave the single package, one per harness
+  concern: `punt-biff-claude-code` (the Claude Code hooks, installer and status
+  line) installs `biff.claude_code`, and `punt-biff-harness` (the contract every
+  harness implements, with the undo for configuration edits) installs
+  `biff.harness`. Imports such as `biff.plugins.claude_code.hook` become
+  `biff.claude_code.hook`, and `biff.plugins.contract` becomes
+  `biff.harness.contract`. `biff.caller_stamp` and `biff.session_handle` move
+  into `biff.client`. The `biff-hook` command is unchanged.
 - The fourth distribution leaves the single package: `punt-biff-mcp` (the
   FastMCP server, its tools and channel events) installs `biff.mcp`. Imports
   such as `biff.server.app` become `biff.mcp.app`.

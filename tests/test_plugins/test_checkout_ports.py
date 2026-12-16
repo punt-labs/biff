@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from biff._enablement_artifacts import CheckoutArtifacts
-from biff._enablement_rollback import ActivationWrites
+from biff.harness.rollback import ActivationWrites
 from biff.wire.marker_paths import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.activation_journal import ActivationJournal
-    from biff.plugins.artifacts_port import CheckoutArtifactStore
+    from biff.harness.activation_journal import ActivationJournal
+    from biff.harness.artifacts_port import CheckoutArtifactStore
 
 
 def test_checkout_artifacts_serve_the_store_port(tmp_path: Path) -> None:

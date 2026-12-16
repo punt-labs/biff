@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.plugins.claude_code.settings_rules import SettingsRules
+from biff.claude_code.settings_rules import SettingsRules
 
 
 class TestParse:

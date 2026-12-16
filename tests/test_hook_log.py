@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code import _hook_runtime, hook
+from biff.claude_code import _hook_runtime, hook
 
 
 def _no_session(_data: dict[str, object]) -> None:

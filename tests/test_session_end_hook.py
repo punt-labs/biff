@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-from biff.plugins.claude_code.hook_daemon import DEADLINE_SECONDS
+from biff.claude_code.hook_daemon import DEADLINE_SECONDS
 
 _HOOK = Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "session-end.sh"
 
@@ -83,8 +83,8 @@ def _failing_biff_hook_on_path(bin_dir: Path, *, home: Path) -> dict[str, str]:
     stub.write_text(
         f"#!{sys.executable}\n"
         "from unittest.mock import patch\n"
-        "from biff.plugins.claude_code._hook_runtime import main\n"
-        "with patch('biff.plugins.claude_code.hook.handle_session_end',\n"
+        "from biff.claude_code._hook_runtime import main\n"
+        "with patch('biff.claude_code.hook.handle_session_end',\n"
         "           side_effect=OSError('stub boom')):\n"
         "    main()\n"
     )
@@ -244,7 +244,7 @@ class TestSessionEndObservability:
         assert "Starting session cleanup: pid=" in diagnostics
         assert "Session cleanup failed: pid=" in diagnostics
         assert "error=OSError" in diagnostics
-        assert "at biff.plugins.claude_code.hook.run_session_end:" in diagnostics
+        assert "at biff.claude_code.hook.run_session_end:" in diagnostics
         assert "stub boom" not in diagnostics
         assert not (home / ".punt-labs" / "biff" / "hook-errors.log").exists()
 

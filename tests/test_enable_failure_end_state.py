@@ -20,10 +20,10 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff._cli_runtime import CliInvocation
-from biff._enablement_rollback import ActivationWrites
-from biff._enablement_rollback.undo import FileState
+from biff.claude_code.installer import ClaudeCodeInstaller
 from biff.enablement import RepoEnablement
-from biff.plugins.claude_code.installer import ClaudeCodeInstaller
+from biff.harness.rollback import ActivationWrites
+from biff.harness.rollback.undo import FileState
 from biff.repo_toggle import EnablementToggle
 from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry

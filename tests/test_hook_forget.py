@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.active_marker import ActiveMarker
-from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
-from biff.plugins.claude_code.hook_daemon import HookDaemon
-from biff.session_handle import SessionHandleStore
+from biff.claude_code.active_marker import ActiveMarker
+from biff.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.claude_code.hook_daemon import HookDaemon
+from biff.client.session_handle import SessionHandleStore
 from biff.wire._stdlib import active_dir
 from biff.wire.session_routing import SessionRouting
 

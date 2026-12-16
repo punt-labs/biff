@@ -17,13 +17,13 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.client.markers import PlanGate, hint_dir, write_plan_marker
-from biff.client.plan_marker import PlanMarker
-from biff.plugins.claude_code.hook import (
+from biff.claude_code.hook import (
     handle_pre_compact,
     handle_pre_tool_use,
     handle_session_start,
 )
+from biff.client.markers import PlanGate, hint_dir, write_plan_marker
+from biff.client.plan_marker import PlanMarker
 from biff.wire._stdlib import biff_data_dir
 from biff.wire.git_repo import get_repo_common_root
 
@@ -144,7 +144,7 @@ class TestUnresolvedRootDoesNotWedge:
     def test_empty_root_allows_rather_than_denies(self, tmp_path: Path) -> None:
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""),
+            patch("biff.claude_code.hook.repo_common_root", return_value=""),
         ):
             result = handle_pre_tool_use({"cwd": "/not/a/repo"})
 
@@ -330,7 +330,7 @@ class TestIdentifiedCallerDoesNotNeedAResolvedRoot:
     def test_no_marker_denies_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""),
+            patch("biff.claude_code.hook.repo_common_root", return_value=""),
         ):
             result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
 
@@ -339,7 +339,7 @@ class TestIdentifiedCallerDoesNotNeedAResolvedRoot:
     def test_marker_allows_when_the_root_is_unresolved(self, tmp_path: Path) -> None:
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""),
+            patch("biff.claude_code.hook.repo_common_root", return_value=""),
         ):
             write_plan_marker("/elsewhere", "sid", "plan")
             result = handle_pre_tool_use({"session_id": "sid", "cwd": "/not/a/repo"})
@@ -351,7 +351,7 @@ class TestIdentifiedCallerDoesNotNeedAResolvedRoot:
     ) -> None:
         with (
             patch("pathlib.Path.home", return_value=tmp_path / "home"),
-            patch("biff.plugins.claude_code.hook.repo_common_root", return_value=""),
+            patch("biff.claude_code.hook.repo_common_root", return_value=""),
         ):
             write_plan_marker("/elsewhere", "sid", "ship the gate")
             context = handle_pre_compact({"session_id": "sid", "cwd": "/not/a/repo"})
@@ -420,9 +420,7 @@ class TestAllowedEditKeepsTheMarkerFresh:
             week_ago = time.time() - 7 * 86400
             os.utime(marker, (week_ago, week_ago))
 
-            with patch(
-                "biff.plugins.claude_code.hook.repo_common_root", return_value="/repo"
-            ):
+            with patch("biff.claude_code.hook.repo_common_root", return_value="/repo"):
                 allowed = handle_pre_tool_use({"session_id": "sid-1", "cwd": "/repo"})
 
             assert allowed is None

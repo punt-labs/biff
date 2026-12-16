@@ -42,7 +42,7 @@ def run_hook(
         [
             sys.executable,
             "-c",
-            "from biff.plugins.claude_code._hook_entry import main; main()",
+            "from biff.claude_code._hook_entry import main; main()",
             "claude-code",
             event,
         ],

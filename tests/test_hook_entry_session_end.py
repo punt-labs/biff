@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from biff.plugins.claude_code import _hook_entry
+from biff.claude_code import _hook_entry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,12 +25,12 @@ def test_the_installed_session_end_hook_ends_the_saved_daemon_session(
     client = AsyncMock()
     with (
         patch("pathlib.Path.home", return_value=tmp_path),
-        patch("biff.plugins.claude_code.hook._is_biff_enabled", return_value=enabled),
-        patch("biff.plugins.claude_code.hook._read_hook_input", return_value=data),
+        patch("biff.claude_code.hook._is_biff_enabled", return_value=enabled),
+        patch("biff.claude_code.hook._read_hook_input", return_value=data),
         patch(
             "biff.client.connection.DaemonClient.connect", return_value=client
         ) as connect,
-        patch("biff.plugins.claude_code.hook.handle_session_end") as regular_end,
+        patch("biff.claude_code.hook.handle_session_end") as regular_end,
     ):
         _hook_entry._dispatch_cc("session-end")
 

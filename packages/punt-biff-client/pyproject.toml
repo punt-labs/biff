@@ -10,6 +10,7 @@ authors = [
 dependencies = [
     "fastmcp>=4.2.0,<4.3",
     "pydantic>=2.0.0,<3",
+    "psutil>=6.0,<8",
     "punt-observe==0.1.1",
     "websockets>=16,<17",
     "punt-biff-wire",

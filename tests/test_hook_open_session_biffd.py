@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from biff.claude_code import hook
+from biff.claude_code.daemon_session import DaemonSessionOpener
+from biff.claude_code.hook import _open_session
 from biff.client.errors import DaemonError
-from biff.plugins.claude_code import hook
-from biff.plugins.claude_code.daemon_session import DaemonSessionOpener
-from biff.plugins.claude_code.hook import _open_session
 from biff.wire.frame_reply import ErrorCode
 from tests._unused import unused
 

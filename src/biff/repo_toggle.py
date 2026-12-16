@@ -11,7 +11,7 @@ from biff.wire.marker_paths import Scope
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.contract import PluginRegistry
+    from biff.harness.contract import PluginRegistry
 
 __all__ = ["EnablementToggle"]
 

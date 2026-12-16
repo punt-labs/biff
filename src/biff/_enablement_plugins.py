@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.contract import Installer, PermissionReport, PluginRegistry
+    from biff.harness.contract import Installer, PermissionReport, PluginRegistry
 
     type Grants = list[tuple[Installer, PermissionReport]]
 

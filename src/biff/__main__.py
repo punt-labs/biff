@@ -407,7 +407,7 @@ def version() -> None:
 @app.command("install-statusline")
 def install_statusline() -> None:
     """Install biff into Claude Code's status bar."""
-    from biff.plugins.claude_code.statusline import install as do_install
+    from biff.claude_code.statusline import install as do_install
 
     result = do_install()
     typer.echo(result.message)
@@ -418,7 +418,7 @@ def install_statusline() -> None:
 @app.command("uninstall-statusline")
 def uninstall_statusline() -> None:
     """Remove biff from Claude Code's status bar."""
-    from biff.plugins.claude_code.statusline import uninstall as do_uninstall
+    from biff.claude_code.statusline import uninstall as do_uninstall
 
     result = do_uninstall()
     typer.echo(result.message)
@@ -587,7 +587,7 @@ def uninstall_cmd() -> None:
 @app.command()
 def statusline() -> None:
     """Output status bar text (called by Claude Code)."""
-    from biff.plugins.claude_code.statusline import run_statusline
+    from biff.claude_code.statusline import run_statusline
 
     typer.echo(run_statusline(), color=True)
 

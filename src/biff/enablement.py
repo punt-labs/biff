@@ -20,7 +20,7 @@ model), writing five artifacts:
   lands (§2.11).
 - ``.claude/settings.json`` allow rules for biff's MCP tools and commands --
   the operator's opt-in, repo-level only
-  (:mod:`biff.plugins.claude_code.claude_permissions`).
+  (:mod:`biff.claude_code.claude_permissions`).
 - ``.punt-labs/biff/CLAUDE.md`` plus the ``@.punt-labs/biff/CLAUDE.md`` import
   in the repo ``CLAUDE.md`` -- the agent guide.  ``enable`` is the sole path that
   deposits a guide (``tool-enable-disable.md`` §2.5/§2.6); ``install`` never does.
@@ -42,16 +42,16 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_plugins import CheckoutPlugins
-from biff.incomplete_restores import IncompleteRestores
+from biff.harness.incomplete_restores import IncompleteRestores
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.plugins.activation_journal import ActivationJournal
-    from biff.plugins.artifacts_port import CheckoutArtifactStore
-    from biff.plugins.contract import PermissionReport, PluginRegistry
-    from biff.plugins.deployments_port import CheckoutDeployments
+    from biff.harness.activation_journal import ActivationJournal
+    from biff.harness.artifacts_port import CheckoutArtifactStore
+    from biff.harness.contract import PermissionReport, PluginRegistry
+    from biff.harness.deployments_port import CheckoutDeployments
 
 
 __all__ = ["DISABLED_MESSAGE", "ENABLED_MESSAGE", "EnablementChange", "RepoEnablement"]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.plugins.claude_code.claude_launch import ClaudeLaunch
+from biff.claude_code.claude_launch import ClaudeLaunch
 
 if TYPE_CHECKING:
     from pathlib import Path

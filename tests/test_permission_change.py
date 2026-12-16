@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.plugins.claude_code.permission_change import PermissionChange
+from biff.claude_code.permission_change import PermissionChange
 
 
 def test_lines_name_each_changed_rule_with_the_verb() -> None:

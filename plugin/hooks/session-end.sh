@@ -18,7 +18,7 @@ biff_checkout_enabled || [[ -d "$HOME/.punt-labs/biff/sessions" ]] || exit 0
 # so degrade: gtimeout, then no timeout. The child configures its own durable
 # diagnostics; the model does not consume its stdout or stderr. The limit
 # outlasts the call's own budget (15 s counted from its start, in
-# biff.plugins.claude_code.hook_daemon), so the call finishes or gives up, and
+# biff.claude_code.hook_daemon), so the call finishes or gives up, and
 # cleans up after itself, before this kills it mid-request.
 if command -v timeout >/dev/null 2>&1; then
     _BIFF_TIMEOUT=(timeout 20)

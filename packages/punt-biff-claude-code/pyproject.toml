@@ -1,0 +1,31 @@
+[project]
+name = "punt-biff-claude-code"
+version = "1.28.1"
+description = "The Claude Code harness: hooks, installer, status line and launch support for Biff."
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Punt Labs" },
+]
+dependencies = [
+    "typer>=0.15.0,<1",
+    "pydantic>=2.0.0,<3",
+    "psutil>=6.0,<8",
+    "punt-observe==0.1.1",
+    "punt-biff-wire",
+    "punt-biff-client",
+    "punt-biff-harness",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["biff.claude_code"]
+namespace = true
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }
+punt-biff-client = { workspace = true }
+punt-biff-harness = { workspace = true }

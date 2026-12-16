@@ -1,0 +1,25 @@
+[project]
+name = "punt-biff-harness"
+version = "1.28.1"
+description = "The contract every Biff harness distribution implements: the hook, the installer and the deployments each harness reports through it."
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Punt Labs" },
+]
+dependencies = [
+    "punt-biff-wire",
+    "punt-biff-client",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["biff.harness"]
+namespace = true
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }
+punt-biff-client = { workspace = true }

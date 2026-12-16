@@ -6,7 +6,7 @@ from typing import cast
 
 import pytest
 
-from biff.caller_stamp import CallerStamper, main_agent_id
+from biff.client.caller_stamp import CallerStamper, main_agent_id
 
 TOOL = "mcp__plugin_biff_tty__plan"
 SID = "sess-1"

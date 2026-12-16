@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from biff.checkout_deployments import GitCheckoutDeployments
-from biff.plugins.contract import PluginRegistry
+from biff.harness.contract import PluginRegistry
 
 __all__ = ["deployed_registry"]
 

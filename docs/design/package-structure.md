@@ -118,7 +118,7 @@ two equal.
 
 ### Plugin adapters
 
-Each `biff.plugins.<tool>` package is a layer of its own, `plugins_<tool>`. It
+Each harness package (`biff.<tool>`, such as `biff.claude_code`) is a layer of its own, `plugins_<tool>`. It
 may import every `link`, `setup` and `core` layer. Only `cli_entry` (and
 `testing`) may import a plugin layer, so adapters depend on biff and never the
 reverse, and sibling adapters cannot import each other. The plugin contract
@@ -181,7 +181,7 @@ never imports one directly. Adapters depend on biff and never the reverse.
 
 A tool's own console script is the exception that needs no registry. Claude
 Code's hooks run `biff-hook`, whose entry point lives in
-`plugins/claude_code/` and starts without the `biff` command line. It already
+`biff.claude_code` and starts without the `biff` command line. It already
 is the Claude Code adapter, so it calls that adapter's code directly.
 
 What each adapter implements, from Claude Code's code today and

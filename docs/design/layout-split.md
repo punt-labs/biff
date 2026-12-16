@@ -1,12 +1,12 @@
 # The layout split: where each module goes and what stands in the way
 
-`docs/design/module-split.csv` assigns every module of the `biff` namespace to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree. Four distributions have moved. The wire distribution's 82 modules are in `packages/punt-biff-wire/src/biff/wire/`: the domain-ring modules, the `supervision` subpackage, and the adapters, ports and signing modules the other distributions share (`_entry`, `_stdlib`, `atomic_file`, `git_repo`, `process_run`, `lifecycle`, the `session_*` modules, `nostr_attest`, `nostr_crypto`, and the service-manager modules under `supervision`). The client distribution's 29 modules are in `packages/punt-biff-client/src/biff/client/`. The daemon distribution's 151 modules are in `packages/punt-biff-daemon/src/biff/daemon/`, in the subpackages `app`, `domain`, `operations` and `stores`. The MCP distribution's 55 modules are in `packages/punt-biff-mcp/src/biff/mcp/`; `biff.server` is now `biff.mcp`. Two modules, `biff.relay` and `biff.nats_relay`, keep their names inside it, because the design ratchet keys their size-cap findings by module name. Every other module is still in `src/biff/`.
+`docs/design/module-split.csv` assigns every module of the `biff` namespace to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree. Six distributions have moved, and the harness contract (`punt-biff-harness`, 8 modules) with the Claude Code harness (`punt-biff-claude-code`, 39 modules). The wire distribution's 82 modules are in `packages/punt-biff-wire/src/biff/wire/`: the domain-ring modules, the `supervision` subpackage, and the adapters, ports and signing modules the other distributions share (`_entry`, `_stdlib`, `atomic_file`, `git_repo`, `process_run`, `lifecycle`, the `session_*` modules, `nostr_attest`, `nostr_crypto`, and the service-manager modules under `supervision`). The client distribution's 29 modules are in `packages/punt-biff-client/src/biff/client/`. The daemon distribution's 151 modules are in `packages/punt-biff-daemon/src/biff/daemon/`, in the subpackages `app`, `domain`, `operations` and `stores`. The MCP distribution's 55 modules are in `packages/punt-biff-mcp/src/biff/mcp/`; `biff.server` is now `biff.mcp`. Two modules, `biff.relay` and `biff.nats_relay`, keep their names inside it, because the design ratchet keys their size-cap findings by module name. Every other module is still in `src/biff/`.
 
 ## How a module was assigned
 
 - A module in a component other than `core` goes to the distribution of its component: `daemon` to `punt-biff-daemon`, `link` to `punt-biff-client`, `cli` and `setup` to `punt-biff-cli`, `mcp` to `punt-biff-mcp`, `plugins_claude_code` to `punt-biff-claude-code`, `testing` to `punt-biff-testing`. The daemon's ring picks the subpackage: entry `app`, application `operations`, adapters `stores`, domain `domain`.
 - A `core` module goes by the programs that import it, directly or through other `core` modules. Only the daemon: `punt-biff-daemon`. The daemon and at least one client: `punt-biff-wire`. Clients only: the one client program that uses it, or `punt-biff-client` when several do.
-- A harness is a program Biff plugs into: Claude Code, Devin, pi, opencode. Each harness is one distribution: `punt-biff-claude-code` today, and `punt-biff-devin`, `punt-biff-pi` and `punt-biff-opencode` when their bridges move into this repository. The contract every harness implements (`biff.plugins.contract`, the activation journal and the artifacts and deployments ports) is `punt-biff-harness`. A harness distribution depends on `punt-biff-harness`, the client and the wire. No harness distribution imports another harness, and none imports the daemon. The `punt-biff` distribution installs the core only; each harness is an optional extra.
+- A harness is a program Biff plugs into: Claude Code, Devin, pi, opencode. Each harness is one distribution: `punt-biff-claude-code` today, and `punt-biff-devin`, `punt-biff-pi` and `punt-biff-opencode` when their bridges move into this repository. The contract every harness implements (`biff.harness.contract`, the activation journal, the artifacts and deployments ports, the undo for configuration edits in `biff.harness.rollback`, and `incomplete_restores`) is `punt-biff-harness`. A harness distribution depends on `punt-biff-harness`, the client and the wire. No harness distribution imports another harness, and none imports the daemon. Today `punt-biff` depends on every distribution; once a second harness lands, each harness becomes an optional extra and `punt-biff` installs the core only.
 - `punt-biff-mcp` is transitional. The plugin move (PL-2069) deletes it. `setup` stays in the command line until enable goes through biffd (PL-2073).
 - A row marked `judgement` says why the placement was not the obvious one.
 
@@ -15,10 +15,10 @@
 | Distribution | Modules |
 |---|---:|
 | `punt-biff-claude-code` | 39 |
-| `punt-biff-cli` | 63 |
-| `punt-biff-client` | 29 |
+| `punt-biff-cli` | 58 |
+| `punt-biff-client` | 31 |
 | `punt-biff-daemon` | 154 |
-| `punt-biff-harness` | 5 |
+| `punt-biff-harness` | 8 |
 | `punt-biff-mcp` | 55 |
 | `punt-biff-testing` | 4 |
 | `punt-biff-wire` | 82 |
@@ -33,23 +33,23 @@ Under the target rules (`punt-biff-wire` imports nothing; the client and the dae
 |---|---|---|---|
 | cli | daemon | `biff.__main__` | `biff.cli_direct_wall` |
 | cli | daemon | `biff.cli_app` | `biff.daemon.app` |
-| cli | claude-code | `biff.__main__` | `biff.plugins.claude_code.statusline` |
-| cli | claude-code | `biff._cli_runtime` | `biff.plugins.claude_code.installer` |
-| cli | claude-code | `biff.cli_app` | `biff.plugins.claude_code._hook_cli` |
+| cli | claude-code | `biff.__main__` | `biff.claude_code.statusline` |
+| cli | claude-code | `biff._cli_runtime` | `biff.claude_code.installer` |
+| cli | claude-code | `biff.cli_app` | `biff.claude_code._hook_cli` |
 | cli | mcp | `biff.cli_app` | `biff.server.entrypoints` |
 | daemon | cli | `biff.nostr_event` | `biff.nostr_attest` |
 | daemon | cli | `biff.nostr_event` | `biff.nostr_crypto` |
-| claude-code | cli | `biff.plugins.claude_code._hook_entry` | `biff.caller_stamp` |
-| claude-code | cli | `biff.plugins.claude_code.channel_check_report` | `biff.plugins.contract` |
-| claude-code | cli | `biff.plugins.claude_code.claude_md` | `biff._enablement_rollback` |
-| claude-code | cli | `biff.plugins.claude_code.claude_permissions` | `biff._enablement_rollback` |
-| claude-code | cli | `biff.plugins.claude_code.doctor_checks` | `biff.plugins.contract` |
-| claude-code | cli | `biff.plugins.claude_code.hook_daemon` | `biff.session_handle` |
-| claude-code | cli | `biff.plugins.claude_code.installer` | `biff.plugins.contract` |
-| claude-code | cli | `biff.plugins.claude_code.launch_flag` | `biff.caller_stamp` |
+| claude-code | cli | `biff.claude_code._hook_entry` | `biff.caller_stamp` |
+| claude-code | cli | `biff.claude_code.channel_check_report` | `biff.harness.contract` |
+| claude-code | cli | `biff.claude_code.claude_md` | `biff.harness.rollback` |
+| claude-code | cli | `biff.claude_code.claude_permissions` | `biff.harness.rollback` |
+| claude-code | cli | `biff.claude_code.doctor_checks` | `biff.harness.contract` |
+| claude-code | cli | `biff.claude_code.hook_daemon` | `biff.session_handle` |
+| claude-code | cli | `biff.claude_code.installer` | `biff.harness.contract` |
+| claude-code | cli | `biff.claude_code.launch_flag` | `biff.caller_stamp` |
 
 The package root `biff` has no code: the namespace is shared by every distribution, so `from biff import X` no longer works. The sixteen imports are:
 
-- `claude-code` to `cli` (eight): modules the Claude Code harness and the command line both use. `plugins.contract` moves to `punt-biff-harness`; `caller_stamp`, `_enablement_rollback` and `session_handle` move to `punt-biff-client`.
+- `claude-code` to `cli` (eight): modules the Claude Code harness and the command line both use. `biff.harness.contract` and `biff.harness.rollback` are in `punt-biff-harness`; `caller_stamp` and `session_handle` are in `punt-biff-client`.
 - `cli` to `claude-code`, `mcp` and `daemon` (six): the command line's entry points mount the status line, the hook command, the MCP server and biffd's own commands. They leave with the entry points (PL-2078) or become separate programs.
 - `daemon` to `cli` (two): `nostr_event` imports the attestation and crypto code. That code moves into the daemon or the wire.

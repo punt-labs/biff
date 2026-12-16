@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from biff.plugins.claude_code.hints import (
+from biff.claude_code.hints import (
     check_plan_hint,
     check_wall_hint,
     expand_branch_plan,
@@ -35,7 +35,7 @@ def _hint_mocks(
     return (
         patch("pathlib.Path.home", return_value=tmp_path),
         patch(
-            "biff.plugins.claude_code.hints.repo_common_root",
+            "biff.claude_code.hints.repo_common_root",
             return_value=_FAKE_WORKTREE,
         ),
     )
@@ -132,7 +132,7 @@ class TestHandlePostCheckout:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.plugins.claude_code.hints.git_branch",
+                "biff.claude_code.hints.git_branch",
                 return_value="feature/auth",
             ),
             home_mock,
@@ -155,7 +155,7 @@ class TestHandlePostCheckout:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.plugins.claude_code.hints.git_branch",
+                "biff.claude_code.hints.git_branch",
                 return_value="jmf/biff-ka4",
             ),
             patch(
@@ -173,7 +173,7 @@ class TestHandlePostCheckout:
     def test_main_branch_writes_empty_hint(self, tmp_path: Path) -> None:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
-            patch("biff.plugins.claude_code.hints.git_branch", return_value="main"),
+            patch("biff.claude_code.hints.git_branch", return_value="main"),
             home_mock,
             wt_mock,
         ):
@@ -186,7 +186,7 @@ class TestHandlePostCheckout:
     def test_master_branch_writes_empty_hint(self, tmp_path: Path) -> None:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
-            patch("biff.plugins.claude_code.hints.git_branch", return_value="master"),
+            patch("biff.claude_code.hints.git_branch", return_value="master"),
             home_mock,
             wt_mock,
         ):
@@ -195,7 +195,7 @@ class TestHandlePostCheckout:
         assert result is None
 
     def test_no_branch_returns_none(self) -> None:
-        with patch("biff.plugins.claude_code.hints.git_branch", return_value=""):
+        with patch("biff.claude_code.hints.git_branch", return_value=""):
             assert handle_post_checkout("1") is None
 
 
@@ -274,7 +274,7 @@ class TestHandlePostCommit:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.plugins.claude_code.hints._get_commit_subject",
+                "biff.claude_code.hints._get_commit_subject",
                 return_value="feat: auto-assign TTY",
             ),
             home_mock,
@@ -287,9 +287,7 @@ class TestHandlePostCommit:
         assert hint == "✓ feat: auto-assign TTY"
 
     def test_empty_subject_returns_none(self) -> None:
-        with patch(
-            "biff.plugins.claude_code.hints._get_commit_subject", return_value=""
-        ):
+        with patch("biff.claude_code.hints._get_commit_subject", return_value=""):
             assert handle_post_commit() is None
 
     def test_hint_picked_up_by_check(self, tmp_path: Path) -> None:
@@ -297,7 +295,7 @@ class TestHandlePostCommit:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.plugins.claude_code.hints._get_commit_subject",
+                "biff.claude_code.hints._get_commit_subject",
                 return_value="fix: status bar height",
             ),
             home_mock,
@@ -417,7 +415,7 @@ class TestWorktreeIsolation:
         # Read from worktree B — should see nothing
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.plugins.claude_code.hints.repo_common_root", return_value=wt_b),
+            patch("biff.claude_code.hints.repo_common_root", return_value=wt_b),
         ):
             result = check_plan_hint()
 
@@ -429,7 +427,7 @@ class TestWorktreeIsolation:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.plugins.claude_code.hints.git_branch",
+                "biff.claude_code.hints.git_branch",
                 return_value="feature/auth",
             ),
             home_mock,
@@ -450,7 +448,7 @@ class TestGitFailureIsLogged:
 
     def test_missing_git_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
         with (
-            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            caplog.at_level(logging.WARNING, logger="biff.claude_code.hints"),
             patch("subprocess.run", side_effect=FileNotFoundError("git")),
         ):
             assert git_branch() == ""
@@ -459,7 +457,7 @@ class TestGitFailureIsLogged:
     def test_nonzero_exit_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
         failed = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="")
         with (
-            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            caplog.at_level(logging.WARNING, logger="biff.claude_code.hints"),
             patch("subprocess.run", return_value=failed),
         ):
             assert git_branch() == ""
@@ -475,7 +473,7 @@ class TestGitFailureIsLogged:
         with (
             m_home,
             m_wt,
-            caplog.at_level(logging.WARNING, logger="biff.plugins.claude_code.hints"),
+            caplog.at_level(logging.WARNING, logger="biff.claude_code.hints"),
             patch("pathlib.Path.unlink", side_effect=PermissionError("denied")),
         ):
             assert check_wall_hint() is None

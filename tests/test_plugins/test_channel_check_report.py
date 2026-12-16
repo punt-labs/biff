@@ -8,11 +8,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from biff.plugins.claude_code.channel_check_ask import (
-    CheckNotSentError,
-    SessionsNotListedError,
-)
-from biff.plugins.claude_code.channel_check_report import ChannelCheckReport
+from biff.claude_code.channel_check_ask import CheckNotSentError, SessionsNotListedError
+from biff.claude_code.channel_check_report import ChannelCheckReport
 from biff.wire.models import UserSession
 
 _NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)

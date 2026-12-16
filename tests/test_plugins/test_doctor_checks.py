@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from biff.plugins.claude_code.doctor_checks import DoctorChecks
-from biff.plugins.claude_code.installer import ClaudeCodeInstaller
-from biff.plugins.contract import CheckResult
+from biff.claude_code.doctor_checks import DoctorChecks
+from biff.claude_code.installer import ClaudeCodeInstaller
+from biff.harness.contract import CheckResult
 
 _NOWHERE = Path("/nonexistent/settings.json")
 _OPT_OUTS = (

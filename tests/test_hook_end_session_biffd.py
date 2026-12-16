@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.active_marker import ActiveMarker
-from biff.plugins.claude_code.daemon_session_end import DaemonSessionCloser
-from biff.plugins.claude_code.hook import handle_session_end
+from biff.claude_code.active_marker import ActiveMarker
+from biff.claude_code.daemon_session_end import DaemonSessionCloser
+from biff.claude_code.hook import handle_session_end
 from biff.wire._stdlib import active_dir, biff_data_dir
 from biff.wire.session_routing import SessionRouting
 from tests._unused import unused

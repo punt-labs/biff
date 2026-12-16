@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from biff.plugins.claude_code.channel_gates import ClosedGate
-from biff.plugins.claude_code.poll_command import PollCommand
-from biff.plugins.claude_code.warning_wording import WarningWording
+from biff.claude_code.channel_gates import ClosedGate
+from biff.claude_code.poll_command import PollCommand
+from biff.claude_code.warning_wording import WarningWording
 
 _WORDING = WarningWording(PollCommand.for_env({}))
 

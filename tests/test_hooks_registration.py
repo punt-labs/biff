@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 from typing import cast
 
-from biff.caller_stamp import BIFF_TOOL_RE
+from biff.client.caller_stamp import BIFF_TOOL_RE
 from tests._run import run
 
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
