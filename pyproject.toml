@@ -138,7 +138,6 @@ ignore = [
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
 "src/biff/relay.py" = ["ARG002"]
-"src/biff/plugins/claude_code/statusline.py" = ["S602"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
@@ -953,7 +952,7 @@ allow = 3
 allow = 10
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 22
+allow = 21
 
 [tool.pytest.ini_options]
 minversion = "8.0"

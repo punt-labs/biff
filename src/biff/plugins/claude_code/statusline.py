@@ -25,6 +25,7 @@ from typing import TypeGuard
 from biff._stdlib import BIFF_DATA_DIR
 from biff.atomic_file import AtomicFile
 from biff.git_repo import git_query
+from biff.process_run import ProcessRun
 from biff.session_routing import SessionIdError, SessionRouting
 from biff.unread import (
     DisplayItemView,
@@ -528,14 +529,10 @@ def _run_original(command: str, stdin_data: str) -> str | None:
     distinguish "command failed" from "command succeeded with empty output".
     """
     try:
-        result = subprocess.run(
-            command,
-            shell=True,
-            input=stdin_data,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
+        # The command is the user's own status line setting: a shell command line.
+        result = ProcessRun(
+            ["/bin/sh", "-c", command], timeout=5, stdin=stdin_data
+        ).capture_text()
         if result.returncode != 0:
             return None
         return result.stdout.strip()
