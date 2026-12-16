@@ -26,8 +26,10 @@ def _wired(monkeypatch: pytest.MonkeyPatch) -> tuple[NatsRelay, MagicMock, Magic
     async def tracked(_what: str, awaitable: Awaitable[object]) -> object:
         return await awaitable
 
-    monkeypatch.setattr(relay, "_ensure_connected", AsyncMock(return_value=(js, kv)))
-    monkeypatch.setattr(relay, "_tracked", tracked)
+    monkeypatch.setattr(
+        relay._link, "ensure_connected", AsyncMock(return_value=(js, kv))
+    )
+    monkeypatch.setattr(relay._link, "tracked", tracked)
     return relay, js, kv
 
 

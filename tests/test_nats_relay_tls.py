@@ -44,13 +44,13 @@ class TestConnectPassesTlsHandshakeFirst:
             tls_handshake_first=True,
             repo_name="test",
         )
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
-            await relay._ensure_connected()
+        with patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc):
+            await relay._link.ensure_connected()
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["tls_handshake_first"] is True
@@ -61,13 +61,13 @@ class TestConnectPassesTlsHandshakeFirst:
         # TLS, no explicit flag -- must stay on nats.py's opportunistic
         # default or this exact scenario regresses (WRONG_VERSION_NUMBER).
         relay = NatsRelay(url="tls://connect.ngs.global", repo_name="test")
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
-            await relay._ensure_connected()
+        with patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc):
+            await relay._link.ensure_connected()
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["tls_handshake_first"] is False
@@ -81,13 +81,13 @@ class TestConnectPassesTlsHandshakeFirst:
         relay = NatsRelay(
             url="nats://localhost:4222", tls_handshake_first=True, repo_name="test"
         )
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _fake_nc()
         connect = nc.connect = AsyncMock()
-        with patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc):
-            await relay._ensure_connected()
+        with patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc):
+            await relay._link.ensure_connected()
 
         assert connect.await_args is not None
         assert connect.await_args.kwargs["tls_handshake_first"] is True

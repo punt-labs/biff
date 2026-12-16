@@ -186,7 +186,8 @@ class InboxFetch(NatsDeliver):
         consumer is deleted, which would make it redeliver the frame; a request
         to the ack subject is answered once it has.
         """
-        if self._nc is None or raw.reply == "":
+        nc = self._link.client
+        if nc is None or raw.reply == "":
             msg = "cannot confirm the termination of a frame with no connection"
             raise NatsError(msg)
-        await self._nc.request(raw.reply, b"+TERM", timeout=_CONFIRM_TIMEOUT)
+        await nc.request(raw.reply, b"+TERM", timeout=_CONFIRM_TIMEOUT)

@@ -58,7 +58,7 @@ class TestConnectFailureRaisesRelayConnectError:
             relay = NatsRelay(url=f"nats://127.0.0.1:{port}", repo_name="test")
             try:
                 with pytest.raises(RelayConnectError):
-                    await relay._dial()
+                    await relay._link._dial()
                 await asyncio.wait_for(closed.wait(), timeout=0.5)
             finally:
                 for peer in peers:
@@ -76,7 +76,7 @@ class TestConnectFailureRaisesRelayConnectError:
             patch("nats.aio.client.Client._process_connect_init", rejected),
             pytest.raises(RelayConnectError),
         ):
-            await asyncio.wait_for(relay._ensure_connected(), timeout=0.5)
+            await asyncio.wait_for(relay._link.ensure_connected(), timeout=0.5)
         assert rejected.await_count == 1
         assert "private" not in caplog.text
 
@@ -88,7 +88,7 @@ class TestConnectFailureRaisesRelayConnectError:
             patch("nats.aio.transport.TcpTransport.connect", refused),
             pytest.raises(RelayConnectError),
         ):
-            await asyncio.wait_for(relay._ensure_connected(), timeout=0.5)
+            await asyncio.wait_for(relay._link.ensure_connected(), timeout=0.5)
 
     @pytest.mark.anyio()
     async def test_refused_retries_log_only_concise_exception_types(
@@ -101,10 +101,10 @@ class TestConnectFailureRaisesRelayConnectError:
         caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
         with (
             patch("nats.aio.transport.TcpTransport.connect", refused),
-            patch("biff.daemon.stores.nats_link._RECONNECT_TIME_WAIT", 0),
+            patch("biff.daemon.stores.nats_connector._RECONNECT_TIME_WAIT", 0),
             pytest.raises(RelayConnectError),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
         assert refused.await_count == 2
         retries = [r for r in caplog.records if "NATS error" in r.getMessage()]
@@ -137,7 +137,7 @@ class TestConnectFailureRaisesRelayConnectError:
             patch("nats.aio.client.Client.connect", connect),
             pytest.raises(RelayConnectError, match=re.escape("relay.example.com:4222")),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
     @pytest.mark.anyio()
     async def test_redacted_error_message_never_contains_the_token(self) -> None:
@@ -149,7 +149,7 @@ class TestConnectFailureRaisesRelayConnectError:
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with patch("nats.aio.client.Client.connect", connect):
             try:
-                await relay._ensure_connected()
+                await relay._link.ensure_connected()
             except RelayConnectError as exc:
                 assert "s3cret-token" not in str(exc)
             else:
@@ -170,7 +170,7 @@ class TestConnectFailureRaisesRelayConnectError:
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with patch("nats.aio.client.Client.connect", connect):
             try:
-                await relay._ensure_connected()
+                await relay._link.ensure_connected()
             except RelayConnectError as exc:
                 assert "opsecret" not in str(exc)
                 assert "relay.example.com:4222" in str(exc)
@@ -188,7 +188,7 @@ class TestConnectFailureRaisesRelayConnectError:
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with patch("nats.aio.client.Client.connect", connect):
             with pytest.raises(RelayConnectError) as exc_info:
-                await relay._ensure_connected()
+                await relay._link.ensure_connected()
             assert type(exc_info.value) is RelayConnectError
 
     @pytest.mark.anyio()
@@ -205,7 +205,7 @@ class TestConnectFailureRaisesRelayConnectError:
         connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
         with patch("nats.aio.client.Client.connect", connect):
             try:
-                await relay._ensure_connected()
+                await relay._link.ensure_connected()
             except (TimeoutError, OSError) as exc:
                 assert isinstance(exc, RelayConnectError)
             else:
@@ -235,7 +235,7 @@ class TestConnectFailureRaisesRelayConnectError:
             patch("nats.aio.client.Client.connect", connect),
             pytest.raises(RelayConnectError) as exc_info,
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
         assert exc_info.value.__context__ is None
 
 
@@ -268,7 +268,7 @@ class TestAuthKwargsClearedOnConnectFailure:
             patch("nats.aio.client.Client.connect", connect),
             pytest.raises(RelayConnectError),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
         assert connect.await_args is not None
         expected = "s3cret-token"
@@ -287,7 +287,7 @@ class TestAuthKwargsClearedOnConnectFailure:
             auth=RelayAuth(token=_S3_BEARER),
             repo_name="test",
         )
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         held_auth_kwargs = {"token": "s3cret-token"}
@@ -298,9 +298,9 @@ class TestAuthKwargsClearedOnConnectFailure:
         connect = nc.connect = AsyncMock()
         with (
             auth_kwargs,
-            patch("biff.daemon.stores.nats_link.NatsClient", return_value=nc),
+            patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
         assert connect.await_args is not None
         expected = "s3cret-token"
@@ -317,7 +317,7 @@ async def test_a_relay_without_auth_dials_with_no_credentials() -> None:
         patch("nats.aio.client.Client.connect", connect),
         pytest.raises(RelayConnectError),
     ):
-        await relay._ensure_connected()
+        await relay._link.ensure_connected()
     assert connect.await_args is not None
     sent = connect.await_args.kwargs
     credentials = ("token", "nkeys_seed", "user_credentials")

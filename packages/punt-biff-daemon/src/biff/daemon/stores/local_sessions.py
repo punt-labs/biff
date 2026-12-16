@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 
 __all__ = ["LocalSessions"]
 
-logger = logging.getLogger(__name__)
+# The log lines carry the local relay's name, which operators and tests filter on.
+logger = logging.getLogger("biff.relay")
 
 
 class LocalSessions(LocalFiles):

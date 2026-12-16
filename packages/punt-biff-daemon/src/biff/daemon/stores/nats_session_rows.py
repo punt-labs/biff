@@ -12,7 +12,7 @@ from nats.js.errors import (
 )
 
 from biff.daemon.domain.session_edit import SessionChangedError
-from biff.daemon.stores.nats_link import NatsLink
+from biff.daemon.stores.nats_linked import NatsLinked
 from biff.wire.models import UserSession
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ _WRONG_LAST_SEQUENCE = 10071  # the JetStream error code for a stale revision
 _TRIES = 3  # a later heartbeat tick retries what these do not land
 
 
-class SessionRows(NatsLink):
+class SessionRows(NatsLinked):
     """The compare-and-set a NATS relay applies to a session row.
 
     A mixin of the relay: it needs the relay's connection and its request
@@ -48,9 +48,9 @@ class SessionRows(NatsLink):
         """
         kv_key = self._kv_key(edit.key)
         for _ in range(_TRIES):
-            _, kv = await self._ensure_connected()
+            _, kv = await self._link.ensure_connected()
             try:
-                entry = await self._tracked("kv.get", kv.get(kv_key))
+                entry = await self._link.tracked("kv.get", kv.get(kv_key))
             except (KeyNotFoundError, BucketNotFoundError):
                 return None
             if entry.value is None:
@@ -59,9 +59,9 @@ class SessionRows(NatsLink):
             updated = edit.change(existing)
             if updated is existing:
                 return existing
-            _, kv = await self._ensure_connected()  # re-anchor after the get
+            _, kv = await self._link.ensure_connected()  # re-anchor after the get
             try:
-                await self._tracked(
+                await self._link.tracked(
                     "kv.update",
                     kv.update(
                         kv_key, updated.model_dump_json().encode(), last=entry.revision

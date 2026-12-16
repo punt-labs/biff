@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Self, cast
 
 from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.errors import BadRequestError, NotFoundError
 
 from biff.daemon.stores.nats_missing import StoreMissingError
-from biff.daemon.stores.nats_naming import NatsNaming
 
 if TYPE_CHECKING:
     from nats.aio.client import Client as NatsClient
@@ -34,31 +33,51 @@ _INBOX_DUPLICATE_WINDOW_SECONDS = 15 * 60.0
 _WTMP_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
 
 
-class NatsProvision(NatsNaming):
+class NatsProvision:
     """Create the shared streams and buckets a relay uses, on a new connection.
 
-    A mixin of the relay: it needs the relay's resource names, declared below.
-    Shared infrastructure is never deleted and recreated; a config that differs
-    from what exists is used as it is.
+    The shared names derive from one stream prefix (DES-016).  Shared
+    infrastructure is never deleted and recreated; a config that differs from
+    what exists is used as it is.
     """
 
-    # No __slots__: this mixin rebinds the relay's connection state, which
-    # the final relay class owns, so the names cannot be declared empty here.
-
-    _stream_name: str
-    _kv_bucket: str
-    _wtmp_stream: str
-    _names_bucket: str
-    _wtmp_available: bool
+    _stream_prefix: str
     _setup: NatsSupport
 
-    async def _provision(
+    def __new__(cls, stream_prefix: str, setup: NatsSupport) -> Self:
+        """Create the provisioner of the resources named by *stream_prefix*."""
+        self = super().__new__(cls)
+        self._stream_prefix = stream_prefix
+        self._setup = setup
+        return self
+
+    @property
+    def stream_name(self) -> str:
+        """The shared inbox stream."""
+        return f"{self._stream_prefix}-inbox"
+
+    @property
+    def kv_bucket(self) -> str:
+        """The shared sessions bucket."""
+        return f"{self._stream_prefix}-sessions"
+
+    @property
+    def wtmp_stream(self) -> str:
+        """The shared session-history stream."""
+        return f"{self._stream_prefix}-wtmp"
+
+    @property
+    def names_bucket(self) -> str:
+        """The shared TTY-name reservations bucket."""
+        return f"{self._stream_prefix}-names"
+
+    async def provision(
         self, nc: NatsClient
     ) -> tuple[JetStreamContext, KeyValue, KeyValue]:
         """Provision JetStream, the KV buckets, and the inbox stream on *nc*.
 
-        Run under a timeout by :meth:`_open_connection` so a disconnected
-        connection cannot block relay callers indefinitely.
+        Run under a timeout by the link so a disconnected connection cannot
+        block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
         js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
@@ -68,20 +87,20 @@ class NatsProvision(NatsNaming):
         # TTL auto-purges truly stale entries.  Never delete-recreate
         # shared infrastructure; use the existing bucket on config
         # mismatch.
-        kv_config = self._setup.key_value_config(self._kv_bucket, _KV_MAX_BYTES)
+        kv_config = self._setup.key_value_config(self.kv_bucket, _KV_MAX_BYTES)
         try:
             kv = await setup.create_key_value(config=kv_config)
         except BadRequestError:
             logger.info(
                 "Shared KV bucket %s config differs, using as-is",
-                self._kv_bucket,
+                self.kv_bucket,
             )
-            kv = await setup.key_value(self._kv_bucket)
+            kv = await setup.key_value(self.kv_bucket)
 
         # Inbox stream — shared WORK_QUEUE with wildcard subjects
         # (DES-016).  Never delete-recreate shared infrastructure.
         stream_config = StreamConfig(
-            name=self._stream_name,
+            name=self.stream_name,
             subjects=[f"{self._stream_prefix}.*.inbox.>"],
             retention=RetentionPolicy.WORK_QUEUE,
             max_bytes=_STREAM_MAX_BYTES,
@@ -95,42 +114,41 @@ class NatsProvision(NatsNaming):
             # all, such as one whose subjects another stream holds: then fail
             # with the server's reason, not later reads with "missing".
             try:
-                await setup.stream_info(self._stream_name)
+                await setup.stream_info(self.stream_name)
             except NotFoundError as missing:
                 msg = (
-                    f"stream {self._stream_name} could not be created: "
+                    f"stream {self.stream_name} could not be created: "
                     f"{refused.description or refused}"
                 )
                 raise StoreMissingError(msg) from missing
             logger.info(
                 "Shared stream %s config differs, using as-is",
-                self._stream_name,
+                self.stream_name,
             )
 
         # KV bucket for TTY name reservations — shared across all repos (DES-035).
         # Separate from sessions: no repo prefix in keys, 1 MiB max.
-        names_config = self._setup.key_value_config(self._names_bucket, 1 * 1024 * 1024)
+        names_config = self._setup.key_value_config(self.names_bucket, 1 * 1024 * 1024)
         try:
             names_kv = await setup.create_key_value(config=names_config)
         except BadRequestError:
             logger.info(
                 "Shared names KV bucket %s config differs, using as-is",
-                self._names_bucket,
+                self.names_bucket,
             )
-            names_kv = await setup.key_value(self._names_bucket)
+            names_kv = await setup.key_value(self.names_bucket)
 
-        await self._provision_wtmp(js)
         return js, kv, names_kv
 
-    async def _provision_wtmp(self, js: JetStreamContext) -> None:
-        """Provision the shared wtmp stream, degrading gracefully on failure.
+    async def provision_wtmp(self, js: JetStreamContext) -> bool:
+        """Provision the shared wtmp stream; return whether session history exists.
 
-        Non-fatal: any provisioning failure disables wtmp but leaves
+        Non-fatal: any provisioning failure returns ``False`` but leaves
         core messaging fully operational.  Never delete-recreate
         shared infrastructure (DES-016).
         """
         wtmp_config = StreamConfig(
-            name=self._wtmp_stream,
+            name=self.wtmp_stream,
             subjects=[f"{self._stream_prefix}.*.wtmp.>"],
             retention=RetentionPolicy.LIMITS,
             max_bytes=_STREAM_MAX_BYTES,
@@ -138,24 +156,22 @@ class NatsProvision(NatsNaming):
         )
         try:
             await cast("JetStreamSetup", js).add_stream(config=wtmp_config)
-            self._wtmp_available = True
         except BadRequestError as exc:
             if "maximum number of streams" in str(exc):
                 # INFO: wtmp degrades gracefully (session history disabled),
                 # core messaging is unaffected — a background provisioning
                 # event that must stay off the CLI terminal.
                 logger.info("Wtmp stream unavailable: %s", exc)
-                self._wtmp_available = False
-            else:
-                # Shared stream config differs — use as-is.
-                logger.info(
-                    "Shared wtmp stream %s config differs, using as-is",
-                    self._wtmp_stream,
-                )
-                self._wtmp_available = True
+                return False
+            # Shared stream config differs — use as-is.
+            logger.info(
+                "Shared wtmp stream %s config differs, using as-is",
+                self.wtmp_stream,
+            )
         except Exception:
             # INFO: degrades gracefully; a background connect/reconnect event
             # that must not print into the interactive REPL.  The
             # traceback stays in biff.log for diagnosis.
             logger.info("Wtmp stream provisioning failed", exc_info=True)
-            self._wtmp_available = False
+            return False
+        return True

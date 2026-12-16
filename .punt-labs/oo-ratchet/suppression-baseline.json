@@ -30,7 +30,7 @@
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
       "noqa": 1
     },
-    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_link.py": {
+    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
       "noqa": 1
     },
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
@@ -58,5 +58,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T21:30:21Z"
+  "updated_at": "2026-12-16T23:44:56Z"
 }

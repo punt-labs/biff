@@ -78,7 +78,7 @@ async def test_a_shell_session_end_never_frees_a_name_that_changed_hands(
 
 def _nats(kv: MagicMock) -> NatsRelay:
     relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-    relay._ensure_names_kv = AsyncMock(return_value=kv)  # type: ignore[method-assign]
+    relay._link.ensure_names_kv = AsyncMock(return_value=kv)  # type: ignore[method-assign]
     return relay
 
 

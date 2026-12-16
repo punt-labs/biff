@@ -50,17 +50,17 @@ class NatsSessions(NatsTtyNames):
     async def update_session(self, session: UserSession) -> None:
         """Store session in KV using ``{user}.{tty}`` key."""
         kv_key = self._kv_key(build_session_key(session.user, session.tty))
-        _, kv = await self._ensure_connected()
-        await self._tracked(
+        _, kv = await self._link.ensure_connected()
+        await self._link.tracked(
             "kv.put", kv.put(kv_key, session.model_dump_json().encode())
         )
 
     async def get_session(self, session_key: str) -> UserSession | None:
         """Read a single session from KV by ``{user}:{tty}`` key."""
         kv_key = self._kv_key(session_key)
-        _, kv = await self._ensure_connected()
+        _, kv = await self._link.ensure_connected()
         try:
-            entry = await self._tracked("kv.get", kv.get(kv_key))
+            entry = await self._link.tracked("kv.get", kv.get(kv_key))
             if entry.value is None:
                 return None
             return UserSession.model_validate_json(entry.value)
@@ -168,13 +168,13 @@ class NatsSessions(NatsTtyNames):
 
     async def _discover_repos_for_org_inner(self, org: str) -> frozenset[str]:
         """Inner implementation — may raise on NATS errors."""
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         kv_stream = f"KV_{self._kv_bucket}"
         kv_prefix = f"$KV.{self._kv_bucket}."
         # org = "punt-labs", repos are keyed as "punt-labs__biff.user.tty"
         # Filter: $KV.biff-sessions.punt-labs__> matches all repos under this org
         org_filter = f"{kv_prefix}{org}__>"
-        info = await self._tracked(
+        info = await self._link.tracked(
             "stream_info",
             js.stream_info(kv_stream, subjects_filter=org_filter),
         )
@@ -212,11 +212,11 @@ class NatsSessions(NatsTtyNames):
 
     async def _get_sessions_for_repo_inner(self, repo: str) -> list[UserSession]:
         """Inner implementation — may raise on NATS errors."""
-        js, kv = await self._ensure_connected()
+        js, kv = await self._link.ensure_connected()
         kv_stream = f"KV_{self._kv_bucket}"
         kv_prefix = f"$KV.{self._kv_bucket}."
         repo_filter = f"{kv_prefix}{repo}.>"
-        info = await self._tracked(
+        info = await self._link.tracked(
             "stream_info",
             js.stream_info(kv_stream, subjects_filter=repo_filter),
         )
@@ -247,7 +247,7 @@ class NatsSessions(NatsTtyNames):
     async def delete_session(self, session_key: str) -> None:
         """Remove a session from KV storage and its inbox consumer."""
         kv_key = self._kv_key(session_key)
-        js, kv = await self._ensure_connected()
+        js, kv = await self._link.ensure_connected()
         with suppress(KeyNotFoundError, BucketNotFoundError):
             await kv.delete(kv_key)
         # Delete the per-session inbox consumer.  fetch() already deletes

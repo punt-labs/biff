@@ -2699,6 +2699,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.54,
+    "max_complexity": 6.0,
+    "avg_complexity": 2.62,
+    "module_size": 204.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_deliver.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 2.29,
@@ -2734,7 +2744,7 @@
     "avg_params": 2.43,
     "max_complexity": 9.0,
     "avg_complexity": 3.71,
-    "module_size": 116.0,
+    "module_size": 117.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2751,10 +2761,20 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_link.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.35,
+    "avg_params": 0.44,
     "max_complexity": 9.0,
-    "avg_complexity": 3.35,
-    "module_size": 242.0,
+    "avg_complexity": 3.44,
+    "module_size": 98.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/stores/nats_linked.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 17.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2781,10 +2801,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 0.57,
     "max_complexity": 6.0,
-    "avg_complexity": 5.0,
-    "module_size": 97.0,
+    "avg_complexity": 2.14,
+    "module_size": 106.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2921,10 +2941,10 @@
   },
   "packages/punt-biff-daemon/src/biff/nats_relay/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.4,
+    "avg_params": 0.38,
     "max_complexity": 6.0,
-    "avg_complexity": 2.2,
-    "module_size": 91.0,
+    "avg_complexity": 1.62,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

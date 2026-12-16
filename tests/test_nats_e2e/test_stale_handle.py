@@ -28,26 +28,26 @@ class TestStaleHandleRecovery:
         )
 
         # Warm the cache — first call provisions infrastructure.
-        js1, kv1 = await relay._ensure_connected()
+        js1, kv1 = await relay._link.ensure_connected()
         assert js1 is not None
         assert kv1 is not None
-        assert relay._nc is not None
-        assert not relay._nc.is_closed
+        assert relay._link._nc is not None
+        assert not relay._link._nc.is_closed
 
         # Simulate connection death: close _nc without clearing _js/_kv.
         # This is exactly what happens when the TCP connection drops —
         # nats-py sets is_closed=True but the relay's cached handles persist.
-        nc_old = relay._nc
+        nc_old = relay._link._nc
         await nc_old.close()
         assert nc_old.is_closed
         # The disconnected_cb may have cleared _js/_kv, but even if not,
         # the fast-path guard in _ensure_connected() must catch it.
 
         # Next call must reconnect, not return stale handles.
-        js2, kv2 = await relay._ensure_connected()
+        js2, kv2 = await relay._link.ensure_connected()
         assert js2 is not None
         assert kv2 is not None
-        nc_new = relay._nc
+        nc_new = relay._link._nc
         assert nc_new is not None
         assert not nc_new.is_closed
 
@@ -71,17 +71,19 @@ class TestStaleHandleRecovery:
         )
 
         # Warm the cache.
-        await relay._ensure_connected()
-        assert relay._nc is not None
+        await relay._link.ensure_connected()
+        assert relay._link._nc is not None
 
         # Kill the connection.
-        await relay._nc.close()
+        await relay._link._nc.close()
 
         # Fire 5 concurrent reconnects — all should get the same connection.
-        results = await asyncio.gather(*[relay._ensure_connected() for _ in range(5)])
+        results = await asyncio.gather(
+            *[relay._link.ensure_connected() for _ in range(5)]
+        )
 
         # All callers got handles backed by the same single connection.
-        nc = relay._nc
+        nc = relay._link._nc
         assert nc is not None
         assert not nc.is_closed
         for js, kv in results:

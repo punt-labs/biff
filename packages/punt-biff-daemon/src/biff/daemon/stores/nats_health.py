@@ -248,7 +248,7 @@ class ConnectionHealth:
 
         Only for wedge-gating purposes — bumps :attr:`consecutive_timeouts`,
         which the force-reconnect gate reads.  Callers on a superseded
-        client (owner mismatch in ``_tracked``) must not reach this method,
+        client (owner mismatch in ``NatsLink.tracked``) must not reach this method,
         since it is not their wedge episode to attribute — but the timeout
         is still real and must still reach :meth:`record_timeout_attempt`,
         which every caller reaches unconditionally.
@@ -274,7 +274,7 @@ class ConnectionHealth:
         """Bump the cumulative timeout counter. Called for every real timeout.
 
         Unlike :meth:`record_timeout`, this is unconditional — a timeout on
-        a superseded client (owner mismatch in ``_tracked``) still re-raises
+        a superseded client (owner mismatch in ``NatsLink.tracked``) still re-raises
         to the caller as a real timeout, and must still count toward the
         measurable rate, even though it isn't this connection's
         wedge episode to attribute for gating purposes.

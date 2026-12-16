@@ -55,8 +55,27 @@ async def test_a_heartbeat_for_a_missing_session_warns_once(
     assert caplog.text.count("Heartbeat found no session") == 1
 
 
+async def test_a_heartbeat_warning_is_logged_under_the_relay_name(
+    relay: LocalRelay, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        await relay.heartbeat("kai:ab12")
+    (record,) = caplog.records
+    assert record.name == "biff.relay"
+
+
 async def test_a_corrupt_sessions_file_reads_as_no_sessions(
     relay: LocalRelay, tmp_path: Path
 ) -> None:
     (tmp_path / "sessions.json").write_text("{not json")
     assert await relay.get_sessions() == []
+
+
+async def test_a_corrupt_sessions_file_is_logged_under_the_relay_name(
+    relay: LocalRelay, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "sessions.json").write_text("{not json")
+    with caplog.at_level(logging.WARNING):
+        await relay.get_sessions()
+    (record,) = caplog.records
+    assert record.name == "biff.relay"

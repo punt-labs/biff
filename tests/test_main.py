@@ -687,7 +687,9 @@ class TestNatsErrorStaysOffTerminal:
             _suppress_nats_noise()
 
             relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-            on_error = relay._connection_callbacks(relay._generation)["error_cb"]
+            on_error = relay._link._connection_callbacks(relay._link._generation)[
+                "error_cb"
+            ]
 
             # A real transient error — raised so it carries a traceback.
             try:

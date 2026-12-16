@@ -22,33 +22,45 @@ def _js(add_stream: AsyncMock) -> MagicMock:
 
 
 async def test_the_wtmp_stream_is_available_once_it_is_created() -> None:
-    relay = _relay()
-    await relay._provision_wtmp(_js(AsyncMock()))
-    assert relay._wtmp_available is True
+    provisioner = _relay()._link._provisioner
+    assert await provisioner.provision_wtmp(_js(AsyncMock())) is True
 
 
 async def test_a_wtmp_stream_that_differs_from_the_existing_one_is_used_as_it_is() -> (
     None
 ):
-    relay = _relay()
-    await relay._provision_wtmp(_js(AsyncMock(side_effect=BadRequestError())))
-    assert relay._wtmp_available is True
+    provisioner = _relay()._link._provisioner
+    exists = _js(AsyncMock(side_effect=BadRequestError()))
+    assert await provisioner.provision_wtmp(exists) is True
 
 
 async def test_a_full_account_leaves_history_off_and_messaging_on() -> None:
-    relay = _relay()
+    provisioner = _relay()._link._provisioner
     full = BadRequestError()
     full.description = "maximum number of streams reached"
-    relay._wtmp_available = True
-    await relay._provision_wtmp(_js(AsyncMock(side_effect=full)))
-    assert relay._wtmp_available is False
+    assert await provisioner.provision_wtmp(_js(AsyncMock(side_effect=full))) is False
 
 
 async def test_any_other_wtmp_failure_leaves_history_off() -> None:
+    provisioner = _relay()._link._provisioner
+    down = _js(AsyncMock(side_effect=OSError("down")))
+    assert await provisioner.provision_wtmp(down) is False
+
+
+async def test_a_new_relay_keeps_no_history_until_it_provisions() -> None:
+    assert _relay()._link.wtmp_available is False
+
+
+async def test_the_link_keeps_whether_history_was_provisioned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     relay = _relay()
-    relay._wtmp_available = True
-    await relay._provision_wtmp(_js(AsyncMock(side_effect=OSError("down"))))
-    assert relay._wtmp_available is False
+    handles = (_js(AsyncMock()), MagicMock(), MagicMock())
+    monkeypatch.setattr(
+        relay._link._provisioner, "provision", AsyncMock(return_value=handles)
+    )
+    await relay._link._provision(MagicMock())
+    assert relay._link.wtmp_available is True
 
 
 async def test_the_inbox_stream_is_created_with_the_work_queue_filter() -> None:
@@ -59,7 +71,7 @@ async def test_the_inbox_stream_is_created_with_the_work_queue_filter() -> None:
     js.add_stream = AsyncMock()
     nc = MagicMock()
     nc.jetstream = MagicMock(return_value=js)
-    await relay._provision(nc)
+    await relay._link._provisioner.provision(nc)
     configs = [call.kwargs["config"] for call in js.add_stream.await_args_list]
     inbox = next(c for c in configs if c.name == "t-inbox")
     assert inbox.subjects == ["t.*.inbox.>"]

@@ -14,8 +14,8 @@ from biff.wire.models import RelayConnectError
 def _failing_relay(monkeypatch: pytest.MonkeyPatch) -> NatsRelay:
     relay = NatsRelay(url="nats://localhost:4222", repo_name="r")
     monkeypatch.setattr(
-        relay,
-        "_live_nc_or_reconnect",
+        relay._link,
+        "live_nc_or_reconnect",
         AsyncMock(side_effect=RelayConnectError("Relay connection failed: host")),
     )
     return relay

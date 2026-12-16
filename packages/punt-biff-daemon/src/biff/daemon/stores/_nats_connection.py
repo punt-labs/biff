@@ -10,6 +10,7 @@ from nats.js.api import KeyValueConfig
 
 from biff.daemon.domain.relay_port import SESSION_TTL_SECONDS
 
+# The log lines carry the relay's name, which operators and tests filter on.
 _logger = logging.getLogger("biff.nats_relay")
 
 

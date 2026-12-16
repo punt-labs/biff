@@ -156,7 +156,7 @@ class TestAFailedInboxPokeIsLoggedPerEpisode:
                 raise ConnectionError(msg)
             return MagicMock(publish=AsyncMock())
 
-        relay._live_nc_or_reconnect = live_client  # type: ignore[method-assign]
+        relay._link.live_nc_or_reconnect = live_client  # type: ignore[method-assign]
         with caplog.at_level(logging.INFO, logger="biff.nats_relay"):
             for _ in range(3):
                 await relay.mark_read_user_inbox("kai", [uuid.uuid4()])

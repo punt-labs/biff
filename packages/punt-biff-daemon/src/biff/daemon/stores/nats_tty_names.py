@@ -41,7 +41,7 @@ class NatsTtyNames(SessionRows):
         Returns ``True`` on success, ``False`` if the name is already taken.
         """
         self._validate_user(user)
-        names_kv = await self._ensure_names_kv()
+        names_kv = await self._link.ensure_names_kv()
         key = f"{user}.{name}"
         try:
             await names_kv.create(key, session_key.encode())
@@ -52,7 +52,7 @@ class NatsTtyNames(SessionRows):
     async def release_tty_name(self, user: str, name: str) -> None:
         """Release a TTY name reservation."""
         self._validate_user(user)
-        names_kv = await self._ensure_names_kv()
+        names_kv = await self._link.ensure_names_kv()
         key = f"{user}.{name}"
         with suppress(KeyNotFoundError, BucketNotFoundError):
             await names_kv.delete(key)
@@ -64,7 +64,7 @@ class NatsTtyNames(SessionRows):
         moved, so a name that changed hands after the check is never freed.
         """
         self._validate_user(user)
-        names = await self._ensure_names_kv()
+        names = await self._link.ensure_names_kv()
         key = f"{user}.{name}"
         try:
             entry = await names.get(key)
@@ -88,7 +88,7 @@ class NatsTtyNames(SessionRows):
         # WARNING these would clear the CLI's stderr floor and print into the
         # interactive REPL; at INFO biff.log keeps the detail.
         self._validate_user(user)
-        names_kv = await self._ensure_names_kv()
+        names_kv = await self._link.ensure_names_kv()
         key = f"{user}.{name}"
         try:
             entry = await names_kv.get(key)
@@ -106,7 +106,7 @@ class NatsTtyNames(SessionRows):
     async def get_tty_reservation_owner(self, user: str, name: str) -> str | None:
         """Return the session key that holds *name*, or ``None``."""
         self._validate_user(user)
-        names_kv = await self._ensure_names_kv()
+        names_kv = await self._link.ensure_names_kv()
         key = f"{user}.{name}"
         try:
             entry = await names_kv.get(key)
@@ -121,7 +121,7 @@ class NatsTtyNames(SessionRows):
         ``$KV.{names_bucket}.{user}.{tty_name}``.
         """
         self._validate_user(user)
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         kv_prefix = f"$KV.{self._names_bucket}."
         user_filter = f"{kv_prefix}{user}.>"
         try:
@@ -163,7 +163,7 @@ class NatsTtyNames(SessionRows):
         gone, this hint is not), so a resumed session reclaims its prior
         ``ttyN``.  Shares the names bucket's 3-day TTL.
         """
-        names_kv = await self._ensure_names_kv()
+        names_kv = await self._link.ensure_names_kv()
         try:
             entry = await names_kv.get(self._sid_hint_key(user, session_id))
             return entry.value.decode() if entry.value else None
@@ -180,5 +180,5 @@ class NatsTtyNames(SessionRows):
         error = validate_reclaimable_name(name)
         if error is not None:
             raise ValueError(error)
-        kv = await self._ensure_names_kv()
+        kv = await self._link.ensure_names_kv()
         await kv.put(self._sid_hint_key(user, session_id), name.encode())

@@ -23,20 +23,25 @@ only — zero consumers created (DES-015).
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from contextlib import suppress
-from typing import Self, TypedDict, Unpack
+from typing import TYPE_CHECKING, Self, TypedDict, Unpack
 
 from nats.js.errors import NotFoundError
 
 from biff.daemon.stores.nats_connection import NatsSupport
+from biff.daemon.stores.nats_connector import NatsTarget
 from biff.daemon.stores.nats_health import ConnectionHealth
 from biff.daemon.stores.nats_inbox import NatsInbox
+from biff.daemon.stores.nats_link import NatsLink
 from biff.daemon.stores.nats_missing import MissingStore
+from biff.daemon.stores.nats_provision import NatsProvision
 from biff.daemon.stores.nats_sessions import NatsSessions
 from biff.daemon.stores.nats_wtmp_wall import NatsHistory, NatsWall
 from biff.wire.models import RelayAuth
+
+if TYPE_CHECKING:
+    from nats.aio.client import Client as NatsClient
 
 __all__ = ["NatsRelay"]
 
@@ -61,10 +66,12 @@ class NatsRelay(NatsInbox, NatsSessions, NatsHistory, NatsWall):
     """NATS-backed relay with JetStream messages and KV sessions.
 
     Each concern of the :class:`~biff.daemon.domain.relay_port.Relay` protocol
-    is a mixin in ``biff.daemon.stores``: the connection
-    (:class:`~biff.daemon.stores.nats_link.NatsLink`), delivery, the inbox, the
-    session rows, tty names, session history and the wall.  This class holds
-    the state they share and ends the relay's use.  All infrastructure (KV
+    is a mixin in ``biff.daemon.stores``: delivery, the inbox, the session
+    rows, tty names, session history and the wall.  The connection is not a
+    mixin: this class owns one
+    :class:`~biff.daemon.stores.nats_link.NatsLink` and the mixins reach the
+    connection through it.  This class holds the state they share and ends the
+    relay's use.  All infrastructure (KV
     bucket, stream) is provisioned lazily on the first method call.  Repeated
     calls are idempotent.
     """
@@ -89,32 +96,31 @@ class NatsRelay(NatsInbox, NatsSessions, NatsHistory, NatsWall):
             raise ValueError(msg)
         self = super().__new__(cls)
         self._repo_name = repo_name = options.get("repo_name", "_default")
-        self._url = url
-        self._auth = auth
-        self._tls_handshake_first = options.get("tls_handshake_first", False)
-        self._name = options.get("name", "biff")
+        self._setup = NatsSupport()
+        self._health = ConnectionHealth(url)
         # Shared resource names (DES-016) -- constant across repos.
         # stream_prefix allows tests to isolate from production streams.
-        self._stream_name = f"{stream_prefix}-inbox"
-        self._kv_bucket = f"{stream_prefix}-sessions"
-        self._wtmp_stream = f"{stream_prefix}-wtmp"
+        provisioner = NatsProvision(stream_prefix, self._setup)
+        self._link = NatsLink(
+            NatsTarget(
+                url=url,
+                auth=auth,
+                name=options.get("name", "biff"),
+                tls_handshake_first=options.get("tls_handshake_first", False),
+            ),
+            provisioner,
+            self._health,
+            self._setup,
+        )
+        self._stream_name = provisioner.stream_name
+        self._kv_bucket = provisioner.kv_bucket
+        self._wtmp_stream = provisioner.wtmp_stream
+        self._names_bucket = provisioner.names_bucket
         # Subject prefixes -- repo-specific within shared streams.
         self._stream_prefix = stream_prefix
         self._subject_prefix = f"{stream_prefix}.{repo_name}.inbox"
         self._wtmp_prefix = f"{stream_prefix}.{repo_name}.wtmp"
-        self._names_bucket = f"{stream_prefix}-names"
-        self._nc = None
         self._fetches = set()
-        self._js = None
-        self._kv = None
-        self._names_kv = None
-        self._closed = False
-        self._connect_lock = asyncio.Lock()
-        self._wtmp_available = False
-        self._health = ConnectionHealth(url)
-        self._setup = NatsSupport()
-        self._generation = 0
-        self._reconnect_epoch = 0
         self._missing = MissingStore(logger)
         self._heartbeat_missing_warned = set()
         return self
@@ -129,6 +135,19 @@ class NatsRelay(NatsInbox, NatsSessions, NatsHistory, NatsWall):
         """Cumulative tracked-request timeouts since server start."""
         return self._health.total_timeouts
 
+    @property
+    def connection_generation(self) -> int:
+        """Monotonic per-dial token — bumps once per *new* client."""
+        return self._link.generation
+
+    async def get_nc(self) -> NatsClient:
+        """Return the raw NATS client, connecting if necessary."""
+        return await self._link.get_nc()
+
+    async def flush(self, *, timeout: int = 2) -> None:
+        """Flush pending NATS publishes to the server."""
+        await self._link.flush(timeout=timeout)
+
     async def purge_data(self) -> None:
         """Purge this repo's data from shared streams without deleting infrastructure.
 
@@ -141,7 +160,7 @@ class NatsRelay(NatsInbox, NatsSessions, NatsHistory, NatsWall):
         consumer via ``kv.watch()`` — those leak on long-lived
         connections.
         """
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         kv_stream = f"KV_{self._kv_bucket}"
         kv_subject = f"$KV.{self._kv_bucket}.{self._repo_name}.>"
         with suppress(NotFoundError):
@@ -158,23 +177,8 @@ class NatsRelay(NatsInbox, NatsSessions, NatsHistory, NatsWall):
     async def close(self) -> None:
         """Close the NATS connection and release resources — permanently.
 
-        Sets the terminal ``_closed`` flag :meth:`_live_nc_or_reconnect`
-        and :meth:`_ensure_connected` check: nothing redials after this
-        call, unlike a wedge teardown.
-
-        Holds ``_connect_lock`` for the same reason :meth:`_ensure_connected`
-        does: a reconnect racing this call must not install a client after
-        ``close()`` has already run, and the *only* way to guarantee that
-        ordering — rather than hoping ``self._nc is None`` happens to read
-        back correctly — is for the two to serialize on the same lock.
-        Whichever acquires it first completes fully (a reconnect already
-        in flight finishes and is then torn down cleanly by ``close()``
-        right here; a reconnect that arrives after sees ``_closed`` set
-        inside the lock and never dials at all).
+        Waits for the mail a fetch has consumed, then closes the link, after
+        which nothing redials (see :meth:`NatsLink.close`).
         """
         await self._settle_fetches(_FETCH_SETTLE_TIMEOUT)
-        async with self._connect_lock:
-            self._closed = True
-            if self._nc is not None:
-                await NatsSupport.close(self._nc)
-                self._nc = self._js = self._kv = self._names_kv = None
+        await self._link.close()

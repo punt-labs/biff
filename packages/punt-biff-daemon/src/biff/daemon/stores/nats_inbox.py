@@ -37,7 +37,7 @@ class NatsInbox(InboxFetch):
 
     async def fetch(self, session_key: str) -> list[Message]:
         """Pull and ack all messages — WORK_QUEUE deletes them on ack."""
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         return await self._fetch_from_subject(
             js,
             subject=self._subject_for_key(session_key),
@@ -53,7 +53,7 @@ class NatsInbox(InboxFetch):
     async def fetch_user_inbox(self, user: str) -> list[Message]:
         """Pull and ack all messages from the user's broadcast inbox."""
         self._validate_user(user)
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         return await self._fetch_from_subject(
             js,
             subject=self._user_subject(user),
@@ -76,14 +76,14 @@ class NatsInbox(InboxFetch):
         Uses ``stream_info()`` with subject filters — zero consumers
         created (DES-015).
         """
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         user = session_key.split(":")[0]
         tty_subject = self._subject_for_key(session_key)
         user_subject = self._user_subject(user)
 
         tty_count = user_count = 0
         try:
-            tty_info = await self._tracked(
+            tty_info = await self._link.tracked(
                 "stream_info",
                 js.stream_info(self._stream_name, subjects_filter=tty_subject),
             )
@@ -91,16 +91,16 @@ class NatsInbox(InboxFetch):
                 tty_count = tty_info.state.subjects.get(tty_subject, 0)
         except NotFoundError as exc:
             self._require_stream(exc)
-        # Re-anchor to the current connection: the first _tracked's await
+        # Re-anchor to the current connection: the first tracked call's await
         # may have let a concurrent loop rebuild self._nc, leaving `js`
         # stale.  Fast path returns cached handles, so `owner = self._nc` at
-        # _tracked entry matches the connection this awaitable runs on.
+        # tracked entry matches the connection this awaitable runs on.
         # Keep this outside the try so a rebuild raising BucketNotFoundError (a
         # NotFoundError subclass) surfaces as a provisioning failure instead of
         # being swallowed into a tty_count-only undercount.
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         try:
-            user_info = await self._tracked(
+            user_info = await self._link.tracked(
                 "stream_info",
                 js.stream_info(self._stream_name, subjects_filter=user_subject),
             )
@@ -134,9 +134,9 @@ class NatsInbox(InboxFetch):
             self._subject_for_key(session_key),
             self._user_subject(session_key.split(":")[0]),
         ):
-            js, _ = await self._ensure_connected()
+            js, _ = await self._link.ensure_connected()
             try:
-                raw = await self._tracked(
+                raw = await self._link.tracked(
                     "get_last_msg", js.get_last_msg(self._stream_name, subject)
                 )
             except NotFoundError as exc:

@@ -15,8 +15,10 @@ def _wired(monkeypatch: pytest.MonkeyPatch) -> tuple[NatsRelay, MagicMock, Magic
     relay = NatsRelay(url="tls://fake:4222", repo_name="test", stream_prefix="t")
     js = MagicMock()
     names = MagicMock()
-    monkeypatch.setattr(relay, "_ensure_connected", AsyncMock(return_value=(js, None)))
-    monkeypatch.setattr(relay, "_ensure_names_kv", AsyncMock(return_value=names))
+    monkeypatch.setattr(
+        relay._link, "ensure_connected", AsyncMock(return_value=(js, None))
+    )
+    monkeypatch.setattr(relay._link, "ensure_names_kv", AsyncMock(return_value=names))
     return relay, js, names
 
 

@@ -274,7 +274,7 @@ class TestTalkNotificationToKey:
         )
         nc = AsyncMock()
         nc.is_closed = False
-        relay._nc = nc
+        relay._link._nc = nc
         return relay, nc
 
     @staticmethod

@@ -151,8 +151,8 @@ class NatsNaming:
         Deliberately **not** ``{stream_prefix}.{repo}.inbox.notify.{user}``,
         the shape this originally shipped with: the durable inbox stream is
         provisioned with the wildcard filter
-        ``{stream_prefix}.*.inbox.>`` (:meth:`_provision`), and that pattern
-        matches *any* subject with ``inbox`` as its third token, poke
+        ``{stream_prefix}.*.inbox.>`` (:meth:`NatsProvision.provision`), and that
+        pattern matches *any* subject with ``inbox`` as its third token, poke
         subject included.  A poke published on such a subject is silently
         captured into the shared JetStream WORK_QUEUE stream — no
         consumer ever reads it, retention has no ``max_age``/``max_msgs``

@@ -84,7 +84,7 @@ class TestWedgeOnsetRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -96,8 +96,8 @@ class TestWedgeOnsetRecovery:
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         for _ in range(3):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
-        result = await relay._tracked("stream_info", _ok())
+                await relay._link.tracked("stream_info", _timeout())
+        result = await relay._link.tracked("stream_info", _ok())
 
         assert result == "ok"
         onsets = _onset_records(caplog)
@@ -111,7 +111,7 @@ class TestWedgeOnsetRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -119,7 +119,7 @@ class TestWedgeOnsetRecovery:
 
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         with pytest.raises(TimeoutError):
-            await relay._tracked("kv.get", _timeout())
+            await relay._link.tracked("kv.get", _timeout())
 
         (onset,) = _onset_records(caplog)
         message = onset.getMessage()
@@ -191,7 +191,7 @@ class TestWedgeOnsetRecovery:
         # connection is healthy.  It must record success and clear the wedge,
         # not bypass tracking and let last_ok/counter go stale.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -199,14 +199,14 @@ class TestWedgeOnsetRecovery:
 
         for _ in range(2):
             with pytest.raises(TimeoutError):
-                await relay._tracked("kv.get", _timeout())
+                await relay._link.tracked("kv.get", _timeout())
         assert relay._health.consecutive_timeouts == 2
 
         async def _not_found() -> str:
             raise KeyNotFoundError
 
         with pytest.raises(KeyNotFoundError):
-            await relay._tracked("kv.get", _not_found())
+            await relay._link.tracked("kv.get", _not_found())
 
         assert relay._health.consecutive_timeouts == 0  # wedge cleared
         assert relay._health._wedge_onset_at is None  # no lingering onset
@@ -219,7 +219,7 @@ class TestWedgeOnsetRecovery:
         # connection: the put must be tracked so the wedge is visible, not
         # silently swallowed while the get emits a false recovery.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         entry = MagicMock()
@@ -228,7 +228,7 @@ class TestWedgeOnsetRecovery:
         kv.get = AsyncMock(return_value=entry)
         kv.update = AsyncMock(side_effect=TimeoutError)
         js = MagicMock()
-        relay._ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
+        relay._link.ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
 
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         with pytest.raises(TimeoutError):
@@ -379,13 +379,13 @@ class TestNoContentLeak:
     ) -> None:
         hidden = "SECRET_BODY_do_not_log_me_9f3a"
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         js = MagicMock()
         js.publish = AsyncMock(side_effect=TimeoutError)
         kv = MagicMock()
-        relay._ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
+        relay._link.ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
 
         message = Message(from_user="kai", to_user="eric", body=hidden)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)

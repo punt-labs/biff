@@ -35,12 +35,12 @@ async def relay(nats_server: str) -> AsyncIterator[NatsRelay]:
     # Aggressive cleanup: delete shared infrastructure.
     # purge_data() alone leaves consumers, which can interfere
     # with WORK_QUEUE delivery in subsequent tests.
-    if r._nc is not None and r._js is not None:
+    if r._link._nc is not None and r._link._js is not None:
         for name in (r._stream_name, r._wtmp_stream):
             with suppress(Exception):
-                await r._js.delete_stream(name)
+                await r._link._js.delete_stream(name)
         with suppress(Exception):
-            await r._js.delete_key_value(r._kv_bucket)  # pyright: ignore[reportUnknownMemberType]
+            await r._link._js.delete_key_value(r._kv_bucket)  # pyright: ignore[reportUnknownMemberType]
     await r.close()
 
 

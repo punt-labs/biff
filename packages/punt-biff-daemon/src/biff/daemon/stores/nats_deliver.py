@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from biff.daemon.stores.channel_check_pending import CheckRefusal, PendingCheck
 from biff.daemon.stores.channel_check_wire import CheckWire
-from biff.daemon.stores.nats_link import NatsLink
+from biff.daemon.stores.nats_linked import NatsLinked
 
 if TYPE_CHECKING:
     from biff.wire.models import Message
@@ -19,7 +19,7 @@ __all__ = ["NatsDeliver"]
 logger = logging.getLogger("biff.nats_relay")
 
 
-class NatsDeliver(NatsLink):
+class NatsDeliver(NatsLinked):
     """Publish a message to its JetStream subject and wake the recipient.
 
     A mixin of the relay: it needs the relay's connection and subject names.
@@ -43,18 +43,18 @@ class NatsDeliver(NatsLink):
         seconds with :meth:`PendingCheck.confirmed`.
         """
         subject = self.channel_check_subject(session_key)
-        return await PendingCheck.start(await self.get_nc(), subject, session_key)
+        return await PendingCheck.start(await self._link.get_nc(), subject, session_key)
 
     async def publish_channel_check_ack(
         self, reply: str, session_key: str, token: str
     ) -> None:
         """Tell the doctor listening on *reply* that *session_key* saw the check."""
-        wire = CheckWire(await self._live_nc_or_reconnect())
+        wire = CheckWire(await self._link.live_nc_or_reconnect())
         await wire.acknowledge(reply, session_key, token)
 
     async def publish_channel_check_refusal(self, reply: str, reason: str) -> None:
         """Tell the doctor listening on *reply* why its request was refused."""
-        wire = CheckWire(await self._live_nc_or_reconnect())
+        wire = CheckWire(await self._link.live_nc_or_reconnect())
         await wire.refuse(reply, CheckRefusal(reason).to_payload())
 
     async def deliver(
@@ -96,13 +96,13 @@ class NatsDeliver(NatsLink):
         """
         self._validate_user(message.from_user)
         sender_key = self._validated_sender_key(sender_key, message.from_user)
-        js, _ = await self._ensure_connected()
+        js, _ = await self._link.ensure_connected()
         headers = {"Nats-Msg-Id": str(message.id)}
 
         if ":" in message.to_user:
             # Targeted delivery — TTY subject
             subject = self._subject_for_key(message.to_user, target_repo=target_repo)
-            await self._tracked(
+            await self._link.tracked(
                 "publish",
                 js.publish(
                     subject, message.model_dump_json().encode(), headers=headers
@@ -116,7 +116,7 @@ class NatsDeliver(NatsLink):
                 subject = f"{self._stream_prefix}.{repo}.inbox.{message.to_user}"
             else:
                 subject = self._user_subject(message.to_user)
-            await self._tracked(
+            await self._link.tracked(
                 "publish",
                 js.publish(
                     subject, message.model_dump_json().encode(), headers=headers
@@ -129,7 +129,7 @@ class NatsDeliver(NatsLink):
             # JetStream publish above already succeeded), and identical in
             # shape to the pre-existing targeted-message poke below — but
             # "never blocks" overstates it: both pokes resolve their client
-            # via _live_nc_or_reconnect, whose reconnect fall-through is
+            # via live_nc_or_reconnect, whose reconnect fall-through is
             # bounded by _NOTIFY_RECONNECT_TIMEOUT (3s), not zero, when the
             # cached client is gone. Moving either poke onto a background
             # task would make the "never blocks" claim literally true, but
@@ -162,7 +162,7 @@ class NatsDeliver(NatsLink):
         Best-effort: failures are logged at debug level and never
         propagate — the JetStream delivery (the critical path) has
         already succeeded.  Resolves the client via
-        :meth:`_live_nc_or_reconnect` rather than reading ``self._nc``
+        :meth:`NatsLink.live_nc_or_reconnect` rather than reading ``self._nc``
         directly, so a poke issued right after a client rebuild (the
         cached client discarded, not yet re-dialed) reconnects and still
         publishes instead of silently no-opping on the stale reference.
@@ -170,7 +170,7 @@ class NatsDeliver(NatsLink):
         if ":" not in to_user:
             return
         try:
-            nc = await self._live_nc_or_reconnect()
+            nc = await self._link.live_nc_or_reconnect()
             if message is not None:
                 data: dict[str, str] = {
                     "from": message.from_user,
@@ -192,7 +192,7 @@ class NatsDeliver(NatsLink):
         """Publish a payload-less wake poke for a broadcast message (DES-062).
 
         Mirrors :meth:`_publish_talk_notification`'s error discipline
-        exactly: resolve the client via :meth:`_live_nc_or_reconnect` and never
+        exactly: resolve the client via :meth:`NatsLink.live_nc_or_reconnect` and never
         propagate a failure, since
         the JetStream delivery in :meth:`deliver` — the critical path —
         has already succeeded by the time this runs.  The poke carries no
@@ -201,7 +201,7 @@ class NatsDeliver(NatsLink):
         recomputes the unread count on its own next pass.
         """
         await self._setup.poke(
-            self._live_nc_or_reconnect,
+            self._link.live_nc_or_reconnect,
             lambda: self.inbox_notify_subject(repo, user),
             f"Inbox wake poke in {repo}",
         )

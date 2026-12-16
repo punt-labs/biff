@@ -161,7 +161,7 @@ class TestFetch:
         """
         key = f"eric:{_ERIC_TTY}"
         subject = relay._subject_for_key(key)
-        js, _ = await relay._ensure_connected()
+        js, _ = await relay._link.ensure_connected()
         await js.publish(subject, b"not a message")
         await relay.deliver(Message(from_user="kai", to_user=key, body="valid"))
         assert [m.body for m in await relay.fetch(key)] == ["valid"]
@@ -601,10 +601,10 @@ class TestPublishRebuildRobustness:
         await nc.close()
         # Let biff's own closed_cb (_on_closed) clear _nc/_js/_kv/_names_kv.
         for _ in range(50):
-            if relay._nc is None:
+            if relay._link._nc is None:
                 break
             await asyncio.sleep(0.05)
-        assert relay._nc is None  # precondition: the rebuild actually happened
+        assert relay._link._nc is None  # precondition: the rebuild actually happened
 
     async def test_talk_notification_publishes_after_rebuild(
         self, relay: NatsRelay, second_relay: NatsRelay
@@ -628,7 +628,7 @@ class TestPublishRebuildRobustness:
         await asyncio.sleep(0.5)
 
         assert len(received) == 1
-        assert relay._nc is not None  # reconnected, not left discarded
+        assert relay._link._nc is not None  # reconnected, not left discarded
 
     async def test_inbox_notification_publishes_after_rebuild(
         self, relay: NatsRelay, second_relay: NatsRelay
@@ -649,7 +649,7 @@ class TestPublishRebuildRobustness:
         await asyncio.sleep(0.5)
 
         assert len(received) == 1
-        assert relay._nc is not None
+        assert relay._link._nc is not None
 
     async def test_broadcast_deliver_pokes_after_rebuild(
         self, relay: NatsRelay, second_relay: NatsRelay
@@ -691,7 +691,7 @@ class TestPublishRebuildRobustness:
         )
         await relay.set_wall(expired)
 
-        original = relay._ensure_connected
+        original = relay._link.ensure_connected
         calls = 0
 
         async def _counting() -> tuple[JetStreamContext, KeyValue]:
@@ -699,11 +699,11 @@ class TestPublishRebuildRobustness:
             calls += 1
             return await original()
 
-        relay._ensure_connected = _counting  # type: ignore[method-assign]
+        relay._link.ensure_connected = _counting  # type: ignore[method-assign]
         try:
             result = await relay.get_wall()
         finally:
-            relay._ensure_connected = original  # type: ignore[method-assign]
+            relay._link.ensure_connected = original  # type: ignore[method-assign]
 
         assert result is None
         assert calls == 2  # fetch + a fresh resolve immediately before the delete
@@ -733,7 +733,7 @@ class TestLiveNcOrReconnectBounds:
         monkeypatch.setattr(nats_link_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
 
         relay = NatsRelay()
-        relay._nc = None  # a wedge teardown discarded the cached client
+        relay._link._nc = None  # a wedge teardown discarded the cached client
 
         async def _hung_get_nc() -> NatsClient:
             await asyncio.sleep(5.0)  # never resolves within the patched bound
@@ -759,7 +759,7 @@ class TestLiveNcOrReconnectBounds:
         monkeypatch.setattr(nats_link_module, "_NOTIFY_RECONNECT_TIMEOUT", 0.05)
 
         relay = NatsRelay()
-        relay._nc = None
+        relay._link._nc = None
 
         js = AsyncMock()
 
@@ -771,7 +771,7 @@ class TestLiveNcOrReconnectBounds:
             msg = "unreachable — the timeout must fire first"
             raise AssertionError(msg)
 
-        monkeypatch.setattr(relay, "_ensure_connected", _fake_ensure_connected)
+        monkeypatch.setattr(relay._link, "ensure_connected", _fake_ensure_connected)
         relay.get_nc = _hung_get_nc  # type: ignore[method-assign]
 
         start = time.monotonic()
@@ -784,7 +784,7 @@ class TestLiveNcOrReconnectBounds:
     async def test_closed_relay_never_reconnects(self) -> None:
         """``_closed`` short-circuits before ``get_nc`` is even called."""
         relay = NatsRelay()
-        relay._closed = True
+        relay._link._closed = True
 
         called = False
 
@@ -797,15 +797,15 @@ class TestLiveNcOrReconnectBounds:
         relay.get_nc = _get_nc  # type: ignore[method-assign]
 
         with pytest.raises(ConnectionError):
-            await relay._live_nc_or_reconnect()
+            await relay._link.live_nc_or_reconnect()
 
         assert called is False
 
     async def test_close_sets_closed_flag(self) -> None:
         relay = NatsRelay()
-        assert relay._closed is False
+        assert relay._link._closed is False
         await relay.close()
-        assert relay._closed is True
+        assert relay._link._closed is True
 
     async def test_poke_after_close_does_not_create_new_connection(self) -> None:
         """A best-effort poke fired after ``close()`` must not resurrect a
@@ -882,7 +882,7 @@ class TestBroadcastPokeCarriesTargetRepo:
         monkeypatch.setattr(
             relay, "_publish_inbox_notification", _fake_publish_inbox_notification
         )
-        monkeypatch.setattr(relay, "_ensure_connected", _fake_ensure_connected)
+        monkeypatch.setattr(relay._link, "ensure_connected", _fake_ensure_connected)
         monkeypatch.setattr(relay, "_publish_talk_notification", AsyncMock())
 
         await relay.deliver(
@@ -924,11 +924,11 @@ class TestCloseRaceWithReconnect:
                 cast("KeyValue", MagicMock()),
             )
 
-        relay._dial = _slow_dial  # type: ignore[method-assign]
-        relay._provision = _fake_provision  # type: ignore[method-assign,assignment]
+        relay._link._dial = _slow_dial  # type: ignore[method-assign]
+        relay._link._provision = _fake_provision  # type: ignore[method-assign,assignment]
 
         # A reconnect starts and blocks mid-dial, holding _connect_lock.
-        connect_task = asyncio.create_task(relay._ensure_connected())
+        connect_task = asyncio.create_task(relay._link.ensure_connected())
         await dial_started.wait()
 
         # close() races in while the dial is still blocked — it must wait
@@ -944,8 +944,8 @@ class TestCloseRaceWithReconnect:
 
         await close_task
 
-        assert relay._closed is True
-        assert relay._nc is None  # close() tore down what the reconnect installed
+        assert relay._link._closed is True
+        assert relay._link._nc is None  # close() tore down what the reconnect installed
 
         with pytest.raises(ConnectionError, match="closed"):
             await relay.get_nc()
@@ -962,10 +962,10 @@ class TestCloseRaceWithReconnect:
             msg = "unreachable — close() must be checked before dialing"
             raise AssertionError(msg)
 
-        relay._dial = _dial_should_not_run  # type: ignore[method-assign]
+        relay._link._dial = _dial_should_not_run  # type: ignore[method-assign]
 
         with pytest.raises(ConnectionError, match="closed"):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
         assert dialed is False
 
@@ -999,10 +999,10 @@ class TestOpenConnectionCancellationSafety:
             msg = "unreachable — outer cancellation must fire first"
             raise AssertionError(msg)
 
-        relay._dial = _fast_dial  # type: ignore[method-assign]
-        relay._provision = _hanging_provision  # type: ignore[method-assign,assignment]
+        relay._link._dial = _fast_dial  # type: ignore[method-assign]
+        relay._link._provision = _hanging_provision  # type: ignore[method-assign,assignment]
 
-        connect_task = asyncio.create_task(relay._ensure_connected())
+        connect_task = asyncio.create_task(relay._link.ensure_connected())
         await provision_started.wait()
         connect_task.cancel()
 
@@ -1013,9 +1013,9 @@ class TestOpenConnectionCancellationSafety:
         # un-cached — this is the discriminator: the old code never
         # reached NatsSupport.close() for a CancelledError.
         fake_nc.close.assert_awaited_once()
-        assert relay._nc is None
-        assert relay._js is None
-        assert relay._kv is None
-        assert relay._names_kv is None
+        assert relay._link._nc is None
+        assert relay._link._js is None
+        assert relay._link._kv is None
+        assert relay._link._names_kv is None
         # The lock must have been released too — a subsequent connect works.
-        assert not relay._connect_lock.locked()
+        assert not relay._link._connect_lock.locked()

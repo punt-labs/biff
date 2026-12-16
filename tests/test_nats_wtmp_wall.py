@@ -22,8 +22,10 @@ def _wired(monkeypatch: pytest.MonkeyPatch) -> tuple[NatsRelay, MagicMock, Magic
     async def tracked(_what: str, awaitable: Awaitable[object]) -> object:
         return await awaitable
 
-    monkeypatch.setattr(relay, "_ensure_connected", AsyncMock(return_value=(js, kv)))
-    monkeypatch.setattr(relay, "_tracked", tracked)
+    monkeypatch.setattr(
+        relay._link, "ensure_connected", AsyncMock(return_value=(js, kv))
+    )
+    monkeypatch.setattr(relay._link, "tracked", tracked)
     monkeypatch.setattr(relay, "_publish_wall_notification", AsyncMock())
     return relay, js, kv
 
@@ -32,7 +34,7 @@ async def test_history_reads_as_empty_when_the_stream_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     relay, _, _ = _wired(monkeypatch)
-    relay._wtmp_available = False
+    relay._link._wtmp_available = False
     assert await relay.get_wtmp() == []
 
 
@@ -40,7 +42,7 @@ async def test_the_last_repo_of_a_session_is_unknown_without_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     relay, _, _ = _wired(monkeypatch)
-    relay._wtmp_available = False
+    relay._link._wtmp_available = False
     assert await relay.last_session_repo("kai:ab12") is None
 
 
