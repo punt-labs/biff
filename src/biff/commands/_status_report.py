@@ -6,7 +6,6 @@ from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Self, final
 
 from biff._formatting import format_idle
-from biff._stdlib import enablement_status
 from biff.command_result import CommandResult
 from biff.commands._relay_counters import relay_counters_json
 from biff.commands._relay_line import RelayLine
@@ -43,8 +42,8 @@ class StatusReport:
         tty_name = session.tty_name if session else ""  # no row: no name
         text = self._text(relay, session, tty_name, unread, wall)
         data = self._data(relay, tty_name, unread, wall)
-        if ctx.repo_root is not None:
-            activation = enablement_status(ctx.repo_root)
+        if ctx.activation is not None:
+            activation = ctx.activation.status()
             text = f"{text}\n{activation}"
             data["activation"] = activation
         return CommandResult(text=text, json_data=data)

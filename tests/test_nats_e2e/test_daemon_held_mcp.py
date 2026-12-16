@@ -40,6 +40,7 @@ from biff.session_routing import SessionRouting
 from biff.testing.caller import StampedClient, caller_for
 from biff.unread import read_session_unread
 from tests._mcp_golden import isolate_machine
+from tests._resolved import without_checkout
 from tests._state import create_state
 
 if TYPE_CHECKING:
@@ -114,7 +115,7 @@ class _Resolver:
 
     async def resolve(self, hello: Hello) -> ResolvedSession:
         config = BiffConfig(user=hello.user, repo_name=self._repo, relay_url=self._url)
-        return ResolvedSession(config=config, data_dir=self._base, repo_root=None)
+        return without_checkout(config=config, data_dir=self._base)
 
 
 def _daemon_relay(url: str) -> Callable[[ResolvedSession], Relay]:

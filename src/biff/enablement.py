@@ -41,16 +41,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
 
-from biff._enablement_artifacts import CheckoutArtifacts
 from biff._enablement_plugins import CheckoutPlugins
-from biff._enablement_rollback import ActivationWrites
-from biff._enablement_rollback.undo import IncompleteRestores
+from biff.incomplete_restores import IncompleteRestores
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
-from biff.personal_targets import PersonalTargets
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.plugins.activation_journal import ActivationJournal
+    from biff.plugins.artifacts_port import CheckoutArtifactStore
     from biff.plugins.contract import PermissionReport, PluginRegistry
     from biff.plugins.deployments_port import CheckoutDeployments
 
@@ -189,12 +188,15 @@ class RepoEnablement:
         """
         local = self._scope == Scope.LOCAL
         opt_out = scope_dir(self._root, Scope.PROJECT) / "opt-out"
+        artifacts = self._deployments.checkout_artifacts(self._root, self._scope)
         self._check_enable_policy(
-            opt_out, clear_opt_out=clear_opt_out, replace_workflow=replace_workflow
+            artifacts,
+            opt_out,
+            clear_opt_out=clear_opt_out,
+            replace_workflow=replace_workflow,
         )
-        artifacts = CheckoutArtifacts(self._root, self._scope)
-        if local and CheckoutArtifacts.holds_file(enabled_marker_path(self._root)):
-            return self._inherit_project(artifacts.disabled)
+        if local and artifacts.holds_file(enabled_marker_path(self._root)):
+            return self._inherit_project(artifacts)
         if not local and not self._deployments.hooks_dir_resolved(self._root):
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -213,11 +215,11 @@ class RepoEnablement:
         )
 
     def _activate(
-        self, artifacts: CheckoutArtifacts, *, refresh: bool, clear: Path | None
+        self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        writes = ActivationWrites()
+        writes = self._deployments.activation_journal()
         try:
-            with writes:
+            with writes.recording():
                 result = self._apply_activation(
                     artifacts, writes, refresh=refresh, clear=clear
                 )
@@ -236,8 +238,8 @@ class RepoEnablement:
 
     def _apply_activation(
         self,
-        artifacts: CheckoutArtifacts,
-        writes: ActivationWrites,
+        artifacts: CheckoutArtifactStore,
+        writes: ActivationJournal,
         *,
         refresh: bool,
         clear: Path | None,
@@ -266,7 +268,7 @@ class RepoEnablement:
             # Journaled, so the revoke is undone before the grant it follows.
             writes.apply_locked(lambda: self._plugins.rollback(grants), *files)
             raise
-        CheckoutArtifacts.report(
+        artifacts.report(
             "enable",
             {
                 "workflow": ci_changed,
@@ -290,8 +292,8 @@ class RepoEnablement:
 
     def _deploy(
         self,
-        artifacts: CheckoutArtifacts,
-        writes: ActivationWrites,
+        artifacts: CheckoutArtifactStore,
+        writes: ActivationJournal,
         *,
         refresh: bool,
         clear: Path | None,
@@ -313,18 +315,24 @@ class RepoEnablement:
         return ci_changed, hooks_changed, changes
 
     def _check_enable_policy(
-        self, opt_out: Path, *, clear_opt_out: bool, replace_workflow: bool
+        self,
+        artifacts: CheckoutArtifactStore,
+        opt_out: Path,
+        *,
+        clear_opt_out: bool,
+        replace_workflow: bool,
     ) -> None:
         if self._scope == Scope.LOCAL and (clear_opt_out or replace_workflow):
             msg = "--clear-opt-out and --replace-workflow require --scope project"
             raise ValueError(msg)
-        if CheckoutArtifacts.present(opt_out) and not clear_opt_out:
+        if artifacts.present(opt_out) and not clear_opt_out:
             msg = f"Biff is opted out: {opt_out}. Use --scope project --clear-opt-out."
             raise ValueError(msg)
 
-    def _inherit_project(self, disabled: Path) -> EnablementChange:
-        if CheckoutArtifacts.present(disabled):
-            PersonalTargets(self._root).verify(disabled)
+    def _inherit_project(self, artifacts: CheckoutArtifactStore) -> EnablementChange:
+        disabled = artifacts.disabled
+        if artifacts.present(disabled):
+            self._deployments.verify_personal_targets(self._root, disabled)
             disabled.unlink()
         return EnablementChange(
             ci_workflow_changed=False,
@@ -350,8 +358,8 @@ class RepoEnablement:
         if opt_out and local:
             msg = "--opt-out requires --scope project"
             raise ValueError(msg)
-        artifacts = CheckoutArtifacts(self._root, self._scope)
-        shared = CheckoutArtifacts.holds_file(enabled_marker_path(self._root))
+        artifacts = self._deployments.checkout_artifacts(self._root, self._scope)
+        shared = artifacts.holds_file(enabled_marker_path(self._root))
         if local:
             self._verify_personal(artifacts, enable=False)
         resolved = local or self._deployments.hooks_dir_resolved(self._root)
@@ -363,7 +371,7 @@ class RepoEnablement:
         hooks_changed = () if local else self._deployments.remove_hooks(self._root)
         ci_changed = not local and self._deployments.remove_workflow(self._root)
         import_changed = self._plugins.unregister_guides()
-        CheckoutArtifacts.report(
+        artifacts.report(
             "disable",
             {
                 "marker": marker_changed,
@@ -383,7 +391,7 @@ class RepoEnablement:
 
     @staticmethod
     def _put_disable_flags(
-        artifacts: CheckoutArtifacts, *, opt_out: bool, over_shared: bool
+        artifacts: CheckoutArtifactStore, *, opt_out: bool, over_shared: bool
     ) -> None:
         """Write the opt-out flag, and the disabled flag over a shared enable.
 
@@ -404,7 +412,9 @@ class RepoEnablement:
             return f"biff disabled in this checkout only.{suffix}"
         return ""
 
-    def _verify_personal(self, artifacts: CheckoutArtifacts, *, enable: bool) -> None:
+    def _verify_personal(
+        self, artifacts: CheckoutArtifactStore, *, enable: bool
+    ) -> None:
         directory = artifacts.directory
         base = self._root
         targets = [
@@ -417,12 +427,12 @@ class RepoEnablement:
         ]
         if enable:
             targets.extend(artifacts.guide.paths)
-        PersonalTargets(base).verify(*targets)
+        self._deployments.verify_personal_targets(base, *targets)
 
     def _enable_artifacts(
         self,
-        artifacts: CheckoutArtifacts,
-        writes: ActivationWrites,
+        artifacts: CheckoutArtifactStore,
+        writes: ActivationJournal,
         *,
         refresh: bool,
     ) -> dict[str, bool]:
@@ -430,7 +440,7 @@ class RepoEnablement:
         guide = artifacts.guide
         guide_paths = (
             guide.paths
-            if local and (refresh or not CheckoutArtifacts.present(guide.paths[0]))
+            if local and (refresh or not artifacts.present(guide.paths[0]))
             else ()
         )
         host = self._root / "CLAUDE.local.md"

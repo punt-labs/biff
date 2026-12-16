@@ -24,6 +24,7 @@ from biff.frame_reply import ErrorCode
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.relay_seed import RelaySeed
+from tests._resolved import without_checkout
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
@@ -317,10 +318,8 @@ async def test_a_closed_pool_hands_out_no_relay(tmp_path: Path) -> None:
         return LocalRelay(resolved.data_dir)
 
     pool = RelayPool(factory)
-    resolved = ResolvedSession(
-        config=BiffConfig(user="kai", repo_name="test"),
-        data_dir=tmp_path,
-        repo_root=None,
+    resolved = without_checkout(
+        config=BiffConfig(user="kai", repo_name="test"), data_dir=tmp_path
     )
     pool.acquire(resolved)
     await pool.close()

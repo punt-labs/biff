@@ -48,6 +48,7 @@ from biff.server.state import ServerState
 from biff.testing import RecordingClient, Transcript
 from biff.testing.caller import StampedClient, bound_to, caller_for
 from tests._mcp_golden import isolate_machine
+from tests._resolved import without_checkout
 from tests._state import create_state
 from tests._transcripts import save_if_marked
 
@@ -144,7 +145,7 @@ class _Repos:
         data_dir = repo.data_dir
         if self.moved and repo is self._main:
             data_dir = repo.data_dir.parent / "moved"
-        return ResolvedSession(config=config, data_dir=data_dir, repo_root=None)
+        return without_checkout(config=config, data_dir=data_dir)
 
 
 def local_relay(resolved: ResolvedSession) -> Relay:

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from biff._enablement_artifacts import CheckoutArtifacts
+from biff._enablement_rollback import ActivationWrites
 from biff._stdlib import effective_marker, enablement_status, is_enabled
 from biff.ci_workflow import (
     check_ci_workflow,
@@ -11,6 +13,7 @@ from biff.ci_workflow import (
     deploy_ci_workflow,
     remove_ci_workflow,
 )
+from biff.config import resolve_relay_config
 from biff.git_hooks import (
     check_git_hooks,
     deploy_git_hooks,
@@ -18,9 +21,15 @@ from biff.git_hooks import (
     resolve_hooks_dir,
 )
 from biff.marker_paths import enabled_marker_path
+from biff.personal_targets import PersonalTargets
+from biff.relay_check import LocalRelayCheck
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from biff.marker_paths import Scope
+    from biff.models import RelayAuth
+    from biff.plugins.contract import CheckResult
 
 __all__ = ["GitCheckoutDeployments"]
 
@@ -44,6 +53,55 @@ class GitCheckoutDeployments:
             ValueError: the workflow is occupied and *replace* is false.
         """
         check_workflow_destination(root, replace=replace)
+
+    @staticmethod
+    def checkout_artifacts(root: Path, scope: Scope) -> CheckoutArtifacts:
+        """Return the flags, markers and guide of *scope* in *root*."""
+        return CheckoutArtifacts(root, scope)
+
+    @staticmethod
+    def activation_journal() -> ActivationWrites:
+        """Return an empty journal for one activation's writes."""
+        return ActivationWrites()
+
+    @staticmethod
+    def resolve_relay_config(
+        repo_root: Path | None,
+    ) -> tuple[str | None, RelayAuth | None, bool]:
+        """Resolve the relay URL, auth and TLS handshake mode for *repo_root*.
+
+        A ``None`` URL means the local filesystem relay; a ``None`` root uses
+        zero-config defaults.
+
+        Raises:
+            SystemExit: Shared YAML is malformed or relay overrides are invalid.
+        """
+        return resolve_relay_config(repo_root)
+
+    @staticmethod
+    def local_relay_check(repo_root: Path | None) -> CheckResult:
+        """Check the local filesystem relay for *repo_root* is usable."""
+        return LocalRelayCheck.of(repo_root)
+
+    @staticmethod
+    def config_file_check(repo_root: Path) -> CheckResult:
+        """Check the checkout's ``config.yaml`` is readable and says what it sets."""
+        return LocalRelayCheck.config_file(repo_root)
+
+    @staticmethod
+    def ci_workflow_check(repo_root: Path) -> CheckResult:
+        """Check the deployed CI workflow can notify through the checkout's relay."""
+        return LocalRelayCheck.ci_workflow(repo_root)
+
+    @staticmethod
+    def verify_personal_targets(root: Path, *targets: Path) -> None:
+        """Check *targets* are untracked and ignored before personal writes.
+
+        Raises:
+            ValueError: a target is tracked, resolves outside *root*, or
+                cannot be made ignored.
+        """
+        PersonalTargets(root).verify(*targets)
 
     @staticmethod
     def deploy_workflow(root: Path) -> bool:

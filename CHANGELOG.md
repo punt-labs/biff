@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Internal refactors cut the layer baseline from 21 to 11 findings: `status`,
+  `who`, `finger`, `enablement`, `doctor` and the wall broadcast reach their
+  collaborators through ports. New modules: `incomplete_restores`,
+  `plugins.artifacts_port` and `plugins.activation_journal`. No command or tool
+  changes.
 - Two modules move to the rings their importers need (`relay_config` to
   core adapters, `relay_errors` to core domain), cutting the layer baseline
   from 24 to 21 findings. No command or tool changes.

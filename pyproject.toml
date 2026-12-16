@@ -438,6 +438,8 @@ prefixes = [
     "frame_reply",
     "frames",
     "invite_expiry",
+    "key_source",
+    "activation_source",
     "line_notes",
     "line_report",
     "log_hint",
@@ -458,6 +460,7 @@ prefixes = [
     "relay_url",
     "repo_label",
     "role_entry",
+    "role_source",
     "safe_lines",
     "scrub",
     "sender_text",
@@ -872,7 +875,10 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_domain]
 prefixes = [
+    "incomplete_restores",
     "plugins",
+    "plugins.activation_journal",
+    "plugins.artifacts_port",
     "plugins.contract",
     "plugins.deployments_port",
 ]
@@ -920,7 +926,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 21
+allow = 11
 
 [tool.oo-ratchet.goal.design]
 allow = 7

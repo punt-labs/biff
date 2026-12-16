@@ -11,33 +11,13 @@
   "biff.cli_install": [
     "biff.daemon.lifecycle"
   ],
-  "biff.commands._status_report": [
-    "biff._stdlib"
-  ],
-  "biff.commands.finger": [
-    "biff.ethos_team"
-  ],
   "biff.commands.key": [
     "biff.key_store",
     "biff.key_vault",
     "biff.nostr_directory"
   ],
-  "biff.commands.wall_broadcast": [
-    "biff.nats_relay"
-  ],
-  "biff.commands.who": [
-    "biff.nostr_directory"
-  ],
   "biff.doctor": [
-    "biff.config",
-    "biff.nats_relay",
-    "biff.relay_check"
-  ],
-  "biff.enablement": [
-    "biff._enablement_artifacts",
-    "biff._enablement_rollback",
-    "biff._enablement_rollback.undo",
-    "biff.personal_targets"
+    "biff.nats_relay"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

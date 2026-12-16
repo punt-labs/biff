@@ -8,12 +8,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self
 
-from biff._enablement_rollback.undo import (
-    Capture,
-    FileState,
-    IncompleteRestores,
-    UndoWrite,
-)
+from biff._enablement_rollback.undo import Capture, FileState, UndoWrite
+from biff.incomplete_restores import IncompleteRestores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -46,6 +42,14 @@ class ActivationWrites(ExitStack):
     def incomplete(self) -> IncompleteRestores:
         """The restores that could not be completed, once the stack has exited."""
         return IncompleteRestores(tuple(self._incomplete))
+
+    def recording(self) -> Self:
+        """Return the context that undoes the recorded writes when its block raises.
+
+        Notes left by an earlier recording are dropped: the journal describes one.
+        """
+        self._incomplete.clear()
+        return self
 
     def apply[T](
         self, action: Callable[[], T], *paths: Path, lock: Path | None = None

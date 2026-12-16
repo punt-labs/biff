@@ -11527,3 +11527,46 @@ coupling 14 are unchanged.
 
 **Outcome.** Layers 24 to 21. Design 7, oo 4, coupling 14 and suppressions 54
 are unchanged.
+
+## DES-122: Importers Reach Adapters Through Ports in Their Own Ring
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** Batch 18 of the layer burndown (PL-2204). Ten rounds, one cause and
+one commit each. No behaviour changes.
+
+**Decisions.**
+
+1. **A layer edge clears by a Protocol in the importer's own ring, not by
+   moving the importer.** The port names only the methods the importer calls.
+   The adapter that implements it stays in its ring and is reached at run time
+   through an object the importer already holds.
+2. **`CheckoutDeployments` is the one port for what `enable` deploys into a
+   checkout.** It already reached `doctor`, `status` and `enablement` through
+   `PluginRegistry.deployments()`, so no new constructor argument was needed.
+   Methods added this batch: `verify_personal_targets`, `checkout_artifacts`,
+   `activation_journal`, `resolve_relay_config`, `local_relay_check`,
+   `config_file_check` and `ci_workflow_check`. `GitCheckoutDeployments`
+   answers them in setup adapters.
+3. **Two ports for the objects `checkout_artifacts` and `activation_journal`
+   return.** `CheckoutArtifactStore` and `ActivationGuide` live in
+   `plugins.artifacts_port`; `ActivationJournal` lives in
+   `plugins.activation_journal`. A Protocol has no dunder methods, because
+   vulture reports them as unused, so the journal exposes `recording()`, which
+   returns a context manager.
+4. **`IncompleteRestores` moves to its own domain module.** It is a frozen
+   value with no IO, and `enablement` reads it.
+5. **`status` and the key and role commands read through `ActivationSource`,
+   `KeySource` and `RoleSource` ports.**
+6. **`wall_broadcast` picks per-repo writes by capability.** A private
+   runtime-checkable Protocol names `set_wall_for_repo`, which `NatsRelay`
+   has, so the command no longer imports `nats_relay`.
+7. **Not done: `doctor` reaching the relay probe.** Moving `safe_close` into
+   its own module raises `nats_relay`'s count of imported modules from 10 to
+   11, which the coupling baseline refuses. The work is parked until a round
+   lowers that count first.
+
+**Behavior changes.** None.
+
+**Outcome.** Layers 21 to 11. Design 7, oo 4, coupling 14 and suppressions 54
+are unchanged.

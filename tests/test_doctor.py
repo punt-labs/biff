@@ -20,7 +20,6 @@ from biff.doctor import (
     _check_plugin_installed,
     _check_relay,
     _check_user_commands,
-    _resolve_relay_config,
     _test_nats_connection,
 )
 from biff.models import RelayAuth
@@ -135,7 +134,7 @@ class TestCheckUserCommands:
 class TestCheckBiffFile:
     @patch("biff.doctor.find_git_root", return_value=None)
     def test_no_git_repo(self, _mock: object) -> None:
-        result = _check_biff_file()
+        result = _check_biff_file(GitCheckoutDeployments())
         assert not result.passed
         assert not result.required
 
@@ -144,13 +143,13 @@ class TestCheckBiffFile:
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text("relay:\n  url: tls://example\n")
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            result = _check_biff_file()
+            result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
 
     def test_zero_config_passes(self, tmp_path: Path) -> None:
         """No config.yaml still passes -- zero-config is valid."""
         with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            result = _check_biff_file()
+            result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
         assert "zero-config" in result.message
 
@@ -183,9 +182,10 @@ class TestCheckGitHooks:
 
 
 class TestResolveRelayConfig:
-    @patch("biff.doctor.find_git_root", return_value=None)
-    def test_defaults_to_local_relay(self, _mock: object) -> None:
-        url, auth, tls_handshake_first = _resolve_relay_config()
+    def test_defaults_to_local_relay(self) -> None:
+        url, auth, tls_handshake_first = GitCheckoutDeployments().resolve_relay_config(
+            None
+        )
         assert url is None
         assert auth is None
         assert tls_handshake_first is False
@@ -196,8 +196,9 @@ class TestResolveRelayConfig:
         (biff_dir / "config.yaml").write_text(
             "relay:\n  url: nats://custom:4222\n  auth:\n    token: s3cret\n"
         )
-        with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            url, auth, tls_handshake_first = _resolve_relay_config()
+        url, auth, tls_handshake_first = GitCheckoutDeployments().resolve_relay_config(
+            tmp_path
+        )
         assert url == "nats://custom:4222"
         assert auth is not None
         expected = "s3cret"
@@ -213,8 +214,9 @@ class TestResolveRelayConfig:
             "  auth:\n    token: s3cret\n"
             "  tls_handshake_first: true\n"
         )
-        with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            _url, _auth, tls_handshake_first = _resolve_relay_config()
+        _url, _auth, tls_handshake_first = (
+            GitCheckoutDeployments().resolve_relay_config(tmp_path)
+        )
         assert tls_handshake_first is True
 
     def test_env_var_reaches_doctor(
@@ -224,15 +226,15 @@ class TestResolveRelayConfig:
 
         Regression coverage for the "second, independent relay-config
         reader" failure class docs/design/relay-env-overrides.md Sec 1 flags --
-        `_resolve_relay_config` now delegates to
-        `biff.config.resolve_relay_config`, the same chain
-        `_load_base_config` uses.
+        The checkout deployments delegate to `biff.config.resolve_relay_config`,
+        the same chain `_load_base_config` uses.
         """
         (tmp_path / ".git").mkdir()
         monkeypatch.setenv("BIFF_RELAY_URL", "tls://from-env:4222")
         monkeypatch.setenv("BIFF_RELAY_TOKEN", "env-token")
-        with patch("biff.doctor.find_git_root", return_value=tmp_path):
-            url, auth, _tls_handshake_first = _resolve_relay_config()
+        url, auth, _tls_handshake_first = GitCheckoutDeployments().resolve_relay_config(
+            tmp_path
+        )
         assert url == "tls://from-env:4222"
         assert auth == RelayAuth(token=_ENV_BEARER)
 
@@ -247,7 +249,7 @@ class TestCheckRelay:
 
     def test_local_relay_reports_its_directory_and_why(self, local_repo: Path) -> None:
         with patch("biff.doctor.find_git_root", return_value=local_repo):
-            result = _check_relay()
+            result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "local filesystem relay" in result.message
         assert str(_relay_dir(local_repo)) in result.message
@@ -257,7 +259,7 @@ class TestCheckRelay:
         self, local_repo: Path
     ) -> None:
         with patch("biff.doctor.find_git_root", return_value=local_repo):
-            _check_relay()
+            _check_relay(GitCheckoutDeployments())
         assert list(_relay_dir(local_repo).iterdir()) == []
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
@@ -269,7 +271,7 @@ class TestCheckRelay:
         punt_labs.chmod(0o500)
         try:
             with patch("biff.doctor.find_git_root", return_value=local_repo):
-                result = _check_relay()
+                result = _check_relay(GitCheckoutDeployments())
         finally:
             punt_labs.chmod(0o700)
         assert not result.passed
@@ -278,35 +280,35 @@ class TestCheckRelay:
 
     def test_outside_a_repo_the_local_relay_has_no_directory(self) -> None:
         with patch("biff.doctor.find_git_root", return_value=None):
-            result = _check_relay()
+            result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "not in a repo" in result.message
 
     @patch("biff.doctor._test_nats_connection", return_value=True)
-    @patch("biff.doctor._resolve_relay_config")
+    @patch("biff.checkout_deployments.resolve_relay_config")
     def test_reachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
-        result = _check_relay()
+        result = _check_relay(GitCheckoutDeployments())
         assert result.passed
 
     @patch("biff.doctor._test_nats_connection", return_value=False)
-    @patch("biff.doctor._resolve_relay_config")
+    @patch("biff.checkout_deployments.resolve_relay_config")
     def test_unreachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
-        result = _check_relay()
+        result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
 
     @patch("biff.doctor.asyncio.run", side_effect=Exception("boom"))
-    @patch("biff.doctor._resolve_relay_config")
+    @patch("biff.checkout_deployments.resolve_relay_config")
     def test_connection_error(self, mock_config: object, _mock_run: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
-        result = _check_relay()
+        result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
         assert "connection error" in result.message
         assert "Exception: boom" in result.message
 
     @patch("biff.doctor._test_nats_connection", return_value=True)
-    @patch("biff.doctor._resolve_relay_config")
+    @patch("biff.checkout_deployments.resolve_relay_config")
     def test_messages_never_embed_userinfo(
         self, mock_config: object, _mock_conn: object
     ) -> None:
@@ -316,7 +318,7 @@ class TestCheckRelay:
             None,
             False,
         )
-        result = _check_relay()
+        result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "opsecret" not in result.message
         assert "relay.example.com:4222" in result.message

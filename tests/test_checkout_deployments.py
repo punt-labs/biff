@@ -9,6 +9,7 @@ import pytest
 from biff.checkout_deployments import GitCheckoutDeployments
 from biff.git_hooks import GIT_HOOKS
 from biff.git_repo import git_query
+from biff.marker_paths import Scope, scope_dir
 
 _WORKFLOW = Path(".github") / "workflows" / "biff-notify.yml"
 
@@ -49,6 +50,44 @@ class TestGitCheckoutDeployments:
         assert not deployments.deploy_workflow(repo)
         assert deployments.remove_workflow(repo)
         assert not (repo / _WORKFLOW).exists()
+
+    def test_a_tracked_personal_target_is_refused(self, repo: Path) -> None:
+        target = repo / "CLAUDE.local.md"
+        target.write_text("x\n")
+        assert git_query(repo, "add", "-f", "CLAUDE.local.md").returncode == 0
+        with pytest.raises(ValueError, match="Personal target is tracked"):
+            GitCheckoutDeployments().verify_personal_targets(repo, target)
+
+    def test_an_untracked_personal_target_is_ignored_after_verifying(
+        self, repo: Path
+    ) -> None:
+        target = repo / "CLAUDE.local.md"
+        GitCheckoutDeployments().verify_personal_targets(repo, target)
+        assert git_query(repo, "check-ignore", "-q", "CLAUDE.local.md").returncode == 0
+
+    def test_artifacts_belong_to_the_scope_they_are_asked_for(self, repo: Path) -> None:
+        artifacts = GitCheckoutDeployments().checkout_artifacts(repo, Scope.LOCAL)
+        assert artifacts.directory == scope_dir(repo, Scope.LOCAL)
+        assert artifacts.disabled == artifacts.directory / "disabled"
+
+    def test_artifacts_write_and_remove_the_local_marker(self, repo: Path) -> None:
+        artifacts = GitCheckoutDeployments().checkout_artifacts(repo, Scope.LOCAL)
+        marker = artifacts.directory / "enabled"
+        assert artifacts.write_marker()
+        assert artifacts.present(marker)
+        assert artifacts.remove_marker()
+        assert not artifacts.present(marker)
+
+    def test_a_failed_activation_journal_undoes_its_writes(self, repo: Path) -> None:
+        target = repo / "note.txt"
+        target.write_text("one")
+        journal = GitCheckoutDeployments().activation_journal()
+        with pytest.raises(RuntimeError, match="stop"), journal.recording():
+            journal.apply(lambda: target.write_text("two"), target)
+            msg = "stop"
+            raise RuntimeError(msg)
+        assert target.read_text() == "one"
+        assert not journal.incomplete
 
     def test_remove_workflow_leaves_a_foreign_file(self, repo: Path) -> None:
         target = repo / _WORKFLOW

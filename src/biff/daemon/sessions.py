@@ -176,6 +176,9 @@ class Session:
             tty_name=row.tty_name,
             org_repos=orgs.current,
             repo_root=resolved.repo_root,
+            roles=resolved.roles,
+            keys=resolved.keys,
+            activation=resolved.activation,
         )
         return cls(
             hello=hello,

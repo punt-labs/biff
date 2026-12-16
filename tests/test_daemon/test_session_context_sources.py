@@ -1,0 +1,76 @@
+"""A session hands its commands the roles, keys and activation its resolver gave."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, final
+
+from biff.daemon.relays import ResolvedSession
+from biff.daemon.sessions import Session
+from biff.frame_client import Hello
+from biff.models import BiffConfig
+from biff.relay import LocalRelay
+from tests._unused import unused
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from datetime import datetime
+    from pathlib import Path
+
+    from biff.models import UserSession
+    from biff.role_entry import RoleEntry
+
+
+@final
+class _Roles:
+    def roles_of(self, handle: str) -> tuple[RoleEntry, ...]:
+        unused(handle)
+        return ()
+
+
+@final
+class _Keys:
+    async def lookup(self, sessions: Iterable[UserSession]) -> dict[str, str]:
+        unused(sessions)
+        return {}
+
+
+@final
+class _Activation:
+    def status(self) -> str:
+        return "on"
+
+
+@final
+class _NeverStamped:
+    def touched_at(self) -> datetime | None:
+        return None
+
+
+async def test_the_session_context_carries_the_resolved_sources(
+    tmp_path: Path,
+) -> None:
+    roles, keys, activation = _Roles(), _Keys(), _Activation()
+    resolved = ResolvedSession(
+        config=BiffConfig(user="kai", repo_name="demo"),
+        data_dir=tmp_path,
+        repo_root=tmp_path,
+        roles=roles,
+        keys=keys,
+        activation=activation,
+    )
+    hello = Hello(
+        mac="0" * 64, client="cli", session_id="s-src", cwd=str(tmp_path), user="kai"
+    )
+    session = await Session.register(
+        hello,
+        resolved,
+        LocalRelay(tmp_path),
+        _NeverStamped(),
+        Session.Pace(heartbeat=60.0, org_refresh=60.0),
+    )
+    context = session.context
+    assert (context.roles, context.keys, context.activation) == (
+        roles,
+        keys,
+        activation,
+    )

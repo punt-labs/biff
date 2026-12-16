@@ -7,14 +7,20 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from biff.marker_paths import Scope
+    from biff.models import RelayAuth
+    from biff.plugins.activation_journal import ActivationJournal
+    from biff.plugins.artifacts_port import CheckoutArtifactStore
+    from biff.plugins.contract import CheckResult
+
 __all__ = ["CheckoutDeployments"]
 
 
 class CheckoutDeployments(Protocol):
     """The CI workflow and git hooks ``enable`` writes into a checkout.
 
-    It also says whether biff is on there: the markers ``enable`` and
-    ``disable`` write decide that.
+    It also says whether biff is on there, which the markers ``enable`` and
+    ``disable`` write decide, and which relay the checkout is configured for.
     """
 
     def hooks_dir_resolved(self, root: Path) -> bool:
@@ -51,6 +57,48 @@ class CheckoutDeployments(Protocol):
 
     def workflow_current(self, root: Path) -> bool:
         """Return whether the CI workflow matches biff's render for *root*."""
+        ...
+
+    def checkout_artifacts(self, root: Path, scope: Scope) -> CheckoutArtifactStore:
+        """Return the flags, markers and guide of *scope* in *root*."""
+        ...
+
+    def activation_journal(self) -> ActivationJournal:
+        """Return an empty journal for one activation's writes."""
+        ...
+
+    def resolve_relay_config(
+        self, repo_root: Path | None
+    ) -> tuple[str | None, RelayAuth | None, bool]:
+        """Resolve the relay URL, auth and TLS handshake mode for *repo_root*.
+
+        A ``None`` URL means the local filesystem relay; a ``None`` root uses
+        zero-config defaults.
+
+        Raises:
+            SystemExit: Shared YAML is malformed or relay overrides are invalid.
+        """
+        ...
+
+    def local_relay_check(self, repo_root: Path | None) -> CheckResult:
+        """Check the local filesystem relay for *repo_root* is usable."""
+        ...
+
+    def config_file_check(self, repo_root: Path) -> CheckResult:
+        """Check the checkout's ``config.yaml`` is readable and says what it sets."""
+        ...
+
+    def ci_workflow_check(self, repo_root: Path) -> CheckResult:
+        """Check the deployed CI workflow can notify through the checkout's relay."""
+        ...
+
+    def verify_personal_targets(self, root: Path, *targets: Path) -> None:
+        """Check *targets* are untracked and ignored before personal writes.
+
+        Raises:
+            ValueError: a target is tracked, resolves outside *root*, or
+                cannot be made ignored.
+        """
         ...
 
     def marker_decision(self, root: Path) -> tuple[bool, Path]:

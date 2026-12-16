@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from biff.nats_relay import NatsRelay
 from biff.unloggable import UnloggableError
 
 if TYPE_CHECKING:
@@ -18,6 +17,13 @@ if TYPE_CHECKING:
 __all__ = ["broadcast_wall_to_repos"]
 
 _log = logging.getLogger(__name__)
+
+
+@runtime_checkable
+class _RepoWallRelay(Protocol):
+    """A relay that writes the wall of one named repo: only the NATS relay can."""
+
+    async def set_wall_for_repo(self, repo: str, wall: WallPost | None) -> None: ...
 
 
 async def broadcast_wall_to_repos(
@@ -37,7 +43,7 @@ async def broadcast_wall_to_repos(
     if target_repo is not None:
         await _write_one(relay, target_repo, wall)
         return {}
-    if isinstance(relay, NatsRelay):
+    if isinstance(relay, _RepoWallRelay):
         # skip empty (LocalRelay compat)
         return await _broadcast_to_each(relay, [r for r in visible_repos if r], wall)
     await relay.set_wall(wall)
@@ -46,14 +52,14 @@ async def broadcast_wall_to_repos(
 
 async def _write_one(relay: Relay, repo: str, wall: WallPost | None) -> None:
     """Write *wall* to *repo* alone; a failure propagates."""
-    if isinstance(relay, NatsRelay):
+    if isinstance(relay, _RepoWallRelay):
         await relay.set_wall_for_repo(repo, wall)
     else:
         await relay.set_wall(wall)
 
 
 async def _broadcast_to_each(
-    relay: NatsRelay, repos: list[str], wall: WallPost | None
+    relay: _RepoWallRelay, repos: list[str], wall: WallPost | None
 ) -> dict[str, BaseException]:
     """Write *wall* to every repo in *repos*; return the writes that failed."""
     tasks = [relay.set_wall_for_repo(r, wall) for r in repos]

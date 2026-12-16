@@ -12,6 +12,7 @@ from biff.models import BiffConfig, RelayAuth
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.relay_port import Relay
+from tests._resolved import without_checkout
 
 _T = "t"
 _ONE = "one"
@@ -21,7 +22,7 @@ _TWO = "two"
 def _session(
     tmp_path: Path, *, url: str | None = None, token: str | None = None, name: str = "a"
 ) -> ResolvedSession:
-    return ResolvedSession(
+    return without_checkout(
         config=BiffConfig(
             user="kai",
             repo_name="test",
@@ -29,7 +30,6 @@ def _session(
             relay_auth=RelayAuth(token=token) if token else None,
         ),
         data_dir=tmp_path / name,
-        repo_root=None,
     )
 
 
@@ -76,10 +76,9 @@ def test_the_selecting_factory_builds_a_local_relay_without_a_url(
 def _repo_session(
     tmp_path: Path, repo: str, url: str = "tls://relay.example"
 ) -> ResolvedSession:
-    return ResolvedSession(
+    return without_checkout(
         config=BiffConfig(user="kai", repo_name=repo, relay_url=url),
         data_dir=tmp_path / "shared",
-        repo_root=None,
     )
 
 
