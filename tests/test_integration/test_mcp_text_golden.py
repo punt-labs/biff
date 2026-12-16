@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from biff.channel_check_pending import PendingCheck
+    from biff.daemon.stores.channel_check_pending import PendingCheck
     from biff.server.state import ServerState
 
 _NOPE = "nope"

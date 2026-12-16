@@ -9,12 +9,12 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.outbox import Outbox
-from biff.daemon.relay_identity import RelayIdentity
-from biff.daemon.seed_key import SeedKey
-from biff.daemon.server import BiffDaemon
-from biff.daemon.spill_entry import Held, Spilled
-from biff.daemon.spill_file import SpillFile
+from biff.daemon.domain.outbox import Outbox
+from biff.daemon.operations.relay_identity import RelayIdentity
+from biff.daemon.operations.spill_entry import Held, Spilled
+from biff.daemon.stores.seed_key import SeedKey
+from biff.daemon.stores.server import BiffDaemon
+from biff.daemon.stores.spill_file import SpillFile
 from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig, Message
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from biff.daemon.sessions import Session
+    from biff.daemon.operations.sessions import Session
     from tests.test_daemon.conftest import Harness
 
 
@@ -123,7 +123,7 @@ async def test_an_error_in_the_hand_back_still_spills_the_mail_it_did_not_file(
         raise RuntimeError(msg)
 
     with monkeypatch.context() as patch:
-        patch.setattr("biff.daemon.handback.refile_held_mail", failing)
+        patch.setattr("biff.daemon.operations.handback.refile_held_mail", failing)
         with pytest.raises(RuntimeError, match="a bug in the hand-back"):
             await harness.daemon.stop()  # the first failure still propagates
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.key_source import KeyTable
+from biff.daemon.domain.key_source import KeyTable
 from biff.wire.models import UserSession
 
 

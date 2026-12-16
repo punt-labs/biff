@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.relay_port import Relay
+from biff.daemon.domain.relay_port import Relay
 from biff.server.state import ServerState
 from biff.testing import RecordingClient
 from tests._state import session_key_of

@@ -1,11 +1,11 @@
-"""Tests for ``biff.commands.read``."""
+"""Tests for ``biff.daemon.operations.read``."""
 
 from __future__ import annotations
 
 from typing import cast
 
-from biff.cli_context import CliContext
-from biff.commands.read import read
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.read import read
 from biff.relay import LocalRelay
 from biff.wire.models import Message
 

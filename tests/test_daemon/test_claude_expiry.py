@@ -17,7 +17,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.server import BiffDaemon
+from biff.daemon.stores.server import BiffDaemon
 from tests.test_daemon.claude_seats import (
     ConsumingLogging,
     LoggingRelay,
@@ -36,7 +36,9 @@ _ = logging_relay
 async def _sweep(
     harness: Harness, monkeypatch: pytest.MonkeyPatch, retention: float
 ) -> None:
-    monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", retention)
+    monkeypatch.setattr(
+        "biff.daemon.operations.session_sweep.RETENTION_SECONDS", retention
+    )
     await harness.daemon._sweeper.sweep()
 
 

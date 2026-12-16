@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, cast
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedOK
 
-from biff.daemon.wire import POLICY_VIOLATION, Wire
+from biff.daemon.operations.wire import POLICY_VIOLATION, Wire
 from biff.wire.frame_reply import Reply
 from biff.wire.frames import Frames
 

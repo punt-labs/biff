@@ -12,7 +12,7 @@ from typing import Final, NamedTuple
 
 import pytest
 
-from biff.daemon.environment import scrub_session_settings
+from biff.daemon.domain.environment import scrub_session_settings
 
 _PATIENCE_SECONDS: Final = 60.0
 

@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from biff.daemon.session_store import CliSessionStore
 from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
 from biff.wire.session_routing import SessionIdError
+from biff.wire.session_store import CliSessionStore
 from tests.test_daemon.session_records import T0, T1, T2, new_record
 
 
@@ -420,7 +420,7 @@ class TestListSkipsUnreadableRecords:
         bad.mkdir()
         (bad / "session.json").write_text("{ not json")
 
-        with caplog.at_level("WARNING", logger="biff.daemon.session_store"):
+        with caplog.at_level("WARNING", logger="biff.wire.session_store"):
             listed = store.list()
 
         assert listed == (good,)

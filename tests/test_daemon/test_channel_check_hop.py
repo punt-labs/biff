@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.client.errors import DaemonError
+from biff.daemon.domain.channel_check_messages import CheckAck, CheckRequest
 from tests._unused import unused
 from tests.test_daemon.push_relay import PushRelay
 from tests.test_daemon.talk_bus import TalkBus

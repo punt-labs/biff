@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.supervision.port import PortProbe
 from biff.wire.supervision.host import Detection, ServiceHost
+from biff.wire.supervision.port import PortProbe
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from biff.supervision.holder import Holder
-    from biff.supervision.port import PortState
     from biff.wire.supervision.backend import ServiceBackend
+    from biff.wire.supervision.holder import Holder
+    from biff.wire.supervision.port import PortState
     from biff.wire.supervision.spec import ServiceSpec
 
 

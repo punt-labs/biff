@@ -15,12 +15,12 @@ import pytest
 from biff.cli_daemon import DaemonCommand
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.relays import ResolvedSession
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
-from biff.daemon.wire import Wire
+from biff.daemon.operations.relays import ResolvedSession
+from biff.daemon.operations.wire import Wire
+from biff.daemon.stores.server import BiffDaemon
 from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig
+from biff.wire.session_store import CliSessionStore
 from tests._biffd_process import enabled_repo
 from tests._resolved import without_checkout
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.nostr_crypto import NostrCrypto
+from biff.wire.nostr_crypto import NostrCrypto
 
 # BIP-340 test vector 0.
 _BIP340_SECRET = bytes.fromhex("00" * 31 + "03")

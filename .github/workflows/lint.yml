@@ -46,7 +46,11 @@ jobs:
           # A reviewed widening of a layer's imports lands alone, with this label.
           LAYERS_ARGS="${BASE_ARGS}"
           if [ "${LAYERS_POLICY_CHANGE}" = "true" ]; then
-            LAYERS_ARGS="${LAYERS_ARGS} --allow-config-change"
+            # Moved modules have new names the base table does not list; the
+            # layers check reads the base table from a revision, so it gets the
+            # base with the head's new prefixes added (tools/base_layers.py).
+            SYNTHETIC="$(uv run python tools/base_layers.py --commit "${BASE}" pyproject.toml)"
+            LAYERS_ARGS="--base-ref ${SYNTHETIC} --require-base --allow-config-change"
           fi
           make check-oo check-coupling check-suppressions check-layers \
             OO_BASE="${OO_ARGS}" COUPLING_BASE="${BASE_ARGS}" \
@@ -66,7 +70,10 @@ jobs:
           LAYERS_ARGS="${BASE_ARGS}"
           if pulls="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls")" \
             && allow="$(printf '%s' "${pulls}" | uv run python tools/layers_allowance.py "${GITHUB_SHA}")"; then
-            LAYERS_ARGS="${LAYERS_ARGS}${allow:+ ${allow}}"
+            if [ -n "${allow}" ]; then
+              SYNTHETIC="$(uv run python tools/base_layers.py --commit "${BEFORE_SHA}" pyproject.toml)"
+              LAYERS_ARGS="--base-ref ${SYNTHETIC} --require-base --tripwire ${allow}"
+            fi
           else
             echo "::warning::could not read the merged PR's labels; the layers tripwire stays strict"
           fi

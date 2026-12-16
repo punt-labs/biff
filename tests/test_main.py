@@ -664,7 +664,8 @@ class TestNatsErrorStaysOffTerminal:
     Boundary test: wire the real ``configure_logging`` + ``_suppress_nats_noise``
     the CLI uses, fire the real ``error_cb``, and prove the terminal stays clean
     while the file keeps the full record and traceback.  This is the exact
-    failure mode that dumped ``[ERROR] biff.nats_relay: NATS error: TimeoutError``
+    failure mode that dumped ``[ERROR] biff.nats_relay: NATS error:
+    TimeoutError``
     into the operator's interactive prompt.
     """
 

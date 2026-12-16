@@ -9,7 +9,7 @@ from biff.relay import LocalRelay
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
     from tests.test_daemon.conftest import Harness
 
 

@@ -15,9 +15,7 @@ from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
-from biff.daemon.handback import Handback
-from biff.supervision.manager import ServiceManager
-from biff.supervision.port import PortProbe
+from biff.daemon.operations.handback import Handback
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import (
     BinaryNotFoundError,
@@ -27,6 +25,8 @@ from biff.wire.supervision.errors import (
 from biff.wire.supervision.health import HealthProbe, NotBiffdError
 from biff.wire.supervision.host import ServiceHost
 from biff.wire.supervision.launchd import LaunchdBackend
+from biff.wire.supervision.manager import ServiceManager
+from biff.wire.supervision.port import PortProbe
 from biff.wire.supervision.runner import Supervisor
 from biff.wire.supervision.systemd import SystemdBackend
 from tests._unused import unused

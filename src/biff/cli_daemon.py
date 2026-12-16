@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.client.held_reply import HeldReply
-    from biff.daemon.session_select import SessionSelector
     from biff.wire.command_result import CommandResult
+    from biff.wire.session_select import SessionSelector
 
 __all__ = ["Answer", "DaemonCommand", "Delivery", "ResultPrinter"]
 

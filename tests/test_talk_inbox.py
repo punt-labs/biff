@@ -1,8 +1,9 @@
-"""Tests for ``biff.talk_inbox``: received frames and drained invites."""
+"""Tests for ``biff.daemon.operations.talk_inbox``:
+received frames and drained invites."""
 
 from __future__ import annotations
 
-from biff.talk_inbox import TalkInbox
+from biff.daemon.operations.talk_inbox import TalkInbox
 from biff.wire.talk_types import TalkNotification
 
 

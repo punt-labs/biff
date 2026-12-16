@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.presence import PresenceRow
+from biff.daemon.operations.presence import PresenceRow
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig
 from biff.wire.session_routing import SessionRouting

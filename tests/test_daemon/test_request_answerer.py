@@ -6,13 +6,13 @@ import logging
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from biff.daemon.request_answerer import RequestAnswerer
+from biff.daemon.operations.request_answerer import RequestAnswerer
 from biff.wire.frame_reply import ErrorCode, Reply, ReplyError
 
 if TYPE_CHECKING:
     import pytest
 
-    from biff.daemon.attachment import Attachment
+    from biff.daemon.operations.attachment import Attachment
 
 
 def _attachment() -> Attachment:
@@ -31,7 +31,9 @@ def test_a_refusal_is_logged_whole_with_the_session(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     refused = RequestAnswerer.failure(7, ErrorCode.SESSION_REPLACED, "replaced")
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.request_answerer"):
+    with caplog.at_level(
+        logging.WARNING, logger="biff.daemon.operations.request_answerer"
+    ):
         RequestAnswerer.log_refusal(_attachment(), "read", refused)
     [record] = caplog.records
     message = record.getMessage()
@@ -44,6 +46,8 @@ def test_a_refusal_is_logged_whole_with_the_session(
 def test_a_reply_that_is_not_a_refusal_logs_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.request_answerer"):
+    with caplog.at_level(
+        logging.WARNING, logger="biff.daemon.operations.request_answerer"
+    ):
         RequestAnswerer.log_refusal(_attachment(), "read", Reply(id=1, result=None))
     assert caplog.records == []

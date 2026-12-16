@@ -7,7 +7,7 @@ on every real tool invocation. The CLI ``plan``,
 interactive REPL session that meant
 ``last_tool_at`` stayed pinned at registration forever, so an actively-used
 REPL showed a monotonically growing idle time instead of resetting on
-every command. ``biff.commands._session.update_current_session`` is the
+every command. ``biff.daemon.operations._session.update_current_session`` is the
 shared fix; these tests exercise it through each CLI command.
 
 The REPL's talk sets and clears its ``talking to …`` plan through the ``plan``
@@ -18,10 +18,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.cli_context import CliContext
-from biff.commands.mesg import mesg
-from biff.commands.plan import plan
-from biff.commands.tty import tty
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.mesg import mesg
+from biff.daemon.operations.plan import plan
+from biff.daemon.operations.tty import tty
 from biff.relay import LocalRelay
 
 

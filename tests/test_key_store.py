@@ -15,9 +15,9 @@ from biff.key_store_errors import (
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
-from biff.nostr_crypto import NostrCrypto
 from biff.owner_records import OwnerRecords
 from biff.passphrase_vault import PassphraseFileVault
+from biff.wire.nostr_crypto import NostrCrypto
 from tests._memory_vault import MemoryVault
 
 PHRASE = "correct horse battery"

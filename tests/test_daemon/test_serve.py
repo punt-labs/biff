@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_store import CliSessionStore
+from biff.daemon.stores.server import BiffDaemon
 from biff.run_dir import RunDir
+from biff.wire.session_store import CliSessionStore
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

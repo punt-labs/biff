@@ -374,7 +374,7 @@ Superseded by DES-090: if no relay is configured (or the repo has no
 `config.yaml` at all), biff uses the local filesystem relay. The demo relay
 (`DEMO_RELAY_URL`, `tls://connect.ngs.global` via Synadia NGS) is chosen with
 `relay: {type: demo}`. Demo NATS credentials are bundled in the package at
-`biff/data/demo.creds` and auto-loaded when the relay URL matches the demo
+`biff/wire/data/demo.creds` and auto-loaded when the relay URL matches the demo
 URL and no explicit auth is configured (`_resolve_relay_fields` in
 `src/biff/config.py`).
 
@@ -495,7 +495,7 @@ Claude Code resolves commands from two paths: per-plugin (`plugins/<name>/comman
 
 Biff is a global tool: its guidance is universal, so `install` registers it once at user scope rather than per repo. `install` does two things beyond the marketplace plugin:
 
-1. **Deposit the guide.** Write the bundled `src/biff/data/user-claude.md` (agent-facing: how to *drive* biff — slash commands, the passive/pull receive model, poll cadence, verbatim-output rule) to `~/.punt-labs/biff/CLAUDE.md`, overwriting wholesale (§2.2 vendored zone). This is the same `importlib.resources` deposit pattern as the CI workflow template.
+1. **Deposit the guide.** Write the bundled `packages/punt-biff-wire/src/biff/wire/data/user-claude.md` (agent-facing: how to *drive* biff — slash commands, the passive/pull receive model, poll cadence, verbatim-output rule) to `~/.punt-labs/biff/CLAUDE.md`, overwriting wholesale (§2.2 vendored zone). This is the same `importlib.resources` deposit pattern as the CI workflow template.
 2. **Register the import.** Add the single bare line `@~/.punt-labs/biff/CLAUDE.md` to `~/.claude/CLAUDE.md`. Claude Code resolves the `@`-import at read time, so the guide loads in every session with no per-repo edit.
 
 `uninstall` prunes the import line and leaves the deposited guide dormant (§2.9 — removal is deliberate, never a toggle side effect). `doctor` reports whether the import is registered (informational).
@@ -530,7 +530,7 @@ The `.punt-labs/biff/enabled` presence marker (§2.7 + `integration.md` L0) has 
 §2.6: `enable` is the sole path that deposits a guide and writes an import line; `install` never touches a `CLAUDE.md`; there is no user-scope import, and `~/.claude/CLAUDE.md` carries no tool guides. `install_cmd` therefore does one thing: `claude plugin install biff@punt-labs --scope user` (a missing `claude` is a successful CLI-only install).
 
 - `UserScope`, `UserScopeResult`, and `_register_user_scope()` are deleted. The bundled `user-claude.md` stays: it is biff's agent guide, now deposited by `enable`.
-- `RepoEnablement.enable()` deposits `src/biff/data/user-claude.md` to `<repo>/.punt-labs/biff/CLAUDE.md` (wholesale overwrite, byte-compared so re-runs do not churn) and registers `@.punt-labs/biff/CLAUDE.md` in `<repo>/CLAUDE.md` through `ClaudeMdImport` (§2.3, §2.4, §2.5). `disable()` prunes that import and leaves the guide dormant (§2.9). The CLI verbs and the MCP `biff` tool both call `RepoEnablement`, so they stay equivalent (§2.14). This makes biff §2.5-compliant: before this change it shipped a guide only at user scope.
+- `RepoEnablement.enable()` deposits `packages/punt-biff-wire/src/biff/wire/data/user-claude.md` to `<repo>/.punt-labs/biff/CLAUDE.md` (wholesale overwrite, byte-compared so re-runs do not churn) and registers `@.punt-labs/biff/CLAUDE.md` in `<repo>/CLAUDE.md` through `ClaudeMdImport` (§2.3, §2.4, §2.5). `disable()` prunes that import and leaves the guide dormant (§2.9). The CLI verbs and the MCP `biff` tool both call `RepoEnablement`, so they stay equivalent (§2.14). This makes biff §2.5-compliant: before this change it shipped a guide only at user scope.
 - `doctor` drops the "Agent guide" check. It verified an import §2.6 says must not exist, and its remediation (`biff install`) no longer does anything about it.
 
 ### Rejected

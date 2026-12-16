@@ -4,7 +4,7 @@ Shared by both MCP tool modules and CLI commands. These compose
 the primitive table/column layer in ``biff.wire._formatting``
 into tool-specific output: who tables, finger blocks and talk lines.
 Wall banners live in ``biff.wire.wall_format``; the last-history and read
-tables in ``biff.history_format``.
+tables in ``biff.daemon.domain.history_format``.
 
 The primitive layer (``ColumnSpec``, ``format_table``, ``format_idle``)
 lives in ``biff.wire._formatting``.

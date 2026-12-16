@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from biff.daemon.operations.session_registry import ResumableName
 from biff.relay import LocalRelay
-from biff.session_registry import ResumableName
 
 if TYPE_CHECKING:
     from pathlib import Path

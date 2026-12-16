@@ -13,11 +13,11 @@ import pytest
 
 from biff import doctor
 from biff.checkout_deployments import GitCheckoutDeployments
+from biff.daemon.stores.relay_select import RelaySelector
 from biff.plugins.claude_code import _hook_entry, hook
 from biff.plugins.contract import CheckResult
 from biff.plugins.deployments_port import CheckoutDeployments
 from biff.relay import LocalRelay
-from biff.relay_select import RelaySelector
 from biff.wire.models import BiffConfig
 
 

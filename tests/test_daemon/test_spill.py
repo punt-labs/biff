@@ -16,18 +16,16 @@ from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from biff.daemon.durable_file import UnsyncedError, replace_durably
-from biff.daemon.handback import Handback
-from biff.daemon.outbox import Outbox
-from biff.daemon.relay_identity import RelayIdentity
-from biff.daemon.seed_key import SeedKey
-from biff.daemon.server import BiffDaemon
-from biff.daemon.spill import Spill
-from biff.daemon.spill_entry import Held, Spilled
-from biff.daemon.spill_file import SpillFile
-from biff.nats_relay import (
-    _INBOX_DUPLICATE_WINDOW_SECONDS,  # pyright: ignore[reportPrivateUsage]
-)
+from biff.daemon.domain.outbox import Outbox
+from biff.daemon.operations.handback import Handback
+from biff.daemon.operations.relay_identity import RelayIdentity
+from biff.daemon.operations.spill import Spill
+from biff.daemon.operations.spill_entry import Held, Spilled
+from biff.daemon.stores.durable_file import UnsyncedError, replace_durably
+from biff.daemon.stores.seed_key import SeedKey
+from biff.daemon.stores.server import BiffDaemon
+from biff.daemon.stores.spill_file import SpillFile
+from biff.nats_relay import _INBOX_DUPLICATE_WINDOW_SECONDS
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
 from biff.wire.command_result import CommandResult
@@ -40,7 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from biff.daemon.sessions import Session
+    from biff.daemon.operations.sessions import Session
     from tests.test_daemon.conftest import Harness
 
 
@@ -168,7 +166,7 @@ async def test_a_spill_path_that_cannot_be_read_never_stops_the_caller(
     path = _files(tmp_path)[0]
     path.mkdir()  # reading it raises IsADirectoryError, an OSError
 
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill_file"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.stores.spill_file"):
         spill = _spill(tmp_path)
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
         pending = spill.pending()
@@ -186,7 +184,7 @@ async def test_one_bad_entry_does_not_quarantine_the_good_ones(
     data["spilled"].append({"session_id": 3, "held": [{}, {}]})
     path.write_text(json.dumps(data))
 
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill_file"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.stores.spill_file"):
         pending = _spill(tmp_path).pending()
 
     (aside,) = tmp_path.glob("spill.corrupt-*.json")
@@ -246,7 +244,7 @@ async def test_a_spill_that_cannot_be_written_anywhere_is_logged_critical_and_ke
         directory.mkdir(exist_ok=True)
         directory.chmod(stat.S_IRUSR | stat.S_IXUSR)
     try:
-        with caplog.at_level(logging.CRITICAL, logger="biff.daemon.spill"):
+        with caplog.at_level(logging.CRITICAL, logger="biff.daemon.operations.spill"):
             spill.hold(session, [_message("lost")])
     finally:
         for directory in (tmp_path / "run", tmp_path):
@@ -268,7 +266,7 @@ async def test_a_spill_whose_directory_could_not_be_synced_is_a_written_spill(
         msg = "no sync"
         raise OSError(msg)
 
-    monkeypatch.setattr("biff.daemon.durable_file._sync_directory", failing)
+    monkeypatch.setattr("biff.daemon.stores.durable_file._sync_directory", failing)
     with caplog.at_level(logging.WARNING):
         _spill(tmp_path).hold(session, [_message("m1")])
 
@@ -282,7 +280,7 @@ def test_a_failed_directory_sync_is_told_apart_from_a_failed_write(
         msg = "no sync"
         raise OSError(msg)
 
-    monkeypatch.setattr("biff.daemon.durable_file._sync_directory", failing)
+    monkeypatch.setattr("biff.daemon.stores.durable_file._sync_directory", failing)
     with pytest.raises(UnsyncedError):
         replace_durably(tmp_path, "f.json", "text")
 
@@ -345,7 +343,7 @@ async def test_the_spill_is_counted_at_start_and_shown_in_the_status(
     spill = _spill(tmp_path)
 
     shown = spill.annotate(CommandResult(text="biff", json_data={"user": "kai"}))
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.operations.spill"):
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     assert (
@@ -453,7 +451,7 @@ async def test_spilled_mail_is_not_filed_in_a_relay_the_repository_names_now(
     _seed(tmp_path, elsewhere)
 
     spill = _spill(tmp_path)
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     kept = "kept, not filed" in caplog.text
@@ -502,7 +500,7 @@ async def test_the_mismatch_log_does_not_name_either_relay(
         ),
     )
 
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await _spill(tmp_path).refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     assert ("old-server" in caplog.text, "local|repo" in caplog.text) == (False, False)
@@ -540,7 +538,7 @@ async def test_a_key_unreadable_at_replay_delivers_nothing_and_keeps_the_mail(
     _spill(tmp_path).hold(session, [_message("m1")])
     blind = Spill(SpillFile(*_files(tmp_path)), _unreadable_key(tmp_path))
 
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await blind.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     kept = [r for r in caplog.records if "kept, not filed" in r.getMessage()]
@@ -584,7 +582,7 @@ async def test_an_entry_with_no_relay_is_shelved_once_not_filed(
     SpillFile(*_files(tmp_path)).write({entry.key: entry})  # no relay field
 
     spill = _spill(tmp_path)
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
@@ -633,7 +631,7 @@ async def test_the_log_and_the_status_say_what_class_of_thing_changed(
     _seed(tmp_path, entry)
 
     spill = _spill(tmp_path)
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await spill.refile(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     status = spill.annotate(CommandResult(text="biff", json_data={}))
@@ -828,7 +826,7 @@ async def test_shelved_mail_stays_counted_in_the_status_and_is_reported_at_start
 
     again = _spill(tmp_path)  # the next start
     shown = again.annotate(CommandResult(text="biff", json_data={"user": "kai"}))
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await again.resume(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
 
     assert (
@@ -1107,7 +1105,7 @@ async def test_mail_in_a_file_set_aside_is_counted_in_the_status(
     _files(tmp_path)[0].write_text("{not json")
     spill = _spill(tmp_path)
 
-    with caplog.at_level(logging.ERROR, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.spill"):
         await spill.resume(harness.daemon._core)  # pyright: ignore[reportPrivateUsage]
     shown = spill.annotate(CommandResult(text="biff", json_data={"user": "kai"}))
 
@@ -1129,7 +1127,7 @@ async def test_losing_the_newest_snapshot_is_logged_before_the_older_one_is_used
     fallback.write_bytes(older)  # the old snapshot, in the second place
     primary.write_text("{truncated")  # the newest, unreadable
 
-    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.spill_file"):
+    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.stores.spill_file"):
         (item,) = SpillFile(primary, fallback).read().values()
 
     assert ([m.body for m in item.messages], "may replay" in caplog.text) == (
@@ -1214,7 +1212,7 @@ def test_an_io_error_on_the_newest_snapshot_does_not_move_it_aside(
     primary, fallback = _two_snapshots(tmp_path)
     _unreadable_by_io(monkeypatch, primary)
 
-    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.spill_file"):
+    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.stores.spill_file"):
         SpillFile(primary, fallback).read()
 
     assert (
@@ -1361,7 +1359,7 @@ def test_an_unreadable_only_snapshot_is_left_in_place_and_logged(
     SpillFile(primary, fallback).write({("s-one", False): _spilled("s-one", "x")})
     _unreadable_by_io(monkeypatch, primary)
 
-    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.spill_file"):
+    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.stores.spill_file"):
         SpillFile(primary, fallback).read()
 
     assert (
@@ -1404,7 +1402,7 @@ def test_entries_that_could_not_be_set_aside_are_not_lost_by_the_next_write(
             raise OSError(errno.ENOSPC, "no space left")
         real(directory, name, text)
 
-    monkeypatch.setattr("biff.daemon.spill_file.replace_durably", refusing)
+    monkeypatch.setattr("biff.daemon.stores.spill_file.replace_durably", refusing)
     spill = SpillFile(primary, fallback)
     kept = spill.read()
     spill.write(kept)  # the next write must not drop the entry it could not set aside
@@ -1428,7 +1426,7 @@ async def test_a_spill_that_cannot_be_serialized_never_raises_into_the_read(
     monkeypatch.setattr(SpillFile, "write", failing)
     spill = _spill(tmp_path)
 
-    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.spill"):
+    with caplog.at_level(logging.CRITICAL, logger="biff.daemon.operations.spill"):
         stored = spill.hold(session, [_message("m1")])
 
     assert (stored, '"body":"m1"' in caplog.text, spill.pending()) == (False, True, 1)
@@ -1488,7 +1486,9 @@ async def test_a_start_that_fails_leaves_no_retry_task_behind(
         msg = "cannot restore"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr("biff.daemon.session_restore.SessionRestore.run", failing)
+    monkeypatch.setattr(
+        "biff.daemon.operations.session_restore.SessionRestore.run", failing
+    )
     factory = CountingFactory()
     daemon = BiffDaemon(
         run_dir=RunDir(tmp_path / "run-fail"),

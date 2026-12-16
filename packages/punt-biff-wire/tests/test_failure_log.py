@@ -12,7 +12,7 @@ import nats.js.errors
 import pytest
 
 from biff.channel_unavailable import ChannelUnavailableError
-from biff.relay_errors import RELAY_ERRORS, RelayLog
+from biff.daemon.domain.relay_errors import RELAY_ERRORS, RelayLog
 from biff.wire import failure_log
 from biff.wire.failure_log import REMINDER_SECONDS, EpisodeLog
 

@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.channel_check_messages import CheckAck
-from biff.channel_check_pending import CheckRefusal, PendingCheck
-from biff.channel_check_port import CheckLostError, CheckRefusedError
+from biff.daemon.domain.channel_check_messages import CheckAck
+from biff.daemon.domain.channel_check_port import CheckLostError, CheckRefusedError
+from biff.daemon.stores.channel_check_pending import CheckRefusal, PendingCheck
 from tests._unused import unused
 
 if TYPE_CHECKING:

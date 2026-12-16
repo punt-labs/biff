@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.talk_handoff import Handoff
+from biff.daemon.domain.talk_handoff import Handoff
 
 
 def test_a_new_handoff_has_not_reached_the_connection() -> None:

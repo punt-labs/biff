@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.cli_context import CliContext
+from biff.daemon.operations.cli_context import CliContext
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig
 

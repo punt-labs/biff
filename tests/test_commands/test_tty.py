@@ -1,9 +1,9 @@
-"""Tests for ``biff.commands.tty``."""
+"""Tests for ``biff.daemon.operations.tty``."""
 
 from __future__ import annotations
 
-from biff.cli_context import CliContext
-from biff.commands.tty import tty
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.tty import tty
 from biff.relay import LocalRelay
 from biff.wire.models import UserSession
 

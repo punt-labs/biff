@@ -25,7 +25,7 @@ from biff.wire.models import RelayAuth
 from biff.wire.relay_config_error import RelayConfigError
 
 DEMO_RELAY_URL = "tls://connect.ngs.global"
-DEMO_CREDS_PATH = Path(str(importlib.resources.files("biff.data") / "demo.creds"))
+DEMO_CREDS_PATH = Path(str(importlib.resources.files("biff.wire.data") / "demo.creds"))
 RELAY_TYPES = ("local", "demo", "nats")
 
 type ConfigLayer = tuple[str, dict[str, object]]

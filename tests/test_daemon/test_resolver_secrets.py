@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from biff.daemon import disk_resolver as resolver_module
-from biff.daemon.disk_resolver import DiskResolver
-from biff.daemon.resolver import ResolveError
+from biff.daemon.operations.resolver import ResolveError
+from biff.daemon.stores import disk_resolver as resolver_module
+from biff.daemon.stores.disk_resolver import DiskResolver
 from biff.wire.frame_client import Hello
 
 if TYPE_CHECKING:
@@ -200,12 +200,12 @@ async def test_a_programming_bug_in_loading_is_logged_by_kind_and_place_only(
     )
 
     with (
-        caplog.at_level(logging.WARNING, logger="biff.daemon.disk_resolver"),
+        caplog.at_level(logging.WARNING, logger="biff.daemon.stores.disk_resolver"),
         pytest.raises(ResolveError),
     ):
         await DiskResolver().resolve(_hello(repo))
 
-    lines = [r for r in caplog.records if r.name == "biff.daemon.disk_resolver"]
+    lines = [r for r in caplog.records if r.name == "biff.daemon.stores.disk_resolver"]
     said = "\n".join(f"{r.getMessage()}\n{r.exc_text or ''}" for r in lines)
     assert (
         len(lines),

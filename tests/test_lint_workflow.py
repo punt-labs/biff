@@ -7,6 +7,7 @@ check strict and still reach ``make``.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -111,7 +112,13 @@ def test_a_labelled_merge_allows_the_layers_widening(tmp_path: Path) -> None:
     assert "::warning::" not in result.stdout
     assert _variables_with_flag(result.stdout) == ["LAYERS_BASE"]
     variables = _make_variables(result.stdout)
-    assert variables.get("LAYERS_BASE") == f"{STRICT_LAYERS_BASE} {ALLOW}"
+    # The base is a commit made from the push's base with the head's new layer
+    # prefixes added, so moved modules do not read as unlayered.
+    assert re.fullmatch(
+        r"--base-ref [0-9a-f]{40} --require-base --tripwire " + ALLOW,
+        variables.get("LAYERS_BASE", ""),
+    )
+    assert f"--base-ref {BEFORE} " not in variables["LAYERS_BASE"]
     assert _make_targets(result.stdout) == TARGETS
 
 

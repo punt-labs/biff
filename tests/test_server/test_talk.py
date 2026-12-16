@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import biff.commands.talk as talk_commands
-from biff.commands.session_address import SessionAddress
-from biff.commands.talk_read import TalkReadout
+import biff.daemon.operations.talk as talk_commands
+from biff.daemon.domain.session_address import SessionAddress
+from biff.daemon.operations.talk_read import TalkReadout
+from biff.daemon.operations.talk_state import TalkState
 from biff.nats_relay import NatsRelay
 from biff.server.talk_description import TalkDescription
-from biff.talk_state import TalkState
 from biff.wire._formatting import HEADER_PREFIX
 from biff.wire.line_notes import LineNotes
 from biff.wire.models import Message, UserSession
@@ -28,8 +28,8 @@ from biff.wire.talk_types import (
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
-    from biff.commands.talk import TalkContext
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
+    from biff.daemon.operations.talk import TalkContext
 
 
 class TestFormatAgentDrain:
@@ -415,11 +415,11 @@ class TestTalkEndResilience:
         state = MagicMock()
         state.talk = talk
         state.relay = relay
-        with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
+        with caplog.at_level(logging.INFO, logger="biff.daemon.operations.talk"):
             (await talk_commands.TalkEnding.begin(cast("TalkContext", state))).reply(
                 state.talk
             )
-        records = [r for r in caplog.records if r.name == "biff.commands.talk"]
+        records = [r for r in caplog.records if r.name == "biff.daemon.operations.talk"]
         assert records  # the failure was logged
         assert all(r.levelno == logging.INFO for r in records)
 

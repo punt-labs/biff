@@ -61,7 +61,7 @@ class VendoredGuide:
         if exists and not refresh:
             return False
         want = (
-            importlib.resources.files("biff.data")
+            importlib.resources.files("biff.wire.data")
             .joinpath("user-claude.md")
             .read_bytes()
         )

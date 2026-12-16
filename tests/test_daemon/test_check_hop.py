@@ -7,9 +7,9 @@ import re
 
 import pytest
 
-from biff.channel_check_port import CheckRefusedError
-from biff.daemon.check_hop import CHECK_SECONDS, CheckHop, ForeignReplyError
-from biff.daemon.wakes import Wakes
+from biff.daemon.domain.channel_check_port import CheckRefusedError
+from biff.daemon.domain.wakes import Wakes
+from biff.daemon.operations.check_hop import CHECK_SECONDS, CheckHop, ForeignReplyError
 
 
 class _Clock:

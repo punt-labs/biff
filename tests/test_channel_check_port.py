@@ -1,13 +1,13 @@
-"""Tests for ``biff.channel_check_port``."""
+"""Tests for ``biff.daemon.domain.channel_check_port``."""
 
 from __future__ import annotations
 
-from biff.channel_check_pending import PendingCheck
-from biff.channel_check_port import (
+from biff.daemon.domain.channel_check_port import (
     CheckConfirmation,
     CheckLostError,
     CheckRefusedError,
 )
+from biff.daemon.stores.channel_check_pending import PendingCheck
 
 
 def _methods(protocol: type) -> set[str]:

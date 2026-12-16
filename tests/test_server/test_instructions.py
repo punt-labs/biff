@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from biff.daemon.operations.talk_state import TalkState
 from biff.relay import LocalRelay
 from biff.server.channel_handshake import ChannelHandshake
 from biff.server.talk_description import TALK_BASE_DESCRIPTION, TalkDescription
-from biff.talk_state import TalkState
 from tests._daemon_rig import DaemonCaller, kai, rig
 
 __all__ = ["kai", "rig"]

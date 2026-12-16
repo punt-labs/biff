@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 import pytest
 
-from biff.daemon.environment import scrub_session_settings
+from biff.daemon.domain.environment import scrub_session_settings
 from biff.run_dir import RunDir
 
 if TYPE_CHECKING:

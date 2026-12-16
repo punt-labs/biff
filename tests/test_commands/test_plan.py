@@ -1,11 +1,11 @@
-"""Tests for ``biff.commands.plan``."""
+"""Tests for ``biff.daemon.operations.plan``."""
 
 from __future__ import annotations
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.plan import plan
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.plan import plan
 from biff.relay import LocalRelay
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.formatting import _NO_PRINTABLE_TEXT, _NO_VISIBLE_CONTENT

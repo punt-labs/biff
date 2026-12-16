@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.role_source import RoleTable
+from biff.daemon.domain.role_source import RoleTable
 from biff.wire.role_entry import RoleEntry
 
 

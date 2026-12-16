@@ -1,4 +1,4 @@
-"""Tests for ``biff.commands.last``."""
+"""Tests for ``biff.daemon.operations.last``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
-from biff.cli_context import CliContext
-from biff.commands.last import last
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.last import last
 from biff.wire.models import BiffConfig, SessionEvent, UserSession
 
 from ._relay import WtmpRelay

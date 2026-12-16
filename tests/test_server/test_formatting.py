@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from biff.commands.session_address import SessionAddress
-from biff.history_format import format_read
+from biff.daemon.domain.history_format import format_read
+from biff.daemon.domain.session_address import SessionAddress
 from biff.identity import owner_name
 from biff.wire._formatting import (
     ColumnSpec,

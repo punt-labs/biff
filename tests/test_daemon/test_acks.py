@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.acks import _MAX_PENDING, Acknowledgements
+from biff.daemon.operations.acks import _MAX_PENDING, Acknowledgements
 
 if TYPE_CHECKING:
-    from biff.daemon.read_method import Acknowledge
+    from biff.daemon.operations.read_method import Acknowledge
 
 
 async def test_confirm_runs_the_acknowledgement_once() -> None:

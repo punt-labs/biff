@@ -12,14 +12,14 @@ from biff.cli_daemon import DaemonCommand
 from biff.client.errors import DaemonUnreachableError
 from biff.client.markers import PlanGate
 from biff.client.nudge import DaemonNudge
-from biff.daemon import methods as methods_module
-from biff.daemon.methods import Methods
-from biff.daemon.read_method import Outcome
-from biff.daemon.session_store import CliSessionStore
+from biff.daemon.operations import methods as methods_module
+from biff.daemon.operations.methods import Methods
+from biff.daemon.operations.read_method import Outcome
 from biff.plugins.claude_code.hook import handle_pre_tool_use
 from biff.run_dir import RunDir
 from biff.wire._stdlib import biff_data_dir
 from biff.wire.command_result import CommandResult
+from biff.wire.session_store import CliSessionStore
 from biff.wire.supervision.health import HealthProbes
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._unused import unused
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from typer.testing import Result
 
     from biff.client.start_outcome import StartOutcome
-    from biff.daemon.sessions import Session
+    from biff.daemon.operations.sessions import Session
     from tests.test_daemon.conftest import Harness
 
 

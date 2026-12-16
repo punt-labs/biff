@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from biff.daemon.reconcile_loop import ReconcileLoop
+from biff.daemon.operations.reconcile_loop import ReconcileLoop
 
 if TYPE_CHECKING:
     import pytest

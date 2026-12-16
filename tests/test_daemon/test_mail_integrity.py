@@ -15,7 +15,7 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, RequestTimeoutError
 from biff.client.identity import ClientIdentity
-from biff.daemon.wire import Wire
+from biff.daemon.operations.wire import Wire
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import Reply
 from biff.wire.frames import Frames

@@ -1,4 +1,5 @@
-"""Tests for ``biff.talk_sender``: the frames a session publishes to a peer."""
+"""Tests for ``biff.daemon.operations.talk_sender``:
+the frames a session publishes to a peer."""
 
 from __future__ import annotations
 
@@ -7,9 +8,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from biff.daemon.domain.talk_handoff import Handoff
+from biff.daemon.operations.talk_sender import TalkSender
 from biff.nats_relay import NatsRelay
-from biff.talk_handoff import Handoff
-from biff.talk_sender import TalkSender
 
 
 def _subject(key: str) -> str:

@@ -11,8 +11,8 @@ import pytest
 from biff.__main__ import enable
 from biff._cli_runtime import CliInvocation
 from biff.checkout_deployments import GitCheckoutDeployments
-from biff.cli_context import CliContext
-from biff.commands.wall import wall
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.wall import wall
 from biff.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
 from biff.enablement import RepoEnablement
 from biff.relay import LocalRelay

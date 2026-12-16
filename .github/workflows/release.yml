@@ -147,9 +147,9 @@ jobs:
     needs: testpypi
     runs-on: ubuntu-latest
     # The verifier stops retrying once its 20-minute budget is spent, and it runs
-    # once per distribution (three, one after another); the rest covers the last
+    # once per distribution (four, one after another); the rest covers the last
     # in-flight request and the PyPI dependency install.
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       # The tagged commit, for tools/verify_testpypi.py; nothing is built here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -172,13 +172,15 @@ jobs:
         # The verifier checks every file in its dist directory against one
         # TestPyPI project, so each distribution gets its own directory.
         run: |
-          mkdir -p split/punt-biff split/punt-biff-wire split/punt-biff-client verified
+          mkdir -p split/punt-biff split/punt-biff-wire split/punt-biff-client split/punt-biff-daemon verified
           mv dist/punt_biff_wire-* split/punt-biff-wire/
           mv dist/punt_biff_client-* split/punt-biff-client/
+          mv dist/punt_biff_daemon-* split/punt-biff-daemon/
           mv dist/punt_biff-* split/punt-biff/
           python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" split/punt-biff verified/punt-biff
           python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" split/punt-biff-wire verified/punt-biff-wire
           python tools/verify_testpypi.py punt-biff-client "${GITHUB_REF_NAME#v}" split/punt-biff-client verified/punt-biff-client
+          python tools/verify_testpypi.py punt-biff-daemon "${GITHUB_REF_NAME#v}" split/punt-biff-daemon verified/punt-biff-daemon
       - name: Smoke-test the verified wheel in a clean environment
         # Installs only the verified wheel plus dependencies from PyPI into a
         # fresh venv, HOME and git repo, then sends and reads a message through

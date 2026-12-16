@@ -1,6 +1,6 @@
 """Talk publish failures never strand a session: rollback, restore, retry.
 
-The kernel in ``biff.commands.talk`` is what the daemon, the MCP tools and the
+The kernel in ``biff.daemon.operations.talk`` is what the daemon, the MCP tools and the
 REPL's biffd methods all run, so its failure handling is tested directly.
 """
 
@@ -10,16 +10,16 @@ import logging
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
-import biff.commands.talk as talk_commands
+import biff.daemon.operations.talk as talk_commands
+from biff.daemon.operations.talk_state import TalkState
 from biff.nats_relay import NatsRelay
-from biff.talk_state import TalkState
 from biff.wire.models import UserSession
 from biff.wire.talk_types import TalkPhase
 
 if TYPE_CHECKING:
     import pytest
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
 
 
 class TestWithdrawTalkInviteResilience:
@@ -49,12 +49,12 @@ class TestWithdrawTalkInviteResilience:
         ctx.session_key = "kai:abc"
 
         # The withdraw delegates to the shared TalkEnding kernel, so the
-        # best-effort publish failure is logged under biff.commands.talk.
-        with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
+        # best-effort publish failure is logged under biff.daemon.operations.talk.
+        with caplog.at_level(logging.INFO, logger="biff.daemon.operations.talk"):
             (await talk_commands.TalkEnding.begin(ctx)).reply(ctx.talk)
 
         assert talk.phase is TalkPhase.IDLE  # local state reset despite the failure
-        records = [r for r in caplog.records if r.name == "biff.commands.talk"]
+        records = [r for r in caplog.records if r.name == "biff.daemon.operations.talk"]
         assert records  # the failure was logged
         assert all(r.levelno == logging.INFO for r in records)
         assert "TimeoutError" in records[0].getMessage()
@@ -196,12 +196,12 @@ class TestPublishAutoAccept:
         ctx = MagicMock()
         ctx.talk = talk
 
-        with caplog.at_level(logging.INFO, logger="biff.commands.talk"):
+        with caplog.at_level(logging.INFO, logger="biff.daemon.operations.talk"):
             ok = await talk_commands.publish_auto_accept(ctx, to_key="eric:def456")
 
         assert ok is False
         assert get_nc.await_count == 2  # published once, retried once
-        records = [r for r in caplog.records if r.name == "biff.commands.talk"]
+        records = [r for r in caplog.records if r.name == "biff.daemon.operations.talk"]
         assert len(records) == 2
         assert all("TimeoutError" in r.getMessage() for r in records)
         assert all(r.exc_info is None for r in records)

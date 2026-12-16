@@ -14,12 +14,12 @@ import yaml
 
 from biff.commands.key import KeyCommands
 from biff.key_store import CallerKind, KeyStore
-from biff.nostr_attest import OwnerAttestation
-from biff.nostr_crypto import NostrCrypto
 from biff.nostr_directory import NostrDirectory
 from biff.owner_records import OwnerRecords
 from biff.passphrase_vault import PassphraseFileVault
+from biff.wire.nostr_attest import OwnerAttestation
 from biff.wire.nostr_bech32 import Bech32Key
+from biff.wire.nostr_crypto import NostrCrypto
 from tests._memory_vault import MemoryVault
 
 NOW = 1_800_000_000

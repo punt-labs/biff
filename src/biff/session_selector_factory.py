@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from biff.config import load_cli_config
-from biff.daemon.session_pointer import CurrentPointer
-from biff.daemon.session_select import SessionSelector
-from biff.daemon.session_store import CliSessionStore
+from biff.wire.session_pointer import CurrentPointer
+from biff.wire.session_select import SessionSelector
+from biff.wire.session_store import CliSessionStore
 from biff.wire.tty import get_hostname
 
 if TYPE_CHECKING:

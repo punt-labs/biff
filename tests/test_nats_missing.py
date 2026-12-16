@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from nats.js.errors import BucketNotFoundError, NotFoundError
 
-from biff.nats_missing import StoreMissingError
+from biff.daemon.stores.nats_missing import StoreMissingError
 from biff.nats_relay import NatsRelay
 
 if TYPE_CHECKING:

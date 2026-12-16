@@ -17,13 +17,13 @@ from typer.testing import CliRunner
 
 from biff import run_dir
 from biff.__main__ import app
-from biff.daemon import lifecycle
 from biff.run_dir import RunDir
-from biff.supervision.holder import Holder
-from biff.supervision.port import PortProbe
+from biff.wire import lifecycle
 from biff.wire.default_port import DEFAULT_PORT
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.health import HealthProbe
+from biff.wire.supervision.holder import Holder
+from biff.wire.supervision.port import PortProbe
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (
     FakeBackend,
@@ -74,7 +74,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     unused = _unused_port()
     monkeypatch.setattr(run_dir, "DEFAULT_PORT", unused)
     unit = replace(BIFFD_SPEC, health_port=unused)
-    monkeypatch.setattr("biff.daemon.lifecycle.BIFFD_SPEC", unit)
+    monkeypatch.setattr("biff.wire.lifecycle.BIFFD_SPEC", unit)
     return tmp_path
 
 

@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from biff.pending_invites import MAX_PENDING_INVITES, PendingInvites, Restored
+from biff.daemon.domain.pending_invites import (
+    MAX_PENDING_INVITES,
+    PendingInvites,
+    Restored,
+)
 from biff.wire.invite_expiry import InviteExpiry
 from biff.wire.talk_types import TalkNotification
 
@@ -105,7 +109,7 @@ def test_a_restore_at_the_bound_evicts_the_oldest_too(
     taken = invites.pop("u050")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.domain.pending_invites"):
         invites.restore(taken, _NEVER, 0.0)
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
@@ -126,7 +130,7 @@ def test_a_restore_of_the_oldest_at_the_bound_keeps_the_newer_inviter(
     taken = invites.pop("u000")
     assert taken is not None
     invites.record(_invite("late", "late:key00001"), arrived=600.0)
-    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.domain.pending_invites"):
         kept = invites.restore(taken, _NEVER, 0.0).outcome
     users = invites.snapshot()
     assert len(users) == MAX_PENDING_INVITES
@@ -210,7 +214,7 @@ def test_an_eviction_at_the_bound_is_logged_with_the_inviter(
     invites = PendingInvites()
     for n in range(MAX_PENDING_INVITES):
         invites.record(_invite(f"u{n:03d}", f"u{n:03d}:key{n:05d}"), arrived=10.0 + n)
-    with caplog.at_level(logging.INFO, logger="biff.pending_invites"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.domain.pending_invites"):
         invites.record(_invite("late", "late:key00001"), arrived=600.0)
     assert "u000" in caplog.text
 

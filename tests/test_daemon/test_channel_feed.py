@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.channel_check_messages import CheckAck, CheckRequest
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
 from biff.client.nudge import DaemonNotInstalledError, DaemonPortFileError
+from biff.daemon.domain.channel_check_messages import CheckAck, CheckRequest
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.channel_check import ChannelCheck
 from biff.server.channel_rate import RateLimit

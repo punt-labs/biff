@@ -105,8 +105,8 @@ def test_with_the_executable_the_nudge_starts_biffd_detached(
 def test_the_biffd_executable_loads_the_relay_stack_after_it_logs() -> None:
     """The startup line must be possible before the slow imports run."""
     probe = (
-        "import sys, biff.daemon.app;"
-        "print('biff.daemon.server' in sys.modules, 'nats' in sys.modules)"
+        "import sys, biff.daemon.app.app;"
+        "print('biff.daemon.stores.server' in sys.modules, 'nats' in sys.modules)"
     )
     result = run([sys.executable, "-c", probe], timeout=60)
     assert result.stdout.split() == ["False", "False"]

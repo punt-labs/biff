@@ -9,8 +9,8 @@ from biff.wire.supervision.errors import ServiceActionFailedError
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.supervision.holder import Holder
-    from biff.supervision.port import PortState
+    from biff.wire.supervision.holder import Holder
+    from biff.wire.supervision.port import PortState
 
 
 @final

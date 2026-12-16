@@ -9,10 +9,10 @@ from uuid import UUID
 import pytest
 from nats.errors import TimeoutError as NatsTimeoutError
 
-from biff.commands._messaging import Courier
+from biff.daemon.operations._messaging import Courier
 
 if TYPE_CHECKING:
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
     from biff.wire.models import Message
 
 
@@ -49,7 +49,7 @@ class TestCourierRetry:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         relay = _ScriptedRelay(TimeoutError("nats: timeout"))
-        with caplog.at_level(logging.INFO, logger="biff.commands._messaging"):
+        with caplog.at_level(logging.INFO, logger="biff.daemon.operations._messaging"):
             delivery = await _deliver(relay, ["a", "b"])
         assert delivery.ok
         assert relay.ids[0] == relay.ids[1]  # the retry resends the same message

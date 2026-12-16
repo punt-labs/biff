@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tools.base_layers import extend, main
+from tests._run import run
+from tools.base_layers import extend, main, synthetic_base
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 BASE = """\
 [tool.oo-ratchet.layers.core_domain]
@@ -65,3 +68,25 @@ def test_main_rewrites_the_base_file(tmp_path: Path) -> None:
     head.write_text(_head(["models", "wire.models"], ["relay"]))
     assert main(["base_layers.py", str(base), str(head)]) == 0
     assert '"wire.models"' in base.read_text()
+
+
+def test_a_synthetic_base_is_the_base_with_the_head_prefixes_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    run(["git", "init", "-q"])
+    (tmp_path / "pyproject.toml").write_text(BASE)
+    run(["git", "add", "pyproject.toml"])
+    run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"])
+    head = _head(["wire.models"], ["relay"])
+
+    sha = synthetic_base("HEAD", head)
+
+    shown = run(["git", "show", f"{sha}:pyproject.toml"]).stdout
+    assert shown == extend(BASE, head)
+    assert (
+        run(["git", "rev-parse", f"{sha}^"]).stdout
+        == run(["git", "rev-parse", "HEAD"]).stdout
+    )
+    assert (tmp_path / "pyproject.toml").read_text() == BASE
+    assert run(["git", "status", "--porcelain"]).stdout == ""

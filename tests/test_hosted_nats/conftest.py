@@ -42,7 +42,7 @@ from tests._transcripts import save_if_marked
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.daemon.relays import ResolvedSession
+    from biff.daemon.operations.relays import ResolvedSession
     from biff.testing import Transcript
 
 # The demo account is shared by every run anywhere; a repository of this run's

@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from biff.talk_latch import TalkNotifyLatch
+from biff.daemon.domain.talk_latch import TalkNotifyLatch
 
 if TYPE_CHECKING:
     import pytest
 
-_LOGGER_NAME = "biff.talk_latch"
+_LOGGER_NAME = "biff.daemon.domain.talk_latch"
 
 
 def _fail(latch: TalkNotifyLatch) -> None:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from biff.daemon.wake_pokes import WakePokes
+from biff.daemon.operations.wake_pokes import WakePokes
 
 
 @dataclass(frozen=True)

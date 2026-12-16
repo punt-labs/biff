@@ -13,10 +13,10 @@ import biff.__main__ as cli
 from biff import cli_key, key_store
 from biff.key_errors import VaultError
 from biff.key_vault import SecretVault
-from biff.nostr_crypto import NostrCrypto
 from biff.nostr_directory import NostrDirectory
 from biff.passphrase_vault import PassphraseFileVault
 from biff.wire.nostr_bech32 import Bech32Key
+from biff.wire.nostr_crypto import NostrCrypto
 from tests._memory_vault import MemoryVault
 
 runner = CliRunner()

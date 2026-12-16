@@ -74,7 +74,7 @@ class TestSelectTests:
             "tools/check_python_docs.py",
             ".github/workflows/test.yml",
             "src/biff/__init__.py",
-            "src/biff/data/demo.creds",
+            "packages/punt-biff-wire/src/biff/wire/data/demo.creds",
             "scripts/smoke-release.sh",
         ],
     )

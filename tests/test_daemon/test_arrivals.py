@@ -158,7 +158,9 @@ async def test_a_session_whose_row_is_gone_is_logged_once_as_mesg_on(
     ]
     await LocalRelay(harness.factory.built[0]).delete_session(key)
 
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.arrivals_reading"):
+    with caplog.at_level(
+        logging.WARNING, logger="biff.daemon.operations.arrivals_reading"
+    ):
         first = await _arrivals(kai)
         second = await _arrivals(kai)
 

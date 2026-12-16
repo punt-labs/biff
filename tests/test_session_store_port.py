@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.session_store import CliSessionStore
 from biff.session_pointer_port import SessionPointer
 from biff.session_store_port import SessionStore
+from biff.wire.session_store import CliSessionStore
 from tests.test_daemon.session_records import new_record
 
 if TYPE_CHECKING:

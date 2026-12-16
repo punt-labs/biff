@@ -34,7 +34,7 @@ class TestMailboxesKeepWhatTheyCannotParse:
         mailbox = tmp_path / "userinbox-kai.jsonl"
         junk = f"{{not json {uuid.uuid4()}\n"
         mailbox.write_text(mailbox.read_text() + junk)
-        with caplog.at_level(logging.ERROR, logger="biff.mailbox_line"):
+        with caplog.at_level(logging.ERROR, logger="biff.daemon.domain.mailbox_line"):
             for _ in range(5):
                 await relay.fetch_user_inbox("kai")
         failed = [r for r in caplog.records if "fails validation" in r.getMessage()]

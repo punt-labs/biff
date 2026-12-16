@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 import pytest
 
 from biff.client.errors import DaemonError
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.session_key import SessionKey
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import Message
 from biff.wire.session_id import CLAUDE_CODE_ROLE

@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff.supervision.manager import ServiceManager
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.errors import (
     ServiceActionFailedError,
     ServiceStillStartingError,
 )
 from biff.wire.supervision.launchd import LaunchdBackend
+from biff.wire.supervision.manager import ServiceManager
 from biff.wire.supervision.systemd import SystemdBackend
 from tests.test_supervision.fake_backend import PiddedBackend, port_probe
 from tests.test_supervision.test_launchd_report import RUNNING_JOB
@@ -42,7 +42,7 @@ def write_log(home: Path, *lines: str) -> None:
 
 def startup_line(pid: int) -> str:
     return (
-        f"2026-11-27 00:35:20 [INFO] biff.daemon.foreground: biffd starting: "
+        f"2026-11-27 00:35:20 [INFO] biff.daemon.app.foreground: biffd starting: "
         f"version=1.26.0 pid={pid} port=8424 run_dir=~/.punt-labs/biff/run python=~/p"
     )
 

@@ -14,11 +14,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
-import biff.commands.talk as talk_commands
-from biff.cli_context import CliContext
-from biff.commands._messaging import Delivery
-from biff.commands._talk_target import TalkTarget
-from biff.commands.write_routing import WriteRouter
+import biff.daemon.operations.talk as talk_commands
+from biff.daemon.operations._messaging import Delivery
+from biff.daemon.operations._talk_target import TalkTarget
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.write_routing import WriteRouter
 from biff.relay import LocalRelay
 from biff.wire.formatting import format_talk_echo, format_who
 from biff.wire.models import BiffConfig, UserSession, WallPost

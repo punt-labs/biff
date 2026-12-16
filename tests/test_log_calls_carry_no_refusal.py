@@ -200,18 +200,60 @@ _ALLOWED: dict[_Key, str] = {
     ("_enablement_rollback/undo.py", "UndoWrite.restore", "exception()"): (
         "restores local files"
     ),
+    ("nats_relay/__init__.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    (
+        "nats_relay/__init__.py",
+        "NatsRelay._publish_wall_notification",
+        "exc_info=True",
+    ): ("a NATS relay, not biffd"),
+    (
+        "nats_relay/__init__.py",
+        "NatsRelay._publish_talk_notification",
+        "exc_info=True",
+    ): ("a NATS relay, not biffd"),
+    ("nats_relay/__init__.py", "NatsRelay.heartbeat", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    ("nats_relay/__init__.py", "NatsRelay.discover_repos_for_org", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    ("nats_relay/__init__.py", "NatsRelay._get_sessions_for_repo", "exc_info=True"): (
+        "a NATS relay, not biffd"
+    ),
+    ("relay/__init__.py", "LocalRelay._read_sessions", "exc_info=True"): (
+        "a local sessions file, not biffd"
+    ),
+    ("wire/session_store.py", "CliSessionStore.list", "exc_info=True"): (
+        "reads local session record files"
+    ),
     ("wire/git_repo.py", "get_repo_common_root", "exc_info=True"): (
         "the git subprocess runs in this process only"
     ),
     ("client/host.py", "HostConnector._discover.work", "exc_info=True"): (
         "starting biffd asks it nothing"
     ),
-    ("commands/_messaging.py", "Courier.deliver", "exc_info=True"): (
-        "delivery over a relay, not biffd"
-    ),
-    ("commands/talk_read.py", "TalkReadout.take", "exception()"): (
-        "sends over a relay, not biffd"
-    ),
+    (
+        "wire/tty.py",
+        "rename_tty",
+        "exc_info=True",
+    ): "releases a name on a relay, not biffd",
+    (
+        "plugins/claude_code/_hook_cli.py",
+        "HookAwareCli.invoke",
+        "message: ForegroundHook.failure_location(exc)",
+    ): ("failure_location gives the place, never the text"),
+    (
+        "plugins/claude_code/_hook_dispatch.py",
+        "_run_detached",
+        "message: ForegroundHook.failure_location(exc)",
+    ): ("failure_location gives the place, never the text"),
+    (
+        "plugins/claude_code/_hook_foreground.py",
+        "ForegroundHook.run",
+        "message: cls.failure_location(exc)",
+    ): ("failure_location gives the place, never the text"),
     ("wire/failure_log.py", "EpisodeLog.failed", "message: self._said(exc)"): (
         "_said gives the repr of a local failure, or the code of a refusal"
     ),
@@ -230,47 +272,6 @@ _ALLOWED: dict[_Key, str] = {
     ("integration/vox.py", "_spawn", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("nats_inbox_fetch.py", "InboxFetch._refile", "exception()"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay.py", "NatsRelay._provision_wtmp", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay.py", "NatsRelay._publish_wall_notification", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay.py", "NatsRelay._publish_talk_notification", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    (
-        "wire/tty.py",
-        "rename_tty",
-        "exc_info=True",
-    ): "releases a name on a relay, not biffd",
-    ("nats_relay.py", "NatsRelay.heartbeat", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay.py", "NatsRelay.discover_repos_for_org", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    ("nats_relay.py", "NatsRelay._get_sessions_for_repo", "exc_info=True"): (
-        "a NATS relay, not biffd"
-    ),
-    (
-        "plugins/claude_code/_hook_cli.py",
-        "HookAwareCli.invoke",
-        "message: ForegroundHook.failure_location(exc)",
-    ): ("failure_location gives the place, never the text"),
-    (
-        "plugins/claude_code/_hook_dispatch.py",
-        "_run_detached",
-        "message: ForegroundHook.failure_location(exc)",
-    ): ("failure_location gives the place, never the text"),
-    (
-        "plugins/claude_code/_hook_foreground.py",
-        "ForegroundHook.run",
-        "message: cls.failure_location(exc)",
-    ): ("failure_location gives the place, never the text"),
     ("plugins/claude_code/hook.py", "cc_pre_tool_use", "exc_info=True"): (
         "the plan gate reads a local marker"
     ),
@@ -320,9 +321,6 @@ _ALLOWED: dict[_Key, str] = {
     ),
     ("plugins/claude_code/warning_claim.py", "WarningClaim._prune", "exc_info=True"): (
         "a local marker file"
-    ),
-    ("relay.py", "LocalRelay._read_sessions", "exc_info=True"): (
-        "a local sessions file, not biffd"
     ),
     ("repl_readline.py", "setup", "exc_info=True"): ("a local history file"),
     ("repl_readline.py", "setup._save_history", "exc_info=True"): (

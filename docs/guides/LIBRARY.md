@@ -2,7 +2,7 @@
 
 The ten product commands (`who`, `finger`, `write`, `read`, `plan`, `last`,
 `wall`, `mesg`, `tty`, `status`) are importable as async functions from
-`biff.commands`. Each takes a `CliContext` and returns a `CommandResult`.
+`biff.daemon.operations`. Each takes a `CliContext` and returns a `CommandResult`.
 The `biff` CLI and REPL call the same functions.
 
 ## Example
@@ -15,8 +15,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from biff import commands
-from biff.cli_context import CliContext
+from biff.daemon.operations import commands
+from biff.daemon.operations.cli_context import CliContext
 from biff.relay import LocalRelay
 from biff.wire.command_result import CommandResult
 from biff.wire.models import BiffConfig

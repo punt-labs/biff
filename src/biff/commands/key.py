@@ -17,9 +17,9 @@ from biff.key_store_errors import (
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
-from biff.nostr_attest import OwnerAttestation
 from biff.wire._formatting import terminal_safe
 from biff.wire.command_result import CommandResult
+from biff.wire.nostr_attest import OwnerAttestation
 from biff.wire.nostr_bech32 import Bech32Key
 
 LIFETIME_ENV = "BIFF_ATTESTATION_HOURS"

@@ -12,7 +12,7 @@ from biff.client.errors import DaemonError
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
-    from biff.daemon.relays import ResolvedSession
+    from biff.daemon.operations.relays import ResolvedSession
     from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 

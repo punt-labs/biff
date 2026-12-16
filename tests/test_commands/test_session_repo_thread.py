@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands._session import update_current_session
-from biff.commands.mesg import mesg
-from biff.commands.plan import plan
+from biff.daemon.operations._session import update_current_session
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.mesg import mesg
+from biff.daemon.operations.plan import plan
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig
 from biff.wire.tty import get_pwd

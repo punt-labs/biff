@@ -543,7 +543,10 @@ class TestReconnectEpochGuard:
             assert relay._nc is None  # ... while the client is gone
 
         # Self-heal: the next dial resets the epoch and rebuilds the client.
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=_live_nc())):
+        with patch(
+            "biff.nats_relay.NatsClient",
+            MagicMock(return_value=_live_nc()),
+        ):
             await relay._ensure_connected()
         assert relay._reconnect_epoch == 0
         assert relay._nc is not None

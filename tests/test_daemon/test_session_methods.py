@@ -13,19 +13,19 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import ConnectionLostError, DaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_host import LEASE, RETENTION, SessionHost
-from biff.daemon.session_key import SessionKey
-from biff.daemon.session_pointer import CurrentPointer
-from biff.daemon.session_select import SessionSelector
-from biff.daemon.session_store import CliSessionStore
-from biff.daemon.session_verbs import SessionVerbs
+from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.operations.session_host import LEASE, RETENTION, SessionHost
+from biff.daemon.operations.session_verbs import SessionVerbs
+from biff.daemon.stores.server import BiffDaemon
 from biff.relay import LocalRelay
 from biff.run_dir import RunDir
 from biff.wire.models import BiffConfig, Message
 from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_pointer import CurrentPointer
 from biff.wire.session_record import CliSessionRecord, SessionOwner
 from biff.wire.session_routing import SessionRouting
+from biff.wire.session_select import SessionSelector
+from biff.wire.session_store import CliSessionStore
 from biff.wire.tty import get_hostname
 from tests.test_daemon.conftest import CountingFactory, FakeResolver
 from tests.test_daemon.consuming import ConsumingRelay

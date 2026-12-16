@@ -28,7 +28,7 @@ from biff.client.markers import (
     read_wall_marker,
     write_wall_marker,
 )
-from biff.daemon.relays import ResolvedSession
+from biff.daemon.operations.relays import ResolvedSession
 from biff.relay import LocalRelay
 from biff.server.daemon_channel_tools import DaemonChannelAck
 from biff.server.dormant_guard import DISABLED_NOTICE
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
 
 __all__ = ["config", "rig"]
 

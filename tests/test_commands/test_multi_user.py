@@ -12,15 +12,15 @@ from typing import cast
 
 import pytest
 
-from biff.cli_context import CliContext
-from biff.commands.finger import finger
-from biff.commands.mesg import mesg
-from biff.commands.plan import plan
-from biff.commands.read import read
-from biff.commands.status import status
-from biff.commands.wall import wall
-from biff.commands.who import who
-from biff.commands.write import write
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.finger import finger
+from biff.daemon.operations.mesg import mesg
+from biff.daemon.operations.plan import plan
+from biff.daemon.operations.read import read
+from biff.daemon.operations.status import status
+from biff.daemon.operations.wall import wall
+from biff.daemon.operations.who import who
+from biff.daemon.operations.write import write
 from biff.relay import LocalRelay
 from biff.wire.models import UserSession
 

@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 
 from biff.client.caller_identity import CallerIdentity
 from biff.client.connection import DaemonClient
-from biff.daemon.server import BiffDaemon
+from biff.daemon.stores.server import BiffDaemon
 from biff.server.mcp_link import McpLink
 from biff.testing import NotificationTracker, RecordingClient
 from biff.testing.caller import StampedClient, caller_for

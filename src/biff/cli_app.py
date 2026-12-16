@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.app import DaemonApps
+from biff.daemon.app.app import DaemonApps
 from biff.plugins.claude_code._hook_cli import HookAwareCli
 from biff.server.entrypoints import McpServerOptions
 

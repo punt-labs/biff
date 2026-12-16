@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from biff.daemon.session_host import SessionHost
-from biff.daemon.session_pointer import CurrentPointer
-from biff.daemon.session_select import SessionSelectionError, SessionSelector
-from biff.daemon.session_store import CliSessionStore
-from biff.daemon.session_verbs import SessionVerbs
+from biff.daemon.operations.session_host import SessionHost
+from biff.daemon.operations.session_verbs import SessionVerbs
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig, Message
 from biff.wire.session_id import CLI_ROLE
+from biff.wire.session_pointer import CurrentPointer
 from biff.wire.session_record import CliSessionEndedError
 from biff.wire.session_routing import SessionRouting
+from biff.wire.session_select import SessionSelectionError, SessionSelector
+from biff.wire.session_store import CliSessionStore
 
 
 @pytest.fixture()

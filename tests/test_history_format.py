@@ -1,10 +1,10 @@
-"""Tests for biff.history_format: session history and inbox tables."""
+"""Tests for biff.daemon.domain.history_format: session history and inbox tables."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from biff.history_format import format_last, format_read, pair_events
+from biff.daemon.domain.history_format import format_last, format_read, pair_events
 from biff.wire.models import Message, SessionEvent
 
 

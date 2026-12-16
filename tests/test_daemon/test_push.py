@@ -15,7 +15,7 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.server import BiffDaemon
+from biff.daemon.stores.server import BiffDaemon
 from tests._unused import unused
 from tests.test_daemon.conftest import FakeResolver
 from tests.test_daemon.push_relay import PushRelay

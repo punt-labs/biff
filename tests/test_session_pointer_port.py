@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.daemon.session_pointer import CurrentPointer
 from biff.session_pointer_port import SessionPointer
+from biff.wire.session_pointer import CurrentPointer
 
 if TYPE_CHECKING:
     from pathlib import Path

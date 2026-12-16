@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.session_key import SessionKey
 from biff.wire.session_id import CLI_ROLE
 
 

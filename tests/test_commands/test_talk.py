@@ -1,4 +1,4 @@
-"""Humble-object tests for the shared talk command layer (biff.commands.talk).
+"""Humble-object tests for the shared talk command layer (biff.daemon.operations.talk).
 
 Each action is called directly on a ``CliContext`` backed by a ``LocalRelay`` —
 no subprocess, no NATS, no mocking (PL-TT-5).  ``LocalRelay``'s talk publish is
@@ -17,22 +17,22 @@ from typing import TYPE_CHECKING
 import anyio
 import pytest
 
-import biff.commands.talk as talk_commands
-import biff.daemon.talk_methods as talk_methods
-from biff.cli_context import CliContext
-from biff.commands._talk_target import TalkTarget
-from biff.commands.talk_read import TalkReadout
-from biff.daemon.params import Params
-from biff.daemon.talk_channel import TalkChannel
-from biff.daemon.talk_methods import TalkMethods
-from biff.pending_invites import MAX_PENDING_INVITES
+import biff.daemon.operations.talk as talk_commands
+import biff.daemon.operations.talk_methods as talk_methods
+from biff.daemon.domain.params import Params
+from biff.daemon.domain.pending_invites import MAX_PENDING_INVITES
+from biff.daemon.domain.talk_handoff import Handoff
+from biff.daemon.operations._talk_target import TalkTarget
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.talk_channel import TalkChannel
+from biff.daemon.operations.talk_frame import TalkFrame
+from biff.daemon.operations.talk_inbox import TalkInbox
+from biff.daemon.operations.talk_methods import TalkMethods
+from biff.daemon.operations.talk_outbox import Outgoing
+from biff.daemon.operations.talk_read import TalkReadout
+from biff.daemon.operations.talk_sender import TalkSender
+from biff.daemon.operations.talk_state import TalkState
 from biff.relay import LocalRelay
-from biff.talk_frame import TalkFrame
-from biff.talk_handoff import Handoff
-from biff.talk_inbox import TalkInbox
-from biff.talk_outbox import Outgoing
-from biff.talk_sender import TalkSender
-from biff.talk_state import TalkState
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.command_result import CommandResult
 from biff.wire.invite_expiry import PENDING_INVITE_TTL
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
     from biff.wire.talk_types import PendingInvite
 
 _KAI_KEY = "kai:kaihex01"
@@ -665,7 +665,9 @@ class TestAcceptInvite:
     ) -> None:
         """An invite past its deadline is gone because it expired, not a full list."""
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: clock[0]
+        )
         _feed_invite_from_eric(kai)
 
         async def refused_after_the_deadline(
@@ -1145,7 +1147,7 @@ class TestAcceptInvite:
             }
         )
         monkeypatch.setattr(TalkSender, "send_message", _broken_after_handoff)
-        with caplog.at_level(logging.ERROR, logger="biff.commands.talk_read"):
+        with caplog.at_level(logging.ERROR, logger="biff.daemon.operations.talk_read"):
             text = (await TalkReadout.take(kai)).text()
         assert "you there?" in text
         assert _maybe("first") in text

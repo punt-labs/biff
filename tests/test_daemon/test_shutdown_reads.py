@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, cast
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.handback import Handback
-from biff.daemon.server import BiffDaemon
+from biff.daemon.operations.handback import Handback
+from biff.daemon.stores.server import BiffDaemon
 from biff.run_dir import RunDir
 from tests.test_daemon.claude_seats import until
 from tests.test_daemon.conftest import CountingFactory, FakeResolver

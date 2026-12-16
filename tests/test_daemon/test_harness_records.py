@@ -11,13 +11,9 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import ValidationError
 
-from biff.daemon.harness_records import (
-    HarnessRecords,
-    _Stored,  # pyright: ignore[reportPrivateUsage]
-    _StoredHello,  # pyright: ignore[reportPrivateUsage]
-)
-from biff.daemon.refusal import RefusalError
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.stores.harness_records import HarnessRecords, _Stored, _StoredHello
 from biff.wire.frame_client import Hello
 from biff.wire.session_id import CLAUDE_CODE_ROLE
 
@@ -111,7 +107,9 @@ def test_a_record_that_cannot_be_deleted_is_logged_not_raised(
     records.keep(_hello())
     root.chmod(stat.S_IRUSR | stat.S_IXUSR)
     try:
-        with caplog.at_level(logging.ERROR, logger="biff.daemon.harness_records"):
+        with caplog.at_level(
+            logging.ERROR, logger="biff.daemon.stores.harness_records"
+        ):
             records.remove(_KEY)
     finally:
         root.chmod(stat.S_IRWXU)

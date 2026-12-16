@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from pydantic import ValidationError
 
-from biff.commands.talk_read import TalkReadout
+from biff.daemon.operations.talk_read import TalkReadout
+from biff.daemon.operations.talk_state import TalkState
 from biff.relay import LocalRelay
 from biff.server.arrivals_snapshot import ArrivalsSnapshot
 from biff.server.talk_description import TalkDescription
-from biff.talk_state import TalkState
 from biff.wire.models import WallPost
 from biff.wire.sender_text import SenderText
 from biff.wire.talk_types import AgentDrain, PendingInvite

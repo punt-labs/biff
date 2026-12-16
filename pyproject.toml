@@ -34,6 +34,7 @@ dependencies = [
     "nostr-sdk>=0.45,<0.46",
     "punt-biff-wire",
     "punt-biff-client",
+    "punt-biff-daemon",
 ]
 
 [project.optional-dependencies]
@@ -67,7 +68,7 @@ handoff-runtime = ["uv_build==0.13.9"]
 
 [project.scripts]
 biff = "biff.__main__:app"
-biffd = "biff.daemon.app:DaemonApps.biffd"
+biffd = "biff.daemon.app.app:DaemonApps.biffd"
 biff-hook = "biff.plugins.claude_code._hook_runtime:main"
 
 [project.urls]
@@ -89,6 +90,7 @@ members = ["packages/*"]
 [tool.uv.sources]
 punt-biff-wire = { workspace = true }
 punt-biff-client = { workspace = true }
+punt-biff-daemon = { workspace = true }
 
 [tool.ruff]
 line-length = 88
@@ -146,7 +148,7 @@ ignore = [
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
 # filesystem relay has no use for.
-"src/biff/relay.py" = ["ARG002"]
+"packages/punt-biff-daemon/src/biff/relay/__init__.py" = ["ARG002"]
 "src/biff/plugins/claude_code/_hook_entry.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hints.py" = ["PLC0415"]
 "src/biff/plugins/claude_code/hook.py" = ["PLC0415"]
@@ -182,7 +184,7 @@ combine-as-imports = true
 # other code in src/biff uses the same name. Keep every entry below an exact
 # name, never a glob, so the allowlist hides no more than it must.
 [tool.vulture]
-paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff"]
+paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff"]
 # The test-support package exists for tests (RecordingClient and friends).
 exclude = ["src/biff/testing/"]
 min_confidence = 60
@@ -238,7 +240,7 @@ ignore_names = [
 python_version = "3.13"
 strict = true
 explicit_package_bases = true
-mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src"
+mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -262,7 +264,7 @@ disallow_incomplete_defs = false
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 include = ["src", "tests", "tools", "packages"]
-extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src"]
+extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src"]
 
 [[tool.pyright.executionEnvironments]]
 root = "src/biff/server/tools"
@@ -389,26 +391,26 @@ prefixes = [
     "wire.atomic_file",
     "client.unread_file",
     "config",
-    "daemon.lifecycle",
-    "daemon.session_lock",
+    "wire.lifecycle",
+    "wire.session_lock",
     "client.mcp_invocation",
     "yaml_config_files",
-    "daemon.session_pointer",
+    "wire.session_pointer",
     "session_selector_factory",
-    "daemon.session_store",
-    "ethos_team",
+    "wire.session_store",
+    "daemon.stores.ethos_team",
     "identity",
     "client.markers",
     "nostr_directory",
     "client.plan_marker",
     "run_dir",
     "client.detached",
-    "supervision.evidence",
-    "supervision.holder",
+    "wire.supervision.evidence",
+    "wire.supervision.holder",
     "wire.supervision.host",
     "wire.supervision.launchd",
-    "supervision.manager",
-    "supervision.port",
+    "wire.supervision.manager",
+    "wire.supervision.port",
     "wire.supervision.runner",
     "client.starter",
     "wire.supervision.systemd",
@@ -424,7 +426,7 @@ imports = [
 
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
-    "daemon.session_select",
+    "wire.session_select",
     "client.run_dir_port",
     "session_pointer_port",
     "session_store_port",
@@ -489,55 +491,54 @@ prefixes = [
     "wire.who_columns",
     "client.caller_identity",
     "channel_timer",
-    "chunking",
-    "data",
+    "daemon.domain.chunking",
+    "wire.data",
     "hooks_notice",
-    "history_format",
-    "key_source",
-    "activation_source",
+    "daemon.domain.history_format",
+    "daemon.domain.key_source",
+    "daemon.domain.activation_source",
     "marker_error",
     "client.repo_toggle_port",
     "client.config_files_port",
-    "nostr_attest",
-    "nostr_crypto",
-    "nostr_event",
-    "role_source",
+    "wire.nostr_attest",
+    "wire.nostr_crypto",
+    "daemon.domain.nostr_event",
+    "daemon.domain.role_source",
     "safe_lines",
-    "supervision",
     "client.start_outcome",
     "client.display_queue",
     "client.status_display",
     "client.unread_status",
-    "relay_errors",
+    "daemon.domain.relay_errors",
 ]
 imports = []
 
 [tool.oo-ratchet.layers.daemon_adapters]
 prefixes = [
-    "_nats_connection",
-    "channel_check_pending",
-    "channel_check_wire",
-    "daemon.activity_stamp",
-    "daemon.durable_file",
-    "daemon.harness_records",
-    "daemon.seed_key",
-    "daemon.seed_record",
-    "daemon.server",
-    "daemon.spill_file",
-    "daemon.spill_wiring",
-    "daemon.relay_wiring",
-    "daemon.disk_resolver",
-    "daemon.unread_files",
-    "local_tty_names",
-    "nats_connection",
-    "nats_inbox_fetch",
-    "nats_jetstream_setup",
-    "nats_missing",
+    "daemon.stores._nats_connection",
+    "daemon.stores.channel_check_pending",
+    "daemon.stores.channel_check_wire",
+    "daemon.stores.activity_stamp",
+    "daemon.stores.durable_file",
+    "daemon.stores.harness_records",
+    "daemon.stores.seed_key",
+    "daemon.stores.seed_record",
+    "daemon.stores.server",
+    "daemon.stores.spill_file",
+    "daemon.stores.spill_wiring",
+    "daemon.stores.relay_wiring",
+    "daemon.stores.disk_resolver",
+    "daemon.stores.unread_files",
+    "daemon.stores.local_tty_names",
+    "daemon.stores.nats_connection",
+    "daemon.stores.nats_inbox_fetch",
+    "daemon.stores.nats_jetstream_setup",
+    "daemon.stores.nats_missing",
     "nats_relay",
-    "nats_session_rows",
+    "daemon.stores.nats_session_rows",
     "relay",
-    "relay_select",
-    "wtmp_reader",
+    "daemon.stores.relay_select",
+    "daemon.stores.wtmp_reader",
 ]
 imports = [
     "core_adapters",
@@ -549,95 +550,95 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_application]
 prefixes = [
-    "cli_context",
-    "commands",
-    "commands._messaging",
-    "commands._relay_counters",
-    "commands._relay_line",
-    "commands._session",
-    "commands._status_report",
-    "commands._talk_accept",
-    "commands._talk_invite",
-    "commands._talk_target",
-    "commands.finger",
-    "commands.inbox",
-    "commands.last",
-    "commands.mesg",
-    "commands.plan",
-    "commands.plan_source",
-    "commands.read",
-    "commands.status",
-    "commands.talk",
-    "commands.talk_read",
-    "commands.tty",
-    "commands.unread_fetch",
-    "commands.wall",
-    "commands.wall_broadcast",
-    "commands.who",
-    "commands.write",
-    "commands.write_routing",
-    "commands.write_target",
-    "daemon.acks",
-    "daemon.activity_count",
-    "daemon.arrival_poll",
-    "daemon.arrivals_reading",
-    "daemon.attachment",
-    "daemon.channel_check_methods",
-    "daemon.check_hop",
-    "daemon.check_requests",
-    "daemon.connection",
-    "daemon.connection_hold",
-    "daemon.subscribing",
-    "daemon.core",
-    "daemon.handshake",
-    "daemon.request_answerer",
-    "daemon.wire",
-    "daemon.credentials_home_resolver",
-    "daemon.handback",
-    "daemon.heartbeat",
-    "daemon.held_mail",
-    "daemon.mail_transfer",
-    "daemon.methods",
-    "daemon.orgs",
-    "daemon.periodic_sweep",
-    "daemon.plan_method",
-    "daemon.presence",
-    "daemon.push_feed",
-    "daemon.read_method",
-    "daemon.wake_pokes",
-    "daemon.reconcile_loop",
-    "daemon.read_steps",
-    "daemon.relay_identity",
-    "daemon.relays",
-    "daemon.resolver",
-    "daemon.session_drain",
-    "daemon.session_end",
-    "daemon.session_fetch",
-    "daemon.session_hold",
-    "daemon.session_host",
-    "daemon.session_methods",
-    "daemon.session_restore",
-    "daemon.session_standing",
-    "daemon.session_sweep",
-    "daemon.session_verbs",
-    "daemon.sessions",
-    "daemon.spill",
-    "daemon.spill_entry",
-    "daemon.subscription",
-    "daemon.talk_channel",
-    "daemon.talk_feed",
-    "daemon.talk_methods",
-    "daemon.uncancellable",
-    "harness_record_port",
-    "stamp_reader",
-    "session_registry",
-    "talk_frame",
-    "talk_lines",
-    "talk_outbox",
-    "talk_inbox",
-    "talk_sender",
-    "talk_state",
-    "talk_subscription",
+    "daemon.operations.cli_context",
+    "daemon.operations.commands",
+    "daemon.operations._messaging",
+    "daemon.operations._relay_counters",
+    "daemon.operations._relay_line",
+    "daemon.operations._session",
+    "daemon.operations._status_report",
+    "daemon.operations._talk_accept",
+    "daemon.operations._talk_invite",
+    "daemon.operations._talk_target",
+    "daemon.operations.finger",
+    "daemon.operations.inbox",
+    "daemon.operations.last",
+    "daemon.operations.mesg",
+    "daemon.operations.plan",
+    "daemon.operations.plan_source",
+    "daemon.operations.read",
+    "daemon.operations.status",
+    "daemon.operations.talk",
+    "daemon.operations.talk_read",
+    "daemon.operations.tty",
+    "daemon.operations.unread_fetch",
+    "daemon.operations.wall",
+    "daemon.operations.wall_broadcast",
+    "daemon.operations.who",
+    "daemon.operations.write",
+    "daemon.operations.write_routing",
+    "daemon.operations.write_target",
+    "daemon.operations.acks",
+    "daemon.operations.activity_count",
+    "daemon.operations.arrival_poll",
+    "daemon.operations.arrivals_reading",
+    "daemon.operations.attachment",
+    "daemon.operations.channel_check_methods",
+    "daemon.operations.check_hop",
+    "daemon.operations.check_requests",
+    "daemon.operations.connection",
+    "daemon.operations.connection_hold",
+    "daemon.operations.subscribing",
+    "daemon.operations.core",
+    "daemon.operations.handshake",
+    "daemon.operations.request_answerer",
+    "daemon.operations.wire",
+    "daemon.operations.credentials_home_resolver",
+    "daemon.operations.handback",
+    "daemon.operations.heartbeat",
+    "daemon.operations.held_mail",
+    "daemon.operations.mail_transfer",
+    "daemon.operations.methods",
+    "daemon.operations.orgs",
+    "daemon.operations.periodic_sweep",
+    "daemon.operations.plan_method",
+    "daemon.operations.presence",
+    "daemon.operations.push_feed",
+    "daemon.operations.read_method",
+    "daemon.operations.wake_pokes",
+    "daemon.operations.reconcile_loop",
+    "daemon.operations.read_steps",
+    "daemon.operations.relay_identity",
+    "daemon.operations.relays",
+    "daemon.operations.resolver",
+    "daemon.operations.session_drain",
+    "daemon.operations.session_end",
+    "daemon.operations.session_fetch",
+    "daemon.operations.session_hold",
+    "daemon.operations.session_host",
+    "daemon.operations.session_methods",
+    "daemon.operations.session_restore",
+    "daemon.operations.session_standing",
+    "daemon.operations.session_sweep",
+    "daemon.operations.session_verbs",
+    "daemon.operations.sessions",
+    "daemon.operations.spill",
+    "daemon.operations.spill_entry",
+    "daemon.operations.subscription",
+    "daemon.operations.talk_channel",
+    "daemon.operations.talk_feed",
+    "daemon.operations.talk_methods",
+    "daemon.operations.uncancellable",
+    "daemon.operations.harness_record_port",
+    "daemon.operations.stamp_reader",
+    "daemon.operations.session_registry",
+    "daemon.operations.talk_frame",
+    "daemon.operations.talk_lines",
+    "daemon.operations.talk_outbox",
+    "daemon.operations.talk_inbox",
+    "daemon.operations.talk_sender",
+    "daemon.operations.talk_state",
+    "daemon.operations.talk_subscription",
 ]
 imports = [
     "core_application",
@@ -647,30 +648,30 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_domain]
 prefixes = [
-    "channel_check_messages",
-    "channel_check_port",
-    "commands.presence",
-    "commands.session_address",
+    "daemon.domain.channel_check_messages",
+    "daemon.domain.channel_check_port",
+    "daemon.domain.presence",
+    "daemon.domain.session_address",
     "daemon",
-    "daemon.environment",
-    "daemon.handshake_log",
-    "daemon.outbox",
-    "daemon.params",
-    "daemon.read_batch",
-    "daemon.refusal",
-    "daemon.run_ledger",
-    "daemon.session_key",
-    "daemon.talk_notices",
-    "daemon.tasks",
-    "daemon.wakes",
-    "mailbox_line",
-    "pending_invites",
-    "relay_port",
-    "session_edit",
-    "talk_handoff",
-    "talk_latch",
-    "talk_peer",
-    "talk_queue",
+    "daemon.domain.environment",
+    "daemon.domain.handshake_log",
+    "daemon.domain.outbox",
+    "daemon.domain.params",
+    "daemon.domain.read_batch",
+    "daemon.domain.refusal",
+    "daemon.domain.run_ledger",
+    "daemon.domain.session_key",
+    "daemon.domain.talk_notices",
+    "daemon.domain.tasks",
+    "daemon.domain.wakes",
+    "daemon.domain.mailbox_line",
+    "daemon.domain.pending_invites",
+    "daemon.domain.relay_port",
+    "daemon.domain.session_edit",
+    "daemon.domain.talk_handoff",
+    "daemon.domain.talk_latch",
+    "daemon.domain.talk_peer",
+    "daemon.domain.talk_queue",
 ]
 imports = [
     "core_domain",
@@ -678,11 +679,11 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_entry]
 prefixes = [
-    "cli_direct_wall",
-    "daemon.app",
-    "daemon.cli",
-    "daemon.foreground",
-    "daemon.service_cli",
+    "daemon.app.cli_direct_wall",
+    "daemon.app.app",
+    "daemon.app.cli",
+    "daemon.app.foreground",
+    "daemon.app.service_cli",
 ]
 imports = [
     "core_adapters",
@@ -975,7 +976,7 @@ allow = 20
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
-testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests"]
+testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
 # dumped) instead of wedging a developer's session (biff-7xd).  "thread"
@@ -1006,7 +1007,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src"]
+source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src"]
 omit = ["tests/*", "*/test_*.py"]
 
 [tool.coverage.report]

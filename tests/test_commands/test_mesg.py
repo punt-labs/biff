@@ -1,9 +1,9 @@
-"""Tests for ``biff.commands.mesg``."""
+"""Tests for ``biff.daemon.operations.mesg``."""
 
 from __future__ import annotations
 
-from biff.cli_context import CliContext
-from biff.commands.mesg import mesg
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.mesg import mesg
 from biff.relay import LocalRelay
 
 

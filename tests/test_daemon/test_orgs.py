@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self
 
-from biff.daemon.orgs import OrgRepos
+from biff.daemon.operations.orgs import OrgRepos
 from biff.relay import LocalRelay
 from tests._unused import unused
 

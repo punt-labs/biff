@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from biff.talk_handoff import Handoff
-from biff.talk_lines import TalkLines
-from biff.talk_outbox import Outgoing
+from biff.daemon.domain.talk_handoff import Handoff
+from biff.daemon.operations.talk_lines import TalkLines
+from biff.daemon.operations.talk_outbox import Outgoing
 from biff.wire.line_report import LineReport
 
 

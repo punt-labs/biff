@@ -10,9 +10,9 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
-from biff.daemon.relays import ResolvedSession
-from biff.daemon.server import BiffDaemon
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.operations.relays import ResolvedSession
+from biff.daemon.stores.server import BiffDaemon
 from biff.wire.frame_client import Hello
 from biff.wire.models import RelayAuth
 from biff.wire.relay_seed import RelayConflictError, RelaySeed

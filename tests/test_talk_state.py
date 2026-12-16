@@ -1,4 +1,4 @@
-"""Tests for the shared talk state machine (biff.talk_state).
+"""Tests for the shared talk state machine (biff.daemon.operations.talk_state).
 
 Coverage for the Z specification docs/specs/talk.tex: the bounded notification
 queue, session-scoped receive filters, phase-guarded drains, the accept
@@ -20,15 +20,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff import talk_state
+from biff.daemon.domain.pending_invites import MAX_PENDING_INVITES, Restored
+from biff.daemon.domain.relay_port import Relay
+from biff.daemon.domain.talk_handoff import Handoff
+from biff.daemon.domain.talk_queue import MAX_TALK_QUEUE
+from biff.daemon.operations import talk_state
+from biff.daemon.operations.talk_sender import TalkSender
+from biff.daemon.operations.talk_state import TalkState
 from biff.nats_relay import NatsRelay
-from biff.pending_invites import MAX_PENDING_INVITES, Restored
 from biff.relay import LocalRelay
-from biff.relay_port import Relay
-from biff.talk_handoff import Handoff
-from biff.talk_queue import MAX_TALK_QUEUE
-from biff.talk_sender import TalkSender
-from biff.talk_state import TalkState
 from biff.wire.invite_expiry import PENDING_INVITE_TTL
 from biff.wire.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
 from tests._unused import unused
@@ -1205,7 +1205,9 @@ class TestExpiry:
         Pinning the clock makes ``arrived`` small so the arithmetic is exact and
         the result is independent of the monotonic magnitude.
         """
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: arrived)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: arrived
+        )
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
@@ -1235,7 +1237,9 @@ class TestExpiry:
         """P-EXP-2: only invites past the TTL are removed, not fresh ones."""
         st, arrived = self._pending_state(monkeypatch)
         # A second, fresher invite recorded one second after the first.
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: arrived + 1.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: arrived + 1.0
+        )
         st.receive(_invite("priya", "priya:xyz"))
         st.drain_for_agent()
         priya_arrived = st.inbox.pending_invites["priya"].arrived
@@ -1251,7 +1255,9 @@ class TestExpiry:
         """P-EXP-backstop: an invite never drained into ``_pending`` still ages
         out of the queue, so a crashed inviter cannot strand the marker.
         """
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: 1000.0
+        )
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))  # enqueued at T=1000, never drained
         assert st.inbox.queued == 1  # the queued frame lights the marker
@@ -1269,7 +1275,9 @@ class TestExpiry:
         """A queued message has no time-to-live — only invites age out — so a
         stuck message is left for the agent's drain, never silently reaped.
         """
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: 1000.0
+        )
         st = _make_state()
         st.receive(_message("eric", OTHER_KEY, "still here"))
         assert st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 0
@@ -1284,10 +1292,14 @@ class TestExpiry:
         T+TTL — draining it into ``_pending`` must not restart the clock, or a
         late drain would let the invite outlive the window (up to ~2x).
         """
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: 1000.0
+        )
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))  # enqueued at T=1000
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1200.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: 1200.0
+        )
         st.drain_for_agent()  # drained 200s later; arrived must stay 1000, not 1200
         assert st.inbox.pending_invites["eric"].arrived == 1000.0
         # Not yet reaped just before the original window closes.
@@ -1436,7 +1448,9 @@ class TestPendingBound:
         ``next(iter(...))`` eviction would wrongly drop ``u0``.
         """
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: clock[0]
+        )
         st = _make_state()
         for i in range(MAX_PENDING_INVITES):
             clock[0] = 1000.0 + i  # u0 arrives oldest, u99 newest
@@ -1482,7 +1496,9 @@ class TestStaleInviteReapedOnRead:
     ) -> TalkState:
         """A state holding one invite from ``eric``, *age* seconds old."""
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: clock[0]
+        )
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         if drained:
@@ -1525,7 +1541,9 @@ class TestStaleInviteReapedOnRead:
     ) -> None:
         """A failed accept that outlived the invite must not call it acceptable."""
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: clock[0]
+        )
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
@@ -1539,7 +1557,9 @@ class TestStaleInviteReapedOnRead:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr(
+            "biff.daemon.operations.talk_inbox.time.monotonic", lambda: clock[0]
+        )
         st = _make_state()
         st.receive(_message("eric", OTHER_KEY, "still here"))
         clock[0] += PENDING_INVITE_TTL * 10

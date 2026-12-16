@@ -10,8 +10,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from biff.commands.session_address import SessionAddress
-from biff.daemon.presence import PresenceRow
+from biff.daemon.domain.session_address import SessionAddress
+from biff.daemon.operations.presence import PresenceRow
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig, Message, UserSession
 from biff.wire.session_routing import SessionRouting
@@ -89,7 +89,9 @@ async def test_reclaim_success_is_logged(
     relay = LocalRelay(tmp_path)
     await relay.set_session_tty_hint("kai", _SID, "tty5")
 
-    with caplog.at_level(logging.INFO, logger="biff.session_registry"):
+    with caplog.at_level(
+        logging.INFO, logger="biff.daemon.operations.session_registry"
+    ):
         name = await _register(relay)
 
     assert name == "tty5"
@@ -107,7 +109,9 @@ async def test_reclaim_fallback_is_logged(
     await relay.set_session_tty_hint("kai", _SID, "tty1")
     assert await relay.reserve_tty_name("kai", "tty1", "kai:other-session-id")
 
-    with caplog.at_level(logging.INFO, logger="biff.session_registry"):
+    with caplog.at_level(
+        logging.INFO, logger="biff.daemon.operations.session_registry"
+    ):
         name = await _register(relay)
 
     assert name == "tty2"

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.cli_context import CliContext
+from biff.daemon.operations.cli_context import CliContext
 from biff.nats_relay import NatsRelay
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig

@@ -6,14 +6,14 @@ import asyncio
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from biff.daemon.arrival_poll import ArrivalPoll
-from biff.daemon.refusal import ClientGoneError
-from biff.nats_missing import StoreMissingError
+from biff.daemon.domain.refusal import ClientGoneError
+from biff.daemon.operations.arrival_poll import ArrivalPoll
+from biff.daemon.stores.nats_missing import StoreMissingError
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
-    from biff.daemon.sessions import Session
+    from biff.daemon.operations.sessions import Session
     from biff.wire.frames import EventKind
 
 

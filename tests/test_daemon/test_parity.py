@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff import commands
-from biff.cli_context import CliContext
 from biff.cli_daemon_wire import WireResult
-from biff.commands.inbox import Inbox
-from biff.history_format import format_read
+from biff.daemon.domain.history_format import format_read
+from biff.daemon.operations import commands
+from biff.daemon.operations.cli_context import CliContext
+from biff.daemon.operations.inbox import Inbox
 from biff.relay import LocalRelay
 from biff.wire.models import BiffConfig
 from biff.wire.session_id import CLI_ROLE

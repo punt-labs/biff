@@ -1,8 +1,9 @@
-"""Tests for ``biff.talk_subscription``: the confirmed-subscription flag."""
+"""Tests for ``biff.daemon.operations.talk_subscription``:
+the confirmed-subscription flag."""
 
 from __future__ import annotations
 
-from biff.talk_subscription import TalkSubscription
+from biff.daemon.operations.talk_subscription import TalkSubscription
 
 
 def test_a_new_subscription_is_not_live() -> None:

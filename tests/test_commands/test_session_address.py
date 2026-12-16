@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.commands.session_address import SessionAddress
+from biff.daemon.domain.session_address import SessionAddress
 from biff.wire.models import UserSession
 
 

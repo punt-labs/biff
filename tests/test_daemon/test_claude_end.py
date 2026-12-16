@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from biff.client.errors import ConnectionLostError, DaemonError
-from biff.daemon.session_key import SessionKey
+from biff.daemon.domain.session_key import SessionKey
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import (

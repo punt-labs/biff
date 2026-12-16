@@ -50,19 +50,19 @@ _TRACKER_REFERENCE = re.compile(
 )
 _API_SYMBOLS = frozenset(
     {
-        "biff.cli_context.CliContext",
-        "biff.commands",
+        "biff.daemon.operations.cli_context.CliContext",
+        "biff.daemon.operations.commands",
         "biff.wire.command_result.CommandResult",
-        "biff.commands.finger.finger",
-        "biff.commands.last.last",
-        "biff.commands.mesg.mesg",
-        "biff.commands.plan.plan",
-        "biff.commands.read.read",
-        "biff.commands.status.status",
-        "biff.commands.tty.tty",
-        "biff.commands.wall.wall",
-        "biff.commands.who.who",
-        "biff.commands.write.write",
+        "biff.daemon.operations.finger.finger",
+        "biff.daemon.operations.last.last",
+        "biff.daemon.operations.mesg.mesg",
+        "biff.daemon.operations.plan.plan",
+        "biff.daemon.operations.read.read",
+        "biff.daemon.operations.status.status",
+        "biff.daemon.operations.tty.tty",
+        "biff.daemon.operations.wall.wall",
+        "biff.daemon.operations.who.who",
+        "biff.daemon.operations.write.write",
         "biff.config.load_cli_config",
         "biff.config.load_mcp_config",
         "biff.wire.models.BiffConfig",
@@ -72,7 +72,7 @@ _API_SYMBOLS = frozenset(
         "biff.wire.models.WallPost",
         "biff.nats_relay.NatsRelay",
         "biff.relay.LocalRelay",
-        "biff.relay_port.Relay",
+        "biff.daemon.domain.relay_port.Relay",
     }
 )
 

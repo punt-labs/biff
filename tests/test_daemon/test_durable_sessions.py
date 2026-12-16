@@ -14,23 +14,23 @@ import pytest
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
 from biff.client.identity import ClientIdentity
-from biff.daemon.durable_file import replace_durably
-from biff.daemon.harness_records import HarnessRecords
-from biff.daemon.resolver import ResolveError
-from biff.daemon.server import SESSION_SWEEP_SECONDS, BiffDaemon
-from biff.daemon.session_key import SessionKey
-from biff.daemon.session_restore import SessionRestore
-from biff.daemon.session_sweep import SessionSweeper
-from biff.daemon.sessions import SessionTable
+from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.operations.resolver import ResolveError
+from biff.daemon.operations.session_restore import SessionRestore
+from biff.daemon.operations.session_sweep import SessionSweeper
+from biff.daemon.operations.sessions import SessionTable
+from biff.daemon.stores.durable_file import replace_durably
+from biff.daemon.stores.harness_records import HarnessRecords
+from biff.daemon.stores.server import SESSION_SWEEP_SECONDS, BiffDaemon
 from biff.relay import LocalRelay
 from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import ConsumingLogging, seat, until
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
-    from biff.daemon.attachment import Attachment
-    from biff.daemon.relays import ResolvedSession
-    from biff.daemon.resolver import SessionResolver
+    from biff.daemon.operations.attachment import Attachment
+    from biff.daemon.operations.relays import ResolvedSession
+    from biff.daemon.operations.resolver import SessionResolver
     from biff.wire.frame_client import Hello
     from tests.test_daemon.conftest import Harness
 
@@ -183,7 +183,9 @@ async def test_unread_session_mail_reaches_the_mailbox_after_a_daemon_restart(
 
     restarted = await _restart(harness)
     try:
-        monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.session_sweep.RETENTION_SECONDS", 0.0
+        )
         await restarted._sweeper.sweep()  # the session is dormant past retention
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
@@ -230,7 +232,7 @@ async def test_a_connection_that_leaves_an_ended_session_logs_no_warning(
     s = await seat(harness, "s-quiet")
     await s.client.request("end")
 
-    with caplog.at_level(logging.WARNING, logger="biff.daemon.harness_records"):
+    with caplog.at_level(logging.WARNING, logger="biff.daemon.stores.harness_records"):
         await s.client.close()
         await until(lambda: harness.daemon.status().sessions == ())
         await asyncio.sleep(0.1)
@@ -268,7 +270,7 @@ async def test_a_hanging_and_a_failing_session_do_not_hold_back_the_good_one(
         await client.close()
     await until(lambda: all(x.attached == 0 for x in harness.daemon.status().sessions))
 
-    with caplog.at_level(logging.INFO, logger="biff.daemon.session_restore"):
+    with caplog.at_level(logging.INFO, logger="biff.daemon.operations.session_restore"):
         restarted = await _restart(
             harness,
             ScriptedResolver(harness.relays_dir, hang=("hang",), boom=("boom",)),
@@ -308,7 +310,9 @@ async def test_an_end_whose_record_cannot_be_deleted_still_ends(
     directory = _records_dir(harness)
     directory.chmod(stat.S_IRUSR | stat.S_IXUSR)  # entries cannot be removed
     try:
-        with caplog.at_level(logging.ERROR, logger="biff.daemon.harness_records"):
+        with caplog.at_level(
+            logging.ERROR, logger="biff.daemon.stores.harness_records"
+        ):
             await s.client.request("end")
     finally:
         directory.chmod(stat.S_IRWXU)
@@ -403,7 +407,7 @@ async def test_a_restored_session_resumes_its_retention_from_when_it_went_idle(
     restarted = await _restart(harness)
     try:
         monkeypatch.setattr(
-            "biff.daemon.session_sweep.RETENTION_SECONDS",
+            "biff.daemon.operations.session_sweep.RETENTION_SECONDS",
             timedelta(days=3).total_seconds(),
         )
         await restarted._sweeper.sweep()
@@ -420,7 +424,7 @@ async def test_a_session_that_had_a_connection_at_the_restart_gets_a_fresh_reten
     restarted = await _restart(harness)
     try:
         monkeypatch.setattr(
-            "biff.daemon.session_sweep.RETENTION_SECONDS",
+            "biff.daemon.operations.session_sweep.RETENTION_SECONDS",
             timedelta(days=3).total_seconds(),
         )
         await restarted._sweeper.sweep()
@@ -525,7 +529,9 @@ async def test_a_crash_keeps_the_record_and_the_relays_mail_of_a_live_session(
 
     restarted = await _restart(harness, crash=True)
     try:
-        monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.session_sweep.RETENTION_SECONDS", 0.0
+        )
         await restarted._sweeper.sweep()
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
@@ -550,7 +556,9 @@ async def test_a_crash_loses_the_outbox_but_not_the_mail_still_in_the_relay(
 
     restarted = await _restart(harness, crash=True)
     try:
-        monkeypatch.setattr("biff.daemon.session_sweep.RETENTION_SECONDS", 0.0)
+        monkeypatch.setattr(
+            "biff.daemon.operations.session_sweep.RETENTION_SECONDS", 0.0
+        )
         await restarted._sweeper.sweep()
 
         mailbox = [m.body for m in await s.viewer.fetch_user_inbox("kai")]
@@ -624,7 +632,7 @@ async def test_a_first_hello_writes_its_record_once(
         writes.append(directory / name)
         write(directory, name, text)
 
-    monkeypatch.setattr("biff.daemon.harness_records.replace_durably", counting)
+    monkeypatch.setattr("biff.daemon.stores.harness_records.replace_durably", counting)
 
     await _connect(harness, harness.daemon, "s-once")
 

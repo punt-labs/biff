@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from biff.commands._relay_counters import relay_counters_json
+from biff.daemon.operations._relay_counters import relay_counters_json
 
 if TYPE_CHECKING:
-    from biff.relay_port import Relay
+    from biff.daemon.domain.relay_port import Relay
 
 
 class _CountingRelay:

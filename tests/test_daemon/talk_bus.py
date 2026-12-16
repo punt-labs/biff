@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from pathlib import Path
 
-    from biff.daemon.talk_feed import TalkClient
+    from biff.daemon.operations.talk_feed import TalkClient
     from biff.wire.models import UserSession
 
 
