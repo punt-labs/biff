@@ -11604,3 +11604,45 @@ Neither is decided. `doctor` importing `nats_relay` is the sixth.
 
 **Outcome.** Layers 11 to 9. Design 7, oo 4, coupling 14 and suppressions 54
 are unchanged.
+
+## DES-124: The Key Commands and Doctor Reach Adapters Through Ports
+
+**Date:** 2026-12-15
+**Status:** SETTLED
+**Topic:** The tenth burndown batch, rounds 11 to 20. It finishes what DES-122
+parked and removes suppressions. Layers fall from 11 to 5.
+
+**Decisions.**
+
+1. **The key errors live in two domain modules.** `key_errors` holds `VaultError`
+   and `CorruptKeyError`. `key_store_errors` holds `OwnerKeyDeniedError`,
+   `KeyNotFoundError`, `KeyExistsError` and `OwnerKeyMismatchError`. Adding the
+   four to `key_errors` raised its public-name count, which the coupling
+   baseline refuses, so they have their own module. Each keeps its base class.
+2. **`commands.key` types its collaborators as ports.** `KeyCustody` is what the
+   command uses of the key store; `KeyDirectory` is what it uses of the Nostr
+   directory. The store and the directory satisfy them structurally.
+3. **`doctor` probes the relay through `CheckoutDeployments.relay_reachable`.**
+   `RelayReach` (a setup adapter) holds the probe; it is the moved
+   `_test_nats_connection`. `NatsTeardown.close` (a core adapter) is the moved
+   `safe_close`. `nats_relay` reaches it through `NatsSupport.close`, so its
+   count of imported modules stays at 10. This closes item 7 of DES-122.
+4. **Suppressions fall by removing their causes.** The typer commands take
+   booleans as keyword-only parameters, which Typer passes by name. `doctor`
+   builds its `CheckResult` values with keywords. `_provision` types the
+   JetStream context once. `LocalRelay`'s protocol-required unused arguments get
+   one scoped `ARG002` ignore. `_ensure_names_kv` raises `RelayConnectError`
+   where it asserted.
+5. **`caller_stamp` keeps its lazy `psutil` import.** Moving it to the top of the
+   file put a broken `psutil` outside the stamping hook's fail-closed `try`.
+   `test_a_psutil_that_cannot_be_imported_fails_closed_with_the_cause` guards it.
+
+**Not done.** Five layer edges remain, all from `cli_entry`: `cli_app` into
+`daemon.app` and four from `cli_direct_wall`. They need the policy choice
+recorded in DES-123.
+
+**Behavior changes.** None. `_ensure_names_kv` raises a connect error in a state
+it never reaches; it no longer vanishes under `python -O`.
+
+**Outcome.** Layers 11 to 5. Suppressions 54 to 38. Design 7, oo 4 and
+coupling 14 are unchanged.

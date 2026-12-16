@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from importlib import import_module
 from typing import TYPE_CHECKING, Self, final
+
+from nats.aio.client import Client as NatsClient
 
 from biff.nats_teardown import NatsTeardown
 
@@ -50,14 +51,6 @@ class RelayReach:
         auth kwargs ever needs to escape this function's boundary, so there is
         nothing to redact.
         """
-        # Imported here so every other biff command starts without loading nats.
-        # A module's attributes are untyped, so the connection it returns is too;
-        # NatsTeardown takes it as the client it is.
-        nats = import_module("nats")
-
-        tls_kwargs: dict[str, bool] = (
-            {"tls_handshake_first": True} if self._tls_handshake_first else {}
-        )
         nats_logger = logging.getLogger("nats")
         saved_level = nats_logger.level
 
@@ -74,11 +67,14 @@ class RelayReach:
             connected = False
             try:
                 try:
-                    nc = await nats.connect(
+                    nc = NatsClient()
+                    await nc.connect(
                         self._url,
                         connect_timeout=3,
-                        **auth_kwargs,
-                        **tls_kwargs,
+                        token=auth_kwargs.get("token"),
+                        nkeys_seed=auth_kwargs.get("nkeys_seed"),
+                        user_credentials=auth_kwargs.get("user_credentials"),
+                        tls_handshake_first=self._tls_handshake_first,
                     )
                 finally:
                     auth_kwargs.clear()

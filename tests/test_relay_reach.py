@@ -18,9 +18,10 @@ class TestNatsConnectionAuthRedaction:
     @pytest.mark.anyio()
     async def test_connect_failure_reports_unreachable_not_a_crash(self) -> None:
         auth = RelayAuth(token=_S3_BEARER)
-        connect = AsyncMock(side_effect=TimeoutError("nats: timeout"))
+        client = AsyncMock()
+        client.connect.side_effect = TimeoutError("nats: timeout")
         with (
-            patch("nats.connect", connect),
+            patch("biff.relay_reach.NatsClient", return_value=client),
             patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
         ):
             reachable = await RelayReach(
@@ -38,8 +39,10 @@ class TestNatsConnectionAuthRedaction:
             seen_tokens.append(kwargs.get("token"))
             raise TimeoutError("nats: timeout")
 
+        client = AsyncMock()
+        client.connect.side_effect = _fake_connect
         with (
-            patch("nats.connect", _fake_connect),
+            patch("biff.relay_reach.NatsClient", return_value=client),
             patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
         ):
             reachable = await RelayReach(
@@ -53,7 +56,7 @@ class TestNatsConnectionAuthRedaction:
         self,
     ) -> None:
         client = AsyncMock()
-        with patch("nats.connect", AsyncMock(return_value=client)):
+        with patch("biff.relay_reach.NatsClient", return_value=client):
             reachable = await RelayReach(
                 "tls://relay.example.com:4222", None, tls_handshake_first=True
             ).connects()

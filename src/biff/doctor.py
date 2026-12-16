@@ -123,9 +123,9 @@ def installed_plugin_version() -> str | None:
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        version = cast("dict[str, object]", entry).get("version")
-        if isinstance(version, str):
-            versions.append(version)
+        recorded = cast("dict[str, object]", entry).get("version")
+        if isinstance(recorded, str):
+            versions.append(recorded)
     return versions[-1] if versions else None
 
 
