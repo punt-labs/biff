@@ -394,13 +394,17 @@ biff.supervision.start_outcome,core,domain,no,
 biff.supervision.starter,core,adapters,no,
 biff.supervision.systemd,core,adapters,no,
 biff.talk_frame,daemon,application,yes,"one talk frame and how it goes out over the relay; it reaches nats only through the relay it is handed, so no adapter is imported"
+biff.talk_inbox,daemon,application,yes,"the received frames and drained invites of a talk session"
 biff.talk_latch,daemon,domain,no,
 biff.talk_lines,daemon,application,yes,owns a session's outgoing talk outboxes and awaits their sends
 biff.talk_handoff,daemon,domain,yes,"whether a talk frame reached the connection and how a failed send is worded"
 biff.talk_outbox,daemon,application,yes,"sends lines in order through talk_frame, so it is orchestration over an adapter"
+biff.talk_peer,daemon,domain,no,
 biff.talk_queue,daemon,domain,no,
 biff.talk_reading,core,domain,no,
+biff.talk_sender,daemon,application,yes,"publishes one session's talk frames over its relay"
 biff.talk_state,daemon,application,yes,the talk state machine; it takes its frames and relay from adapter modules
+biff.talk_subscription,daemon,application,yes,"whether the server holds a session's talk subscription"
 biff.talk_types,core,domain,no,
 biff.talk_wire,core,domain,no,
 biff.testing,testing,,no,

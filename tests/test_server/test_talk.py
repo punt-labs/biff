@@ -474,7 +474,7 @@ class TestDoTalk:
     async def test_invite_names_the_renamed_tty(self) -> None:
         """After a rename syncs state.talk, an invite names the NEW tty.
 
-        The MCP ``tty`` rename tool syncs ``state.talk.set_tty_name``; the frame
+        The MCP ``tty`` rename tool syncs ``state.talk.sender.set_tty_name``; the frame
         reads the talk state's tty name, so a subsequent invite must name the
         renamed address — never the stale one whose reservation DES-035 has
         released.
@@ -483,7 +483,7 @@ class TestDoTalk:
             UserSession(user="jfreeman", tty="75abc665", tty_name="tty6", repo="myrepo")
         ]
         state, nc = self._state(sessions)
-        state.talk.set_tty_name("renamed-tty")  # the rename tool's talk sync
+        state.talk.sender.set_tty_name("renamed-tty")  # the rename tool's talk sync
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman:tty6", "")
         frame = json.loads(nc.publish.call_args[0][1])
         assert frame["from_tty"] == "renamed-tty"  # new name, not the stale tty1
@@ -497,7 +497,7 @@ class TestDoTalk:
         state.talk.receive(self._invite_frame())
         state.talk.drain_for_agent()  # record the pending invite
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
-        assert state.talk.partner_tty == "tty6"
+        assert state.talk.peer.tty == "tty6"
         hint = TalkDescription.of(state.talk)
         assert "talk jfreeman:tty6" in hint
         assert "75abc665" not in hint
@@ -543,7 +543,7 @@ class TestDoTalk:
         state.talk.drain_for_agent()
         state.relay.get_nc = AsyncMock(side_effect=TimeoutError("wedged"))
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
-        assert "jfreeman" in state.talk.pending_invites  # restored, not lost
+        assert "jfreeman" in state.talk.inbox.pending_invites  # restored, not lost
 
     async def test_retry_after_accept_failure_reaccepts_not_reinvites(self) -> None:
         """The restored invite lets a retry re-accept rather than re-invite."""
@@ -559,7 +559,9 @@ class TestDoTalk:
         state.relay.get_nc = AsyncMock(return_value=nc)
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert state.talk.phase is TalkPhase.CONNECTED
-        assert state.talk.pending_invites == {}  # consumed on the successful retry
+        assert (
+            state.talk.inbox.pending_invites == {}
+        )  # consumed on the successful retry
         sent_type = json.loads(nc.publish.call_args[0][1])["type"]
         assert sent_type == "accept"  # re-accept, not a fresh outbound invite
 
@@ -572,10 +574,10 @@ class TestDoTalk:
         state, _ = self._state([])  # jfreeman offline → resolution fails
         state.talk.receive(self._invite_frame())
         state.talk.drain_for_agent()  # record the pending invite
-        assert "jfreeman" in state.talk.pending_invites
+        assert "jfreeman" in state.talk.inbox.pending_invites
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "not online" in result.text.lower()
-        assert "jfreeman" in state.talk.pending_invites  # NOT consumed on failure
+        assert "jfreeman" in state.talk.inbox.pending_invites  # NOT consumed on failure
 
     async def test_successful_accept_consumes_invite(self) -> None:
         """A successful accept still consumes the pending invite (one-shot)."""
@@ -585,9 +587,9 @@ class TestDoTalk:
         state, _ = self._state(sessions)
         state.talk.receive(self._invite_frame())
         state.talk.drain_for_agent()
-        assert "jfreeman" in state.talk.pending_invites
+        assert "jfreeman" in state.talk.inbox.pending_invites
         await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
-        assert state.talk.pending_invites == {}  # consumed on success
+        assert state.talk.inbox.pending_invites == {}  # consumed on success
         assert state.talk.phase is TalkPhase.CONNECTED
 
     async def test_connected_message_publish_failure_returns_transient(self) -> None:
@@ -648,7 +650,10 @@ class TestDoTalk:
         assert "changed" in result.text.lower()  # refused, not a stale-key connect
         assert state.talk.phase is TalkPhase.IDLE  # not connected to the stale key
         # The newer superseding invite is preserved, not consumed unchecked.
-        assert state.talk.pending_invites["jfreeman"].session_key == "jfreeman:99newkey"
+        assert (
+            state.talk.inbox.pending_invites["jfreeman"].session_key
+            == "jfreeman:99newkey"
+        )
         nc.publish.assert_not_awaited()  # no accept sent to the stale key
 
 
@@ -834,7 +839,7 @@ class TestDoTalkNoClobber:
         assert "already in a talk" in result.text.lower()
         assert "jfreeman:tty6" in result.text  # names the live partner
         assert state.talk.phase is TalkPhase.CONNECTED  # A not abandoned
-        assert state.talk.partner_key == "jfreeman:75abc665"  # still A
+        assert state.talk.peer.key == "jfreeman:75abc665"  # still A
         nc.publish.assert_not_called()  # no invite frame sent to B
 
     async def test_connected_to_a_talk_a_still_sends_message(self) -> None:
@@ -858,7 +863,7 @@ class TestDoTalkNoClobber:
         result = await talk_commands.talk(cast("TalkContext", state), "@eric:tty9", "")
         assert "invite sent" in result.text.lower()
         assert state.talk.phase is TalkPhase.INVITING
-        assert state.talk.partner_key == "eric:eric789"
+        assert state.talk.peer.key == "eric:eric789"
         payload: dict[str, str] = json.loads(nc.publish.call_args[0][1])
         assert payload["type"] == "invite"
 
@@ -876,7 +881,7 @@ class TestDoTalkNoClobber:
         result = await talk_commands.talk(cast("TalkContext", state), "@priya:tty3", "")
         assert "already in a talk" in result.text.lower()
         assert state.talk.phase is TalkPhase.INVITING  # invite to B untouched
-        assert state.talk.partner_key == "eric:eric789"
+        assert state.talk.peer.key == "eric:eric789"
         nc.publish.assert_not_called()
 
     async def test_connected_to_a_accept_b_refuses_and_keeps_connection(self) -> None:
@@ -890,8 +895,8 @@ class TestDoTalkNoClobber:
         assert "already in a talk" in result.text.lower()
         assert "eric:tty9" in result.text  # names the live partner A
         assert state.talk.phase is TalkPhase.CONNECTED  # A not abandoned
-        assert state.talk.partner_key == "eric:eric789"  # still A
-        assert "jfreeman" in state.talk.pending_invites  # NOT consumed
+        assert state.talk.peer.key == "eric:eric789"  # still A
+        assert "jfreeman" in state.talk.inbox.pending_invites  # NOT consumed
         nc.publish.assert_not_called()  # no accept frame sent to B
 
     async def test_idle_accept_b_still_connects(self) -> None:
@@ -901,8 +906,8 @@ class TestDoTalkNoClobber:
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "connected to" in result.text.lower()
         assert state.talk.phase is TalkPhase.CONNECTED
-        assert state.talk.partner_key == "jfreeman:75abc665"
-        assert state.talk.pending_invites == {}  # consumed on success
+        assert state.talk.peer.key == "jfreeman:75abc665"
+        assert state.talk.inbox.pending_invites == {}  # consumed on success
         assert json.loads(nc.publish.call_args[0][1])["type"] == "accept"
 
     async def test_inviting_b_accept_b_completes_mutual(self) -> None:
@@ -915,8 +920,8 @@ class TestDoTalkNoClobber:
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "connected to" in result.text.lower()  # same partner → completes
         assert state.talk.phase is TalkPhase.CONNECTED
-        assert state.talk.partner_key == "jfreeman:75abc665"
-        assert state.talk.pending_invites == {}  # consumed on success
+        assert state.talk.peer.key == "jfreeman:75abc665"
+        assert state.talk.inbox.pending_invites == {}  # consumed on success
 
     async def test_inviting_b_accept_c_refuses(self) -> None:
         """Accepting C's invite while INVITING B blocks, keeps the B invite."""
@@ -928,8 +933,8 @@ class TestDoTalkNoClobber:
         result = await talk_commands.talk(cast("TalkContext", state), "@jfreeman", "")
         assert "already in a talk" in result.text.lower()
         assert state.talk.phase is TalkPhase.INVITING  # invite to B untouched
-        assert state.talk.partner_key == "eric:eric789"
-        assert "jfreeman" in state.talk.pending_invites  # C's invite NOT consumed
+        assert state.talk.peer.key == "eric:eric789"
+        assert "jfreeman" in state.talk.inbox.pending_invites  # C's invite NOT consumed
         nc.publish.assert_not_called()
 
 

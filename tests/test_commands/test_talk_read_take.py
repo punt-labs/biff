@@ -18,6 +18,7 @@ from biff.commands.talk_read import TalkReadout
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.talk_handoff import Handoff
+from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
 from tests._unused import unused
 
@@ -76,7 +77,7 @@ async def test_a_line_a_cancelled_read_drained_reaches_the_next_read(
     kai.talk.receive(_frame("accept", _KAI))
     kai.talk.receive(_frame("message", _KAI, "you there?"))
     with monkeypatch.context() as patch:
-        patch.setattr(TalkState, "send_message", _hang)
+        patch.setattr(TalkSender, "send_message", _hang)
         await _cut_off(kai)
     assert "you there?" in (await TalkReadout.take(kai)).text()
 
@@ -90,7 +91,7 @@ async def test_a_mutual_accept_a_cancelled_read_owed_is_sent_by_the_next(
     )
     kai.talk.receive(_frame("invite", _HIGH, "wants to talk"))
     with monkeypatch.context() as patch:
-        patch.setattr(TalkState, "send_accept", _hang)
+        patch.setattr(TalkSender, "send_accept", _hang)
         await _cut_off(kai)
     sent: list[str] = []
 
@@ -98,7 +99,7 @@ async def test_a_mutual_accept_a_cancelled_read_owed_is_sent_by_the_next(
         unused(handoff)
         sent.append(to_key)
 
-    monkeypatch.setattr(TalkState, "send_accept", record)
+    monkeypatch.setattr(TalkSender, "send_accept", record)
     later = await TalkReadout.take(kai)
     assert sent == [_ERIC]
     assert later.accept_published
@@ -118,7 +119,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
         raise TimeoutError(to_key)
 
     with monkeypatch.context() as patch:
-        patch.setattr(TalkState, "send_accept", refuse)
+        patch.setattr(TalkSender, "send_accept", refuse)
         assert not (await TalkReadout.take(kai)).accept_published
     sent: list[str] = []
 
@@ -126,7 +127,7 @@ async def test_a_mutual_accept_the_relay_refused_is_tried_again_by_the_next_read
         unused(handoff)
         sent.append(to_key)
 
-    monkeypatch.setattr(TalkState, "send_accept", record)
+    monkeypatch.setattr(TalkSender, "send_accept", record)
     assert (await TalkReadout.take(kai)).accept_published
     assert sent == [_ERIC]
     sent.clear()
@@ -147,7 +148,7 @@ async def test_a_read_that_drained_a_hangup_sends_nothing_it_could_lose(
     async def quiet(_talk: TalkState, **_to: str) -> None:
         return None
 
-    monkeypatch.setattr(TalkState, "send_message", quiet)
+    monkeypatch.setattr(TalkSender, "send_message", quiet)
     kai.talk.begin_invite(partner="eric", partner_tty="tty2", partner_key=_ERIC)
     kai.talk.receive(_frame("accept", _KAI))
     await TalkReadout.take(kai)
@@ -173,7 +174,7 @@ async def test_a_hangup_read_does_not_say_the_partner_may_not_have_joined(
     async def quiet(_talk: TalkState, **_to: str) -> None:
         return None
 
-    monkeypatch.setattr(TalkState, "send_message", quiet)
+    monkeypatch.setattr(TalkSender, "send_message", quiet)
     kai.talk.begin_invite(partner="eric", partner_tty="tty2", partner_key=_ERIC)
     kai.talk.receive(_frame("accept", _KAI))
     await TalkReadout.take(kai)

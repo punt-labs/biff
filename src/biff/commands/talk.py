@@ -95,11 +95,11 @@ async def accept_invite(
         msg = f"{user} has no invite to accept."
         raise ValueError(msg)
     talk_state = ctx.talk
-    if talk_state.phase is not TalkPhase.IDLE and talk_state.partner_key != relay_key:
+    if talk_state.phase is not TalkPhase.IDLE and talk_state.peer.key != relay_key:
         return Acceptance.busy(talk_state)
     # Consume, but keep the popped invite: a failed accept publish must restore
     # it so a retry re-accepts rather than sending a fresh outbound invite.
-    consumed = talk_state.consume_pending_invite(user)
+    consumed = talk_state.inbox.consume_pending_invite(user)
     if consumed is None:  # it aged out after the caller found it
         return CommandResult(
             text=f"{user}'s invite is gone, so ask them to invite you again.",
@@ -159,7 +159,7 @@ async def send_line(
     stray frame while idle or inviting.
     """
     talk_state = ctx.talk
-    if talk_state.phase is not TalkPhase.CONNECTED or talk_state.partner_key != to_key:
+    if talk_state.phase is not TalkPhase.CONNECTED or talk_state.peer.key != to_key:
         return CommandResult(
             text=f"Not connected to {display} — nothing sent.",
             error=True,
@@ -235,7 +235,7 @@ class _TypedLine:
     async def send(self, to: str, message: str) -> CommandResult:
         """Send *message* into the live talk with *to*, or refuse it and say why."""
         talk_state = self._ctx.talk
-        partner, partner_tty = talk_state.partner, talk_state.partner_tty
+        partner, partner_tty = talk_state.peer.user, talk_state.peer.tty
         try:
             user, tty = parse_address(to)
         except ValueError as exc:
@@ -251,7 +251,7 @@ class _TypedLine:
                 "this line was not sent.",
                 error=True,
             )
-        key = talk_state.partner_key
+        key = talk_state.peer.key
         done = await send_line(
             self._ctx, to_key=key, display=f"{partner}:{partner_tty}", message=message
         )
@@ -297,8 +297,8 @@ class TalkEnding:
         """End *ctx*'s talk or withdraw its invite, telling the partner."""
         self = super().__new__(cls)
         talk_state = ctx.talk
-        self._partner = talk_state.partner
-        self._display = talk_state.partner_display
+        self._partner = talk_state.peer.user
+        self._display = talk_state.peer.display
         self._was_idle = talk_state.phase is TalkPhase.IDLE
         self._was_inviting = talk_state.phase is TalkPhase.INVITING
         self._ended = talk_state.lines.outbox
@@ -347,17 +347,17 @@ async def end_talk(ctx: TalkContext) -> bool:
     to tell takes them, and otherwise the next read names them.
     """
     talk_state = ctx.talk
-    partner_key = talk_state.partner_key
+    partner_key = talk_state.peer.key
     was_inviting = talk_state.phase is TalkPhase.INVITING
     talk_state.reset()
     # The publish is a no-op on a non-NATS relay (``TalkState._publish`` guards
     # the transport), so it is issued unconditionally — no relay-type gate here.
     try:
         if was_inviting:
-            await talk_state.send_withdraw(to_key=partner_key)
+            await talk_state.sender.send_withdraw(to_key=partner_key)
             # The peer may have accepted already, with its accept still unread
             # here: it is connected then, and only an end frame frees it.
-        await talk_state.send_end(to_key=partner_key)
+        await talk_state.sender.send_end(to_key=partner_key)
     except RELAY_ERRORS as exc:
         # INFO, not WARNING: the CLI raises the stderr handler to WARNING,
         # so a WARNING here would dump this best-effort-publish traceback
@@ -383,7 +383,7 @@ async def publish_auto_accept(ctx: TalkContext, *, to_key: str) -> bool:
     """
     for attempt in (1, 2):
         try:
-            await ctx.talk.send_accept(to_key=to_key, handoff=Handoff())
+            await ctx.talk.sender.send_accept(to_key=to_key, handoff=Handoff())
         except RELAY_ERRORS as exc:
             # INFO, not WARNING: the CLI floors stderr at WARNING, so a WARNING
             # here would dump this best-effort-publish traceback into the REPL.
@@ -427,9 +427,7 @@ async def talk(
         )
     if target.pending is not None:
         done = await accept_invite(ctx, target, message=message)
-    elif (
-        talk_state.phase is TalkPhase.CONNECTED and talk_state.partner_key == relay_key
-    ):
+    elif talk_state.phase is TalkPhase.CONNECTED and talk_state.peer.key == relay_key:
         done = await send_line(ctx, to_key=relay_key, display=display, message=message)
     elif talk_state.phase is not TalkPhase.IDLE:
         # Refused, so it joins nothing: an invite to this same peer belongs to

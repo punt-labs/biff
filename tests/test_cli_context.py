@@ -63,7 +63,7 @@ async def test_a_new_tty_name_stamps_later_frames() -> None:
         tty_name="tty1",
     )
     changed = context.with_tty_name("tty9")
-    await changed.talk.send_end(to_key="eric:def67890")
+    await changed.talk.sender.send_end(to_key="eric:def67890")
     assert json.loads(nc.publish.call_args[0][1])["from_tty"] == "tty9"
 
 

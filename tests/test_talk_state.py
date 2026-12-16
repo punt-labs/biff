@@ -28,6 +28,7 @@ from biff.relay import LocalRelay
 from biff.relay_port import Relay
 from biff.talk_handoff import Handoff
 from biff.talk_queue import MAX_TALK_QUEUE
+from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
 from biff.talk_types import MAX_BODY_LEN, TalkNotification, TalkPhase
 from tests._unused import unused
@@ -41,7 +42,7 @@ _FORGED_KEY = "mallory:99999999"
 
 def _pending_keys(st: TalkState) -> dict[str, str]:
     """The user-to-session-key view of the held pending invites."""
-    return {user: inv.session_key for user, inv in st.pending_invites.items()}
+    return {user: inv.session_key for user, inv in st.inbox.pending_invites.items()}
 
 
 def _withdraw(from_user: str, from_key: str, to_key: str = MY_KEY) -> dict[str, str]:
@@ -129,8 +130,8 @@ def test_a_new_state_is_idle_with_nothing_owed() -> None:
     """talk.tex Init: idle, no invites, empty queue, no first line, self sentinels."""
     st = _make_state()
     assert st.phase is TalkPhase.IDLE
-    assert (st.pending_invites, st.queued) == ({}, 0)
-    assert (st.partner, st.partner_tty, st.partner_key) == (MY_USER, MY_TTY, MY_KEY)
+    assert (st.inbox.pending_invites, st.inbox.queued) == ({}, 0)
+    assert (st.peer.user, st.peer.tty, st.peer.key) == (MY_USER, MY_TTY, MY_KEY)
     assert (st.lines.outbox.waiting, st.lines.outbox.in_flight) == ((), None)
     assert st.lines.reports.take() == ()
 
@@ -171,20 +172,20 @@ class TestReceive:
     def test_enqueues_valid(self) -> None:
         st = _make_state()
         assert st.receive(_message("eric", OTHER_KEY, "hi")) is True
-        assert st.queued == 1
+        assert st.inbox.queued == 1
 
     def test_self_echo_dropped(self) -> None:
         """ReceiveSelfEcho: a notification from our own key is dropped."""
         st = _make_state()
         assert st.receive(_message("kai", MY_KEY, "echo")) is False
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
     def test_not_for_session_dropped(self) -> None:
         """ReceiveNotForSession: a targeted notification for another session."""
         st = _make_state()
         notif = _message("eric", OTHER_KEY, "hi", to_key="kai:other")
         assert st.receive(notif) is False
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
     def test_typeless_mail_poke_wakes_without_enqueue(self) -> None:
         """A write/wall mail notification rides the talk subject with no ``type``.
@@ -195,7 +196,7 @@ class TestReceive:
         """
         st = _make_state()
         assert st.receive(_wake_poke(body="you have mail")) is True
-        assert st.queued == 0
+        assert st.inbox.queued == 0
         assert st.drain_for_agent().messages == ()
 
     def test_unknown_type_poke_wakes_without_enqueue(self) -> None:
@@ -203,19 +204,19 @@ class TestReceive:
         st = _make_state()
         raw = {"type": "garbage", "from": "eric", "from_key": OTHER_KEY, "body": "x"}
         assert st.receive(raw) is True
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
     def test_typed_message_still_enqueues(self) -> None:
         """A real (typed) message addressed to us is enqueued as before."""
         st = _make_state()
         assert st.receive(_message("eric", OTHER_KEY, "hi", to_key=MY_KEY)) is True
-        assert st.queued == 1
+        assert st.inbox.queued == 1
 
     def test_keyless_invite_dropped(self) -> None:
         """A keyless *control* frame is dropped (ReceiveNotForSession)."""
         st = _make_state()
         assert st.receive(_invite("eric", OTHER_KEY, to_key="")) is False
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
     def test_keyless_message_dropped(self) -> None:
         """A keyless typed ``message`` is dropped, not broadcast (ReceiveNotForSession).
@@ -225,7 +226,7 @@ class TestReceive:
         """
         st = _make_state()
         assert st.receive(_message("eric", OTHER_KEY, "hi", to_key="")) is False
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
     def test_keyless_withdraw_dropped(self) -> None:
         """A keyless withdraw cannot apply to all sessions — dropped, invite intact."""
@@ -247,7 +248,7 @@ class TestReceive:
         """
         st = _make_state()
         assert st.receive(_invite("eric", OTHER_KEY, to_key=MY_KEY)) is True
-        assert st.queued == 1
+        assert st.inbox.queued == 1
 
     def test_overflow_drops_oldest(self) -> None:
         """ReceiveOverflow: at the bound, the oldest is dropped, newest kept."""
@@ -257,9 +258,9 @@ class TestReceive:
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         for i in range(MAX_TALK_QUEUE):
             st.receive(_message("eric", OTHER_KEY, f"m{i}"))
-        assert st.queued == MAX_TALK_QUEUE
+        assert st.inbox.queued == MAX_TALK_QUEUE
         st.receive(_message("eric", OTHER_KEY, "newest"))
-        assert st.queued == MAX_TALK_QUEUE
+        assert st.inbox.queued == MAX_TALK_QUEUE
         drained = st.drain_for_agent().messages
         bodies = [n.nbody for n in drained]
         assert "m0" not in bodies  # oldest evicted
@@ -270,7 +271,7 @@ class TestReceive:
         st = _make_state()
         for i in range(MAX_TALK_QUEUE):
             st.receive(_message("eric", OTHER_KEY, f"m{i}"))
-        assert st.queued == MAX_TALK_QUEUE
+        assert st.inbox.queued == MAX_TALK_QUEUE
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +306,7 @@ class TestDrainIdle:
         st = _make_state()
         st.receive(_accept("eric", OTHER_KEY))
         st.drain_for_agent()
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_returns_all_drained(self) -> None:
         st = _make_state()
@@ -314,7 +315,7 @@ class TestDrainIdle:
         drain = st.drain_for_agent()
         assert [n.nbody for n in drain.messages] == ["hi"]
         assert list(drain.pending) == ["eric"]
-        assert st.queued == 0
+        assert st.inbox.queued == 0
 
 
 # ---------------------------------------------------------------------------
@@ -586,7 +587,7 @@ class TestDrainConnected:
         assert any(n.is_end for n in drain.messages)
         assert len(drain.messages) == 1
         assert st.phase is TalkPhase.IDLE
-        assert st.partner == MY_USER  # sentinel restored
+        assert st.peer.user == MY_USER  # sentinel restored
 
     def test_mixed_message_then_end(self) -> None:
         st = self._connected()
@@ -764,26 +765,26 @@ class TestConsumePendingInvite:
 
     def test_found_returns_invite(self) -> None:
         st = self._with_pending({"eric": OTHER_KEY, "priya": "priya:xyz"})
-        invite = st.consume_pending_invite("eric")
+        invite = st.inbox.consume_pending_invite("eric")
         assert invite is not None
         assert invite.session_key == OTHER_KEY
 
     def test_not_found_returns_none(self) -> None:
         st = self._with_pending({"priya": "priya:xyz"})
-        assert st.consume_pending_invite("eric") is None
+        assert st.inbox.consume_pending_invite("eric") is None
 
     def test_one_shot(self) -> None:
         st = self._with_pending({"eric": OTHER_KEY})
-        first = st.consume_pending_invite("eric")
+        first = st.inbox.consume_pending_invite("eric")
         assert first is not None
         assert first.session_key == OTHER_KEY
-        assert st.consume_pending_invite("eric") is None
+        assert st.inbox.consume_pending_invite("eric") is None
 
     def test_empty_key_treated_as_none(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", ""))
         st.drain_for_agent()
-        assert st.consume_pending_invite("eric") is None
+        assert st.inbox.consume_pending_invite("eric") is None
 
 
 # ---------------------------------------------------------------------------
@@ -796,8 +797,8 @@ class TestTransitions:
         st = _make_state()
         st.begin_invite(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         assert st.phase is TalkPhase.INVITING
-        assert st.partner == "eric"
-        assert st.partner_key == OTHER_KEY
+        assert st.peer.user == "eric"
+        assert st.peer.key == OTHER_KEY
 
     def test_begin_connected_sets_connected(self) -> None:
         st = _make_state()
@@ -821,7 +822,7 @@ class TestTransitions:
         joined = st.resume_invite(
             partner="eric", partner_tty="tty2", partner_key=OTHER_KEY
         )
-        assert (joined, st.phase, st.pending_invites) == (
+        assert (joined, st.phase, st.inbox.pending_invites) == (
             True,
             TalkPhase.CONNECTED,
             {},
@@ -905,8 +906,8 @@ class TestTransitions:
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         st.reset()
         assert st.phase is TalkPhase.IDLE
-        assert st.partner == MY_USER
-        assert st.partner_key == MY_KEY
+        assert st.peer.user == MY_USER
+        assert st.peer.key == MY_KEY
 
 
 # ---------------------------------------------------------------------------
@@ -934,7 +935,7 @@ class TestSend:
     @pytest.mark.anyio
     async def test_send_message(self) -> None:
         st, nc = self._nats_state()
-        await st.send_message(to_key=OTHER_KEY, body="hello", handoff=Handoff())
+        await st.sender.send_message(to_key=OTHER_KEY, body="hello", handoff=Handoff())
         subject, payload = self._published(nc)
         assert subject == "biff.talk.notify.eric:def67890"
         assert payload["type"] == "message"
@@ -947,14 +948,18 @@ class TestSend:
     @pytest.mark.anyio
     async def test_send_message_truncates_body(self) -> None:
         st, nc = self._nats_state()
-        await st.send_message(to_key=OTHER_KEY, body="x" * 1000, handoff=Handoff())
+        await st.sender.send_message(
+            to_key=OTHER_KEY, body="x" * 1000, handoff=Handoff()
+        )
         _, payload = self._published(nc)
         assert len(payload["body"]) == 512
 
     @pytest.mark.anyio
     async def test_send_invite(self) -> None:
         st, nc = self._nats_state()
-        await st.send_invite(to_key=OTHER_KEY, handoff=Handoff(), body="wants to talk")
+        await st.sender.send_invite(
+            to_key=OTHER_KEY, handoff=Handoff(), body="wants to talk"
+        )
         _, payload = self._published(nc)
         assert payload["type"] == "invite"
         assert payload["body"] == "wants to talk"
@@ -964,21 +969,25 @@ class TestSend:
         # The invite body carries user input, so an oversized invite must be
         # bounded at publish just like a message — MAX_BODY_LEN is the DoS floor.
         st, nc = self._nats_state()
-        await st.send_invite(to_key=OTHER_KEY, handoff=Handoff(), body="x" * 1000)
+        await st.sender.send_invite(
+            to_key=OTHER_KEY, handoff=Handoff(), body="x" * 1000
+        )
         _, payload = self._published(nc)
         assert len(payload["body"]) == MAX_BODY_LEN
 
     @pytest.mark.anyio
     async def test_send_normal_body_unchanged(self) -> None:
         st, nc = self._nats_state()
-        await st.send_invite(to_key=OTHER_KEY, handoff=Handoff(), body="hi there")
+        await st.sender.send_invite(
+            to_key=OTHER_KEY, handoff=Handoff(), body="hi there"
+        )
         _, payload = self._published(nc)
         assert payload["body"] == "hi there"
 
     @pytest.mark.anyio
     async def test_send_accept(self) -> None:
         st, nc = self._nats_state()
-        await st.send_accept(to_key=OTHER_KEY, handoff=Handoff())
+        await st.sender.send_accept(to_key=OTHER_KEY, handoff=Handoff())
         _, payload = self._published(nc)
         assert payload["type"] == "accept"
         assert payload["body"] == ""
@@ -986,15 +995,15 @@ class TestSend:
     @pytest.mark.anyio
     async def test_send_end(self) -> None:
         st, nc = self._nats_state()
-        await st.send_end(to_key=OTHER_KEY)
+        await st.sender.send_end(to_key=OTHER_KEY)
         _, payload = self._published(nc)
         assert payload["type"] == "end"
 
     @pytest.mark.anyio
     async def test_send_tty_name_reflects_rename(self) -> None:
         st, nc = self._nats_state()
-        st.set_tty_name("desktop")
-        await st.send_message(to_key=OTHER_KEY, body="hi", handoff=Handoff())
+        st.sender.set_tty_name("desktop")
+        await st.sender.send_message(to_key=OTHER_KEY, body="hi", handoff=Handoff())
         _, payload = self._published(nc)
         assert payload["from_tty"] == "desktop"
 
@@ -1002,12 +1011,12 @@ class TestSend:
     async def test_non_nats_relay_noop(self) -> None:
         st = _make_state(relay=MagicMock(spec=LocalRelay))
         # Should not raise and should not attempt any publish.
-        await st.send_message(to_key=OTHER_KEY, body="hi", handoff=Handoff())
+        await st.sender.send_message(to_key=OTHER_KEY, body="hi", handoff=Handoff())
 
     @pytest.mark.anyio
     async def test_send_withdraw(self) -> None:
         st, nc = self._nats_state()
-        await st.send_withdraw(to_key=OTHER_KEY)
+        await st.sender.send_withdraw(to_key=OTHER_KEY)
         _, payload = self._published(nc)
         assert payload["type"] == "withdraw"
         assert payload["to_key"] == OTHER_KEY
@@ -1034,11 +1043,13 @@ class TestSend:
         st = _make_state(relay=relay)
         to = "zed:0000beef"
         sends = {
-            "invite": lambda: st.send_invite(to_key=to, handoff=Handoff()),
-            "accept": lambda: st.send_accept(to_key=to, handoff=Handoff()),
-            "message": lambda: st.send_message(to_key=to, body="x", handoff=Handoff()),
-            "end": lambda: st.send_end(to_key=to),
-            "withdraw": lambda: st.send_withdraw(to_key=to),
+            "invite": lambda: st.sender.send_invite(to_key=to, handoff=Handoff()),
+            "accept": lambda: st.sender.send_accept(to_key=to, handoff=Handoff()),
+            "message": lambda: st.sender.send_message(
+                to_key=to, body="x", handoff=Handoff()
+            ),
+            "end": lambda: st.sender.send_end(to_key=to),
+            "withdraw": lambda: st.sender.send_withdraw(to_key=to),
         }
         await sends[kind]()
         subject, payload = self._published(nc)
@@ -1057,14 +1068,14 @@ class TestHintNamesSession:
         st = _make_state()
         st.receive(_invite("eric", ""))
         st.drain_for_agent()
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_recorded_invite_always_carries_a_named_session(self) -> None:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.receive(_invite("priya", "priya:xyz"))
         st.drain_for_agent()
-        for invite in st.pending_invites.values():
+        for invite in st.inbox.pending_invites.values():
             assert ":" in invite.session_key
             assert invite.accept_command.startswith("talk ")
             assert ":" in invite.accept_command.removeprefix("talk ")
@@ -1084,17 +1095,17 @@ class TestWithdraw:
         st.drain_for_agent()
         assert _pending_keys(st) == {"eric": OTHER_KEY}
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_withdraw_cancels_undrained_queued_invite(self) -> None:
         """A withdraw cancels an invite still queued (not yet drained)."""
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
-        assert st.queued == 1
+        assert st.inbox.queued == 1
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
-        assert st.queued == 0
+        assert st.inbox.queued == 0
         st.drain_for_agent()
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_withdraw_clears_both_the_recorded_and_the_queued_invite(self) -> None:
         """A recorded match does not skip the queued copy: a drain cannot revive it."""
@@ -1103,9 +1114,9 @@ class TestWithdraw:
         st.drain_for_agent()  # recorded as pending
         st.receive(_invite("eric", OTHER_KEY))  # the same session invites again
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
-        assert st.queued == 0
+        assert st.inbox.queued == 0
         st.drain_for_agent()
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_withdraw_one_of_several_preserves_others(self) -> None:
         """P-WD-2: withdrawing one inviter leaves the rest pending."""
@@ -1130,7 +1141,7 @@ class TestWithdraw:
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
         assert st.receive(_withdraw("eric", OTHER_KEY)) is True
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_stale_cross_session_withdraw_preserves_live_invite(self) -> None:
         """Reordering: a late session-A withdraw keeps a live session-B invite.
@@ -1166,10 +1177,10 @@ class TestWithdraw:
         """
         st = _make_state()
         st.receive(_invite("eric", "eric:sessionB"))  # live invite, still queued
-        assert st.queued == 1
+        assert st.inbox.queued == 1
         # A withdraw keyed to eric's earlier session A arrives before we drain.
         assert st.receive(_withdraw("eric", "eric:sessionA")) is False
-        assert st.queued == 1  # the live queued invite is preserved
+        assert st.inbox.queued == 1  # the live queued invite is preserved
         st.drain_for_agent()
         assert _pending_keys(st) == {"eric": "eric:sessionB"}
 
@@ -1194,18 +1205,20 @@ class TestExpiry:
         Pinning the clock makes ``arrived`` small so the arithmetic is exact and
         the result is independent of the monotonic magnitude.
         """
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: arrived)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: arrived)
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
-        return st, st.pending_invites["eric"].arrived
+        return st, st.inbox.pending_invites["eric"].arrived
 
     def test_fresh_invite_survives_a_tick(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """P-EXP-boundary: an invite below the TTL is never reaped."""
         st, arrived = self._pending_state(monkeypatch)
-        assert st.expire_stale_invites(now=arrived + PENDING_INVITE_TTL - 0.001) == 0
+        assert (
+            st.inbox.expire_stale_invites(now=arrived + PENDING_INVITE_TTL - 0.001) == 0
+        )
         assert _pending_keys(st) == {"eric": OTHER_KEY}
 
     def test_matured_invite_reaped_at_ttl(
@@ -1213,8 +1226,8 @@ class TestExpiry:
     ) -> None:
         """P-EXP-1: an invite whose age reaches the TTL is reaped."""
         st, arrived = self._pending_state(monkeypatch)
-        assert st.expire_stale_invites(now=arrived + PENDING_INVITE_TTL) == 1
-        assert st.pending_invites == {}
+        assert st.inbox.expire_stale_invites(now=arrived + PENDING_INVITE_TTL) == 1
+        assert st.inbox.pending_invites == {}
 
     def test_expiry_preserves_a_fresh_sibling(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1222,14 +1235,14 @@ class TestExpiry:
         """P-EXP-2: only invites past the TTL are removed, not fresh ones."""
         st, arrived = self._pending_state(monkeypatch)
         # A second, fresher invite recorded one second after the first.
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: arrived + 1.0)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: arrived + 1.0)
         st.receive(_invite("priya", "priya:xyz"))
         st.drain_for_agent()
-        priya_arrived = st.pending_invites["priya"].arrived
+        priya_arrived = st.inbox.pending_invites["priya"].arrived
         # Sweep at a time that has matured eric but not priya.
         now = arrived + PENDING_INVITE_TTL
         assert now - priya_arrived < PENDING_INVITE_TTL
-        assert st.expire_stale_invites(now=now) == 1
+        assert st.inbox.expire_stale_invites(now=now) == 1
         assert _pending_keys(st) == {"priya": "priya:xyz"}
 
     def test_undrained_queued_invite_reaped_at_ttl(
@@ -1238,17 +1251,17 @@ class TestExpiry:
         """P-EXP-backstop: an invite never drained into ``_pending`` still ages
         out of the queue, so a crashed inviter cannot strand the marker.
         """
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))  # enqueued at T=1000, never drained
-        assert st.queued == 1  # the queued frame lights the marker
+        assert st.inbox.queued == 1  # the queued frame lights the marker
         # Below the bound: the queued invite survives.
-        assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL - 1.0) == 0
-        assert st.queued == 1
+        assert st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL - 1.0) == 0
+        assert st.inbox.queued == 1
         # Past the bound: the queued invite is dropped and the marker clears.
-        assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 1
-        assert st.queued == 0
-        assert st.pending_invites == {}
+        assert st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 1
+        assert st.inbox.queued == 0
+        assert st.inbox.pending_invites == {}
 
     def test_undrained_queued_message_survives_ttl(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1256,11 +1269,11 @@ class TestExpiry:
         """A queued message has no time-to-live — only invites age out — so a
         stuck message is left for the agent's drain, never silently reaped.
         """
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
         st = _make_state()
         st.receive(_message("eric", OTHER_KEY, "still here"))
-        assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 0
-        assert st.queued == 1
+        assert st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 0
+        assert st.inbox.queued == 1
 
     def test_drain_preserves_enqueue_ttl_anchor(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1271,16 +1284,18 @@ class TestExpiry:
         T+TTL — draining it into ``_pending`` must not restart the clock, or a
         late drain would let the invite outlive the window (up to ~2x).
         """
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: 1000.0)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1000.0)
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))  # enqueued at T=1000
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: 1200.0)
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: 1200.0)
         st.drain_for_agent()  # drained 200s later; arrived must stay 1000, not 1200
-        assert st.pending_invites["eric"].arrived == 1000.0
+        assert st.inbox.pending_invites["eric"].arrived == 1000.0
         # Not yet reaped just before the original window closes.
-        assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL - 0.001) == 0
+        assert (
+            st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL - 0.001) == 0
+        )
         # Reaped exactly at enqueue + TTL — the drain did not restart the clock.
-        assert st.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 1
+        assert st.inbox.expire_stale_invites(now=1000.0 + PENDING_INVITE_TTL) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1294,11 +1309,11 @@ class TestGrowOnlyGuards:
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
-        consumed = st.consume_pending_invite("eric")
+        consumed = st.inbox.consume_pending_invite("eric")
         assert consumed is not None
         assert consumed.session_key == OTHER_KEY
         st.drain_for_agent()  # empty queue — must not re-add
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_auto_accept_consumes_pending_not_stranded(self) -> None:
         """TalkAccept: a mutual auto-accept connects and clears the invite."""
@@ -1310,7 +1325,7 @@ class TestGrowOnlyGuards:
         st.receive(_invite("eric", OTHER_KEY, body="talk?"))
         st.drain_for_agent()
         assert st.phase is TalkPhase.CONNECTED
-        assert st.pending_invites == {}  # moved to connected, not stranded
+        assert st.inbox.pending_invites == {}  # moved to connected, not stranded
 
     def test_accept_consumes_partner_pending(self) -> None:
         """An accept from the invited session leaves no stranded pending entry."""
@@ -1320,7 +1335,7 @@ class TestGrowOnlyGuards:
         st.receive(_accept("eric", OTHER_KEY))  # then accepted ours
         st.drain_for_agent()
         assert st.phase is TalkPhase.CONNECTED
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
 
 class TestAgentAutoAcceptSignal:
@@ -1394,20 +1409,20 @@ class TestPendingBound:
     def test_new_inviter_at_cap_evicts_oldest(self) -> None:
         st = _make_state()
         self._fill_to_cap(st)
-        assert len(st.pending_invites) == MAX_PENDING_INVITES
+        assert len(st.inbox.pending_invites) == MAX_PENDING_INVITES
         st.receive(_invite("newcomer", "newcomer:sess"))
         st.drain_for_agent()
-        assert len(st.pending_invites) == MAX_PENDING_INVITES  # still bounded
-        assert "u0" not in st.pending_invites  # oldest-by-arrival evicted
-        assert "newcomer" in st.pending_invites
+        assert len(st.inbox.pending_invites) == MAX_PENDING_INVITES  # still bounded
+        assert "u0" not in st.inbox.pending_invites  # oldest-by-arrival evicted
+        assert "newcomer" in st.inbox.pending_invites
 
     def test_supersede_at_cap_does_not_evict(self) -> None:
         st = _make_state()
         self._fill_to_cap(st)
         st.receive(_invite("u0", "u0:newsession"))  # same inviter, new session
         st.drain_for_agent()
-        assert len(st.pending_invites) == MAX_PENDING_INVITES  # nothing evicted
-        assert st.pending_invites["u0"].session_key == "u0:newsession"
+        assert len(st.inbox.pending_invites) == MAX_PENDING_INVITES  # nothing evicted
+        assert st.inbox.pending_invites["u0"].session_key == "u0:newsession"
 
     def test_eviction_targets_oldest_by_arrival_not_insertion(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1421,7 +1436,7 @@ class TestPendingBound:
         ``next(iter(...))`` eviction would wrongly drop ``u0``.
         """
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
         st = _make_state()
         for i in range(MAX_PENDING_INVITES):
             clock[0] = 1000.0 + i  # u0 arrives oldest, u99 newest
@@ -1431,23 +1446,23 @@ class TestPendingBound:
         clock[0] = 1150.0
         st.receive(_invite("u0", "u0:refreshed"))
         st.drain_for_agent()
-        assert st.pending_invites["u0"].arrived == 1150.0
+        assert st.inbox.pending_invites["u0"].arrived == 1150.0
         # New inviter at the cap must evict u1 (the true oldest by arrival).
         clock[0] = 1151.0
         st.receive(_invite("newcomer", "newcomer:sess"))
         st.drain_for_agent()
-        assert "u1" not in st.pending_invites  # true oldest-by-arrival evicted
-        assert "u0" in st.pending_invites  # refreshed — not evicted
-        assert "newcomer" in st.pending_invites
-        assert len(st.pending_invites) == MAX_PENDING_INVITES
+        assert "u1" not in st.inbox.pending_invites  # true oldest-by-arrival evicted
+        assert "u0" in st.inbox.pending_invites  # refreshed — not evicted
+        assert "newcomer" in st.inbox.pending_invites
+        assert len(st.inbox.pending_invites) == MAX_PENDING_INVITES
 
     def test_bound_never_exceeded(self) -> None:
         st = _make_state()
         for i in range(MAX_PENDING_INVITES + 50):
             st.receive(_invite(f"u{i}", f"u{i}:s{i}"))
             st.drain_for_agent()  # drain each so the queue bound never masks this
-            assert len(st.pending_invites) <= MAX_PENDING_INVITES
-        assert len(st.pending_invites) == MAX_PENDING_INVITES
+            assert len(st.inbox.pending_invites) <= MAX_PENDING_INVITES
+        assert len(st.inbox.pending_invites) == MAX_PENDING_INVITES
 
 
 class TestStaleInviteReapedOnRead:
@@ -1467,7 +1482,7 @@ class TestStaleInviteReapedOnRead:
     ) -> TalkState:
         """A state holding one invite from ``eric``, *age* seconds old."""
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         if drained:
@@ -1479,19 +1494,19 @@ class TestStaleInviteReapedOnRead:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         st = self._aged(monkeypatch, drained=True)
-        assert st.pending_invites == {}
+        assert st.inbox.pending_invites == {}
 
     def test_a_stale_pending_invite_cannot_be_accepted(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         st = self._aged(monkeypatch, drained=True)
-        assert st.consume_pending_invite("eric") is None
+        assert st.inbox.consume_pending_invite("eric") is None
 
     def test_queued_counts_omit_a_stale_undrained_invite(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         st = self._aged(monkeypatch, drained=False)
-        assert (st.queued, st.queued_invite_users) == (0, ())
+        assert (st.inbox.queued, st.inbox.queued_invite_users) == (0, ())
 
     def test_draining_does_not_record_a_stale_invite(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1503,32 +1518,32 @@ class TestStaleInviteReapedOnRead:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         st = self._aged(monkeypatch, drained=True, age=PENDING_INVITE_TTL - 1.0)
-        assert list(st.pending_invites) == ["eric"]
+        assert list(st.inbox.pending_invites) == ["eric"]
 
     def test_an_invite_put_back_past_its_deadline_is_not_acceptable(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A failed accept that outlived the invite must not call it acceptable."""
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
         st = _make_state()
         st.receive(_invite("eric", OTHER_KEY))
         st.drain_for_agent()
-        taken = st.consume_pending_invite("eric")
+        taken = st.inbox.consume_pending_invite("eric")
         assert taken is not None
         clock[0] += PENDING_INVITE_TTL  # the accept failed only after this long
-        assert st.restore_pending_invite(taken).outcome is Restored.EXPIRED
-        assert st.pending_invites == {}
+        assert st.inbox.restore_pending_invite(taken).outcome is Restored.EXPIRED
+        assert st.inbox.pending_invites == {}
 
     def test_a_queued_message_never_ages_out(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         clock = [1000.0]
-        monkeypatch.setattr("biff.talk_state.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("biff.talk_inbox.time.monotonic", lambda: clock[0])
         st = _make_state()
         st.receive(_message("eric", OTHER_KEY, "still here"))
         clock[0] += PENDING_INVITE_TTL * 10
-        assert st.queued == 1
+        assert st.inbox.queued == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1703,7 +1718,7 @@ class TestTieBreak:
         st = _make_state()
         st.begin_invite(partner="kai", partner_tty="tty1", partner_key=MY_KEY)
         assert st.receive(_invite("kai", MY_KEY)) is False
-        assert st.queued == 0
+        assert st.inbox.queued == 0
         assert st.drain_for_agent().auto_accept is None
         assert st.phase is TalkPhase.INVITING
 
@@ -1739,7 +1754,7 @@ class TestInviteRecords:
     def test_the_invite_names_the_targets_tty(self) -> None:
         st = _make_state()
         st.begin_invite(partner="eric", partner_tty="tty7", partner_key=OTHER_KEY)
-        assert (st.partner, st.partner_tty, st.partner_key) == (
+        assert (st.peer.user, st.peer.tty, st.peer.key) == (
             "eric",
             "tty7",
             OTHER_KEY,
@@ -1767,7 +1782,7 @@ class TestSendQueuedNeedsALine:
             unused(to_key, handoff)
             sent.append(body)
 
-        monkeypatch.setattr(TalkState, "send_message", send_message)
+        monkeypatch.setattr(TalkSender, "send_message", send_message)
         st = _make_state()
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         await st.send_queued()
@@ -1790,7 +1805,7 @@ class TestDrainEndClearsSending:
             entered.set()
             await gate.wait()
 
-        monkeypatch.setattr(TalkState, "send_message", send_message)
+        monkeypatch.setattr(TalkSender, "send_message", send_message)
         st = _make_state()
         st.begin_connected(partner="eric", partner_tty="tty2", partner_key=OTHER_KEY)
         st.queue_line("bye")

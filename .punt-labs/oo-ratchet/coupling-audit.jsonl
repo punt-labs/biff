@@ -900,3 +900,4 @@
 {"ts":"2026-12-16T06:58:59Z","commit":"98752453","source":null,"files_scored":421,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-16T07:19:09Z","commit":"51b0e6a1","source":null,"files_scored":421,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/server/channel.py":{"avg_lcom":[0.672,0.369]}}}
 {"ts":"2026-12-16T07:28:13Z","commit":"0a1471cd","source":null,"files_scored":421,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T07:53:45Z","commit":"902cf9df","source":null,"files_scored":425,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/biff/talk_state.py":{"efferent_coupling":[7.0,6.0],"max_lcom":[0.767,0.5],"avg_lcom":[0.767,0.5]}},"backfilled":["src/biff/talk_inbox.py","src/biff/talk_peer.py","src/biff/talk_sender.py","src/biff/talk_subscription.py"]}

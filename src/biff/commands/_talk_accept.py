@@ -68,10 +68,10 @@ class Acceptance:
         self._was_connected = talk.phase is TalkPhase.CONNECTED
         self._crossed = False
         self._ours = (
-            (talk.partner, talk.partner_tty, talk.partner_key) if inviting else None
+            (talk.peer.user, talk.peer.tty, talk.peer.key) if inviting else None
         )
         self._outbox = talk.lines.outbox
-        self._partner = talk.partner_display
+        self._partner = talk.peer.display
         self._mine = ()
         return self
 
@@ -100,7 +100,7 @@ class Acceptance:
         """Refuse a talk with someone else while *talk* is open with its partner."""
         return CommandResult(
             text=(
-                f"Already in a talk with {talk.partner_display} — "
+                f"Already in a talk with {talk.peer.display} — "
                 "use talk_end (or 'end') first."
             ),
             error=True,
@@ -121,7 +121,7 @@ class Acceptance:
         joined = (
             not done.joined_nothing
             and talk.phase is not TalkPhase.IDLE
-            and talk.partner_key == relay_key
+            and talk.peer.key == relay_key
         )
         data = {"notes": list(done.notes), "joined": joined}
         return CommandResult(text=done.text, json_data=data, error=done.error)
@@ -145,7 +145,7 @@ class Acceptance:
         """
         talk = self._talk
         self._outbox = talk.lines.outbox
-        self._partner = talk.partner_display
+        self._partner = talk.peer.display
         held = False
         try:
             async with self._outbox.holding():
@@ -185,7 +185,7 @@ class Acceptance:
 
     def _roll_back(self, consumed: PendingInvite) -> None:
         """Return the session to where it was before an accept that never went."""
-        self._talk.restore_pending_invite(consumed)
+        self._talk.inbox.restore_pending_invite(consumed)
         self._undo()
 
     def _ended_first(self, consumed: PendingInvite) -> CommandResult:
@@ -193,7 +193,7 @@ class Acceptance:
 
         No accept went, so their invite is put back for a later accept.
         """
-        gone = self._next_step(self._talk.restore_pending_invite(consumed))
+        gone = self._next_step(self._talk.inbox.restore_pending_invite(consumed))
         notes, _trouble = self._notes()
         text = (
             f"Accept of {self._display} not sent — the talk ended before it "
@@ -212,10 +212,10 @@ class Acceptance:
         """
         handoff = Handoff()
         try:
-            await self._talk.send_accept(to_key=relay_key, handoff=handoff)
+            await self._talk.sender.send_accept(to_key=relay_key, handoff=handoff)
         except RELAY_ERRORS as exc:
             logger.info("talk accept not sent: %s", Handoff.failure(exc))
-            restoration = self._talk.restore_pending_invite(consumed)
+            restoration = self._talk.inbox.restore_pending_invite(consumed)
             self._crossed = self._undo()
             return restoration
         except BaseException as exc:
@@ -326,7 +326,7 @@ class Acceptance:
         """
         talk = self._talk
         busy = talk.phase is not TalkPhase.IDLE and (
-            talk.partner_key != restoration.listed.session_key
+            talk.peer.key != restoration.listed.session_key
         )
         return restoration.next_step(busy=busy)
 
@@ -337,9 +337,7 @@ class Acceptance:
         ours = self._ours
         if ours is None or talk.phase is not TalkPhase.INVITING:
             return ""
-        return (
-            " Your invite to them is still out." if talk.partner_key == ours[2] else ""
-        )
+        return " Your invite to them is still out." if talk.peer.key == ours[2] else ""
 
     async def _outlived(self, relay_key: str) -> CommandResult:
         """Reply to an accept that landed after its talk ended.
@@ -351,11 +349,11 @@ class Acceptance:
         """
         text = f"Accepted {self._display}, but the talk has since ended"
         talk = self._talk
-        if talk.phase is not TalkPhase.IDLE and talk.partner_key == relay_key:
+        if talk.phase is not TalkPhase.IDLE and talk.peer.key == relay_key:
             text += "."
         else:
             try:
-                await talk.send_end(to_key=relay_key)
+                await talk.sender.send_end(to_key=relay_key)
                 text += "; told them it ended."
             except RELAY_ERRORS as exc:
                 logger.info("talk end after accept failed: %s", Handoff.failure(exc))

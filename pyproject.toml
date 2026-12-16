@@ -616,7 +616,10 @@ prefixes = [
     "talk_frame",
     "talk_lines",
     "talk_outbox",
+    "talk_inbox",
+    "talk_sender",
     "talk_state",
+    "talk_subscription",
 ]
 imports = [
     "core_application",
@@ -648,6 +651,7 @@ prefixes = [
     "session_edit",
     "talk_handoff",
     "talk_latch",
+    "talk_peer",
     "talk_queue",
 ]
 imports = [
@@ -939,13 +943,13 @@ mode = "advise"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
-allow = 7
+allow = 6
 
 [tool.oo-ratchet.goal.oo]
 allow = 3
 
 [tool.oo-ratchet.goal.coupling]
-allow = 12
+allow = 11
 
 [tool.oo-ratchet.goal.suppressions]
 allow = 26

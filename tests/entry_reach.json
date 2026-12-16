@@ -131,11 +131,15 @@
     "biff.stamp_reader",
     "biff.talk_frame",
     "biff.talk_handoff",
+    "biff.talk_inbox",
     "biff.talk_latch",
     "biff.talk_lines",
     "biff.talk_outbox",
+    "biff.talk_peer",
     "biff.talk_queue",
+    "biff.talk_sender",
     "biff.talk_state",
+    "biff.talk_subscription",
     "biff.wtmp_reader"
   ],
   "biff mcp server": [
@@ -182,10 +186,14 @@
     "biff.session_edit",
     "biff.talk_frame",
     "biff.talk_handoff",
+    "biff.talk_inbox",
     "biff.talk_lines",
     "biff.talk_outbox",
+    "biff.talk_peer",
     "biff.talk_queue",
+    "biff.talk_sender",
     "biff.talk_state",
+    "biff.talk_subscription",
     "biff.wtmp_reader"
   ],
   "biff-hook": [
@@ -232,10 +240,14 @@
     "biff.session_edit",
     "biff.talk_frame",
     "biff.talk_handoff",
+    "biff.talk_inbox",
     "biff.talk_lines",
     "biff.talk_outbox",
+    "biff.talk_peer",
     "biff.talk_queue",
+    "biff.talk_sender",
     "biff.talk_state",
+    "biff.talk_subscription",
     "biff.wtmp_reader"
   ],
   "biffd": [],
@@ -283,10 +295,14 @@
     "biff.session_edit",
     "biff.talk_frame",
     "biff.talk_handoff",
+    "biff.talk_inbox",
     "biff.talk_lines",
     "biff.talk_outbox",
+    "biff.talk_peer",
     "biff.talk_queue",
+    "biff.talk_sender",
     "biff.talk_state",
+    "biff.talk_subscription",
     "biff.wtmp_reader"
   ]
 }

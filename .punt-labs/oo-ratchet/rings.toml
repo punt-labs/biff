@@ -113,6 +113,7 @@ domain = [
     "biff.supervision.spec",
     "biff.supervision.start_outcome",
     "biff.talk_latch",
+    "biff.talk_peer",
     "biff.talk_queue",
     "biff.talk_reading",
     "biff.talk_types",
@@ -251,8 +252,11 @@ application = [
     "biff.supervision.biffd",
     "biff.talk_frame",
     "biff.talk_lines",
+    "biff.talk_inbox",
     "biff.talk_outbox",
+    "biff.talk_sender",
     "biff.talk_state",
+    "biff.talk_subscription",
 ]
 adapters = [
     "biff._enablement_artifacts",

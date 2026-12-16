@@ -45,7 +45,7 @@ class Invitation:
         """Capture the invite *talk* has just begun to *display*."""
         self = super().__new__(cls)
         self._talk, self._display = talk, display
-        self._key = talk.partner_key
+        self._key = talk.peer.key
         self._outbox = talk.lines.outbox
         self._mine = self._outbox.waiting
         return self
@@ -64,7 +64,7 @@ class Invitation:
         """
         handoff = Handoff(self._ours)
         try:
-            await self._talk.send_invite(to_key=self._key, handoff=handoff)
+            await self._talk.sender.send_invite(to_key=self._key, handoff=handoff)
         except RELAY_ERRORS as exc:
             logger.info("talk invite not sent: %s", Handoff.failure(exc))
             return self._refused()
@@ -104,7 +104,7 @@ class Invitation:
         """Reply to an invite whose talk the session left while it dialled."""
         talk = self._talk
         notes = _NOTES.of_all(talk.lines.reports.take_for(self._mine))
-        if talk.phase is TalkPhase.CONNECTED and talk.partner_key == self._key:
+        if talk.phase is TalkPhase.CONNECTED and talk.peer.key == self._key:
             text = (
                 f"Connected to {self._display}: they invited you too, so your "
                 "invite was not sent."

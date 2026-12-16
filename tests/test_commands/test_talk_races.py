@@ -177,7 +177,7 @@ async def test_an_accepts_line_goes_after_the_accept(relay: _Relay) -> None:
     talk.receive(_from_zed("accept"))
     drain = asyncio.create_task(talk.lines.sending())
     await _settle()
-    consumed = talk.consume_pending_invite("zed")
+    consumed = talk.inbox.consume_pending_invite("zed")
     assert consumed is not None
     acceptance = Acceptance(talk, "zed:tty9", "mine")
     talk.begin_connected(partner="zed", partner_tty="tty9", partner_key=_ZED)
@@ -235,14 +235,14 @@ async def test_an_accept_cut_off_after_the_handoff_keeps_the_talk(
     talk = kai.talk
     talk.receive(_from_zed("invite"))
     talk.drain_for_agent()
-    consumed = talk.consume_pending_invite("zed")
+    consumed = talk.inbox.consume_pending_invite("zed")
     assert consumed is not None
     acceptance = Acceptance(talk, "zed:tty9", "hello")
     talk.begin_connected(partner="zed", partner_tty="tty9", partner_key=_ZED)
     with pytest.raises(asyncio.CancelledError):
         await acceptance.publish(_ZED, consumed)
-    assert (talk.phase, talk.partner_key) == (TalkPhase.CONNECTED, _ZED)
-    assert talk.consume_pending_invite("zed") is None
+    assert (talk.phase, talk.peer.key) == (TalkPhase.CONNECTED, _ZED)
+    assert talk.inbox.consume_pending_invite("zed") is None
     assert [entry.line for entry in talk.lines.outbox.waiting] == ["hello"]
 
 
@@ -251,7 +251,7 @@ async def test_an_accept_cut_off_before_the_handoff_rolls_back(relay: _Relay) ->
     talk = kai.talk
     talk.receive(_from_zed("invite"))
     talk.drain_for_agent()
-    consumed = talk.consume_pending_invite("zed")
+    consumed = talk.inbox.consume_pending_invite("zed")
     assert consumed is not None
     acceptance = Acceptance(talk, "zed:tty9", "hello")
     talk.begin_connected(partner="zed", partner_tty="tty9", partner_key=_ZED)
@@ -259,7 +259,7 @@ async def test_an_accept_cut_off_before_the_handoff_rolls_back(relay: _Relay) ->
     with pytest.raises(asyncio.CancelledError):
         await acceptance.publish(_ZED, consumed)
     assert talk.phase is TalkPhase.IDLE
-    assert talk.consume_pending_invite("zed") is not None
+    assert talk.inbox.consume_pending_invite("zed") is not None
 
 
 async def test_a_read_whose_sends_hit_a_bug_says_so(
@@ -296,7 +296,7 @@ async def _accept_behind_an_old_line(
     talk.reset()
     talk.receive(_from_zed("invite"))
     talk.drain_for_agent()
-    consumed = talk.consume_pending_invite("zed")
+    consumed = talk.inbox.consume_pending_invite("zed")
     assert consumed is not None
     acceptance = Acceptance(talk, "zed:tty9", line)
     talk.begin_connected(partner="zed", partner_tty="tty9", partner_key=_ZED)
@@ -317,7 +317,7 @@ async def test_an_accept_cancelled_while_it_waits_for_the_lock_rolls_back(
     await old
     talk = kai.talk
     assert talk.phase is TalkPhase.IDLE
-    assert talk.consume_pending_invite("zed") is not None
+    assert talk.inbox.consume_pending_invite("zed") is not None
     assert relay.log == [("message", "old line")]
     not_sent = LineReport.model_validate(
         {"line": "hello", "partner": "zed:tty9", "outcome": "not_sent"}
@@ -341,7 +341,7 @@ async def test_an_accept_whose_talk_ended_while_it_waited_sends_nothing(
     assert result.error
     assert "was not sent: for zed only" in result.text, result.text
     assert "zed:tty9" in result.text
-    assert talk.consume_pending_invite("zed") is not None
+    assert talk.inbox.consume_pending_invite("zed") is not None
 
 
 async def test_a_read_waits_for_an_ended_talks_line_and_sends_its_own(
@@ -399,7 +399,7 @@ async def test_an_invite_cut_off_after_the_handoff_stays_out(relay: _Relay) -> N
     relay.cut_after_handoff.add("invite")
     with pytest.raises(asyncio.CancelledError):
         await _invite_zed(kai)
-    assert (kai.talk.phase, kai.talk.partner_key) == (TalkPhase.INVITING, _ZED)
+    assert (kai.talk.phase, kai.talk.peer.key) == (TalkPhase.INVITING, _ZED)
     assert [entry.line for entry in kai.talk.lines.outbox.waiting] == ["hello"]
 
 
@@ -439,7 +439,7 @@ def _another_talk(kai: CliContext) -> None:
 
 def _xav_untouched(kai: CliContext) -> None:
     talk = kai.talk
-    assert (talk.phase, talk.partner_key) == (TalkPhase.INVITING, _XAV)
+    assert (talk.phase, talk.peer.key) == (TalkPhase.INVITING, _XAV)
     assert [entry.line for entry in talk.lines.outbox.waiting] == ["hi xav"]
 
 
@@ -503,7 +503,7 @@ async def _connected_by_amys_invite(
         }
     )
     await TalkReadout.take(kai)
-    assert (kai.talk.phase, kai.talk.partner_key) == (TalkPhase.CONNECTED, _AMY)
+    assert (kai.talk.phase, kai.talk.peer.key) == (TalkPhase.CONNECTED, _AMY)
     return invite, gate
 
 
@@ -516,7 +516,7 @@ async def test_an_invite_cut_off_after_a_mutual_invite_connected_keeps_the_talk(
     gate.set()
     with pytest.raises(asyncio.CancelledError):
         await invite
-    assert (kai.talk.phase, kai.talk.partner_key) == (TalkPhase.CONNECTED, _AMY)
+    assert (kai.talk.phase, kai.talk.peer.key) == (TalkPhase.CONNECTED, _AMY)
     assert relay.log == [("accept", ""), ("message", "hello amy")]
 
 
@@ -527,7 +527,7 @@ async def test_an_invite_a_mutual_invite_connected_first_is_never_sent(
     invite, gate = await _connected_by_amys_invite(relay, kai)
     gate.set()
     result = await invite
-    assert (kai.talk.phase, kai.talk.partner_key) == (TalkPhase.CONNECTED, _AMY)
+    assert (kai.talk.phase, kai.talk.peer.key) == (TalkPhase.CONNECTED, _AMY)
     assert relay.log == [("accept", ""), ("message", "hello amy")]
     assert not result.error, result.text
 
@@ -541,7 +541,7 @@ async def test_a_line_typed_while_an_accept_dials_waits_when_the_accept_fails(
     talk.begin_invite(partner="zed", partner_tty="tty9", partner_key=_ZED, opening="hi")
     talk.receive(_from_zed("invite"))
     talk.drain_for_agent()
-    pending = talk.pending_invites["zed"]
+    pending = talk.inbox.pending_invites["zed"]
     relay.stall.clear()
     gate = relay.dial_gate = asyncio.Event()
     accept = asyncio.create_task(
@@ -567,7 +567,7 @@ async def test_a_line_typed_while_an_accept_dials_waits_when_the_accept_fails(
     accepted, typed = await accept, await line
     assert accepted.error, accepted.text
     assert relay.log == []
-    assert (talk.phase, talk.partner_key) == (TalkPhase.INVITING, _ZED)
+    assert (talk.phase, talk.peer.key) == (TalkPhase.INVITING, _ZED)
     assert [entry.line for entry in talk.lines.outbox.waiting] == ["hi", "m", "x"]
     assert typed.error, typed.text
     assert "goes when they accept your invite" in typed.text, typed.text

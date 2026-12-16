@@ -60,7 +60,7 @@ class ArrivalsReading:
 
         An invite is live from the moment it is queued, before talk_read drains it.
         """
-        queued, pending = self._session.context.talk.peek()
+        queued, pending = self._session.context.talk.inbox.peek()
         live = {(terminal_safe(i.user), terminal_safe(i.tty)) for i in pending.values()}
         live |= {
             (terminal_safe(n.nfrom), terminal_safe(n.nfrom_tty))

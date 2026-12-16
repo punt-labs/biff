@@ -21,6 +21,7 @@ from biff.commands.talk import (
 from biff.logging_config import configure_logging
 from biff.nats_relay import NatsRelay
 from biff.relay_port import Relay
+from biff.talk_sender import TalkSender
 from biff.talk_state import TalkState
 from biff.talk_types import TalkPhase
 
@@ -119,7 +120,7 @@ async def test_send_failure_reaches_file_without_interrupting_repl(
     saved_handlers, saved_level = root.handlers[:], root.level
     try:
         configure_logging(Role.CLI, stderr_level="WARNING")
-        with patch.object(TalkState, "send_message", refuse):
+        with patch.object(TalkSender, "send_message", refuse):
             result = await send_line(
                 ctx,
                 to_key="private-key",
