@@ -29,17 +29,17 @@ from typing import Annotated
 
 import typer
 
-from biff._cli_runtime import CliInvocation
-from biff.cli_app import build_app
-from biff.cli_daemon import Answer, DaemonCommand, Delivery, ResultPrinter
-from biff.cli_key import KeyCli
-from biff.cli_repl import ReplSession
-from biff.cli_talk import TalkConversation
-from biff.cli_watch import WatchCommand
+from biff.cli.app import build_app
+from biff.cli.daemon import Answer, DaemonCommand, Delivery, ResultPrinter
+from biff.cli.key import KeyCli
+from biff.cli.repl import ReplSession
+from biff.cli.runtime import CliInvocation
+from biff.cli.talk import TalkConversation
+from biff.cli.watch import WatchCommand
 from biff.client.environment import ClientEnvironment
+from biff.commands.doctor import installed_plugin_version
+from biff.commands.safe_lines import SafeLines
 from biff.daemon.app.cli_direct_wall import DirectWall
-from biff.doctor import installed_plugin_version
-from biff.safe_lines import SafeLines
 from biff.wire.git_root import find_git_root
 from biff.wire.marker_paths import Scope
 
@@ -453,7 +453,7 @@ def enable(
     if repo_root is None:
         raise SystemExit("Not in a git repository. Run this from inside a repo.")
 
-    from biff.cli_enablement_report import EnablementReport
+    from biff.cli.enablement_report import EnablementReport
 
     EnablementReport.enable(
         repo_root,
@@ -485,7 +485,7 @@ def disable(
     if repo_root is None:
         raise SystemExit("Not in a git repository. Run this from inside a repo.")
 
-    from biff.cli_enablement_report import EnablementReport
+    from biff.cli.enablement_report import EnablementReport
 
     EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
@@ -498,7 +498,7 @@ def _remove_repo_git_hooks() -> None:
 
     Skips silently outside a git repo.
     """
-    from biff.git_hooks import remove_git_hooks
+    from biff.commands.git_hooks import remove_git_hooks
 
     repo_root = find_git_root()
     if repo_root is None:
@@ -513,7 +513,7 @@ def install_cmd() -> None:
     """Install biff via the punt-labs marketplace (machine scope; no repo writes)."""
     import shutil
 
-    from biff.cli_install import MachineScope
+    from biff.cli.install import MachineScope
     from biff.wire.supervision.runner import Supervisor
 
     # A failed service install must not strand the plugin: nothing uses biffd yet.
@@ -540,7 +540,7 @@ def install_cmd() -> None:
 @app.command()
 def doctor() -> None:
     """Check biff installation health."""
-    from biff.cli_daemon_doctor import DaemonDiagnostics
+    from biff.cli.daemon_doctor import DaemonDiagnostics
 
     code = DaemonDiagnostics(CliInvocation.plugin_registry(), _user_override).run()
     if code != 0:
@@ -552,7 +552,7 @@ def uninstall_cmd() -> None:
     """Uninstall biff: remove the plugin and this clone's git hooks."""
     import shutil
 
-    from biff.cli_install import MachineScope
+    from biff.cli.install import MachineScope
     from biff.wire.supervision.runner import Supervisor
 
     plugin_failed = False

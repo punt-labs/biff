@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from biff.key_directory import KeyDirectory
+from biff.commands.key_directory import KeyDirectory
 from biff.wire.nostr_directory import NostrDirectory
 
 

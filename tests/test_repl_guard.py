@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from biff.cli.repl_guard import ReplGuard
 from biff.client.errors import ConnectionLostError
-from biff.repl_guard import ReplGuard
 
 
 async def test_work_that_succeeds_complains_of_nothing() -> None:

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.cli_daemon_wire import WireResult
+from biff.commands.cli_daemon_wire import WireResult
 from biff.daemon.domain.history_format import format_read
 from biff.daemon.operations import commands
 from biff.daemon.operations.cli_context import CliContext

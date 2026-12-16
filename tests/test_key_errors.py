@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.key_errors import CorruptKeyError, VaultError
+from biff.commands.key_errors import CorruptKeyError, VaultError
 
 
 def test_a_corrupt_key_is_a_vault_error() -> None:

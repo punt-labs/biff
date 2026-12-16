@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from biff.key_errors import VaultError
-from biff.key_store import CallerKind, KeyStore
-from biff.key_store_errors import (
+from biff.commands.key_errors import VaultError
+from biff.commands.key_store import CallerKind, KeyStore
+from biff.commands.key_store_errors import (
     KeyExistsError,
     KeyNotFoundError,
     OwnerKeyDeniedError,
     OwnerKeyMismatchError,
 )
-from biff.owner_records import OwnerRecords
-from biff.passphrase_vault import PassphraseFileVault
+from biff.commands.owner_records import OwnerRecords
+from biff.commands.passphrase_vault import PassphraseFileVault
 from biff.wire.nostr_crypto import NostrCrypto
 from tests._memory_vault import MemoryVault
 
@@ -64,7 +64,7 @@ def test_agent_key_read_is_logged_without_the_secret(
     agents = MemoryVault()
     store = _store(agents=agents, tmp_path=tmp_path)
     store.agent_pubkey("claude")
-    with caplog.at_level(logging.INFO, logger="biff.key_store"):
+    with caplog.at_level(logging.INFO, logger="biff.commands.key_store"):
         secret = store.agent_secret("claude", purpose="sign message")
     assert "claude" in caplog.text
     assert "sign message" in caplog.text

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.ci_workflow import (
+from biff.commands.ci_workflow import (
     _WORKFLOW_NAME,
     _WORKFLOWS_PLACEHOLDER,
     NotifyWorkflow,
@@ -150,7 +150,9 @@ class TestRenderPlaceholderGuard:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         drifted = "name: Biff CI Notifications\non:\n  workflow_run:\n    types: [x]\n"
-        monkeypatch.setattr("biff.ci_workflow._template_content", lambda: drifted)
+        monkeypatch.setattr(
+            "biff.commands.ci_workflow._template_content", lambda: drifted
+        )
         with pytest.raises(ValueError, match="placeholder"):
             NotifyWorkflow(tmp_path).render()
 
@@ -571,7 +573,9 @@ class TestSetupUvPinPreserved:
         drifted = _template_content().replace(
             _setup_uv_line(_template_content()), "      - uses: astral-sh/setup-uv@v10"
         )
-        monkeypatch.setattr("biff.ci_workflow._template_content", lambda: drifted)
+        monkeypatch.setattr(
+            "biff.commands.ci_workflow._template_content", lambda: drifted
+        )
         with pytest.raises(ValueError, match="setup-uv"):
             NotifyWorkflow(repo).render()
 

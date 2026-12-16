@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from biff.deferred_vault import DeferredVault, deferred_vaults
-from biff.key_vault import SecretVault, VaultKey
+from biff.commands.deferred_vault import DeferredVault, deferred_vaults
+from biff.commands.key_vault import SecretVault, VaultKey
 
 _KEY = VaultKey("biff", "owner")
 

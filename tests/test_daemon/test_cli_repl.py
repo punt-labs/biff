@@ -10,11 +10,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.cli_daemon import Answer, DaemonCommand
-from biff.cli_link import DaemonLink
-from biff.cli_repl import ReplSession
+from biff.cli.daemon import Answer, DaemonCommand
+from biff.cli.link import DaemonLink
+from biff.cli.repl import ReplSession
+from biff.cli.repl_guard import ReplGuard
 from biff.client.errors import DaemonError
-from biff.repl_guard import ReplGuard
 from biff.wire._formatting import HEADER_PREFIX
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.talk_reading import TalkReading
@@ -492,7 +492,7 @@ async def _read_unreadably(
     talkers: Talkers, monkeypatch: pytest.MonkeyPatch, error: UnreadableReplyError
 ) -> list[int]:
     """Have kai's first talk read fail with *error*; return the read count."""
-    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.05)
+    monkeypatch.setattr("biff.commands.cli_console._WAKE_SECONDS", 0.05)
     real = DaemonLink.talk_read
     reads = [0]
 
@@ -602,8 +602,8 @@ async def test_the_startup_read_is_retried_until_the_subscription_is_confirmed(
 async def test_an_invite_nobody_answers_times_out_and_is_withdrawn(
     talkers: Talkers, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("biff.cli_talk.INVITE_WAIT_SECONDS", 0.3)
-    monkeypatch.setattr("biff.cli_console._WAKE_SECONDS", 0.1)
+    monkeypatch.setattr("biff.cli.talk.INVITE_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("biff.commands.cli_console._WAKE_SECONDS", 0.1)
     talkers.repl.typist.type(f"talk {talkers.eric_at}")
     await eventually(lambda: "timed out: no one answered" in _err(talkers.repl))
     await eventually(lambda: _withdrawn(talkers.bus))

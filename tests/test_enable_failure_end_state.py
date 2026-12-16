@@ -19,12 +19,12 @@ import typer
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff._cli_runtime import CliInvocation
 from biff.claude_code.installer import ClaudeCodeInstaller
-from biff.enablement import RepoEnablement
+from biff.cli.runtime import CliInvocation
+from biff.commands.enablement import RepoEnablement
+from biff.commands.repo_toggle import EnablementToggle
 from biff.harness.rollback import ActivationWrites
 from biff.harness.rollback.undo import FileState
-from biff.repo_toggle import EnablementToggle
 from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
@@ -159,8 +159,8 @@ class TestFailureEndState:
     @pytest.mark.parametrize(
         "failing",
         [
-            "biff.checkout_deployments.deploy_git_hooks",
-            "biff.checkout_deployments.deploy_ci_workflow",
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            "biff.commands.checkout_deployments.deploy_ci_workflow",
         ],
     )
     def test_project_failure_restores_both_files(
@@ -199,7 +199,8 @@ class TestFailureEndState:
         monkeypatch.setenv("HOME", str(home))
         bare = _make_repo(tmp_path / "bare")
         with patch(
-            "biff.checkout_deployments.deploy_git_hooks", side_effect=OSError("boom")
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            side_effect=OSError("boom"),
         ):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(bare)]
@@ -231,7 +232,7 @@ class TestFailureEndState:
     ) -> None:
         with (
             patch(
-                "biff.checkout_deployments.deploy_git_hooks",
+                "biff.commands.checkout_deployments.deploy_git_hooks",
                 side_effect=OSError("boom"),
             ),
             patch.object(
@@ -262,7 +263,7 @@ class TestFailureEndState:
     ) -> None:
         with (
             patch(
-                "biff.checkout_deployments.deploy_git_hooks",
+                "biff.commands.checkout_deployments.deploy_git_hooks",
                 side_effect=OSError("boom"),
             ),
             patch.object(
@@ -280,7 +281,7 @@ class TestFailureEndState:
     ) -> None:
         with (
             patch(
-                "biff.checkout_deployments.deploy_git_hooks",
+                "biff.commands.checkout_deployments.deploy_git_hooks",
                 side_effect=OSError("boom"),
             ),
             pytest.raises(OSError, match="boom"),
@@ -297,7 +298,8 @@ class TestFailureEndState:
         monkeypatch.setenv("HOME", str(home))
         bare = _make_repo(tmp_path / "bare")
         with patch(
-            "biff.checkout_deployments.deploy_git_hooks", side_effect=OSError("boom")
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            side_effect=OSError("boom"),
         ):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(bare)]
@@ -326,7 +328,7 @@ class TestFailureEndState:
         (bare / ".gitignore").chmod(0o444)
         with (
             patch(
-                "biff.checkout_deployments.deploy_git_hooks",
+                "biff.commands.checkout_deployments.deploy_git_hooks",
                 side_effect=OSError("boom"),
             ),
             patch.object(
@@ -438,7 +440,7 @@ class TestFailureEndState:
                 raise BrokenPipeError
             real_echo(*args, **kwargs)  # type: ignore[arg-type]
 
-        monkeypatch.setattr("biff._cli_runtime.typer.echo", echo)
+        monkeypatch.setattr("biff.cli.runtime.typer.echo", echo)
         with (
             patch.object(CliInvocation, "plugin_registry", return_value=registry),
             patch.object(

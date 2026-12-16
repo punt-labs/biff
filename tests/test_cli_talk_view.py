@@ -13,8 +13,8 @@ from typing import Literal
 
 import pytest
 
-from biff.cli_talk_view import TalkView
-from biff.repl_display import ReplDisplay
+from biff.commands.cli_talk_view import TalkView
+from biff.commands.repl_display import ReplDisplay
 from biff.wire.line_report import LineReport
 from biff.wire.talk_reading import TalkReading
 from biff.wire.talk_types import TalkNotification

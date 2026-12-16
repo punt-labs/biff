@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.claude_code.hook import handle_pre_tool_use
-from biff.cli_daemon import DaemonCommand
+from biff.cli.daemon import DaemonCommand
 from biff.client.errors import DaemonUnreachableError
 from biff.client.markers import PlanGate
 from biff.client.nudge import DaemonNudge

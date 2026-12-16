@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final, override
 
 import pytest
 
-from biff.cli_daemon_doctor import DaemonChecks, DaemonDiagnostics
+from biff.cli.daemon_doctor import DaemonChecks, DaemonDiagnostics
 from biff.harness.contract import CheckResult
 from biff.wire.run_dir import RunDir
 from biff.wire.supervision.biffd import BIFFD_SPEC
@@ -255,7 +255,7 @@ def test_diagnostics_prints_the_daemon_checks(
         "_check_git_hooks",
         "_check_ci_workflow",
     ):
-        monkeypatch.setattr(f"biff.doctor.{name}", _other_ok)
+        monkeypatch.setattr(f"biff.commands.doctor.{name}", _other_ok)
     run_dir.write_port(biffd_port)
     source = DaemonChecks(Detection("found", unit, ""), run_dir, CLIENT_VERSION)
 
@@ -360,7 +360,7 @@ class TestDoctorNeverRaises:
         def missing(name: str) -> str:
             raise PackageNotFoundError(name)
 
-        monkeypatch.setattr("biff.cli_daemon_doctor.package_version", missing)
+        monkeypatch.setattr("biff.cli.daemon_doctor.package_version", missing)
         results = {r.name: r for r in DaemonChecks.for_host().checks()}
         assert "biffd version" in results
 
@@ -440,7 +440,7 @@ class TestDoctorExitStatus:
             "_check_git_hooks",
             "_check_ci_workflow",
         ):
-            monkeypatch.setattr(f"biff.doctor.{name}", _other_ok)
+            monkeypatch.setattr(f"biff.commands.doctor.{name}", _other_ok)
 
     def _run(
         self,

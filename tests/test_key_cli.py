@@ -10,10 +10,11 @@ import pytest
 from typer.testing import CliRunner
 
 import biff.__main__ as cli
-from biff import cli_key, key_store
-from biff.key_errors import VaultError
-from biff.key_vault import SecretVault
-from biff.passphrase_vault import PassphraseFileVault
+import biff.cli.key as cli_key
+from biff.commands import key_store
+from biff.commands.key_errors import VaultError
+from biff.commands.key_vault import SecretVault
+from biff.commands.passphrase_vault import PassphraseFileVault
 from biff.wire.nostr_bech32 import Bech32Key
 from biff.wire.nostr_crypto import NostrCrypto
 from biff.wire.nostr_directory import NostrDirectory

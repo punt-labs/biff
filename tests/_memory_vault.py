@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from biff.key_errors import VaultError
-from biff.key_vault import VaultKey
+from biff.commands.key_errors import VaultError
+from biff.commands.key_vault import VaultKey
 
 
 class MemoryVault:

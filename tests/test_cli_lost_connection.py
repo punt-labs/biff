@@ -15,17 +15,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from biff.cli_console import Tick
-from biff.cli_daemon import DaemonCommand
-from biff.cli_link import DaemonLink
-from biff.cli_repl import ReplSession
-from biff.cli_talk import TalkConversation
-from biff.cli_talk_outcome import TalkEnded, TalkOutcome
-from biff.cli_talk_view import TalkView
+from biff.cli.daemon import DaemonCommand
+from biff.cli.link import DaemonLink
+from biff.cli.repl import ReplSession
+from biff.cli.repl_guard import ReplGuard
+from biff.cli.talk import TalkConversation
 from biff.client.errors import ConnectionLostError
-from biff.dispatch import Call
-from biff.repl_display import ReplDisplay
-from biff.repl_guard import ReplGuard
+from biff.commands.cli_console import Tick
+from biff.commands.cli_talk_outcome import TalkEnded, TalkOutcome
+from biff.commands.cli_talk_view import TalkView
+from biff.commands.dispatch import Call
+from biff.commands.repl_display import ReplDisplay
 from biff.wire.talk_reading import TalkReading
 from tests._reading import quiet_reading
 from tests._unused import unused
@@ -144,7 +144,7 @@ async def test_a_hangup_biffd_never_acknowledges_is_logged_and_not_a_failure(
     """
     link = _Link(phase="connected", raises={"talk_end"})
     console = _console(["end"])
-    with caplog.at_level(logging.WARNING, logger="biff.cli_talk"):
+    with caplog.at_level(logging.WARNING, logger="biff.cli.talk"):
         talked = await _talk(link, console).run("eric:tty2", "")
     assert talked is True  # ended by the user
     assert "could not tell biffd the talk ended" in caplog.text

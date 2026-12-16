@@ -1,4 +1,4 @@
-"""Tests for the REPL command parser (biff.dispatch).
+"""Tests for the REPL command parser (biff.commands.dispatch).
 
 Each line becomes the :class:`Call` biffd runs by name, a usage error, or
 ``None`` for exit.  What biffd answers to a call is tested with the daemon.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from biff.dispatch import Call, available_commands, parse
+from biff.commands.dispatch import Call, available_commands, parse
 from biff.wire.command_result import CommandResult
 
 

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from biff.relay_reach import RelayReach
+from biff.commands.relay_reach import RelayReach
 from biff.wire.models import RelayAuth
 
 _S3_BEARER = "s3cret-token"
@@ -21,8 +21,8 @@ class TestNatsConnectionAuthRedaction:
         client = AsyncMock()
         client.connect.side_effect = TimeoutError("nats: timeout")
         with (
-            patch("biff.relay_reach.NatsClient", return_value=client),
-            patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
+            patch("biff.commands.relay_reach.NatsClient", return_value=client),
+            patch("biff.commands.relay_reach.asyncio.sleep", AsyncMock()),
         ):
             reachable = await RelayReach(
                 "tls://relay.example.com:4222", auth, tls_handshake_first=False
@@ -42,8 +42,8 @@ class TestNatsConnectionAuthRedaction:
         client = AsyncMock()
         client.connect.side_effect = _fake_connect
         with (
-            patch("biff.relay_reach.NatsClient", return_value=client),
-            patch("biff.relay_reach.asyncio.sleep", AsyncMock()),
+            patch("biff.commands.relay_reach.NatsClient", return_value=client),
+            patch("biff.commands.relay_reach.asyncio.sleep", AsyncMock()),
         ):
             reachable = await RelayReach(
                 "tls://relay.example.com:4222", auth, tls_handshake_first=False
@@ -56,7 +56,7 @@ class TestNatsConnectionAuthRedaction:
         self,
     ) -> None:
         client = AsyncMock()
-        with patch("biff.relay_reach.NatsClient", return_value=client):
+        with patch("biff.commands.relay_reach.NatsClient", return_value=client):
             reachable = await RelayReach(
                 "tls://relay.example.com:4222", None, tls_handshake_first=True
             ).connects()

@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from biff import checkout_deployments
-from biff._cli_runtime import CliInvocation
 from biff.claude_code.claude_permissions import BIFF_RULES
-from biff.enablement import RepoEnablement
-from biff.git_hooks import GIT_HOOKS, resolve_hooks_dir
-from biff.personal_targets import IGNORE_RULES
+from biff.cli.runtime import CliInvocation
+from biff.commands import checkout_deployments
+from biff.commands.enablement import RepoEnablement
+from biff.commands.git_hooks import GIT_HOOKS, resolve_hooks_dir
+from biff.commands.personal_targets import IGNORE_RULES
 from biff.wire._stdlib import effective_marker
 from biff.wire.marker_paths import Scope
 
@@ -133,7 +133,9 @@ class TestEnable:
         def boom(_root: Path) -> bool:
             raise OSError("disk full")
 
-        monkeypatch.setattr("biff.checkout_deployments.deploy_ci_workflow", boom)
+        monkeypatch.setattr(
+            "biff.commands.checkout_deployments.deploy_ci_workflow", boom
+        )
 
         with pytest.raises(OSError, match="disk full"):
             RepoEnablement(
@@ -151,7 +153,7 @@ class TestEnable:
         def boom(_root: Path) -> list[str]:
             raise OSError("hooks unwritable")
 
-        monkeypatch.setattr("biff.checkout_deployments.deploy_git_hooks", boom)
+        monkeypatch.setattr("biff.commands.checkout_deployments.deploy_git_hooks", boom)
 
         with pytest.raises(OSError, match="hooks unwritable"):
             RepoEnablement(
@@ -397,7 +399,9 @@ class TestPermissions:
         def boom(_root: Path) -> None:
             raise OSError(28, "No space left on device")
 
-        monkeypatch.setattr("biff._enablement_artifacts.write_enabled_marker", boom)
+        monkeypatch.setattr(
+            "biff.commands.enablement_artifacts.write_enabled_marker", boom
+        )
         with pytest.raises(OSError, match="No space"):
             RepoEnablement(
                 tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
@@ -540,7 +544,7 @@ class TestCheckoutScope:
             raise subprocess.TimeoutExpired(args, timeout=5)
 
         repo = _make_repo(tmp_path)
-        monkeypatch.setattr("biff.personal_targets.git_query", timed_out)
+        monkeypatch.setattr("biff.commands.personal_targets.git_query", timed_out)
         local = RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.LOCAL)
         with pytest.raises(ValueError, match="Git ls-files timed out"):
             local.enable()

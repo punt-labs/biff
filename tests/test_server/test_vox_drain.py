@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.integration import vox
+from biff.commands.integration import vox
 
 
 async def _entered(entered: asyncio.Event, errors: list[Exception]) -> None:
@@ -161,7 +161,7 @@ async def test_every_drain_failure_is_logged_and_the_first_is_raised(
 
     with (
         patch.object(vox, "_stop_process", failing_stop),
-        caplog.at_level(logging.WARNING, logger="biff.integration.vox"),
+        caplog.at_level(logging.WARNING, logger="biff.commands.integration.vox"),
         pytest.raises(OSError, match="cannot stop pid"),
     ):
         await vox.drain_background_tasks()

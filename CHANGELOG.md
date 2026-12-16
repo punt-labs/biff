@@ -4,6 +4,12 @@
 
 ### Changed
 
+- The command line leaves the single package as `punt-biff-cli`, installing
+  `biff.cli` (the typer app, the REPL and the entry points) and `biff.commands`
+  (enablement, key custody, doctor and the helpers they share). Imports such as
+  `biff.key_store` become `biff.commands.key_store` and `biff.cli_app` becomes
+  `biff.cli.app`. The `biff` command is unchanged and `biff.__main__` stays in
+  the root distribution.
 - The fifth and sixth distributions leave the single package, one per harness
   concern: `punt-biff-claude-code` (the Claude Code hooks, installer and status
   line) installs `biff.claude_code`, and `punt-biff-harness` (the contract every

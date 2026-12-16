@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from biff.integration.vox import (
+from biff.commands.integration.vox import (
     WALL_DEDUP_SECONDS,
     WALL_DEFAULT_VIBES,
     _probe_once_support,
@@ -22,10 +22,10 @@ from biff.integration.vox import (
 pytestmark = pytest.mark.vox
 
 VOX_PATH = "/usr/local/bin/vox"
-WHICH = "biff.integration.vox.shutil.which"
+WHICH = "biff.commands.integration.vox.shutil.which"
 EXEC = "asyncio.create_subprocess_exec"
-PROBE = "biff.integration.vox._probe_once_support"
-SUBPROCESS_RUN = "biff.integration.vox.subprocess.run"
+PROBE = "biff.commands.integration.vox._probe_once_support"
+SUBPROCESS_RUN = "biff.commands.integration.vox.subprocess.run"
 
 
 def _reset_vox_module_state() -> None:

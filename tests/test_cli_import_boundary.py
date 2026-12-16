@@ -16,7 +16,10 @@ def test_the_cli_status_display_does_not_load_the_server() -> None:
         [
             sys.executable,
             "-c",
-            ("import sys, biff.cli_display; print('biff.mcp.app' in sys.modules)"),
+            (
+                "import sys, biff.commands.cli_display; "
+                "print('biff.mcp.app' in sys.modules)"
+            ),
         ],
         capture_output=True,
         text=True,

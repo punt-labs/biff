@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from biff.safe_lines import SafeLines
+from biff.commands.safe_lines import SafeLines
 
 if TYPE_CHECKING:
     import pytest

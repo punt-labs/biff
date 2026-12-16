@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.cli_daemon import DaemonCommand
-from biff.session_selector_factory import SessionSelectorFactory
+from biff.cli.daemon import DaemonCommand
+from biff.commands.session_selector_factory import SessionSelectorFactory
 from biff.wire.config import load_cli_config
 
 if TYPE_CHECKING:

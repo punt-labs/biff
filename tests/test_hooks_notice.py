@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from biff.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
+from biff.commands.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 
 
 def test_notice_names_the_two_causes_and_the_outcome() -> None:

@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from biff.cli_daemon import DaemonCommand
-from biff.cli_watch import WatchCommand
+from biff.cli.daemon import DaemonCommand
+from biff.cli.watch import WatchCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable

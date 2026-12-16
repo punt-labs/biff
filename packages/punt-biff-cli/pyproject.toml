@@ -1,0 +1,40 @@
+[project]
+name = "punt-biff-cli"
+version = "1.28.1"
+description = "The biff command line: commands, enablement, key custody, doctor and the REPL."
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Punt Labs" },
+]
+dependencies = [
+    "typer>=0.15.0,<1",
+    "pydantic>=2.0.0,<3",
+    "nats-py[nkeys]>=2.13.1,<3",
+    "pyyaml>=6.0,<7",
+    "punt-observe==0.1.1",
+    "keyring>=25,<26",
+    "cryptography>=46,<51",
+    "punt-biff-wire",
+    "punt-biff-client",
+    "punt-biff-daemon",
+    "punt-biff-mcp",
+    "punt-biff-harness",
+    "punt-biff-claude-code",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["biff.cli", "biff.commands"]
+namespace = true
+
+[tool.uv.sources]
+punt-biff-wire = { workspace = true }
+punt-biff-client = { workspace = true }
+punt-biff-daemon = { workspace = true }
+punt-biff-mcp = { workspace = true }
+punt-biff-harness = { workspace = true }
+punt-biff-claude-code = { workspace = true }

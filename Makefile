@@ -195,7 +195,7 @@ fuzz: ## Type-check a Z spec with fuzz (usage: make fuzz SPEC=docs/specs/foo.tex
 	@echo "fuzz: $(SPEC) OK"
 
 prob: ## Animate and model-check a Z spec with ProB (usage: make prob SPEC=docs/specs/foo.tex)
-	@uv run python -m biff.prob_gate --probcli "$(PROBCLI)" --spec "$(SPEC)" \
+	@uv run python -m biff.commands.prob_gate --probcli "$(PROBCLI)" --spec "$(SPEC)" \
 		--setsize $(PROB_SETSIZE) --maxint $(PROB_MAXINT) \
 		--timeout $(PROB_TIMEOUT) --log-dir "$(PROB_LOG_DIR)" \
 		$(if $(PROB_WALL_TIMEOUT),--wall-timeout "$(PROB_WALL_TIMEOUT)")

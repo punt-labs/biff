@@ -14,17 +14,17 @@ import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
-from biff import doctor
 from biff.claude_code import hook
 from biff.client.caller_identity import CallerIdentity
+from biff.commands import doctor
+from biff.commands.doctor import Diagnostics
+from biff.commands.relay_check import LocalRelayCheck
 from biff.daemon.stores.ethos_team import EthosTeams
-from biff.doctor import Diagnostics
 from biff.harness.contract import CheckResult
 from biff.mcp.biffd_refused import BiffdRefusedError
 from biff.mcp.caller_middleware import CallerIdentityMiddleware
 from biff.mcp.caller_policy import CallerPolicy
 from biff.mcp.checkout import Checkout
-from biff.relay_check import LocalRelayCheck
 from biff.wire.config import load_yaml_config, load_yaml_local
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import DaemonRig, config, rig

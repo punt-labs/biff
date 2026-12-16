@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.session_selector_factory import SessionSelectorFactory
+from biff.commands.session_selector_factory import SessionSelectorFactory
 from biff.wire.config import ResolvedConfig
 from biff.wire.models import BiffConfig
 from biff.wire.session_pointer import CurrentPointer

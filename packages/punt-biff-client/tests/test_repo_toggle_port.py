@@ -7,7 +7,7 @@ import inspect
 import pytest
 
 from biff.client.repo_toggle_port import RepoToggle
-from biff.repo_toggle import EnablementToggle
+from biff.commands.repo_toggle import EnablementToggle
 
 
 @pytest.mark.parametrize("method", ["enable", "disable"])

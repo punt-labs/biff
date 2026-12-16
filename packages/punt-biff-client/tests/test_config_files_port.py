@@ -7,7 +7,7 @@ import inspect
 import pytest
 
 from biff.client.config_files_port import ConfigFiles
-from biff.yaml_config_files import YamlConfigFiles
+from biff.commands.yaml_config_files import YamlConfigFiles
 
 _METHODS = ["shared", "personal", "save", "relay_section", "layers_error"]
 

@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import pytest
 
-from biff.checkout_deployments import GitCheckoutDeployments
-from biff.doctor import (
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.doctor import (
     BIFF_COMMANDS,
     Diagnostics,
     _check_biff_file,
@@ -42,15 +42,15 @@ def _relay_dir(repo: Path) -> Path:
 
 
 class TestCheckGhCli:
-    @patch("biff.doctor.shutil.which", return_value=None)
+    @patch("biff.commands.doctor.shutil.which", return_value=None)
     def test_not_installed(self, _mock: object) -> None:
         result = _check_gh_cli()
         assert not result.passed
         assert not result.required
         assert "not found" in result.message
 
-    @patch("biff.doctor.subprocess.run")
-    @patch("biff.doctor.shutil.which", return_value="/usr/bin/gh")
+    @patch("biff.commands.doctor.subprocess.run")
+    @patch("biff.commands.doctor.shutil.which", return_value="/usr/bin/gh")
     def test_not_authenticated(self, _which: object, mock_run: object) -> None:
         mock_run.return_value.returncode = 1  # type: ignore[attr-defined]
         result = _check_gh_cli()
@@ -58,8 +58,8 @@ class TestCheckGhCli:
         assert not result.required
         assert "not authenticated" in result.message
 
-    @patch("biff.doctor.subprocess.run")
-    @patch("biff.doctor.shutil.which", return_value="/usr/bin/gh")
+    @patch("biff.commands.doctor.subprocess.run")
+    @patch("biff.commands.doctor.shutil.which", return_value="/usr/bin/gh")
     def test_authenticated(self, _which: object, mock_run: object) -> None:
         mock_run.return_value.returncode = 0  # type: ignore[attr-defined]
         result = _check_gh_cli()
@@ -73,12 +73,12 @@ class TestCheckPluginInstalled:
         (plugins_dir / "installed_plugins.json").write_text(
             json.dumps({"plugins": {"biff@punt-labs": [{"scope": "user"}]}})
         )
-        with patch("biff.doctor.Path.home", return_value=tmp_path):
+        with patch("biff.commands.doctor.Path.home", return_value=tmp_path):
             result = _check_plugin_installed()
         assert result.passed
 
     def test_not_installed_no_file(self, tmp_path: Path) -> None:
-        with patch("biff.doctor.Path.home", return_value=tmp_path):
+        with patch("biff.commands.doctor.Path.home", return_value=tmp_path):
             result = _check_plugin_installed()
         assert not result.passed
 
@@ -88,7 +88,7 @@ class TestCheckPluginInstalled:
         (plugins_dir / "installed_plugins.json").write_text(
             json.dumps({"plugins": {"other@local": [{}]}})
         )
-        with patch("biff.doctor.Path.home", return_value=tmp_path):
+        with patch("biff.commands.doctor.Path.home", return_value=tmp_path):
             result = _check_plugin_installed()
         assert not result.passed
         # a well-formed registry without biff is "not installed", not unreadable
@@ -99,7 +99,7 @@ class TestCheckPluginInstalled:
         plugins_dir.mkdir(parents=True)
         # valid JSON, wrong shape: plugins is a list, not an object
         (plugins_dir / "installed_plugins.json").write_text(json.dumps({"plugins": []}))
-        with patch("biff.doctor.Path.home", return_value=tmp_path):
+        with patch("biff.commands.doctor.Path.home", return_value=tmp_path):
             result = _check_plugin_installed()
         assert not result.passed
         assert "could not read" in result.message
@@ -110,7 +110,7 @@ class TestCheckPluginInstalled:
         (plugins_dir / "installed_plugins.json").write_text(
             json.dumps({"plugins": {"biff@punt-labs": []}})
         )
-        with patch("biff.doctor.Path.home", return_value=tmp_path):
+        with patch("biff.commands.doctor.Path.home", return_value=tmp_path):
             result = _check_plugin_installed()
         assert not result.passed
         assert "not installed" in result.message
@@ -132,7 +132,7 @@ class TestCheckUserCommands:
 
 
 class TestCheckBiffFile:
-    @patch("biff.doctor.find_git_root", return_value=None)
+    @patch("biff.commands.doctor.find_git_root", return_value=None)
     def test_no_git_repo(self, _mock: object) -> None:
         result = _check_biff_file(GitCheckoutDeployments())
         assert not result.passed
@@ -142,13 +142,13 @@ class TestCheckBiffFile:
         biff_dir = tmp_path / ".punt-labs" / "biff"
         biff_dir.mkdir(parents=True)
         (biff_dir / "config.yaml").write_text("relay:\n  url: tls://example\n")
-        with patch("biff.doctor.find_git_root", return_value=tmp_path):
+        with patch("biff.commands.doctor.find_git_root", return_value=tmp_path):
             result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
 
     def test_zero_config_passes(self, tmp_path: Path) -> None:
         """No config.yaml still passes -- zero-config is valid."""
-        with patch("biff.doctor.find_git_root", return_value=tmp_path):
+        with patch("biff.commands.doctor.find_git_root", return_value=tmp_path):
             result = _check_biff_file(GitCheckoutDeployments())
         assert result.passed
         assert "zero-config" in result.message
@@ -162,8 +162,8 @@ class TestCheckGitHooks:
     def test_missing_hooks_directs_to_enable(self, tmp_path: Path) -> None:
         # Enabled repo (marker present) but no hooks deployed for this clone.
         with (
-            patch("biff.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.checkout_deployments.is_enabled", return_value=True),
+            patch("biff.commands.doctor.find_git_root", return_value=tmp_path),
+            patch("biff.commands.checkout_deployments.is_enabled", return_value=True),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is False
@@ -173,8 +173,8 @@ class TestCheckGitHooks:
 
     def test_skipped_when_not_enabled(self, tmp_path: Path) -> None:
         with (
-            patch("biff.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.checkout_deployments.is_enabled", return_value=False),
+            patch("biff.commands.doctor.find_git_root", return_value=tmp_path),
+            patch("biff.commands.checkout_deployments.is_enabled", return_value=False),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is True
@@ -248,7 +248,7 @@ class TestCheckRelay:
         return repo
 
     def test_local_relay_reports_its_directory_and_why(self, local_repo: Path) -> None:
-        with patch("biff.doctor.find_git_root", return_value=local_repo):
+        with patch("biff.commands.doctor.find_git_root", return_value=local_repo):
             result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "local filesystem relay" in result.message
@@ -258,7 +258,7 @@ class TestCheckRelay:
     def test_local_relay_directory_is_probed_and_left_clean(
         self, local_repo: Path
     ) -> None:
-        with patch("biff.doctor.find_git_root", return_value=local_repo):
+        with patch("biff.commands.doctor.find_git_root", return_value=local_repo):
             _check_relay(GitCheckoutDeployments())
         assert list(_relay_dir(local_repo).iterdir()) == []
 
@@ -270,7 +270,7 @@ class TestCheckRelay:
         punt_labs.mkdir()
         punt_labs.chmod(0o500)
         try:
-            with patch("biff.doctor.find_git_root", return_value=local_repo):
+            with patch("biff.commands.doctor.find_git_root", return_value=local_repo):
                 result = _check_relay(GitCheckoutDeployments())
         finally:
             punt_labs.chmod(0o700)
@@ -279,27 +279,27 @@ class TestCheckRelay:
         assert "Permission denied" in result.message
 
     def test_outside_a_repo_the_local_relay_has_no_directory(self) -> None:
-        with patch("biff.doctor.find_git_root", return_value=None):
+        with patch("biff.commands.doctor.find_git_root", return_value=None):
             result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "not in a repo" in result.message
 
-    @patch("biff.checkout_deployments.RelayReach.connects", return_value=True)
-    @patch("biff.checkout_deployments.resolve_relay_config")
+    @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=True)
+    @patch("biff.commands.checkout_deployments.resolve_relay_config")
     def test_reachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
         result = _check_relay(GitCheckoutDeployments())
         assert result.passed
 
-    @patch("biff.checkout_deployments.RelayReach.connects", return_value=False)
-    @patch("biff.checkout_deployments.resolve_relay_config")
+    @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=False)
+    @patch("biff.commands.checkout_deployments.resolve_relay_config")
     def test_unreachable(self, mock_config: object, _mock_conn: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
         result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
 
-    @patch("biff.doctor.asyncio.run", side_effect=Exception("boom"))
-    @patch("biff.checkout_deployments.resolve_relay_config")
+    @patch("biff.commands.doctor.asyncio.run", side_effect=Exception("boom"))
+    @patch("biff.commands.checkout_deployments.resolve_relay_config")
     def test_connection_error(self, mock_config: object, _mock_run: object) -> None:
         mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
         result = _check_relay(GitCheckoutDeployments())
@@ -307,8 +307,8 @@ class TestCheckRelay:
         assert "connection error" in result.message
         assert "Exception: boom" in result.message
 
-    @patch("biff.checkout_deployments.RelayReach.connects", return_value=True)
-    @patch("biff.checkout_deployments.resolve_relay_config")
+    @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=True)
+    @patch("biff.commands.checkout_deployments.resolve_relay_config")
     def test_messages_never_embed_userinfo(
         self, mock_config: object, _mock_conn: object
     ) -> None:
@@ -345,11 +345,11 @@ class TestPrintCheck:
 
 
 class TestCheckEnvironment:
-    @patch("biff.doctor._check_biff_file")
-    @patch("biff.doctor._check_relay")
-    @patch("biff.doctor._check_user_commands")
-    @patch("biff.doctor._check_plugin_installed")
-    @patch("biff.doctor._check_gh_cli")
+    @patch("biff.commands.doctor._check_biff_file")
+    @patch("biff.commands.doctor._check_relay")
+    @patch("biff.commands.doctor._check_user_commands")
+    @patch("biff.commands.doctor._check_plugin_installed")
+    @patch("biff.commands.doctor._check_gh_cli")
     def test_all_pass_returns_zero(
         self,
         mock_gh: object,
@@ -365,11 +365,11 @@ class TestCheckEnvironment:
 
         assert Diagnostics(deployed_registry()).run() == 0
 
-    @patch("biff.doctor._check_biff_file")
-    @patch("biff.doctor._check_relay")
-    @patch("biff.doctor._check_user_commands")
-    @patch("biff.doctor._check_plugin_installed")
-    @patch("biff.doctor._check_gh_cli")
+    @patch("biff.commands.doctor._check_biff_file")
+    @patch("biff.commands.doctor._check_relay")
+    @patch("biff.commands.doctor._check_user_commands")
+    @patch("biff.commands.doctor._check_plugin_installed")
+    @patch("biff.commands.doctor._check_gh_cli")
     def test_required_failure_returns_one(
         self,
         mock_gh: object,
@@ -385,11 +385,11 @@ class TestCheckEnvironment:
 
         assert Diagnostics(deployed_registry()).run() == 1
 
-    @patch("biff.doctor._check_biff_file")
-    @patch("biff.doctor._check_relay")
-    @patch("biff.doctor._check_user_commands")
-    @patch("biff.doctor._check_plugin_installed")
-    @patch("biff.doctor._check_gh_cli")
+    @patch("biff.commands.doctor._check_biff_file")
+    @patch("biff.commands.doctor._check_relay")
+    @patch("biff.commands.doctor._check_user_commands")
+    @patch("biff.commands.doctor._check_plugin_installed")
+    @patch("biff.commands.doctor._check_gh_cli")
     def test_optional_failure_still_passes(
         self,
         mock_gh: object,

@@ -257,19 +257,19 @@ _ALLOWED: dict[_Key, str] = {
     ("wire/failure_log.py", "EpisodeLog.failed", "message: self._said(exc)"): (
         "_said gives the repr of a local failure, or the code of a refusal"
     ),
-    ("integration/vox.py", "_probe_once_support", "exc_info=True"): (
+    ("commands/integration/vox.py", "_probe_once_support", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("integration/vox.py", "_join_creations", "exc_info=True"): (
+    ("commands/integration/vox.py", "_join_creations", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("integration/vox.py", "_creation_done", "exc_info=True"): (
+    ("commands/integration/vox.py", "_creation_done", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("integration/vox.py", "_raise_first", "exc_info=failure"): (
+    ("commands/integration/vox.py", "_raise_first", "exc_info=failure"): (
         "talks to the vox process, not biffd"
     ),
-    ("integration/vox.py", "_spawn", "exc_info=True"): (
+    ("commands/integration/vox.py", "_spawn", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
     ("claude_code/hook.py", "cc_pre_tool_use", "exc_info=True"): (
@@ -322,8 +322,8 @@ _ALLOWED: dict[_Key, str] = {
     ("claude_code/warning_claim.py", "WarningClaim._prune", "exc_info=True"): (
         "a local marker file"
     ),
-    ("repl_readline.py", "setup", "exc_info=True"): ("a local history file"),
-    ("repl_readline.py", "setup._save_history", "exc_info=True"): (
+    ("commands/repl_readline.py", "setup", "exc_info=True"): ("a local history file"),
+    ("commands/repl_readline.py", "setup._save_history", "exc_info=True"): (
         "a local history file"
     ),
     ("mcp/app.py", "LiveSession._say_unanswered", "exc_info=trace"): (

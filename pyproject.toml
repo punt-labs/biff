@@ -38,6 +38,7 @@ dependencies = [
     "punt-biff-mcp",
     "punt-biff-claude-code",
     "punt-biff-harness",
+    "punt-biff-cli",
 ]
 
 [project.optional-dependencies]
@@ -97,6 +98,7 @@ punt-biff-daemon = { workspace = true }
 punt-biff-mcp = { workspace = true }
 punt-biff-claude-code = { workspace = true }
 punt-biff-harness = { workspace = true }
+punt-biff-cli = { workspace = true }
 
 [tool.ruff]
 line-length = 88
@@ -149,7 +151,7 @@ ignore = [
 "src/biff/__main__.py" = ["PLC0415"]
 # doctor sits in setup_application, which may not import core_adapters, so it
 # launches its own probe.
-"src/biff/doctor.py" = ["S603"]
+"packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 # LocalRelay implements the relay protocol, whose methods take arguments a
@@ -190,7 +192,7 @@ combine-as-imports = true
 # other code in src/biff uses the same name. Keep every entry below an exact
 # name, never a glob, so the allowlist hides no more than it must.
 [tool.vulture]
-paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff", "packages/punt-biff-mcp/src/biff", "packages/punt-biff-claude-code/src/biff", "packages/punt-biff-harness/src/biff"]
+paths = ["src/biff", "packages/punt-biff-wire/src/biff", "packages/punt-biff-client/src/biff", "packages/punt-biff-daemon/src/biff", "packages/punt-biff-mcp/src/biff", "packages/punt-biff-claude-code/src/biff", "packages/punt-biff-harness/src/biff", "packages/punt-biff-cli/src/biff"]
 # The test-support package exists for tests (RecordingClient and friends).
 exclude = ["src/biff/testing/"]
 min_confidence = 60
@@ -246,7 +248,7 @@ ignore_names = [
 python_version = "3.13"
 strict = true
 explicit_package_bases = true
-mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src:packages/punt-biff-mcp/src:packages/punt-biff-claude-code/src:packages/punt-biff-harness/src"
+mypy_path = "src:packages/punt-biff-wire/src:packages/punt-biff-client/src:packages/punt-biff-daemon/src:packages/punt-biff-mcp/src:packages/punt-biff-claude-code/src:packages/punt-biff-harness/src:packages/punt-biff-cli/src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -270,7 +272,7 @@ disallow_incomplete_defs = false
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 include = ["src", "tests", "tools", "packages"]
-extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src"]
+extraPaths = [".", "src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src"]
 
 [[tool.pyright.executionEnvironments]]
 root = "packages/punt-biff-mcp/src/biff/mcp/tools"
@@ -300,11 +302,11 @@ roots = ["src/biff", "packages/*/src/biff"]
 
 [tool.oo-ratchet.layers.cli_adapters]
 prefixes = [
-    "cli_console",
-    "cli_display",
-    "integration",
-    "integration.vox",
-    "repl_readline",
+    "commands.cli_console",
+    "commands.cli_display",
+    "commands.integration",
+    "commands.integration.vox",
+    "commands.repl_readline",
 ]
 imports = [
     "cli_application",
@@ -322,8 +324,8 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_application]
 prefixes = [
-    "dispatch",
-    "integration.wall_voice",
+    "commands.dispatch",
+    "commands.integration.wall_voice",
 ]
 imports = [
     "cli_domain",
@@ -337,11 +339,11 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_domain]
 prefixes = [
-    "cli_daemon_wire",
-    "cli_talk_outcome",
-    "cli_talk_view",
-    "repl_display",
-    "repl_notify",
+    "commands.cli_daemon_wire",
+    "commands.cli_talk_outcome",
+    "commands.cli_talk_view",
+    "commands.repl_display",
+    "commands.repl_notify",
 ]
 imports = [
     "core_domain",
@@ -352,21 +354,21 @@ imports = [
 [tool.oo-ratchet.layers.cli_entry]
 prefixes = [
     "__main__",
-    "_cli_runtime",
-    "cli_app",
-    "cli_daemon",
-    "cli_daemon_doctor",
-    "cli_enablement_report",
-    "cli_events",
-    "cli_pump_task",
-    "cli_install",
-    "cli_key",
-    "cli_link",
-    "cli_repl",
-    "repl_guard",
-    "repl_inbox",
-    "cli_talk",
-    "cli_watch",
+    "cli.runtime",
+    "cli.app",
+    "cli.daemon",
+    "cli.daemon_doctor",
+    "cli.enablement_report",
+    "cli.events",
+    "cli.pump_task",
+    "cli.install",
+    "cli.key",
+    "cli.link",
+    "cli.repl",
+    "cli.repl_guard",
+    "cli.repl_inbox",
+    "cli.talk",
+    "cli.watch",
 ]
 imports = [
     "cli_adapters",
@@ -399,9 +401,9 @@ prefixes = [
     "wire.lifecycle",
     "wire.session_lock",
     "client.mcp_invocation",
-    "yaml_config_files",
+    "commands.yaml_config_files",
     "wire.session_pointer",
-    "session_selector_factory",
+    "commands.session_selector_factory",
     "wire.session_store",
     "daemon.stores.ethos_team",
     "wire.identity",
@@ -498,7 +500,7 @@ prefixes = [
     "mcp.channel_timer",
     "daemon.domain.chunking",
     "wire.data",
-    "hooks_notice",
+    "commands.hooks_notice",
     "daemon.domain.history_format",
     "daemon.domain.key_source",
     "daemon.domain.activation_source",
@@ -509,7 +511,7 @@ prefixes = [
     "wire.nostr_crypto",
     "daemon.domain.nostr_event",
     "daemon.domain.role_source",
-    "safe_lines",
+    "commands.safe_lines",
     "client.start_outcome",
     "client.display_queue",
     "client.status_display",
@@ -858,25 +860,25 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_adapters]
 prefixes = [
-    "_enablement_artifacts",
+    "commands.enablement_artifacts",
     "harness.rollback",
     "harness.rollback.undo",
-    "_vendored_guide",
+    "commands.vendored_guide",
     "client.caller_stamp",
-    "checkout_deployments",
-    "ci_workflow",
-    "deferred_vault",
-    "git_hooks",
-    "key_store",
-    "key_vault",
-    "key_wiring",
-    "keychain_vault",
-    "owner_records",
-    "passphrase_vault",
-    "personal_targets",
-    "prob_gate",
-    "relay_check",
-    "relay_reach",
+    "commands.checkout_deployments",
+    "commands.ci_workflow",
+    "commands.deferred_vault",
+    "commands.git_hooks",
+    "commands.key_store",
+    "commands.key_vault",
+    "commands.key_wiring",
+    "commands.keychain_vault",
+    "commands.owner_records",
+    "commands.passphrase_vault",
+    "commands.personal_targets",
+    "commands.prob_gate",
+    "commands.relay_check",
+    "commands.relay_reach",
     "client.session_handle",
 ]
 imports = [
@@ -892,12 +894,12 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_application]
 prefixes = [
-    "_enablement_plugins",
+    "commands.enablement_plugins",
     "commands.attestation_verdict",
     "commands.key",
-    "doctor",
-    "enablement",
-    "repo_toggle",
+    "commands.doctor",
+    "commands.enablement",
+    "commands.repo_toggle",
 ]
 imports = [
     "core_application",
@@ -910,10 +912,10 @@ imports = [
 [tool.oo-ratchet.layers.setup_domain]
 prefixes = [
     "harness.incomplete_restores",
-    "key_custody",
-    "key_directory",
-    "key_errors",
-    "key_store_errors",
+    "commands.key_custody",
+    "commands.key_directory",
+    "commands.key_errors",
+    "commands.key_store_errors",
     "harness",
     "harness.activation_journal",
     "harness.artifacts_port",
@@ -981,7 +983,7 @@ allow = 20
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not subprocess and not sdk and not nats_local and not nats_docker and not nats_hosted and not claude_channels and not keychain and not systemd_user and not stress and not quarantine'"
-testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests", "packages/punt-biff-mcp/tests", "packages/punt-biff-claude-code/tests", "packages/punt-biff-harness/tests"]
+testpaths = ["tests", "packages/punt-biff-wire/tests", "packages/punt-biff-client/tests", "packages/punt-biff-daemon/tests", "packages/punt-biff-mcp/tests", "packages/punt-biff-claude-code/tests", "packages/punt-biff-harness/tests", "packages/punt-biff-cli/tests"]
 asyncio_mode = "auto"
 # Per-test ceiling so a regression REPORTS (with every thread's stack
 # dumped) instead of wedging a developer's session (biff-7xd).  "thread"
@@ -1012,7 +1014,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src"]
+source = ["src", "packages/punt-biff-wire/src", "packages/punt-biff-client/src", "packages/punt-biff-daemon/src", "packages/punt-biff-mcp/src", "packages/punt-biff-claude-code/src", "packages/punt-biff-harness/src", "packages/punt-biff-cli/src"]
 omit = ["tests/*", "*/test_*.py"]
 
 [tool.coverage.report]

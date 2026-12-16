@@ -248,7 +248,7 @@ def _silence_vox(request: pytest.FixtureRequest) -> Iterator[None]:  # pyright: 
     if node.get_closest_marker("vox"):  # pyright: ignore[reportUnknownMemberType]
         yield
         return
-    with patch("biff.integration.vox.vox_binary", return_value=None):
+    with patch("biff.commands.integration.vox.vox_binary", return_value=None):
         yield
 
 

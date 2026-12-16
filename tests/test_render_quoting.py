@@ -8,10 +8,10 @@ from typing import cast
 
 import pytest
 
-from biff.cli_talk_view import TalkView
+from biff.commands.cli_talk_view import TalkView
+from biff.commands.repl_display import ReplDisplay
 from biff.daemon.domain.history_format import format_last, format_read
 from biff.daemon.operations.talk_read import TalkReadout
-from biff.repl_display import ReplDisplay
 from biff.wire.formatting import format_finger, format_who
 from biff.wire.models import Message, SessionEvent, UserSession, WallPost
 from biff.wire.sender_text import SenderText

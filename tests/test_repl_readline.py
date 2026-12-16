@@ -1,4 +1,4 @@
-"""Tests for REPL readline support (biff.repl_readline)."""
+"""Tests for REPL readline support (biff.commands.repl_readline)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import biff.repl_readline
-from biff.repl_readline import setup
+import biff.commands.repl_readline
+from biff.commands.repl_readline import setup
 
 
 class TestSetup:
@@ -32,16 +32,16 @@ class TestSetup:
         with patch.dict("sys.modules", {"readline": None}):
             # Force re-import failure
 
-            importlib.reload(biff.repl_readline)
+            importlib.reload(biff.commands.repl_readline)
             # Should not raise
-            biff.repl_readline.setup(["who", "write"])
+            biff.commands.repl_readline.setup(["who", "write"])
 
     def test_sets_completer(self) -> None:
         """setup() configures a tab completer."""
         mock_rl = MagicMock()
         with patch.dict("sys.modules", {"readline": mock_rl}):
-            importlib.reload(biff.repl_readline)
-            biff.repl_readline.setup(["who", "write", "wall"])
+            importlib.reload(biff.commands.repl_readline)
+            biff.commands.repl_readline.setup(["who", "write", "wall"])
             mock_rl.set_completer.assert_called_once()
 
     def test_completer_matches(self) -> None:
@@ -84,7 +84,7 @@ class TestSetup:
         readline.write_history_file(str(history_file))
         readline.clear_history()
 
-        with patch("biff.repl_readline._HISTORY_PATH", history_file):
+        with patch("biff.commands.repl_readline._HISTORY_PATH", history_file):
             setup(["who"])
 
         # readline should have loaded the history
@@ -94,5 +94,5 @@ class TestSetup:
     def test_missing_history_is_fine(self, tmp_path: Path) -> None:
         """setup() handles missing history file gracefully."""
         missing = tmp_path / "nonexistent"
-        with patch("biff.repl_readline._HISTORY_PATH", missing):
+        with patch("biff.commands.repl_readline._HISTORY_PATH", missing):
             setup(["who"])  # Should not raise
