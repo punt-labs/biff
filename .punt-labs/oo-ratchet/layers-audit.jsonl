@@ -188,3 +188,4 @@
 {"ts":"2026-12-15T21:35:44Z","commit":"1e57f0b4","source":null,"modules_scanned":410,"violations":18,"verdict":"pass","added":[],"removed":["biff.commands._status_report -> biff._stdlib"]}
 {"ts":"2026-12-16T01:43:04Z","commit":"34d42a75","source":null,"modules_scanned":410,"violations":17,"verdict":"pass","added":[],"removed":["biff.enablement -> biff.personal_targets"]}
 {"ts":"2026-12-16T01:44:56Z","commit":"85956a85","source":null,"modules_scanned":411,"violations":16,"verdict":"pass","added":[],"removed":["biff.enablement -> biff._enablement_artifacts"]}
+{"ts":"2026-12-16T01:46:26Z","commit":"09ef0221","source":null,"modules_scanned":412,"violations":15,"verdict":"pass","added":[],"removed":["biff.enablement -> biff._enablement_rollback.undo"]}

@@ -25,8 +25,7 @@
     "biff.relay_check"
   ],
   "biff.enablement": [
-    "biff._enablement_rollback",
-    "biff._enablement_rollback.undo"
+    "biff._enablement_rollback"
   ],
   "biff.talk_state": [
     "biff.talk_frame"

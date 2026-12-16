@@ -8,12 +8,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self
 
-from biff._enablement_rollback.undo import (
-    Capture,
-    FileState,
-    IncompleteRestores,
-    UndoWrite,
-)
+from biff._enablement_rollback.undo import Capture, FileState, UndoWrite
+from biff.incomplete_restores import IncompleteRestores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

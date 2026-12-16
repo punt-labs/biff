@@ -68,6 +68,7 @@ domain = [
     "biff.nostr_crypto",
     "biff.nostr_event",
     "biff.pending_invites",
+    "biff.incomplete_restores",
     "biff.plugins",
     "biff.plugins.artifacts_port",
     "biff.plugins.contract",

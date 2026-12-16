@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from biff._enablement_plugins import CheckoutPlugins
 from biff._enablement_rollback import ActivationWrites
-from biff._enablement_rollback.undo import IncompleteRestores
+from biff.incomplete_restores import IncompleteRestores
 from biff.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
