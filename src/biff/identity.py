@@ -23,6 +23,7 @@ from typing import cast
 import yaml
 
 from biff.git_repo import git_query
+from biff.process_run import ProcessRun
 
 logger = logging.getLogger(__name__)
 
@@ -52,19 +53,16 @@ def get_github_identity() -> GitHubIdentity | None:
     Returns ``None`` when ``gh`` is missing or the call fails.
     """
     try:
-        result = subprocess.run(
-            [  # noqa: S607
+        result = ProcessRun(
+            [
                 "gh",
                 "api",
                 "user",
                 "--jq",
                 'select(.login) | [.login, .name // ""] | @tsv',
             ],
-            capture_output=True,
-            text=True,
-            check=False,
             timeout=_GH_TIMEOUT_SECONDS,
-        )
+        ).capture_text()
         if result.returncode != 0:
             # debug, not warning: the common case on a machine without
             # ``gh`` configured is indistinguishable here from an expired

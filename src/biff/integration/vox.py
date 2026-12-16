@@ -18,6 +18,8 @@ from contextlib import suppress
 from functools import cache
 from typing import TYPE_CHECKING
 
+from biff.process_run import ProcessRun
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -46,13 +48,7 @@ def _probe_once_support(binary: str) -> bool:
     try:
         # binary is the absolute path from shutil.which("vox"); argv is
         # a fixed literal list; no shell involved. Safe by construction.
-        result = subprocess.run(  # noqa: S603
-            [binary, "unmute", "--help"],
-            capture_output=True,
-            text=True,
-            timeout=2,
-            check=False,
-        )
+        result = ProcessRun([binary, "unmute", "--help"], timeout=2).capture_text()
     except (OSError, subprocess.SubprocessError):
         logger.debug("vox unmute --help probe failed", exc_info=True)
         return False
