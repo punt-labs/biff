@@ -92,27 +92,27 @@ two equal.
 
 | Cell | Modules | Holds |
 |------|--------:|-------|
-| `core_domain` | 48 | Session ids and routing, the biffd frames, `CommandResult`, talk and message types, text formatting, nostr cryptography, logging setup |
-| `core_application` | 2 | The biffd unit description (`supervision.biffd`), stored-session selection |
-| `core_adapters` | 25 | Configuration loading, identity, the run directory, file locks and markers, the stored session records and their lock, the service manager's platform backends |
-| `link_domain` | 4 | The client's environment, failures and secret text |
-| `link_application` | 3 | Finding or starting biffd (`client.host`, `client.nudge`), held replies |
-| `link_adapters` | 1 | The connection to biffd |
-| `daemon_domain` | 21 | Session rows, mailbox lines, talk queues, refusals, params |
-| `daemon_application` | 72 | The commands, talk state, the session registry, and biffd's methods |
-| `daemon_adapters` | 23 | The relays (local and NATS), the file watches, durable session and spill files, the socket server |
-| `daemon_entry` | 4 | `biffd`'s command line and foreground start |
+| `core_domain` | 71 | Session ids and routing, the biffd frames, `CommandResult`, talk and message types, text formatting, nostr cryptography, logging setup |
+| `core_application` | 5 | The biffd unit description (`supervision.biffd`), stored-session selection |
+| `core_adapters` | 36 | Configuration loading, identity, the run directory, file locks and markers, the stored session records and their lock, the service manager's platform backends |
+| `link_domain` | 6 | The client's environment, failures and secret text |
+| `link_application` | 5 | Finding or starting biffd (`client.host`, `client.nudge`), held replies |
+| `link_adapters` | 2 | The connection to biffd |
+| `daemon_domain` | 24 | Session rows, mailbox lines, talk queues, refusals, params |
+| `daemon_application` | 89 | The commands, talk state, the session registry, and biffd's methods |
+| `daemon_adapters` | 24 | The relays (local and NATS), the file watches, durable session and spill files, the socket server |
+| `daemon_entry` | 5 | `biffd`'s command line and foreground start |
 | `mcp_domain` | 9 | The MCP process's display queue, channel content and rules |
 | `mcp_application` | 22 | The FastMCP application, its state and checkout tools, the channel emitter and gates |
 | `mcp_adapters` | 16 | The MCP tool registrations that call biffd, the channel transport |
-| `mcp_entry` | 5 | `biff mcp`'s start-up and transport |
+| `mcp_entry` | 6 | `biff mcp`'s start-up and transport |
 | `cli_domain` | 5 | The REPL's pure views, the CLI's reading of biffd replies |
 | `cli_application` | 2 | The REPL command parser, the wall voice |
 | `cli_adapters` | 5 | Terminal display and readline, the vox integration |
-| `cli_entry` | 13 | `biff` and its subcommands |
-| `setup_domain` | 2 | The plugin contract |
+| `cli_entry` | 16 | `biff` and its subcommands |
+| `setup_domain` | 10 | The plugin contract |
 | `setup_application` | 6 | Enablement, `biff doctor`, the key commands |
-| `setup_adapters` | 18 | Git hooks, the vendored guide, key custody, the caller stamp |
+| `setup_adapters` | 20 | Git hooks, the vendored guide, key custody, the caller stamp |
 | `plugins_claude_code` | 35 | The Claude Code adapter: hooks, status line, installer, settings editors |
 | `testing` | 4 | The test helpers |
 

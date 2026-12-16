@@ -33,9 +33,13 @@ class StampedClient(Client[Any]):
     # None is a client that sends no ``_caller``, the unidentified-call path.
     _caller: dict[str, str] | None = DEFAULT_CALLER
 
+    # The arguments after the caller go to fastmcp's untyped ``Client`` unchanged.
     @classmethod
     def declaring(
-        cls, caller: dict[str, str] | None, *args: Any, **kwargs: Any
+        cls,
+        caller: dict[str, str] | None,
+        *args: Any,
+        **kwargs: Any,
     ) -> Self:
         """Build a client whose calls carry *caller*, or none when it is ``None``."""
         client = cls(*args, **kwargs)
