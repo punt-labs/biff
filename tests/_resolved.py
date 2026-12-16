@@ -1,0 +1,28 @@
+"""A resolved session for tests that run in no checkout."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from biff.daemon.relays import ResolvedSession
+from biff.key_source import KeyTable
+from biff.role_source import RoleTable
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from biff.models import BiffConfig
+
+__all__ = ["without_checkout"]
+
+
+def without_checkout(config: BiffConfig, data_dir: Path) -> ResolvedSession:
+    """Build the session of a caller with no team files, keys or marker to read."""
+    return ResolvedSession(
+        config=config,
+        data_dir=data_dir,
+        repo_root=None,
+        roles=RoleTable.empty(),
+        keys=KeyTable.empty(),
+        activation=None,
+    )

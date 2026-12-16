@@ -19,6 +19,7 @@ from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.relay_seed import RelaySeed
 from biff.run_dir import RunDir
+from tests._resolved import without_checkout
 from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 
 if TYPE_CHECKING:
@@ -45,24 +46,20 @@ class FakeResolver:
             raise ResolveError(msg)
         name = Path(hello.cwd).name
         if name.startswith("org-"):  # a repo of an org whose repos are discovered
-            return ResolvedSession(
+            return without_checkout(
                 config=BiffConfig(
                     user=hello.user or "kai", repo_name=name, orgs=("acme",)
                 ),
                 data_dir=self._base / name,
-                repo_root=None,
             )
         if name.startswith("nats-"):  # many repos, one relay server
             config = BiffConfig(
                 user=hello.user or "kai", repo_name=name, relay_url="nats://fake"
             )
-            return ResolvedSession(
-                config=config, data_dir=self._base / "nats", repo_root=None
-            )
-        return ResolvedSession(
+            return without_checkout(config=config, data_dir=self._base / "nats")
+        return without_checkout(
             config=BiffConfig(user=hello.user or "kai", repo_name="test"),
             data_dir=self._base / name,
-            repo_root=None,
         )
 
 

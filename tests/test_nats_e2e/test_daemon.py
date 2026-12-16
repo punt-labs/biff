@@ -22,6 +22,7 @@ from biff.daemon.wire import Wire
 from biff.models import BiffConfig
 from biff.run_dir import RunDir
 from tests._biffd_process import enabled_repo
+from tests._resolved import without_checkout
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -44,9 +45,7 @@ class _Resolver:
     async def resolve(self, hello: Hello) -> ResolvedSession:
         repo = hello.cwd.rsplit("/", 1)[-1]
         config = BiffConfig(user=hello.user, repo_name=repo, relay_url=self._url)
-        return ResolvedSession(
-            config=config, data_dir=self._base / repo, repo_root=None
-        )
+        return without_checkout(config=config, data_dir=self._base / repo)
 
 
 class _Daemon:

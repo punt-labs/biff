@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from biff.activation_source import ActivationSource
 from biff.daemon.refusal import RefusalError
 from biff.frame_reply import ErrorCode
-from biff.key_source import KeySource, KeyTable
+from biff.key_source import KeySource
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_errors import RELAY_ERRORS
-from biff.role_source import RoleSource, RoleTable
+from biff.role_source import RoleSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,10 +51,10 @@ class ResolvedSession:
     config: BiffConfig
     data_dir: Path
     repo_root: Path | None
-    roles: RoleSource = field(default_factory=RoleTable.empty)
-    keys: KeySource = field(default_factory=KeyTable.empty)
+    roles: RoleSource
+    keys: KeySource
     # None when the session runs in no checkout: there is no marker to describe.
-    activation: ActivationSource | None = None
+    activation: ActivationSource | None
 
     @property
     def target(self) -> RelayTarget:

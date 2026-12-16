@@ -15,6 +15,7 @@ from biff.frame_client import Hello
 from biff.models import BiffConfig
 from biff.relay import LocalRelay
 from biff.relay_seed import NO_RELAY_SETTINGS
+from tests._resolved import without_checkout
 from tests._unused import unused
 
 if TYPE_CHECKING:
@@ -24,10 +25,8 @@ if TYPE_CHECKING:
 
 
 def _session(tmp_path: Path) -> ResolvedSession:
-    return ResolvedSession(
-        config=BiffConfig(user="kai", repo_name="test"),
-        data_dir=tmp_path,
-        repo_root=None,
+    return without_checkout(
+        config=BiffConfig(user="kai", repo_name="test"), data_dir=tmp_path
     )
 
 

@@ -15,6 +15,7 @@ from biff.daemon.relays import ResolvedSession
 from biff.models import BiffConfig, RelayAuth
 from biff.relay_seed import RelayConflictError, RelaySeed
 from biff.supervision.health import HealthProbe
+from tests._resolved import without_checkout
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
@@ -224,7 +225,7 @@ async def test_a_session_resolved_to_another_relay_with_the_seeded_token_is_refu
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def resolve(_self: FakeResolver, _hello: Hello) -> ResolvedSession:
-        return ResolvedSession(
+        return without_checkout(
             config=BiffConfig(
                 user="kai",
                 repo_name="r",
@@ -232,7 +233,6 @@ async def test_a_session_resolved_to_another_relay_with_the_seeded_token_is_refu
                 relay_auth=RelayAuth(token=_TOK_A),
             ),
             data_dir=Path("/unused"),
-            repo_root=None,
         )
 
     monkeypatch.setattr(FakeResolver, "resolve", resolve)
