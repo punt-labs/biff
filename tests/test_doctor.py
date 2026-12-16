@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
@@ -320,7 +321,7 @@ class TestCheckRelay:
         result = _check_relay(GitCheckoutDeployments())
         assert result.passed
         assert "opsecret" not in result.message
-        assert "relay.example.com:4222" in result.message
+        assert re.search(r"relay\.example\.com:4222", result.message)
 
 
 # -- Output ------------------------------------------------------------------

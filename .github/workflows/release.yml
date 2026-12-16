@@ -168,14 +168,19 @@ jobs:
         # bytes match this run's build. skip-existing keeps reruns working;
         # the hash comparison keeps them honest. Standard library only; no
         # package code runs here. Tested in tests/test_verify_testpypi.py.
+        # The verifier checks every file in its dist directory against one
+        # TestPyPI project, so each distribution gets its own directory.
         run: |
-          python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" dist verified
-          python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" dist verified
+          mkdir -p split/punt-biff split/punt-biff-wire verified
+          mv dist/punt_biff_wire-* split/punt-biff-wire/
+          mv dist/punt_biff-* split/punt-biff/
+          python tools/verify_testpypi.py punt-biff "${GITHUB_REF_NAME#v}" split/punt-biff verified/punt-biff
+          python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" split/punt-biff-wire verified/punt-biff-wire
       - name: Smoke-test the verified wheel in a clean environment
         # Installs only the verified wheel plus dependencies from PyPI into a
         # fresh venv, HOME and git repo, then sends and reads a message through
         # the installed CLI and the installed MCP server.
-        run: bash scripts/smoke-release.sh candidate "${GITHUB_REF_NAME#v}" verified/*.whl
+        run: bash scripts/smoke-release.sh candidate "${GITHUB_REF_NAME#v}" verified/*/*.whl
 
   pypi:
     needs: [test-install, relay-image-test]

@@ -29,8 +29,9 @@ case "${1:-}:$#" in
     packages=()
     for wheel in "${@:3}"; do
       wheel_dir=$(cd -- "$(dirname -- "$wheel")" && pwd -P) || fail "Cannot resolve the candidate wheel path"
-      packages+=("$wheel_dir/$(basename -- "$wheel")")
-      [[ -f "${packages[-1]}" && "${packages[-1]}" == *.whl ]] || fail "Expected an existing wheel"
+      resolved="$wheel_dir/$(basename -- "$wheel")"
+      [[ -f "$resolved" && "$resolved" == *.whl ]] || fail "Expected an existing wheel"
+      packages+=("$resolved")
     done
     ;;
   published:2)
