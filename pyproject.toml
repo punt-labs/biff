@@ -371,6 +371,7 @@ prefixes = [
     "atomic_file",
     "unread_file",
     "config",
+    "daemon.lifecycle",
     "daemon.session_lock",
     "mcp_invocation",
     "yaml_config_files",
@@ -498,7 +499,6 @@ prefixes = [
     "daemon.activity_stamp",
     "daemon.durable_file",
     "daemon.harness_records",
-    "daemon.lifecycle",
     "daemon.seed_key",
     "daemon.seed_record",
     "daemon.server",
@@ -515,7 +515,6 @@ prefixes = [
     "nats_session_rows",
     "relay",
     "relay_select",
-    "talk_frame",
     "wtmp_reader",
 ]
 imports = [
@@ -610,6 +609,7 @@ prefixes = [
     "harness_record_port",
     "stamp_reader",
     "session_registry",
+    "talk_frame",
     "talk_lines",
     "talk_outbox",
     "talk_state",
@@ -926,7 +926,7 @@ imports = [
 mode = "advise"
 
 [tool.oo-ratchet.goal.layers]
-allow = 11
+allow = 9
 
 [tool.oo-ratchet.goal.design]
 allow = 7
