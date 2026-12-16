@@ -146,9 +146,10 @@ jobs:
   test-install:
     needs: testpypi
     runs-on: ubuntu-latest
-    # The verifier stops retrying once its 20-minute budget is spent; the rest
-    # covers the last in-flight request and the PyPI dependency install.
-    timeout-minutes: 30
+    # The verifier stops retrying once its 20-minute budget is spent, and it runs
+    # once per distribution (three, one after another); the rest covers the last
+    # in-flight request and the PyPI dependency install.
+    timeout-minutes: 70
     steps:
       # The tagged commit, for tools/verify_testpypi.py; nothing is built here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
