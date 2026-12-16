@@ -1,0 +1,58 @@
+# The layout split: where each module goes and what stands in the way
+
+`docs/design/module-split.csv` assigns every module under `src/biff/` to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree.
+
+## How a module was assigned
+
+- A module in a component other than `core` goes to the distribution of its component: `daemon` to `punt-biff-daemon`, `link` to `punt-biff-client`, `cli` and `setup` to `punt-biff-cli`, `mcp` to `punt-biff-mcp`, `plugins_claude_code` to `punt-biff-hooks`, `testing` to `punt-biff-testing`. The daemon's ring picks the subpackage: entry `app`, application `operations`, adapters `stores`, domain `domain`.
+- A `core` module goes by the programs that import it, directly or through other `core` modules. Only the daemon: `punt-biff-daemon`. The daemon and at least one client: `punt-biff-wire`. Clients only: the one client program that uses it, or `punt-biff-client` when several do.
+- `punt-biff-mcp` and `punt-biff-hooks` are transitional. The plugin move (PL-2069) deletes both. `setup` stays in the command line until enable goes through biffd (PL-2073).
+- A row marked `judgement` says why the placement was not the obvious one.
+
+## The assignment
+
+| Distribution | Modules |
+|---|---:|
+| `punt-biff-cli` | 70 |
+| `punt-biff-client` | 30 |
+| `punt-biff-daemon` | 152 |
+| `punt-biff-hooks` | 39 |
+| `punt-biff-mcp` | 55 |
+| `punt-biff-testing` | 4 |
+| `punt-biff-wire` | 77 |
+
+The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 77 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
+
+## Imports that cross a boundary
+
+Under the target rules (`punt-biff-wire` imports nothing; the client and the daemon import the wire; the command line, `mcp` and `hooks` import the client and the wire; no one imports the daemon) 21 imports cross a boundary. Each is a change to make before its module moves.
+
+| From | To | Importer | Imported |
+|---|---|---|---|
+| cli | daemon | `biff.__main__` | `biff.cli_direct_wall` |
+| cli | daemon | `biff.cli_app` | `biff.daemon.app` |
+| cli | hooks | `biff.__main__` | `biff.plugins.claude_code.statusline` |
+| cli | hooks | `biff._cli_runtime` | `biff.plugins.claude_code.installer` |
+| cli | hooks | `biff.cli_app` | `biff.plugins.claude_code._hook_cli` |
+| cli | mcp | `biff.cli_app` | `biff.server.entrypoints` |
+| client | daemon | `biff` | `biff.cli_context` |
+| client | daemon | `biff` | `biff.commands` |
+| client | daemon | `biff` | `biff.nats_relay` |
+| client | daemon | `biff` | `biff.relay` |
+| client | daemon | `biff` | `biff.relay_port` |
+| daemon | cli | `biff.nostr_event` | `biff.nostr_attest` |
+| daemon | cli | `biff.nostr_event` | `biff.nostr_crypto` |
+| hooks | cli | `biff.plugins.claude_code._hook_entry` | `biff.caller_stamp` |
+| hooks | cli | `biff.plugins.claude_code.channel_check_report` | `biff.plugins.contract` |
+| hooks | cli | `biff.plugins.claude_code.claude_md` | `biff._enablement_rollback` |
+| hooks | cli | `biff.plugins.claude_code.claude_permissions` | `biff._enablement_rollback` |
+| hooks | cli | `biff.plugins.claude_code.doctor_checks` | `biff.plugins.contract` |
+| hooks | cli | `biff.plugins.claude_code.hook_daemon` | `biff.session_handle` |
+| hooks | cli | `biff.plugins.claude_code.installer` | `biff.plugins.contract` |
+| hooks | cli | `biff.plugins.claude_code.launch_flag` | `biff.caller_stamp` |
+
+The five imports from the package root are its relay exports, removed in step 4 of PL-2066. The other sixteen are:
+
+- `hooks` to `cli` (eight): modules the hooks and the command line both use, such as `caller_stamp`, `plugins.contract` and `_enablement_rollback`. They move to `punt-biff-client`.
+- `cli` to `hooks`, `mcp` and `daemon` (six): the command line's entry points mount the status line, the hook command, the MCP server and biffd's own commands. They leave with the entry points (PL-2078) or become separate programs.
+- `daemon` to `cli` (two): `nostr_event` imports the attestation and crypto code. That code moves into the daemon or the wire.

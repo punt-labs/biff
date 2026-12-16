@@ -1,5 +1,5 @@
 module,component,ring,distribution,subpackage,users,judgement,reason
-biff,root,entry,punt-biff-client,link,,yes,the package root re-exports the client class only
+biff,root,entry,punt-biff-client,link,,yes,"the root must export the client class only; today its initializer reads the punt-biff distribution version and lazily exports the daemon's relay classes, so it cannot sit in punt-biff-client until step 4 of PL-2066 removes them"
 biff.__main__,cli,entry,punt-biff-cli,cli,,no,
 biff._cli_runtime,cli,entry,punt-biff-cli,cli,,no,
 biff._enablement_artifacts,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
@@ -35,7 +35,7 @@ biff.cli_context,daemon,application,punt-biff-daemon,operations,,yes,"the contex
 biff.cli_daemon,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_daemon_doctor,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_daemon_wire,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
-biff.cli_direct_wall,daemon,entry,punt-biff-daemon,app,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_direct_wall,daemon,entry,punt-biff-daemon,app,,yes,"posts the CI wall to the relay directly and the command line imports it, so it cannot sit in the daemon distribution; it stays a daemon module only once the CI wall goes through a remote biffd (PL-2074)"
 biff.cli_display,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.cli_enablement_report,cli,entry,punt-biff-cli,cli,,no,
 biff.cli_events,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
