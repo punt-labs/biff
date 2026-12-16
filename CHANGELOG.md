@@ -4,6 +4,13 @@
 
 ### Changed
 
+- Internal refactors cut the design baseline from 7 to 6, the oo baseline from
+  4 to 2, the coupling baseline from 13 to 9 and the suppression baseline from
+  26 to 20: `TalkState` hands its sending, inbox, peer and subscription to four
+  classes, `ChannelEmitter` hands its timer to `OneShotTimer`, and
+  `JetStreamSetup` types the relay's provisioning calls. New modules:
+  `talk_sender`, `talk_subscription`, `talk_peer`, `talk_inbox`,
+  `nats_jetstream_setup` and `channel_timer`. No command or tool changes.
 - Internal refactors cut the suppression baseline from 38 to 26 and the coupling
   baseline from 14 to 13: one `ProcessRun` class launches every fixed command
   line, and `ClaudeMdImport` hands its text rules to `ImportLines` and
