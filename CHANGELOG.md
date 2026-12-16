@@ -4,6 +4,16 @@
 
 ### Changed
 
+- The CLI binary may import the daemon entry ring, and `cli_direct_wall` (the
+  CI wall poster) moves to it, cutting the layer baseline from 5 findings to 0.
+  No command or tool changes.
+- Internal refactors cut the layer baseline from 11 to 5 findings and the
+  suppression baseline from 54 to 38: `commands.key` reaches the key store and
+  directory through ports, `doctor` probes the relay through
+  `CheckoutDeployments.relay_reachable`, and the CLI's boolean options are
+  keyword-only. New modules: `key_errors`, `key_store_errors`, `key_custody`,
+  `key_directory`, `relay_reach` and `nats_teardown`. No command or tool
+  changes.
 - Two more modules move to the rings their importers need
   (`daemon.lifecycle` to core adapters, `talk_frame` to daemon application),
   cutting the layer baseline from 11 to 9 findings. No command or tool changes.

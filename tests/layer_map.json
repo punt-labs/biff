@@ -34,7 +34,7 @@
   "biff.cli_daemon": "cli_entry",
   "biff.cli_daemon_doctor": "cli_entry",
   "biff.cli_daemon_wire": "cli_domain",
-  "biff.cli_direct_wall": "cli_entry",
+  "biff.cli_direct_wall": "daemon_entry",
   "biff.cli_enablement_report": "cli_entry",
   "biff.cli_display": "cli_adapters",
   "biff.cli_events": "cli_entry",

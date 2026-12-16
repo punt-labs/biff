@@ -32,7 +32,7 @@ biff.cli_context,daemon,application,yes,"the context commands run in (relay plus
 biff.cli_daemon,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_daemon_doctor,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_daemon_wire,cli,domain,no,
-biff.cli_direct_wall,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli_direct_wall,daemon,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli_enablement_report,cli,entry,no,
 biff.cli_display,cli,adapters,no,
 biff.cli_events,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
