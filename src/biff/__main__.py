@@ -102,7 +102,7 @@ def _version_line(ver: str, plugin: str | None) -> str:
     return f"biff {ver} (plugin {plugin})"
 
 
-def _print_version_and_exit(value: bool) -> None:
+def _print_version_and_exit(*, value: bool) -> None:
     if value:
         typer.echo(_version_line(*_versions()))
         raise typer.Exit
@@ -111,6 +111,7 @@ def _print_version_and_exit(value: bool) -> None:
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
+    *,
     json_flag: Annotated[
         bool, typer.Option("--json", help="Output JSON instead of human-readable text.")
     ] = False,
@@ -260,6 +261,7 @@ def read_cmd() -> None:
 @app.command()
 def plan(
     message: Annotated[str, typer.Argument(help="What you're working on")] = "",
+    *,
     clear: Annotated[bool, typer.Option("--clear", help="Clear plan")] = False,
 ) -> None:
     """Set what you're currently working on."""
@@ -285,6 +287,7 @@ def last_cmd(
 def wall_cmd(
     message: Annotated[str, typer.Argument(help="Broadcast message")] = "",
     duration: Annotated[str, typer.Option(help="Duration (e.g. 30m, 2h, 1d)")] = "",
+    *,
     clear: Annotated[bool, typer.Option("--clear", help="Remove active wall")] = False,
 ) -> None:
     """Post, read, or clear a team broadcast."""
@@ -360,6 +363,7 @@ def session_new(
 
 @session_app.command("ls")
 def session_ls(
+    *,
     all_flag: Annotated[
         bool,
         typer.Option("--all", help="Include ended sessions still retained."),
@@ -431,6 +435,7 @@ def enable(
     scope: Annotated[
         Scope, typer.Option(help="Project or local checkout.")
     ] = Scope.LOCAL,
+    *,
     refresh: Annotated[bool, typer.Option(help="Refresh the deposited guide.")] = False,
     clear_opt_out: Annotated[
         bool, typer.Option(help="Lift a project opt-out.")
@@ -468,6 +473,7 @@ def disable(
     scope: Annotated[
         Scope, typer.Option(help="Project or local checkout.")
     ] = Scope.LOCAL,
+    *,
     opt_out: Annotated[bool, typer.Option(help="Record a project opt-out.")] = False,
 ) -> None:
     """Disable Biff for the project or just this checkout.
