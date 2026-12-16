@@ -1,7 +1,7 @@
 {
-  "total": 38,
+  "total": 37,
   "by_category": {
-    "noqa": 17,
+    "noqa": 16,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
@@ -11,9 +11,6 @@
   "by_file": {
     "src/biff/_stdlib.py": {
       "noqa": 2
-    },
-    "src/biff/caller_stamp.py": {
-      "noqa": 1
     },
     "src/biff/config.py": {
       "noqa": 1
@@ -95,5 +92,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T05:35:47Z"
+  "updated_at": "2026-12-16T05:36:50Z"
 }

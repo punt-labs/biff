@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
+import psutil
+
 from biff.session_routing import ID_RE
 
 _logger = logging.getLogger(__name__)
@@ -34,8 +36,6 @@ def main_agent_id(
 
 
 def _live_ancestors() -> frozenset[int]:
-    import psutil  # noqa: PLC0415
-
     return frozenset(p.pid for p in psutil.Process().parents())
 
 
