@@ -1,12 +1,12 @@
 {
-  "total": 8,
+  "total": 7,
   "by_category": {
     "noqa": 4,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 0,
     "file_level": 0,
-    "per_file_ignores": 4
+    "per_file_ignores": 3
   },
   "by_file": {
     "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
@@ -24,12 +24,9 @@
     "**/tests/*": {
       "per_file_ignores": 2
     },
-    "src/biff/__main__.py": {
-      "per_file_ignores": 1
-    },
     "packages/punt-biff-wire/src/biff/wire/process_run.py": {
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T01:54:42Z"
+  "updated_at": "2026-12-17T02:16:40Z"
 }

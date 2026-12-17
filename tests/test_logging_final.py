@@ -223,7 +223,7 @@ def test_cli_outcomes_reach_durable_file(
     private_repo: Path,
     durable_log: Path,
 ) -> None:
-    with patch("biff.__main__.find_git_root", return_value=private_repo):
+    with patch("biff.cli.admin.find_git_root", return_value=private_repo):
         for operation in ("enable", "enable", "disable", "disable"):
             result = CliRunner().invoke(app, [operation])
             assert result.exit_code == 0, result.output

@@ -4,6 +4,9 @@
 
 ### Changed
 
+- The root flags `--json`, `--verbose`, `--quiet`, `--user`, `--session` and
+  `--no-telemetry` are held in one `GlobalOptions` value that every subcommand
+  reads, in place of module-level variables. Flags and help text are unchanged.
 - `biff doctor`'s relay probe retries once only for the failures a connection
   raises (the network, nats, a bad seed or URL); any other error is reported by
   `doctor` as a `connection error` with the relay URL scrubbed. The `gh` login

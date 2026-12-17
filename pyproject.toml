@@ -150,7 +150,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/*" = ["S101", "SLF001"]
-"src/biff/__main__.py" = ["PLC0415"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 
@@ -348,11 +347,13 @@ imports = [
 prefixes = [
     "__main__",
     "cli.runtime",
+    "cli.admin",
     "cli.app",
     "cli.daemon",
     "cli.daemon_doctor",
     "cli.enablement_report",
     "cli.events",
+    "cli.global_options",
     "cli.pump_task",
     "cli.install",
     "cli.key",
@@ -980,7 +981,7 @@ mode = "advise"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
-allow = 1
+allow = 0
 
 [tool.oo-ratchet.goal.oo]
 allow = 0
@@ -989,7 +990,7 @@ allow = 0
 allow = 0
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 8
+allow = 7
 
 [tool.pytest.ini_options]
 minversion = "8.0"

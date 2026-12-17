@@ -42,11 +42,13 @@ biff.claude_code.statusline,plugins,adapters,no,
 biff.claude_code.warning_claim,plugins,adapters,no,
 biff.claude_code.warning_wording,plugins,adapters,no,
 biff.__main__,cli,entry,no,
+biff.cli.admin,cli,entry,no,
 biff.cli.app,cli,entry,no,
 biff.cli.daemon,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.daemon_doctor,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.enablement_report,cli,entry,no,
 biff.cli.events,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli.global_options,cli,entry,no,
 biff.cli.install,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
