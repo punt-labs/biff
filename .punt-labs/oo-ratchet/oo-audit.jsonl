@@ -1635,3 +1635,4 @@
 {"ts":"2026-12-16T23:44:54Z","commit":"bbe91d3b","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-16T23:57:06Z","commit":"10ba2b53","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"packages/punt-biff-daemon/src/biff/daemon/stores/nats_linked.py":{"module_size":[17.0,19.0]}},"removed":[]}
 {"ts":"2026-12-17T00:16:54Z","commit":"b3e4b1bd","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"packages/punt-biff-cli/src/biff/commands/relay_reach.py":{"module_size":[58.0,61.0]}},"removed":[]}
+{"ts":"2026-12-17T00:17:25Z","commit":"abc54f30","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"packages/punt-biff-cli/src/biff/commands/repl_readline.py":{"module_size":[37.0,38.0]}},"removed":[]}
