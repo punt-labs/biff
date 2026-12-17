@@ -21,10 +21,10 @@ import logging
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
-from types import ModuleType
 from typing import cast
 
 import biff.wire.identity as identity
+import biff.wire.relay_config as relay_config
 from biff.wire._entry import Entry
 from biff.wire.config_error import ConfigFileError
 from biff.wire.config_failure import ConfigFailure, FileProblem
@@ -37,7 +37,6 @@ from biff.wire.git_repo import (
 )
 from biff.wire.git_root import find_git_root
 from biff.wire.models import BiffConfig, RelayAuth
-from biff.wire.relay_config_error import RelayConfigError
 from biff.wire.relay_seed import RelaySeed, SecretStrength
 from biff.wire.typed_yaml import PYYAML
 
@@ -247,13 +246,6 @@ def _has_orgs_key(raw: dict[str, object]) -> bool:
     return isinstance(peers, dict) and "orgs" in peers
 
 
-def _relay_config() -> ModuleType:
-    """Return the ``biff.wire.relay_config`` module, imported on first use."""
-    import biff.wire.relay_config as relay_config  # noqa: PLC0415
-
-    return relay_config
-
-
 def relay_section_to_write(
     url: str, auth: str, relay_type: str
 ) -> dict[str, object] | str:
@@ -261,7 +253,7 @@ def relay_section_to_write(
 
     The type is always explicit; a URL alone means ``nats``.
     """
-    types = _relay_config().RELAY_TYPES
+    types = relay_config.RELAY_TYPES
     kind = relay_type or ("nats" if url else "")
     if kind not in types:
         if not kind:
@@ -288,12 +280,9 @@ def relay_layers_error(
     shared: dict[str, object], local: dict[str, object]
 ) -> str | None:
     """Return why these config files would not resolve to a relay, or ``None``."""
-    layers = [("config.yaml", shared), ("config.local.yaml", local)]
-    try:
-        _relay_config().RelayLayers.of(layers).resolve()
-    except RelayConfigError as exc:
-        return str(exc)
-    return None
+    return relay_config.RelayLayers.problem_with(
+        [("config.yaml", shared), ("config.local.yaml", local)]
+    )
 
 
 def _owner_orgs(repo_root: Path) -> tuple[str, ...]:
@@ -308,7 +297,6 @@ def _resolve_config_fields(repo_root: Path) -> _ConfigFields:
     Either file may be absent: a user may have chosen a relay for themselves
     alone, and a repo with neither file runs on derived defaults.
     """
-    relay_config = _relay_config()
     yaml_shared = load_yaml_config(repo_root)
     yaml_local = load_yaml_local(repo_root)
     merged = _deep_merge(yaml_shared, yaml_local)
@@ -514,7 +502,6 @@ def _resolve_relay_fields(
     cf: _ConfigFields,
 ) -> tuple[str | None, RelayAuth | None, bool]:
     """Apply env overrides to resolved fields; a ``None`` URL is the local relay."""
-    relay_config = _relay_config()
     cf = _apply_env_relay_overrides(cf)
     relay_auth = cf.relay_auth
     if cf.relay_url == relay_config.DEMO_RELAY_URL and relay_auth is None:
@@ -597,7 +584,7 @@ def _load_base_config(*, start: Path | None) -> _BaseConfig:
     relay_url, relay_auth, relay_tls_handshake_first = _resolve_relay_fields(cf)
     repo_slug = get_repo_slug(repo_root)
     repo_name = sanitize_repo_name(repo_slug or repo_root.name)
-    data_dir = _relay_config().RelayLocation.of(repo_root).path
+    data_dir = relay_config.RelayLocation.of(repo_root).path
 
     return _BaseConfig(
         repo_root=repo_root,

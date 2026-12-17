@@ -11769,6 +11769,39 @@ tool or wire format changed.
 
 **Outcome.** Design 7 to 6, oo 4 to 2, coupling 13 to 9, suppressions 26 to 20.
 
+## DES-129: Cohesive Helpers, a Typed psutil Load and a Keyword-Only `local`
+
+Six oo-ratchet gaps clear in the harness, mcp, client and wire distributions.
+
+1. **`_LockScope` holds the task-scoped lock enrolment of `ActivationWrites`.**
+   The journal methods no longer share state with the lock bookkeeping, so the
+   file's average LCOM drops from 0.714 to 0.2. The public API is unchanged.
+2. **`DaemonDescriptions` hands retry, session-name and refresh-warning state to
+   `_HandshakeRetry`, `_SessionName` and `_RefreshWarning`.** The file's average
+   LCOM drops from 0.763 to 0.268. Each class resets in the same place the old
+   attributes did.
+3. **`biff_relay` takes `local` by keyword only.** This replaces the `FBT`
+   suppression. Positional callers raise `TypeError`; MCP calls send named
+   arguments, and a test pins the keyword-only signature.
+4. **`caller_stamp` loads `psutil` with `import_module` on first use** and views
+   it through a small Protocol, so the type checkers still see `Process().parents()`.
+   A `psutil` that cannot load still fails the stamping hook closed, because the
+   load stays inside the function the hook's handler wraps.
+5. **`config.py` imports `relay_config` at the top.** The relay-error catch moves
+   to `RelayLayers.problem_with`, which keeps `config.py` at ten internal
+   imports. It catches `RelayConfigError` only, as the inline block did.
+
+**Rejected.** Launching `ProcessRun` commands through a module-level
+`subprocess` reference to hide the call from `S603`: it evades the rule instead
+of fixing the code, so the waiver stays visible. Removing the S101 and SLF001
+ignores for tests: 9,842 `assert` statements and 938 private-member accesses
+have no autofix and rewriting them loses pytest's assertion detail.
+
+**Behavior changes.** Positional use of `biff_relay`'s `local` raises
+`TypeError`. Nothing else.
+
+**Outcome.** Coupling 5 to 3, suppressions 19 to 16.
+
 ## DES-131: CliContext Derives Its Repos, a Registrar Builds Sessions
 
 **Date:** 2026-12-16

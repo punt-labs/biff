@@ -194,6 +194,15 @@ class RelayLayers:
         """Check every file's relay section."""
         return cls(tuple(RelayFile.parse(name, raw) for name, raw in layers))
 
+    @classmethod
+    def problem_with(cls, layers: Sequence[ConfigLayer]) -> str | None:
+        """Return why *layers* would not resolve to a relay, or ``None``."""
+        try:
+            cls.of(layers).resolve()
+        except RelayConfigError as exc:
+            return str(exc)
+        return None
+
     def resolve(self) -> RelaySetting:
         """Return the relay these files choose.
 

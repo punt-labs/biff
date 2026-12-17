@@ -1,4 +1,4 @@
-"""Relay configuration tool -- ``biff_relay(url, auth, local, relay_type)``.
+"""Relay configuration tool -- ``biff_relay(url, auth, relay_type, local)``.
 
 Chooses the relay (``local``, ``demo`` or ``nats``) and writes it, with an
 explicit ``type``, to ``.punt-labs/biff/config.yaml`` or ``config.local.yaml``.
@@ -35,8 +35,9 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
     async def biff_relay(
         url: str = "",
         auth: str = "",
-        local: bool = False,  # noqa: FBT001, FBT002
         relay_type: str = "",
+        *,
+        local: bool = False,
     ) -> str:
         """Configure the relay for subsequent Claude Code sessions.
 
@@ -47,8 +48,8 @@ def register(mcp: FastMCP[ServerState], state: ServerState) -> None:
         Args:
             url: A NATS URL starting tls://, nats://, ws://, or wss://.
             auth: Optional path to a credentials file; requires local=True.
-            local: Write config.local.yaml rather than the shared config.yaml.
             relay_type: local, demo or nats; a url alone means nats.
+            local: Write config.local.yaml rather than the shared config.yaml.
 
         Returns:
             A save confirmation and restart reminder, or an error for an invalid
