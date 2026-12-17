@@ -204,9 +204,11 @@ def handle_post_bash(data: dict[str, object]) -> str | None:
     if not isinstance(command, str):
         return None
 
-    response = data.get("tool_response", "")
+    # Claude Code sends a Bash result as {"stdout", "stderr", "interrupted",
+    # "isImage"}; bd marks success with a check mark on stdout.
+    stdout = _parse_tool_response(data.get("tool_response")).get("stdout")
     is_error = data.get("is_error", False)
-    is_success = not is_error and isinstance(response, str) and "\u2713" in response
+    is_success = not is_error and isinstance(stdout, str) and "\u2713" in stdout
 
     # Bead claim — nudge Claude to set its dotplan.
     if _BEAD_CLAIM_RE.search(command) and is_success:

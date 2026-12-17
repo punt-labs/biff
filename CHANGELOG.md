@@ -134,9 +134,13 @@
 
 - `biff write` splits a long message into chunks of up to 512 characters. A
   chunk that began after a split stopped at 511; it now fills to 512.
-- After a `bd` command changes an issue while Lux is on, the hint tells the
-  agent to refresh the board with the `lux beads` command. It named
-  `/lux:beads`, a slash command Lux no longer ships.
+- The hints after a `bd` command reach the agent. Claude Code hands the hook a
+  Bash result as a record with `stdout`, `stderr`, `interrupted` and `isImage`;
+  the hook read it as plain text, found no check mark, and stayed silent. A
+  bead claim now prompts `/plan`, and with Lux on, a change to an issue prompts
+  a refresh of the beads board.
+- The beads board hint names the `lux beads` command. It named `/lux:beads`, a
+  slash command Lux no longer ships.
 
 ## [1.28.1] - 2026-12-11
 

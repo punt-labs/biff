@@ -57,6 +57,11 @@ def _hint_mocks(tmp_path: Path):
     )
 
 
+def _bash_result(stdout: str) -> dict[str, object]:
+    """Return a Bash ``tool_response`` in the shape Claude Code sends hooks."""
+    return {"stdout": stdout, "stderr": "", "interrupted": False, "isImage": False}
+
+
 # ── handle_post_bash ─────────────────────────────────────────────────
 
 
@@ -67,7 +72,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         result = handle_post_bash(data)
         assert result is not None
@@ -77,7 +82,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         result = handle_post_bash(data)
         assert result is not None
@@ -89,7 +94,7 @@ class TestHandlePostBash:
             "tool_input": {
                 "command": "cd /tmp && bd update biff-7vp --status=in_progress"
             },
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         assert handle_post_bash(data) is not None
 
@@ -97,7 +102,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "ls -la"},
-            "tool_response": "total 42\n...",
+            "tool_response": _bash_result("total 42\n..."),
         }
         assert handle_post_bash(data) is None
 
@@ -105,7 +110,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "git status"},
-            "tool_response": "On branch main\n...",
+            "tool_response": _bash_result("On branch main\n..."),
         }
         assert handle_post_bash(data) is None
 
@@ -113,7 +118,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd list --status=open"},
-            "tool_response": "\u2713 some output",
+            "tool_response": _bash_result("\u2713 some output"),
         }
         assert handle_post_bash(data) is None
 
@@ -121,7 +126,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-999 --status=in_progress"},
-            "tool_response": "Error: issue not found",
+            "tool_response": _bash_result("Error: issue not found"),
         }
         assert handle_post_bash(data) is None
 
@@ -136,7 +141,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {"tool_input": {}}
         assert handle_post_bash(data) is None
 
-    def test_non_string_response(self) -> None:
+    def test_result_without_stdout_ignored(self) -> None:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
@@ -1025,7 +1030,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
+            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
         }
         m_beads, m_lux = _lux_mocks()
         with m_beads, m_lux:
@@ -1038,7 +1043,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd close biff-abc"},
-            "tool_response": "\u2713 Closed biff-abc",
+            "tool_response": _bash_result("\u2713 Closed biff-abc"),
         }
         m_beads, m_lux = _lux_mocks()
         m_home, m_wt = _hint_mocks(tmp_path)
@@ -1052,7 +1057,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-xyz --status=in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-xyz",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-xyz"),
         }
         m_beads, m_lux = _lux_mocks()
         m_home, m_wt = _hint_mocks(tmp_path)
@@ -1067,7 +1072,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd dep add biff-a biff-b"},
-            "tool_response": "\u2713 Dependency added",
+            "tool_response": _bash_result("\u2713 Dependency added"),
         }
         m_beads, m_lux = _lux_mocks()
         with m_beads, m_lux:
@@ -1080,7 +1085,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
+            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
         }
         m_beads, m_lux = _lux_mocks(lux=False)
         with m_beads, m_lux:
@@ -1091,7 +1096,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
+            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
         }
         m_beads, m_lux = _lux_mocks(beads=False)
         with m_beads, m_lux:
@@ -1102,7 +1107,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "Error: failed to create",
+            "tool_response": _bash_result("Error: failed to create"),
         }
         m_beads, m_lux = _lux_mocks()
         with m_beads, m_lux:
@@ -1113,7 +1118,7 @@ class TestLuxBeadsBoardRefresh:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "git status"},
-            "tool_response": "On branch main",
+            "tool_response": _bash_result("On branch main"),
         }
         m_beads, m_lux = _lux_mocks()
         with m_beads, m_lux:
@@ -1266,7 +1271,7 @@ class TestIsErrorFlag:
             "tool_input": {
                 "command": "bd update biff-abc --status=in_progress",
             },
-            "tool_response": "\u2713 Updated issue: biff-abc",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-abc"),
             "is_error": True,
         }
         m_home, m_wt = _hint_mocks(tmp_path)
