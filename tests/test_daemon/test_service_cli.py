@@ -49,15 +49,26 @@ _REAL_WAIT = PortProbe.wait_until_answering  # captured before any test patches 
 
 
 class _FakeClock:
-    """A clock that advances only when the code under test sleeps."""
+    """A clock that advances only when the code under test sleeps.
+
+    A loop that reads the time without ever sleeping would spin forever, so
+    the clock fails the test after too many reads in a row.
+    """
+
+    _MAX_READS_WITHOUT_SLEEP = 1000
 
     def __init__(self) -> None:
         self._now = 0.0
+        self._reads = 0
 
     def monotonic(self) -> float:
+        self._reads += 1
+        if self._reads > self._MAX_READS_WITHOUT_SLEEP:
+            pytest.fail("the clock was read over and over but never slept")
         return self._now
 
     def sleep(self, seconds: float) -> None:
+        self._reads = 0
         self._now += seconds
 
 
@@ -142,6 +153,14 @@ def live_biffd(home: Path) -> Iterator[int]:
     yield port
     server.shutdown()
     server.server_close()
+
+
+class TestFakeClock:
+    def test_a_loop_that_never_sleeps_fails_instead_of_hanging(self) -> None:
+        clock = _FakeClock()
+        with pytest.raises(pytest.fail.Exception, match="never slept"):
+            while clock.monotonic() < 1.0:
+                pass
 
 
 class TestDaemonInstall:
