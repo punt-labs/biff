@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from unittest.mock import AsyncMock, patch
 
 import nats.errors
-import nkeys
 import pytest
 
 from biff.commands.relay_reach import RelayReach
@@ -70,7 +70,7 @@ class TestNatsConnectionAuthRedaction:
         "failure",
         [
             nats.errors.NoServersError(),
-            nkeys.ErrInvalidSeed(),
+            import_module("nkeys").ErrInvalidSeed(),
             ValueError("nats: invalid url"),
             ConnectionRefusedError(),
         ],
