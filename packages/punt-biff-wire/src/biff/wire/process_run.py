@@ -18,9 +18,8 @@ class ProcessRun:
     never text a user typed, so no shell is involved and nothing is parsed.
     The one process-launch check the repo's linter applies to a variable
     argument list is scoped to this module, so every caller launches through
-    this class instead of repeating the exemption. The exceptions are the
-    ``doctor`` probe, whose layer cannot import this module, and the status
-    line, which passes ``/bin/sh -c`` with the user's own status line setting
+    this class instead of repeating the exemption. The exception is the
+    status line, which passes ``/bin/sh -c`` with the user's own status line setting
     because that setting is a shell command line by definition.
     """
 

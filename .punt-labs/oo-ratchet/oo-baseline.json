@@ -551,10 +551,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/checkout_deployments.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.16,
+    "avg_params": 1.15,
     "max_complexity": 2.0,
-    "avg_complexity": 1.11,
-    "module_size": 98.0,
+    "avg_complexity": 1.05,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -641,10 +641,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/doctor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.73,
     "max_complexity": 6.0,
     "avg_complexity": 3.67,
-    "module_size": 254.0,
+    "module_size": 247.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -661,10 +661,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/enablement_artifacts.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.54,
+    "avg_params": 0.57,
     "max_complexity": 9.0,
-    "avg_complexity": 2.46,
-    "module_size": 101.0,
+    "avg_complexity": 2.43,
+    "module_size": 111.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -675,6 +675,16 @@
     "max_complexity": 7.0,
     "avg_complexity": 3.0,
     "module_size": 52.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/commands/gh_cli.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 21.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -874,7 +884,7 @@
     "avg_params": 1.5,
     "max_complexity": 8.0,
     "avg_complexity": 4.5,
-    "module_size": 58.0,
+    "module_size": 62.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -904,7 +914,7 @@
     "avg_params": 1.0,
     "max_complexity": 6.0,
     "avg_complexity": 4.33,
-    "module_size": 37.0,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3011,10 +3021,10 @@
   },
   "packages/punt-biff-harness/src/biff/harness/deployments_port.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.16,
+    "avg_params": 1.15,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 53.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
