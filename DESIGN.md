@@ -11768,3 +11768,25 @@ exception in `relay_reach.py`: an unlisted error from `nats` would crash
 tool or wire format changed.
 
 **Outcome.** Design 7 to 6, oo 4 to 2, coupling 13 to 9, suppressions 26 to 20.
+
+## DES-128: The Relay Probe Catches What Connecting Can Raise
+
+`RelayReach` (the probe behind `biff doctor`'s relay check) caught every
+`Exception` and carried a `noqa: BLE001`. DES-127 rejected narrowing it: an
+unlisted error from `nats` would crash `biff doctor` instead of reporting the
+relay unreachable.
+
+**New evidence.** Every error `nats.py` raises derives from
+`nats.errors.Error`, and the transport raises `OSError` (timeouts and TLS
+included) or `ValueError` (an unparsable URL or seed); `nkeys` raises its own
+`NkeysError` for a bad seed. Those four cover connecting, so the list is
+complete rather than a guess. A fault outside them is a bug and now surfaces
+instead of reading as "unreachable".
+
+**Decision.** `_CONNECT_FAILURES = (NatsError, NkeysError, OSError, ValueError)`
+replaces the broad catch; the suppression is gone. `nkeys` ships no type
+information, so its class is read off the module with `import_module`.
+
+**Behavior change.** A bug in the connect path (a `RuntimeError`, say) now
+propagates from `biff doctor` instead of reporting the relay unreachable. The
+four connect-failure families still report unreachable.
