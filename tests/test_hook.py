@@ -1031,7 +1031,8 @@ class TestLuxBeadsBoardRefresh:
         with m_beads, m_lux:
             result = handle_post_bash(data)
         assert result is not None
-        assert "/lux:beads" in result
+        assert "`lux beads`" in result
+        assert "/lux:beads" not in result
 
     def test_bd_close_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
         data: dict[str, object] = {
@@ -1044,7 +1045,8 @@ class TestLuxBeadsBoardRefresh:
         with m_beads, m_lux, m_home, m_wt:
             result = handle_post_bash(data)
         assert result is not None
-        assert "/lux:beads" in result
+        assert "`lux beads`" in result
+        assert "/lux:beads" not in result
 
     def test_bd_update_status_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
         data: dict[str, object] = {
@@ -1058,7 +1060,8 @@ class TestLuxBeadsBoardRefresh:
             result = handle_post_bash(data)
         assert result is not None
         assert "/plan" in result  # claim nudge
-        assert "/lux:beads" in result  # lux refresh
+        assert "`lux beads`" in result  # lux refresh
+        assert "/lux:beads" not in result
 
     def test_bd_dep_with_lux_nudges_refresh(self) -> None:
         data: dict[str, object] = {
@@ -1070,7 +1073,8 @@ class TestLuxBeadsBoardRefresh:
         with m_beads, m_lux:
             result = handle_post_bash(data)
         assert result is not None
-        assert "/lux:beads" in result
+        assert "`lux beads`" in result
+        assert "/lux:beads" not in result
 
     def test_no_lux_no_nudge(self) -> None:
         data: dict[str, object] = {

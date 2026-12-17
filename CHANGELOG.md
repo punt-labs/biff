@@ -134,6 +134,9 @@
 
 - `biff write` splits a long message into chunks of up to 512 characters. A
   chunk that began after a split stopped at 511; it now fills to 512.
+- After a `bd` command changes an issue while Lux is on, the hint tells the
+  agent to refresh the board with the `lux beads` command. It named
+  `/lux:beads`, a slash command Lux no longer ships.
 
 ## [1.28.1] - 2026-12-11
 

@@ -182,7 +182,7 @@ _BEAD_MUTATE_RE = re.compile(r"\bbd\s+(create|update|close|dep)\b")
 
 _LUX_BEADS_REFRESH = (
     "Beads state changed. If lux is showing the beads board, "
-    "refresh it now with /lux:beads."
+    "refresh it now with `lux beads`."
 )
 
 
