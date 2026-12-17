@@ -150,7 +150,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/*" = ["S101", "SLF001"]
-"src/biff/__main__.py" = ["PLC0415"]
 # doctor sits in setup_application, which may not import core_adapters, so it
 # launches its own probe.
 "packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
@@ -354,11 +353,13 @@ imports = [
 prefixes = [
     "__main__",
     "cli.runtime",
+    "cli.admin",
     "cli.app",
     "cli.daemon",
     "cli.daemon_doctor",
     "cli.enablement_report",
     "cli.events",
+    "cli.global_options",
     "cli.pump_task",
     "cli.install",
     "cli.key",
@@ -983,7 +984,7 @@ mode = "advise"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
-allow = 1
+allow = 0
 
 [tool.oo-ratchet.goal.oo]
 allow = 0
@@ -992,7 +993,7 @@ allow = 0
 allow = 5
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 19
+allow = 18
 
 [tool.pytest.ini_options]
 minversion = "8.0"

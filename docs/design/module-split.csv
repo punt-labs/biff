@@ -39,11 +39,13 @@ biff.claude_code.statusline,plugins,adapters,punt-biff-claude-code,claude_code,,
 biff.claude_code.warning_claim,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.warning_wording,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.__main__,cli,entry,punt-biff,__main__,,no,the entry module of the biff command stays in the root distribution that installs the command
+biff.cli.admin,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.app,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.daemon,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.daemon_doctor,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.enablement_report,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.events,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli.global_options,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.install,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"

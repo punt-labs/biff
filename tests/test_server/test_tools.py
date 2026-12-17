@@ -298,7 +298,7 @@ class TestBiffEnableToggleTool:
         fn = _get_tool_fn(kai, "biff")
         mcp_result = await fn(action="enable", scope="project")
 
-        with patch("biff.__main__.find_git_root", return_value=cli_repo):
+        with patch("biff.cli.admin.find_git_root", return_value=cli_repo):
             cli_result = CliRunner().invoke(app, ["enable", "--scope", "project"])
 
         assert cli_result.exit_code != 0
@@ -318,7 +318,7 @@ class TestBiffEnableToggleTool:
         await fn(action="enable", scope="project")
 
         # CLI surface.
-        with patch("biff.__main__.find_git_root", return_value=cli_repo):
+        with patch("biff.cli.admin.find_git_root", return_value=cli_repo):
             result = CliRunner().invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code == 0
 

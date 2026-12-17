@@ -142,13 +142,13 @@ class TestVersionCommand:
 
 class TestVersionFlag:
     def test_flag_without_subcommand(self) -> None:
-        with patch("biff.__main__.installed_plugin_version", return_value=None):
+        with patch("biff.cli.admin.installed_plugin_version", return_value=None):
             result = runner.invoke(app, ["--version"])
         assert result.exit_code == 0
         assert result.output.strip() == f"biff {pkg_version('punt-biff')}"
 
     def test_flag_names_plugin_version(self) -> None:
-        with patch("biff.__main__.installed_plugin_version", return_value="9.9.9"):
+        with patch("biff.cli.admin.installed_plugin_version", return_value="9.9.9"):
             result = runner.invoke(app, ["--version"])
         assert result.exit_code == 0
         assert result.output.strip() == (
@@ -156,7 +156,7 @@ class TestVersionFlag:
         )
 
     def test_flag_agrees_with_subcommand(self) -> None:
-        with patch("biff.__main__.installed_plugin_version", return_value="9.9.9"):
+        with patch("biff.cli.admin.installed_plugin_version", return_value="9.9.9"):
             flag = runner.invoke(app, ["--version"])
             sub = runner.invoke(app, ["version"])
         assert flag.output == sub.output
@@ -270,7 +270,7 @@ class TestMcpCommand:
 
 
 class TestEnableCommand:
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_bare_commands_are_local(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -289,7 +289,7 @@ class TestEnableCommand:
         assert (local / "disabled").is_file()
         assert shared.is_file()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_writes_marker(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -301,7 +301,7 @@ class TestEnableCommand:
         config_yaml = repo / ".punt-labs" / "biff" / "config.yaml"
         assert not config_yaml.exists()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_writes_committed_ci_workflow(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -312,7 +312,7 @@ class TestEnableCommand:
         workflow = repo / ".github" / "workflows" / "biff-notify.yml"
         assert workflow.is_file()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_deploys_git_hooks(self, mock_root: MagicMock, tmp_path: Path) -> None:
         """Enable fully activates the clone — the local git hooks land too."""
 
@@ -326,7 +326,7 @@ class TestEnableCommand:
             assert (hooks_dir / name).is_file()
         assert "Git hooks:" in result.output
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_refused_permissions_exit_nonzero(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -340,7 +340,7 @@ class TestEnableCommand:
         assert "biff not enabled" in result.output
         assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_prints_each_rule_and_settings_commit(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -357,7 +357,7 @@ class TestEnableCommand:
             result.output.split()
         )
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_reports_enabled(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -370,13 +370,13 @@ class TestEnableCommand:
         assert ".punt-labs/biff/CLAUDE.md" in result.output
         assert "@.punt-labs/biff/CLAUDE.md import" in result.output
 
-    @patch("biff.__main__.find_git_root", return_value=None)
+    @patch("biff.cli.admin.find_git_root", return_value=None)
     def test_not_in_repo(self, _mock: MagicMock) -> None:
         result = runner.invoke(app, ["enable", "--scope", "project"])
         assert result.exit_code != 0
         assert "Not in a git repository" in result.output
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_unresolvable_hooks_emits_notice_no_success(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -395,7 +395,7 @@ class TestEnableCommand:
         assert "biff enabled" not in result.output
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_idempotent(self, mock_root: MagicMock, tmp_path: Path) -> None:
         repo = _git_init_repo(tmp_path)
         mock_root.return_value = repo
@@ -406,7 +406,7 @@ class TestEnableCommand:
 
 
 class TestDisableCommand:
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_removes_marker(self, mock_root: MagicMock, tmp_path: Path) -> None:
         mock_root.return_value = tmp_path
         marker = tmp_path / ".punt-labs" / "biff" / "enabled"
@@ -417,7 +417,7 @@ class TestDisableCommand:
         assert "disabled" in result.output
         assert not marker.exists()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_removes_committed_ci_workflow(
         self, mock_root: MagicMock, tmp_path: Path
     ) -> None:
@@ -430,7 +430,7 @@ class TestDisableCommand:
         assert result.exit_code == 0
         assert not workflow.exists()
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_removes_git_hooks(self, mock_root: MagicMock, tmp_path: Path) -> None:
         """Disable removes exactly what enable added, including the git hooks."""
 
@@ -447,13 +447,13 @@ class TestDisableCommand:
             assert not (hooks_dir / name).exists()
         assert "Git hooks removed:" in result.output
 
-    @patch("biff.__main__.find_git_root", return_value=None)
+    @patch("biff.cli.admin.find_git_root", return_value=None)
     def test_not_in_repo(self, _mock: MagicMock) -> None:
         result = runner.invoke(app, ["disable", "--scope", "project"])
         assert result.exit_code != 0
         assert "Not in a git repository" in result.output
 
-    @patch("biff.__main__.find_git_root")
+    @patch("biff.cli.admin.find_git_root")
     def test_idempotent(self, mock_root: MagicMock, tmp_path: Path) -> None:
         mock_root.return_value = tmp_path
         runner.invoke(app, ["disable", "--scope", "project"])
@@ -907,7 +907,7 @@ class TestInstallLeavesRepoAlone:
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
         monkeypatch.setattr("shutil.which", no_claude)
-        monkeypatch.setattr("biff.__main__.find_git_root", repo_root)
+        monkeypatch.setattr("biff.cli.admin.find_git_root", repo_root)
 
         result = runner.invoke(app, ["install"])
 
@@ -942,7 +942,7 @@ class TestInstallLeavesRepoAlone:
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
         monkeypatch.setattr("shutil.which", has_claude)
         monkeypatch.setattr("subprocess.run", plugin_ok)
-        monkeypatch.setattr("biff.__main__.find_git_root", repo_root)
+        monkeypatch.setattr("biff.cli.admin.find_git_root", repo_root)
 
         result = runner.invoke(app, ["install"])
 
@@ -971,7 +971,7 @@ class TestUninstallRemovesGitHooks:
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
         monkeypatch.setattr("shutil.which", no_claude)
-        monkeypatch.setattr("biff.__main__.find_git_root", repo_root)
+        monkeypatch.setattr("biff.cli.admin.find_git_root", repo_root)
 
         result = runner.invoke(app, ["uninstall"])
 

@@ -1239,7 +1239,7 @@ class TestStatuslineCommandKeepsColour:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            "biff.claude_code.statusline.run_statusline",
+            "biff.cli.admin.run_statusline",
             lambda: "\033[1;31mwall\033[0m",
         )
         result = runner.invoke(app, ["statusline"])
