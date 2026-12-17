@@ -941,3 +941,4 @@
 {"ts":"2026-12-16T23:44:55Z","commit":"bbe91d3b","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-16T23:57:07Z","commit":"10ba2b53","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-17T00:16:41Z","commit":"b3e4b1bd","source":null,"files_scored":446,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"packages/punt-biff-harness/src/biff/harness/rollback/__init__.py":{"max_lcom":[0.714,0.4],"avg_lcom":[0.714,0.2]}}}
+{"ts":"2026-12-17T00:18:11Z","commit":"26e45b9f","source":null,"files_scored":446,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"packages/punt-biff-mcp/src/biff/mcp/daemon_descriptions.py":{"max_lcom":[0.763,0.673],"avg_lcom":[0.763,0.268]}}}
