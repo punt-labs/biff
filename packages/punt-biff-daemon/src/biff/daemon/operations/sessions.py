@@ -16,31 +16,27 @@ from biff.daemon.domain.run_ledger import RunLedger
 from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.domain.tasks import spawn_supervised
 from biff.daemon.operations.attachment import Attachment
-from biff.daemon.operations.cli_context import CliContext
-from biff.daemon.operations.heartbeat import Heartbeat
-from biff.daemon.operations.orgs import OrgRepos
-from biff.daemon.operations.presence import PresenceRow
-from biff.daemon.operations.push_feed import PushFeed
 from biff.daemon.operations.session_hold import SessionHold, SessionLife
-from biff.daemon.operations.talk_channel import TalkChannel
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
-from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Sequence
     from contextlib import AbstractAsyncContextManager
 
-    from biff.daemon.domain.relay_port import Relay
+    from biff.daemon.operations.cli_context import CliContext
     from biff.daemon.operations.harness_record_port import HarnessRecordStore
+    from biff.daemon.operations.heartbeat import Heartbeat
+    from biff.daemon.operations.orgs import OrgRepos
+    from biff.daemon.operations.presence import PresenceRow
+    from biff.daemon.operations.push_feed import PushFeed
     from biff.daemon.operations.relays import RelayPool, RelayTarget, ResolvedSession
-    from biff.daemon.operations.stamp_reader import StampReader
+    from biff.daemon.operations.session_registrar import SessionRegistrar
+    from biff.daemon.operations.talk_channel import TalkChannel
     from biff.wire.frame_client import Hello
     from biff.wire.models import Message
 
 __all__ = ["Session", "SessionStatus", "SessionTable"]
-
-_TALK_CHECK_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -81,19 +77,14 @@ class Session:
     )
 
     @dataclass(frozen=True, slots=True)
-    class Rows:
-        """What a session keeps current: its presence, orgs and activity stamp."""
+    class Parts:
+        """What a session is built from: its rows, subscriptions and heartbeat."""
 
         presence: PresenceRow
         orgs: OrgRepos
-        stamp: StampReader
-
-    @dataclass(frozen=True, slots=True)
-    class Pace:
-        """How often a session's timers run."""
-
-        heartbeat: float
-        org_refresh: float
+        talk: TalkChannel
+        push: PushFeed
+        pulse: Heartbeat
 
     _session_id: str
     _cwd: str
@@ -117,8 +108,7 @@ class Session:
         hello: Hello,
         target: RelayTarget,
         context: CliContext,
-        rows: Rows,
-        heartbeat_interval: float,
+        parts: Parts,
     ) -> Self:
         """Create the record of the session *hello* registered."""
         session_id = hello.session_id
@@ -127,66 +117,18 @@ class Session:
         self._cwd = hello.cwd
         self._target = target
         self._context = context
-        self._presence = rows.presence
-        self._orgs = rows.orgs
+        self._presence = parts.presence
+        self._orgs = parts.orgs
         self._outbox = Outbox(retains=context.relay.consumes_on_fetch)
-        self._talk = TalkChannel(
-            relay=context.relay,
-            session_key=context.session_key,
-            talk=context.talk,
-            interval=min(heartbeat_interval, _TALK_CHECK_SECONDS),
-        )
-        self._push = PushFeed.of(context, min(heartbeat_interval, _TALK_CHECK_SECONDS))
+        self._talk = parts.talk
+        self._push = parts.push
         self._runs = RunLedger(hello.main_agent_id)
         self._attachments = set()
-        self._pulse = Heartbeat(
-            context.relay, context.session_key, rows.stamp, heartbeat_interval
-        )
+        self._pulse = parts.pulse
         self._beat = None
         self._hold = SessionHold()
         self._life = SessionLife()
         return self
-
-    @classmethod
-    async def register(
-        cls,
-        hello: Hello,
-        resolved: ResolvedSession,
-        relay: Relay,
-        stamp: StampReader,
-        pace: Pace,
-    ) -> Self:
-        """Create the session *hello* names and make sure the relay lists it.
-
-        An existing relay row (left by an earlier daemon run) is kept and its
-        liveness refreshed; a missing one is created.
-        """
-        config = resolved.config
-        routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
-        presence = PresenceRow(relay, config, routing, hello.cwd)
-        row = await presence.ensure()
-        orgs = OrgRepos(relay, config.orgs, pace.org_refresh)
-        await orgs.refresh()
-        context = CliContext(
-            relay=relay,
-            config=config,
-            session_key=presence.key,
-            user=config.user,
-            tty=routing.routing_id,
-            tty_name=row.tty_name,
-            org_repos=orgs.current,
-            repo_root=resolved.repo_root,
-            roles=resolved.roles,
-            keys=resolved.keys,
-            activation=resolved.activation,
-        )
-        return cls(
-            hello=hello,
-            target=resolved.target,
-            context=context,
-            rows=cls.Rows(presence, orgs, stamp),
-            heartbeat_interval=pace.heartbeat,
-        )
 
     @property
     def session_id(self) -> str:
@@ -384,17 +326,15 @@ class SessionTable:
     """Every session the daemon holds, get-or-create by session id and role."""
 
     __slots__ = (
-        "_interval",
         "_locks",
-        "_org_interval",
         "_records",
+        "_registrar",
         "_sessions",
         "_sink",
         "_users",
     )
 
-    _interval: float
-    _org_interval: float
+    _registrar: SessionRegistrar
     _records: HarnessRecordStore
     _sink: Callable[[Session, Sequence[Message]], object] | None
     _sessions: dict[SessionKey, Session]
@@ -404,17 +344,15 @@ class SessionTable:
     def __new__(
         cls,
         *,
-        heartbeat_interval: float,
-        org_refresh_interval: float,
+        registrar: SessionRegistrar,
         records: HarnessRecordStore,
     ) -> Self:
-        """Create an empty table whose sessions run their timers at these intervals.
+        """Create an empty table whose new sessions *registrar* registers.
 
         *records* keeps each harness session from its hello to its end.
         """
         self = super().__new__(cls)
-        self._interval = heartbeat_interval
-        self._org_interval = org_refresh_interval
+        self._registrar = registrar
         self._records = records
         self._sink = None
         self._sessions = {}
@@ -460,12 +398,11 @@ class SessionTable:
                     hello, keep=key.role != CLI_ROLE and not restoring
                 ):
                     try:
-                        session = await Session.register(
+                        session = await self._registrar.register(
                             hello,
                             resolved,
                             relay,
                             self._records.activity_stamp(hello.session_id),
-                            Session.Pace(self._interval, self._org_interval),
                         )
                     except Exception as exc:
                         # A closed pool refuses here as relay_closed.

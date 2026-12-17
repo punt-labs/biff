@@ -221,6 +221,7 @@
   "biff.daemon.operations.session_hold": "daemon_application",
   "biff.daemon.operations.session_host": "daemon_application",
   "biff.daemon.operations.session_methods": "daemon_application",
+  "biff.daemon.operations.session_registrar": "daemon_application",
   "biff.daemon.operations.session_registry": "daemon_application",
   "biff.daemon.operations.session_restore": "daemon_application",
   "biff.daemon.operations.session_standing": "daemon_application",

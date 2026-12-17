@@ -1,10 +1,10 @@
 {
-  "total": 13,
+  "total": 12,
   "by_category": {
     "noqa": 4,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 1,
+    "pyright_ignore": 0,
     "file_level": 1,
     "per_file_ignores": 7
   },
@@ -23,9 +23,6 @@
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
       "noqa": 1
     },
-    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
-      "pyright_ignore": 1
-    },
     "**/tests/*": {
       "per_file_ignores": 2
     },
@@ -42,5 +39,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T01:13:00Z"
+  "updated_at": "2026-12-17T01:29:41Z"
 }

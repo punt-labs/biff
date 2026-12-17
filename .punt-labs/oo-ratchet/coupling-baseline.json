@@ -1284,8 +1284,8 @@
     "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.9,
-    "avg_lcom": 0.9
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/commands.py": {
     "efferent_coupling": 10.0,
@@ -1546,6 +1546,13 @@
     "max_lcom": 0.333,
     "avg_lcom": 0.333
   },
+  "packages/punt-biff-daemon/src/biff/daemon/operations/session_registrar.py": {
+    "efferent_coupling": 9.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_registry.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
@@ -1582,7 +1589,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
-    "efferent_coupling": 16.0,
+    "efferent_coupling": 9.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.652,
@@ -1897,7 +1904,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.429,

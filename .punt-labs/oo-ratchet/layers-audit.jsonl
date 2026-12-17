@@ -262,3 +262,4 @@
 {"ts":"2026-12-17T01:00:24Z","commit":"3a40b239","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
 {"ts":"2026-12-17T01:10:54Z","commit":"7d44aa2c","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
 {"ts":"2026-12-17T01:12:57Z","commit":"3cccee33","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
+{"ts":"2026-12-17T01:29:38Z","commit":"c457ed81","source":null,"modules_scanned":448,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"],"biff.daemon.operations.session_registrar":["daemon_domain","daemon_application"]}}

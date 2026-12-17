@@ -635,6 +635,7 @@ prefixes = [
     "daemon.operations.session_hold",
     "daemon.operations.session_host",
     "daemon.operations.session_methods",
+    "daemon.operations.session_registrar",
     "daemon.operations.session_restore",
     "daemon.operations.session_standing",
     "daemon.operations.session_sweep",
@@ -987,10 +988,10 @@ allow = 1
 allow = 0
 
 [tool.oo-ratchet.goal.coupling]
-allow = 3
+allow = 0
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 13
+allow = 12
 
 [tool.pytest.ini_options]
 minversion = "8.0"

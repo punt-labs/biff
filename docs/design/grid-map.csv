@@ -221,6 +221,7 @@ biff.daemon.operations.session_fetch,daemon,application,no,
 biff.daemon.operations.session_hold,daemon,application,no,
 biff.daemon.operations.session_host,daemon,application,no,
 biff.daemon.operations.session_methods,daemon,application,no,
+biff.daemon.operations.session_registrar,daemon,application,no,
 biff.daemon.operations.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.daemon.operations.session_restore,daemon,application,no,
 biff.daemon.operations.session_standing,daemon,application,no,

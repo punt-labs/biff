@@ -9,7 +9,7 @@ import pytest
 from biff.daemon.domain.params import Params
 from biff.daemon.domain.refusal import RefusalError
 from biff.daemon.operations.methods import Methods
-from biff.daemon.operations.sessions import SessionTable
+from biff.daemon.operations.session_registrar import SessionRegistrar
 from biff.daemon.stores.harness_records import HarnessRecords
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_store import CliSessionStore
@@ -66,10 +66,9 @@ def test_refusals_carry_the_invalid_params_code() -> None:
 
 
 def test_every_command_object_is_a_method(tmp_path: Path) -> None:
-    live = SessionTable(
-        heartbeat_interval=1.0,
-        org_refresh_interval=1.0,
-        records=HarnessRecords(tmp_path / "harness-sessions"),
+    live = SessionRegistrar.table(
+        SessionRegistrar.Pace(1.0, 1.0),
+        HarnessRecords(tmp_path / "harness-sessions"),
     )
     methods = Methods(CliSessionStore(tmp_path), live, annotate_status=lambda r: r)
     assert set(methods.names) == {
