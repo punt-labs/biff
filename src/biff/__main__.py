@@ -23,39 +23,26 @@ import logging
 import os
 import warnings
 from collections.abc import Awaitable, Callable
-from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from biff.cli.admin import AdminCommands
 from biff.cli.app import build_app
 from biff.cli.daemon import Answer, DaemonCommand, Delivery, ResultPrinter
+from biff.cli.global_options import GlobalOptions
 from biff.cli.key import KeyCli
 from biff.cli.repl import ReplSession
 from biff.cli.runtime import CliInvocation
 from biff.cli.talk import TalkConversation
 from biff.cli.watch import WatchCommand
 from biff.client.environment import ClientEnvironment
-from biff.commands.doctor import installed_plugin_version
 from biff.commands.safe_lines import SafeLines
 from biff.daemon.app.cli_direct_wall import DirectWall
-from biff.wire.git_root import find_git_root
 from biff.wire.marker_paths import Scope
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Global flags
-#
-# Global flags (--json, --verbose, --quiet) go before the subcommand,
-# following beads convention: ``biff --json who``, not ``biff who --json``.
-# ---------------------------------------------------------------------------
-
-_json_output = False
-_quiet_output = False
-_user_override: str | None = None
-_session_ref: str | None = None
 
 
 def _print_json(data: object) -> None:
@@ -91,80 +78,26 @@ session_app = typer.Typer(help="Create, list, select and end named CLI sessions.
 app.add_typer(session_app, name="session")
 
 
-def _versions() -> tuple[str, str | None]:
-    """Return (PyPI package version, plugin version or None if no plugin)."""
-    return pkg_version("punt-biff"), installed_plugin_version()
-
-
-def _version_line(ver: str, plugin: str | None) -> str:
-    if plugin is None:
-        return f"biff {ver}"
-    return f"biff {ver} (plugin {plugin})"
-
-
-def _print_version_and_exit(*, value: bool) -> None:
-    if value:
-        typer.echo(_version_line(*_versions()))
-        raise typer.Exit
-
-
 @app.callback(invoke_without_command=True)
-def main(
-    ctx: typer.Context,
-    *,
-    json_flag: Annotated[
-        bool, typer.Option("--json", help="Output JSON instead of human-readable text.")
-    ] = False,
-    verbose: Annotated[
-        bool, typer.Option("--verbose", "-v", help="Debug logging to stderr.")
-    ] = False,
-    quiet: Annotated[
-        bool, typer.Option("--quiet", "-q", help="Suppress product command output.")
-    ] = False,
-    user: Annotated[
-        str | None, typer.Option("--user", help="Run as this user.")
-    ] = None,
-    session: Annotated[
-        str | None,
-        typer.Option(
-            "--session",
-            "-s",
-            envvar="BIFF_SESSION",
-            help="Run as this session (name or id). Never creates one.",
-        ),
-    ] = None,
-    no_telemetry: Annotated[
-        bool,
-        typer.Option("--no-telemetry", help="Disable usage capture for this process."),
-    ] = False,
-    version_flag: Annotated[
-        bool,
-        typer.Option(
-            "--version",
-            help="Print the package and plugin versions and exit.",
-            callback=_print_version_and_exit,
-            is_eager=True,
-        ),
-    ] = False,
-) -> None:
+def main(ctx: typer.Context, **values: object) -> None:
     """Biff: team communication for software engineers."""
-    # The eager option callback already printed and exited when set.
-    del version_flag
-    if verbose and quiet:
-        raise typer.BadParameter("--verbose and --quiet are mutually exclusive.")
+    options = GlobalOptions.from_values(values)
+    options.store(ctx)
 
-    global _json_output, _quiet_output, _user_override, _session_ref
-    _json_output = json_flag
-    _quiet_output = quiet
-    _user_override = user
-    _session_ref = session or None
-
-    CliInvocation(verbose, no_telemetry, user).configure(ctx)
+    CliInvocation(options.verbose, options.no_telemetry, options.user).configure(ctx)
     _suppress_nats_noise()
 
     if ctx.invoked_subcommand is None:
-        CliInvocation.validate_repl_output(json_output=json_flag, quiet_output=quiet)
-        asyncio.run(_repl())
+        CliInvocation.validate_repl_output(
+            json_output=options.json_output, quiet_output=options.quiet
+        )
+        asyncio.run(_repl(options))
+
+
+# Typer reads the root flags from this signature, not from ``main``'s own.
+main.__dict__["__signature__"] = GlobalOptions.signature(
+    AdminCommands.print_version_and_exit
+)
 
 
 # ---------------------------------------------------------------------------
@@ -172,10 +105,10 @@ def main(
 # ---------------------------------------------------------------------------
 
 
-async def _repl() -> None:
+async def _repl(options: GlobalOptions) -> None:
     """Run the interactive prompt as a client of biffd."""
     try:
-        command = DaemonCommand.for_this_process(_user_override, _session_ref)
+        command = DaemonCommand.for_this_process(options.user, options.session)
         await ReplSession.interactive(command)
     except KeyboardInterrupt:
         typer.echo()
@@ -189,6 +122,7 @@ async def _repl() -> None:
 
 
 def _run(
+    ctx: typer.Context,
     call: Callable[[DaemonCommand], Awaitable[Answer]],
     *,
     user: str | None = None,
@@ -202,23 +136,25 @@ def _run(
     def make(invocation_user: str | None, session: str | None) -> DaemonCommand:
         return DaemonCommand.for_this_process(user or invocation_user, session, repo)
 
-    _drive(call, make)
+    _drive(ctx, call, make)
 
 
 def _drive[C](
+    ctx: typer.Context,
     call: Callable[[C], Awaitable[Delivery]],
     make: Callable[[str | None, str | None], C],
 ) -> None:
     """Build the command with *make*, run *call* on it, and print the result."""
+    options = GlobalOptions.from_context(ctx)
 
     async def _inner() -> None:
         try:
-            answer = await call(make(_user_override, _session_ref))
+            answer = await call(make(options.user, options.session))
             await answer.deliver(
-                ResultPrinter(json_output=_json_output, quiet=_quiet_output)
+                ResultPrinter(json_output=options.json_output, quiet=options.quiet)
             )
         except DaemonCommand.FAILURES as exc:
-            if _json_output:
+            if options.json_output:
                 _print_json({"error": str(exc)})
             else:
                 SafeLines.failed(exc)
@@ -230,61 +166,66 @@ def _drive[C](
 
 
 @app.command()
-def who() -> None:
+def who(ctx: typer.Context) -> None:
     """List active team members and what they're working on."""
-    _run(lambda d: d.call("who"))
+    _run(ctx, lambda d: d.call("who"))
 
 
 @app.command()
 def finger(
+    ctx: typer.Context,
     user: Annotated[str, typer.Argument(help="User to query, e.g. kai or kai:tty1")],
 ) -> None:
     """Check what a user is working on and their availability."""
-    _run(lambda d: d.call("finger", user=user))
+    _run(ctx, lambda d: d.call("finger", user=user))
 
 
 @app.command("write")
 def write_cmd(
+    ctx: typer.Context,
     to: Annotated[str, typer.Argument(help="Recipient, e.g. kai or kai:tty1")],
     message: Annotated[str, typer.Argument(help="Message to send (auto-splits)")],
 ) -> None:
     """Send a message to a teammate's inbox."""
-    _run(lambda d: d.call("write", to=to, message=message))
+    _run(ctx, lambda d: d.call("write", to=to, message=message))
 
 
 @app.command("read")
-def read_cmd() -> None:
+def read_cmd(ctx: typer.Context) -> None:
     """Check inbox for new messages. Marks all as read."""
-    _run(lambda d: d.call("read"))
+    _run(ctx, lambda d: d.call("read"))
 
 
 @app.command()
 def plan(
+    ctx: typer.Context,
     message: Annotated[str, typer.Argument(help="What you're working on")] = "",
     *,
     clear: Annotated[bool, typer.Option("--clear", help="Clear plan")] = False,
 ) -> None:
     """Set what you're currently working on."""
     if clear:
-        _run(lambda d: d.plan(""))
+        _run(ctx, lambda d: d.plan(""))
     elif not message:
         typer.echo("Usage: biff plan <message> | biff plan --clear", err=True)
         raise typer.Exit(code=1)
     else:
-        _run(lambda d: d.plan(message))
+        _run(ctx, lambda d: d.plan(message))
 
 
 @app.command("last")
 def last_cmd(
+    ctx: typer.Context,
     user: Annotated[str, typer.Argument(help="Filter by user (optional)")] = "",
     count: Annotated[int, typer.Option(help="Number of entries")] = 25,
 ) -> None:
     """Show session login/logout history."""
-    _run(lambda d: d.call("last", user=user, count=count))
+    _run(ctx, lambda d: d.call("last", user=user, count=count))
 
 
 @app.command("wall")
 def wall_cmd(
+    ctx: typer.Context,
     message: Annotated[str, typer.Argument(help="Broadcast message")] = "",
     duration: Annotated[str, typer.Option(help="Duration (e.g. 30m, 2h, 1d)")] = "",
     *,
@@ -294,43 +235,50 @@ def wall_cmd(
     if ClientEnvironment.carries_relay_settings(os.environ):
         # A CI runner: no session, no inbox, no daemon, relay handed in explicitly.
         _drive(
+            ctx,
             lambda d: d.wall(message, duration, clear=clear),
             DirectWall.for_this_process,
         )
     else:
-        _run(lambda d: d.call("wall", message=message, duration=duration, clear=clear))
+        _run(
+            ctx,
+            lambda d: d.call("wall", message=message, duration=duration, clear=clear),
+        )
 
 
 @app.command()
 def mesg(
+    ctx: typer.Context,
     enabled: Annotated[
         str,
         typer.Argument(help="on/off (or y/n) to accept or block messages"),
     ],
 ) -> None:
     """Control message reception (on/off/y/n)."""
-    _run(lambda d: d.call("mesg", value=enabled))
+    _run(ctx, lambda d: d.call("mesg", value=enabled))
 
 
 @app.command("tty")
 def tty_cmd(
+    ctx: typer.Context,
     name: Annotated[str, typer.Argument(help="Session name (optional)")] = "",
 ) -> None:
     """Name the current CLI session."""
-    _run(lambda d: d.tty(name))
+    _run(ctx, lambda d: d.tty(name))
 
 
 @app.command()
-def status() -> None:
+def status(ctx: typer.Context) -> None:
     """Show connection state, session info, and pending messages."""
-    _run(lambda d: d.call("status"))
+    _run(ctx, lambda d: d.call("status"))
 
 
 @app.command()
-def watch() -> None:
+def watch(ctx: typer.Context) -> None:
     """Print one JSON line per arrival summary (mail, wall) until interrupted."""
+    options = GlobalOptions.from_context(ctx)
     raise typer.Exit(
-        code=asyncio.run(WatchCommand.watch_this_process(_user_override, _session_ref))
+        code=asyncio.run(WatchCommand.watch_this_process(options.user, options.session))
     )
 
 
@@ -344,6 +292,7 @@ app.add_typer(KeyCli.on_this_machine().typer_app(), name="key")
 
 @session_app.command("new")
 def session_new(
+    ctx: typer.Context,
     tty: Annotated[
         str | None,
         typer.Option("--tty", help="Exact session name; errors if taken."),
@@ -358,11 +307,12 @@ def session_new(
     ] = None,
 ) -> None:
     """Create a session and make it this repo's default."""
-    _run(lambda d: d.session_new(tty or ""), user=as_user, repo=repo)
+    _run(ctx, lambda d: d.session_new(tty or ""), user=as_user, repo=repo)
 
 
 @session_app.command("ls")
 def session_ls(
+    ctx: typer.Context,
     *,
     all_flag: Annotated[
         bool,
@@ -370,23 +320,25 @@ def session_ls(
     ] = False,
 ) -> None:
     """List this host's sessions."""
-    _run(lambda d: d.session_ls(include_ended=all_flag))
+    _run(ctx, lambda d: d.session_ls(include_ended=all_flag))
 
 
 @session_app.command("use")
 def session_use(
+    ctx: typer.Context,
     name: Annotated[str, typer.Argument(help="Session name or id")],
 ) -> None:
     """Make a session this repo's default without attaching to it."""
-    _run(lambda d: d.session_use(name))
+    _run(ctx, lambda d: d.session_use(name))
 
 
 @session_app.command("end")
 def session_end(
+    ctx: typer.Context,
     name: Annotated[str, typer.Argument(help="Session name or id")],
 ) -> None:
     """End a session; its unread mail moves to your user mailbox."""
-    _run(lambda d: d.session_end(name))
+    _run(ctx, lambda d: d.session_end(name))
 
 
 # ---------------------------------------------------------------------------
@@ -395,35 +347,24 @@ def session_end(
 
 
 @app.command("version")
-def version() -> None:
+def version(ctx: typer.Context) -> None:
     """Print the biff version."""
-    ver, plugin = _versions()
-    if _json_output:
-        _print_json({"version": ver, "plugin_version": plugin})
+    if GlobalOptions.from_context(ctx).json_output:
+        _print_json(AdminCommands.version_payload())
         return
-    typer.echo(_version_line(ver, plugin))
+    typer.echo(AdminCommands.version_line())
 
 
 @app.command("install-statusline")
 def install_statusline() -> None:
     """Install biff into Claude Code's status bar."""
-    from biff.claude_code.statusline import install as do_install
-
-    result = do_install()
-    typer.echo(result.message)
-    if not result.installed:
-        raise typer.Exit(code=1)
+    AdminCommands.install_statusline()
 
 
 @app.command("uninstall-statusline")
 def uninstall_statusline() -> None:
     """Remove biff from Claude Code's status bar."""
-    from biff.claude_code.statusline import uninstall as do_uninstall
-
-    result = do_uninstall()
-    typer.echo(result.message)
-    if not result.uninstalled:
-        raise typer.Exit(code=1)
+    AdminCommands.uninstall_statusline()
 
 
 @app.command()
@@ -449,14 +390,8 @@ def enable(
     Bare enable changes only ignored checkout files. Use --scope project
     to write shared settings and deploy CI and Git hooks.
     """
-    repo_root = find_git_root(start)
-    if repo_root is None:
-        raise SystemExit("Not in a git repository. Run this from inside a repo.")
-
-    from biff.cli.enablement_report import EnablementReport
-
-    EnablementReport.enable(
-        repo_root,
+    AdminCommands.enable(
+        start,
         scope,
         refresh=refresh,
         clear_opt_out=clear_opt_out,
@@ -481,119 +416,36 @@ def disable(
     Bare disable affects only this checkout, leaving project settings,
     hooks, and CI workflow intact. Use --scope project to remove shared activation.
     """
-    repo_root = find_git_root(start)
-    if repo_root is None:
-        raise SystemExit("Not in a git repository. Run this from inside a repo.")
-
-    from biff.cli.enablement_report import EnablementReport
-
-    EnablementReport.disable(repo_root, scope, opt_out=opt_out)
-
-
-_PLUGIN_ID = "biff@punt-labs"
-
-
-def _remove_repo_git_hooks() -> None:
-    """Remove biff's git hooks from the current clone's ``.git/hooks/``.
-
-    Skips silently outside a git repo.
-    """
-    from biff.commands.git_hooks import remove_git_hooks
-
-    repo_root = find_git_root()
-    if repo_root is None:
-        return
-    hooks = remove_git_hooks(repo_root)
-    if hooks:
-        typer.echo(f"Git hooks removed: {', '.join(hooks)}")
+    AdminCommands.disable(start, scope, opt_out=opt_out)
 
 
 @app.command("install")
 def install_cmd() -> None:
     """Install biff via the punt-labs marketplace (machine scope; no repo writes)."""
-    import shutil
-
-    from biff.cli.install import MachineScope
-    from biff.wire.supervision.runner import Supervisor
-
-    # A failed service install must not strand the plugin: nothing uses biffd yet.
-    service_failed = MachineScope.provision()
-
-    claude = shutil.which("claude")
-    if not claude:
-        # CLI-only install is a SUCCESS, not a partial failure: the biff CLI
-        # and MCP server are installed; only the Claude Code plugin is skipped
-        # (install-cli-only.md, matching install.sh's --no-plugin path). No
-        # "restart Claude Code" line — there's no plugin.
-        typer.echo("Installed (CLI-only). Claude Code not found; plugin step skipped.")
-        raise typer.Exit(code=int(service_failed))
-
-    code = Supervisor.run_visible(
-        claude, "plugin", "install", _PLUGIN_ID, "--scope", "user"
-    )
-    # Bitwise or: a claude killed by a signal has a negative return code.
-    if code | service_failed:
-        raise typer.Exit(code=1)
-    typer.echo("Installed. Restart Claude Code to activate.")
+    AdminCommands.install_plugin()
 
 
 @app.command()
-def doctor() -> None:
+def doctor(ctx: typer.Context) -> None:
     """Check biff installation health."""
-    from biff.cli.daemon_doctor import DaemonDiagnostics
-
-    code = DaemonDiagnostics(CliInvocation.plugin_registry(), _user_override).run()
-    if code != 0:
-        raise typer.Exit(code=code)
+    AdminCommands.doctor(GlobalOptions.from_context(ctx).user)
 
 
 @app.command("uninstall")
 def uninstall_cmd() -> None:
     """Uninstall biff: remove the plugin and this clone's git hooks."""
-    import shutil
-
-    from biff.cli.install import MachineScope
-    from biff.wire.supervision.runner import Supervisor
-
-    plugin_failed = False
-    claude = shutil.which("claude")
-    if claude:
-        uninstall_args = (claude, "plugin", "uninstall", _PLUGIN_ID, "--scope", "user")
-        plugin_failed = Supervisor.run_visible(*uninstall_args) != 0
-    else:
-        typer.echo("claude CLI not found; skipping plugin uninstall.")
-
-    # Per-clone git hooks (deployed by `biff enable --scope project`) are
-    # local machinery, so uninstall removes them for this clone. The committed
-    # marker/CI workflow are repo policy — left untouched. Project disable
-    # removes those as well as this clone's hooks.
-    _remove_repo_git_hooks()
-    plugin_failed |= MachineScope.deprovision()
-
-    if plugin_failed:
-        # Surface the plugin failure — but only after the cleanup above ran.
-        typer.echo("Warning: a removal step failed (see above).")
-        raise typer.Exit(code=1)
-    if claude is None:
-        # Mirror install's CLI-only messaging: never imply the plugin was
-        # removed when there was no `claude` to remove it.
-        typer.echo(
-            "Uninstalled (CLI-only). Claude Code not found; plugin was not removed."
-        )
-    else:
-        typer.echo("Uninstalled.")
+    AdminCommands.uninstall_plugin()
 
 
 @app.command()
 def statusline() -> None:
     """Output status bar text (called by Claude Code)."""
-    from biff.claude_code.statusline import run_statusline
-
-    typer.echo(run_statusline(), color=True)
+    AdminCommands.statusline()
 
 
 @app.command()
 def talk(
+    ctx: typer.Context,
     to: Annotated[
         str,
         typer.Argument(help="User to talk to, e.g. jmf-pobox:tty2"),
@@ -609,9 +461,10 @@ def talk(
     conversation: type a line and press Enter to send, ``end`` or Ctrl+C to hang
     up.  biffd holds the conversation, so it survives this process.
     """
+    options = GlobalOptions.from_context(ctx)
     talked = True  # a Ctrl+C before the talk is refused is a normal end
     try:
-        command = DaemonCommand.for_this_process(_user_override, _session_ref)
+        command = DaemonCommand.for_this_process(options.user, options.session)
         talked = asyncio.run(TalkConversation.alone(command, to, message))
     except KeyboardInterrupt:
         typer.echo("\nTalk session ended.")

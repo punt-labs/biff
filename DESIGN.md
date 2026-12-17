@@ -11921,3 +11921,40 @@ Moving `SessionTable` to its own module: `Session`'s LCOM then stands alone in
 
 **Behavior changes.** None for users. An unchanged org-repo set or tty name
 returns the same `CliContext`.
+
+## DES-132: The Root Flags Live in `GlobalOptions`, Not in Module State
+
+**Date:** 2026-12-16
+**Status:** SETTLED
+**Topic:** The root command in `biff.__main__`: eight parameters on the root
+callback (the last design gap), four module-level variables the callback wrote
+and every subcommand read, and a per-file `PLC0415` ignore for lazy imports.
+
+**Decisions.**
+
+1. **`GlobalOptions` owns the root flags.** `biff.cli.global_options` holds a
+   frozen value (`json_output`, `verbose`, `quiet`, `user`, `session`,
+   `no_telemetry`). The root callback builds it with `from_values`, which also
+   refuses `--verbose` with `--quiet`, and stores it on the click root context.
+   Each subcommand reads it with `from_context`; no module state remains.
+2. **Typer reads the flags from `GlobalOptions.signature`.** Typer builds one
+   click option per callback parameter, so the callback itself takes
+   `**values`; `main.__signature__` presents the seven options and the context.
+   `biff --help` still lists every flag, and tests pin the help text, the
+   defaults, `BIFF_SESSION` and each flag's route to the code that reads it. The
+   real parameter count is unchanged; the flag definitions now sit next to the
+   class that reads them.
+3. **`AdminCommands` holds the install, enable, doctor and version
+   subcommands**, so `__main__` keeps the daemon-backed commands only. The
+   top-level lazy imports are gone with them.
+
+**Rejected.** Dropping a flag to get under the parameter cap: every flag is
+documented behavior. Keeping the module variables: subcommands read hidden
+state that tests had to patch, and the root callback was the only code that
+could set it.
+
+**Behavior changes.** None. Flags, help text, environment variable and exit
+codes are unchanged.
+
+**Outcome.** Design 1 to 0. Suppressions 8 to 7. Layers 0, oo 0 and coupling 0
+are unchanged.
