@@ -157,7 +157,6 @@ ignore = [
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py" = ["PLC0415"]
-"packages/punt-biff-claude-code/src/biff/claude_code/hints.py" = ["PLC0415"]
 "packages/punt-biff-claude-code/src/biff/claude_code/hook.py" = ["PLC0415"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -467,6 +466,7 @@ prefixes = [
     "wire.logging_config",
     "wire.marker_paths",
     "wire.models",
+    "wire.plan_text",
     "wire.nostr_bech32",
     "wire.presence_liveness",
     "wire.relay_config_error",
@@ -992,7 +992,7 @@ allow = 0
 allow = 5
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 19
+allow = 18
 
 [tool.pytest.ini_options]
 minversion = "8.0"

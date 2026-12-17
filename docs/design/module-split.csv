@@ -399,6 +399,7 @@ biff.wire.nostr_attest,core,domain,punt-biff-wire,wire,S,yes,the daemon signs ev
 biff.wire.nostr_bech32,core,domain,punt-biff-wire,wire,CDMPS,yes,pure rules or types used by the daemon and by clients
 biff.wire.nostr_crypto,core,domain,punt-biff-wire,wire,S,yes,the daemon signs events with it and the command line's key store verifies with it
 biff.wire.nostr_directory,core,adapters,punt-biff-wire,wire,CD,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
+biff.wire.plan_text,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules or types used by the daemon and by clients
 biff.wire.presence_liveness,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.wire.process_run,core,adapters,punt-biff-wire,wire,CDLMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"
 biff.wire.relay_config,core,adapters,punt-biff-wire,wire,CDMPS,yes,"adapters code used by the daemon and by clients; wire may hold no I/O, so this needs a decision"

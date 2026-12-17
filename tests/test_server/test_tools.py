@@ -27,7 +27,8 @@ from biff.daemon.domain.chunking import chunk_message
 from biff.relay import LocalRelay
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.formatting import _NO_PRINTABLE_TEXT
-from biff.wire.models import PLAN_MAX_LENGTH, BiffConfig, Message, UserSession
+from biff.wire.models import BiffConfig, Message, UserSession
+from biff.wire.plan_text import PLAN_MAX_LENGTH
 from tests._daemon_rig import DaemonCaller, DaemonRig, kai, relay, rig, running, state
 from tests._state import session_key_of
 

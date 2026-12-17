@@ -11,7 +11,8 @@ from biff.daemon.domain.session_edit import SessionChangedError, SessionEdit
 from biff.daemon.operations._session import update_current_session
 from biff.wire.command_result import CommandResult
 from biff.wire.formatting import format_talk_echo
-from biff.wire.models import PLAN_MAX_LENGTH, validate_plan
+from biff.wire.models import validate_plan
+from biff.wire.plan_text import PLAN_MAX_LENGTH
 
 if TYPE_CHECKING:
     from biff.daemon.operations.cli_context import CliContext

@@ -399,6 +399,7 @@ biff.wire.nostr_attest,core,domain,no,
 biff.wire.nostr_bech32,core,domain,no,
 biff.wire.nostr_crypto,core,domain,no,
 biff.wire.nostr_directory,core,adapters,yes,runs ethos to keep public keys; both who (daemon) and key (CLI) use it
+biff.wire.plan_text,core,domain,no,
 biff.wire.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.wire.process_run,core,adapters,no,
 biff.wire.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files

@@ -69,6 +69,7 @@ domain = [
     "biff.client.repo_toggle_port",
     "biff.client.config_files_port",
     "biff.wire.models",
+    "biff.wire.plan_text",
     "biff.wire.nostr_attest",
     "biff.wire.nostr_bech32",
     "biff.wire.nostr_crypto",
