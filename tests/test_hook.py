@@ -1015,115 +1015,52 @@ class TestZSpecSessionEndCleanup:
 # ── Lux consumer hooks ─────────────────────────────────────────────────
 
 
-def _lux_mocks(*, beads: bool = True, lux: bool = True):
-    """Patch beads + lux detection for consumer hook tests."""
+def _beads_and_lux_on(root: Path):
+    """Make the checkout at *root* have ``.beads/`` and Lux display on."""
+    (root / ".beads").mkdir()
     return (
-        patch("biff.claude_code.hook.has_beads", return_value=beads),
-        patch("biff.claude_code.hook.is_lux_enabled", return_value=lux),
+        patch("biff.wire.git_root.find_git_root", return_value=root),
+        patch("biff.wire._stdlib.is_lux_enabled", return_value=True),
     )
 
 
-class TestLuxBeadsBoardRefresh:
-    """Refresh lux beads board on bd state changes."""
+class TestNoBeadsBoardHint:
+    """No hint names a Lux beads board, which biff no longer points agents at."""
 
-    def test_bd_create_with_lux_nudges_refresh(self) -> None:
+    @pytest.mark.parametrize(
+        ("command", "stdout"),
+        [
+            ("bd create --title='Fix bug'", "\u2713 Created issue: biff-xyz"),
+            ("bd close biff-abc", "\u2713 Closed biff-abc"),
+            ("bd dep add biff-a biff-b", "\u2713 Dependency added"),
+        ],
+    )
+    def test_bd_change_with_lux_says_nothing(
+        self, tmp_path: Path, command: str, stdout: str
+    ) -> None:
         data: dict[str, object] = {
             "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
+            "tool_input": {"command": command},
+            "tool_response": _bash_result(stdout),
         }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "`lux beads`" in result
-        assert "/lux:beads" not in result
+        m_root, m_lux = _beads_and_lux_on(tmp_path)
+        with m_root, m_lux:
+            assert handle_post_bash(data) is None
 
-    def test_bd_close_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd close biff-abc"},
-            "tool_response": _bash_result("\u2713 Closed biff-abc"),
-        }
-        m_beads, m_lux = _lux_mocks()
-        m_home, m_wt = _hint_mocks(tmp_path)
-        with m_beads, m_lux, m_home, m_wt:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "`lux beads`" in result
-        assert "/lux:beads" not in result
-
-    def test_bd_update_status_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
+    def test_bead_claim_with_lux_names_only_plan(self, tmp_path: Path) -> None:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-xyz --status=in_progress"},
             "tool_response": _bash_result("\u2713 Updated issue: biff-xyz"),
         }
-        m_beads, m_lux = _lux_mocks()
+        (repo := tmp_path / "repo").mkdir()
+        m_root, m_lux = _beads_and_lux_on(repo)
         m_home, m_wt = _hint_mocks(tmp_path)
-        with m_beads, m_lux, m_home, m_wt:
+        with m_root, m_lux, m_home, m_wt:
             result = handle_post_bash(data)
         assert result is not None
-        assert "/plan" in result  # claim nudge
-        assert "`lux beads`" in result  # lux refresh
-        assert "/lux:beads" not in result
-
-    def test_bd_dep_with_lux_nudges_refresh(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd dep add biff-a biff-b"},
-            "tool_response": _bash_result("\u2713 Dependency added"),
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "`lux beads`" in result
-        assert "/lux:beads" not in result
-
-    def test_no_lux_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
-        }
-        m_beads, m_lux = _lux_mocks(lux=False)
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_no_beads_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": _bash_result("\u2713 Created issue: biff-xyz"),
-        }
-        m_beads, m_lux = _lux_mocks(beads=False)
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_failed_bd_command_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": _bash_result("Error: failed to create"),
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_non_bd_command_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "git status"},
-            "tool_response": _bash_result("On branch main"),
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
+        assert "/plan" in result
+        assert "lux" not in result.lower()
 
 
 class TestLuxPrDashboard:

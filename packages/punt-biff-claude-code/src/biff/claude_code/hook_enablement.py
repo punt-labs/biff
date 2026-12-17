@@ -9,7 +9,6 @@ from biff.wire import _stdlib, git_root
 __all__ = [
     "biff_enablement",
     "has_active_session",
-    "has_beads",
     "is_biff_enabled",
     "is_lux_enabled",
 ]
@@ -33,11 +32,6 @@ def is_biff_enabled() -> bool:
     except OSError as exc:
         logger.warning("biff cannot read %s: %s", exc.filename, exc.strerror)
         return False
-
-
-def has_beads() -> bool:
-    """Check whether beads is available (``.beads/`` exists in git root)."""
-    return (root := git_root.find_git_root()) is not None and (root / ".beads").is_dir()
 
 
 def is_lux_enabled() -> bool:

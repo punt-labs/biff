@@ -24,7 +24,6 @@ from biff.claude_code.hints import expand_branch_plan, git_branch, repo_common_r
 from biff.claude_code.hook_enablement import (
     biff_enablement,
     has_active_session,
-    has_beads,
     is_biff_enabled,
     is_lux_enabled,
 )
@@ -178,21 +177,14 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
 
 
 _BEAD_CLAIM_RE = re.compile(r"\bbd\s+update.*--status[=\s]in_progress")
-_BEAD_MUTATE_RE = re.compile(r"\bbd\s+(create|update|close|dep)\b")
-
-_LUX_BEADS_REFRESH = (
-    "Beads state changed. If lux is showing the beads board, "
-    "refresh it now with `lux beads`."
-)
 
 
 def handle_post_bash(data: dict[str, object]) -> str | None:
-    """Process PostToolUse Bash — nudge on bead claims and mutations.
+    """Process PostToolUse Bash — nudge a dotplan after a bead claim.
 
     Biff does not depend on beads: the gate is plan-only (DES-051) and
-    this handler holds no gate state.  It only emits soft nudges — a
-    dotplan reminder on a bead claim, and a lux beads-board refresh when
-    lux is showing.
+    this handler holds no gate state.  It only reminds the agent to set its
+    dotplan once ``bd`` reports a claim.
 
     Returns an ``additionalContext`` string, or ``None`` to stay silent.
     """
@@ -201,36 +193,21 @@ def handle_post_bash(data: dict[str, object]) -> str | None:
         return None
     ti = cast("dict[str, object]", tool_input)
     command = ti.get("command", "")
-    if not isinstance(command, str):
+    if not isinstance(command, str) or not _BEAD_CLAIM_RE.search(command):
         return None
 
     # Claude Code sends a Bash result as {"stdout", "stderr", "interrupted",
     # "isImage"}; bd marks success with a check mark on stdout.
     stdout = _parse_tool_response(data.get("tool_response")).get("stdout")
-    is_error = data.get("is_error", False)
-    is_success = not is_error and isinstance(stdout, str) and "\u2713" in stdout
-
-    # Bead claim — nudge Claude to set its dotplan.
-    if _BEAD_CLAIM_RE.search(command) and is_success:
-        nudge = (
-            "You just claimed a bead. Set your dotplan so teammates can see "
-            "what you are working on: /plan <bead-id>: <short description>. "
-            "Example: /plan biff-dm8: Fix status bar line 2 height"
-        )
-        lux = _lux_beads_nudge()
-        return f"{nudge} {lux}" if lux else nudge
-
-    # Any other bead state change (close, status transition, create, dep) —
-    # refresh the lux beads board if it is showing.
-    if _BEAD_MUTATE_RE.search(command) and is_success:
-        return _lux_beads_nudge()
-
-    return None
-
-
-def _lux_beads_nudge() -> str | None:
-    """Return lux beads board refresh nudge if lux + beads are both active."""
-    return _LUX_BEADS_REFRESH if has_beads() and is_lux_enabled() else None
+    if data.get("is_error", False) or not isinstance(stdout, str):
+        return None
+    if "\u2713" not in stdout:
+        return None
+    return (
+        "You just claimed a bead. Set your dotplan so teammates can see "
+        "what you are working on: /plan <bead-id>: <short description>. "
+        "Example: /plan biff-dm8: Fix status bar line 2 height"
+    )
 
 
 def _parse_pr_event(data: dict[str, object]) -> tuple[str, str, object] | None:

@@ -134,18 +134,21 @@
 
 - `biff write` splits a long message into chunks of up to 512 characters. A
   chunk that began after a split stopped at 511; it now fills to 512.
-- The hints after a `bd` command reach the agent. Claude Code hands the hook a
-  Bash result as a record with `stdout`, `stderr`, `interrupted` and `isImage`;
-  the hook read it as plain text, found no check mark, and stayed silent. A
-  bead claim now prompts `/plan`, and with Lux on, a change to an issue prompts
-  a refresh of the beads board.
+- The `/plan` reminder after a bead claim reaches the agent. Claude Code hands
+  the hook a Bash result as a record with `stdout`, `stderr`, `interrupted` and
+  `isImage`; the hook read it as plain text, found no check mark, and stayed
+  silent.
 - An unreadable Lux display preference (`.punt-labs/local/lux/display.local.md`
   that cannot be opened or is not UTF-8), or a worktree whose main checkout
   cannot be found, is logged to `~/.punt-labs/biff/logs/biff.log` with the
-  path and the error. Both still read Lux as off; before, nothing said why the
-  Lux hints had stopped. A missing preference file stays silent.
-- The beads board hint names the `lux beads` command. It named `/lux:beads`, a
-  slash command Lux no longer ships.
+  path and the error. Before, nothing said why the Lux hints had stopped. A
+  missing preference file stays silent.
+
+### Removed
+
+- The hint to refresh a Lux beads board after a `bd` command. It named
+  `/lux:beads`, a slash command Lux no longer ships, and biff no longer points
+  agents at a beads board.
 
 ## [1.28.1] - 2026-12-11
 
