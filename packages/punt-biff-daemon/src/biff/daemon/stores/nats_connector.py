@@ -7,12 +7,10 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from importlib import import_module
-from typing import TYPE_CHECKING, Protocol, Self, cast
+from typing import TYPE_CHECKING, Self
 
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
 
-from biff.daemon.domain.relay_errors import RELAY_ERRORS
 from biff.daemon.stores.nats_connection import NatsSupport
 from biff.wire.models import RelayAuth, RelayConnectError
 from biff.wire.scrub import Scrub
@@ -50,22 +48,6 @@ _MAX_OUTSTANDING_PINGS = 3  # unanswered PINGs before the conn is declared dead
 # returns.  ``_on_closed`` still fires on explicit close.
 _MAX_RECONNECT_ATTEMPTS = -1  # infinite
 _RECONNECT_TIME_WAIT = 2  # seconds between reconnect attempts (nats-py default)
-
-
-class _Nkeys(Protocol):
-    """The part of the ``nkeys`` library (no stubs) that names its error."""
-
-    NkeysError: type[Exception]
-
-
-# Beyond an unreachable relay, a dial fails when its credentials cannot be read
-# (a malformed seed or file) or signed with; nats-py raises those from
-# ``connect`` as they come from ``nkeys`` and ``base64``.
-_DIAL_ERRORS = (
-    *RELAY_ERRORS,
-    ValueError,
-    cast("_Nkeys", import_module("nkeys")).NkeysError,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,10 +305,9 @@ class NatsConnector:
                 max_reconnect_attempts=_MAX_RECONNECT_ATTEMPTS,
                 reconnect_time_wait=_RECONNECT_TIME_WAIT,
             )
-        except _DIAL_ERRORS as exc:
-            # Record only the exception kind here; never re-raise exc itself,
-            # or its frame (holding auth_kwargs) becomes reachable via
-            # __context__.
+        except Exception as exc:  # noqa: BLE001 — boundary: record only the
+            # exception kind here; never re-raise exc itself, or its frame
+            # (holding auth_kwargs) becomes reachable via __context__.
             error_kind = type(exc).__name__
             self._setup.finish("failed", error_kind)
         finally:

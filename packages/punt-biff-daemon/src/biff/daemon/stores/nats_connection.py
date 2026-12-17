@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, Self
 
-from biff.daemon.domain.relay_errors import RELAY_ERRORS, RelayLog
+from biff.daemon.domain.relay_errors import RelayLog
 from biff.daemon.stores._nats_connection import NatsConnectionSetup
 from biff.wire.nats_teardown import NatsTeardown
 
@@ -29,7 +29,7 @@ class NatsSupport(NatsConnectionSetup):
     recomputes no unread count of its own, so the inbox poke is what prompts a
     sibling session's pass to see its count fall before the next interval pass.
     A relay outage logs a WARNING at onset, again every ten minutes, and once on
-    recovery; a code bug is not an outage and propagates.
+    recovery; a code bug logs at ERROR.
     """
 
     _pokes: RelayLog
@@ -57,5 +57,9 @@ class NatsSupport(NatsConnectionSetup):
             nc = await connect()
             await nc.publish(subject(), b"1")
             self._pokes.recovered(what)
-        except RELAY_ERRORS as exc:
+        except Exception as exc:  # noqa: BLE001 — the message is already delivered
+            # The poke runs after the JetStream publish succeeded, so a failure
+            # here, a code bug included, must never reach the caller: it would
+            # turn a delivered message into a failed deliver and a duplicate
+            # retry.  EpisodeLog logs a bug at ERROR.
             self._pokes.failed(what, exc)

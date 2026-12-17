@@ -32,8 +32,11 @@ async def test_an_outage_is_logged_and_dropped(
     assert [r.levelno for r in caplog.records] == [logging.WARNING]
 
 
-async def test_a_code_bug_in_a_poke_is_not_swallowed() -> None:
+async def test_a_code_bug_in_a_poke_is_logged_at_error_and_never_reaches_the_caller(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     nc = AsyncMock()
     nc.publish.side_effect = TypeError("bug")
-    with pytest.raises(TypeError):
+    with caplog.at_level(logging.WARNING, logger="biff.nats_relay"):
         await _poke(NatsSupport(), nc)
+    assert [r.levelno for r in caplog.records] == [logging.ERROR]

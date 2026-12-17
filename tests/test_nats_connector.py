@@ -79,14 +79,20 @@ async def test_a_bad_nkeys_seed_is_refused_without_its_cause() -> None:
     assert (_CANARY in str(caught.value), caught.value.__context__) == (False, None)
 
 
-async def test_a_code_bug_in_a_dial_is_not_dressed_as_an_outage() -> None:
-    connector = _connector()
+@pytest.mark.parametrize(
+    "fault",
+    [TypeError("bug"), TypeError("'NoneType' object is not subscriptable")],
+    ids=["code-bug", "seedless-creds"],
+)
+async def test_any_fault_in_a_dial_becomes_the_redacted_error(fault: Exception) -> None:
+    connector = _connector(RelayAuth(token=_CANARY))
     nc = MagicMock()
-    nc.connect = AsyncMock(side_effect=TypeError("bug"))
+    nc.connect = AsyncMock(side_effect=fault)
     nc.close = AsyncMock()
     with (
         patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc),
-        pytest.raises(TypeError),
+        pytest.raises(RelayConnectError) as caught,
     ):
         await connector._dial()
+    assert (_CANARY in str(caught.value), caught.value.__context__) == (False, None)
     nc.close.assert_awaited_once()
