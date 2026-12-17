@@ -102,6 +102,7 @@ biff.commands.doctor,setup,application,punt-biff-cli,commands,,yes,"stays on the
 biff.commands.enablement,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.enablement_artifacts,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.enablement_plugins,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.gh_cli,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.git_hooks,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.hooks_notice,core,domain,punt-biff-cli,commands,CS,no,
 biff.commands.integration,cli,adapters,punt-biff-cli,commands,,yes,the vox integration shells out to a voice daemon

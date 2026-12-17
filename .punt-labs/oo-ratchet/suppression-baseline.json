@@ -1,25 +1,18 @@
 {
-  "total": 12,
+  "total": 9,
   "by_category": {
-    "noqa": 6,
+    "noqa": 4,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
     "file_level": 0,
-    "per_file_ignores": 5
+    "per_file_ignores": 4
   },
   "by_file": {
     "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
       "noqa": 1
     },
     "packages/punt-biff-cli/src/biff/commands/doctor.py": {
-      "noqa": 1,
-      "per_file_ignores": 1
-    },
-    "packages/punt-biff-cli/src/biff/commands/relay_reach.py": {
-      "noqa": 1
-    },
-    "packages/punt-biff-cli/src/biff/commands/repl_readline.py": {
       "noqa": 1
     },
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
@@ -41,5 +34,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T01:01:00Z"
+  "updated_at": "2026-12-17T01:40:53Z"
 }

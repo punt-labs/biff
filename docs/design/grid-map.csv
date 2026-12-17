@@ -102,6 +102,7 @@ biff.commands.doctor,setup,application,yes,"orchestrates every environment check
 biff.commands.enablement,setup,application,no,
 biff.commands.enablement_artifacts,setup,adapters,no,
 biff.commands.enablement_plugins,setup,application,no,
+biff.commands.gh_cli,setup,adapters,no,
 biff.commands.git_hooks,setup,adapters,no,
 biff.commands.hooks_notice,core,domain,yes,the notice every surface prints when no git hooks directory resolves
 biff.commands.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
