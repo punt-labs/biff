@@ -99,6 +99,7 @@
   "biff.commands.enablement": "setup_application",
   "biff.commands.enablement_artifacts": "setup_adapters",
   "biff.commands.enablement_plugins": "setup_application",
+  "biff.commands.gh_cli": "setup_adapters",
   "biff.commands.git_hooks": "setup_adapters",
   "biff.commands.hooks_notice": "core_domain",
   "biff.commands.integration": "cli_adapters",

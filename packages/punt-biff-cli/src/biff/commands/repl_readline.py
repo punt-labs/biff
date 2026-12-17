@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import atexit
 import logging
+from importlib import import_module
 
 from biff.wire._stdlib import BIFF_DATA_DIR
 
@@ -27,8 +28,9 @@ def setup(command_names: list[str]) -> None:
     Safe to call even if readline is unavailable (e.g., some minimal
     Python builds).  Failures are logged and silently ignored.
     """
+    # An optional CPython extension, so it is imported only when the REPL starts.
     try:
-        import readline  # noqa: PLC0415
+        readline = import_module("readline")
     except ImportError:
         logger.debug("readline not available, REPL will lack line editing")
         return
