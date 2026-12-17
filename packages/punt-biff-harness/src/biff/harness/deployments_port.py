@@ -98,6 +98,10 @@ class CheckoutDeployments(Protocol):
         """Return whether the NATS relay at *url* accepts a connection."""
         ...
 
+    def gh_authenticated(self, gh: str) -> bool:
+        """Return whether the GitHub CLI at the path *gh* is logged in."""
+        ...
+
     def verify_personal_targets(self, root: Path, *targets: Path) -> None:
         """Check *targets* are untracked and ignored before personal writes.
 

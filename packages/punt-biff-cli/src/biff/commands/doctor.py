@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
-import subprocess
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -50,7 +49,7 @@ _REACHABILITY = {True: "reachable", False: "unreachable"}
 # Individual checks ----------------------------------------------------------
 
 
-def _check_gh_cli() -> CheckResult:
+def _check_gh_cli(deployments: CheckoutDeployments) -> CheckResult:
     """Check ``gh`` CLI is installed and authenticated."""
     gh = shutil.which("gh")
     if not gh:
@@ -60,13 +59,7 @@ def _check_gh_cli() -> CheckResult:
             message="not found (install: brew install gh)",
             required=False,
         )
-    result = subprocess.run(
-        [gh, "auth", "status"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
+    if not deployments.gh_authenticated(gh):
         return CheckResult(
             "gh CLI",
             passed=False,
@@ -187,16 +180,9 @@ def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
     # raw credential-bearing URL.
     host = Scrub.relay_url(relay_url)
 
-    try:
-        reachable = asyncio.run(
-            deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
-        )
-    except Exception as exc:  # noqa: BLE001
-        detail = f"{type(exc).__name__}: {str(exc).replace(relay_url, host)}"
-        return CheckResult(
-            "NATS relay", passed=False, message=f"connection error ({host}): {detail}"
-        )
-
+    reachable = asyncio.run(
+        deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
+    )
     return CheckResult("NATS relay", reachable, f"{_REACHABILITY[reachable]} ({host})")
 
 
@@ -328,7 +314,7 @@ class Diagnostics:
 
     def _checks(self) -> Iterator[CheckResult]:
         deployments = self._plugins.deployments()
-        yield _check_gh_cli()
+        yield _check_gh_cli(deployments)
         yield _check_plugin_installed()
         yield _check_user_commands()
         yield _check_relay(deployments)

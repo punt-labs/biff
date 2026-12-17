@@ -25,6 +25,7 @@ from biff.commands.doctor import (
 from biff.harness.contract import CheckResult
 from biff.wire.models import RelayAuth
 from tests._deployed_registry import deployed_registry
+from tests._fake_gh import fake_gh
 
 _ON = True
 _OFF = False
@@ -44,25 +45,23 @@ def _relay_dir(repo: Path) -> Path:
 class TestCheckGhCli:
     @patch("biff.commands.doctor.shutil.which", return_value=None)
     def test_not_installed(self, _mock: object) -> None:
-        result = _check_gh_cli()
+        result = _check_gh_cli(GitCheckoutDeployments())
         assert not result.passed
         assert not result.required
         assert "not found" in result.message
 
-    @patch("biff.commands.doctor.subprocess.run")
-    @patch("biff.commands.doctor.shutil.which", return_value="/usr/bin/gh")
-    def test_not_authenticated(self, _which: object, mock_run: object) -> None:
-        mock_run.return_value.returncode = 1  # type: ignore[attr-defined]
-        result = _check_gh_cli()
+    def test_not_authenticated(self, tmp_path: Path) -> None:
+        gh = fake_gh(tmp_path, 1)
+        with patch("biff.commands.doctor.shutil.which", return_value=gh):
+            result = _check_gh_cli(GitCheckoutDeployments())
         assert not result.passed
         assert not result.required
         assert "not authenticated" in result.message
 
-    @patch("biff.commands.doctor.subprocess.run")
-    @patch("biff.commands.doctor.shutil.which", return_value="/usr/bin/gh")
-    def test_authenticated(self, _which: object, mock_run: object) -> None:
-        mock_run.return_value.returncode = 0  # type: ignore[attr-defined]
-        result = _check_gh_cli()
+    def test_authenticated(self, tmp_path: Path) -> None:
+        gh = fake_gh(tmp_path, 0)
+        with patch("biff.commands.doctor.shutil.which", return_value=gh):
+            result = _check_gh_cli(GitCheckoutDeployments())
         assert result.passed
 
 
@@ -163,7 +162,7 @@ class TestCheckGitHooks:
         # Enabled repo (marker present) but no hooks deployed for this clone.
         with (
             patch("biff.commands.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.commands.checkout_deployments.is_enabled", return_value=True),
+            patch("biff.commands.enablement_artifacts.is_enabled", return_value=True),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is False
@@ -174,7 +173,7 @@ class TestCheckGitHooks:
     def test_skipped_when_not_enabled(self, tmp_path: Path) -> None:
         with (
             patch("biff.commands.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.commands.checkout_deployments.is_enabled", return_value=False),
+            patch("biff.commands.enablement_artifacts.is_enabled", return_value=False),
         ):
             result = _check_git_hooks(GitCheckoutDeployments())
         assert result.passed is True
@@ -298,14 +297,20 @@ class TestCheckRelay:
         result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
 
-    @patch("biff.commands.doctor.asyncio.run", side_effect=Exception("boom"))
+    @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=False)
     @patch("biff.commands.checkout_deployments.resolve_relay_config")
-    def test_connection_error(self, mock_config: object, _mock_run: object) -> None:
-        mock_config.return_value = ("nats://localhost:4222", None, False)  # type: ignore[attr-defined]
+    def test_unreachable_relay_is_reported_without_credentials(
+        self, mock_config: object, _mock_conn: object
+    ) -> None:
+        mock_config.return_value = (  # type: ignore[attr-defined]
+            "nats://opuser:opsecret@localhost:4222",
+            None,
+            False,
+        )
         result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
-        assert "connection error" in result.message
-        assert "Exception: boom" in result.message
+        assert "unreachable (" in result.message
+        assert "opsecret" not in result.message
 
     @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=True)
     @patch("biff.commands.checkout_deployments.resolve_relay_config")

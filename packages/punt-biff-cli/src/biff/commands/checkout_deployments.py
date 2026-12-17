@@ -11,6 +11,7 @@ from biff.commands.ci_workflow import (
     remove_ci_workflow,
 )
 from biff.commands.enablement_artifacts import CheckoutArtifacts
+from biff.commands.gh_cli import GhCli
 from biff.commands.git_hooks import (
     check_git_hooks,
     deploy_git_hooks,
@@ -21,9 +22,8 @@ from biff.commands.personal_targets import PersonalTargets
 from biff.commands.relay_check import LocalRelayCheck
 from biff.commands.relay_reach import RelayReach
 from biff.harness.rollback import ActivationWrites
-from biff.wire._stdlib import effective_marker, enablement_status, is_enabled
+from biff.wire._stdlib import effective_marker, enablement_status
 from biff.wire.config import resolve_relay_config
-from biff.wire.marker_paths import enabled_marker_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -104,6 +104,11 @@ class GitCheckoutDeployments:
         ).connects()
 
     @staticmethod
+    def gh_authenticated(gh: str) -> bool:
+        """Return whether the GitHub CLI at the path *gh* is logged in."""
+        return GhCli(gh).is_authenticated()
+
+    @staticmethod
     def verify_personal_targets(root: Path, *targets: Path) -> None:
         """Check *targets* are untracked and ignored before personal writes.
 
@@ -161,6 +166,4 @@ class GitCheckoutDeployments:
     @staticmethod
     def project_scope_active(root: Path) -> bool:
         """Return whether the shared marker is what enables biff in *root*."""
-        return is_enabled(root) and effective_marker(root)[1] == enabled_marker_path(
-            root
-        )
+        return CheckoutArtifacts.project_scope_active(root)

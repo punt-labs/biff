@@ -12,7 +12,12 @@ from typing import TYPE_CHECKING
 from biff.commands.personal_targets import IGNORE_RULES, LOCK_IGNORE_RULE
 from biff.commands.vendored_guide import VendoredGuide
 from biff.wire._entry import Entry
-from biff.wire._stdlib import ensure_real_dir, write_enabled_marker
+from biff.wire._stdlib import (
+    effective_marker,
+    ensure_real_dir,
+    is_enabled,
+    write_enabled_marker,
+)
 from biff.wire.git_repo import git_query
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
@@ -48,6 +53,17 @@ class CheckoutArtifacts:
     def holds_file(path: Path) -> bool:
         """Return whether *path* is a regular file, raising when it cannot be told."""
         return Entry(path).is_file
+
+    @staticmethod
+    def project_scope_active(root: Path) -> bool:
+        """Return whether the shared marker is what enables biff in *root*.
+
+        Raises:
+            OSError: A marker's directory cannot be searched.
+        """
+        return is_enabled(root) and effective_marker(root)[1] == enabled_marker_path(
+            root
+        )
 
     def put_flag(self, name: str) -> bool:
         """Create a regular flag without touching a current one."""

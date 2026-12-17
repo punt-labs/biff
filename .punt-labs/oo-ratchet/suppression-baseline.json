@@ -1,21 +1,17 @@
 {
-  "total": 17,
+  "total": 15,
   "by_category": {
-    "noqa": 7,
+    "noqa": 6,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
     "file_level": 1,
-    "per_file_ignores": 8
+    "per_file_ignores": 7
   },
   "by_file": {
     "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
       "noqa": 1,
       "file_level": 1,
-      "per_file_ignores": 1
-    },
-    "packages/punt-biff-cli/src/biff/commands/doctor.py": {
-      "noqa": 1,
       "per_file_ignores": 1
     },
     "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
@@ -52,5 +48,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T00:17:27Z"
+  "updated_at": "2026-12-17T00:20:37Z"
 }
