@@ -26,6 +26,7 @@ from biff.harness.contract import CheckResult
 from biff.wire.models import RelayAuth
 from tests._deployed_registry import deployed_registry
 from tests._fake_gh import fake_gh
+from tests._fake_nats_server import serving_in_thread
 
 _ON = True
 _OFF = False
@@ -310,6 +311,28 @@ class TestCheckRelay:
         result = _check_relay(GitCheckoutDeployments())
         assert not result.passed
         assert "unreachable (" in result.message
+        assert "opsecret" not in result.message
+
+    @patch("biff.commands.checkout_deployments.resolve_relay_config")
+    def test_seedless_creds_file_reports_unreachable_scrubbed(
+        self, mock_config: object, tmp_path: Path
+    ) -> None:
+        """A JWT-only ``.creds`` makes nats raise ``TypeError`` mid-handshake."""
+        creds = tmp_path / "relay.creds"
+        creds.write_text(
+            "-----BEGIN NATS USER JWT-----\neyJ0eXAi.eyJqdGki.c2ln\n"
+            "------END NATS USER JWT------\n"
+        )
+        with serving_in_thread() as port:
+            mock_config.return_value = (  # type: ignore[attr-defined]
+                f"nats://opuser:opsecret@127.0.0.1:{port}",
+                RelayAuth(user_credentials=str(creds)),
+                False,
+            )
+            result = _check_relay(GitCheckoutDeployments())
+        assert not result.passed
+        assert result.message.startswith(f"connection error (127.0.0.1:{port})")
+        assert "TypeError" in result.message
         assert "opsecret" not in result.message
 
     @patch("biff.commands.checkout_deployments.RelayReach.connects", return_value=True)

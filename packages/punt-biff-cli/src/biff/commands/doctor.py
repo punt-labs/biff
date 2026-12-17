@@ -180,9 +180,18 @@ def _check_relay(deployments: CheckoutDeployments) -> CheckResult:
     # raw credential-bearing URL.
     host = Scrub.relay_url(relay_url)
 
-    reachable = asyncio.run(
-        deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
-    )
+    try:
+        reachable = asyncio.run(
+            deployments.relay_reachable(relay_url, relay_auth, tls_handshake_first=tls)
+        )
+    except Exception as exc:  # noqa: BLE001
+        # The outermost boundary: whatever nats.py raises mid-handshake (a
+        # credentials file with no seed is a TypeError) is a report, not a crash.
+        detail = f"{type(exc).__name__}: {str(exc).replace(relay_url, host)}"
+        return CheckResult(
+            "NATS relay", passed=False, message=f"connection error ({host}): {detail}"
+        )
+
     return CheckResult("NATS relay", reachable, f"{_REACHABILITY[reachable]} ({host})")
 
 

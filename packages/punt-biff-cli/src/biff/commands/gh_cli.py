@@ -25,6 +25,6 @@ class GhCli:
 
     def is_authenticated(self) -> bool:
         """Return whether ``gh auth status`` succeeds."""
-        # No timeout: the user is at the terminal and ``gh`` may prompt.
+        # No timeout: ``auth status`` only reads local state and the network.
         run = ProcessRun([self._path, "auth", "status"], timeout=None)
         return run.capture_text().returncode == 0

@@ -4,10 +4,10 @@
 
 ### Changed
 
-- `biff doctor` reports a relay as unreachable only for the failures a
-  connection can raise (the network, nats, a bad seed or URL). Any other error
-  in the probe now surfaces instead of being folded into a `connection error`
-  line. The `gh` login check moves to `biff.commands.gh_cli`.
+- `biff doctor`'s relay probe retries once only for the failures a connection
+  raises (the network, nats, a bad seed or URL); any other error is reported by
+  `doctor` as a `connection error` with the relay URL scrubbed. The `gh` login
+  check moves to `biff.commands.gh_cli`.
 - The test helpers leave the single package as `punt-biff-testing`, which
   installs `biff.testing` (`RecordingClient`, `Transcript`, `NotificationTracker`
   and caller stamping). Import paths are unchanged. This completes the split

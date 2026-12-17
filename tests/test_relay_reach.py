@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib import import_module
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import nats.errors
@@ -10,6 +11,7 @@ import pytest
 
 from biff.commands.relay_reach import RelayReach
 from biff.wire.models import RelayAuth
+from tests._fake_nats_server import serving
 
 _S3_BEARER = "s3cret-token"
 
@@ -101,3 +103,22 @@ class TestNatsConnectionAuthRedaction:
             await RelayReach(
                 "tls://relay.example.com:4222", None, tls_handshake_first=False
             ).connects()
+
+    @pytest.mark.anyio()
+    async def test_a_seedless_creds_file_is_left_to_the_caller(
+        self, tmp_path: Path
+    ) -> None:
+        """nats raises ``TypeError`` signing with no seed; the probe lets it out."""
+        creds = tmp_path / "relay.creds"
+        creds.write_text(
+            "-----BEGIN NATS USER JWT-----\neyJ0eXAi.eyJqdGki.c2ln\n"
+            "------END NATS USER JWT------\n"
+        )
+        async with serving() as port:
+            probe = RelayReach(
+                f"nats://127.0.0.1:{port}",
+                RelayAuth(user_credentials=str(creds)),
+                tls_handshake_first=False,
+            )
+            with pytest.raises(TypeError):
+                await probe.connects()

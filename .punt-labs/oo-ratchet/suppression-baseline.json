@@ -1,7 +1,7 @@
 {
-  "total": 15,
+  "total": 16,
   "by_category": {
-    "noqa": 6,
+    "noqa": 7,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
@@ -13,6 +13,9 @@
       "noqa": 1,
       "file_level": 1,
       "per_file_ignores": 1
+    },
+    "packages/punt-biff-cli/src/biff/commands/doctor.py": {
+      "noqa": 1
     },
     "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
       "noqa": 1
@@ -48,5 +51,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T00:21:23Z"
+  "updated_at": "2026-12-17T00:37:34Z"
 }

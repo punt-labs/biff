@@ -263,3 +263,4 @@
 {"ts":"2026-12-17T00:18:46Z","commit":"d575ddc1","source":null,"modules_scanned":446,"violations":0,"verdict":"adopt","added":[],"removed":[]}
 {"ts":"2026-12-17T00:20:34Z","commit":"d575ddc1","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
 {"ts":"2026-12-17T00:21:20Z","commit":"fa33e1ce","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
+{"ts":"2026-12-17T00:37:23Z","commit":"4aef53e0","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
