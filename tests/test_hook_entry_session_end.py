@@ -25,8 +25,8 @@ def test_the_installed_session_end_hook_ends_the_saved_daemon_session(
     client = AsyncMock()
     with (
         patch("pathlib.Path.home", return_value=tmp_path),
-        patch("biff.claude_code.hook._is_biff_enabled", return_value=enabled),
-        patch("biff.claude_code.hook._read_hook_input", return_value=data),
+        patch("biff.claude_code.hook.is_biff_enabled", return_value=enabled),
+        patch("biff.claude_code.hook.read_hook_input", return_value=data),
         patch(
             "biff.client.connection.DaemonClient.connect", return_value=client
         ) as connect,

@@ -16,18 +16,14 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, patch
 
+import psutil
 import pytest
 
 from biff.claude_code import _hook_entry
 from biff.claude_code.active_marker import ActiveMarker
 from biff.claude_code.hook import (
-    _has_active_session,
-    _is_lux_enabled,
     _open_session,
-    _read_hook_input,
     _resolve_identity,
-    cc_pre_tool_use,
-    cc_session_end,
     handle_post_bash,
     handle_post_pr,
     handle_pre_compact,
@@ -35,7 +31,11 @@ from biff.claude_code.hook import (
     handle_session_end,
     handle_session_resume,
     handle_session_start,
+    run_pre_tool_use,
+    run_session_end,
 )
+from biff.claude_code.hook_enablement import has_active_session, is_lux_enabled
+from biff.claude_code.hook_output import read_hook_input
 from biff.claude_code.session_errors import SessionNotEndedError
 from biff.client.markers import PlanGate, write_plan_marker, write_wall_marker
 from biff.client.session_handle import SessionHandleStore
@@ -174,7 +174,7 @@ class TestHandlePostPr:
         assert "/wall" in result
         assert '" 10m' in result
 
-    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook.is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_plugin_prefix(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
@@ -186,7 +186,7 @@ class TestHandlePostPr:
         assert result is not None
         assert "Created PR #42" in result
 
-    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook.is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_create_pr_response_as_dict(self, _wall: object, _lux: object) -> None:
         """tool_response may arrive as dict instead of JSON string."""
@@ -199,7 +199,7 @@ class TestHandlePostPr:
         assert result is not None
         assert "Created PR #42" in result
 
-    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook.is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_with_title(self, _wall: object, _lux: object) -> None:
         data: dict[str, object] = {
@@ -212,7 +212,7 @@ class TestHandlePostPr:
         assert "Merged PR #42" in result
         assert "feat: hook dispatcher" in result
 
-    @patch("biff.claude_code.hook._is_lux_enabled", return_value=False)
+    @patch("biff.claude_code.hook.is_lux_enabled", return_value=False)
     @patch("biff.client.markers.read_wall_marker", return_value=None)
     def test_merge_pr_pull_number_field(self, _wall: object, _lux: object) -> None:
         """Both pullNumber and pull_number field names are accepted."""
@@ -296,7 +296,7 @@ class TestHandlePostPr:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
-            patch("biff.claude_code.hook._is_lux_enabled", return_value=False),
+            patch("biff.claude_code.hook.is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
         assert result is None
@@ -310,7 +310,7 @@ class TestHandlePostPr:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value="deploy freeze"),
-            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook.is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -642,11 +642,11 @@ class TestHandleSessionEnd:
 def _gate_mocks(*, plan: bool):
     """Return patches for the PreToolUse plan gate.
 
-    Patches ``_has_active_session`` to ``True`` so the gate logic is
+    Patches ``has_active_session`` to ``True`` so the gate logic is
     exercised (the liveness check is tested separately).
     """
     return (
-        patch("biff.claude_code.hook._has_active_session", return_value=True),
+        patch("biff.claude_code.hook.has_active_session", return_value=True),
         patch(
             "biff.claude_code.hook.repo_common_root",
             return_value=_FAKE_WORKTREE,
@@ -675,18 +675,18 @@ def _deny_reason(result: dict[str, object]) -> str:
 
 
 class TestHasActiveSession:
-    """Liveness check: _has_active_session() and PreToolUse early return."""
+    """Liveness check: has_active_session() and PreToolUse early return."""
 
     def test_no_active_dir(self, tmp_path: Path) -> None:
         """Missing active directory returns False."""
         with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
-            assert _has_active_session() is False
+            assert has_active_session() is False
 
     def test_empty_active_dir(self, tmp_path: Path) -> None:
         """Empty active directory returns False."""
         (tmp_path / "active").mkdir()
         with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
-            assert _has_active_session() is False
+            assert has_active_session() is False
 
     def test_active_session_file_returns_true(self, tmp_path: Path) -> None:
         """Active directory with a session file returns True."""
@@ -694,11 +694,11 @@ class TestHasActiveSession:
         active.mkdir()
         (active / "kai-abc12345").write_text("kai:abc12345\nmy-repo\n")
         with patch("biff.wire._stdlib.biff_data_dir", return_value=tmp_path):
-            assert _has_active_session() is True
+            assert has_active_session() is True
 
     def test_pre_tool_use_returns_none_without_active_session(self) -> None:
         """handle_pre_tool_use returns None when no MCP server is running."""
-        with patch("biff.claude_code.hook._has_active_session", return_value=False):
+        with patch("biff.claude_code.hook.has_active_session", return_value=False):
             result = handle_pre_tool_use({})
         assert result is None
 
@@ -774,7 +774,7 @@ class TestHandlePreToolUse:
             return identity == other_identity
 
         with (
-            patch("biff.claude_code.hook._has_active_session", return_value=True),
+            patch("biff.claude_code.hook.has_active_session", return_value=True),
             patch(
                 "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
@@ -820,7 +820,7 @@ class TestHandlePreToolUse:
             return identity == my_session
 
         with (
-            patch("biff.claude_code.hook._has_active_session", return_value=True),
+            patch("biff.claude_code.hook.has_active_session", return_value=True),
             patch(
                 "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
@@ -840,24 +840,24 @@ class TestPreToolUseFailsClosed:
 
     A hard control that silently grants access on an unexpected error is
     the same bug as no control at all (DES-051). If reading the plan
-    marker raises, ``cc_pre_tool_use`` must emit a deny, not let the edit
+    marker raises, ``run_pre_tool_use`` must emit a deny, not let the edit
     through.
     """
 
     def test_marker_read_error_emits_deny(self) -> None:
         emitted: list[dict[str, object]] = []
         with (
-            patch("biff.claude_code.hook._biff_enablement", return_value=True),
-            patch("biff.claude_code.hook._read_hook_input", return_value={}),
-            patch("biff.claude_code.hook._has_active_session", return_value=True),
+            patch("biff.claude_code.hook.biff_enablement", return_value=True),
+            patch("biff.claude_code.hook.read_hook_input", return_value={}),
+            patch("biff.claude_code.hook.has_active_session", return_value=True),
             patch(
                 "biff.claude_code.hook.repo_common_root",
                 return_value=_FAKE_WORKTREE,
             ),
             patch("biff.client.markers.PlanGate.has", side_effect=OSError("boom")),
-            patch("biff.claude_code.hook._emit", side_effect=emitted.append),
+            patch("biff.claude_code.hook.emit", side_effect=emitted.append),
         ):
-            cc_pre_tool_use()
+            run_pre_tool_use()
         assert len(emitted) == 1
         reason = _deny_reason(emitted[0])
         assert "/plan" in reason
@@ -949,8 +949,8 @@ class TestZSpecSessionEndCleanup:
         client = AsyncMock()
         with (
             patch("pathlib.Path.home", return_value=tmp_path),
-            patch("biff.claude_code.hook._is_biff_enabled", return_value=False),
-            patch("biff.claude_code.hook._read_hook_input", return_value=data),
+            patch("biff.claude_code.hook.is_biff_enabled", return_value=False),
+            patch("biff.claude_code.hook.read_hook_input", return_value=data),
             patch(
                 "biff.client.connection.DaemonClient.connect",
                 return_value=client,
@@ -959,7 +959,7 @@ class TestZSpecSessionEndCleanup:
             patch("biff.client.host_link.DaemonNudge.for_host") as nudge,
             patch("biff.claude_code.hook.handle_session_end") as regular_end,
         ):
-            cc_session_end()
+            run_session_end()
         regular_end.assert_not_called()
         nudge.assert_not_called()
         assert connect.await_count == int(handle_exists)
@@ -1013,8 +1013,8 @@ class TestZSpecSessionEndCleanup:
 def _lux_mocks(*, beads: bool = True, lux: bool = True):
     """Patch beads + lux detection for consumer hook tests."""
     return (
-        patch("biff.claude_code.hook._has_beads", return_value=beads),
-        patch("biff.claude_code.hook._is_lux_enabled", return_value=lux),
+        patch("biff.claude_code.hook.has_beads", return_value=beads),
+        patch("biff.claude_code.hook.is_lux_enabled", return_value=lux),
     )
 
 
@@ -1128,7 +1128,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook.is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1143,7 +1143,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.claude_code.hook._is_lux_enabled", return_value=False),
+            patch("biff.claude_code.hook.is_lux_enabled", return_value=False),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1158,7 +1158,7 @@ class TestLuxPrDashboard:
         }
         with (
             patch("biff.client.markers.read_wall_marker", return_value=None),
-            patch("biff.claude_code.hook._is_lux_enabled", return_value=True),
+            patch("biff.claude_code.hook.is_lux_enabled", return_value=True),
         ):
             result = handle_post_pr(data)
         assert result is not None
@@ -1166,7 +1166,7 @@ class TestLuxPrDashboard:
 
 
 class TestIsLuxEnabled:
-    """Unit tests for _is_lux_enabled() YAML frontmatter parsing."""
+    """Unit tests for is_lux_enabled() YAML frontmatter parsing."""
 
     def test_lux_enabled(self, tmp_path: Path) -> None:
         """The personal display.local.md with display: "y"."""
@@ -1174,7 +1174,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is True
+            assert is_lux_enabled() is True
 
     def test_lux_disabled(self, tmp_path: Path) -> None:
         """display: "n" means lux is off."""
@@ -1182,19 +1182,19 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "n"\n---\n')
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_no_config_file(self, tmp_path: Path) -> None:
         """No display.local.md means lux is off."""
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_config_is_directory(self, tmp_path: Path) -> None:
         (tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md").mkdir(
             parents=True
         )
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_no_frontmatter(self, tmp_path: Path) -> None:
         """Config file without --- frontmatter delimiters."""
@@ -1202,7 +1202,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('display: "y"\n')
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_missing_closing_delimiter(self, tmp_path: Path) -> None:
         """Frontmatter with opening --- but no closing ---."""
@@ -1210,7 +1210,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n')
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_unquoted_value(self, tmp_path: Path) -> None:
         """display: y without quotes should still work."""
@@ -1218,7 +1218,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: y\n---\n")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is True
+            assert is_lux_enabled() is True
 
     def test_lux_single_quoted_value(self, tmp_path: Path) -> None:
         """display: \'y\' with single quotes."""
@@ -1226,12 +1226,12 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text("---\ndisplay: 'y'\n---\n")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is True
+            assert is_lux_enabled() is True
 
     def test_lux_no_git_root(self) -> None:
         """No git root means lux is off."""
         with patch("biff.wire.git_root.find_git_root", return_value=None):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     @pytest.mark.parametrize("content", ["", "---\n---\n"])
     def test_lux_empty_config(self, tmp_path: Path, content: str) -> None:
@@ -1239,7 +1239,7 @@ class TestIsLuxEnabled:
         lux_dir.mkdir(parents=True)
         (lux_dir / "display.local.md").write_text(content)
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
     def test_lux_unreadable_config(self, tmp_path: Path) -> None:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
@@ -1249,7 +1249,7 @@ class TestIsLuxEnabled:
             patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
             patch.object(Path, "read_text", side_effect=OSError("unreadable")),
         ):
-            assert _is_lux_enabled() is False
+            assert is_lux_enabled() is False
 
 
 class TestIsErrorFlag:
@@ -1271,11 +1271,11 @@ class TestIsErrorFlag:
         assert result is None
 
 
-# ── _read_hook_input (non-blocking stdin) ───────────────────────────
+# ── read_hook_input (non-blocking stdin) ───────────────────────────
 
 
 class TestReadHookInput:
-    """Tests for _read_hook_input non-blocking stdin reads."""
+    """Tests for read_hook_input non-blocking stdin reads."""
 
     def test_empty_stdin_returns_empty(self) -> None:
         """No data on stdin returns {} without blocking."""
@@ -1284,7 +1284,7 @@ class TestReadHookInput:
         # Close write end immediately — EOF with no data.
         os.close(w_fd)
         with patch("sys.stdin", r):
-            result = _read_hook_input()
+            result = read_hook_input()
         r.close()
         assert result == {}
 
@@ -1295,7 +1295,7 @@ class TestReadHookInput:
         os.close(w_fd)
         r = os.fdopen(r_fd, "r")
         with patch("sys.stdin", r):
-            result = _read_hook_input()
+            result = read_hook_input()
         r.close()
         assert result == {"tool_name": "Edit"}
 
@@ -1310,7 +1310,7 @@ class TestReadHookInput:
         # Do NOT close w_fd — simulates open pipe without EOF.
         r = os.fdopen(r_fd, "r")
         with patch("sys.stdin", r):
-            result = _read_hook_input()
+            result = read_hook_input()
         r.close()
         os.close(w_fd)
         assert result == {"event": "resume"}
@@ -1321,7 +1321,7 @@ class TestReadHookInput:
         # Pipe open, no data written, no EOF.
         r = os.fdopen(r_fd, "r")
         with patch("sys.stdin", r):
-            result = _read_hook_input()
+            result = read_hook_input()
         r.close()
         os.close(w_fd)
         assert result == {}
@@ -1333,7 +1333,7 @@ class TestReadHookInput:
         os.close(w_fd)
         r = os.fdopen(r_fd, "r")
         with patch("sys.stdin", r):
-            result = _read_hook_input()
+            result = read_hook_input()
         r.close()
         assert result == {}
 
@@ -1355,7 +1355,9 @@ class TestPreToolStampDispatch:
             "tool_input": {"message": "hi"},
         }
         monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
         _hook_entry._cc_pre_tool_stamp()
         out = json.loads(capsys.readouterr().out)
         updated = out["hookSpecificOutput"]["updatedInput"]
@@ -1380,7 +1382,9 @@ class TestPreToolStampDispatch:
             "tool_input": {"message": "private-message"},
             **identity,
         }
-        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
         with patch("biff.client.caller_stamp.main_agent_id", return_value=None):
             _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
@@ -1406,7 +1410,7 @@ class TestPreToolStampDispatch:
     ) -> None:
 
         def _boom(_env: object) -> str | None:
-            raise RuntimeError("psutil exploded")
+            raise OSError("psutil exploded")
 
         monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
         payload: dict[str, object] = {
@@ -1414,7 +1418,9 @@ class TestPreToolStampDispatch:
             "tool_name": "mcp__plugin_biff_tty__who",
             "tool_input": {},
         }
-        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
         _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert spec["permissionDecision"] == "deny"
@@ -1423,6 +1429,47 @@ class TestPreToolStampDispatch:
         assert record.levelno == logging.WARNING
         assert "psutil exploded" not in caplog.text
         assert record.exc_info is None
+
+    def test_a_psutil_error_fails_closed_with_the_cause(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+
+        def _boom(_env: object) -> str | None:
+            raise psutil.Error("psutil refused")
+
+        monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
+        payload: dict[str, object] = {
+            "session_id": "s",
+            "tool_name": "mcp__plugin_biff_tty__who",
+            "tool_input": {},
+        }
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
+        _hook_entry._cc_pre_tool_stamp()
+        spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+        assert spec["permissionDecision"] == "deny"
+        assert "stamping hook failed" in spec["permissionDecisionReason"]
+
+    def test_a_fault_stamping_does_not_expect_is_not_swallowed(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+
+        def _boom(_env: object) -> str | None:
+            raise RuntimeError("a bug, not a stamping fault")
+
+        monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
+        payload: dict[str, object] = {
+            "session_id": "s",
+            "tool_name": "mcp__plugin_biff_tty__who",
+            "tool_input": {},
+        }
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
+        with pytest.raises(RuntimeError, match="a bug"):
+            _hook_entry._cc_pre_tool_stamp()
+        assert capsys.readouterr().out == ""
 
     def test_a_psutil_that_cannot_be_imported_fails_closed_with_the_cause(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -1437,7 +1484,9 @@ class TestPreToolStampDispatch:
             "tool_name": "mcp__plugin_biff_tty__who",
             "tool_input": {},
         }
-        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
         _hook_entry._cc_pre_tool_stamp()
         spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert spec["permissionDecision"] == "deny"
@@ -1448,7 +1497,7 @@ class TestPreToolStampDispatch:
     ) -> None:
 
         def _boom(_env: object) -> str | None:
-            raise RuntimeError("psutil exploded")
+            raise OSError("psutil exploded")
 
         monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
         payload: dict[str, object] = {
@@ -1456,6 +1505,8 @@ class TestPreToolStampDispatch:
             "tool_name": "mcp__other__x",
             "tool_input": {},
         }
-        monkeypatch.setattr("biff.claude_code.hook._read_hook_input", lambda: payload)
+        monkeypatch.setattr(
+            "biff.claude_code._hook_entry.read_hook_input", lambda: payload
+        )
         _hook_entry._cc_pre_tool_stamp()
         assert capsys.readouterr().out == ""

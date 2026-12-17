@@ -1,6 +1,6 @@
 # The layout split: where each module goes and what stands in the way
 
-`docs/design/module-split.csv` assigns every module of the `biff` namespace to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree. All eight distributions have moved. Besides the ones described below: the harness contract (`punt-biff-harness`, 8 modules), the Claude Code harness (`punt-biff-claude-code`, 39 modules) and the command line (`punt-biff-cli`, 57 modules, with the entry module `biff.__main__` staying in the root `punt-biff` distribution) and the test helpers (`punt-biff-testing`, 4 modules). The root package holds only `biff.__main__`. The wire distribution's 83 modules are in `packages/punt-biff-wire/src/biff/wire/`: the domain-ring modules, the `supervision` subpackage, and the adapters, ports and signing modules the other distributions share (`_entry`, `_stdlib`, `atomic_file`, `git_repo`, `process_run`, `lifecycle`, the `session_*` modules, `nostr_attest`, `nostr_crypto`, and the service-manager modules under `supervision`). The client distribution's 31 modules are in `packages/punt-biff-client/src/biff/client/`. The daemon distribution's 169 modules are in `packages/punt-biff-daemon/src/biff/daemon/`, in the subpackages `app`, `domain`, `operations` and `stores`. The MCP distribution's 55 modules are in `packages/punt-biff-mcp/src/biff/mcp/`; `biff.server` is now `biff.mcp`. Two modules, `biff.relay` and `biff.nats_relay`, keep their names inside it: each composes the concern mixins in `biff.daemon.stores` (`local_*` and `nats_*`) into the relay callers import.
+`docs/design/module-split.csv` assigns every module of the `biff` namespace to a distribution and a subpackage (PL-2066, step 1). This page says how the assignment was made, what it shows, and which imports and modules must change before the code can move. The target layout is in [tool-architecture.md](tool-architecture.md); `tests/test_module_split.py` keeps the list equal to the source tree. All eight distributions have moved. Besides the ones described below: the harness contract (`punt-biff-harness`, 8 modules), the Claude Code harness (`punt-biff-claude-code`, 42 modules) and the command line (`punt-biff-cli`, 57 modules, with the entry module `biff.__main__` staying in the root `punt-biff` distribution) and the test helpers (`punt-biff-testing`, 4 modules). The root package holds only `biff.__main__`. The wire distribution's 83 modules are in `packages/punt-biff-wire/src/biff/wire/`: the domain-ring modules, the `supervision` subpackage, and the adapters, ports and signing modules the other distributions share (`_entry`, `_stdlib`, `atomic_file`, `git_repo`, `process_run`, `lifecycle`, the `session_*` modules, `nostr_attest`, `nostr_crypto`, and the service-manager modules under `supervision`). The client distribution's 31 modules are in `packages/punt-biff-client/src/biff/client/`. The daemon distribution's 169 modules are in `packages/punt-biff-daemon/src/biff/daemon/`, in the subpackages `app`, `domain`, `operations` and `stores`. The MCP distribution's 55 modules are in `packages/punt-biff-mcp/src/biff/mcp/`; `biff.server` is now `biff.mcp`. Two modules, `biff.relay` and `biff.nats_relay`, keep their names inside it: each composes the concern mixins in `biff.daemon.stores` (`local_*` and `nats_*`) into the relay callers import.
 
 ## How a module was assigned
 
@@ -15,14 +15,14 @@
 | Distribution | Modules |
 |---|---:|
 | `punt-biff` | 1 |
-| `punt-biff-claude-code` | 39 |
+| `punt-biff-claude-code` | 42 |
 | `punt-biff-cli` | 57 |
 | `punt-biff-client` | 31 |
 | `punt-biff-daemon` | 169 |
 | `punt-biff-harness` | 8 |
 | `punt-biff-mcp` | 55 |
 | `punt-biff-testing` | 4 |
-| `punt-biff-wire` | 82 |
+| `punt-biff-wire` | 83 |
 
 The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 79 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
 

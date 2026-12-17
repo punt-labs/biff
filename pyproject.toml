@@ -156,8 +156,6 @@ ignore = [
 "packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
-"packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py" = ["PLC0415"]
-"packages/punt-biff-claude-code/src/biff/claude_code/hook.py" = ["PLC0415"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "logging.basicConfig".msg = "Configure process logging through punt-observe."
@@ -992,7 +990,7 @@ allow = 0
 allow = 5
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 18
+allow = 14
 
 [tool.pytest.ini_options]
 minversion = "8.0"

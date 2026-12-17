@@ -247,7 +247,7 @@ _ALLOWED: dict[_Key, str] = {
     ("commands/integration/vox.py", "_spawn", "exc_info=True"): (
         "talks to the vox process, not biffd"
     ),
-    ("claude_code/hook.py", "cc_pre_tool_use", "exc_info=True"): (
+    ("claude_code/hook.py", "run_pre_tool_use", "exc_info=True"): (
         "the plan gate reads a local marker"
     ),
     (

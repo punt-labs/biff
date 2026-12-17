@@ -96,7 +96,7 @@ def test_the_start_context_carries_the_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
 
-    monkeypatch.setattr(hook, "_read_hook_input", lambda: {"session_id": "sid-1"})
+    monkeypatch.setattr(hook, "read_hook_input", lambda: {"session_id": "sid-1"})
 
     def _failed(_data: dict[str, object]) -> str:
         return "SESSION NOT OPENED"

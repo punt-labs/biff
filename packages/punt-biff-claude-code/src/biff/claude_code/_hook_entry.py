@@ -4,24 +4,22 @@ The ``biff`` CLI (``__main__.py``) imports the entire application:
 nats, pydantic, fastmcp, typer, server, commands — ~4.7s of module
 load before a single line of handler code runs.
 
-This module is the dispatcher for ``biff-hook``, which imports only
-``biff.claude_code.hook`` (typer + stdlib) and the stdlib-only
+This module is the dispatcher for ``biff-hook``.  It imports the typer-free
+handlers in ``biff.claude_code.hook`` and the stdlib-only
 ``biff.claude_code.hints`` (the git-hook path), and dispatches directly to
-handler functions.  Hook handlers use lazy imports from ``biff.wire._stdlib``
-(stdlib-only) and ``biff.client.markers`` (stdlib-only), avoiding the full
-dependency tree entirely.
+handler functions.  Typer (``biff.claude_code.hook_commands``) loads only when
+the arguments are not an event, so a hook avoids the full dependency tree.
 
-Import cost: ~0.2s (typer) vs ~4.7s (full CLI).
+Import cost: ~0.2s (typer) vs ~4.7s (full CLI) for the CLI; a hook pays neither.
 """
-
-# pyright: reportPrivateUsage=false
-# This module is an internal companion to biff.claude_code.hook — cross-module
-# access to _-prefixed helpers is intentional, not a violation.
 
 from __future__ import annotations
 
+import importlib
+import os
 import sys
 from collections.abc import Callable
+from typing import cast
 
 from biff.claude_code.hints import (
     check_plan_hint,
@@ -31,16 +29,34 @@ from biff.claude_code.hints import (
     handle_pre_push,
     read_pre_push_refs,
 )
+from biff.claude_code.hook import (
+    handle_post_bash,
+    handle_post_pr,
+    handle_pre_compact,
+    run_pre_tool_use,
+    run_session_end,
+    session_gate,
+)
+from biff.claude_code.hook_enablement import is_biff_enabled
+from biff.claude_code.hook_output import (
+    emit,
+    hook_context,
+    post_tool_use_context,
+    read_hook_input,
+)
+from biff.client import caller_stamp
+
+_COMMANDS_MODULE = "biff.claude_code.hook_commands"
 
 
 def main() -> None:
     """Dispatch hook commands via sys.argv — no typer overhead for simple cases."""
     args = sys.argv[1:]
     if len(args) < 2:
-        # Fall back to full typer CLI for help, errors, etc.
-        from biff.claude_code.hook import hook_app
-
-        hook_app()
+        # Fall back to full typer CLI for help, errors, etc.  Typer is loaded
+        # only here: it is most of the import cost this entry point avoids.
+        commands = importlib.import_module(_COMMANDS_MODULE)
+        cast("Callable[[], None]", commands.hook_app)()
         return
 
     layer, event = args[0], args[1]
@@ -58,86 +74,68 @@ def main() -> None:
 
 
 def _cc_session_start() -> None:
-    from biff.claude_code import hook
-
-    hook._session_gate(resume=False)
+    session_gate(resume=False)
 
 
 def _cc_session_resume() -> None:
-    from biff.claude_code import hook
-
-    hook._session_gate(resume=True)
+    session_gate(resume=True)
 
 
 def _cc_session_end() -> None:
-    from biff.claude_code.hook import run_session_end
-
     if run_session_end():
         sys.exit(1)
 
 
 def _cc_pre_tool_use() -> None:
-    from biff.claude_code import hook
+    run_pre_tool_use()
 
-    hook.cc_pre_tool_use()
+
+def _stamp_faults() -> tuple[type[Exception], ...]:
+    """Return what stamping a call can raise: a failed import, I/O, or psutil.
+
+    psutil is named only when it loads, and not before a fault: loading it is
+    what makes a hook slow, and a psutil that cannot load is already an
+    ``ImportError``.
+    """
+    faults = (ImportError, OSError, ValueError)
+    try:
+        psutil = importlib.import_module("psutil")
+    except ImportError:
+        return faults
+    return (*faults, cast("type[Exception]", psutil.Error))
 
 
 def _cc_pre_tool_stamp() -> None:
-    import os
-
-    from biff.claude_code.hook import _emit, _read_hook_input
-    from biff.client.caller_stamp import (
-        BIFF_TOOL_RE,
-        CallerStamper,
-        main_agent_id,
-        stamp_failure,
-    )
-
-    data = _read_hook_input()
+    data = read_hook_input()
     try:
-        result = CallerStamper(main_agent_id(os.environ)).stamp(data)
-    except Exception as exc:  # noqa: BLE001 - hook boundary: fail closed, never crash
+        stamper = caller_stamp.CallerStamper(caller_stamp.main_agent_id(os.environ))
+        result = stamper.stamp(data)
+    except _stamp_faults() as exc:  # hook boundary: fail closed, never crash
         tool = data.get("tool_name")
-        if not isinstance(tool, str) or not BIFF_TOOL_RE.fullmatch(tool):
+        if not isinstance(tool, str) or not caller_stamp.BIFF_TOOL_RE.fullmatch(tool):
             return
-        result = stamp_failure(tool, exc)
+        result = caller_stamp.stamp_failure(tool, exc)
     if result is not None:
-        _emit(result)
+        emit(result)
 
 
 def _cc_post_bash() -> None:
-    from biff.claude_code.hook import (
-        _emit,
-        _post_tool_use_context,
-        _read_hook_input,
-        handle_post_bash,
-    )
-
-    data = _read_hook_input()
+    data = read_hook_input()
     result = handle_post_bash(data) or check_plan_hint() or check_wall_hint()
     if result is not None:
-        _emit(_post_tool_use_context(result))
+        emit(post_tool_use_context(result))
 
 
 def _cc_post_pr() -> None:
-    from biff.claude_code.hook import (
-        _emit,
-        _post_tool_use_context,
-        _read_hook_input,
-        handle_post_pr,
-    )
-
-    data = _read_hook_input()
+    data = read_hook_input()
     result = handle_post_pr(data)
     if result is not None:
-        _emit(_post_tool_use_context(result))
+        emit(post_tool_use_context(result))
 
 
 def _cc_pre_compact() -> None:
-    from biff.claude_code import hook
-
-    result = hook.handle_pre_compact(hook._read_hook_input())
-    hook._emit(hook._hook_context("PreCompact", result))
+    result = handle_pre_compact(read_hook_input())
+    emit(hook_context("PreCompact", result))
 
 
 _CC_HANDLERS: dict[str, Callable[[], None]] = {
@@ -170,9 +168,7 @@ def _dispatch_cc(event: str) -> None:
         sys.exit(f"Unknown claude-code event: {event}")
 
     # Gate: skip if biff not enabled in this repo.
-    from biff.claude_code.hook import _is_biff_enabled
-
-    if event not in UNGATED_CC_EVENTS and not _is_biff_enabled():
+    if event not in UNGATED_CC_EVENTS and not is_biff_enabled():
         return
 
     handler()
@@ -183,9 +179,7 @@ def _dispatch_cc(event: str) -> None:
 
 def _dispatch_git(event: str, extra: list[str]) -> None:
     """Dispatch git lifecycle hooks."""
-    from biff.claude_code.hook import _is_biff_enabled
-
-    if not _is_biff_enabled():
+    if not is_biff_enabled():
         return
 
     if event == "post-checkout":

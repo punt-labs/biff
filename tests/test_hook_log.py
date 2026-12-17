@@ -38,7 +38,7 @@ def test_gate_info_line_lands_in_the_log_file(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("CLAUDE_PID", raising=False)
-    monkeypatch.setattr(hook, "_is_biff_enabled", lambda: True)
+    monkeypatch.setattr(hook, "biff_enablement", lambda: True)
     monkeypatch.setattr(hook, "_open_session", _no_session)
     monkeypatch.setattr(sys, "argv", ["biff-hook", "claude-code", "session-start"])
     _hook_runtime.main()
