@@ -6,7 +6,7 @@ import logging
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from biff.harness.incomplete_restores import IncompleteRestores
 from biff.harness.rollback.undo import Capture, FileState, UndoWrite
@@ -19,6 +19,41 @@ __all__ = ["ActivationWrites"]
 _logger = logging.getLogger(__name__)
 
 
+@final
+class _LockScope:
+    """The files the current task may journal, and the lock each is written under."""
+
+    __slots__ = ("_journal",)
+
+    _journal: ActivationWrites
+    # The journal and the files each writer may journal, for the current task.
+    _active: ClassVar[ContextVar[tuple[ActivationWrites, dict[Path, Path]] | None]] = (
+        ContextVar("_active", default=None)
+    )
+
+    def __new__(cls, journal: ActivationWrites) -> Self:
+        """Bind the scope to the journal its writes are recorded in."""
+        self = super().__new__(cls)
+        self._journal = journal
+        return self
+
+    @classmethod
+    def enrolled(cls, path: Path) -> tuple[ActivationWrites, Path] | None:
+        """Return the journal and lock enrolling ``path`` in this task, if any."""
+        active = cls._active.get()
+        if active is None or (lock := active[1].get(path)) is None:
+            return None
+        return active[0], lock
+
+    def run[T](self, action: Callable[[], T], locks: dict[Path, Path]) -> T:
+        """Run ``action`` with ``locks`` enrolled for the journal."""
+        token = _LockScope._active.set((self._journal, locks))
+        try:
+            return action()
+        finally:
+            _LockScope._active.reset(token)
+
+
 class ActivationWrites(ExitStack):
     """Record local writes individually and undo them in reverse order.
 
@@ -27,15 +62,13 @@ class ActivationWrites(ExitStack):
     """
 
     _incomplete: list[str]
-    # The journal and the files each writer may journal, for the current task.
-    _active: ClassVar[ContextVar[tuple[ActivationWrites, dict[Path, Path]] | None]] = (
-        ContextVar("_active", default=None)
-    )
+    _scope: _LockScope
 
     def __new__(cls) -> Self:
         """Create an empty journal."""
         self = super().__new__(cls)
         self._incomplete = []
+        self._scope = _LockScope(self)
         return self
 
     @property
@@ -56,7 +89,7 @@ class ActivationWrites(ExitStack):
     ) -> T:
         """Run a write and register a rollback that preserves later file edits."""
         if lock is not None:
-            return self._apply_locked(action, dict.fromkeys(paths, lock))
+            return self._scope.run(action, dict.fromkeys(paths, lock))
         before = {path: FileState.read(path) for path in paths}
         try:
             return action()
@@ -67,14 +100,7 @@ class ActivationWrites(ExitStack):
     def apply_locked[T](self, action: Callable[[], T], *paths: Path) -> T:
         """Run a write that locks each file's sibling ``.<name>.punt-import.lock``."""
         locks = {p: p.with_name(f".{p.name}.punt-import.lock") for p in paths}
-        return self._apply_locked(action, locks)
-
-    def _apply_locked[T](self, action: Callable[[], T], locks: dict[Path, Path]) -> T:
-        token = ActivationWrites._active.set((self, locks))
-        try:
-            return action()
-        finally:
-            ActivationWrites._active.reset(token)
+        return self._scope.run(action, locks)
 
     def record(
         self,
@@ -107,12 +133,13 @@ class ActivationWrites(ExitStack):
         writers lock different files.
         """
         capture = Capture()
-        active = cls._active.get()
-        if active is None or (lock := active[1].get(path)) is None:
+        enrolled = _LockScope.enrolled(path)
+        if enrolled is None:
             yield capture
             return
+        journal, lock = enrolled
         original = FileState.read(path)
         try:
             yield capture
         finally:
-            active[0].record(path, original, lock, capture)
+            journal.record(path, original, lock, capture)

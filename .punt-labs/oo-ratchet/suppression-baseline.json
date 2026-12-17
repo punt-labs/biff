@@ -1,7 +1,7 @@
 {
-  "total": 16,
+  "total": 13,
   "by_category": {
-    "noqa": 7,
+    "noqa": 4,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
@@ -17,9 +17,6 @@
     "packages/punt-biff-cli/src/biff/commands/doctor.py": {
       "noqa": 1
     },
-    "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
-      "noqa": 1
-    },
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
       "noqa": 1
     },
@@ -28,12 +25,6 @@
     },
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
       "pyright_ignore": 1
-    },
-    "packages/punt-biff-mcp/src/biff/mcp/tools/biff_relay.py": {
-      "noqa": 1
-    },
-    "packages/punt-biff-wire/src/biff/wire/config.py": {
-      "noqa": 1
     },
     "**/tests/*": {
       "per_file_ignores": 2
@@ -51,5 +42,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T00:37:34Z"
+  "updated_at": "2026-12-17T01:00:27Z"
 }

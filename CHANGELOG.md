@@ -8,6 +8,8 @@
   raises (the network, nats, a bad seed or URL); any other error is reported by
   `doctor` as a `connection error` with the relay URL scrubbed. The `gh` login
   check moves to `biff.commands.gh_cli`.
+- The `biff` MCP tool function `biff_relay` takes `local` by keyword only. MCP
+  callers already send named arguments, so tool calls are unchanged.
 - The test helpers leave the single package as `punt-biff-testing`, which
   installs `biff.testing` (`RecordingClient`, `Transcript`, `NotificationTracker`
   and caller stamping). Import paths are unchanged. This completes the split
