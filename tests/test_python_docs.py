@@ -498,6 +498,21 @@ def test_one_empty_source_fails_even_when_others_have_files(
     assert str(empty) in capsys.readouterr().err
 
 
+def test_the_docstring_scan_names_every_package_source_tree() -> None:
+    line = next(
+        line
+        for line in (_ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+        if line.startswith("PACKAGE_SRC :=")
+    )
+    named = set(line.removeprefix("PACKAGE_SRC :=").split())
+    on_disk = {
+        path.relative_to(_ROOT).as_posix()
+        for path in (_ROOT / "packages").glob("*/src")
+    }
+
+    assert named == on_disk
+
+
 def test_missing_api_directive_is_detected() -> None:
     header = (
         b"# Sphinx inventory version 2\n"
