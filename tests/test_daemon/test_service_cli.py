@@ -7,7 +7,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import TYPE_CHECKING, override
@@ -19,6 +18,7 @@ from biff.__main__ import app
 from biff.wire import lifecycle, run_dir
 from biff.wire.default_port import DEFAULT_PORT
 from biff.wire.run_dir import RunDir
+from biff.wire.supervision import port as port_module
 from biff.wire.supervision.biffd import BIFFD_SPEC
 from biff.wire.supervision.health import HealthProbe
 from biff.wire.supervision.holder import Holder
@@ -46,6 +46,30 @@ if TYPE_CHECKING:
 
 runner = CliRunner()
 _REAL_WAIT = PortProbe.wait_until_answering  # captured before any test patches it
+
+
+class _FakeClock:
+    """A clock that advances only when the code under test sleeps.
+
+    A loop that reads the time without ever sleeping would spin forever, so
+    the clock fails the test after too many reads in a row.
+    """
+
+    _MAX_READS_WITHOUT_SLEEP = 1000
+
+    def __init__(self) -> None:
+        self._now = 0.0
+        self._reads = 0
+
+    def monotonic(self) -> float:
+        self._reads += 1
+        if self._reads > self._MAX_READS_WITHOUT_SLEEP:
+            pytest.fail("the clock was read over and over but never slept")
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self._reads = 0
+        self._now += seconds
 
 
 def _unused_port() -> int:
@@ -131,6 +155,14 @@ def live_biffd(home: Path) -> Iterator[int]:
     server.server_close()
 
 
+class TestFakeClock:
+    def test_a_loop_that_never_sleeps_fails_instead_of_hanging(self) -> None:
+        clock = _FakeClock()
+        with pytest.raises(pytest.fail.Exception, match="never slept"):
+            while clock.monotonic() < 1.0:
+                pass
+
+
 class TestDaemonInstall:
     def test_install_registers_the_unit(self, backend: FakeBackend) -> None:
         result = runner.invoke(app, ["daemon", "install"])
@@ -180,13 +212,15 @@ class TestDaemonControl:
     def test_a_slow_start_says_on_stderr_that_it_is_waiting(
         self, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch, verb: str
     ) -> None:
-        # Real wait loop, a biffd that answers only after 0.4 s, notice after 0.1 s.
+        # Real wait loop on a fake clock: biffd answers 0.4 s into the wait and
+        # the notice is due after 0.1 s, however loaded the machine is.
         monkeypatch.setattr(PortProbe, "wait_until_answering", _REAL_WAIT)
         monkeypatch.setattr(PortProbe, "NOTICE_AFTER_SECONDS", 0.1)
-        begun = time.monotonic()
+        clock = _FakeClock()
+        monkeypatch.setattr(port_module, "time", clock)
 
         def answers(_self: HealthProbe, _timeout: float) -> bool:
-            return time.monotonic() - begun > 0.4
+            return clock.monotonic() > 0.4
 
         monkeypatch.setattr(HealthProbe, "answers", answers)
         backend.install()
