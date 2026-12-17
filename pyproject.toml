@@ -154,6 +154,8 @@ ignore = [
 # doctor sits in setup_application, which may not import core_adapters, so it
 # launches its own probe.
 "packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
+# ProcessRun is where a fixed command line is launched; callers go through it.
+"packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py" = ["PLC0415"]
 "packages/punt-biff-claude-code/src/biff/claude_code/hints.py" = ["PLC0415"]
 "packages/punt-biff-claude-code/src/biff/claude_code/hook.py" = ["PLC0415"]
@@ -990,7 +992,7 @@ allow = 0
 allow = 3
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 15
+allow = 16
 
 [tool.pytest.ini_options]
 minversion = "8.0"
