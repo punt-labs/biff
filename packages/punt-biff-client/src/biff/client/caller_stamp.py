@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import import_module
-from typing import cast
+from typing import Protocol, cast
 
 from biff.wire.session_routing import ID_RE
 
@@ -34,10 +34,25 @@ def main_agent_id(
     return raw if int(raw) in live else None
 
 
+class _Pid(Protocol):
+    @property
+    def pid(self) -> int: ...
+
+
+class _ProcessTree(Protocol):
+    def parents(self) -> list[_Pid]: ...
+
+
+class _Psutil(Protocol):
+    """The part of psutil that the ancestor check reads."""
+
+    Process: Callable[[], _ProcessTree]
+
+
 def _live_ancestors() -> frozenset[int]:
     # Loaded on use, not at import: a psutil that cannot load must surface inside
     # the stamp's fail-closed handler, not while the module is imported.
-    psutil = import_module("psutil")
+    psutil = cast("_Psutil", import_module("psutil"))
     return frozenset(p.pid for p in psutil.Process().parents())
 
 
