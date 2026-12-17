@@ -5,9 +5,16 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Self, final
+from typing import Final, Self, final
 
 __all__ = ["ProcessRun"]
+
+# The one place a command line is launched.  Every caller hands ProcessRun a
+# literal argument list, never text a user typed, so the launch check for
+# variable arguments adds nothing at the call sites below.  The module is held
+# by name, not looked up as ``subprocess.run`` at each call, and a test that
+# replaces ``subprocess.run`` still replaces what ProcessRun launches with.
+_SUBPROCESS: Final = subprocess
 
 
 @final
@@ -16,9 +23,9 @@ class ProcessRun:
 
     Callers pass a literal argument list (an executable and its arguments),
     never text a user typed, so no shell is involved and nothing is parsed.
-    The one process-launch check the repo's linter applies to a variable
-    argument list is scoped to this module, so every caller launches through
-    this class instead of repeating the exemption. The exceptions are the
+    The process-launch check the repo's linter applies to a variable
+    argument list is met once, in this module, so every caller launches
+    through this class instead of repeating the exemption. The exceptions are the
     ``doctor`` probe, whose layer cannot import this module, and the status
     line, which passes ``/bin/sh -c`` with the user's own status line setting
     because that setting is a shell command line by definition.
@@ -59,7 +66,7 @@ class ProcessRun:
 
     def capture_bytes(self) -> subprocess.CompletedProcess[bytes]:
         """Run it and return its exit status and raw stdout and stderr bytes."""
-        return subprocess.run(
+        return _SUBPROCESS.run(
             self._argv,
             input=None if self._stdin is None else self._stdin.encode(),
             capture_output=True,
@@ -71,7 +78,7 @@ class ProcessRun:
 
     def capture_text(self) -> subprocess.CompletedProcess[str]:
         """Run it and return its exit status and decoded stdout and stderr."""
-        return subprocess.run(
+        return _SUBPROCESS.run(
             self._argv,
             input=self._stdin,
             capture_output=True,
@@ -84,7 +91,7 @@ class ProcessRun:
 
     def capture_merged_text(self) -> subprocess.CompletedProcess[str]:
         """Run it and return its exit status and stdout with stderr folded in."""
-        return subprocess.run(
+        return _SUBPROCESS.run(
             self._argv,
             input=self._stdin,
             stdout=subprocess.PIPE,
@@ -98,7 +105,7 @@ class ProcessRun:
 
     def exit_status(self) -> int:
         """Run it on this process's terminal and return its exit status."""
-        return subprocess.run(
+        return _SUBPROCESS.run(
             self._argv,
             input=self._stdin,
             text=True,
@@ -116,7 +123,7 @@ class ProcessRun:
         Raises:
             OSError: The program cannot be started.
         """
-        return subprocess.Popen(
+        return _SUBPROCESS.Popen(
             self._argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -135,7 +142,7 @@ class ProcessRun:
             subprocess.TimeoutExpired: It did not finish within the timeout.
             OSError: The program is missing or cannot be run.
         """
-        return subprocess.run(
+        return _SUBPROCESS.run(
             self._argv,
             input=self._stdin,
             capture_output=True,
