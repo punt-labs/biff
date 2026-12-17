@@ -454,7 +454,7 @@ class TestWarningFailure:
     @pytest.fixture(autouse=True)
     def _session(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(hook, "_open_session", _ignore)
-        monkeypatch.setattr(hook, "_read_hook_input", _startup_input)
+        monkeypatch.setattr(hook, "read_hook_input", _startup_input)
         monkeypatch.setattr(hook, "handle_session_start", _start_context)
 
     @pytest.mark.parametrize("resume", [False, True])
@@ -527,7 +527,7 @@ def run(
     for name in (*FLAGS, *PROVIDERS, "DO_NOT_TRACK"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_PID", "4242")
-    monkeypatch.setattr(hook, "_biff_enablement", lambda: True)
+    monkeypatch.setattr(hook, "biff_enablement", lambda: True)
     monkeypatch.setattr(hook, "_open_session", _ignore)
     monkeypatch.setattr(
         "biff.client.caller_stamp._live_ancestors", lambda: frozenset({4242})
@@ -562,7 +562,7 @@ def run(
 
         monkeypatch.setattr(LaunchFlagGate, "_process_argv", staticmethod(read_argv))
         monkeypatch.setattr(ManagedSources, "for_platform", staticmethod(sources))
-        monkeypatch.setattr(hook, "_read_hook_input", read_input)
+        monkeypatch.setattr(hook, "read_hook_input", read_input)
         monkeypatch.setattr(sys, "argv", ["biff-hook", "claude-code", event])
         _hook_entry.main()
         return cast("dict[str, object]", json.loads(capsys.readouterr().out))

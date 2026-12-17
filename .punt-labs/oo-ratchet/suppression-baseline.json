@@ -1,18 +1,16 @@
 {
-  "total": 12,
+  "total": 8,
   "by_category": {
     "noqa": 4,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 0,
-    "file_level": 1,
-    "per_file_ignores": 7
+    "file_level": 0,
+    "per_file_ignores": 4
   },
   "by_file": {
     "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
-      "noqa": 1,
-      "file_level": 1,
-      "per_file_ignores": 1
+      "noqa": 1
     },
     "packages/punt-biff-cli/src/biff/commands/doctor.py": {
       "noqa": 1
@@ -31,13 +29,7 @@
     },
     "packages/punt-biff-wire/src/biff/wire/process_run.py": {
       "per_file_ignores": 1
-    },
-    "packages/punt-biff-claude-code/src/biff/claude_code/hints.py": {
-      "per_file_ignores": 1
-    },
-    "packages/punt-biff-claude-code/src/biff/claude_code/hook.py": {
-      "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T01:29:41Z"
+  "updated_at": "2026-12-17T01:54:42Z"
 }

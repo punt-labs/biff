@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from biff.claude_code._hook_entry import _cc_session_start
-from biff.claude_code.hook import _read_hook_input
+from biff.claude_code.hook_output import read_hook_input
 from biff.claude_code.startup_warning import StartupWarning
 
 
@@ -58,14 +58,14 @@ def test_empty_and_valid_input_silent(
     os.write(write_fd, payload)
     os.close(write_fd)
     with os.fdopen(read_fd) as stdin, patch("sys.stdin", stdin):
-        _read_hook_input()
+        read_hook_input()
     assert not caplog.records
 
 
 def test_input_read_failure(caplog: pytest.LogCaptureFixture) -> None:
     """I/O faults are errors, not malformed input warnings."""
     with patch("sys.stdin.fileno", side_effect=OSError("private exception")):
-        assert _read_hook_input() == {}
+        assert read_hook_input() == {}
     assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
         (logging.ERROR, "hook_input_read_failed")
     ]

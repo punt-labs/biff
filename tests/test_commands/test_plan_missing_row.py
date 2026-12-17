@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 from biff.daemon.operations.plan_source import PlanWrite
 from biff.relay import LocalRelay
-from biff.wire.models import PLAN_MAX_LENGTH, UserSession
+from biff.wire.models import UserSession
+from biff.wire.plan_text import PLAN_MAX_LENGTH
 
 if TYPE_CHECKING:
     from pathlib import Path

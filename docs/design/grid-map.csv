@@ -21,7 +21,10 @@ biff.claude_code.daemon_session_end,plugins,adapters,no,
 biff.claude_code.doctor_checks,plugins,adapters,no,
 biff.claude_code.hints,plugins,adapters,no,
 biff.claude_code.hook,plugins,adapters,no,
+biff.claude_code.hook_commands,plugins,adapters,no,
 biff.claude_code.hook_daemon,plugins,adapters,no,
+biff.claude_code.hook_enablement,plugins,adapters,no,
+biff.claude_code.hook_output,plugins,adapters,no,
 biff.claude_code.installer,plugins,adapters,no,
 biff.claude_code.launch_flag,plugins,adapters,no,
 biff.claude_code.managed_policy,plugins,adapters,no,
@@ -401,6 +404,7 @@ biff.wire.nostr_attest,core,domain,no,
 biff.wire.nostr_bech32,core,domain,no,
 biff.wire.nostr_crypto,core,domain,no,
 biff.wire.nostr_directory,core,adapters,yes,runs ethos to keep public keys; both who (daemon) and key (CLI) use it
+biff.wire.plan_text,core,domain,no,
 biff.wire.presence_liveness,core,domain,yes,"pure liveness arithmetic over sessions; formatting needs it, so it cannot sit in the daemon"
 biff.wire.process_run,core,adapters,no,
 biff.wire.relay_config,core,adapters,yes,picks the relay from config files and locates the local relay's files

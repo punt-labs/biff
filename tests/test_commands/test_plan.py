@@ -9,7 +9,7 @@ from biff.daemon.operations.plan import plan
 from biff.relay import LocalRelay
 from biff.wire._formatting import TABLE_WIDTH, visible_width
 from biff.wire.formatting import _NO_PRINTABLE_TEXT, _NO_VISIBLE_CONTENT
-from biff.wire.models import PLAN_MAX_LENGTH
+from biff.wire.plan_text import PLAN_MAX_LENGTH
 
 
 class TestPlan:

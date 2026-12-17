@@ -287,19 +287,20 @@ async def test_a_call_reads_the_markers_after_it_has_waited_its_turn(
 # -- the SessionStart hook ----------------------------------------------------
 
 
-@pytest.mark.parametrize("command", ["cc_session_start", "cc_session_resume"])
+@pytest.mark.parametrize("resume", [False, True], ids=["start", "resume"])
 def test_session_start_tells_the_session_which_marker_it_cannot_read(
     biff_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    command: str,
+    *,
+    resume: bool,
 ) -> None:
     repo = biff_dir.parents[1]
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(hook, "_read_hook_input", dict)
+    monkeypatch.setattr(hook, "read_hook_input", dict)
     biff_dir.chmod(0)
 
-    getattr(hook, command)()
+    hook.session_gate(resume=resume)
 
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
@@ -307,23 +308,24 @@ def test_session_start_tells_the_session_which_marker_it_cannot_read(
 
 
 @pytest.mark.parametrize("payload", [{}, {"cwd": "/nonexistent"}])
-@pytest.mark.parametrize("command", ["cc_session_start", "cc_session_resume"])
+@pytest.mark.parametrize("resume", [False, True], ids=["start", "resume"])
 def test_session_start_in_a_deleted_directory_says_nothing_and_logs_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
-    command: str,
+    *,
+    resume: bool,
     payload: dict[str, object],
 ) -> None:
     gone = tmp_path / "gone"
     gone.mkdir()
     monkeypatch.chdir(gone)
     gone.rmdir()
-    monkeypatch.setattr(hook, "_read_hook_input", lambda: dict(payload))
+    monkeypatch.setattr(hook, "read_hook_input", lambda: dict(payload))
 
     with caplog.at_level(logging.WARNING):
-        getattr(hook, command)()
+        hook.session_gate(resume=resume)
 
     assert capsys.readouterr().out == ""
     assert "cannot find its checkout" in caplog.text
