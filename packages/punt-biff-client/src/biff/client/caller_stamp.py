@@ -52,7 +52,7 @@ class _Psutil(Protocol):
 def _live_ancestors() -> frozenset[int]:
     # Loaded on use, not at import: a psutil that cannot load must surface inside
     # the stamp's fail-closed handler, not while the module is imported.
-    psutil = cast("_Psutil", import_module("psutil"))
+    psutil: _Psutil = cast("_Psutil", import_module("psutil"))
     return frozenset(p.pid for p in psutil.Process().parents())
 
 
