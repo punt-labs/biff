@@ -20,8 +20,8 @@ from biff.daemon.operations.core import DaemonCore
 from biff.daemon.operations.handback import Handback
 from biff.daemon.operations.methods import Methods
 from biff.daemon.operations.periodic_sweep import PeriodicSweep
+from biff.daemon.operations.session_registrar import SessionRegistrar
 from biff.daemon.operations.session_restore import SessionRestore
-from biff.daemon.operations.sessions import SessionTable
 from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.wire.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
@@ -144,7 +144,7 @@ class BiffDaemon:
         pool = wiring.pool()
         records = wiring.records(sessions.root.parent / "harness-sessions")
         spill = wiring.spill(sessions.root.parent, run_dir.path)
-        live = SessionTable(
+        live = SessionRegistrar.table(
             heartbeat_interval=timings.heartbeat_interval,
             org_refresh_interval=timings.org_refresh_interval,
             records=records,

@@ -2199,6 +2199,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/operations/session_registrar.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.33,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 60.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_registry.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.67,
@@ -2251,10 +2261,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.92,
+    "avg_params": 0.74,
     "max_complexity": 9.0,
-    "avg_complexity": 2.0,
-    "module_size": 382.0,
+    "avg_complexity": 2.03,
+    "module_size": 329.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

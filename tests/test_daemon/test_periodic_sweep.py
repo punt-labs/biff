@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast
 
 from biff.daemon.operations.periodic_sweep import PeriodicSweep
-from biff.daemon.operations.sessions import SessionTable
+from biff.daemon.operations.session_registrar import SessionRegistrar
 from biff.daemon.stores.harness_records import HarnessRecords
 from biff.wire.session_store import CliSessionStore
 
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 def _sweep(tmp_path: Path, interval: float) -> PeriodicSweep:
-    live = SessionTable(
+    live = SessionRegistrar.table(
         heartbeat_interval=1.0,
         org_refresh_interval=1.0,
         records=HarnessRecords(tmp_path / "harness-sessions"),

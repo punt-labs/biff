@@ -220,6 +220,7 @@ biff.daemon.operations.session_fetch,daemon,application,punt-biff-daemon,operati
 biff.daemon.operations.session_hold,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_host,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_methods,daemon,application,punt-biff-daemon,operations,,no,
+biff.daemon.operations.session_registrar,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_registry,daemon,application,punt-biff-daemon,operations,,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.daemon.operations.session_restore,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_standing,daemon,application,punt-biff-daemon,operations,,no,
