@@ -941,3 +941,5 @@
 {"ts":"2026-12-16T23:44:55Z","commit":"bbe91d3b","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-16T23:57:07Z","commit":"10ba2b53","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-17T00:17:28Z","commit":"b3e4b1bd","source":null,"files_scored":446,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"packages/punt-biff-daemon/src/biff/daemon/operations/cli_context.py":{"max_lcom":[0.9,0.5],"avg_lcom":[0.9,0.5]}}}
+{"ts":"2026-12-17T00:21:47Z","commit":"44dfdd61","source":null,"files_scored":446,"files_improved":1,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py":{"efferent_coupling":[3.0,4.0]}}}
+{"ts":"2026-12-17T00:21:58Z","commit":"44dfdd61","source":null,"files_scored":446,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

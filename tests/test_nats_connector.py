@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -63,3 +64,29 @@ async def test_a_refused_dial_names_the_host_and_never_the_credential() -> None:
         await connector._dial()
     assert _CANARY not in str(caught.value)
     assert caught.value.__context__ is None
+
+
+async def test_a_bad_nkeys_seed_is_refused_without_its_cause() -> None:
+    connector = _connector(RelayAuth(token=_CANARY))
+    nc = MagicMock()
+    nc.connect = AsyncMock(side_effect=import_module("nkeys").NkeysError(_CANARY))
+    nc.close = AsyncMock()
+    with (
+        patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc),
+        pytest.raises(RelayConnectError) as caught,
+    ):
+        await connector._dial()
+    assert (_CANARY in str(caught.value), caught.value.__context__) == (False, None)
+
+
+async def test_a_code_bug_in_a_dial_is_not_dressed_as_an_outage() -> None:
+    connector = _connector()
+    nc = MagicMock()
+    nc.connect = AsyncMock(side_effect=TypeError("bug"))
+    nc.close = AsyncMock()
+    with (
+        patch("biff.daemon.stores.nats_connector.NatsClient", return_value=nc),
+        pytest.raises(TypeError),
+    ):
+        await connector._dial()
+    nc.close.assert_awaited_once()
