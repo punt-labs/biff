@@ -42,6 +42,102 @@ _MIN_WAIT: Final = 0.05  # a wall already due never spins the timer
 
 
 @final
+class _HandshakeRetry:
+    """Retries a list-changed notification the client was not ready for."""
+
+    __slots__ = ("_retry", "_work")
+
+    _retry: asyncio.TimerHandle | None
+    _work: BackgroundWork
+
+    def __new__(cls, work: BackgroundWork) -> Self:
+        """Retry through *work*, which stops them when the session closes."""
+        self = super().__new__(cls)
+        self._retry = None
+        self._work = work
+        return self
+
+    def watch(self) -> None:
+        """Schedule the retry if a notification is owed, replacing any pending one."""
+        self.cancel()
+        wait = HandshakeDelivery.for_process().seconds_until_retry()
+        if wait is not None:
+            self._retry = asyncio.get_running_loop().call_later(
+                max(wait, _MIN_WAIT), self._flush
+            )
+
+    def cancel(self) -> None:
+        """Drop the pending retry."""
+        if self._retry is not None:
+            self._retry.cancel()
+            self._retry = None
+
+    def _flush(self) -> None:
+        self._retry = None
+        self._work.run(self._send_owed())
+
+    async def _send_owed(self) -> None:
+        await HandshakeDelivery.for_process().flush_owed()
+        self.watch()
+
+
+@final
+class _SessionName:
+    """The name the user gave the session, kept until biffd's row shows it."""
+
+    __slots__ = ("_renamed",)
+
+    _renamed: str
+
+    def __new__(cls) -> Self:
+        """Start with no rename."""
+        self = super().__new__(cls)
+        self._renamed = ""
+        return self
+
+    def remember(self, name: str) -> None:
+        """Hold *name* until biffd's row shows it."""
+        self._renamed = name
+
+    def forget(self) -> None:
+        """Drop a held rename."""
+        self._renamed = ""
+
+    def of(self, snapshot: ArrivalsSnapshot) -> str:
+        """Return the session's name: the user's rename until biffd's row shows it."""
+        if self._renamed and snapshot.tty_name == self._renamed:
+            self._renamed = ""
+        return self._renamed or snapshot.tty_name or PROCESS_SESSION.tty_name
+
+
+@final
+class _RefreshWarning:
+    """Warns of a failure to refresh once per cause, until a refresh succeeds."""
+
+    __slots__ = ("_told",)
+
+    _told: str
+
+    def __new__(cls) -> Self:
+        """Start with nothing said."""
+        self = super().__new__(cls)
+        self._told = ""
+        return self
+
+    def say(self, exc: Exception) -> None:
+        """Log *exc* unless its cause was the last one said."""
+        # Said as the account gives it: a refusal's message can name another user.
+        why = BiffdRefusedError.account(exc).why
+        if why != self._told:
+            self._told = why
+            logger.warning("could not refresh the descriptions: %s", why)
+
+    def clear(self) -> None:
+        """Forget the last cause, so the next failure is said again."""
+        self._told = ""
+
+
+@final
 class DaemonDescriptions:
     """Keeps the three tool descriptions and the status file as biffd reports.
 
@@ -58,17 +154,17 @@ class DaemonDescriptions:
         "_calls",
         "_deadline",
         "_epoch",
+        "_handshake",
         "_invites",
         "_last",
         "_lock",
         "_mcp",
+        "_name",
         "_newest",
-        "_rename",
-        "_retry",
         "_state",
         "_status_told",
         "_ticket",
-        "_told",
+        "_warning",
         "_work",
     )
 
@@ -80,12 +176,12 @@ class DaemonDescriptions:
     _newest: int
     _last: ArrivalsSnapshot | None
     _deadline: asyncio.TimerHandle | None
-    _retry: asyncio.TimerHandle | None
+    _handshake: _HandshakeRetry
     _work: BackgroundWork
     _epoch: int
-    _told: str
+    _warning: _RefreshWarning
     _status_told: bool
-    _rename: str
+    _name: _SessionName
     _invites: InviteClock
 
     def __new__(
@@ -101,12 +197,12 @@ class DaemonDescriptions:
         self._newest = 0
         self._last = None
         self._deadline = None
-        self._retry = None
         self._work = BackgroundWork()
+        self._handshake = _HandshakeRetry(self._work)
         self._epoch = 0
-        self._told = ""
+        self._warning = _RefreshWarning()
         self._status_told = False
-        self._rename = ""
+        self._name = _SessionName()
         self._invites = InviteClock()
         return self
 
@@ -159,23 +255,15 @@ class DaemonDescriptions:
         except (ToolError, ValueError) as exc:
             # Nothing readable came: keep the last good display, with what has
             # expired since taken off it, and keep the timer going.
-            self._say(exc)
+            self._warning.say(exc)
             await self._rerender()
             return
-        self._told = ""
+        self._warning.clear()
         await self.show(snapshot, ticket)
-
-    def _say(self, exc: Exception) -> None:
-        """Warn of a failure to refresh, once per cause until a refresh succeeds."""
-        # Said as the account gives it: a refusal's message can name another user.
-        why = BiffdRefusedError.account(exc).why
-        if why != self._told:
-            self._told = why
-            logger.warning("could not refresh the descriptions: %s", why)
 
     def renamed(self, name: str) -> None:
         """Remember a name the user gave the session, until biffd's row shows it."""
-        self._rename = name
+        self._name.remember(name)
 
     def open(self) -> None:
         """Draw again: a session is followed, and nothing of the last one is kept."""
@@ -189,14 +277,14 @@ class DaemonDescriptions:
 
     def _forget(self) -> None:
         """Drop what was held of a session: its snapshot, timers and what was said."""
-        for timer in (self._deadline, self._retry):
-            if timer is not None:
-                timer.cancel()
-        self._deadline = self._retry = None
+        if self._deadline is not None:
+            self._deadline.cancel()
+            self._deadline = None
+        self._handshake.cancel()
         self._work.cancel()
         self._last = None
-        self._told = ""
-        self._rename = ""
+        self._warning.clear()
+        self._name.forget()
         self._state.display.announce(None)
         self._invites.forget()
         self._epoch += 1  # a show still drawing the old session stops at its next step
@@ -244,7 +332,7 @@ class DaemonDescriptions:
             if changed:
                 await HandshakeDelivery.for_process().notify(self._state.tool_events)
             await HandshakeDelivery.for_process().flush_owed()
-            self._watch_owed()
+            self._handshake.watch()
             self._state.display.announce(snapshot.wall)
             self._write_status(snapshot)
             self._arm(snapshot)
@@ -279,13 +367,7 @@ class DaemonDescriptions:
         state = self._state
         if state.unread_path is None:
             return
-        state.display.write(state, snapshot, self._name(snapshot))
-
-    def _name(self, snapshot: ArrivalsSnapshot) -> str:
-        """Return the session's name: the user's rename until biffd's row shows it."""
-        if self._rename and snapshot.tty_name == self._rename:
-            self._rename = ""
-        return self._rename or snapshot.tty_name or PROCESS_SESSION.tty_name
+        state.display.write(state, snapshot, self._name.of(snapshot))
 
     def _arm(self, snapshot: ArrivalsSnapshot) -> None:
         """Show again at the earliest end among the wall and the listed invites.
@@ -328,25 +410,6 @@ class DaemonDescriptions:
             return
         live = self._invites.live(last.invites)
         await self.show(replace(last, invites=live), self._newest)
-
-    def _watch_owed(self) -> None:
-        """Retry a list-changed notification the client was not ready for."""
-        if self._retry is not None:
-            self._retry.cancel()
-            self._retry = None
-        wait = HandshakeDelivery.for_process().seconds_until_retry()
-        if wait is not None:
-            self._retry = asyncio.get_running_loop().call_later(
-                max(wait, _MIN_WAIT), self._flush
-            )
-
-    def _flush(self) -> None:
-        self._retry = None
-        self.run_later(self._send_owed())
-
-    async def _send_owed(self) -> None:
-        await HandshakeDelivery.for_process().flush_owed()
-        self._watch_owed()
 
     def run_later(self, work: Coroutine[object, object, None]) -> None:
         """Run *work* in the background, apart from the calling request.

@@ -68,21 +68,12 @@ class TestBiffRelayTool:
             }
         }
 
-    async def test_existing_positional_arguments_still_work(
-        self, rig: DaemonRig, tmp_path: Path
-    ) -> None:
-        # Over MCP every argument is named; the tool function itself still takes
-        # ``(url, auth, local)`` in that order, for any caller that passes them so.
+    async def test_local_is_keyword_only(self, rig: DaemonRig, tmp_path: Path) -> None:
+        # A positional flag reads as an unlabelled True at the call site.
         tool = await (await _caller(rig, tmp_path)).server.get_tool("biff_relay")
         assert isinstance(tool, FunctionTool)
-        await tool.fn("nats://host:4222", "/creds", _ON)
-        assert _written(tmp_path, "config.local.yaml") == {
-            "relay": {
-                "type": "nats",
-                "url": "nats://host:4222",
-                "auth": {"credentials": "/creds"},
-            }
-        }
+        with pytest.raises(TypeError):
+            await tool.fn("nats://host:4222", "/creds", "", _ON)
 
     async def test_choose_local(self, rig: DaemonRig, tmp_path: Path) -> None:
         fn = await _tool(rig, tmp_path)

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from importlib import import_module
 from typing import TYPE_CHECKING, Self, final
 
 from nats.aio.client import Client as NatsClient
+from nats.errors import Error as NatsError
 
 from biff.wire.nats_teardown import NatsTeardown
 
@@ -14,6 +16,15 @@ if TYPE_CHECKING:
     from biff.wire.models import RelayAuth
 
 __all__ = ["RelayReach"]
+
+# nkeys ships no type information, so the class that nats.py raises for a bad
+# seed is read off the module instead of imported by name.
+_NKEYS_ERROR: type[Exception] = import_module("nkeys").NkeysError
+
+# What connecting can raise: the transport (OSError covers timeouts and TLS),
+# nats.py's own errors, a seed or URL it cannot parse.  Each one means this
+# relay cannot be reached with these settings; anything else is a bug.
+_CONNECT_FAILURES = (NatsError, _NKEYS_ERROR, OSError, ValueError)
 
 
 @final
@@ -78,7 +89,7 @@ class RelayReach:
                     )
                 finally:
                     auth_kwargs.clear()
-            except Exception:  # noqa: BLE001 — retry once, then report unreachable
+            except _CONNECT_FAILURES:
                 if attempt == 0:
                     await asyncio.sleep(0.5)
             else:

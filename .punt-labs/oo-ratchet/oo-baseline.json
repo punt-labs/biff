@@ -571,10 +571,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/checkout_deployments.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.16,
+    "avg_params": 1.15,
     "max_complexity": 2.0,
-    "avg_complexity": 1.11,
-    "module_size": 98.0,
+    "avg_complexity": 1.05,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -661,10 +661,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/doctor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.73,
     "max_complexity": 6.0,
     "avg_complexity": 3.67,
-    "module_size": 254.0,
+    "module_size": 247.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -681,10 +681,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/enablement_artifacts.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.54,
+    "avg_params": 0.57,
     "max_complexity": 9.0,
-    "avg_complexity": 2.46,
-    "module_size": 101.0,
+    "avg_complexity": 2.43,
+    "module_size": 111.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -695,6 +695,16 @@
     "max_complexity": 7.0,
     "avg_complexity": 3.0,
     "module_size": 52.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/commands/gh_cli.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 21.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -894,7 +904,7 @@
     "avg_params": 1.5,
     "max_complexity": 8.0,
     "avg_complexity": 4.5,
-    "module_size": 58.0,
+    "module_size": 62.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -924,7 +934,7 @@
     "avg_params": 1.0,
     "max_complexity": 6.0,
     "avg_complexity": 4.33,
-    "module_size": 37.0,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1001,10 +1011,10 @@
   },
   "packages/punt-biff-client/src/biff/client/caller_stamp.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.14,
+    "avg_params": 0.89,
     "max_complexity": 7.0,
-    "avg_complexity": 3.0,
-    "module_size": 73.0,
+    "avg_complexity": 2.56,
+    "module_size": 81.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1841,10 +1851,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/cli_context.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.6,
+    "avg_params": 0.75,
     "max_complexity": 2.0,
-    "avg_complexity": 1.2,
-    "module_size": 49.0,
+    "avg_complexity": 1.5,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2219,6 +2229,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/operations/session_registrar.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.33,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 77.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_registry.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.67,
@@ -2271,10 +2291,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.92,
+    "avg_params": 0.74,
     "max_complexity": 9.0,
-    "avg_complexity": 2.0,
-    "module_size": 382.0,
+    "avg_complexity": 2.03,
+    "module_size": 329.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2821,10 +2841,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.57,
+    "avg_params": 0.5,
     "max_complexity": 6.0,
-    "avg_complexity": 2.14,
-    "module_size": 106.0,
+    "avg_complexity": 2.0,
+    "module_size": 109.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2914,7 +2934,7 @@
     "avg_params": 1.0,
     "max_complexity": 3.0,
     "avg_complexity": 1.8,
-    "module_size": 233.0,
+    "module_size": 235.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3021,10 +3041,10 @@
   },
   "packages/punt-biff-harness/src/biff/harness/deployments_port.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.16,
+    "avg_params": 1.15,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 53.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3041,10 +3061,10 @@
   },
   "packages/punt-biff-harness/src/biff/harness/rollback/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.2,
     "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 79.0,
+    "avg_complexity": 1.9,
+    "module_size": 96.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3321,10 +3341,10 @@
   },
   "packages/punt-biff-mcp/src/biff/mcp/daemon_descriptions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.71,
+    "avg_params": 0.61,
     "max_complexity": 8.0,
-    "avg_complexity": 2.42,
-    "module_size": 261.0,
+    "avg_complexity": 2.06,
+    "module_size": 295.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3564,7 +3584,7 @@
     "avg_params": 2.33,
     "max_complexity": 7.0,
     "avg_complexity": 3.33,
-    "module_size": 45.0,
+    "module_size": 46.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3721,10 +3741,10 @@
   },
   "packages/punt-biff-wire/src/biff/wire/config.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.38,
     "max_complexity": 10.0,
-    "avg_complexity": 3.59,
-    "module_size": 375.0,
+    "avg_complexity": 3.65,
+    "module_size": 366.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4031,10 +4051,10 @@
   },
   "packages/punt-biff-wire/src/biff/wire/relay_config.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.52,
     "max_complexity": 10.0,
-    "avg_complexity": 4.1,
-    "module_size": 205.0,
+    "avg_complexity": 4.0,
+    "module_size": 212.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

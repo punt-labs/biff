@@ -150,9 +150,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/*" = ["S101", "SLF001"]
-# doctor sits in setup_application, which may not import core_adapters, so it
-# launches its own probe.
-"packages/punt-biff-cli/src/biff/commands/doctor.py" = ["S603"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py" = ["PLC0415"]
@@ -639,6 +636,7 @@ prefixes = [
     "daemon.operations.session_hold",
     "daemon.operations.session_host",
     "daemon.operations.session_methods",
+    "daemon.operations.session_registrar",
     "daemon.operations.session_restore",
     "daemon.operations.session_standing",
     "daemon.operations.session_sweep",
@@ -883,6 +881,7 @@ prefixes = [
     "commands.checkout_deployments",
     "commands.ci_workflow",
     "commands.deferred_vault",
+    "commands.gh_cli",
     "commands.git_hooks",
     "commands.key_store",
     "commands.key_vault",
@@ -990,10 +989,10 @@ allow = 0
 allow = 0
 
 [tool.oo-ratchet.goal.coupling]
-allow = 5
+allow = 0
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 18
+allow = 11
 
 [tool.pytest.ini_options]
 minversion = "8.0"

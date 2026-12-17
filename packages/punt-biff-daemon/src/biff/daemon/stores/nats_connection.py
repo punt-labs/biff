@@ -57,5 +57,9 @@ class NatsSupport(NatsConnectionSetup):
             nc = await connect()
             await nc.publish(subject(), b"1")
             self._pokes.recovered(what)
-        except Exception as exc:  # noqa: BLE001 — notification is best-effort
+        except Exception as exc:  # noqa: BLE001 — the message is already delivered
+            # The poke runs after the JetStream publish succeeded, so a failure
+            # here, a code bug included, must never reach the caller: it would
+            # turn a delivered message into a failed deliver and a duplicate
+            # retry.  EpisodeLog logs a bug at ERROR.
             self._pokes.failed(what, exc)

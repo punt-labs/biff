@@ -101,6 +101,7 @@ biff.commands.doctor,setup,application,yes,"orchestrates every environment check
 biff.commands.enablement,setup,application,no,
 biff.commands.enablement_artifacts,setup,adapters,no,
 biff.commands.enablement_plugins,setup,application,no,
+biff.commands.gh_cli,setup,adapters,no,
 biff.commands.git_hooks,setup,adapters,no,
 biff.commands.hooks_notice,core,domain,yes,the notice every surface prints when no git hooks directory resolves
 biff.commands.integration,cli,adapters,yes,the vox integration shells out to a voice daemon
@@ -222,6 +223,7 @@ biff.daemon.operations.session_fetch,daemon,application,no,
 biff.daemon.operations.session_hold,daemon,application,no,
 biff.daemon.operations.session_host,daemon,application,no,
 biff.daemon.operations.session_methods,daemon,application,no,
+biff.daemon.operations.session_registrar,daemon,application,no,
 biff.daemon.operations.session_registry,daemon,application,yes,"registers a session across the relay row, tty alias and active marker; it drives the relay"
 biff.daemon.operations.session_restore,daemon,application,no,
 biff.daemon.operations.session_standing,daemon,application,no,
