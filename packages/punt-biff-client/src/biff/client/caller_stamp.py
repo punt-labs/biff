@@ -6,6 +6,7 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib import import_module
 from typing import cast
 
 from biff.wire.session_routing import ID_RE
@@ -34,8 +35,9 @@ def main_agent_id(
 
 
 def _live_ancestors() -> frozenset[int]:
-    import psutil  # noqa: PLC0415
-
+    # Loaded on use, not at import: a psutil that cannot load must surface inside
+    # the stamp's fail-closed handler, not while the module is imported.
+    psutil = import_module("psutil")
     return frozenset(p.pid for p in psutil.Process().parents())
 
 
