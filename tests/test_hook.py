@@ -12,6 +12,8 @@ import logging
 import os
 import subprocess
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -1036,13 +1038,15 @@ class TestZSpecSessionEndCleanup:
 # ── Lux consumer hooks ─────────────────────────────────────────────────
 
 
-def _beads_and_lux_on(root: Path):
+@contextmanager
+def _beads_and_lux_on(root: Path) -> Generator[None]:
     """Make the checkout at *root* have ``.beads/`` and Lux display on."""
     (root / ".beads").mkdir()
-    return (
+    with (
         patch("biff.wire.git_root.find_git_root", return_value=root),
         patch("biff.wire._stdlib.is_lux_enabled", return_value=True),
-    )
+    ):
+        yield
 
 
 class TestNoBeadsBoardHint:
@@ -1064,8 +1068,7 @@ class TestNoBeadsBoardHint:
             "tool_input": {"command": command},
             "tool_response": _bash_result(stdout),
         }
-        m_root, m_lux = _beads_and_lux_on(tmp_path)
-        with m_root, m_lux:
+        with _beads_and_lux_on(tmp_path):
             assert handle_post_bash(data) is None
 
     def test_bead_claim_with_lux_names_only_plan(self, tmp_path: Path) -> None:
@@ -1075,9 +1078,8 @@ class TestNoBeadsBoardHint:
             "tool_response": _bash_result("\u2713 Updated issue: biff-xyz"),
         }
         (repo := tmp_path / "repo").mkdir()
-        m_root, m_lux = _beads_and_lux_on(repo)
         m_home, m_wt = _hint_mocks(tmp_path)
-        with m_root, m_lux, m_home, m_wt:
+        with _beads_and_lux_on(repo), m_home, m_wt:
             result = handle_post_bash(data)
         assert result is not None
         assert "/plan" in result

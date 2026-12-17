@@ -177,18 +177,29 @@ def expand_bead_id(message: str) -> str:
         ).capture_text()
         if result.returncode != 0:
             return message  # bd does not know this ID
-        records: _Json = json.loads(result.stdout)
+        title = _title_of(json.loads(result.stdout))
     except FileNotFoundError:
         return message  # bd is not installed
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         _logger.warning("bd could not expand %s: %s", message, exc)
         return message
+    return f"{message}: {title}" if title else message
+
+
+def _title_of(records: _Json) -> str:
+    """Return the title in ``bd show --json`` records; ``""`` if there are none.
+
+    Raises:
+        ValueError: The records carry no title.
+    """
     match records:
         case [{"title": str(title)}, *_] if title:
-            return f"{message}: {title}"
+            return title
+        case []:
+            return ""  # bd has no record by this ID
         case _:
-            _logger.warning("bd show %s gave no title: %.200s", message, result.stdout)
-            return message
+            msg = f"no title in {records!r:.200}"
+            raise ValueError(msg)
 
 
 # ── Data directory ──────────────────────────────────────────────────

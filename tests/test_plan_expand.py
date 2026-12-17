@@ -138,10 +138,14 @@ class TestExpandBeadIdFailures:
             assert expand_bead_id("biff-ka4") == "biff-ka4"
         assert not caplog.records
 
-    def test_unknown_id_is_silent(self, caplog: pytest.LogCaptureFixture) -> None:
+    @pytest.mark.parametrize(("returncode", "stdout"), [(1, ""), (0, "[]")])
+    def test_unknown_id_is_silent(
+        self, returncode: int, stdout: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """bd says it has no such record by failing or by printing no records."""
         with patch("biff.wire._stdlib.subprocess.run") as mock_run:
-            mock_run.return_value.returncode = 1
-            mock_run.return_value.stdout = ""
+            mock_run.return_value.returncode = returncode
+            mock_run.return_value.stdout = stdout
             assert expand_bead_id("biff-ka4") == "biff-ka4"
         assert not caplog.records
 
