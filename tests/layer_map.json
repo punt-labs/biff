@@ -383,6 +383,7 @@
   "biff.wire.data": "core_domain",
   "biff.wire.default_port": "core_domain",
   "biff.wire.failure_log": "core_domain",
+  "biff.wire.fault": "core_domain",
   "biff.wire.formatting": "core_domain",
   "biff.wire.frame_ack": "core_domain",
   "biff.wire.frame_base": "core_domain",

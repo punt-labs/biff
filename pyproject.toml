@@ -447,6 +447,7 @@ prefixes = [
     "wire.config_failure",
     "wire.default_port",
     "wire.failure_log",
+    "wire.fault",
     "wire.formatting",
     "wire.frame_ack",
     "wire.frame_base",
@@ -990,7 +991,7 @@ allow = 0
 allow = 0
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 6
+allow = 2
 
 [tool.pytest.ini_options]
 minversion = "8.0"

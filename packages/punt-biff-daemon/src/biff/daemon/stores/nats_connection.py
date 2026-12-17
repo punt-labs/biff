@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol, Self
 
 from biff.daemon.domain.relay_errors import RelayLog
 from biff.daemon.stores._nats_connection import NatsConnectionSetup
+from biff.wire.fault import Fault
 from biff.wire.nats_teardown import NatsTeardown
 
 if TYPE_CHECKING:
@@ -53,13 +54,15 @@ class NatsSupport(NatsConnectionSetup):
         what: str,
     ) -> None:
         """Publish an empty poke on ``subject()`` through the client *connect* gives."""
-        try:
+        # The poke runs after the JetStream publish succeeded, so a failure
+        # here, a code bug included, must never reach the caller: it would
+        # turn a delivered message into a failed deliver and a duplicate
+        # retry.  EpisodeLog logs a bug at ERROR.
+        fault = Fault.recording_exception()
+        with fault:
             nc = await connect()
             await nc.publish(subject(), b"1")
+        if fault.exc is None:
             self._pokes.recovered(what)
-        except Exception as exc:  # noqa: BLE001 — the message is already delivered
-            # The poke runs after the JetStream publish succeeded, so a failure
-            # here, a code bug included, must never reach the caller: it would
-            # turn a delivered message into a failed deliver and a duplicate
-            # retry.  EpisodeLog logs a bug at ERROR.
-            self._pokes.failed(what, exc)
+        else:
+            self._pokes.failed(what, fault.exc)
