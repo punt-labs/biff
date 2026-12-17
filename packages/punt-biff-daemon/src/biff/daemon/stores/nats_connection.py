@@ -62,7 +62,6 @@ class NatsSupport(NatsConnectionSetup):
         with fault:
             nc = await connect()
             await nc.publish(subject(), b"1")
-        if fault.exc is None:
             self._pokes.recovered(what)
-        else:
+        if fault.exc is not None:
             self._pokes.failed(what, fault.exc)

@@ -11980,9 +11980,10 @@ baseline fell from 6 to 2.
    poke still never fails a delivered message, and the dial still raises its
    redacted `RelayConnectError`.
 2. **`Fault.recording_kind()` drops the exception.** The dial's frame holds the
-   auth kwargs, so the dial keeps only the type name. Nothing remains that a
-   later `raise` could chain to, and the test that pins
-   `RelayConnectError().__context__ is None` still passes.
+   auth kwargs, and an exception's traceback keeps its frames alive. The dial
+   therefore keeps only the type name, and `Fault` holds no reference that
+   would keep the frame reachable. A test holds a weak reference to the raised
+   exception and shows it is freed in this mode and kept in the other.
 3. **`Fault` is its own module with no imports beyond typing.** Putting it in
    `failure_log` would load `anyio` on every hook, and the hook entry loads no
    `anyio` today. The module is ring `core_domain`.
@@ -11993,8 +11994,8 @@ rule's logging exemption would hide that choice. Narrowing the stamping
 boundary: DES-130 shows it fails open.
 
 **Behavior changes.** None. The existing tests for the four sites pass
-unchanged. `tests/test_fault.py` pins the two modes, pass-through of
-`KeyboardInterrupt`, and the absence of `__context__`.
+unchanged. `packages/punt-biff-wire/tests/test_fault.py` pins the two modes
+and pass-through of `KeyboardInterrupt`, `SystemExit` and `CancelledError`.
 
 **Outcome.** Suppressions 6 to 2. The two left are the `S101` ignore for tests
 and the `S603` ignore for `process_run.py`: each is a rule turned off in

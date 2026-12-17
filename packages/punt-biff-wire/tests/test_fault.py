@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import gc
+import weakref
+
 import pytest
 
 from biff.wire.fault import Fault
+
+
+class _BoomError(Exception):
+    """An exception type that supports weak references, unlike the built-ins."""
 
 
 class TestFault:
@@ -30,16 +38,33 @@ class TestFault:
             raise OSError("secret-token")
         assert (fault.kind, fault.exc) == ("OSError", None)
 
-    def test_cancellation_and_exit_pass_through(self) -> None:
+    @pytest.mark.parametrize(
+        "signal", [KeyboardInterrupt, SystemExit, asyncio.CancelledError]
+    )
+    def test_cancellation_and_exit_pass_through(
+        self, signal: type[BaseException]
+    ) -> None:
         fault = Fault.recording_exception()
-        with pytest.raises(KeyboardInterrupt), fault:
-            raise KeyboardInterrupt
+        with pytest.raises(signal), fault:
+            raise signal
         assert (fault.kind, fault.exc) == (None, None)
 
-    def test_a_kind_only_fault_leaves_no_context_on_a_later_raise(self) -> None:
+    def test_a_kind_only_fault_keeps_nothing_that_refers_to_the_exception(self) -> None:
+        error = _BoomError("secret-token")
+        seen = weakref.ref(error)
         fault = Fault.recording_kind()
         with fault:
-            raise OSError("secret-token")
-        with pytest.raises(RuntimeError) as caught:
-            raise RuntimeError(fault.kind)
-        assert (caught.value.__context__, str(caught.value)) == (None, "OSError")
+            raise error
+        del error
+        gc.collect()
+        assert (seen(), fault.kind) == (None, "_BoomError")
+
+    def test_recording_the_exception_keeps_it_alive(self) -> None:
+        error = _BoomError("gone")
+        seen = weakref.ref(error)
+        fault = Fault.recording_exception()
+        with fault:
+            raise error
+        del error
+        gc.collect()
+        assert seen() is fault.exc
