@@ -138,11 +138,19 @@
   the hook a Bash result as a record with `stdout`, `stderr`, `interrupted` and
   `isImage`; the hook read it as plain text, found no check mark, and stayed
   silent.
-- An unreadable Lux display preference (`.punt-labs/local/lux/display.local.md`
-  that cannot be opened or is not UTF-8), or a worktree whose main checkout
-  cannot be found, is logged to `~/.punt-labs/biff/logs/biff.log` with the
-  path and the error. Before, nothing said why the Lux hints had stopped. A
-  missing preference file stays silent.
+- Hints that stop for a reason now say why in `~/.punt-labs/biff/logs/biff.log`;
+  before, each fell silent. Logged:
+  - a Lux display preference (`.punt-labs/local/lux/display.local.md`) that
+    cannot be opened, is not UTF-8, or sets no `display:` value;
+  - a worktree whose main checkout git cannot report, with git's exit status
+    and message;
+  - a bead claim whose Bash result carries no `stdout`;
+  - `bd show` timing out, failing to run, or printing no title for a bead ID
+    given to `/plan`.
+
+  A missing preference file, a missing `bd`, and an ID `bd` does not know stay
+  silent. A bare `display` line with no colon no longer hides a later
+  `display:` setting.
 
 ### Removed
 

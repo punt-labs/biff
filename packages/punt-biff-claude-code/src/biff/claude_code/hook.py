@@ -199,7 +199,11 @@ def handle_post_bash(data: dict[str, object]) -> str | None:
     # Claude Code sends a Bash result as {"stdout", "stderr", "interrupted",
     # "isImage"}; bd marks success with a check mark on stdout.
     stdout = _parse_tool_response(data.get("tool_response")).get("stdout")
-    if data.get("is_error", False) or not isinstance(stdout, str):
+    if not isinstance(stdout, str):
+        # Without stdout the claim cannot be confirmed and the reminder is lost.
+        logger.warning("post-bash: no stdout in the bd claim result")
+        return None
+    if data.get("is_error", False):
         return None
     if "\u2713" not in stdout:
         return None

@@ -214,7 +214,7 @@
     "avg_params": 0.89,
     "max_complexity": 7.0,
     "avg_complexity": 3.95,
-    "module_size": 263.0,
+    "module_size": 266.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3731,10 +3731,10 @@
   },
   "packages/punt-biff-wire/src/biff/wire/_stdlib.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.77,
-    "max_complexity": 7.0,
-    "avg_complexity": 3.69,
-    "module_size": 127.0,
+    "avg_params": 0.79,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.71,
+    "module_size": 142.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

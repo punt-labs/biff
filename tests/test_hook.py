@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import os
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -141,13 +142,33 @@ class TestHandlePostBash:
         data: dict[str, object] = {"tool_input": {}}
         assert handle_post_bash(data) is None
 
-    def test_result_without_stdout_ignored(self) -> None:
+    @pytest.mark.parametrize(
+        "response", [{"unexpected": "dict"}, "\u2713 Updated issue: biff-7vp", None]
+    )
+    def test_claim_result_without_stdout_is_logged(
+        self, response: object, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A claim whose result carries no stdout says so, since the hint is lost."""
+        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": {"unexpected": "dict"},
+            "tool_response": response,
         }
         assert handle_post_bash(data) is None
+        assert "no stdout" in caplog.text
+
+    def test_other_command_without_stdout_is_silent(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
+        data: dict[str, object] = {
+            "tool_name": "Bash",
+            "tool_input": {"command": "git status"},
+            "tool_response": "On branch main",
+        }
+        assert handle_post_bash(data) is None
+        assert not caplog.records
 
 
 # ── handle_post_pr ───────────────────────────────────────────────────
@@ -1236,6 +1257,47 @@ class TestIsLuxEnabled:
         ):
             assert is_lux_enabled() is False
         assert "git missing" in caplog.text
+
+    def test_worktree_git_failure_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """git refusing the worktree list logs its exit status and complaint."""
+        (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/wt\n")
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        failed = subprocess.CompletedProcess(
+            args=["git"], returncode=128, stdout=b"", stderr=b"fatal: not a git repo"
+        )
+        with (
+            patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
+            patch("biff.wire._stdlib.git_repo.git_query", return_value=failed),
+        ):
+            assert is_lux_enabled() is False
+        assert "128" in caplog.text
+        assert "not a git repo" in caplog.text
+
+    @pytest.mark.parametrize(
+        "text",
+        ['---\ndisplay: "y"\n', "---\ntheme: dark\n---\n", 'display: "y"\n'],
+    )
+    def test_malformed_config_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+    ) -> None:
+        """A preference file with no readable display setting reads as off, said."""
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        (lux_dir / "display.local.md").write_text(text)
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is False
+        assert "display.local.md" in caplog.text
+
+    def test_bare_display_word_is_not_the_setting(self, tmp_path: Path) -> None:
+        """Only a ``display:`` line sets display; a bare word above it is prose."""
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        (lux_dir / "display.local.md").write_text('---\ndisplay\ndisplay: "y"\n---\n')
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is True
 
 
 class TestIsErrorFlag:

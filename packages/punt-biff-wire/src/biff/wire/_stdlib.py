@@ -158,6 +158,9 @@ def write_enabled_marker(repo_root: Path) -> Path:
 
 _BEAD_ID_RE = re.compile(r"^[a-z]+-[a-z0-9]{2,4}$")
 
+type _Json = dict[str, object] | list[object] | str | int | float | bool | None
+"""Any value ``json.loads`` can return; ``None`` is JSON ``null``."""
+
 
 def expand_bead_id(message: str) -> str:
     """Expand a bare bead ID to ``<id>: <title>`` if possible.
@@ -173,15 +176,18 @@ def expand_bead_id(message: str) -> str:
             ["bd", "show", message, "--json", "-q"], timeout=5
         ).capture_text()
         if result.returncode != 0:
-            return message
-        # bd prints a list of issue records; the pattern below checks the shape.
-        records: list[object] = json.loads(result.stdout)
-    except (json.JSONDecodeError, subprocess.TimeoutExpired, OSError):
+            return message  # bd does not know this ID
+        records: _Json = json.loads(result.stdout)
+    except FileNotFoundError:
+        return message  # bd is not installed
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        _logger.warning("bd could not expand %s: %s", message, exc)
         return message
     match records:
         case [{"title": str(title)}, *_] if title:
             return f"{message}: {title}"
         case _:
+            _logger.warning("bd show %s gave no title: %.200s", message, result.stdout)
             return message
 
 
@@ -241,12 +247,16 @@ def _main_checkout(repo_root: Path) -> Path:
         _logger.warning("cannot find the main checkout of %s: %s", repo_root, exc)
         return repo_root
     head, _, attributes = os.fsdecode(result.stdout).partition("\0")
-    if (
-        result.returncode != 0
-        or not head.startswith("worktree ")
-        or attributes.startswith("bare\0")
-    ):
+    if result.returncode != 0 or not head.startswith("worktree "):
+        _logger.warning(
+            "cannot find the main checkout of %s: git exited %d: %s",
+            repo_root,
+            result.returncode,
+            os.fsdecode(result.stderr).strip(),
+        )
         return repo_root
+    if attributes.startswith("bare\0"):
+        return repo_root  # a bare main repository has no checkout to read
     return Path(head.removeprefix("worktree "))
 
 
@@ -255,7 +265,8 @@ def is_lux_enabled(repo_root: Path) -> bool:
 
     Reads Lux's personal preference in the main checkout.
     Returns ``False`` if the file is absent, malformed, unreadable, or
-    display is off; an unreadable file is logged, since it looks like "off".
+    display is off. A file that exists but cannot be read or sets no display
+    is logged, since from outside it looks like "off".
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
     """
@@ -268,11 +279,21 @@ def is_lux_enabled(repo_root: Path) -> bool:
     except (OSError, UnicodeError) as exc:
         _logger.warning("cannot read the Lux display preference %s: %s", config, exc)
         return False
-    # YAML frontmatter: ---\ndisplay: "y"\n---
-    if not text.startswith("---") or (end := text.find("---", 3)) == -1:
+    if (setting := _display_setting(text)) is None:
+        _logger.warning("the Lux display preference %s sets no display", config)
         return False
+    return setting == "y"
+
+
+def _display_setting(text: str) -> str | None:
+    """Return the ``display`` value of YAML frontmatter; ``None`` if it sets none.
+
+    The frontmatter is ``---\\ndisplay: "y"\\n---``.
+    """
+    if not text.startswith("---") or (end := text.find("---", 3)) == -1:
+        return None
     for line in text[3:end].splitlines():
-        key, _, value = line.partition(":")
-        if key.strip() == "display":
-            return value.strip().strip("\"'") == "y"
-    return False
+        key, colon, value = line.partition(":")
+        if colon and key.strip() == "display":
+            return value.strip().strip("\"'")
+    return None
