@@ -24,7 +24,7 @@
 | `punt-biff-testing` | 4 |
 | `punt-biff-wire` | 83 |
 
-The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 79 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
+The 28 shared modules that are not pure rules or types (24 adapter modules and 4 application modules among the 83 in `punt-biff-wire`) cannot stay there, because the wire distribution is generated types with no I/O. They are the configuration loader, identity, the run directory, the process runner, the service manager under `supervision` and similar. Each needs one of three outcomes: it moves into the daemon and the clients reach it through biffd, it is split into a type that goes to the wire and an implementation that stays on one side, or it is duplicated until the REST move removes the client's use of it. The list is in `module-split.csv`: the `punt-biff-wire` rows whose ring is not `domain`.
 
 ## Imports that cross a boundary
 

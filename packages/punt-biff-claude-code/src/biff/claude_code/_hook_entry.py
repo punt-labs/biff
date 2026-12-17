@@ -108,7 +108,7 @@ def _cc_pre_tool_stamp() -> None:
 
 def _cc_post_bash() -> None:
     data = read_hook_input()
-    result = handle_post_bash(data) or check_plan_hint() or check_wall_hint()
+    result = handle_post_bash(data) or check_plan_hint(data) or check_wall_hint(data)
     if result is not None:
         emit(post_tool_use_context(result))
 
