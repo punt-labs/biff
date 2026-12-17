@@ -7,9 +7,16 @@ import logging
 import os
 import select
 import sys
-from typing import cast
+from typing import Literal, cast
 
-__all__ = ["emit", "hook_context", "post_tool_use_context", "read_hook_input"]
+__all__ = [
+    "emit",
+    "hook_context",
+    "post_tool_use_context",
+    "read_hook_input",
+]
+
+type _HookEvent = Literal["PostToolUse", "PreCompact", "SessionStart"]
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +62,7 @@ def emit(output: dict[str, object]) -> None:
     sys.stdout.write("\n")
 
 
-def hook_context(event: str, context: str) -> dict[str, object]:
+def hook_context(event: _HookEvent, context: str) -> dict[str, object]:
     """Build hook output with ``additionalContext`` for any event."""
     return {
         "hookSpecificOutput": {
