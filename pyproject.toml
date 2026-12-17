@@ -987,10 +987,10 @@ allow = 1
 allow = 0
 
 [tool.oo-ratchet.goal.coupling]
-allow = 5
+allow = 3
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 15
+allow = 12
 
 [tool.pytest.ini_options]
 minversion = "8.0"
