@@ -11850,7 +11850,7 @@ have no autofix and rewriting them loses pytest's assertion detail.
 **Topic:** Four suppressions in the Claude Code hook modules (a file-level
 `pyright` pragma, a `noqa`, and the `PLC0415` per-file ignores for
 `_hook_entry.py`, `hints.py` and `hook.py`). The suppression baseline fell from
-16 to 12.
+12 to 8.
 
 **Decisions.**
 
@@ -11879,5 +11879,45 @@ imports, hence the split.
 
 **Behavior changes.** None. Exit codes, stdout JSON and stderr are unchanged.
 
-**Outcome.** Suppressions 16 to 12. Layers 0, design 1, oo 0 and coupling 3
+**Outcome.** Suppressions 12 to 8. Layers 0, design 1, oo 0 and coupling 0
 are unchanged.
+
+## DES-131: CliContext Derives Its Repos, a Registrar Builds Sessions
+
+**Date:** 2026-12-16
+**Status:** SETTLED
+**Topic:** Daemon distribution gaps of the oo-ratchet burndown: the average and
+maximum LCOM of `cli_context.py`, the efferent coupling of `sessions.py`, and the
+pyright ignore on `nc.jetstream()`.
+
+**Decisions.**
+
+1. **`CliContext.visible_repos` is a derived field.** `__post_init__` computes it
+   from the config and the org repos, so a context built by `replace` recomputes
+   it. `with_org_repos` and `with_tty_name` return the same context when the
+   value is unchanged. The class's maximum LCOM fell from 0.9 to 0.5.
+2. **`SessionRegistrar` (`session_registrar.py`) registers sessions.** It owns the
+   relay row, org view, `CliContext` and the talk channel, push feed and
+   heartbeat, which it hands to `Session` as `Session.Parts`.
+   `SessionRegistrar.Pace` groups the heartbeat and org-refresh intervals.
+   `SessionTable` takes a registrar; `SessionRegistrar.table(pace, records)`
+   builds the table the daemon and the tests use. `sessions.py` imports 9
+   internal modules, not 12, and `Session.register`, `Session.Pace` and
+   `Session.Rows` are gone.
+3. **`NatsProvision` calls `jetstream()` through a typed `_JetStreamSource`
+   protocol.** nats-py declares `jetstream(**opts)` without annotations, so the
+   pyright ignore is gone.
+
+**Rejected.** Narrowing `NatsSupport.poke` to relay errors: the poke runs after
+the JetStream publish succeeded, so a code bug in the wake path must never reach
+`deliver` and turn a delivered message into a failure that callers retry and
+duplicate; the broad catch stays and `EpisodeLog` logs a bug at ERROR. Narrowing
+`NatsConnector._dial`: the broad catch is a credential-redaction boundary that
+records only the error type name, raises a `RelayConnectError` with no context
+and clears the credentials in `finally`; any fault from nats or nkeys during the
+handshake, a seedless credentials file included, must still take that path.
+Moving `SessionTable` to its own module: `Session`'s LCOM then stands alone in
+`sessions.py` and the coupling baseline refuses the rise.
+
+**Behavior changes.** None for users. An unchanged org-repo set or tty name
+returns the same `CliContext`.

@@ -212,6 +212,7 @@ application = [
     "biff.daemon.operations.session_hold",
     "biff.daemon.operations.session_host",
     "biff.daemon.operations.session_methods",
+    "biff.daemon.operations.session_registrar",
     "biff.daemon.operations.session_restore",
     "biff.wire.session_select",
     "biff.daemon.operations.session_standing",

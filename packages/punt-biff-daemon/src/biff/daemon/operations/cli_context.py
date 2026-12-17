@@ -31,15 +31,23 @@ class CliContext:
     # None for a session in no checkout: there is no marker to describe.
     activation: ActivationSource | None = None
     talk: TalkState = field(init=False)
+    # Self + explicit peers + org-discovered repos; derived, so every context
+    # built by ``replace`` recomputes it.
+    visible_repos: frozenset[str] = field(init=False)
 
     def __post_init__(self) -> None:
-        """Compose the shared ephemeral talk state from this session's identity.
+        """Derive the visible repos and compose the shared ephemeral talk state.
 
         ``TalkState`` is mutable and held by reference inside the frozen
         context — the same seating ``ServerState`` gives its
         ``ActivityTracker``.  Both front-ends feed it every talk
         notification and drain it in their own idiom (talk_state.py).
         """
+        object.__setattr__(
+            self,
+            "visible_repos",
+            self.config.visible_repos | self.org_repos,
+        )
         object.__setattr__(
             self,
             "talk",
@@ -61,19 +69,16 @@ class CliContext:
         changes through these methods instead.
         """
         self.talk.sender.set_tty_name(tty_name)
+        if tty_name == self.tty_name:
+            return self
         return self._carrying_talk(replace(self, tty_name=tty_name))
 
     def with_org_repos(self, org_repos: frozenset[str]) -> Self:
         """Return this context seeing *org_repos*, with the same talk state."""
+        if org_repos == self.org_repos:
+            return self
         return self._carrying_talk(replace(self, org_repos=org_repos))
 
     def _carrying_talk(self, evolved: Self) -> Self:
         object.__setattr__(evolved, "talk", self.talk)
         return evolved
-
-    @property
-    def visible_repos(self) -> frozenset[str]:
-        """All repos visible: self + explicit peers + org-discovered (DES-034)."""
-        if not self.org_repos:
-            return self.config.visible_repos
-        return self.config.visible_repos | self.org_repos

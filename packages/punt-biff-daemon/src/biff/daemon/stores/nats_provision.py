@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Protocol, Self, cast
 
 from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.errors import BadRequestError, NotFoundError
@@ -31,6 +31,16 @@ _STREAM_MAX_BYTES = 100 * 1024 * 1024  # 100 MiB — shared stream, all repos' m
 # that already exists keeps the window it was created with.
 _INBOX_DUPLICATE_WINDOW_SECONDS = 15 * 60.0
 _WTMP_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
+
+
+class _JetStreamSource(Protocol):
+    """The part of the NATS client that hands out a JetStream context.
+
+    nats-py declares ``jetstream(**opts)`` without annotations, so the client's
+    own signature is unknown to the type checkers.
+    """
+
+    def jetstream(self) -> JetStreamContext: ...
 
 
 class NatsProvision:
@@ -80,7 +90,8 @@ class NatsProvision:
         block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
-        js: JetStreamContext = nc.jetstream()  # pyright: ignore[reportUnknownMemberType]
+        source: _JetStreamSource = cast("_JetStreamSource", nc)
+        js = source.jetstream()
         setup = cast("JetStreamSetup", js)
 
         # KV bucket for sessions — shared across all repos (DES-016).

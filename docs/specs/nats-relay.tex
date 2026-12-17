@@ -1730,7 +1730,7 @@ the whole process.
 A client's authenticated \texttt{hello}.  The daemon is up and its relay
 not closed; the client joins $attached$ and $key?$ names the session the
 hello opens.  The session is registered through the relay:
-\texttt{Session.register} calls \texttt{PresenceRow.ensure}, which reads the
+\texttt{SessionRegistrar.register} calls \texttt{PresenceRow.ensure}, which reads the
 session's row (\texttt{get\_session}) and, finding none, writes it
 (\texttt{update\_session}); finding one, it keeps the row and refreshes its
 liveness.  Every such call goes through the relay's lazy connect, so a hello

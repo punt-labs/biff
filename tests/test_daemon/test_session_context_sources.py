@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from biff.daemon.operations.relays import ResolvedSession
-from biff.daemon.operations.sessions import Session
+from biff.daemon.operations.session_registrar import SessionRegistrar
 from biff.relay import LocalRelay
 from biff.wire.frame_client import Hello
 from biff.wire.models import BiffConfig
@@ -61,12 +61,9 @@ async def test_the_session_context_carries_the_resolved_sources(
     hello = Hello(
         mac="0" * 64, client="cli", session_id="s-src", cwd=str(tmp_path), user="kai"
     )
-    session = await Session.register(
-        hello,
-        resolved,
-        LocalRelay(tmp_path),
-        _NeverStamped(),
-        Session.Pace(heartbeat=60.0, org_refresh=60.0),
+    registrar = SessionRegistrar(SessionRegistrar.Pace(60.0, 60.0))
+    session = await registrar.register(
+        hello, resolved, LocalRelay(tmp_path), _NeverStamped()
     )
     context = session.context
     assert (context.roles, context.keys, context.activation) == (
