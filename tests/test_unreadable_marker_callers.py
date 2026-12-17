@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from biff.claude_code import _hook_entry, hook
+from biff.claude_code import _hook_entry
+from biff.claude_code.hook import run_pre_tool_use
+from biff.claude_code.hook_enablement import is_biff_enabled
 from biff.commands import doctor
 from biff.commands.checkout_deployments import GitCheckoutDeployments
 from biff.daemon.stores.relay_select import RelaySelector
@@ -70,7 +72,7 @@ def test_a_hook_logs_the_marker_it_cannot_read(
     unreadable: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="biff.wire._stdlib"):
-        enabled = hook._is_biff_enabled()
+        enabled = is_biff_enabled()
 
     assert (enabled, str(unreadable / ".punt-labs" / "biff") in caplog.text) == (
         False,
@@ -84,12 +86,12 @@ def test_the_selector_picks_a_local_relay_without_a_relay_url(tmp_path: Path) ->
     assert isinstance(relay, LocalRelay)
 
 
-@pytest.fixture(params=["entry", "typer"])
+@pytest.fixture(params=["entry", "handler"])
 def plan_gate(request: pytest.FixtureRequest) -> Callable[[], None]:
-    """Both ways the plan gate is run: the ``biff-hook`` dispatcher and typer."""
+    """Both ways the plan gate is run: the ``biff-hook`` dispatcher and directly."""
     if request.param == "entry":
         return partial(_hook_entry._dispatch_cc, "pre-tool-use")
-    return hook.cc_pre_tool_use
+    return run_pre_tool_use
 
 
 def test_the_plan_gate_denies_when_it_cannot_read_the_marker(

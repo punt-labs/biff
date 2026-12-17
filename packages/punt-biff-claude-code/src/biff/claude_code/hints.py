@@ -15,7 +15,10 @@ import re
 import subprocess
 import sys
 
-from biff.wire.git_repo import git_query
+from biff.client.markers import hint_dir
+from biff.client.plan_marker import PlanMarker
+from biff.wire.git_repo import get_repo_common_root, git_query
+from biff.wire.plan_text import truncate_plan
 
 logger = logging.getLogger(__name__)
 
@@ -64,9 +67,6 @@ def expand_branch_plan(branch: str) -> str:
     the title.  Otherwise return the branch name as-is, prefixed
     with ``→`` to indicate automatic provenance.
     """
-    from biff.client.plan_marker import PlanMarker
-    from biff.wire.models import truncate_plan
-
     m = _BEAD_BRANCH_RE.search(branch)
     return truncate_plan(f"→ {PlanMarker.expanded(m.group()) if m else branch}")
 
@@ -87,8 +87,6 @@ def repo_common_root(data: dict[str, object] | None = None) -> str:
     against the process's own cwd, which for a git hook subprocess is
     always correct.
     """
-    from biff.wire.git_repo import get_repo_common_root
-
     cwd = data.get("cwd") if data else None
     return get_repo_common_root(cwd if isinstance(cwd, str) and cwd else None)
 
@@ -100,9 +98,7 @@ def _hint_dir(data: dict[str, object] | None = None) -> pathlib.Path:
     the repo-common-root, not the nearest worktree toplevel) — a repo and
     its worktrees are one coordination unit, not isolated islands.
     """
-    from biff.client.markers import hint_dir as _markers_hint_dir
-
-    return _markers_hint_dir(repo_common_root(data))
+    return hint_dir(repo_common_root(data))
 
 
 def _plan_hint_path(data: dict[str, object] | None = None) -> pathlib.Path:
@@ -182,8 +178,6 @@ def handle_post_commit() -> str | None:
     subject = _get_commit_subject()
     if not subject:
         return None
-
-    from biff.wire.models import truncate_plan
 
     hint = truncate_plan(f"✓ {subject}")
     hint_path = _plan_hint_path()

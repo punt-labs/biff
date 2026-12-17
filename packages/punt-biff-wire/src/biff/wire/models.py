@@ -24,6 +24,8 @@ from pydantic import (
     model_validator,
 )
 
+from biff.wire.plan_text import PLAN_MAX_LENGTH
+
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
@@ -48,8 +50,6 @@ def _is_utc(tz: tzinfo) -> bool:
     return tz.utcoffset(None) == UTC.utcoffset(None)
 
 
-PLAN_MAX_LENGTH = 512
-"""Longest accepted plan; matches ``Message.body`` and ``WallPost.text``."""
 _USER_MAX_LENGTH = 128  # the longest user name a message names
 _ID_MAX_LENGTH = 128  # a session id's limit, so the longest tty a message names
 _ADDRESS_MAX_LENGTH = _USER_MAX_LENGTH + 1 + _ID_MAX_LENGTH  # ``user:tty``
@@ -66,23 +66,9 @@ def validate_plan(text: str) -> str:
     :class:`pydantic.ValidationError` when *text* is too long.
 
     Use this for plan text a caller supplied directly; for machine-generated
-    hints that must not fail, :func:`truncate_plan` instead.
+    hints that must not fail, :func:`biff.wire.plan_text.truncate_plan` instead.
     """
     return _PLAN_TEXT.validate_python(text)
-
-
-def truncate_plan(text: str) -> str:
-    """Clip machine-generated plan text to fit :data:`PLAN_MAX_LENGTH`.
-
-    Generated hints (a branch name, a commit subject) are not user-supplied
-    plans and must never reach the reject path — a long branch would otherwise
-    fail its own automatic ``/plan`` and leave the plan cleared.  An over-long
-    value is cut to ``PLAN_MAX_LENGTH`` with a trailing ellipsis; a value that
-    already fits is returned unchanged.
-    """
-    if len(text) <= PLAN_MAX_LENGTH:
-        return text
-    return text[: PLAN_MAX_LENGTH - 1] + "…"
 
 
 _REFILE_NS = uuid.UUID("b3a1c7d2-2e49-4c52-8d1a-6e0f9c5a4b72")

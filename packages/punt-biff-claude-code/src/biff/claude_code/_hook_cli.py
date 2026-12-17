@@ -9,7 +9,7 @@ import typer
 from typer.core import TyperGroup
 
 from biff.claude_code._hook_foreground import ForegroundHook
-from biff.claude_code.hook import hook_app
+from biff.claude_code.hook_commands import hook_app
 
 if TYPE_CHECKING:
     # TyperGroup.invoke takes typer's vendored click Context, which typer

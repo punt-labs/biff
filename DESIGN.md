@@ -11843,6 +11843,45 @@ have no autofix and rewriting them loses pytest's assertion detail.
 
 **Outcome.** Coupling 5 to 3, suppressions 19 to 16.
 
+## DES-130: The Hook Handlers Shed Typer; the Stamping Boundary Stays Fail-Closed
+
+**Date:** 2026-12-16
+**Status:** SETTLED
+**Topic:** Four suppressions in the Claude Code hook modules (a file-level
+`pyright` pragma, a `noqa`, and the `PLC0415` per-file ignores for
+`_hook_entry.py`, `hints.py` and `hook.py`). The suppression baseline fell from
+12 to 8.
+
+**Decisions.**
+
+1. **The hook handlers no longer import typer.** `hook.py` holds the handlers;
+   `hook_commands.py` holds the typer commands (`hook_app`); `hook_output.py`
+   holds the stdin and stdout helpers; `hook_enablement.py` holds the
+   enablement checks. `_hook_entry.py` imports the handlers at the top and
+   calls public names, so the `pyright` pragma and its per-file ignore are gone.
+   Importing `_hook_entry` loads no typer, psutil, asyncio or pydantic. Typer
+   and `session_lifecycle` load on demand through `importlib`.
+2. **The stamping boundary in `_hook_entry` keeps `except Exception` and its
+   one `noqa: BLE001`.** Claude Code treats a hook that crashes with a non-2
+   exit as non-blocking, so a narrowed `except` would let a biff tool call run
+   unstamped on any fault it did not name. The boundary denies through
+   `stamp_failure` instead. Tests pin a `RuntimeError` and a `TypeError`.
+3. **`truncate_plan` and `PLAN_MAX_LENGTH` move to `biff.wire.plan_text`.**
+   `hints.py` needed only these two from the pydantic-backed `models`, which
+   forced a lazy import. `models` and `plan_source` import the constant from
+   the new module (ring `core_domain`).
+
+**Rejected.** Narrowing the stamping boundary to `ImportError`, `OSError`,
+`ValueError` and `psutil.Error`: it fails open. Putting the plan text rules in
+`_stdlib`: it sits in a higher layer than `models`, which the layers check
+refuses. Hoisting the lazy imports in place: it raised `hook.py` past ten
+imports, hence the split.
+
+**Behavior changes.** None. Exit codes, stdout JSON and stderr are unchanged.
+
+**Outcome.** Suppressions 12 to 8. Layers 0, design 1, oo 0 and coupling 0
+are unchanged.
+
 ## DES-131: CliContext Derives Its Repos, a Registrar Builds Sessions
 
 **Date:** 2026-12-16
@@ -11917,5 +11956,5 @@ could set it.
 **Behavior changes.** None. Flags, help text, environment variable and exit
 codes are unchanged.
 
-**Outcome.** Design 1 to 0. Suppressions 12 to 11. Layers 0, oo 0 and coupling 0
+**Outcome.** Design 1 to 0. Suppressions 8 to 7. Layers 0, oo 0 and coupling 0
 are unchanged.
