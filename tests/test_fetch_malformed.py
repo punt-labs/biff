@@ -44,14 +44,14 @@ def _raw(data: bytes) -> MagicMock:
 
 def _assert_termed(relay: NatsRelay, raw: MagicMock) -> None:
     """The term went to the server as a request, which it answers once processed."""
-    assert relay._nc is not None
-    request = cast("AsyncMock", relay._nc.request)
+    assert relay._link._nc is not None
+    request = cast("AsyncMock", relay._link._nc.request)
     request.assert_awaited_once_with(raw.reply, b"+TERM", timeout=1.0)
 
 
 def _assert_not_termed(relay: NatsRelay, raw: MagicMock) -> None:
-    assert relay._nc is not None
-    request = cast("AsyncMock", relay._nc.request)
+    assert relay._link._nc is not None
+    request = cast("AsyncMock", relay._link._nc.request)
     assert raw.reply not in [call.args[0] for call in request.await_args_list]
 
 
@@ -66,7 +66,7 @@ def _relay_with(raw_msgs: list[MagicMock]) -> tuple[NatsRelay, MagicMock]:
     nc = MagicMock()
     nc.is_closed = False
     nc.request = AsyncMock()
-    relay._nc = nc
+    relay._link._nc = nc
     sub = MagicMock()
     sub.fetch = AsyncMock(return_value=raw_msgs)
     sub.unsubscribe = AsyncMock()

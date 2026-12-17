@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Self, override
 
 import pytest
 from nats.errors import Error as NatsError
@@ -87,11 +87,16 @@ def relay_wall(relay: LocalRelay) -> str:
 class _RecordingNats(NatsRelay):
     """A NATS relay whose KV write is observable and can be made to fail."""
 
-    def __init__(self, discovered: frozenset[str], failure: Exception | None) -> None:
-        super().__init__(url="nats://relay.invalid:4222", repo_name="demo")
+    _discovered: frozenset[str]
+    _failure: Exception | None
+    written: list[str]
+
+    def __new__(cls, discovered: frozenset[str], failure: Exception | None) -> Self:
+        self = super().__new__(cls, url="nats://relay.invalid:4222", repo_name="demo")
         self._discovered = discovered
         self._failure = failure
-        self.written: list[str] = []
+        self.written = []
+        return self
 
     @override
     async def discover_repos_for_orgs(self, orgs: Iterable[str]) -> frozenset[str]:

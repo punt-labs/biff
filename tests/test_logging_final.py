@@ -273,7 +273,7 @@ async def test_relay_error_episodes_rearm_after_recovery_and_terminal_close(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    callbacks = relay._connection_callbacks(relay._generation)
+    callbacks = relay._link._connection_callbacks(relay._link._generation)
     caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
     await callbacks["reconnected_cb"]()
     for _ in range(3):
@@ -307,12 +307,12 @@ async def test_initial_dial_reports_recovery_once(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    callbacks = relay._connection_callbacks(relay._generation)
+    callbacks = relay._link._connection_callbacks(relay._link._generation)
     caplog.set_level(logging.INFO, logger="biff.nats_relay")
     await callbacks["error_cb"](ConnectionRefusedError("private-error"))
     with patch("nats.aio.client.Client.connect", new=AsyncMock()):
-        await relay._dial()
-        await relay._dial()
+        await relay._link._dial()
+        await relay._link._dial()
     assert caplog.messages == [
         "NATS error (transient, auto-recovering): ConnectionRefusedError",
         "NATS connection outcome=recovered failures=1 error=ConnectionRefusedError",
@@ -324,15 +324,15 @@ async def test_tracked_traffic_rearms_error_episode_only_for_current_liveness(
     response: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     relay = NatsRelay(url="nats://localhost:4222", repo_name="private-repo")
-    relay._nc = MagicMock()
-    callbacks = relay._connection_callbacks(relay._generation)
+    relay._link._nc = MagicMock()
+    callbacks = relay._link._connection_callbacks(relay._link._generation)
     caplog.set_level(logging.DEBUG, logger="biff.nats_relay")
     for _ in range(2):
         await callbacks["error_cb"](TimeoutError("private-error"))
 
     async def traffic() -> str:
         if response == "stale":
-            relay._nc = MagicMock()
+            relay._link._nc = MagicMock()
         if response == "missing":
             raise KeyNotFoundError
         if response == "failed":
@@ -342,9 +342,9 @@ async def test_tracked_traffic_rearms_error_episode_only_for_current_liveness(
     if response in {"missing", "failed"}:
         error = KeyNotFoundError if response == "missing" else RuntimeError
         with pytest.raises(error):
-            await relay._tracked("kv.get", traffic())
+            await relay._link.tracked("kv.get", traffic())
     else:
-        assert await relay._tracked("kv.get", traffic()) == "private-payload"
+        assert await relay._link.tracked("kv.get", traffic()) == "private-payload"
     recovered = response in {"ok", "missing"}
     outcomes = [r.message for r in caplog.records if "outcome=" in r.message]
     assert outcomes == (

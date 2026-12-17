@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 
 from biff.daemon.domain.history_format import LAST_SPECS, format_last
-from biff.nats_relay import RESERVED_KV_NAMESPACES, NatsRelay
+from biff.daemon.stores.nats_sessions import RESERVED_KV_NAMESPACES
+from biff.nats_relay import NatsRelay
 from biff.wire.formatting import WHO_SPECS, format_who
 from biff.wire.models import BiffConfig, SessionEvent, UserSession
 from tests._config_fields import extract_biff_fields

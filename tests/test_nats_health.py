@@ -24,11 +24,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from nats.js.errors import KeyNotFoundError
 
-from biff.nats_relay import (
-    _WEDGE_FORCE_RECONNECT_THRESHOLD,
-    NatsRelay,
-    _ConnectionHealth,
-)
+from biff.daemon.stores.nats_health import ConnectionHealth
+from biff.daemon.stores.nats_link import _WEDGE_FORCE_RECONNECT_THRESHOLD
+from biff.nats_relay import NatsRelay
 from biff.wire.models import Message, UserSession
 from biff.wire.scrub import Scrub
 
@@ -86,7 +84,7 @@ class TestWedgeOnsetRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -98,8 +96,8 @@ class TestWedgeOnsetRecovery:
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         for _ in range(3):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
-        result = await relay._tracked("stream_info", _ok())
+                await relay._link.tracked("stream_info", _timeout())
+        result = await relay._link.tracked("stream_info", _ok())
 
         assert result == "ok"
         onsets = _onset_records(caplog)
@@ -113,7 +111,7 @@ class TestWedgeOnsetRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -121,7 +119,7 @@ class TestWedgeOnsetRecovery:
 
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         with pytest.raises(TimeoutError):
-            await relay._tracked("kv.get", _timeout())
+            await relay._link.tracked("kv.get", _timeout())
 
         (onset,) = _onset_records(caplog)
         message = onset.getMessage()
@@ -136,7 +134,7 @@ class TestWedgeOnsetRecovery:
     def test_reconnecting_socket_is_not_called_half_open(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         health.record_timeout("stream_info", is_connected=False)
@@ -147,7 +145,7 @@ class TestWedgeOnsetRecovery:
         assert "reconnecting" in message
 
     def test_repeated_timeouts_are_counted_not_relogged(self) -> None:
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         for _ in range(5):
             health.record_timeout("stream_info", is_connected=True)
@@ -160,7 +158,7 @@ class TestWedgeOnsetRecovery:
         # to a caller. These counters exist so an operator can still measure
         # the real rate, so unlike consecutive_timeouts they must survive a
         # success (wedge clear) and a reconnect (record_connected).
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         for _ in range(3):
             health.record_attempt()
@@ -180,7 +178,7 @@ class TestWedgeOnsetRecovery:
         # still re-raises to the caller as a real timeout, so
         # record_timeout_attempt() must be reachable independently of
         # record_timeout(), or total_timeouts under-counts total_attempts.
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_attempt()
         health.record_timeout_attempt()  # the owner-mismatch path in _tracked
         assert health.total_attempts == 1
@@ -193,7 +191,7 @@ class TestWedgeOnsetRecovery:
         # connection is healthy.  It must record success and clear the wedge,
         # not bypass tracking and let last_ok/counter go stale.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         async def _timeout() -> str:
@@ -201,14 +199,14 @@ class TestWedgeOnsetRecovery:
 
         for _ in range(2):
             with pytest.raises(TimeoutError):
-                await relay._tracked("kv.get", _timeout())
+                await relay._link.tracked("kv.get", _timeout())
         assert relay._health.consecutive_timeouts == 2
 
         async def _not_found() -> str:
             raise KeyNotFoundError
 
         with pytest.raises(KeyNotFoundError):
-            await relay._tracked("kv.get", _not_found())
+            await relay._link.tracked("kv.get", _not_found())
 
         assert relay._health.consecutive_timeouts == 0  # wedge cleared
         assert relay._health._wedge_onset_at is None  # no lingering onset
@@ -221,7 +219,7 @@ class TestWedgeOnsetRecovery:
         # connection: the put must be tracked so the wedge is visible, not
         # silently swallowed while the get emits a false recovery.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         entry = MagicMock()
@@ -230,7 +228,7 @@ class TestWedgeOnsetRecovery:
         kv.get = AsyncMock(return_value=entry)
         kv.update = AsyncMock(side_effect=TimeoutError)
         js = MagicMock()
-        relay._ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
+        relay._link.ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
 
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         with pytest.raises(TimeoutError):
@@ -248,7 +246,7 @@ class TestForceReconnectLatch:
     """
 
     def test_below_threshold_does_not_arm(self) -> None:
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         threshold = _WEDGE_FORCE_RECONNECT_THRESHOLD
         for _ in range(threshold - 1):
@@ -256,7 +254,7 @@ class TestForceReconnectLatch:
             assert not health.should_force_reconnect(threshold)
 
     def test_fires_exactly_once_at_threshold(self) -> None:
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         threshold = _WEDGE_FORCE_RECONNECT_THRESHOLD
         for _ in range(threshold):
@@ -267,7 +265,7 @@ class TestForceReconnectLatch:
         assert not health.should_force_reconnect(threshold)
 
     def test_success_clears_latch_for_next_episode(self) -> None:
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         threshold = _WEDGE_FORCE_RECONNECT_THRESHOLD
         for _ in range(threshold):
@@ -283,7 +281,7 @@ class TestForceReconnectLatch:
     def test_disconnect_clears_wedge_counter_and_latch(self) -> None:
         # When keepalive's _on_disconnect fires, the counter resets so the
         # proactive path won't also fire (nats-py already owns recovery).
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             health.record_timeout("stream_info", is_connected=True)
@@ -295,7 +293,7 @@ class TestForceReconnectLatch:
         # Defense-in-depth: record_closed is a lifecycle reset point too — the
         # latch must not outlive a close, independent of whether _on_closed
         # nulled the handles.  Symmetric with connect/disconnect/reconnect.
-        health = _ConnectionHealth("tls://fake:4222")
+        health = ConnectionHealth("tls://fake:4222")
         health.record_connected(5.0, is_new_connection=True)
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             health.record_timeout("stream_info", is_connected=True)
@@ -317,7 +315,7 @@ class TestLifecycleContext:
     def test_connect_reports_provision_time(
         self, caplog: pytest.LogCaptureFixture, clock: _Clock
     ) -> None:
-        health = _ConnectionHealth("tls://connect.ngs.global")
+        health = ConnectionHealth("tls://connect.ngs.global")
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         clock.set(1000.0)
         health.record_connected(42.0, is_new_connection=True)
@@ -331,7 +329,7 @@ class TestLifecycleContext:
     def test_disconnect_reports_connection_lifetime(
         self, caplog: pytest.LogCaptureFixture, clock: _Clock
     ) -> None:
-        health = _ConnectionHealth("tls://connect.ngs.global")
+        health = ConnectionHealth("tls://connect.ngs.global")
         clock.set(1000.0)
         health.record_connected(5.0, is_new_connection=True)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
@@ -347,7 +345,7 @@ class TestLifecycleContext:
     def test_reconnect_reports_downtime(
         self, caplog: pytest.LogCaptureFixture, clock: _Clock
     ) -> None:
-        health = _ConnectionHealth("tls://connect.ngs.global")
+        health = ConnectionHealth("tls://connect.ngs.global")
         clock.set(1000.0)
         health.record_connected(5.0, is_new_connection=True)
         clock.set(1030.0)
@@ -363,7 +361,7 @@ class TestLifecycleContext:
     def test_reprovision_after_reconnect_is_silent(
         self, caplog: pytest.LogCaptureFixture, clock: _Clock
     ) -> None:
-        health = _ConnectionHealth("tls://connect.ngs.global")
+        health = ConnectionHealth("tls://connect.ngs.global")
         clock.set(1000.0)
         health.record_connected(5.0, is_new_connection=True)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
@@ -381,13 +379,13 @@ class TestNoContentLeak:
     ) -> None:
         hidden = "SECRET_BODY_do_not_log_me_9f3a"
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._nc = _connected_nc()
+        relay._link._nc = _connected_nc()
         relay._health.record_connected(5.0, is_new_connection=True)
 
         js = MagicMock()
         js.publish = AsyncMock(side_effect=TimeoutError)
         kv = MagicMock()
-        relay._ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
+        relay._link.ensure_connected = AsyncMock(return_value=(js, kv))  # type: ignore[method-assign]
 
         message = Message(from_user="kai", to_user="eric", body=hidden)
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
@@ -403,7 +401,7 @@ class TestNoContentLeak:
     def test_url_credentials_are_never_logged(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        health = _ConnectionHealth("nats://user:sup3rsecret@host.example:4222")
+        health = ConnectionHealth("nats://user:sup3rsecret@host.example:4222")
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         health.record_connected(5.0, is_new_connection=True)
 
@@ -418,7 +416,7 @@ class TestNoContentLeak:
     ) -> None:
         # A URL without a scheme cannot be told from a mistyped secret, so no
         # part of it is shown.
-        health = _ConnectionHealth("user:sup3rsecret@host.example:4222")
+        health = ConnectionHealth("user:sup3rsecret@host.example:4222")
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         health.record_connected(5.0, is_new_connection=True)
 
@@ -433,7 +431,7 @@ class TestNoContentLeak:
     ) -> None:
         # A comma-separated cluster list must not raise on construction
         # (urlsplit(...).port on the raw list raises ValueError).
-        health = _ConnectionHealth("tls://h1.example:4222,tls://h2.example:5222")
+        health = ConnectionHealth("tls://h1.example:4222,tls://h2.example:5222")
         caplog.set_level(logging.DEBUG, logger=_LOGGER_NAME)
         health.record_connected(5.0, is_new_connection=True)
 

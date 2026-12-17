@@ -37,6 +37,7 @@ class NatsSupport(NatsConnectionSetup):
     def __new__(cls) -> Self:
         """Create a setup with no connection or poke failure in progress."""
         self = super().__new__(cls)
+        # The log lines carry the relay's name, which operators and tests filter on.
         self._pokes = RelayLog(logging.getLogger("biff.nats_relay"))
         return self
 

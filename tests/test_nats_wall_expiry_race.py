@@ -66,9 +66,9 @@ def _relay(kv: _WallKV) -> NatsRelay:
     nc = MagicMock()
     nc.is_closed = False
     nc.is_connected = True
-    relay._nc = nc
+    relay._link._nc = nc
     relay._health.record_connected(5.0, is_new_connection=True)
-    relay._ensure_connected = AsyncMock(  # type: ignore[method-assign]
+    relay._link.ensure_connected = AsyncMock(  # type: ignore[method-assign]
         return_value=(MagicMock(), kv)
     )
     return relay

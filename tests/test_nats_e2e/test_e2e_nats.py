@@ -348,7 +348,7 @@ class TestConsumerCleanup:
             msg = Message(from_user="eric", to_user=session_key, body="hello")
             await relay.deliver(msg)
 
-            js_relay, _ = await relay._ensure_connected()
+            js_relay, _ = await relay._link.ensure_connected()
             subject = relay._subject_for_key(session_key)
             sub = await js_relay.pull_subscribe(
                 subject, durable=consumer_name, stream=relay._stream_name

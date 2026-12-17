@@ -1,12 +1,12 @@
 {
-  "total": 20,
+  "total": 19,
   "by_category": {
     "noqa": 9,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
     "file_level": 1,
-    "per_file_ignores": 9
+    "per_file_ignores": 8
   },
   "by_file": {
     "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
@@ -30,8 +30,10 @@
     "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
       "noqa": 1
     },
-    "packages/punt-biff-daemon/src/biff/nats_relay/__init__.py": {
-      "noqa": 1,
+    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
+      "noqa": 1
+    },
+    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_provision.py": {
       "pyright_ignore": 1
     },
     "packages/punt-biff-mcp/src/biff/mcp/tools/biff_relay.py": {
@@ -49,9 +51,6 @@
     "packages/punt-biff-wire/src/biff/wire/process_run.py": {
       "per_file_ignores": 1
     },
-    "packages/punt-biff-daemon/src/biff/relay/__init__.py": {
-      "per_file_ignores": 1
-    },
     "packages/punt-biff-claude-code/src/biff/claude_code/hints.py": {
       "per_file_ignores": 1
     },
@@ -59,5 +58,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T19:35:56Z"
+  "updated_at": "2026-12-16T23:57:07Z"
 }

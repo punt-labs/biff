@@ -91,7 +91,7 @@ def _make_session(i: int, *, plan: str = "") -> UserSession:
 
 async def _consumer_count(relay: NatsRelay, stream: str) -> int:
     """Count consumers on a stream without creating one."""
-    js, _ = await relay._ensure_connected()  # pyright: ignore[reportPrivateUsage]
+    js, _ = await relay._link.ensure_connected()  # pyright: ignore[reportPrivateUsage]
     try:
         info = await js.stream_info(stream)
         return info.state.consumer_count
@@ -101,7 +101,7 @@ async def _consumer_count(relay: NatsRelay, stream: str) -> int:
 
 async def _kv_key_count(relay: NatsRelay) -> int:
     """Count KV keys for this repo via stream_info — no consumers created."""
-    js, _ = await relay._ensure_connected()  # pyright: ignore[reportPrivateUsage]
+    js, _ = await relay._link.ensure_connected()  # pyright: ignore[reportPrivateUsage]
     prefix = f"$KV.{_KV_BUCKET}.{_REPO}."
     try:
         info = await js.stream_info(_KV_STREAM, subjects_filter=f"{prefix}>")
@@ -112,7 +112,7 @@ async def _kv_key_count(relay: NatsRelay) -> int:
 
 async def _delete_consumer_safe(relay: NatsRelay, stream: str, name: str) -> None:
     """Delete a consumer, suppressing NotFoundError."""
-    js, _ = await relay._ensure_connected()  # pyright: ignore[reportPrivateUsage]
+    js, _ = await relay._link.ensure_connected()  # pyright: ignore[reportPrivateUsage]
     with suppress(NotFoundError):
         await js.delete_consumer(stream, name)
 
@@ -142,7 +142,7 @@ async def relays(
         opened.append(relay)
     # Establish all connections concurrently
     await asyncio.gather(
-        *(r._ensure_connected() for r in opened)  # pyright: ignore[reportPrivateUsage]
+        *(r._link.ensure_connected() for r in opened)  # pyright: ignore[reportPrivateUsage]
     )
     yield opened
     # Teardown: purge data, close all connections
@@ -189,7 +189,7 @@ class TestConnectionScaling:
     async def test_all_connections_alive(self, relays: list[NatsRelay]) -> None:
         """Each of the N relays has an active connection."""
         for relay in relays:
-            js, kv = await relay._ensure_connected()  # pyright: ignore[reportPrivateUsage]
+            js, kv = await relay._link.ensure_connected()  # pyright: ignore[reportPrivateUsage]
             assert js is not None
             assert kv is not None
 
@@ -1055,7 +1055,7 @@ class TestAccountCapacity:
     async def test_report_limits(self, relays: list[NatsRelay]) -> None:
         """Query actual stream state and report capacity."""
         lead = relays[0]
-        js, _ = await lead._ensure_connected()  # pyright: ignore[reportPrivateUsage]
+        js, _ = await lead._link.ensure_connected()  # pyright: ignore[reportPrivateUsage]
 
         # Inbox stream info
         inbox_consumer_limit: int | str

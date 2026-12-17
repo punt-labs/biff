@@ -41,9 +41,11 @@ async def test_a_stored_message_over_a_bound_is_logged_at_error_and_kept(
     bad = good.model_dump_json().replace(str(good.id), str(bad_id))
     bad = bad.replace('"from_user":"kai"', f'"from_user":"{"k" * 500}"')
     path.write_text(path.read_text() + bad + "\n")
-    with caplog.at_level(logging.ERROR, logger="biff.relay"):
+    with caplog.at_level(logging.ERROR):
         fetched = await relay.fetch_user_inbox("eric")
     assert [m.body for m in fetched] == ["fine"]
-    assert str(bad_id) in caplog.text
+    (record,) = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert record.name == "biff.daemon.domain.mailbox_line"
+    assert str(bad_id) in record.getMessage()
     assert "k" * 50 not in caplog.text  # never the frame body
     assert str(bad_id) in path.read_text()

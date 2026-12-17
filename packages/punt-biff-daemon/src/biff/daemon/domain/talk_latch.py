@@ -37,7 +37,7 @@ class TalkNotifyLatch:
     every ~2s against a wedged relay, so log one WARNING rather than flooding
     stderr.
 
-    The resolution mirrors ``_ConnectionHealth``'s onset/recovery discipline:
+    The resolution mirrors ``ConnectionHealth``'s onset/recovery discipline:
     every failure logs at DEBUG (self-healing, per-attempt), the transition into
     the failing state logs one WARNING, and the first success after any failure
     logs one INFO recovery.  The latch clears on recovery so a later outage

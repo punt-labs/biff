@@ -20,7 +20,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from nats.js.errors import BucketNotFoundError, KeyNotFoundError, NotFoundError
 
-from biff.nats_relay import _WEDGE_FORCE_RECONNECT_THRESHOLD, NatsRelay
+from biff.daemon.stores.nats_link import _WEDGE_FORCE_RECONNECT_THRESHOLD
+from biff.nats_relay import NatsRelay
 from biff.wire.models import RelayConnectError, UserSession
 from biff.wire.nats_teardown import NatsTeardown
 
@@ -47,10 +48,10 @@ def _wedged_relay() -> tuple[NatsRelay, MagicMock]:
     """A relay with cached handles on a live-looking (half-open) client."""
     relay = NatsRelay(url="tls://fake:4222", repo_name="test")
     nc = _live_nc()
-    relay._nc = nc
-    relay._js = MagicMock()
-    relay._kv = MagicMock()
-    relay._names_kv = MagicMock()
+    relay._link._nc = nc
+    relay._link._js = MagicMock()
+    relay._link._kv = MagicMock()
+    relay._link._names_kv = MagicMock()
     relay._health.record_connected(5.0, is_new_connection=True)
     return relay, nc
 
@@ -90,15 +91,18 @@ class TestProvisionTimeout:
             raise AssertionError("unreachable")
 
         with (
-            patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
-            patch.object(relay, "_provision", _hang),
+            patch(
+                "biff.daemon.stores.nats_connector.NatsClient",
+                MagicMock(return_value=nc),
+            ),
+            patch("biff.daemon.stores.nats_connector._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch.object(relay._link, "_provision", _hang),
             pytest.raises(TimeoutError),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
         # The wedged connection is torn down so the next call reconnects fresh.
-        assert relay._nc is None
+        assert relay._link._nc is None
         nc.close.assert_awaited_once()
 
     @pytest.mark.anyio()
@@ -112,14 +116,17 @@ class TestProvisionTimeout:
             raise AssertionError("unreachable")
 
         with (
-            patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
-            patch.object(relay, "_provision", _hang),
+            patch(
+                "biff.daemon.stores.nats_connector.NatsClient",
+                MagicMock(return_value=nc),
+            ),
+            patch("biff.daemon.stores.nats_connector._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch.object(relay._link, "_provision", _hang),
             pytest.raises(TimeoutError),
         ):
-            await relay._ensure_connected()
+            await relay._link.ensure_connected()
 
-        assert not relay._connect_lock.locked()
+        assert not relay._link._connect_lock.locked()
 
     @pytest.mark.anyio()
     async def test_recovers_on_next_call_after_timeout(self) -> None:
@@ -137,20 +144,20 @@ class TestProvisionTimeout:
 
         with (
             patch(
-                "biff.nats_relay.NatsClient",
+                "biff.daemon.stores.nats_connector.NatsClient",
                 MagicMock(side_effect=_fresh_nc),
             ),
-            patch("biff.nats_relay._CONNECT_PROVISION_TIMEOUT", 0.05),
-            patch.object(relay, "_provision", _flaky),
+            patch("biff.daemon.stores.nats_connector._CONNECT_PROVISION_TIMEOUT", 0.05),
+            patch.object(relay._link, "_provision", _flaky),
         ):
             with pytest.raises(TimeoutError):
-                await relay._ensure_connected()
+                await relay._link.ensure_connected()
             # Second call reconnects and provisions cleanly.
-            result_js, result_kv = await relay._ensure_connected()
+            result_js, result_kv = await relay._link.ensure_connected()
 
         assert result_js is js
         assert result_kv is kv
-        assert relay._nc is not None
+        assert relay._link._nc is not None
 
 
 class TestHalfOpenWedgeRecovery:
@@ -171,7 +178,7 @@ class TestHalfOpenWedgeRecovery:
     ) -> MagicMock:
         """Patch ``Client.connect`` (fresh client per call) and ``_provision``."""
         connect = MagicMock(side_effect=_fresh_nc)
-        relay._provision = AsyncMock(return_value=handles)  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(return_value=handles)  # type: ignore[method-assign]
         return connect
 
     @pytest.mark.anyio()
@@ -189,10 +196,10 @@ class TestHalfOpenWedgeRecovery:
         connect = self._connect_and_provision(
             relay, (MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
 
-        stored = relay._nc
+        stored = relay._link._nc
         assert isinstance(stored, MagicMock)
         assert stored.connect.await_args is not None
         kwargs = stored.connect.await_args.kwargs
@@ -201,7 +208,7 @@ class TestHalfOpenWedgeRecovery:
         assert kwargs["max_reconnect_attempts"] == 1
         assert kwargs["connect_timeout"] == 5
         assert kwargs["allow_reconnect"] is False
-        stored = relay._nc
+        stored = relay._link._nc
         assert isinstance(stored, MagicMock)
         stored.options.update.assert_called_once_with(
             allow_reconnect=True,
@@ -222,21 +229,21 @@ class TestHalfOpenWedgeRecovery:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         js, kv, names_kv = MagicMock(), MagicMock(), MagicMock()
         connect = self._connect_and_provision(relay, (js, kv, names_kv))
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
-            assert relay._cached_handles() is not None
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
+            assert relay._link._cached_handles() is not None
 
             # nats-py's ping loop detects the dead socket and fires the
             # disconnect callback it was registered with.
-            stored = relay._nc
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_disconnect = stored.connect.await_args.kwargs["disconnected_cb"]
             await on_disconnect()
-            assert relay._cached_handles() is None
+            assert relay._link._cached_handles() is None
 
             # The next call rebuilds handles rather than reusing the wedge.
-            result_js, result_kv = await relay._ensure_connected()
+            result_js, result_kv = await relay._link.ensure_connected()
 
         assert result_js is js
         assert result_kv is kv
@@ -258,31 +265,34 @@ class TestProactiveWedgeDetector:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
 
         # Connection torn down and handles cleared so the next call rebuilds.
         nc.close.assert_awaited_once()
-        assert relay._nc is None
-        assert relay._js is None
-        assert relay._kv is None
-        assert relay._names_kv is None
+        assert relay._link._nc is None
+        assert relay._link._js is None
+        assert relay._link._kv is None
+        assert relay._link._names_kv is None
 
     @pytest.mark.anyio()
     async def test_next_call_rebuilds_after_forced_reconnect(self) -> None:
         relay, _nc = _wedged_relay()
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
-        assert relay._nc is None
+                await relay._link.tracked("stream_info", _timeout())
+        assert relay._link._nc is None
 
         js, kv, names_kv = MagicMock(), MagicMock(), MagicMock()
-        relay._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
-        with patch("biff.nats_relay.NatsClient", MagicMock(side_effect=_fresh_nc)):
-            result_js, result_kv = await relay._ensure_connected()
+        relay._link._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
+        with patch(
+            "biff.daemon.stores.nats_connector.NatsClient",
+            MagicMock(side_effect=_fresh_nc),
+        ):
+            result_js, result_kv = await relay._link.ensure_connected()
 
         assert result_js is js
         assert result_kv is kv
-        assert relay._nc is not None
+        assert relay._link._nc is not None
 
     @pytest.mark.anyio()
     async def test_below_threshold_then_success_does_not_reconnect(self) -> None:
@@ -290,12 +300,12 @@ class TestProactiveWedgeDetector:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         # A single slow request that then recovers must not force a reconnect.
-        assert await relay._tracked("stream_info", _ok()) == "ok"
+        assert await relay._link.tracked("stream_info", _ok()) == "ok"
 
         nc.close.assert_not_awaited()
-        assert relay._nc is nc
+        assert relay._link._nc is nc
         assert relay._health.consecutive_timeouts == 0
 
     @pytest.mark.anyio()
@@ -304,14 +314,14 @@ class TestProactiveWedgeDetector:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert nc.close.await_count == 1
-        assert relay._nc is None
+        assert relay._link._nc is None
 
         # Further timeouts on the torn-down connection must not tear down again.
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert nc.close.await_count == 1
 
     @pytest.mark.anyio()
@@ -323,10 +333,10 @@ class TestProactiveWedgeDetector:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD + 2):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
 
         nc.close.assert_not_awaited()
-        assert relay._nc is nc
+        assert relay._link._nc is nc
 
     @pytest.mark.anyio()
     async def test_defers_when_client_reconnects_under_lock(self) -> None:
@@ -337,16 +347,18 @@ class TestProactiveWedgeDetector:
         # reconnect, not tear down a client already reconnecting.
         relay, nc = _wedged_relay()
 
-        await relay._connect_lock.acquire()
-        task = asyncio.ensure_future(relay._force_reconnect(relay._reconnect_epoch))
+        await relay._link._connect_lock.acquire()
+        task = asyncio.ensure_future(
+            relay._link._force_reconnect(relay._link._reconnect_epoch)
+        )
         await asyncio.sleep(0)  # let the task capture `wedged` and block on lock
         nc.is_connected = False  # keepalive fires while we hold the lock
-        relay._connect_lock.release()
+        relay._link._connect_lock.release()
         await task
 
         nc.close.assert_not_awaited()
-        assert relay._nc is nc
-        assert relay._js is not None
+        assert relay._link._nc is nc
+        assert relay._link._js is not None
 
 
 class TestBoundedTeardown:
@@ -373,11 +385,11 @@ class TestBoundedTeardown:
 
         with patch("biff.wire.nats_teardown._TEARDOWN_TIMEOUT", 0.05):
             await asyncio.wait_for(
-                relay._force_reconnect(relay._reconnect_epoch), timeout=2.0
+                relay._link._force_reconnect(relay._link._reconnect_epoch), timeout=2.0
             )
 
-        assert not relay._connect_lock.locked()
-        assert relay._nc is None
+        assert not relay._link._connect_lock.locked()
+        assert relay._link._nc is None
 
 
 class TestReconnectEpochGuard:
@@ -403,21 +415,21 @@ class TestReconnectEpochGuard:
         # nats-py's transparent same-object reconnect fires reconnected_cb,
         # which advances the epoch that _generation deliberately does not count.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", self._dial()):
-            await relay._ensure_connected()
-            assert relay._reconnect_epoch == 0
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", self._dial()):
+            await relay._link.ensure_connected()
+            assert relay._link._reconnect_epoch == 0
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_reconnect = stored.connect.await_args.kwargs["reconnected_cb"]
 
             await on_reconnect()
-            assert relay._reconnect_epoch == 1
+            assert relay._link._reconnect_epoch == 1
             await on_reconnect()
-            assert relay._reconnect_epoch == 2
+            assert relay._link._reconnect_epoch == 2
 
     @pytest.mark.anyio()
     async def test_transparent_reconnect_defers_teardown(self) -> None:
@@ -426,53 +438,55 @@ class TestReconnectEpochGuard:
         # freshly-healed client must be preserved — no teardown, handles intact.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         js, kv, names_kv = MagicMock(), MagicMock(), MagicMock()
-        relay._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(return_value=(js, kv, names_kv))  # type: ignore[method-assign]
         nc = _live_nc()  # socket reads healthy both wedged and healed
         connect = MagicMock(return_value=nc)
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_reconnect = stored.connect.await_args.kwargs["reconnected_cb"]
-            gate_epoch = relay._reconnect_epoch  # 0, captured at the gate
+            gate_epoch = relay._link._reconnect_epoch  # 0, captured at the gate
 
-            await relay._connect_lock.acquire()
-            task = asyncio.ensure_future(relay._force_reconnect(gate_epoch))
+            await relay._link._connect_lock.acquire()
+            task = asyncio.ensure_future(relay._link._force_reconnect(gate_epoch))
             await asyncio.sleep(0)  # capture `wedged`, then block on the lock
             await on_reconnect()  # transparent reconnect completes: epoch 0 -> 1
-            relay._connect_lock.release()
+            relay._link._connect_lock.release()
             await task
 
         nc.close.assert_not_awaited()
-        assert relay._nc is nc
-        assert relay._js is js
-        assert relay._reconnect_epoch == 1
+        assert relay._link._nc is nc
+        assert relay._link._js is js
+        assert relay._link._reconnect_epoch == 1
 
     @pytest.mark.anyio()
     async def test_wedged_client_without_reconnect_is_torn_down(self) -> None:
         # Contrast: no reconnect completes (epoch unchanged since the gate) — the
         # genuinely-wedged client IS force-closed so the next call rebuilds it.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _live_nc()
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)):
-            await relay._ensure_connected()
+        with patch(
+            "biff.daemon.stores.nats_connector.NatsClient", MagicMock(return_value=nc)
+        ):
+            await relay._link.ensure_connected()
             # Bind to a local so the identity narrowing stays on ``stored`` and
-            # does not leak onto ``relay._nc`` across the teardown call below,
+            # does not leak onto ``relay._link._nc`` across the teardown call below,
             # which would make the ``is None`` assert look unreachable to mypy.
-            stored = relay._nc
+            stored = relay._link._nc
             assert stored is nc
-            gate_epoch = relay._reconnect_epoch  # 0
+            gate_epoch = relay._link._reconnect_epoch  # 0
 
-            await relay._force_reconnect(gate_epoch)
+            await relay._link._force_reconnect(gate_epoch)
 
         nc.close.assert_awaited_once()
-        assert relay._nc is None
-        assert relay._js is None
-        assert relay._reconnect_epoch == 0
+        assert relay._link._nc is None
+        assert relay._link._js is None
+        assert relay._link._reconnect_epoch == 0
 
     @pytest.mark.anyio()
     async def test_fresh_dial_resets_epoch(self) -> None:
@@ -480,23 +494,23 @@ class TestReconnectEpochGuard:
         # *current* client, so a fresh client starts clean (spec invariant
         # connState in {disconnected, closed} => reconnectEpoch = 0).
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", self._dial()):
-            await relay._ensure_connected()
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", self._dial()):
+            await relay._link.ensure_connected()
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_reconnect = stored.connect.await_args.kwargs["reconnected_cb"]
             await on_reconnect()
-            assert relay._reconnect_epoch == 1
+            assert relay._link._reconnect_epoch == 1
 
             # Force a teardown, then rebuild — the fresh dial resets the epoch.
-            await relay._force_reconnect(relay._reconnect_epoch)
-            await relay._ensure_connected()
+            await relay._link._force_reconnect(relay._link._reconnect_epoch)
+            await relay._link.ensure_connected()
 
-        assert relay._reconnect_epoch == 0
+        assert relay._link._reconnect_epoch == 0
 
     @pytest.mark.anyio()
     async def test_flush_window_teardown_then_late_cb_heals(self) -> None:
@@ -512,44 +526,46 @@ class TestReconnectEpochGuard:
         # the epoch: bounded and self-healing (nats-relay.tex
         # FlushWindowForceTeardown + the eventually-true recovery property).
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
         nc = _live_nc()  # socket reads is_connected True throughout the window
-        with patch("biff.nats_relay.NatsClient", MagicMock(return_value=nc)):
-            await relay._ensure_connected()
-            stored = relay._nc
+        with patch(
+            "biff.daemon.stores.nats_connector.NatsClient", MagicMock(return_value=nc)
+        ):
+            await relay._link.ensure_connected()
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_reconnect = stored.connect.await_args.kwargs["reconnected_cb"]
-            gate_epoch = relay._reconnect_epoch  # 0, captured at the gate
+            gate_epoch = relay._link._reconnect_epoch  # 0, captured at the gate
 
             # Teardown fires in the flush window: epoch unchanged since the gate
             # and the socket still is_connected, so the guard does NOT skip.
-            await relay._connect_lock.acquire()
-            task = asyncio.ensure_future(relay._force_reconnect(gate_epoch))
+            await relay._link._connect_lock.acquire()
+            task = asyncio.ensure_future(relay._link._force_reconnect(gate_epoch))
             await asyncio.sleep(0)  # capture `wedged`, then block on the lock
-            relay._connect_lock.release()  # epoch is still == gate_epoch here
+            relay._link._connect_lock.release()  # epoch is still == gate_epoch here
             await task
 
             nc.close.assert_awaited_once()
-            assert relay._nc is None
-            assert relay._reconnect_epoch == 0
+            assert relay._link._nc is None
+            assert relay._link._reconnect_epoch == 0
 
             # The deferred reconnected_cb lands AFTER the teardown; _generation
             # is unchanged, so it is not superseded and bumps the reset epoch.
             await on_reconnect()
-            assert relay._reconnect_epoch == 1  # transient epoch > 0 ...
-            assert relay._nc is None  # ... while the client is gone
+            assert relay._link._reconnect_epoch == 1  # transient epoch > 0 ...
+            assert relay._link._nc is None  # ... while the client is gone
 
         # Self-heal: the next dial resets the epoch and rebuilds the client.
         with patch(
-            "biff.nats_relay.NatsClient",
+            "biff.daemon.stores.nats_connector.NatsClient",
             MagicMock(return_value=_live_nc()),
         ):
-            await relay._ensure_connected()
-        assert relay._reconnect_epoch == 0
-        assert relay._nc is not None
+            await relay._link.ensure_connected()
+        assert relay._link._reconnect_epoch == 0
+        assert relay._link._nc is not None
 
 
 class TestTimeoutIdentityGuard:
@@ -569,7 +585,7 @@ class TestTimeoutIdentityGuard:
         # Bring the wedge counter to threshold-1 on the current (old) client.
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -579,16 +595,16 @@ class TestTimeoutIdentityGuard:
         async def _swap_then_timeout() -> str:
             # Keepalive declared the old client down; _ensure_connected dialed
             # new_nc while this request was pending.  Now the request times out.
-            relay._nc = new_nc
+            relay._link._nc = new_nc
             raise TimeoutError
 
         with pytest.raises(TimeoutError):
-            await relay._tracked("stream_info", _swap_then_timeout())
+            await relay._link.tracked("stream_info", _swap_then_timeout())
 
         # The timeout belonged to the superseded client: not charged, no
         # reconnect of the live client.
         new_nc.close.assert_not_awaited()
-        assert relay._nc is new_nc
+        assert relay._link._nc is new_nc
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -601,10 +617,10 @@ class TestTimeoutIdentityGuard:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
 
         nc.close.assert_awaited_once()
-        assert relay._nc is None
+        assert relay._link._nc is None
 
     @pytest.mark.anyio()
     async def test_success_on_superseded_client_does_not_clear_live_wedge(
@@ -616,7 +632,7 @@ class TestTimeoutIdentityGuard:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -624,10 +640,10 @@ class TestTimeoutIdentityGuard:
         new_nc = _live_nc()
 
         async def _swap_then_ok() -> str:
-            relay._nc = new_nc
+            relay._link._nc = new_nc
             return "ok"
 
-        assert await relay._tracked("stream_info", _swap_then_ok()) == "ok"
+        assert await relay._link.tracked("stream_info", _swap_then_ok()) == "ok"
 
         # The success belonged to the superseded client: the live client's
         # wedge counter is untouched.
@@ -642,12 +658,12 @@ class TestTimeoutIdentityGuard:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert relay._health.consecutive_timeouts > 0
 
-        assert await relay._tracked("stream_info", _ok()) == "ok"
+        assert await relay._link.tracked("stream_info", _ok()) == "ok"
 
-        assert relay._nc is nc
+        assert relay._link._nc is nc
         assert relay._health.consecutive_timeouts == 0
 
     @pytest.mark.anyio()
@@ -663,7 +679,7 @@ class TestTimeoutIdentityGuard:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -671,11 +687,11 @@ class TestTimeoutIdentityGuard:
         new_nc = _live_nc()
 
         async def _swap_then_keynotfound() -> str:
-            relay._nc = new_nc
+            relay._link._nc = new_nc
             raise KeyNotFoundError
 
         with pytest.raises(KeyNotFoundError):
-            await relay._tracked("kv.get", _swap_then_keynotfound())
+            await relay._link.tracked("kv.get", _swap_then_keynotfound())
 
         # The liveness signal belonged to the superseded client: the live
         # client's wedge counter is untouched.
@@ -691,13 +707,13 @@ class TestTimeoutIdentityGuard:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert relay._health.consecutive_timeouts > 0
 
         with pytest.raises(KeyNotFoundError):
-            await relay._tracked("kv.get", _keynotfound())
+            await relay._link.tracked("kv.get", _keynotfound())
 
-        assert relay._nc is nc
+        assert relay._link._nc is nc
         assert relay._health.consecutive_timeouts == 0
 
 
@@ -720,7 +736,7 @@ class TestSequentialTrackedRebuildRace:
         # Wedge the current (old) client to threshold-1.
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -733,8 +749,8 @@ class TestSequentialTrackedRebuildRace:
 
         async def _rebuild_then_ok() -> object:
             # A concurrent loop rebuilt the connection during this await.
-            relay._nc = new_nc
-            relay._js = new_js
+            relay._link._nc = new_nc
+            relay._link._js = new_js
             return healthy_info
 
         async def _stale_timeout() -> object:
@@ -759,15 +775,15 @@ class TestSequentialTrackedRebuildRace:
         stale_js = MagicMock()
         stale_js.stream_info = _stale_stream_info
         new_js.stream_info = _fresh_stream_info
-        relay._js = stale_js
+        relay._link._js = stale_js
 
         # The second op re-anchors to new_js and completes; without
         # it, the stale-handle timeout force-reconnects the healthy new client.
         await relay.get_unread_summary("kai:tty1")
 
         new_nc.close.assert_not_awaited()
-        assert relay._nc is new_nc
-        assert relay._js is new_js
+        assert relay._link._nc is new_nc
+        assert relay._link._js is new_js
         assert relay._health.consecutive_timeouts < _WEDGE_FORCE_RECONNECT_THRESHOLD
 
     @pytest.mark.anyio()
@@ -776,7 +792,7 @@ class TestSequentialTrackedRebuildRace:
 
         for _ in range(_WEDGE_FORCE_RECONNECT_THRESHOLD - 1):
             with pytest.raises(TimeoutError):
-                await relay._tracked("stream_info", _timeout())
+                await relay._link.tracked("stream_info", _timeout())
         assert (
             relay._health.consecutive_timeouts == _WEDGE_FORCE_RECONNECT_THRESHOLD - 1
         )
@@ -789,8 +805,8 @@ class TestSequentialTrackedRebuildRace:
         entry.value = session.model_dump_json().encode()
 
         async def _get_then_rebuild() -> object:
-            relay._nc = new_nc
-            relay._kv = new_kv
+            relay._link._nc = new_nc
+            relay._link._kv = new_kv
             return entry
 
         async def _stale_put_timeout() -> object:
@@ -812,13 +828,13 @@ class TestSequentialTrackedRebuildRace:
         stale_kv.get = _stale_get
         stale_kv.update = _stale_put
         new_kv.update = _fresh_put
-        relay._kv = stale_kv
+        relay._link._kv = stale_kv
 
         await relay.heartbeat("kai:tty1")
 
         new_nc.close.assert_not_awaited()
-        assert relay._nc is new_nc
-        assert relay._kv is new_kv
+        assert relay._link._nc is new_nc
+        assert relay._link._kv is new_kv
 
     @pytest.mark.anyio()
     async def test_get_unread_summary_reanchor_provision_failure_propagates(
@@ -850,7 +866,7 @@ class TestSequentialTrackedRebuildRace:
             raise BucketNotFoundError
 
         with (
-            patch.object(relay, "_ensure_connected", _ensure),
+            patch.object(relay._link, "ensure_connected", _ensure),
             pytest.raises(BucketNotFoundError),
         ):
             await relay.get_unread_summary("kai:tty1")
@@ -884,7 +900,7 @@ class TestSequentialTrackedRebuildRace:
         async def _ensure() -> tuple[object, object]:
             return next(handles)
 
-        with patch.object(relay, "_ensure_connected", _ensure):
+        with patch.object(relay._link, "ensure_connected", _ensure):
             summary = await relay.get_unread_summary("kai:tty1")
 
         assert summary.count == 3
@@ -910,33 +926,33 @@ class TestCallbackGenerationGuard:
     async def test_stale_callbacks_do_not_null_live_connection(self) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         connect = self._connect()
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()  # client A, generation 1
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()  # client A, generation 1
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_disconnect_a = stored.connect.await_args.kwargs["disconnected_cb"]
             on_closed_a = stored.connect.await_args.kwargs["closed_cb"]
 
             # Supersede A with a fresh client B (force reconnect + rebuild).
-            await relay._force_reconnect(relay._reconnect_epoch)
+            await relay._link._force_reconnect(relay._link._reconnect_epoch)
             js_b, kv_b, names_b = MagicMock(), MagicMock(), MagicMock()
-            relay._provision = AsyncMock(return_value=(js_b, kv_b, names_b))  # type: ignore[method-assign]
-            await relay._ensure_connected()  # client B, generation 2
-            client_b = relay._nc
+            relay._link._provision = AsyncMock(return_value=(js_b, kv_b, names_b))  # type: ignore[method-assign]
+            await relay._link.ensure_connected()  # client B, generation 2
+            client_b = relay._link._nc
             assert client_b is not None
 
             # A's stale callbacks fire late — must be no-ops for B.
             await on_closed_a()
             await on_disconnect_a()
 
-        assert relay._nc is client_b
-        assert relay._js is js_b
-        assert relay._kv is kv_b
-        assert relay._names_kv is names_b
+        assert relay._link._nc is client_b
+        assert relay._link._js is js_b
+        assert relay._link._kv is kv_b
+        assert relay._link._names_kv is names_b
 
     @pytest.mark.anyio()
     async def test_current_close_callback_still_clears(self) -> None:
@@ -944,22 +960,22 @@ class TestCallbackGenerationGuard:
         # invalidates its _nc and handles.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         connect = self._connect()
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
-            assert relay._cached_handles() is not None
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
+            assert relay._link._cached_handles() is not None
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_closed = stored.connect.await_args.kwargs["closed_cb"]
             await on_closed()
 
-        assert relay._nc is None
-        assert relay._js is None
-        assert relay._kv is None
-        assert relay._names_kv is None
+        assert relay._link._nc is None
+        assert relay._link._js is None
+        assert relay._link._kv is None
+        assert relay._link._names_kv is None
 
     @pytest.mark.anyio()
     async def test_current_disconnect_callback_still_clears_handles(self) -> None:
@@ -967,21 +983,21 @@ class TestCallbackGenerationGuard:
         # keeps _nc so nats-py's reconnect can rebuild on the same client.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         connect = self._connect()
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_disconnect = stored.connect.await_args.kwargs["disconnected_cb"]
             await on_disconnect()
 
-        assert relay._js is None
-        assert relay._kv is None
-        assert relay._names_kv is None
-        assert relay._nc is not None
+        assert relay._link._js is None
+        assert relay._link._kv is None
+        assert relay._link._names_kv is None
+        assert relay._link._nc is not None
 
     @pytest.mark.anyio()
     async def test_stale_error_callback_no_ops(
@@ -992,21 +1008,21 @@ class TestCallbackGenerationGuard:
         # error_cb).
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         connect = self._connect()
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()  # client A, generation 1
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()  # client A, generation 1
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_error_a = stored.connect.await_args.kwargs["error_cb"]
 
-            await relay._force_reconnect(relay._reconnect_epoch)
-            relay._provision = AsyncMock(  # type: ignore[method-assign]
+            await relay._link._force_reconnect(relay._link._reconnect_epoch)
+            relay._link._provision = AsyncMock(  # type: ignore[method-assign]
                 return_value=(MagicMock(), MagicMock(), MagicMock())
             )
-            await relay._ensure_connected()  # client B, generation 2
+            await relay._link.ensure_connected()  # client B, generation 2
 
             caplog.set_level(logging.INFO, logger=_LOGGER_NAME)
             await on_error_a(RuntimeError("boom from superseded client"))
@@ -1028,12 +1044,12 @@ class TestCallbackGenerationGuard:
         # The current generation's error_cb still logs the error.
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         connect = self._connect()
-        relay._provision = AsyncMock(  # type: ignore[method-assign]
+        relay._link._provision = AsyncMock(  # type: ignore[method-assign]
             return_value=(MagicMock(), MagicMock(), MagicMock())
         )
-        with patch("biff.nats_relay.NatsClient", connect):
-            await relay._ensure_connected()
-            stored = relay._nc
+        with patch("biff.daemon.stores.nats_connector.NatsClient", connect):
+            await relay._link.ensure_connected()
+            stored = relay._link._nc
             assert isinstance(stored, MagicMock)
             assert stored.connect.await_args is not None
             on_error = stored.connect.await_args.kwargs["error_cb"]
@@ -1063,7 +1079,7 @@ class TestNamesBucketHandle:
     ) -> None:
         relay = NatsRelay(url="tls://fake:4222", repo_name="test")
         with (
-            patch.object(relay, "_ensure_connected", AsyncMock()),
+            patch.object(relay._link, "ensure_connected", AsyncMock()),
             pytest.raises(RelayConnectError, match="names bucket"),
         ):
-            await relay._ensure_names_kv()
+            await relay._link.ensure_names_kv()

@@ -11,7 +11,7 @@ from nats.js.api import ConsumerConfig
 from pydantic import ValidationError
 
 from biff.daemon.domain.relay_errors import RELAY_ERRORS
-from biff.daemon.stores.nats_session_rows import SessionRows
+from biff.daemon.stores.nats_deliver import NatsDeliver
 from biff.daemon.stores.wtmp_reader import (
     CONSUMER_INACTIVE_THRESHOLD,
     FETCH_BATCH,
@@ -23,7 +23,6 @@ from biff.wire.scrub import Scrub
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Coroutine
 
-    from nats.aio.client import Client as NatsClient
     from nats.aio.msg import Msg
     from nats.js import JetStreamContext
 
@@ -34,11 +33,12 @@ logger = logging.getLogger(__name__)
 _CONFIRM_TIMEOUT = 1.0  # one round trip to the server, all acks at once
 
 
-class InboxFetch(SessionRows):
+class InboxFetch(NatsDeliver):
     """The consuming fetch of a NATS relay, which a cancelled caller cannot lose.
 
-    A mixin of the relay: it needs the relay's stream, subject prefix, repo name,
-    client and ``deliver``, declared below and supplied by the relay.
+    A mixin of the relay: it needs the relay's stream, subject prefix, repo name
+    and client, declared below, and its ``deliver``, which
+    :class:`~biff.daemon.stores.nats_deliver.NatsDeliver` provides.
 
     A fetch removes mail from the work queue when the server confirms an ack.
     The caller that asked may be cancelled after that and before it holds the
@@ -51,19 +51,6 @@ class InboxFetch(SessionRows):
     __slots__ = ()
 
     _fetches: set[asyncio.Task[object]]
-    _subject_prefix: str
-    _repo_name: str
-    _nc: NatsClient | None
-
-    async def deliver(
-        self,
-        message: Message,
-        *,
-        sender_key: str = "",
-        target_repo: str | None = None,
-    ) -> None:
-        """Publish *message*; the relay supplies this."""
-        raise NotImplementedError
 
     async def _fetch_from_subject(
         self, js: JetStreamContext, subject: str, durable: str, stream: str
@@ -199,7 +186,8 @@ class InboxFetch(SessionRows):
         consumer is deleted, which would make it redeliver the frame; a request
         to the ack subject is answered once it has.
         """
-        if self._nc is None or raw.reply == "":
+        nc = self._link.client
+        if nc is None or raw.reply == "":
             msg = "cannot confirm the termination of a frame with no connection"
             raise NatsError(msg)
-        await self._nc.request(raw.reply, b"+TERM", timeout=_CONFIRM_TIMEOUT)
+        await nc.request(raw.reply, b"+TERM", timeout=_CONFIRM_TIMEOUT)

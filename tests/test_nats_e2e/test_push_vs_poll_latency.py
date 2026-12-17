@@ -64,7 +64,7 @@ async def _publish_broadcast_without_poke(
     bare connection and a hand-copied subject string, so this helper
     can never silently drift from ``deliver()``'s own subject shape.
     """
-    js, _ = await sender._ensure_connected()  # white-box bypass, see docstring
+    js, _ = await sender._link.ensure_connected()  # white-box bypass, see docstring
     msg = Message(from_user=from_user, to_user=to_user, body=body)
     subject = sender._user_subject(to_user)  # white-box bypass, see docstring
     await js.publish(  # pyright: ignore[reportUnknownMemberType]

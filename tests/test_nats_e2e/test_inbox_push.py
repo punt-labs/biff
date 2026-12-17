@@ -153,7 +153,7 @@ class TestPokeSubjectDoesNotCollideWithInboxStream:
     async def test_poke_publish_does_not_land_in_the_inbox_stream(
         self, sender: NatsRelay
     ) -> None:
-        js, _ = await sender._ensure_connected()
+        js, _ = await sender._link.ensure_connected()
 
         before = await js.stream_info(sender._stream_name)
         before_count = before.state.messages
