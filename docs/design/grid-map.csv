@@ -383,6 +383,7 @@ biff.wire.config_failure,core,domain,yes,imports yaml only to name its error typ
 biff.wire.data,core,domain,yes,a package of static data files with an empty init
 biff.wire.default_port,core,domain,yes,the loopback port biffd listens on by default
 biff.wire.failure_log,core,domain,yes,"a once-per-episode logging policy: state plus the logging module, no files or sockets"
+biff.wire.fault,core,domain,no,
 biff.wire.formatting,core,domain,yes,"pure text building, but it reaches ethos_team, a YAML reader, for role names"
 biff.wire.frame_ack,core,domain,no,
 biff.wire.frame_base,core,domain,no,

@@ -46,6 +46,7 @@ domain = [
     "biff.wire.default_port",
     "biff.commands.hooks_notice",
     "biff.wire.failure_log",
+    "biff.wire.fault",
     "biff.wire.formatting",
     "biff.daemon.domain.history_format",
     "biff.wire.wall_format",

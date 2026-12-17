@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Self
 from nats.aio.client import DEFAULT_CONNECT_TIMEOUT, Client as NatsClient
 
 from biff.daemon.stores.nats_connection import NatsSupport
+from biff.wire.fault import Fault
 from biff.wire.models import RelayAuth, RelayConnectError
 from biff.wire.scrub import Scrub
 
@@ -275,47 +276,47 @@ class NatsConnector:
         """
         target = self._target
         auth_kwargs = target.auth.as_nats_kwargs() if target.auth is not None else {}
-        error_kind: str | None = None
+        fault = Fault.recording_kind()
         nc = NatsClient()
         connected = False
         callbacks = self._connection_callbacks(self._generation)
         try:
-            await nc.connect(
-                target.url,
-                name=target.name,
-                ping_interval=_PING_INTERVAL,
-                max_outstanding_pings=_MAX_OUTSTANDING_PINGS,
-                max_reconnect_attempts=1,
-                reconnect_time_wait=0,
-                connect_timeout=_INITIAL_CONNECT_TIMEOUT,
-                allow_reconnect=False,
-                disconnected_cb=callbacks["disconnected_cb"],
-                reconnected_cb=callbacks["reconnected_cb"],
-                closed_cb=callbacks["closed_cb"],
-                error_cb=callbacks["error_cb"],
-                token=auth_kwargs.get("token"),
-                nkeys_seed=auth_kwargs.get("nkeys_seed"),
-                user_credentials=auth_kwargs.get("user_credentials"),
-                tls_handshake_first=target.tls_handshake_first,
-            )
-            connected = True
-            nc.options.update(
-                allow_reconnect=True,
-                connect_timeout=DEFAULT_CONNECT_TIMEOUT,
-                max_reconnect_attempts=_MAX_RECONNECT_ATTEMPTS,
-                reconnect_time_wait=_RECONNECT_TIME_WAIT,
-            )
-        except Exception as exc:  # noqa: BLE001 — boundary: record only the
-            # exception kind here; never re-raise exc itself, or its frame
-            # (holding auth_kwargs) becomes reachable via __context__.
-            error_kind = type(exc).__name__
-            self._setup.finish("failed", error_kind)
+            with fault:
+                await nc.connect(
+                    target.url,
+                    name=target.name,
+                    ping_interval=_PING_INTERVAL,
+                    max_outstanding_pings=_MAX_OUTSTANDING_PINGS,
+                    max_reconnect_attempts=1,
+                    reconnect_time_wait=0,
+                    connect_timeout=_INITIAL_CONNECT_TIMEOUT,
+                    allow_reconnect=False,
+                    disconnected_cb=callbacks["disconnected_cb"],
+                    reconnected_cb=callbacks["reconnected_cb"],
+                    closed_cb=callbacks["closed_cb"],
+                    error_cb=callbacks["error_cb"],
+                    token=auth_kwargs.get("token"),
+                    nkeys_seed=auth_kwargs.get("nkeys_seed"),
+                    user_credentials=auth_kwargs.get("user_credentials"),
+                    tls_handshake_first=target.tls_handshake_first,
+                )
+                connected = True
+                nc.options.update(
+                    allow_reconnect=True,
+                    connect_timeout=DEFAULT_CONNECT_TIMEOUT,
+                    max_reconnect_attempts=_MAX_RECONNECT_ATTEMPTS,
+                    reconnect_time_wait=_RECONNECT_TIME_WAIT,
+                )
+            # Only the exception kind is kept, never the exception: its frame
+            # holds auth_kwargs, which a later raise would expose via __context__.
+            if fault.kind is not None:
+                self._setup.finish("failed", fault.kind)
         finally:
             auth_kwargs.clear()
             if not connected:
                 with suppress(Exception):
                     await NatsSupport.close(nc)
-        if error_kind is not None:
+        if fault.kind is not None:
             host = Scrub.relay_url(target.url)
             raise RelayConnectError(f"Relay connection failed: {host}")
         self._setup.finish("recovered")
