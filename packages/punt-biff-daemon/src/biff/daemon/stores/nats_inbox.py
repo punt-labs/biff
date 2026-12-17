@@ -92,8 +92,8 @@ class NatsInbox(InboxFetch):
         except NotFoundError as exc:
             self._require_stream(exc)
         # Re-anchor to the current connection: the first tracked call's await
-        # may have let a concurrent loop rebuild self._nc, leaving `js`
-        # stale.  Fast path returns cached handles, so `owner = self._nc` at
+        # may have let a concurrent loop rebuild the link's client, leaving
+        # `js` stale.  Fast path returns cached handles, so the owner captured at
         # tracked entry matches the connection this awaitable runs on.
         # Keep this outside the try so a rebuild raising BucketNotFoundError (a
         # NotFoundError subclass) surfaces as a provisioning failure instead of

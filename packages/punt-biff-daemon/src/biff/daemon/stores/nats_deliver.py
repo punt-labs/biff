@@ -162,8 +162,8 @@ class NatsDeliver(NatsLinked):
         Best-effort: failures are logged at debug level and never
         propagate — the JetStream delivery (the critical path) has
         already succeeded.  Resolves the client via
-        :meth:`NatsLink.live_nc_or_reconnect` rather than reading ``self._nc``
-        directly, so a poke issued right after a client rebuild (the
+        :meth:`NatsLink.live_nc_or_reconnect` rather than reading the link's
+        cached client directly, so a poke issued right after a client rebuild (the
         cached client discarded, not yet re-dialed) reconnects and still
         publishes instead of silently no-opping on the stale reference.
         """
