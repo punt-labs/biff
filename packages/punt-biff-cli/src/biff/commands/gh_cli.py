@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from contextlib import suppress
 from typing import Self, final
 
 from biff.wire.process_run import ProcessRun
@@ -33,7 +34,6 @@ class GhCli:
         counts as not logged in so ``biff doctor`` still finishes.
         """
         run = ProcessRun([self._path, "auth", "status"], timeout=self._timeout)
-        try:
+        with suppress(subprocess.TimeoutExpired):
             return run.capture_text().returncode == 0
-        except subprocess.TimeoutExpired:
-            return False
+        return False
