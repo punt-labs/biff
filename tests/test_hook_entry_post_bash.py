@@ -9,6 +9,11 @@ import pytest
 from biff.claude_code import _hook_entry
 
 
+def _no_bash_nudge(data: dict[str, object]) -> str | None:
+    del data
+    return None
+
+
 @pytest.mark.parametrize("hint", ["check_plan_hint", "check_wall_hint"])
 def test_post_bash_resolves_the_hint_from_the_payload_cwd(
     hint: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -31,7 +36,7 @@ def test_post_bash_resolves_the_hint_from_the_payload_cwd(
     spies[hint] = _spy
     monkeypatch.setattr(_hook_entry, "read_hook_input", lambda: payload)
     monkeypatch.setattr(_hook_entry, "is_biff_enabled", lambda: True)
-    monkeypatch.setattr(_hook_entry, "handle_post_bash", lambda _data: None)
+    monkeypatch.setattr(_hook_entry, "handle_post_bash", _no_bash_nudge)
     for name, fn in spies.items():
         monkeypatch.setattr(_hook_entry, name, fn)
 
