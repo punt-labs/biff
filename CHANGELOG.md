@@ -4,6 +4,8 @@
 
 ### Changed
 
+- The `biff` MCP tool function `biff_relay` takes `local` by keyword only. MCP
+  callers already send named arguments, so tool calls are unchanged.
 - The test helpers leave the single package as `punt-biff-testing`, which
   installs `biff.testing` (`RecordingClient`, `Transcript`, `NotificationTracker`
   and caller stamping). Import paths are unchanged. This completes the split
