@@ -233,10 +233,10 @@ def _executable(name: str) -> str:
     return str(Path(path).absolute())
 
 
-def _check_docstrings(source: Path) -> list[str]:
-    files = _python_files(source)
+def _check_docstrings(sources: list[Path]) -> list[str]:
+    files = sorted({path for source in sources for path in _python_files(source)})
     if not files:
-        return [f"No Python source files found: {source}"]
+        return [f"No Python source files found: {', '.join(map(str, sources))}"]
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
     result = ProcessRun(
         [
@@ -281,13 +281,13 @@ def main() -> int:
     """Run a documentation gate and fail on violations or tool errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="gate", required=True)
-    commands.add_parser("docstrings").add_argument("source", type=Path)
+    commands.add_parser("docstrings").add_argument("sources", nargs="+", type=Path)
     commands.add_parser("comments").add_argument("roots", nargs="+", type=Path)
     commands.add_parser("api").add_argument("inventory", type=Path)
     args = parser.parse_args()
     try:
         if args.gate == "docstrings":
-            findings = _check_docstrings(args.source)
+            findings = _check_docstrings(args.sources)
         elif args.gate == "comments":
             findings = _check_comments(args.roots)
         else:

@@ -456,6 +456,29 @@ def test_doclint_uses_isolated_pinned_dependencies(
     assert ("broken tool" in capsys.readouterr().err) == bool(returncode)
 
 
+def test_the_docstring_gate_checks_every_path_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    (first / "one.py").write_text('"""One."""\n', encoding="utf-8")
+    (second / "two.py").write_text('"""Two."""\n', encoding="utf-8")
+    runner = Mock(return_value=subprocess.CompletedProcess([], 0, ""))
+    monkeypatch.setattr(subprocess, "run", runner)
+    monkeypatch.setattr(
+        sys, "argv", [str(_TOOL), "docstrings", str(first), str(second)]
+    )
+
+    assert main() == 0
+    checked = list(runner.call_args.args[0][-2:])
+    assert checked == [
+        str((first / "one.py").resolve()),
+        str((second / "two.py").resolve()),
+    ]
+
+
 def test_missing_api_directive_is_detected() -> None:
     header = (
         b"# Sphinx inventory version 2\n"

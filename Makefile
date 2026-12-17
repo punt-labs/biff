@@ -120,12 +120,12 @@ lint: check-comments check-docstrings check-dead ## Lint and format check (ruff 
 	uv run python -c 'import json, subprocess; hook = json.load(open("devin-plugin/hooks.json"))["SessionStart"][0]["hooks"][0]["command"]; subprocess.run(["shellcheck", "--shell=sh", "-"], input=hook, text=True, check=True)'
 
 check-comments: ## Reject commented-out code and tracker references in Python prose
-	uv run ruff check --select ERA001 src tests tools scripts
-	uv run python tools/check_python_docs.py comments src tests tools scripts
+	uv run ruff check --select ERA001 src tests tools scripts packages
+	uv run python tools/check_python_docs.py comments src tests tools scripts packages
 
 check-docstrings: ## Check public Python docstrings and documented argument names
-	uv run ruff check --select D,D401 --ignore D105,D107,D417 src/
-	uv run python tools/check_python_docs.py docstrings src/
+	uv run ruff check --select D,D401 --ignore D105,D107,D417 src/ packages/*/src/
+	uv run python tools/check_python_docs.py docstrings src/ packages/*/src/
 
 check-dead: ## Reject code nothing in src/biff calls (vulture; allowlist in pyproject.toml)
 	uv run vulture

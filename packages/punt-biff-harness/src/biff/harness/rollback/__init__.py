@@ -109,6 +109,11 @@ class ActivationWrites(ExitStack):
         lock: Path | None = None,
         capture: Capture | None = None,
     ) -> None:
+        """Register the undo of a write to *path* that began from *original*.
+
+        The file is read as it is now. One that cannot be read is noted in the
+        incomplete restores instead, because its written state is unknown.
+        """
         try:
             written = FileState.read(path)
         except OSError as exc:
