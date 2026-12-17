@@ -11889,7 +11889,7 @@ returns the same `CliContext`.
 **Status:** SETTLED
 **Topic:** The root command in `biff.__main__`: eight parameters on the root
 callback (the last design gap), four module-level variables the callback wrote
-and every subcommand read, and an inline `PLC0415` ignore for lazy imports.
+and every subcommand read, and a per-file `PLC0415` ignore for lazy imports.
 
 **Decisions.**
 
@@ -11910,8 +11910,9 @@ and every subcommand read, and an inline `PLC0415` ignore for lazy imports.
    top-level lazy imports are gone with them.
 
 **Rejected.** Dropping a flag to get under the parameter cap: every flag is
-documented behavior. Keeping the module variables: a second invocation in one
-process (the test runner) saw the previous one's flags.
+documented behavior. Keeping the module variables: subcommands read hidden
+state that tests had to patch, and the root callback was the only code that
+could set it.
 
 **Behavior changes.** None. Flags, help text, environment variable and exit
 codes are unchanged.

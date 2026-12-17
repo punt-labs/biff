@@ -57,7 +57,7 @@ class TestFromValues:
 class TestFromContext:
     def test_without_the_root_callback_nothing_is_stored(self) -> None:
         ctx = typer.Context(typer.main.get_command(app))
-        with pytest.raises(KeyError):
+        with pytest.raises(TypeError, match="no global options stored"):
             GlobalOptions.from_context(ctx)
 
 
@@ -74,6 +74,19 @@ class TestRootFlags:
             "--version",
         ):
             assert flag in output
+
+    def test_help_carries_each_flag_description(self) -> None:
+        output = " ".join(runner.invoke(app, ["--help"]).output.split())
+        for words in (
+            "Output JSON instead",
+            "Debug logging to stderr",
+            "Suppress product command",
+            "Run as this user",
+            "Run as this session",
+            "Disable usage capture",
+            "Print the package and plugin versions",
+        ):
+            assert words in output
 
     def test_session_flag_reaches_the_daemon_command(self) -> None:
         with patch(

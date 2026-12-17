@@ -124,7 +124,7 @@ class GlobalOptions:
     @classmethod
     def from_context(cls, ctx: typer.Context) -> GlobalOptions:
         """Return the options the root callback stored for this invocation."""
-        stored = ctx.find_root().meta[cls._META_KEY]
+        stored = ctx.find_root().meta.get(cls._META_KEY)
         if not isinstance(stored, cls):
             msg = "the root callback has not run: no global options stored"
             raise TypeError(msg)
