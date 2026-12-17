@@ -1,5 +1,6 @@
-"""Local filesystem implementation of the :class:`~biff.daemon.domain.relay_port.Relay`
-protocol.
+"""Local filesystem implementation of the relay protocol.
+
+The protocol is :class:`~biff.daemon.domain.relay_port.Relay`.
 
 Session keys are composite ``{user}:{tty}`` strings.  Each server
 instance owns one session key.

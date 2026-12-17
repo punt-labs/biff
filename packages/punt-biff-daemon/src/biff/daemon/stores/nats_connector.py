@@ -195,7 +195,7 @@ class NatsConnector:
 
     @staticmethod
     def _closed_error() -> ConnectionError:
-        """The error of a call on a connection ``close()`` has ended."""
+        """Return the error of a call on a connection ``close()`` has ended."""
         return ConnectionError("NatsRelay is closed")
 
     def _connection_callbacks(

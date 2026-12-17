@@ -113,6 +113,10 @@ coverage-ci: ## Test line and branch coverage with a CI XML report
 
 .PHONY: test-wheel coverage coverage-ci
 
+# The docstring scan names every distribution source tree, so a removed or renamed package fails
+# the scan instead of dropping out of a glob.
+PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src packages/punt-biff-client/src packages/punt-biff-daemon/src packages/punt-biff-harness/src packages/punt-biff-mcp/src packages/punt-biff-testing/src packages/punt-biff-wire/src
+
 lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .
 	uv run ruff format --check .
@@ -120,12 +124,12 @@ lint: check-comments check-docstrings check-dead ## Lint and format check (ruff 
 	uv run python -c 'import json, subprocess; hook = json.load(open("devin-plugin/hooks.json"))["SessionStart"][0]["hooks"][0]["command"]; subprocess.run(["shellcheck", "--shell=sh", "-"], input=hook, text=True, check=True)'
 
 check-comments: ## Reject commented-out code and tracker references in Python prose
-	uv run ruff check --select ERA001 src tests tools scripts
-	uv run python tools/check_python_docs.py comments src tests tools scripts
+	uv run ruff check --select ERA001 src tests tools packages
+	uv run python tools/check_python_docs.py comments src tests tools packages
 
 check-docstrings: ## Check public Python docstrings and documented argument names
-	uv run ruff check --select D,D401 --ignore D105,D107,D417 src/
-	uv run python tools/check_python_docs.py docstrings src/
+	uv run ruff check --select D,D401 --ignore D105,D107,D417 src/ $(PACKAGE_SRC)
+	uv run python tools/check_python_docs.py docstrings src/ $(PACKAGE_SRC)
 
 check-dead: ## Reject code nothing in src/biff calls (vulture; allowlist in pyproject.toml)
 	uv run vulture

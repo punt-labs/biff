@@ -22,11 +22,18 @@ _logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class FileState:
+    """A file as it stood: its mode, and its content or the target of a link."""
+
     mode: int
     content: bytes | str
 
     @classmethod
     def read(cls, path: Path) -> FileState | None:
+        """Return the state of *path*, or ``None`` when it does not exist.
+
+        A link is recorded by its target and never followed. A file that is
+        neither regular nor a link keeps its mode and has no content.
+        """
         try:
             mode = path.lstat().st_mode
         except FileNotFoundError:
@@ -40,6 +47,11 @@ class FileState:
             return cls(mode, handle.read())
 
     def restore(self, path: Path) -> None:
+        """Put this state back at *path*.
+
+        A link is made again, and a regular file is replaced in one step with its
+        mode. A file of any other kind is left alone.
+        """
         if isinstance(self.content, str):
             path.unlink(missing_ok=True)
             path.symlink_to(self.content)
@@ -83,6 +95,8 @@ class Capture:
 
 @dataclass(frozen=True, slots=True)
 class UndoWrite:
+    """One write biff made to a file, with what it takes to put the file back."""
+
     path: Path
     before: FileState | None
     written: FileState | None
