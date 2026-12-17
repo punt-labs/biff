@@ -67,6 +67,14 @@ async def test_a_new_tty_name_stamps_later_frames() -> None:
     assert json.loads(nc.publish.call_args[0][1])["from_tty"] == "tty9"
 
 
+def test_unchanged_org_repos_return_the_same_context(ctx: CliContext) -> None:
+    assert ctx.with_org_repos(ctx.org_repos) is ctx
+
+
+def test_an_unchanged_tty_name_returns_the_same_context(ctx: CliContext) -> None:
+    assert ctx.with_tty_name(ctx.tty_name) is ctx
+
+
 def test_the_changed_context_shares_the_talk_state(ctx: CliContext) -> None:
     assert ctx.with_org_repos(frozenset()).talk is ctx.talk
 
