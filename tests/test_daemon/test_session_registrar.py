@@ -37,7 +37,7 @@ async def test_a_registered_session_is_listed_on_its_relay(tmp_path: Path) -> No
     hello = Hello(
         mac="0" * 64, client="cli", session_id="s-reg", cwd=str(tmp_path), user="kai"
     )
-    registrar = SessionRegistrar(heartbeat_interval=60.0, org_refresh_interval=60.0)
+    registrar = SessionRegistrar(SessionRegistrar.Pace(60.0, 60.0))
     session = await registrar.register(hello, resolved, relay, _NeverStamped())
     listed = await relay.get_sessions()
     assert (session.session_id, [s.user for s in listed]) == ("s-reg", ["kai"])
@@ -45,8 +45,7 @@ async def test_a_registered_session_is_listed_on_its_relay(tmp_path: Path) -> No
 
 def test_a_registrar_table_starts_empty(tmp_path: Path) -> None:
     table = SessionRegistrar.table(
-        heartbeat_interval=60.0,
-        org_refresh_interval=60.0,
-        records=HarnessRecords(tmp_path / "harness-sessions"),
+        SessionRegistrar.Pace(60.0, 60.0),
+        HarnessRecords(tmp_path / "harness-sessions"),
     )
     assert table.statuses == ()

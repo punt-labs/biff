@@ -19,9 +19,8 @@ if TYPE_CHECKING:
 
 def _sweep(tmp_path: Path, interval: float) -> PeriodicSweep:
     live = SessionRegistrar.table(
-        heartbeat_interval=1.0,
-        org_refresh_interval=1.0,
-        records=HarnessRecords(tmp_path / "harness-sessions"),
+        SessionRegistrar.Pace(1.0, 1.0),
+        HarnessRecords(tmp_path / "harness-sessions"),
     )
     # An empty store: no record is judged, so neither the resolver nor the pool
     # is reached.

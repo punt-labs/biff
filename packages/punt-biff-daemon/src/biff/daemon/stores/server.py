@@ -145,9 +145,11 @@ class BiffDaemon:
         records = wiring.records(sessions.root.parent / "harness-sessions")
         spill = wiring.spill(sessions.root.parent, run_dir.path)
         live = SessionRegistrar.table(
-            heartbeat_interval=timings.heartbeat_interval,
-            org_refresh_interval=timings.org_refresh_interval,
-            records=records,
+            SessionRegistrar.Pace(
+                heartbeat=timings.heartbeat_interval,
+                org_refresh=timings.org_refresh_interval,
+            ),
+            records,
         )
         self._core = DaemonCore(
             resolver=resolver,

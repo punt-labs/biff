@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.domain.session_key import SessionKey
@@ -28,37 +29,32 @@ _TALK_CHECK_SECONDS = 2.0
 
 @final
 class SessionRegistrar:
-    """Create sessions whose timers run at one heartbeat and org-refresh pace."""
+    """Create sessions whose timers run at one pace."""
 
-    __slots__ = ("_heartbeat", "_org_refresh")
+    __slots__ = ("_pace",)
 
-    _heartbeat: float
-    _org_refresh: float
+    @dataclass(frozen=True, slots=True)
+    class Pace:
+        """How often a session's timers run, in seconds."""
 
-    def __new__(cls, *, heartbeat_interval: float, org_refresh_interval: float) -> Self:
-        """Create a registrar of sessions that heartbeat every *heartbeat_interval*."""
+        heartbeat: float
+        org_refresh: float
+
+    _pace: Pace
+
+    def __new__(cls, pace: Pace) -> Self:
+        """Create a registrar of sessions whose timers run at *pace*."""
         self = super().__new__(cls)
-        self._heartbeat = heartbeat_interval
-        self._org_refresh = org_refresh_interval
+        self._pace = pace
         return self
 
     @classmethod
-    def table(
-        cls,
-        *,
-        heartbeat_interval: float,
-        org_refresh_interval: float,
-        records: HarnessRecordStore,
-    ) -> SessionTable:
-        """Create an empty table whose sessions run their timers at these intervals.
+    def table(cls, pace: Pace, records: HarnessRecordStore) -> SessionTable:
+        """Create an empty table whose sessions run their timers at *pace*.
 
         *records* keeps each harness session from its hello to its end.
         """
-        registrar = cls(
-            heartbeat_interval=heartbeat_interval,
-            org_refresh_interval=org_refresh_interval,
-        )
-        return SessionTable(registrar=registrar, records=records)
+        return SessionTable(registrar=cls(pace), records=records)
 
     async def register(
         self,
@@ -76,7 +72,7 @@ class SessionRegistrar:
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
         presence = PresenceRow(relay, config, routing, hello.cwd)
         row = await presence.ensure()
-        orgs = OrgRepos(relay, config.orgs, self._org_refresh)
+        orgs = OrgRepos(relay, config.orgs, self._pace.org_refresh)
         await orgs.refresh()
         context = CliContext(
             relay=relay,
@@ -93,7 +89,7 @@ class SessionRegistrar:
         )
         # A talk peer is checked more often than a heartbeat is due, so a hang-up
         # is seen within seconds.
-        talk_interval = min(self._heartbeat, _TALK_CHECK_SECONDS)
+        talk_interval = min(self._pace.heartbeat, _TALK_CHECK_SECONDS)
         parts = Session.Parts(
             presence=presence,
             orgs=orgs,
@@ -104,7 +100,7 @@ class SessionRegistrar:
                 interval=talk_interval,
             ),
             push=PushFeed.of(context, talk_interval),
-            pulse=Heartbeat(relay, context.session_key, stamp, self._heartbeat),
+            pulse=Heartbeat(relay, context.session_key, stamp, self._pace.heartbeat),
         )
         return Session(
             hello=hello, target=resolved.target, context=context, parts=parts

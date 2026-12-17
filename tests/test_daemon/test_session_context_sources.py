@@ -61,7 +61,7 @@ async def test_the_session_context_carries_the_resolved_sources(
     hello = Hello(
         mac="0" * 64, client="cli", session_id="s-src", cwd=str(tmp_path), user="kai"
     )
-    registrar = SessionRegistrar(heartbeat_interval=60.0, org_refresh_interval=60.0)
+    registrar = SessionRegistrar(SessionRegistrar.Pace(60.0, 60.0))
     session = await registrar.register(
         hello, resolved, LocalRelay(tmp_path), _NeverStamped()
     )

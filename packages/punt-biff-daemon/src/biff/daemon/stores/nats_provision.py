@@ -90,7 +90,8 @@ class NatsProvision:
         block relay callers indefinitely.
         Returns ``(js, sessions_kv, names_kv)``.
         """
-        js = cast("_JetStreamSource", nc).jetstream()
+        source: _JetStreamSource = cast("_JetStreamSource", nc)
+        js = source.jetstream()
         setup = cast("JetStreamSetup", js)
 
         # KV bucket for sessions — shared across all repos (DES-016).

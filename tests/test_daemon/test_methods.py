@@ -67,9 +67,8 @@ def test_refusals_carry_the_invalid_params_code() -> None:
 
 def test_every_command_object_is_a_method(tmp_path: Path) -> None:
     live = SessionRegistrar.table(
-        heartbeat_interval=1.0,
-        org_refresh_interval=1.0,
-        records=HarnessRecords(tmp_path / "harness-sessions"),
+        SessionRegistrar.Pace(1.0, 1.0),
+        HarnessRecords(tmp_path / "harness-sessions"),
     )
     methods = Methods(CliSessionStore(tmp_path), live, annotate_status=lambda r: r)
     assert set(methods.names) == {
