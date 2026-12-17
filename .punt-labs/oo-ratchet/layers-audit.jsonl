@@ -260,3 +260,4 @@
 {"ts":"2026-12-17T00:34:24Z","commit":"a6de54ac","source":null,"modules_scanned":446,"violations":0,"verdict":"adopt","added":[],"removed":[]}
 {"ts":"2026-12-17T00:41:28Z","commit":"30a71e72","source":null,"modules_scanned":446,"violations":0,"verdict":"adopt","added":[],"removed":[]}
 {"ts":"2026-12-17T01:00:24Z","commit":"3a40b239","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}
+{"ts":"2026-12-17T01:10:54Z","commit":"7d44aa2c","source":null,"modules_scanned":447,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.commands.gh_cli":[null,"setup_adapters"]}}

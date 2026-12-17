@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from typing import Self, final
 
 from biff.wire.process_run import ProcessRun
@@ -13,18 +14,26 @@ __all__ = ["GhCli"]
 class GhCli:
     """The GitHub CLI at one path."""
 
-    __slots__ = ("_path",)
+    __slots__ = ("_path", "_timeout")
 
     _path: str
+    _timeout: float
 
-    def __new__(cls, path: str) -> Self:
-        """Hold the executable at *path*."""
+    def __new__(cls, path: str, timeout: float = 10.0) -> Self:
+        """Hold the executable at *path*; each probe waits at most *timeout*."""
         self = super().__new__(cls)
         self._path = path
+        self._timeout = timeout
         return self
 
     def is_authenticated(self) -> bool:
-        """Return whether ``gh auth status`` succeeds."""
-        # No timeout: ``auth status`` only reads local state and the network.
-        run = ProcessRun([self._path, "auth", "status"], timeout=None)
-        return run.capture_text().returncode == 0
+        """Return whether ``gh auth status`` succeeds.
+
+        A ``gh`` that stalls, on a keychain prompt or a wedged network call,
+        counts as not logged in so ``biff doctor`` still finishes.
+        """
+        run = ProcessRun([self._path, "auth", "status"], timeout=self._timeout)
+        try:
+            return run.capture_text().returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
