@@ -12,17 +12,19 @@ Adding a third-party import here defeats the entire purpose.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import cast
 
 from biff.wire import git_repo
 from biff.wire._entry import Entry
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.wire.process_run import ProcessRun
+
+_logger = logging.getLogger(__name__)
 
 # ── Config helpers ───────────────────────────────────────────────────
 
@@ -172,23 +174,15 @@ def expand_bead_id(message: str) -> str:
         ).capture_text()
         if result.returncode != 0:
             return message
-        data = json.loads(result.stdout)
-        if isinstance(data, list) and data:
-            items = cast("list[object]", data)
-            first = items[0]
-            if isinstance(first, dict):
-                rec = cast("dict[str, object]", first)
-                title = rec.get("title", "")
-                if isinstance(title, str) and title:
-                    return f"{message}: {title}"
-    except (
-        FileNotFoundError,
-        json.JSONDecodeError,
-        subprocess.TimeoutExpired,
-        OSError,
-    ):
-        pass
-    return message
+        # bd prints a list of issue records; the pattern below checks the shape.
+        records: list[object] = json.loads(result.stdout)
+    except (json.JSONDecodeError, subprocess.TimeoutExpired, OSError):
+        return message
+    match records:
+        case [{"title": str(title)}, *_] if title:
+            return f"{message}: {title}"
+        case _:
+            return message
 
 
 # ── Data directory ──────────────────────────────────────────────────
@@ -242,7 +236,9 @@ def _main_checkout(repo_root: Path) -> Path:
         return repo_root
     try:
         result = git_repo.git_query(repo_root, "worktree", "list", "--porcelain", "-z")
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        # Falling back to the worktree root usually reads Lux as off; say why.
+        _logger.warning("cannot find the main checkout of %s: %s", repo_root, exc)
         return repo_root
     head, _, attributes = os.fsdecode(result.stdout).partition("\0")
     if (
@@ -258,26 +254,25 @@ def is_lux_enabled(repo_root: Path) -> bool:
     """Check whether lux display mode is enabled in the checkout at *repo_root*.
 
     Reads Lux's personal preference in the main checkout.
-    Returns ``False`` if the file is absent, malformed, or display is off.
+    Returns ``False`` if the file is absent, malformed, unreadable, or
+    display is off; an unreadable file is logged, since it looks like "off".
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
     """
     main = _main_checkout(repo_root)
     config = main / ".punt-labs" / "local" / "lux" / "display.local.md"
     try:
-        text = config.read_text()
-        # Parse YAML frontmatter: ---\ndisplay: "y"\n---
-        if not text.startswith("---"):
-            return False
-        end = text.find("---", 3)
-        if end == -1:
-            return False
-        frontmatter = text[3:end]
-        for line in frontmatter.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("display:"):
-                value = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-                return value == "y"
-    except (OSError, UnicodeError):
-        pass
+        text = config.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeError) as exc:
+        _logger.warning("cannot read the Lux display preference %s: %s", config, exc)
+        return False
+    # YAML frontmatter: ---\ndisplay: "y"\n---
+    if not text.startswith("---") or (end := text.find("---", 3)) == -1:
+        return False
+    for line in text[3:end].splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "display":
+            return value.strip().strip("\"'") == "y"
     return False

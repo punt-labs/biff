@@ -1193,17 +1193,24 @@ class TestIsLuxEnabled:
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
 
-    def test_lux_no_config_file(self, tmp_path: Path) -> None:
-        """No display.local.md means lux is off."""
+    def test_lux_no_config_file(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """No display.local.md means lux is off, and that is not worth a warning."""
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
+        assert not caplog.records
 
-    def test_lux_config_is_directory(self, tmp_path: Path) -> None:
-        (tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md").mkdir(
-            parents=True
-        )
+    def test_lux_config_is_directory(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config = tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md"
+        config.mkdir(parents=True)
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
+        assert str(config) in caplog.text
 
     def test_lux_no_frontmatter(self, tmp_path: Path) -> None:
         """Config file without --- frontmatter delimiters."""
@@ -1250,15 +1257,48 @@ class TestIsLuxEnabled:
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
 
-    def test_lux_unreadable_config(self, tmp_path: Path) -> None:
+    def test_lux_unreadable_config(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
-        (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
+        config = lux_dir / "display.local.md"
+        config.write_text('---\ndisplay: "y"\n---\n')
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with (
             patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
-            patch.object(Path, "read_text", side_effect=OSError("unreadable")),
+            patch.object(Path, "read_text", side_effect=PermissionError("denied")),
         ):
             assert is_lux_enabled() is False
+        assert str(config) in caplog.text
+
+    def test_lux_undecodable_config(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        config = lux_dir / "display.local.md"
+        config.write_bytes(b'---\ndisplay: "\xff"\n---\n')
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is False
+        assert str(config) in caplog.text
+
+    def test_worktree_lookup_failure_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A worktree with no findable main checkout logs why, then reads its root."""
+        (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/wt\n")
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with (
+            patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
+            patch(
+                "biff.wire._stdlib.git_repo.git_query",
+                side_effect=OSError("git missing"),
+            ),
+        ):
+            assert is_lux_enabled() is False
+        assert "git missing" in caplog.text
 
 
 class TestIsErrorFlag:

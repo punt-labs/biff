@@ -139,6 +139,11 @@
   the hook read it as plain text, found no check mark, and stayed silent. A
   bead claim now prompts `/plan`, and with Lux on, a change to an issue prompts
   a refresh of the beads board.
+- An unreadable Lux display preference (`.punt-labs/local/lux/display.local.md`
+  that cannot be opened or is not UTF-8), or a worktree whose main checkout
+  cannot be found, is logged to `~/.punt-labs/biff/logs/biff.log` with the
+  path and the error. Both still read Lux as off; before, nothing said why the
+  Lux hints had stopped. A missing preference file stays silent.
 - The beads board hint names the `lux beads` command. It named `/lux:beads`, a
   slash command Lux no longer ships.
 
