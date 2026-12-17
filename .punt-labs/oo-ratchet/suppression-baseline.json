@@ -1,7 +1,7 @@
 {
-  "total": 19,
+  "total": 18,
   "by_category": {
-    "noqa": 9,
+    "noqa": 8,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
@@ -17,9 +17,6 @@
     "packages/punt-biff-cli/src/biff/commands/doctor.py": {
       "noqa": 1,
       "per_file_ignores": 1
-    },
-    "packages/punt-biff-cli/src/biff/commands/relay_reach.py": {
-      "noqa": 1
     },
     "packages/punt-biff-cli/src/biff/commands/repl_readline.py": {
       "noqa": 1
@@ -58,5 +55,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-16T23:57:07Z"
+  "updated_at": "2026-12-17T00:16:56Z"
 }

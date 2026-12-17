@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import nats.errors
+import nkeys
 import pytest
 
 from biff.commands.relay_reach import RelayReach
@@ -62,3 +64,40 @@ class TestNatsConnectionAuthRedaction:
             ).connects()
         assert reachable is True
         client.close.assert_awaited_once()
+
+    @pytest.mark.anyio()
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            nats.errors.NoServersError(),
+            nkeys.ErrInvalidSeed(),
+            ValueError("nats: invalid url"),
+            ConnectionRefusedError(),
+        ],
+    )
+    async def test_every_connect_failure_reports_unreachable(
+        self, failure: Exception
+    ) -> None:
+        client = AsyncMock()
+        client.connect.side_effect = failure
+        with (
+            patch("biff.commands.relay_reach.NatsClient", return_value=client),
+            patch("biff.commands.relay_reach.asyncio.sleep", AsyncMock()),
+        ):
+            reachable = await RelayReach(
+                "tls://relay.example.com:4222", None, tls_handshake_first=False
+            ).connects()
+        assert reachable is False
+
+    @pytest.mark.anyio()
+    async def test_a_bug_in_connecting_is_not_reported_as_unreachable(self) -> None:
+        client = AsyncMock()
+        client.connect.side_effect = RuntimeError("bug")
+        with (
+            patch("biff.commands.relay_reach.NatsClient", return_value=client),
+            patch("biff.commands.relay_reach.asyncio.sleep", AsyncMock()),
+            pytest.raises(RuntimeError, match="bug"),
+        ):
+            await RelayReach(
+                "tls://relay.example.com:4222", None, tls_handshake_first=False
+            ).connects()
