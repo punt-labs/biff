@@ -90,27 +90,14 @@ def _cc_pre_tool_use() -> None:
     run_pre_tool_use()
 
 
-def _stamp_faults() -> tuple[type[Exception], ...]:
-    """Return what stamping a call can raise: a failed import, I/O, or psutil.
-
-    psutil is named only when it loads, and not before a fault: loading it is
-    what makes a hook slow, and a psutil that cannot load is already an
-    ``ImportError``.
-    """
-    faults = (ImportError, OSError, ValueError)
-    try:
-        psutil = importlib.import_module("psutil")
-    except ImportError:
-        return faults
-    return (*faults, cast("type[Exception]", psutil.Error))
-
-
 def _cc_pre_tool_stamp() -> None:
     data = read_hook_input()
     try:
         stamper = caller_stamp.CallerStamper(caller_stamp.main_agent_id(os.environ))
         result = stamper.stamp(data)
-    except _stamp_faults() as exc:  # hook boundary: fail closed, never crash
+    # Outermost hook boundary: a stamping fault must deny, never let the call
+    # through unstamped (a crashed hook is non-blocking to Claude Code).
+    except Exception as exc:  # noqa: BLE001
         tool = data.get("tool_name")
         if not isinstance(tool, str) or not caller_stamp.BIFF_TOOL_RE.fullmatch(tool):
             return

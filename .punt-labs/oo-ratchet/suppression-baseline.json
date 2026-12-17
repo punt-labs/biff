@@ -1,7 +1,7 @@
 {
-  "total": 14,
+  "total": 15,
   "by_category": {
-    "noqa": 8,
+    "noqa": 9,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 1,
@@ -9,6 +9,9 @@
     "per_file_ignores": 5
   },
   "by_file": {
+    "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
+      "noqa": 1
+    },
     "packages/punt-biff-cli/src/biff/commands/doctor.py": {
       "noqa": 1,
       "per_file_ignores": 1
@@ -47,5 +50,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T00:40:05Z"
+  "updated_at": "2026-12-17T00:46:38Z"
 }

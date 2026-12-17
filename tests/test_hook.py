@@ -1451,12 +1451,20 @@ class TestPreToolStampDispatch:
         assert spec["permissionDecision"] == "deny"
         assert "stamping hook failed" in spec["permissionDecisionReason"]
 
-    def test_a_fault_stamping_does_not_expect_is_not_swallowed(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize(
+        "fault",
+        [RuntimeError("a bug"), TypeError("a broken psutil")],
+        ids=["RuntimeError", "TypeError"],
+    )
+    def test_any_stamping_fault_denies_never_lets_the_call_through(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        fault: Exception,
     ) -> None:
 
         def _boom(_env: object) -> str | None:
-            raise RuntimeError("a bug, not a stamping fault")
+            raise fault
 
         monkeypatch.setattr("biff.client.caller_stamp.main_agent_id", _boom)
         payload: dict[str, object] = {
@@ -1467,9 +1475,10 @@ class TestPreToolStampDispatch:
         monkeypatch.setattr(
             "biff.claude_code._hook_entry.read_hook_input", lambda: payload
         )
-        with pytest.raises(RuntimeError, match="a bug"):
-            _hook_entry._cc_pre_tool_stamp()
-        assert capsys.readouterr().out == ""
+        _hook_entry._cc_pre_tool_stamp()
+        spec = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+        assert spec["permissionDecision"] == "deny"
+        assert str(fault) in spec["permissionDecisionReason"]
 
     def test_a_psutil_that_cannot_be_imported_fails_closed_with_the_cause(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
