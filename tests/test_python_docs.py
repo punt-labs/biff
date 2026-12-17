@@ -479,6 +479,25 @@ def test_the_docstring_gate_checks_every_path_it_is_given(
     ]
 
 
+@pytest.mark.parametrize("gate", ["comments", "docstrings"])
+def test_one_empty_source_fails_even_when_others_have_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    gate: str,
+) -> None:
+    full = tmp_path / "full"
+    empty = tmp_path / "empty"
+    full.mkdir()
+    empty.mkdir()
+    (full / "one.py").write_text('"""One."""\n', encoding="utf-8")
+    monkeypatch.setattr(subprocess, "run", Mock())
+    monkeypatch.setattr(sys, "argv", [str(_TOOL), gate, str(full), str(empty)])
+
+    assert main() == 1
+    assert str(empty) in capsys.readouterr().err
+
+
 def test_missing_api_directive_is_detected() -> None:
     header = (
         b"# Sphinx inventory version 2\n"

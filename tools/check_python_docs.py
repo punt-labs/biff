@@ -233,10 +233,25 @@ def _executable(name: str) -> str:
     return str(Path(path).absolute())
 
 
+def _sources_with_files(sources: list[Path]) -> tuple[list[Path], list[str]]:
+    """Return the files under *sources*, and a finding for each source with none.
+
+    A source that holds no Python file would otherwise vanish from the scan
+    whenever another source has files.
+    """
+    found = {source: _python_files(source) for source in sources}
+    empty = [
+        f"No Python source files found: {source}"
+        for source in found
+        if not found[source]
+    ]
+    return sorted({path for files in found.values() for path in files}), empty
+
+
 def _check_docstrings(sources: list[Path]) -> list[str]:
-    files = sorted({path for source in sources for path in _python_files(source)})
-    if not files:
-        return [f"No Python source files found: {', '.join(map(str, sources))}"]
+    files, empty = _sources_with_files(sources)
+    if empty:
+        return empty
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
     result = ProcessRun(
         [
@@ -269,9 +284,8 @@ def _check_docstrings(sources: list[Path]) -> list[str]:
 
 
 def _check_comments(roots: list[Path]) -> list[str]:
-    files = {path for root in roots for path in _python_files(root)}
-    findings: list[str] = []
-    for path in sorted(files):
+    files, findings = _sources_with_files(roots)
+    for path in files:
         with tokenize.open(path) as source:
             findings.extend(tracker_references(source.read(), str(path)))
     return findings
