@@ -32,8 +32,8 @@ class PlanWrite:
     the reply says so (``unchanged``), so the caller still rewrites the
     plan-gate marker that a new session clears.
 
-    What only the calling process can do is the caller's: expanding a bead id
-    and writing that marker (:class:`biff.client.plan_marker.PlanMarker`).
+    What only the calling process can do is the caller's: writing that marker
+    (:class:`biff.client.plan_marker.PlanMarker`).
     """
 
     __slots__ = ("_ctx", "_kept", "_message", "_source")

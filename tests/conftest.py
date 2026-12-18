@@ -215,6 +215,26 @@ def _not_in_github_actions(  # pyright: ignore[reportUnusedFunction]
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
 
+@pytest.fixture
+def bd_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put a ``bd`` that knows a title first on ``PATH``; return its sentinel.
+
+    The stand-in creates the sentinel file when it runs, so a test that finds
+    the file absent has proved biff never asked ``bd`` for anything.
+    """
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    sentinel = tmp_path / "bd-ran"
+    bd = bin_dir / "bd"
+    bd.write_text(
+        f"#!/bin/sh\nset -e\ntouch '{sentinel}'\n"
+        'echo \'[{"title": "a title only bd knows"}]\'\n'
+    )
+    bd.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return sentinel
+
+
 @pytest.fixture(autouse=True)
 def _reset_description_globals() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
     """Clear the process-wide session state around every test.

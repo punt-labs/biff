@@ -225,11 +225,9 @@ class DaemonCommand:
         """Set the plan, then sync the plan-gate marker in this process.
 
         The marker is keyed on the harness session, which biffd does not have.
-        A bead id expands here for the same reason.  When the marker cannot be
-        written the plan is already published; the error says the edit gate will
-        deny until it can be.
+        When the marker cannot be written the plan is already published; the
+        error says the edit gate will deny until it can be.
         """
-        message = PlanMarker.expanded(message)
         answer = await self.call("plan", message=message)
         try:
             if not answer.result.error:

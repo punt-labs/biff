@@ -1324,6 +1324,9 @@ This is not a nudge — it's context preservation.
 
 #### post-checkout: Branch-Aware Plan (biff-ka4)
 
+**Removed by DES-134:** biff no longer deploys this hook and sets no plan
+from a branch.
+
 > **Removed (2026-12-17, DES-134).** Biff no longer deploys a post-checkout hook and sets no plan from a branch name. The text below records the original decision.
 
 Git's `post-checkout` hook fires on `git checkout`, `git switch`, and `git worktree add`. It receives three arguments: previous HEAD SHA, new HEAD SHA, and a branch flag (1 for branch checkout, 0 for file checkout).
@@ -1360,6 +1363,9 @@ Before pushing to the default branch (main/master), suggest a `/wall` broadcast.
 Silent on feature branch pushes (those are in-progress work, not announcements).
 
 #### biff-5zq: Plan Auto-Expand
+
+**Superseded by DES-135:** biff no longer expands a bead ID; the agent writes
+`ID: title` itself.
 
 When `/plan` receives a bead ID (e.g., `/plan biff-ka4`), the plan tool resolves the title:
 
@@ -5872,9 +5878,10 @@ PostToolUse nudge). `fuzz` type-checks clean and ProB confirms editing is
 unreachable without a set plan.
 
 The `_lux_beads_nudge` PostToolUse consumer (refreshes a lux beads board when a
-`bd` command runs) and `expand_bead_id` (expands a bare bead-id label in a
-`/plan` message) are unaffected — they are soft, optional integrations, not gate
-dependencies.
+`bd` command runs) and `expand_bead_id` (expanded a bare bead-id label in a
+`/plan` message) were unaffected — they were soft, optional integrations, not
+gate dependencies. Both are since removed: the nudge by the amendment below,
+`expand_bead_id` by DES-135.
 
 **Later amendment (2026-12-17):** the `_lux_beads_nudge` consumer is removed. It
 named `/lux:beads`, which Lux no longer ships, and biff no longer points agents
@@ -9572,8 +9579,8 @@ the reply. The process holds no relay connection.
    states the budget below which a lone message may exceed it; the daemon runs
    at 512 KiB.
 3. **What only the calling process can do stays in it.** The plan-gate marker
-   is keyed on the caller's repository and harness session, and a bead id
-   expands against the caller's repository; a daemon has neither. The engine's
+   is keyed on the caller's repository and harness session; a daemon has
+   neither. (Bead-id expansion was also listed here until DES-135 removed it.) The engine's
    `plan` only sets the plan. `PlanMarker` (`plan_marker.py`) writes the marker,
    and `DaemonCommand.plan` and `CallerPlan.set` call it. `tty` renames the
    stored session record after the daemon reports the claimed name, and puts the
@@ -9907,8 +9914,8 @@ answered by biffd.
 the counters are biffd's `status`). Each family registers from its `NAMES`
 (`server/daemon_tools.py`, `daemon_write_tools.py`, `daemon_talk_tools.py`) and
 `McpAssembly` replaces the in-process tools of the same names. What only this
-process can do it does around the call: the plan-gate marker and the expansion of
-a bead id (`plan`), the SessionStart wall marker, the display and the spoken wall
+process can do it does around the call: the plan-gate marker (`plan`, DES-135),
+the SessionStart wall marker, the display and the spoken wall
 (`wall`), the status-line flag (`mesg`), the claimed name for talk hints (`tty`).
 `talk_listen` looks at biffd every quarter second until something arrives; events
 replace the look in the channel step. After a talk call this process empties its
@@ -12064,3 +12071,41 @@ lookup: still a guess, and it overwrote an accurate plan on every checkout.
 **Outcome.** A checkout changes no plan. `docs/guides`, `README.md` and the
 `claude-code-biff.tex` row for the post-bash plan hint describe the three
 sources above.
+
+## DES-135: The `plan` Tool Stores What the Agent Writes; Biff Does Not Look Titles Up
+
+**Date:** 2026-12-18
+**Status:** SETTLED
+**Topic:** `/plan` no longer expands a bare beads ID to `<id>: <title>` by running
+`bd show`. The tool description asks the agent to write `ID: title` itself, for
+an issue in beads, Linear, Jira or GitHub Issues. This supersedes biff-5zq (Plan
+Auto-Expand) and amends DES-099 and DES-101, which list bead-id expansion among
+what only the calling process can do.
+
+**Decisions.**
+
+1. **The message is published as written.** `expand_bead_id`, its ID pattern and
+   `PlanMarker.expanded` are deleted. The MCP `plan` tool and `DaemonCommand.plan`
+   send the message to biffd unchanged. What only the calling process still does
+   for a plan is write the plan-gate marker.
+2. **The agent writes `ID: title`, taking the title from the tracker's own
+   tool.** The tool description names the four trackers and the command that
+   returns a title in each: `bd show`, Linear `get_issue`, Jira `getJiraIssue`,
+   `gh issue view`. The agent already has those tools and their credentials;
+   biff has neither.
+
+**Why.** The lookup served one tracker, beads, while the team's tracker is Linear.
+Its pattern, `[a-z]+-[a-z0-9]{2,4}`, did not match current beads IDs
+(`bd-a3f8.1`, `biff-a1b2c`), so it was also wrong for the one tracker it covered.
+Supporting Linear, Jira and GitHub would mean biff holding a credential and an
+API client for each, to do what the agent does with one tool call. Biff treats
+the four trackers alike by treating none of them specially.
+
+**Rejected.** Widening the pattern to match current beads IDs: still one tracker,
+and still a subprocess on the plan path that waits up to 5 seconds when `bd`
+stalls. Adding Linear, Jira and GitHub lookups to biff: credentials and four API
+clients inside a messaging tool.
+
+**Outcome.** `/plan PL-2211` stores `PL-2211`, and `/plan "PL-2211: remove the
+Lux beads hint"` stores that text. `README.md` and `docs/guides/AGENT_WORKFLOW.md`
+show `ID: title`.

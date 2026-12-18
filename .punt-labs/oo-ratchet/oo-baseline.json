@@ -444,7 +444,7 @@
     "avg_params": 1.32,
     "max_complexity": 5.0,
     "avg_complexity": 2.07,
-    "module_size": 281.0,
+    "module_size": 280.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1213,8 +1213,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
-    "module_size": 27.0,
+    "avg_complexity": 2.5,
+    "module_size": 23.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3404,7 +3404,7 @@
     "avg_params": 1.78,
     "max_complexity": 7.0,
     "avg_complexity": 2.78,
-    "module_size": 128.0,
+    "module_size": 130.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3731,10 +3731,10 @@
   },
   "packages/punt-biff-wire/src/biff/wire/_stdlib.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.8,
+    "avg_params": 0.77,
     "max_complexity": 6.0,
-    "avg_complexity": 3.67,
-    "module_size": 146.0,
+    "avg_complexity": 3.38,
+    "module_size": 115.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -735,9 +735,10 @@ paid tier.
   decision, and show up in \texttt{/who} alongside everyone else.
   \texttt{/last} provides an audit trail of all session activity --- who
   logged in, when, and for how long --- mirroring Unix \texttt{last(1)}. The next
-  phase adds plan auto-expand (\texttt{/plan biff-bf8}) to surface what
-  each agent is working on without anyone looking it up, and workflow hooks
-  to automate coordination overhead: claiming a task auto-sets your plan,
+  phase adds plans that name an issue (\texttt{/plan PL-2211: remove the
+  Lux beads hint}) to surface what each agent is working on without anyone
+  looking it up, and workflow hooks to automate coordination overhead:
+  claiming a task reminds the agent to set its plan,
   creating a PR triggers a \texttt{/wall} announcement.
 
   The design choice is intentional. Biff's Unix communication vocabulary
@@ -1126,9 +1127,10 @@ paid tier.
   \textbf{Feature} & \textbf{Description} \\
   \midrule
 
-  Plan auto-expand &
-  \texttt{/plan biff-bf8} auto-expands to show the task title. Everyone
-  sees what you are working on without looking it up. \\
+  Issue-named plan &
+  \texttt{/plan PL-2211: remove the Lux beads hint} names the issue and its
+  title, from beads, Linear, Jira or GitHub Issues. Everyone sees what you
+  are working on without looking it up. \\
 
   \bottomrule
 \end{tabularx}

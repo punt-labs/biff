@@ -36,8 +36,6 @@ Here, `tty1` is the human, `tty2` and `tty3` are agents. Each has a distinct TTY
 > /plan "biff-ka4: fix relay reconnect after sleep"
 ```
 
-Bead IDs auto-expand, so teammates see the full task title, not just an opaque ID.
-
 ### Physical Plane (Same-Machine)
 
 **Problem:** Two agents edit the same files and create merge conflicts.

@@ -38,8 +38,12 @@ PLAN_DESCRIPTION = (
     "what you're working on right now (the classic Unix finger/.plan "
     "file), visible to teammates via /finger and /who. This is NOT a "
     "task plan, todo list, or step-by-step breakdown — keep it to "
-    "around 40 characters. Example: 'refactoring the auth layer' or "
-    "'biff-if2: CLI identity fix'."
+    "around 40 characters. When the work is an issue in beads, Linear, "
+    "Jira or GitHub Issues, write it as 'ID: title' so teammates see what "
+    "it is, not just a number. Get the title from the tracker's own tool "
+    "(bd show, Linear get_issue, Jira getJiraIssue, gh issue view); biff "
+    "does not look titles up. Example: 'refactoring the auth layer' or "
+    "'PL-2211: remove the Lux beads hint'."
 )
 MESG_DESCRIPTION = (
     "Control message reception. Use 'on' to accept messages, 'off' to block them."
@@ -103,8 +107,8 @@ class DaemonWriteTools:
     ) -> str:
         """Publish a short one-line status visible in who and finger.
 
-        Use this for what you are working on, not a task list. Bare task identifiers
-        are expanded to their titles when the local tracker CLI is available.
+        Use this for what you are working on, not a task list. For an issue, write
+        ``ID: title``; the message is published as written.
 
         Args:
             message: A short status; empty clears the current plan.
@@ -113,15 +117,13 @@ class DaemonWriteTools:
 
         Returns:
             The published plan, a notice preserving a manual plan, or an error
-            explaining the maximum length when the expanded message is too long.
+            explaining the maximum length when the message is too long.
 
         Raises:
             ToolError: biffd is not installed, did not start, or refused the call;
                 the message names the cause and the command that repairs it.
         """
-        reply = await self._descriptions.ask(
-            "plan", message=PlanMarker.expanded(message), source=source
-        )
+        reply = await self._descriptions.ask("plan", message=message, source=source)
         data = reply.data
         if isinstance(data, dict) and "error" not in data:
             # The marker is keyed on the harness session, which biffd does not
