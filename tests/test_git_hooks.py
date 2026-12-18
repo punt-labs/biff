@@ -547,6 +547,17 @@ class TestCheckRetiredGitHooks:
         assert "symlink" in retired
         assert "by hand" in retired
 
+    def test_undecodable_retired_dispatcher_is_reported(self, tmp_path: Path) -> None:
+        # Enable leaves a hook it cannot decode; doctor must still name it,
+        # since git keeps running the dispatcher inside it.
+        repo = _make_repo(tmp_path)
+        (_hooks_dir(repo) / "post-checkout").write_bytes(
+            f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}# \xff\n".encode("latin-1")
+        )
+        (retired,) = [h for h in check_git_hooks(repo) if "post-checkout" in h]
+        assert "not UTF-8 text" in retired
+        assert "by hand" in retired
+
     def test_symlink_to_a_foreign_hook_is_not_reported(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         target = tmp_path / "lefthook-post-checkout"
