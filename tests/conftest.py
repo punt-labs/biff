@@ -227,7 +227,7 @@ def bd_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     sentinel = tmp_path / "bd-ran"
     bd = bin_dir / "bd"
     bd.write_text(
-        f"#!/bin/sh\ntouch '{sentinel}'\n"
+        f"#!/bin/sh\nset -e\ntouch '{sentinel}'\n"
         'echo \'[{"title": "a title only bd knows"}]\'\n'
     )
     bd.chmod(0o755)

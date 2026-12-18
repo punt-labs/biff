@@ -14,8 +14,13 @@ if TYPE_CHECKING:
 
     from tests._daemon_rig import DaemonCaller
 
-# Bare ids of the four trackers; the first is the one biff used to expand.
-BARE_IDS = ("biff-ka4", "bd-a3f8.1", "biff-a1b2c", "PL-2211", "#64")
+# Bare ids biff used to expand (they match the old bead pattern
+# ``^[a-z]+-[a-z0-9]{2,4}$``), so these fail if any lookup comes back.
+EXPANDED_IDS = ("biff-ka4", "quarry-r9f", "biff-x1")
+# Ids of the four trackers that pattern never matched: guards that every
+# tracker's id is stored as written, not proof that a lookup is gone.
+OTHER_IDS = ("bd-a3f8.1", "biff-a1b2c", "PL-2211", "#64")
+BARE_IDS = EXPANDED_IDS + OTHER_IDS
 
 # What the tool's description must tell the agent so that it writes "ID: title".
 GUIDANCE = (
@@ -46,14 +51,6 @@ async def test_a_bare_issue_id_is_stored_as_written(
     kai: DaemonCaller, bd_sentinel: Path, message: str
 ) -> None:
     assert await _stored(kai, message) == (f"Plan:\n   {message}", message)
-    assert not bd_sentinel.exists()
-
-
-async def test_bd_never_runs_for_a_bare_issue_id(
-    kai: DaemonCaller, bd_sentinel: Path
-) -> None:
-    await kai.call("plan", message="biff-ka4")
-
     assert not bd_sentinel.exists()
 
 
