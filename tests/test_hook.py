@@ -24,10 +24,10 @@ import pytest
 
 from biff.claude_code import _hook_entry
 from biff.claude_code.active_marker import ActiveMarker
+from biff.claude_code.claim_reminder import PostToolHooks
 from biff.claude_code.hook import (
     _open_session,
     _resolve_identity,
-    handle_post_bash,
     handle_post_pr,
     handle_pre_compact,
     handle_pre_tool_use,
@@ -58,119 +58,6 @@ def _hint_mocks(tmp_path: Path):
             return_value=_FAKE_WORKTREE,
         ),
     )
-
-
-def _bash_result(stdout: str) -> dict[str, object]:
-    """Return a Bash ``tool_response`` in the shape Claude Code sends hooks."""
-    return {"stdout": stdout, "stderr": "", "interrupted": False, "isImage": False}
-
-
-# ── handle_post_bash ─────────────────────────────────────────────────
-
-
-class TestHandlePostBash:
-    """Bead claim detection in PostToolUse Bash handler."""
-
-    def test_bead_claim_equals_format(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
-        }
-        result = handle_post_bash(data)
-        assert result is not None
-        assert "/plan" in result
-
-    def test_bead_claim_space_format(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd update biff-7vp --status in_progress"},
-            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
-        }
-        result = handle_post_bash(data)
-        assert result is not None
-        assert "/plan" in result
-
-    def test_chained_command(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {
-                "command": "cd /tmp && bd update biff-7vp --status=in_progress"
-            },
-            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
-        }
-        assert handle_post_bash(data) is not None
-
-    def test_non_bead_command_ignored(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "ls -la"},
-            "tool_response": _bash_result("total 42\n..."),
-        }
-        assert handle_post_bash(data) is None
-
-    def test_git_command_ignored(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "git status"},
-            "tool_response": _bash_result("On branch main\n..."),
-        }
-        assert handle_post_bash(data) is None
-
-    def test_bd_list_ignored(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd list --status=open"},
-            "tool_response": _bash_result("\u2713 some output"),
-        }
-        assert handle_post_bash(data) is None
-
-    def test_failed_bead_claim_ignored(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd update biff-999 --status=in_progress"},
-            "tool_response": _bash_result("Error: issue not found"),
-        }
-        assert handle_post_bash(data) is None
-
-    def test_empty_input(self) -> None:
-        assert handle_post_bash({}) is None
-
-    def test_missing_tool_input(self) -> None:
-        data: dict[str, object] = {"tool_name": "Bash"}
-        assert handle_post_bash(data) is None
-
-    def test_missing_command(self) -> None:
-        data: dict[str, object] = {"tool_input": {}}
-        assert handle_post_bash(data) is None
-
-    @pytest.mark.parametrize(
-        "response", [{"unexpected": "dict"}, "\u2713 Updated issue: biff-7vp", None]
-    )
-    def test_claim_result_without_stdout_is_logged(
-        self, response: object, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A claim whose result carries no stdout says so, since the hint is lost."""
-        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": response,
-        }
-        assert handle_post_bash(data) is None
-        assert "no stdout" in caplog.text
-
-    def test_other_command_without_stdout_is_silent(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "git status"},
-            "tool_response": "On branch main",
-        }
-        assert handle_post_bash(data) is None
-        assert not caplog.records
 
 
 # ── handle_post_pr ───────────────────────────────────────────────────
@@ -1015,34 +902,35 @@ class TestNoBeadsBoardHint:
     """No hint names a Lux beads board, which biff no longer points agents at."""
 
     @pytest.mark.parametrize(
-        ("command", "stdout"),
+        "command",
         [
-            ("bd create --title='Fix bug'", "\u2713 Created issue: biff-xyz"),
-            ("bd close biff-abc", "\u2713 Closed biff-abc"),
-            ("bd dep add biff-a biff-b", "\u2713 Dependency added"),
+            "bd create --title='Fix bug'",
+            "bd close biff-abc",
+            "bd dep add biff-a biff-b",
         ],
     )
     def test_bd_change_with_lux_says_nothing(
-        self, tmp_path: Path, command: str, stdout: str
+        self, tmp_path: Path, command: str
     ) -> None:
         data: dict[str, object] = {
+            "hook_event_name": "PostToolUse",
             "tool_name": "Bash",
             "tool_input": {"command": command},
-            "tool_response": _bash_result(stdout),
         }
-        with _beads_and_lux_on(tmp_path):
-            assert handle_post_bash(data) is None
+        m_home, m_wt = _hint_mocks(tmp_path)
+        with _beads_and_lux_on(tmp_path), m_home, m_wt:
+            assert PostToolHooks.default().bash(data) is None
 
     def test_bead_claim_with_lux_names_only_plan(self, tmp_path: Path) -> None:
         data: dict[str, object] = {
+            "hook_event_name": "PostToolUse",
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-xyz --status=in_progress"},
-            "tool_response": _bash_result("\u2713 Updated issue: biff-xyz"),
         }
         (repo := tmp_path / "repo").mkdir()
         m_home, m_wt = _hint_mocks(tmp_path)
         with _beads_and_lux_on(repo), m_home, m_wt:
-            result = handle_post_bash(data)
+            result = PostToolHooks.default().bash(data)
         assert result is not None
         assert "/plan" in result
         assert "lux" not in result.lower()
@@ -1262,25 +1150,6 @@ class TestIsLuxEnabled:
         (lux_dir / "display.local.md").write_text('---\ndisplay\ndisplay: "y"\n---\n')
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is True
-
-
-class TestIsErrorFlag:
-    """is_error flag suppresses nudges on failed commands."""
-
-    def test_is_error_prevents_claim_nudge(self, tmp_path: Path) -> None:
-        """Bash tool with is_error=True should not nudge on a bead claim."""
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {
-                "command": "bd update biff-abc --status=in_progress",
-            },
-            "tool_response": _bash_result("\u2713 Updated issue: biff-abc"),
-            "is_error": True,
-        }
-        m_home, m_wt = _hint_mocks(tmp_path)
-        with m_home, m_wt:
-            result = handle_post_bash(data)
-        assert result is None
 
 
 # ── read_hook_input (non-blocking stdin) ───────────────────────────

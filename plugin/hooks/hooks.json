@@ -108,6 +108,15 @@
         ]
       },
       {
+        "matcher": "^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$|^mcp__.*__transitionJiraIssue$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/post-claim.sh"
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",

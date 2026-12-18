@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import typer
 
+from biff.claude_code.claim_reminder import PostToolHooks
 from biff.claude_code.hints import (
-    check_plan_hint,
-    check_wall_hint,
     handle_post_commit,
     handle_pre_push,
     read_pre_push_refs,
 )
 from biff.claude_code.hook import (
-    handle_post_bash,
     handle_post_pr,
     handle_pre_compact,
     run_pre_tool_use,
@@ -53,8 +51,17 @@ def _cc_post_bash() -> None:
     """PostToolUse Bash — bead claims and plan and wall hints."""
     if not is_biff_enabled():
         return
-    data = read_hook_input()
-    result = handle_post_bash(data) or check_plan_hint(data) or check_wall_hint(data)
+    result = PostToolHooks.default().bash(read_hook_input())
+    if result is not None:
+        emit(post_tool_use_context(result))
+
+
+@_cc_app.command("post-claim")
+def _cc_post_claim() -> None:
+    """PostToolUse Linear and Jira — remind to set a plan on a claim."""
+    if not is_biff_enabled():
+        return
+    result = PostToolHooks.default().claim(read_hook_input())
     if result is not None:
         emit(post_tool_use_context(result))
 

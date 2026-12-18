@@ -16,7 +16,6 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-import re
 from typing import TYPE_CHECKING, cast
 
 from biff.claude_code.collisions import detect_collisions
@@ -174,44 +173,6 @@ def handle_pre_tool_use(data: dict[str, object]) -> dict[str, object] | None:
         )
     gate.renew()
     return None
-
-
-_BEAD_CLAIM_RE = re.compile(r"\bbd\s+update.*--status[=\s]in_progress")
-
-
-def handle_post_bash(data: dict[str, object]) -> str | None:
-    """Process PostToolUse Bash — nudge a dotplan after a bead claim.
-
-    Biff does not depend on beads: the gate is plan-only (DES-051) and
-    this handler holds no gate state.  It only reminds the agent to set its
-    dotplan once ``bd`` reports a claim.
-
-    Returns an ``additionalContext`` string, or ``None`` to stay silent.
-    """
-    tool_input = data.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return None
-    ti = cast("dict[str, object]", tool_input)
-    command = ti.get("command", "")
-    if not isinstance(command, str) or not _BEAD_CLAIM_RE.search(command):
-        return None
-
-    # Claude Code sends a Bash result as {"stdout", "stderr", "interrupted",
-    # "isImage"}; bd marks success with a check mark on stdout.
-    stdout = _parse_tool_response(data.get("tool_response")).get("stdout")
-    if not isinstance(stdout, str):
-        # Without stdout the claim cannot be confirmed and the reminder is lost.
-        logger.warning("post-bash: no stdout in the bd claim result")
-        return None
-    if data.get("is_error", False):
-        return None
-    if "\u2713" not in stdout:
-        return None
-    return (
-        "You just claimed a bead. Set your dotplan so teammates can see "
-        "what you are working on: /plan <bead-id>: <short description>. "
-        "Example: /plan biff-dm8: Fix status bar line 2 height"
-    )
 
 
 def _parse_pr_event(data: dict[str, object]) -> tuple[str, str, object] | None:

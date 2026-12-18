@@ -6,10 +6,12 @@ biff.claude_code._hook_entry,plugins,adapters,punt-biff-claude-code,claude_code,
 biff.claude_code._hook_foreground,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code._hook_runtime,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.active_marker,plugins,adapters,punt-biff-claude-code,claude_code,P,no,
+biff.claude_code.bd_command,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.channel_check_ask,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.channel_check_handles,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.channel_check_report,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.channel_gates,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.claim_reminder,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.claude_argv,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.claude_launch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.claude_md,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
