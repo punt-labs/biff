@@ -33,7 +33,7 @@ Here, `tty1` is the human, `tty2` and `tty3` are agents. Each has a distinct TTY
 **Solution:** `/plan` shows what each session is working on. `/who` shows all plans across all machines. Before claiming work, an agent can check `/who` to see if someone else is already on it.
 
 ```text
-> /plan "biff-ka4: post-checkout hook: update plan from branch"
+> /plan "biff-ka4: fix relay reconnect after sleep"
 ```
 
 Bead IDs auto-expand, so teammates see the full task title, not just an opaque ID.
@@ -110,10 +110,9 @@ Biff's git hooks automate coordination overhead:
 
 | Hook | Trigger | Effect |
 |------|---------|--------|
-| **post-checkout** | Branch switch | Plan updates to `→ feature/auth` |
 | **post-commit** | Commit | Plan updates to `✓ feat: add auth` |
 | **pre-push** | Push to main | Suggests `/wall` announcement |
-| **SessionStart** | New session | Auto-assigns TTY, sets plan from branch, checks messages |
+| **SessionStart** | New session | Auto-assigns TTY, asks you to set a plan, checks messages |
 | **SessionEnd** | Session closes | Cleans up presence immediately |
 
 These hooks fire for both human and agent sessions identically.

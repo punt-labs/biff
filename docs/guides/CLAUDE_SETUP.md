@@ -104,7 +104,6 @@ resulting changes. Use `/biff disable --scope project` to remove shared activati
 
 `biff enable --scope project` deploys git hooks into this clone's `.git/hooks/` (they are per-clone and never committed, so each clone deploys its own):
 
-- **post-checkout** --- updates your `/plan` when you switch branches
 - **post-commit** --- updates your `/plan` with the commit message
 - **pre-push** --- suggests a `/wall` announcement when pushing to main
 

@@ -145,7 +145,7 @@ class GitCheckoutDeployments:
 
     @staticmethod
     def missing_hooks(root: Path) -> tuple[str, ...]:
-        """Return the git hooks biff should own but does not."""
+        """Return the git hooks that need ``enable``: absent, or retired but present."""
         return tuple(check_git_hooks(root))
 
     @staticmethod

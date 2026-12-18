@@ -52,7 +52,10 @@ class CheckoutDeployments(Protocol):
         ...
 
     def missing_hooks(self, root: Path) -> tuple[str, ...]:
-        """Return the git hooks biff should own but does not."""
+        """Return the git hooks that need ``enable``: absent, or retired but present.
+
+        A retired hook still holding biff's dispatcher is named ``"<name> (retired)"``.
+        """
         ...
 
     def workflow_current(self, root: Path) -> bool:

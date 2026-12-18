@@ -13,9 +13,6 @@ from unittest.mock import patch
 from biff.claude_code.hints import (
     check_plan_hint,
     check_wall_hint,
-    expand_branch_plan,
-    git_branch,
-    handle_post_checkout,
     handle_post_commit,
     handle_pre_push,
 )
@@ -41,162 +38,9 @@ def _hint_mocks(
     )
 
 
-def _identity(s: str) -> str:
-    return s
-
-
 def _hint_path(tmp_path: Path, name: str) -> Path:
     """Expected hint file path for tests."""
     return tmp_path / ".punt-labs" / "biff" / "hints" / _FAKE_HINT_HASH / name
-
-
-# ── expand_branch_plan ─────────────────────────────────────────────
-
-
-class TestExpandBranchPlan:
-    """Branch name to plan string conversion."""
-
-    def test_plain_branch(self) -> None:
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            assert expand_branch_plan("feature/auth") == "→ feature/auth"
-
-    def test_bead_id_in_branch(self) -> None:
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            return_value="biff-ka4: post-checkout hook",
-        ):
-            result = expand_branch_plan("jmf/biff-ka4")
-        assert result == "→ biff-ka4: post-checkout hook"
-
-    def test_bead_id_at_start(self) -> None:
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            return_value="biff-ka4: hook",
-        ):
-            result = expand_branch_plan("biff-ka4-description")
-        assert result == "→ biff-ka4: hook"
-
-    def test_no_bead_id(self) -> None:
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            assert expand_branch_plan("main") == "→ main"
-
-    def test_expansion_failure_uses_raw_branch(self) -> None:
-        """If expand_bead_id returns the ID unchanged, use the full branch."""
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = expand_branch_plan("jmf/biff-xyz")
-        assert result == "→ biff-xyz"
-
-    def test_no_false_positive_on_common_branch(self) -> None:
-        """Branch names like my-feature must not be truncated to my-feat."""
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = expand_branch_plan("my-feature")
-        assert result == "→ my-feature"
-
-    def test_no_false_positive_fix_tests(self) -> None:
-        """fix-tests must not match as a bead ID."""
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = expand_branch_plan("fix-tests")
-        assert result == "→ fix-tests"
-
-    def test_no_false_positive_add_logging(self) -> None:
-        with patch(
-            "biff.client.plan_marker.expand_bead_id",
-            side_effect=_identity,
-        ):
-            result = expand_branch_plan("add-logging")
-        assert result == "→ add-logging"
-
-
-# ── handle_post_checkout ───────────────────────────────────────────
-
-
-class TestHandlePostCheckout:
-    """Git post-checkout handler — plan hint file writing."""
-
-    def test_branch_checkout_writes_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.claude_code.hints.git_branch",
-                return_value="feature/auth",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is not None
-        assert "→ feature/auth" in result
-        hint = _hint_path(tmp_path, "plan-hint").read_text().strip()
-        assert "→ feature/auth" in hint
-
-    def test_file_checkout_ignored(self) -> None:
-        assert handle_post_checkout("0") is None
-
-    def test_empty_branch_flag_ignored(self) -> None:
-        assert handle_post_checkout("") is None
-
-    def test_bead_branch_expanded(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch(
-                "biff.claude_code.hints.git_branch",
-                return_value="jmf/biff-ka4",
-            ),
-            patch(
-                "biff.client.plan_marker.expand_bead_id",
-                return_value="biff-ka4: post-checkout hook",
-            ),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is not None
-        assert "biff-ka4: post-checkout hook" in result
-
-    def test_main_branch_writes_empty_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch("biff.claude_code.hints.git_branch", return_value="main"),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is None  # Empty hint returns None
-        hint = _hint_path(tmp_path, "plan-hint").read_text().strip()
-        assert hint == ""
-
-    def test_master_branch_writes_empty_hint(self, tmp_path: Path) -> None:
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with (
-            patch("biff.claude_code.hints.git_branch", return_value="master"),
-            home_mock,
-            wt_mock,
-        ):
-            result = handle_post_checkout("1")
-
-        assert result is None
-
-    def test_no_branch_returns_none(self) -> None:
-        with patch("biff.claude_code.hints.git_branch", return_value=""):
-            assert handle_post_checkout("1") is None
 
 
 # ── check_plan_hint ────────────────────────────────────────────────
@@ -219,7 +63,7 @@ class TestCheckPlanHint:
         assert 'source="auto"' in result
         assert not hp.exists()
 
-    def test_empty_hint_clears_plan(self, tmp_path: Path) -> None:
+    def test_empty_hint_is_consumed_without_a_nudge(self, tmp_path: Path) -> None:
         hp = _hint_path(tmp_path, "plan-hint")
         hp.parent.mkdir(parents=True)
         hp.write_text("\n")
@@ -228,26 +72,13 @@ class TestCheckPlanHint:
         with home_mock, wt_mock:
             result = check_plan_hint()
 
-        assert result is not None
-        assert "default branch" in result
-        assert 'message=""' in result
+        assert result is None
+        assert not hp.exists()
 
     def test_no_hint_returns_none(self, tmp_path: Path) -> None:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with home_mock, wt_mock:
             assert check_plan_hint() is None
-
-    def test_bead_expanded_hint(self, tmp_path: Path) -> None:
-        hp = _hint_path(tmp_path, "plan-hint")
-        hp.parent.mkdir(parents=True)
-        hp.write_text("→ biff-ka4: post-checkout hook\n")
-
-        home_mock, wt_mock = _hint_mocks(tmp_path)
-        with home_mock, wt_mock:
-            result = check_plan_hint()
-
-        assert result is not None
-        assert "biff-ka4: post-checkout hook" in result
 
     def test_quotes_in_content_escaped(self, tmp_path: Path) -> None:
         hp = _hint_path(tmp_path, "plan-hint")
@@ -427,13 +258,13 @@ class TestWorktreeIsolation:
         home_mock, wt_mock = _hint_mocks(tmp_path)
         with (
             patch(
-                "biff.claude_code.hints.git_branch",
+                "biff.claude_code.hints._get_commit_subject",
                 return_value="feature/auth",
             ),
             home_mock,
             wt_mock,
         ):
-            handle_post_checkout("1")
+            handle_post_commit()
 
         home_mock2, wt_mock2 = _hint_mocks(tmp_path)
         with home_mock2, wt_mock2:
@@ -451,8 +282,8 @@ class TestGitFailureIsLogged:
             caplog.at_level(logging.WARNING, logger="biff.claude_code.hints"),
             patch("subprocess.run", side_effect=FileNotFoundError("git")),
         ):
-            assert git_branch() == ""
-        assert "git branch could not run: FileNotFoundError" in caplog.text
+            assert handle_post_commit() is None
+        assert "git log could not run: FileNotFoundError" in caplog.text
 
     def test_nonzero_exit_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
         failed = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="")
@@ -460,8 +291,8 @@ class TestGitFailureIsLogged:
             caplog.at_level(logging.WARNING, logger="biff.claude_code.hints"),
             patch("subprocess.run", return_value=failed),
         ):
-            assert git_branch() == ""
-        assert "git branch exited 128" in caplog.text
+            assert handle_post_commit() is None
+        assert "git log exited 128" in caplog.text
 
     def test_unremovable_wall_hint_is_logged(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

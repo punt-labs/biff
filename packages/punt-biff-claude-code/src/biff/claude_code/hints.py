@@ -11,12 +11,10 @@ import json
 import logging
 import os
 import pathlib
-import re
 import subprocess
 import sys
 
 from biff.client.markers import hint_dir
-from biff.client.plan_marker import PlanMarker
 from biff.wire.git_repo import get_repo_common_root, git_query
 from biff.wire.plan_text import truncate_plan
 
@@ -25,9 +23,6 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "check_plan_hint",
     "check_wall_hint",
-    "expand_branch_plan",
-    "git_branch",
-    "handle_post_checkout",
     "handle_post_commit",
     "handle_pre_push",
     "read_pre_push_refs",
@@ -50,25 +45,6 @@ def _git_output(name: str, *args: str) -> str:
         logger.warning("git %s exited %d", name, result.returncode)
         return ""
     return os.fsdecode(result.stdout).strip()
-
-
-def git_branch() -> str:
-    """Return the current git branch name, or empty string on failure."""
-    return _git_output("branch", "branch", "--show-current")
-
-
-_BEAD_BRANCH_RE = re.compile(r"\b[a-z]+-[a-z0-9]{2,4}\b")
-
-
-def expand_branch_plan(branch: str) -> str:
-    """Build a plan string from a branch name.
-
-    If the branch contains a task identifier, resolve
-    the title.  Otherwise return the branch name as-is, prefixed
-    with ``→`` to indicate automatic provenance.
-    """
-    m = _BEAD_BRANCH_RE.search(branch)
-    return truncate_plan(f"→ {PlanMarker.expanded(m.group()) if m else branch}")
 
 
 def repo_common_root(data: dict[str, object] | None = None) -> str:
@@ -106,35 +82,11 @@ def _plan_hint_path(data: dict[str, object] | None = None) -> pathlib.Path:
     return _hint_dir(data) / "plan-hint"
 
 
-def handle_post_checkout(branch_flag: str) -> str | None:
-    """Process git post-checkout — write plan hint for branch switches.
-
-    Writes ``~/.punt-labs/biff/plan-hint`` with the expanded branch plan.
-    The PostToolUse Bash handler picks up the hint on the next
-    tool call and nudges Claude to set the plan.
-
-    Returns the plan hint text, or ``None`` for file checkouts.
-    """
-    if branch_flag != "1":
-        return None  # File checkout, not branch switch
-
-    branch = git_branch()
-    if not branch:
-        return None
-
-    hint = "" if branch in ("main", "master") else expand_branch_plan(branch)
-
-    hint_path = _plan_hint_path()
-    hint_path.parent.mkdir(parents=True, exist_ok=True)
-    hint_path.write_text(f"{hint}\n")
-    return hint or None
-
-
 def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
     """Check for a plan hint written by a git hook.
 
     Reads and deletes ``~/.punt-labs/biff/plan-hint``.  Returns an
-    ``additionalContext`` string, or ``None`` if no hint exists.
+    ``additionalContext`` string, or ``None`` if no hint exists or it is empty.
     """
     hint_path = _plan_hint_path(data)
     if not hint_path.exists():
@@ -151,15 +103,9 @@ def check_plan_hint(data: dict[str, object] | None = None) -> str | None:
         return None
 
     if not content:
-        return (
-            "You switched to the default branch. "
-            'Clear your plan: /plan with message="" and source="auto".'
-        )
+        return None
     safe = json.dumps(content, ensure_ascii=False)[1:-1]  # escape " and \
-    return (
-        "Your branch changed. Set your plan: "
-        f'/plan with message="{safe}" and source="auto".'
-    )
+    return f'Set your plan: /plan with message="{safe}" and source="auto".'
 
 
 def _get_commit_subject() -> str:

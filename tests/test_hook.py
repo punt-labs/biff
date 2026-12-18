@@ -363,57 +363,23 @@ class TestHandlePostPr:
 
 
 class TestHandleSessionStart:
-    """SessionStart(startup) handler — branch detection and nudges."""
+    """SessionStart(startup) handler — nudges."""
 
     def test_includes_tty_nudge(self) -> None:
-        with patch("biff.claude_code.hook.git_branch", return_value=""):
-            result = handle_session_start()
-        assert "/tty" in result
+        assert "/tty" in handle_session_start()
 
     def test_includes_read_nudge(self) -> None:
-        with patch("biff.claude_code.hook.git_branch", return_value=""):
-            result = handle_session_start()
-        assert "/read" in result
+        assert "/read" in handle_session_start()
 
-    def test_branch_included_in_plan_nudge(self) -> None:
-        with patch("biff.claude_code.hook.git_branch", return_value="feature/auth"):
-            result = handle_session_start()
-        assert "→ feature/auth" in result
-        assert 'source="auto"' in result
-
-    def test_bead_branch_expanded(self) -> None:
-        with (
-            patch(
-                "biff.claude_code.hook.git_branch",
-                return_value="jmf/biff-ka4",
-            ),
-            patch(
-                "biff.client.plan_marker.expand_bead_id",
-                return_value="biff-ka4: post-checkout hook",
-            ),
-        ):
-            result = handle_session_start()
-        assert "→ biff-ka4: post-checkout hook" in result
-
-    def test_no_branch_still_returns_context(self) -> None:
-        with patch("biff.claude_code.hook.git_branch", return_value=""):
-            result = handle_session_start()
+    def test_nudges_the_agent_to_set_its_own_plan(self) -> None:
+        result = handle_session_start()
         assert "Biff session starting" in result
-        assert "/plan" in result
+        assert "Set your plan with /plan" in result
 
-    def test_main_branch_included(self) -> None:
-        with patch("biff.claude_code.hook.git_branch", return_value="main"):
-            result = handle_session_start()
-        assert "→ main" in result
-
-    def test_quotes_in_branch_escaped(self) -> None:
-        with patch(
-            "biff.claude_code.hook.git_branch",
-            return_value='feature/"quotes"',
-        ):
-            result = handle_session_start()
-        assert r"\"quotes\"" in result
-        assert 'source="auto"' in result
+    def test_does_not_set_a_plan_from_the_branch(self) -> None:
+        result = handle_session_start()
+        assert "→" not in result
+        assert 'source="auto"' not in result
 
     def test_active_wall_included(self, tmp_path: Path) -> None:
         """Active (non-expired) wall text appears in startup context."""
@@ -423,7 +389,6 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.claude_code.hook.git_branch", return_value="main"),
         ):
             write_wall_marker(_FAKE_WORKTREE, "deploy freeze", future)
             result = handle_session_start()
@@ -435,7 +400,6 @@ class TestHandleSessionStart:
         with (
             m_home,
             m_wt,
-            patch("biff.claude_code.hook.git_branch", return_value="main"),
         ):
             result = handle_session_start()
         assert "Active wall" not in result
@@ -923,8 +887,7 @@ class TestZSpecPlanConsistency:
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-1", "stale plan")
             assert PlanGate.has(_FAKE_WORKTREE, "sid-1")
-            with patch("biff.claude_code.hook.git_branch", return_value="main"):
-                handle_session_start({"session_id": "sid-1"})
+            handle_session_start({"session_id": "sid-1"})
             assert not PlanGate.has(_FAKE_WORKTREE, "sid-1")
 
     def test_session_start_does_not_clear_sibling_identity(
@@ -941,8 +904,7 @@ class TestZSpecPlanConsistency:
         m_home, m_wt = _hint_mocks(tmp_path)
         with m_home, m_wt:
             write_plan_marker(_FAKE_WORKTREE, "sid-sibling", "sibling's plan")
-            with patch("biff.claude_code.hook.git_branch", return_value="main"):
-                handle_session_start({"session_id": "sid-new"})
+            handle_session_start({"session_id": "sid-new"})
             assert PlanGate.has(_FAKE_WORKTREE, "sid-sibling")
 
 

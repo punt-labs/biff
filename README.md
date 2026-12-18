@@ -203,7 +203,7 @@ A [beads](https://github.com/steveyegge/beads) issue ID expands to the issue tit
 ```text
 > /plan biff-ka4
 
-Plan: biff-ka4: post-checkout hook: update plan from branch
+Plan: biff-ka4: fix relay reconnect after sleep
 ```
 
 ### Session History
@@ -450,7 +450,7 @@ What the two setup commands change:
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`
   - adds biff's permission rules to the repo's `.claude/settings.json`; biff commands that change settings still ask for your approval
-  - installs git hooks in this clone's `.git/hooks/` that update your plan on checkout and commit; the hooks are not committed, so each clone that wants the hooks runs `biff enable --scope project` once
+  - installs git hooks in this clone's `.git/hooks/` that suggest a plan after each commit and a /wall after a push to the default branch; the hooks are not committed, so each clone that wants the hooks runs `biff enable --scope project` once
 
   `biff disable --scope project` removes the shared activation, leaving the deposited guide dormant.
 

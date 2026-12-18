@@ -188,7 +188,6 @@ class TestDetectCollisions:
         fake_root.mkdir()
         m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
         with (
-            patch("biff.claude_code.hook.git_branch", return_value="main"),
             m_home,
             m_wt,
             m_git,
@@ -208,7 +207,6 @@ class TestDetectCollisions:
         fake_root.mkdir()
         m_home, m_wt, m_git, m_slug = _collision_mocks(tmp_path, repo_root=fake_root)
         with (
-            patch("biff.claude_code.hook.git_branch", return_value="main"),
             m_home,
             m_wt,
             m_git,

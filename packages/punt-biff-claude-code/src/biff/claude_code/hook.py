@@ -20,7 +20,7 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from biff.claude_code.collisions import detect_collisions
-from biff.claude_code.hints import expand_branch_plan, git_branch, repo_common_root
+from biff.claude_code.hints import repo_common_root
 from biff.claude_code.hook_enablement import (
     biff_enablement,
     has_active_session,
@@ -323,7 +323,6 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
     """Build SessionStart(startup) additionalContext.
 
     Always returns context — at minimum, a /tty nudge.
-    Reads the git branch and suggests /plan with auto source.
     Clears *this session's own* stale plan marker so the PreToolUse gate
     starts fresh for it — a new session inherits no plan (Z
     ``StartSession``: ``planSet'(identity) = zfalse``, scoped to the
@@ -341,19 +340,7 @@ def handle_session_start(data: dict[str, object] | None = None) -> str:
         "Call /tty to name this session (auto-assigns ttyN).",
     ]
 
-    branch = git_branch()
-    if branch:
-        plan_text = expand_branch_plan(branch)
-        safe = json.dumps(plan_text, ensure_ascii=False)[1:-1]  # escape " and \
-        parts.append(
-            f"Set your plan from the current branch: "
-            f'/plan with message="{safe}" and source="auto".'
-        )
-    else:
-        parts.append(
-            "Set your plan with /plan to show teammates what you're working on."
-        )
-
+    parts.append("Set your plan with /plan to show teammates what you're working on.")
     parts.append("Check /read for unread messages.")
 
     # Load active wall broadcast.

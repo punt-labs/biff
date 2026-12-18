@@ -94,7 +94,6 @@ changes. Bare enable and disable affect only this checkout. Use `biff status` or
 
 The per-clone git hooks (deployed by `biff enable --scope project`) live in `.git/hooks/`, are never committed, and each clone deploys its own. They are resolved worktree/`core.hooksPath`-aware:
 
-- **post-checkout** --- updates your plan when you switch branches
 - **post-commit** --- updates your plan with the latest commit message
 - **pre-push** --- suggests a `/wall` announcement when pushing to main
 
