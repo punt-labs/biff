@@ -1324,6 +1324,9 @@ This is not a nudge — it's context preservation.
 
 #### post-checkout: Branch-Aware Plan (biff-ka4)
 
+**Removed by DES-134:** biff no longer deploys this hook and sets no plan
+from a branch.
+
 > **Removed (2026-12-17, DES-134).** Biff no longer deploys a post-checkout hook and sets no plan from a branch name. The text below records the original decision.
 
 Git's `post-checkout` hook fires on `git checkout`, `git switch`, and `git worktree add`. It receives three arguments: previous HEAD SHA, new HEAD SHA, and a branch flag (1 for branch checkout, 0 for file checkout).
@@ -5875,9 +5878,10 @@ PostToolUse nudge). `fuzz` type-checks clean and ProB confirms editing is
 unreachable without a set plan.
 
 The `_lux_beads_nudge` PostToolUse consumer (refreshes a lux beads board when a
-`bd` command runs) and `expand_bead_id` (expands a bare bead-id label in a
-`/plan` message) are unaffected — they are soft, optional integrations, not gate
-dependencies.
+`bd` command runs) and `expand_bead_id` (expanded a bare bead-id label in a
+`/plan` message) were unaffected — they were soft, optional integrations, not
+gate dependencies. Both are since removed: the nudge by the amendment below,
+`expand_bead_id` by DES-135.
 
 **Later amendment (2026-12-17):** the `_lux_beads_nudge` consumer is removed. It
 named `/lux:beads`, which Lux no longer ships, and biff no longer points agents
@@ -9575,8 +9579,8 @@ the reply. The process holds no relay connection.
    states the budget below which a lone message may exceed it; the daemon runs
    at 512 KiB.
 3. **What only the calling process can do stays in it.** The plan-gate marker
-   is keyed on the caller's repository and harness session, and a bead id
-   expands against the caller's repository; a daemon has neither. The engine's
+   is keyed on the caller's repository and harness session; a daemon has
+   neither. (Bead-id expansion was also listed here until DES-135 removed it.) The engine's
    `plan` only sets the plan. `PlanMarker` (`plan_marker.py`) writes the marker,
    and `DaemonCommand.plan` and `CallerPlan.set` call it. `tty` renames the
    stored session record after the daemon reports the claimed name, and puts the
