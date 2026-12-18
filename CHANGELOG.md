@@ -157,6 +157,13 @@
 - The hint to refresh a Lux beads board after a `bd` command. It named
   `/lux:beads`, a slash command Lux no longer ships, and biff no longer points
   agents at a beads board.
+- Setting a plan from the git branch name. The post-checkout git hook and the
+  session-start branch plan matched any two-word branch as a bead ID
+  (`fix/lux-beads-hint` read as `lux-beads`) and overwrote the plan the agent
+  had set. A plan now comes from the agent's `/plan`, the post-commit
+  `✓ <subject>` hint, or the reminder after a bead claim. The next
+  `biff enable --scope project` or `biff uninstall` removes biff's post-checkout dispatcher from
+  `.git/hooks/post-checkout`, keeping any other hook content in that file.
 
 ## [1.28.1] - 2026-12-11
 

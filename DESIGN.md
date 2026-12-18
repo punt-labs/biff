@@ -1324,6 +1324,8 @@ This is not a nudge — it's context preservation.
 
 #### post-checkout: Branch-Aware Plan (biff-ka4)
 
+> **Removed (2026-12-17, DES-134).** Biff no longer deploys a post-checkout hook and sets no plan from a branch name. The text below records the original decision.
+
 Git's `post-checkout` hook fires on `git checkout`, `git switch`, and `git worktree add`. It receives three arguments: previous HEAD SHA, new HEAD SHA, and a branch flag (1 for branch checkout, 0 for file checkout).
 
 When the branch flag is 1 (branch checkout):
@@ -12007,3 +12009,45 @@ and pass-through of `KeyboardInterrupt`, `SystemExit` and `CancelledError`.
 and the `S603` ignore for `process_run.py`: each is a rule turned off in
 configuration, not code to rewrite. Layers 0, design 0, oo 0 and coupling 0 are
 unchanged.
+
+## DES-134: A Plan Is the Agent's Statement; Biff Does Not Guess One From the Branch
+
+**Date:** 2026-12-17
+**Status:** SETTLED
+**Topic:** The post-checkout git hook and the session-start nudge both built a
+plan from the current branch name (biff-ka4). Both are removed. This amends the
+"post-checkout: Branch-Aware Plan" decision and the hook table that lists it.
+
+**Decisions.**
+
+1. **No hook derives a plan from a branch name.** The `post-checkout` dispatcher,
+   `biff hook git post-checkout`, `handle_post_checkout`, `expand_branch_plan`
+   and `git_branch` are deleted. Session start no longer proposes a branch-based
+   plan: it tells the agent to set one with `/plan`, as it did when no branch was
+   found.
+2. **A plan reaches `/who` from three sources.** The agent's own `/plan`; the
+   post-commit hint, `✓ <subject>`; and the reminder after a bead claim. Each is
+   something the agent or git recorded as having happened. A branch name is
+   neither.
+3. **An existing `post-checkout` dispatcher is removed by the next `biff
+   enable --scope project`, and by `biff uninstall`.** `git_hooks.RETIRED_GIT_HOOKS` names
+   hooks biff no longer deploys. For each, biff strips its marked block, deletes
+   the file when nothing else is left, and leaves every other line, such as a
+   beads post-checkout, as it was. No hook is left calling a command that is
+   gone. `check_git_hooks` does not list a retired hook as missing.
+4. **An empty plan hint is consumed and gives no nudge.** The empty hint existed
+   only to clear the plan on a switch to main; nothing writes one now.
+
+**Why.** The branch pattern `[a-z]+-[a-z0-9]{2,4}` read any two-word branch as a
+bead ID: `fix/lux-beads-hint` matched `lux-beads`, and the agent was told to set
+the plan to a title that `bd` does not know. The feature worked for beads only,
+while the team's tracker is Linear. And the branch is a guess at what the agent
+is doing; the plan is what the agent says it is doing.
+
+**Rejected.** Tightening the pattern: any pattern over branch names either
+misses real work or matches words. Keeping the branch as plain text with no bead
+lookup: still a guess, and it overwrote an accurate plan on every checkout.
+
+**Outcome.** A checkout changes no plan. `docs/guides`, `README.md` and the
+`claude-code-biff.tex` row for the post-bash plan hint describe the three
+sources above.

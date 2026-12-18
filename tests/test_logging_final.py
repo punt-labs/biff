@@ -26,7 +26,6 @@ from biff.wire.marker_paths import Scope
     ("event", "handler", "args"),
     [
         ("post-commit", "handle_post_commit", []),
-        ("post-checkout", "handle_post_checkout", ["old", "new", "1"]),
         ("pre-push", "handle_pre_push", ["origin"]),
     ],
 )

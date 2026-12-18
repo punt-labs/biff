@@ -1392,7 +1392,7 @@ The specification enforces these properties across all reachable states:
 \hline
 SessionStart & * & StartSession & Load wall; set own plan key & No \\
 SubagentStart & * & StartSubagent & Register subagent's own plan key & No \\
-PostToolUse & Bash & SetPlanAuto & Auto plan from branch & No \\
+PostToolUse & Bash & SetPlanAuto & Auto plan from commit subject & No \\
 PreToolUse & Edit|Write & PreToolHookAllow/Deny & Require identity's plan & Yes \\
 PostToolUse & biff\_\_plan & SetPlanManual & Set manual plan & No \\
 PostToolUse & biff\_\_write & (side effect) & Message sent & No \\

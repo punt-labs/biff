@@ -56,6 +56,16 @@ def _make_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+_BEADS_POST_CHECKOUT = "#!/bin/sh\n# beads post-checkout\nbd import\n"
+
+# The dispatcher older biff releases deployed into post-checkout.
+_RETIRED_POST_CHECKOUT_BLOCK = (
+    f"{_MARKER_START}\n"
+    'biff hook git post-checkout "$1" "$2" "$3" 2>/dev/null || true\n'
+    f"{_MARKER_END}\n"
+)
+
+
 def _hooks_dir(repo: Path) -> Path:
     """The resolved hooks dir for a plain (non-worktree) repo."""
     return repo / ".git" / "hooks"
@@ -155,16 +165,58 @@ class TestDeployGitHooks:
 
     def test_preserves_existing_content(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        beads_hook = _hooks_dir(repo) / "post-checkout"
-        beads_content = "#!/bin/sh\n# beads post-checkout\nbd import\n"
+        beads_hook = _hooks_dir(repo) / "post-commit"
+        beads_content = "#!/bin/sh\n# beads post-commit\nbd import\n"
         beads_hook.write_text(beads_content)
 
         deploy_git_hooks(repo)
 
         content = beads_hook.read_text()
-        assert "beads post-checkout" in content
+        assert "beads post-commit" in content
         assert "bd import" in content
         assert _MARKER_START in content
+
+    def test_does_not_deploy_post_checkout(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+
+        deploy_git_hooks(repo)
+
+        assert not (_hooks_dir(repo) / "post-checkout").exists()
+
+    def test_leaves_a_foreign_post_checkout_untouched(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        hook.write_text(_BEADS_POST_CHECKOUT)
+
+        updated = deploy_git_hooks(repo)
+
+        assert "post-checkout" not in updated
+        assert hook.read_text() == _BEADS_POST_CHECKOUT
+
+    def test_removes_the_retired_post_checkout_dispatcher(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        hook.write_text(f"#!/usr/bin/env bash\n{_RETIRED_POST_CHECKOUT_BLOCK}")
+
+        updated = deploy_git_hooks(repo)
+
+        assert "post-checkout" in updated
+        assert not hook.exists()
+
+    def test_removes_the_retired_dispatcher_and_keeps_other_content(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        hook.write_text(f"{_BEADS_POST_CHECKOUT}\n{_RETIRED_POST_CHECKOUT_BLOCK}")
+
+        deploy_git_hooks(repo)
+
+        content = hook.read_text()
+        assert "bd import" in content
+        assert "post-checkout" in content  # the beads comment survives
+        assert "biff hook git post-checkout" not in content
+        assert _MARKER_START not in content
 
     def test_idempotent(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
@@ -267,6 +319,17 @@ class TestRemoveGitHooks:
         content = hook.read_text()
         assert "keep me" in content
         assert _MARKER_START not in content
+
+    def test_removes_the_retired_post_checkout_dispatcher(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        hook.write_text(f"{_BEADS_POST_CHECKOUT}\n{_RETIRED_POST_CHECKOUT_BLOCK}")
+
+        removed = remove_git_hooks(repo)
+
+        assert removed == ["post-checkout"]
+        assert "bd import" in hook.read_text()
+        assert _MARKER_START not in hook.read_text()
 
     def test_no_hooks_returns_empty(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)

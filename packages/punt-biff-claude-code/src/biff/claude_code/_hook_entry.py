@@ -24,7 +24,6 @@ from typing import cast
 from biff.claude_code.hints import (
     check_plan_hint,
     check_wall_hint,
-    handle_post_checkout,
     handle_post_commit,
     handle_pre_push,
     read_pre_push_refs,
@@ -61,12 +60,11 @@ def main() -> None:
         return
 
     layer, event = args[0], args[1]
-    extra = args[2:]
 
     if layer == "claude-code":
         _dispatch_cc(event)
     elif layer == "git":
-        _dispatch_git(event, extra)
+        _dispatch_git(event)
     else:
         sys.exit(f"Unknown hook layer: {layer}")
 
@@ -167,16 +165,12 @@ def _dispatch_cc(event: str) -> None:
 # ── Git dispatch ─────────────────────────────────────────────────────
 
 
-def _dispatch_git(event: str, extra: list[str]) -> None:
+def _dispatch_git(event: str) -> None:
     """Dispatch git lifecycle hooks."""
     if not is_biff_enabled():
         return
 
-    if event == "post-checkout":
-        branch_flag = extra[2] if len(extra) >= 3 else ""
-        handle_post_checkout(branch_flag)
-
-    elif event == "post-commit":
+    if event == "post-commit":
         handle_post_commit()
 
     elif event == "pre-push":

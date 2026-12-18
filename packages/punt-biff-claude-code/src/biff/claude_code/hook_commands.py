@@ -7,7 +7,6 @@ import typer
 from biff.claude_code.hints import (
     check_plan_hint,
     check_wall_hint,
-    handle_post_checkout,
     handle_post_commit,
     handle_pre_push,
     read_pre_push_refs,
@@ -51,7 +50,7 @@ def _cc_pre_tool_use() -> None:
 
 @_cc_app.command("post-bash")
 def _cc_post_bash() -> None:
-    """PostToolUse Bash — bead claims and git checkout nudges."""
+    """PostToolUse Bash — bead claims and plan and wall hints."""
     if not is_biff_enabled():
         return
     data = read_hook_input()
@@ -73,7 +72,7 @@ def _cc_post_pr() -> None:
 
 @_cc_app.command("session-start")
 def _cc_session_start() -> None:
-    """SessionStart(startup) — auto-tty, plan from branch, check unread."""
+    """SessionStart(startup) — auto-tty, plan nudge, check unread."""
     session_gate(resume=False)
 
 
@@ -98,18 +97,6 @@ def _cc_pre_compact() -> None:
 
 
 # ── Git commands ─────────────────────────────────────────────────────
-
-
-@_git_app.command("post-checkout")
-def _git_post_checkout(
-    prev_head: str = typer.Argument("", help="Previous HEAD ref"),
-    new_head: str = typer.Argument("", help="New HEAD ref"),
-    branch_flag: str = typer.Argument("", help="1=branch checkout, 0=file"),
-) -> None:
-    """post-checkout — write plan hint from branch name."""
-    del prev_head, new_head  # git passes them; only the branch flag matters
-    if is_biff_enabled():
-        handle_post_checkout(branch_flag)
 
 
 @_git_app.command("post-commit")

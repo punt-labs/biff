@@ -215,8 +215,6 @@ ignore_names = [
     "_Warner",
     "default_flow_style",  # TypedYaml mirrors yaml.safe_dump's signature
     "sort_keys",
-    "prev_head",         # positional arguments git passes post-checkout
-    "new_head",
     "AGENT",             # CallerKind member, built from its value
     # Read-only views of product state; tests watch real behaviour through them.
     "relay_connections",

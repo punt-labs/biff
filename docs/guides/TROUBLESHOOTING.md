@@ -74,7 +74,7 @@ cat ~/.punt-labs/biff/statusline-original.json
 
 ```bash
 biff enable --scope project     # Deploys this clone's hooks
-ls -la .git/hooks/post-checkout .git/hooks/post-commit .git/hooks/pre-push
+ls -la .git/hooks/post-commit .git/hooks/pre-push
 ```
 
 Hooks gate on the committed `.punt-labs/biff/enabled` marker (and `biff` being on `PATH`) --- they are silent when biff is not enabled in the repo.

@@ -203,7 +203,7 @@ A [beads](https://github.com/steveyegge/beads) issue ID expands to the issue tit
 ```text
 > /plan biff-ka4
 
-Plan: biff-ka4: post-checkout hook: update plan from branch
+Plan: biff-ka4: fix relay reconnect after sleep
 ```
 
 ### Session History

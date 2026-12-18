@@ -59,10 +59,13 @@ def resolve_hooks_dir(repo_root: Path) -> Path | None:
 # or the repo is not biff-enabled, the dispatcher stays silent and exits 0 so
 # the commit/checkout/push proceeds unimpeded (biff gates on the marker inside).
 GIT_HOOKS: dict[str, str] = {
-    "post-checkout": 'biff hook git post-checkout "$1" "$2" "$3" 2>/dev/null || true',
     "post-commit": "biff hook git post-commit 2>/dev/null || true",
     "pre-push": 'biff hook git pre-push "$1" 2>/dev/null || true',
 }
+
+# Hooks earlier releases deployed and biff no longer handles.  Enable and remove
+# strip biff's block from them, so no hook is left calling a command that is gone.
+RETIRED_GIT_HOOKS: tuple[str, ...] = ("post-checkout",)
 
 
 def _biff_block(command: str) -> str:
@@ -100,19 +103,39 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
     - If the file exists but has no biff block, appends the block.
     - If the file already has a biff block, replaces it (idempotent).
 
-    Returns a list of hook names that were created or updated.
+    Each hook in :data:`RETIRED_GIT_HOOKS` loses its biff block; other content
+    in it is kept, and a file left empty is deleted.
+
+    Returns a list of hook names that were created, updated or cleaned up.
     """
     root = repo_root or find_git_root()
     if root is None:
         return []
 
+    hooks_dir = _prepare_hooks_dir(root)
+    if hooks_dir is None:
+        return []
+
+    deployed = [
+        name
+        for name, command in GIT_HOOKS.items()
+        if _deploy_one_hook(hooks_dir / name, _biff_block(command))
+    ]
+    cleaned = [
+        name for name in RETIRED_GIT_HOOKS if _strip_biff_block(hooks_dir / name)
+    ]
+    return deployed + cleaned
+
+
+def _prepare_hooks_dir(root: Path) -> Path | None:
+    """Resolve *root*'s hooks directory and make sure it exists as a real dir."""
     hooks_dir = resolve_hooks_dir(root)
     if hooks_dir is None:
         # Never a silent skip: surface that git could not resolve a hooks
         # directory (not a git repo, or git missing) so the install path can
         # tell the user rather than deploying nothing without a word.
         logger.warning("no git hooks directory resolved for %s; deployed nothing", root)
-        return []
+        return None
     # Parent-dir symlink guard (parity with ci_workflow / write_enabled_marker).
     # Only components *inside* the repo can be committed and thus attacker-set,
     # so we police those with ensure_real_dir. A hooks dir OUTSIDE the repo
@@ -123,12 +146,7 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
         ensure_real_dir(root, hooks_dir)
     else:
         hooks_dir.mkdir(parents=True, exist_ok=True)
-
-    return [
-        name
-        for name, command in GIT_HOOKS.items()
-        if _deploy_one_hook(hooks_dir / name, _biff_block(command))
-    ]
+    return hooks_dir
 
 
 def _ensure_executable(hook_path: Path) -> None:
@@ -177,7 +195,7 @@ def _deploy_one_hook(hook_path: Path, block: str) -> bool:
 def remove_git_hooks(repo_root: Path | None = None) -> list[str]:
     """Remove biff dispatch lines from ``.git/hooks/``.
 
-    For each hook in :data:`GIT_HOOKS`:
+    For each hook in :data:`GIT_HOOKS` and :data:`RETIRED_GIT_HOOKS`:
     - If the file has a biff block, removes it.
     - If the file becomes empty (only shebang + whitespace), deletes it.
     - If the file has other content, leaves it intact.
@@ -192,7 +210,11 @@ def remove_git_hooks(repo_root: Path | None = None) -> list[str]:
     if hooks_dir is None or not hooks_dir.is_dir():
         return []
 
-    return [name for name in GIT_HOOKS if _strip_biff_block(hooks_dir / name)]
+    return [
+        name
+        for name in (*GIT_HOOKS, *RETIRED_GIT_HOOKS)
+        if _strip_biff_block(hooks_dir / name)
+    ]
 
 
 def _strip_biff_block(hook_path: Path) -> bool:
