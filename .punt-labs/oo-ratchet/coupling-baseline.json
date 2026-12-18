@@ -21,7 +21,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -483,7 +483,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/commands/doctor.py": {
-    "efferent_coupling": 4.0,
+    "efferent_coupling": 5.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1932,7 +1932,7 @@
     "avg_lcom": 0.222
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2679,6 +2679,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
+  },
+  "packages/punt-biff-wire/src/biff/wire/fault.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
   },
   "packages/punt-biff-wire/src/biff/wire/formatting.py": {
     "efferent_coupling": 8.0,

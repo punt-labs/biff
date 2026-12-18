@@ -45,6 +45,7 @@ from biff.claude_code.hook_output import (
     read_hook_input,
 )
 from biff.client import caller_stamp
+from biff.wire.fault import Fault
 
 _COMMANDS_MODULE = "biff.claude_code.hook_commands"
 
@@ -92,16 +93,18 @@ def _cc_pre_tool_use() -> None:
 
 def _cc_pre_tool_stamp() -> None:
     data = read_hook_input()
-    try:
-        stamper = caller_stamp.CallerStamper(caller_stamp.main_agent_id(os.environ))
-        result = stamper.stamp(data)
     # Outermost hook boundary: a stamping fault must deny, never let the call
     # through unstamped (a crashed hook is non-blocking to Claude Code).
-    except Exception as exc:  # noqa: BLE001
+    fault = Fault.recording_exception()
+    result = None
+    with fault:
+        stamper = caller_stamp.CallerStamper(caller_stamp.main_agent_id(os.environ))
+        result = stamper.stamp(data)
+    if fault.exc is not None:
         tool = data.get("tool_name")
         if not isinstance(tool, str) or not caller_stamp.BIFF_TOOL_RE.fullmatch(tool):
             return
-        result = caller_stamp.stamp_failure(tool, exc)
+        result = caller_stamp.stamp_failure(tool, fault.exc)
     if result is not None:
         emit(result)
 

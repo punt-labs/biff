@@ -383,6 +383,7 @@ biff.wire.config_failure,core,domain,punt-biff-wire,wire,CDLMPS,yes,pure rules o
 biff.wire.data,core,domain,punt-biff-wire,wire,-,yes,"no module imports it; unused, or reached only by name"
 biff.wire.default_port,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients
 biff.wire.failure_log,core,domain,punt-biff-wire,wire,DM,yes,pure rules or types used by the daemon and by clients
+biff.wire.fault,core,domain,punt-biff-wire,wire,CDL,yes,pure rules or types used by the daemon and by clients
 biff.wire.formatting,core,domain,punt-biff-wire,wire,CDMP,yes,pure rules or types used by the daemon and by clients
 biff.wire.frame_ack,core,domain,punt-biff-wire,wire,CDLM,yes,pure rules or types used by the daemon and by clients
 biff.wire.frame_base,core,domain,punt-biff-wire,wire,CDLMP,yes,pure rules or types used by the daemon and by clients

@@ -149,7 +149,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/*" = ["S101", "SLF001"]
+"**/tests/*" = ["S101"]
 # ProcessRun is where a fixed command line is launched; callers go through it.
 "packages/punt-biff-wire/src/biff/wire/process_run.py" = ["S603"]
 
@@ -447,6 +447,7 @@ prefixes = [
     "wire.config_failure",
     "wire.default_port",
     "wire.failure_log",
+    "wire.fault",
     "wire.formatting",
     "wire.frame_ack",
     "wire.frame_base",
@@ -990,7 +991,7 @@ allow = 0
 allow = 0
 
 [tool.oo-ratchet.goal.suppressions]
-allow = 7
+allow = 2
 
 [tool.pytest.ini_options]
 minversion = "8.0"

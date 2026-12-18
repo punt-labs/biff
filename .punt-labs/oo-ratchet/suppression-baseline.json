@@ -1,32 +1,20 @@
 {
-  "total": 7,
+  "total": 2,
   "by_category": {
-    "noqa": 4,
+    "noqa": 0,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 0,
     "file_level": 0,
-    "per_file_ignores": 3
+    "per_file_ignores": 2
   },
   "by_file": {
-    "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
-      "noqa": 1
-    },
-    "packages/punt-biff-cli/src/biff/commands/doctor.py": {
-      "noqa": 1
-    },
-    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connection.py": {
-      "noqa": 1
-    },
-    "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
-      "noqa": 1
-    },
     "**/tests/*": {
-      "per_file_ignores": 2
+      "per_file_ignores": 1
     },
     "packages/punt-biff-wire/src/biff/wire/process_run.py": {
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T02:16:40Z"
+  "updated_at": "2026-12-17T20:46:39Z"
 }

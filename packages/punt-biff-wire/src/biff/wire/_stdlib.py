@@ -299,7 +299,7 @@ def is_lux_enabled(repo_root: Path) -> bool:
 def _display_setting(text: str) -> str | None:
     """Return the ``display`` value of YAML frontmatter; ``None`` if it sets none.
 
-    The frontmatter is ``---\\ndisplay: "y"\\n---``.
+    The frontmatter sits between two ``---`` lines and holds a ``display: "y"`` line.
     """
     if not text.startswith("---") or (end := text.find("---", 3)) == -1:
         return None

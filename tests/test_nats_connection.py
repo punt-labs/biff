@@ -9,6 +9,7 @@ import pytest
 from nats.errors import NoServersError
 
 from biff.daemon.stores.nats_connection import NatsSupport
+from biff.wire.failure_log import EpisodeLog
 
 
 async def _poke(support: NatsSupport, nc: AsyncMock) -> None:
@@ -39,4 +40,16 @@ async def test_a_code_bug_in_a_poke_is_logged_at_error_and_never_reaches_the_cal
     nc.publish.side_effect = TypeError("bug")
     with caplog.at_level(logging.WARNING, logger="biff.nats_relay"):
         await _poke(NatsSupport(), nc)
+    assert [r.levelno for r in caplog.records] == [logging.ERROR]
+
+
+async def test_a_fault_while_recording_the_recovery_never_reaches_the_caller(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def _boom(_log: EpisodeLog, _what: str) -> None:
+        raise RuntimeError("log fault")
+
+    monkeypatch.setattr(EpisodeLog, "recovered", _boom)
+    with caplog.at_level(logging.WARNING, logger="biff.nats_relay"):
+        await _poke(NatsSupport(), AsyncMock())
     assert [r.levelno for r in caplog.records] == [logging.ERROR]

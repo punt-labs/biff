@@ -233,10 +233,25 @@ def _executable(name: str) -> str:
     return str(Path(path).absolute())
 
 
-def _check_docstrings(source: Path) -> list[str]:
-    files = _python_files(source)
-    if not files:
-        return [f"No Python source files found: {source}"]
+def _sources_with_files(sources: list[Path]) -> tuple[list[Path], list[str]]:
+    """Return the files under *sources*, and a finding for each source with none.
+
+    A source that holds no Python file would otherwise vanish from the scan
+    whenever another source has files.
+    """
+    found = {source: _python_files(source) for source in sources}
+    empty = [
+        f"No Python source files found: {source}"
+        for source in found
+        if not found[source]
+    ]
+    return sorted({path for files in found.values() for path in files}), empty
+
+
+def _check_docstrings(sources: list[Path]) -> list[str]:
+    files, empty = _sources_with_files(sources)
+    if empty:
+        return empty
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
     result = ProcessRun(
         [
@@ -269,9 +284,8 @@ def _check_docstrings(source: Path) -> list[str]:
 
 
 def _check_comments(roots: list[Path]) -> list[str]:
-    files = {path for root in roots for path in _python_files(root)}
-    findings: list[str] = []
-    for path in sorted(files):
+    files, findings = _sources_with_files(roots)
+    for path in files:
         with tokenize.open(path) as source:
             findings.extend(tracker_references(source.read(), str(path)))
     return findings
@@ -281,13 +295,13 @@ def main() -> int:
     """Run a documentation gate and fail on violations or tool errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="gate", required=True)
-    commands.add_parser("docstrings").add_argument("source", type=Path)
+    commands.add_parser("docstrings").add_argument("sources", nargs="+", type=Path)
     commands.add_parser("comments").add_argument("roots", nargs="+", type=Path)
     commands.add_parser("api").add_argument("inventory", type=Path)
     args = parser.parse_args()
     try:
         if args.gate == "docstrings":
-            findings = _check_docstrings(args.source)
+            findings = _check_docstrings(args.sources)
         elif args.gate == "comments":
             findings = _check_comments(args.roots)
         else:

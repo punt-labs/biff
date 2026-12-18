@@ -11964,3 +11964,46 @@ codes are unchanged.
 
 **Outcome.** Design 1 to 0. Suppressions 8 to 7. Layers 0, oo 0 and coupling 0
 are unchanged.
+
+## DES-133: `Fault` Replaces the Four `except Exception` Boundaries
+
+**Date:** 2026-12-17
+**Status:** SETTLED
+**Topic:** The four `noqa: BLE001` comments left in `src`: the stamping boundary
+in `_hook_entry`, the relay check in `doctor`, the wake poke in
+`NatsConnection.poke` and the dial in `NatsConnector._dial`. The suppression
+baseline fell from 6 to 2.
+
+**Decisions.**
+
+1. **One context manager, `biff.wire.fault.Fault`, holds the only
+   `except Exception`.** The block runs under `with fault:`. The failure is
+   kept as a value: `fault.kind` is the exception's type name, and `fault.exc`
+   is the exception. `KeyboardInterrupt`, `SystemExit` and cancellation are not
+   `Exception` and pass through. Each boundary acts on the value after the
+   block, so the behavior of DES-130 is unchanged: the stamping hook still
+   denies on any fault, `doctor` still reports instead of crashing, a failed
+   poke still never fails a delivered message, and the dial still raises its
+   redacted `RelayConnectError`.
+2. **`Fault.recording_kind()` drops the exception.** The dial's frame holds the
+   auth kwargs, and an exception's traceback keeps its frames alive. The dial
+   therefore keeps only the type name, and `Fault` holds no reference that
+   would keep the frame reachable. A test holds a weak reference to the raised
+   exception and shows it is freed in this mode and kept in the other.
+3. **`Fault` is its own module with no imports beyond typing.** Putting it in
+   `failure_log` would load `anyio` on every hook, and the hook entry loads no
+   `anyio` today. The module is ring `core_domain`.
+
+**Rejected.** Logging inside each handler so `BLE001` does not fire: three of
+the four sites must not log the exception (credentials, relay URL), and the
+rule's logging exemption would hide that choice. Narrowing the stamping
+boundary: DES-130 shows it fails open.
+
+**Behavior changes.** None. The existing tests for the four sites pass
+unchanged. `packages/punt-biff-wire/tests/test_fault.py` pins the two modes
+and pass-through of `KeyboardInterrupt`, `SystemExit` and `CancelledError`.
+
+**Outcome.** Suppressions 6 to 2. The two left are the `S101` ignore for tests
+and the `S603` ignore for `process_run.py`: each is a rule turned off in
+configuration, not code to rewrite. Layers 0, design 0, oo 0 and coupling 0 are
+unchanged.
