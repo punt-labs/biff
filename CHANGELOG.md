@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Biff no longer runs `bd show` to expand a bare beads issue ID in `/plan`. The
+  `plan` tool's description now asks the agent to write `ID: title` for an issue
+  in beads, Linear, Jira or GitHub Issues, taking the title from that tracker's
+  own tool.
 - The root flags `--json`, `--verbose`, `--quiet`, `--user`, `--session` and
   `--no-telemetry` are held in one `GlobalOptions` value that every subcommand
   reads, in place of module-level variables. Flags and help text are unchanged.

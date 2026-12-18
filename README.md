@@ -198,12 +198,12 @@ When the repo has ethos team data (`.punt-labs/ethos/teams/*.yaml`), `/finger` a
 Plan: debugging the websocket reconnect logic
 ```
 
-A [beads](https://github.com/steveyegge/beads) issue ID expands to the issue title:
+For an issue in beads, Linear, Jira or GitHub Issues, write the ID and its title as `ID: title`; biff publishes the plan as written:
 
 ```text
-> /plan biff-ka4
+> /plan "PL-2211: remove the Lux beads hint"
 
-Plan: biff-ka4: fix relay reconnect after sleep
+Plan: PL-2211: remove the Lux beads hint
 ```
 
 ### Session History
