@@ -233,7 +233,7 @@ ignore_names = [
     "NostrEvent",
     "owner_proof",
     # The rules behind the post-claim matcher in hooks.json; a test holds the two equal.
-    "mcp_rules",
+    "rules_for",
 ]
 
 [tool.mypy]

@@ -1,11 +1,13 @@
 """PostToolUse handlers: the claim reminder first, then the git hints.
 
-Case 38 of ``docs/design/claim-reminder.md`` runs the real ``post-claim.sh``
+Cases 38 and 53 of ``docs/design/claim-reminder.md`` run the real hook scripts
 under a stub ``biff-hook``.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,7 +15,7 @@ import pytest
 
 from biff.claude_code import claim_reminder
 from biff.claude_code.claim_reminder import PostToolHooks
-from tests.test_session_init_hook import _ran_hook, _repo
+from tests.test_session_init_hook import _HOOKS, _ran_hook, _repo
 
 _CLAIM: dict[str, object] = {
     "hook_event_name": "PostToolUse",
@@ -93,3 +95,33 @@ def test_post_claim_script_enabled_repo(tmp_path: Path) -> None:
     repo, biff = _repo(tmp_path)
     (biff / "enabled").write_text("")
     assert _ran_hook(tmp_path, repo, "post-claim.sh")
+
+
+@pytest.mark.parametrize("script", ["post-claim.sh", "post-bash.sh"])
+def test_script_passes_on_a_biff_hook_error_without_failing(
+    tmp_path: Path, script: str
+) -> None:
+    """A biff-hook too old to know the event says so; the tool call still succeeds."""
+    repo, biff = _repo(tmp_path)
+    (biff / "enabled").write_text("")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "biff-hook"
+    stub.write_text(
+        "#!/usr/bin/env bash\necho 'Unknown claude-code event: x' >&2\nexit 1\n"
+    )
+    stub.chmod(0o755)
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    env["HOME"] = str(tmp_path)
+    done = subprocess.run(  # noqa: S603
+        [str(_HOOKS / script)],
+        cwd=repo,
+        env=env,
+        input="{}",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0
+    assert "Unknown claude-code event" in done.stderr

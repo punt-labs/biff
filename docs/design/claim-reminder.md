@@ -1,10 +1,9 @@
 # Claim reminder for beads, Linear and Jira
 
 When an agent moves an issue to in progress, biff reminds it to set its plan as
-`/plan ID: title`, so teammates see what it is working on. Today only beads is
-covered, by `_BEAD_CLAIM_RE` in `biff.claude_code.hook`, which misses
-`bd update --claim`. This design covers beads, Linear and Jira with one rule
-table. GitHub Issues has no in-progress state and gets no reminder.
+`/plan ID: title`, so teammates see what it is working on. One rule table
+covers beads, Linear and Jira. GitHub Issues has no in-progress state and gets
+no reminder.
 
 ## Decisions
 
@@ -33,7 +32,8 @@ table. GitHub Issues has no in-progress state and gets no reminder.
    assign it to a sprint or backlog", and does not publish its input schema
    (Unverified). The hook cannot tell a move to "In Progress" from a move to
    "Done" or a sprint change, so every successful call reminds, worded
-   conditionally: "If the issue is now in progress, set /plan ...".
+   conditionally: "You just transitioned a Jira issue. If it is now in
+   progress, set your plan ...".
 5. **Linear classifies by name.** `save_issue` takes `state` as "State type,
    name, or ID". The hook reminds when `state` is the type `started` or a name
    matching `\bin[ _-]?progress\b`, case-insensitive. A team's own started
@@ -74,11 +74,11 @@ the server was installed:
 
 ## Rule table
 
-| Tracker | `tool` pattern | Input field | Claim when | Title from |
-|---------|----------------|-------------|------------|------------|
-| beads | `^Bash$` | `command` | `BdCommand.claims(command)` | `bd show <ID>` |
-| Linear | `^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$` | `state` | matches `(?i)^\s*(started\|.*\bin[ _-]?progress\b.*)\s*$` | Linear `get_issue` |
-| Jira | `^mcp__.*__transitionJiraIssue$` | none | always | Jira `getJiraIssue` |
+| Tracker | Hook script | `tool` pattern | Input field | Claim when | Title from |
+|---------|-------------|----------------|-------------|------------|------------|
+| beads | `post-bash.sh` | `^Bash$` | `command` | `BdCommand.claimed_by(command)` | `bd show <ID>` |
+| Linear | `post-claim.sh` | `^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$` | `state` | matches `(?i)^\s*(started\|.*\bin[ _-]?progress\b.*)\s*$` | Linear `get_issue` |
+| Jira | `post-claim.sh` | `^mcp__.*__transitionJiraIssue$` | none | always | Jira `getJiraIssue` |
 
 Rules are checked in table order and the first whose `tool` matches decides:
 its field test reminds or stays silent, and no later rule is tried. A field
@@ -86,8 +86,10 @@ that is missing or not a string is silent.
 
 ### `hooks.json`
 
-The matcher is the MCP rules' patterns joined with `|`, so the hook runs for
-exactly the calls the table can claim:
+Each rule names the hook script that receives its calls. A script's matcher
+is its rules' patterns joined with `|`, so it runs for exactly the calls the
+table can claim: `^Bash$` for `post-bash.sh` (anchored, so `BashOutput` does
+not run it), and for `post-claim.sh`:
 
 ```json
 {
@@ -96,37 +98,54 @@ exactly the calls the table can claim:
 }
 ```
 
-A test reads `hooks.json` and asserts its matcher equals
-`"|".join(rule.tool.pattern for rule in ClaimReminder.default().mcp_rules())`.
+A test reads `hooks.json` and asserts, for each script, that its matcher equals
+`"|".join(rule.tool.pattern for rule in ClaimReminder.default().rules_for(script))`.
+The `hook` field is typed `Literal["post-bash.sh", "post-claim.sh"]`, so a rule
+cannot name a script that has no matcher.
 
 ### Beads command parsing
 
-`BdCommand.claims(command)` decides on tokens, never on a regex over the text:
+`BdCommand(command).claims()` decides on tokens, never on a regex over the text:
 
-1. Split the command into segments at newlines and at `;`, `&&`, `||`, `|`
-   outside quotes. Tokenize each segment with `shlex.split` (POSIX mode); a
+1. Remove each here-document body (the lines after a `<<WORD` or `<<-WORD`
+   operator, up to the line holding only `WORD`): it is data, not commands.
+   Split the command into segments at newlines and at `;`, `&&`, `||`, `&`,
+   `|`, `(`, `$(`, `)` and backticks outside quotes and comments; a `#` that
+   starts a word begins a comment that runs to the end of the line. Tokenize
+   each segment with `shlex.split(segment, comments=True)` (POSIX mode); a
    segment `shlex` cannot split (unbalanced quote) is skipped.
-2. In each segment skip leading `NAME=value` tokens. The next token must have
-   basename `bd`; otherwise the segment is not a `bd` call.
+2. In each segment skip leading `NAME=value` tokens and the words `!`, `{`,
+   `if`, `elif`, `then`, `else`, `while`, `until`, `do`, `time`, `nohup`,
+   `command`, `exec` and `sudo`. The next token must have basename `bd`;
+   otherwise the segment is not a `bd` call.
 3. After `bd`, skip global flags: a flag in `{--actor, --db, -C, --directory,
    --dolt-auto-commit}` also consumes the next token unless written `--flag=value`;
    any other token starting with `-` is skipped alone. The next token must be
    `update`.
-4. The segment claims when a later token is `--claim`, `--status=in_progress`,
-   or `--status`/`-s` followed by the token `in_progress`.
+4. The segment claims when a later token is `--claim`, or when the last
+   status flag sets `in_progress`: `--status in_progress`, `-s in_progress`,
+   `--status=in_progress`, `-s=in_progress` or `-sin_progress`. A later
+   `--status open` overrides an earlier `in_progress`, as it does in `bd`.
 
 Any claiming segment makes the command a claim. Quoted text is one token, so
 `git commit -m "bd update x --claim"` and `bd update x --notes "try --claim"`
 do not claim.
 
+Not recognized, and so silent: a prefix command that takes arguments
+(`timeout 5 bd ...`, `sudo -u kai bd ...`), a command substitution inside
+double quotes (`echo "$(bd update x --claim)"`), and a status in capitals.
+
 ## Classes and entry points
 
 Two new modules, within the three-classes-per-module limit:
 
-- `biff.claude_code.bd_command`: `BdCommand`, `@final`, with the classmethod
-  `claims(command: str) -> bool` and private helpers for the steps above.
+- `biff.claude_code.bd_command`: `BdCommand`, `@final`. `BdCommand(command)`
+  splits the command into segments; `claims() -> bool` applies the steps above;
+  the classmethod `claimed_by(command: str) -> bool` is the beads rule's
+  `accepts` test.
 - `biff.claude_code.claim_reminder`:
   - `ClaimRule`: `@dataclass(frozen=True, slots=True)` with `tracker: str`,
+    `hook: HookScript` (`Literal["post-bash.sh", "post-claim.sh"]`),
     `tool: re.Pattern[str]`, `field: str` (empty for "no field"),
     `accepts: Callable[[str], bool]`, `title_from: str`, and
     `reminder() -> str`. The Jira rule's reminder carries the conditional
@@ -139,14 +158,15 @@ Two new modules, within the three-classes-per-module limit:
     plan ..."`. Tests assert the tracker name and `title_from` appear.
   - `ClaimReminder`: `@final`, built by the classmethod `default()` from the
     three rules, with `reminder_for(payload: dict[str, object]) -> str | None`
-    and `mcp_rules() -> tuple[ClaimRule, ...]`, which returns the rules whose
-    `tool` pattern starts with `^mcp__` (every rule except beads). The `| None` return carries an
+    and `rules_for(hook: HookScript) -> tuple[ClaimRule, ...]`, which returns
+    the rules whose calls that script receives. The `| None` return carries an
     inline justification comment (PY-TS-14): absence is the contract, and
     callers chain handlers with `or`. The `dict[str, object]` payload carries
     one too: it is the hook's JSON wire boundary.
-  - `PostToolHooks`: `@final`, with the classmethods `bash(data) -> str | None`
-    (`ClaimReminder`, then `check_plan_hint`, then `check_wall_hint`, as today)
-    and `claim(data) -> str | None` (`ClaimReminder` only).
+  - `PostToolHooks`: `@final`, holding a `ClaimReminder`; `default()` builds it
+    from `ClaimReminder.default()`. Its methods `bash(data) -> str | None`
+    (`ClaimReminder`, then `check_plan_hint`, then `check_wall_hint`) and
+    `claim(data) -> str | None` (`ClaimReminder` only).
 
 `handle_post_bash` and `_BEAD_CLAIM_RE` are deleted from `hook.py`.
 `_hook_entry._cc_post_bash`, a new `_hook_entry._cc_post_claim`, and the
@@ -158,7 +178,9 @@ holds a handler chain of its own. Enablement gating stays where it is today:
 `is_biff_enabled()` inside each command.
 
 `plugin/hooks/post-claim.sh` is `post-bash.sh` with `post-claim` in place of
-`post-bash`. Both new modules are registered in
+`post-bash`. Both call `biff-hook ... || true` without discarding stderr: the
+hook never fails the tool call, and a `biff-hook` too old to know the event
+says so. Both new modules are registered in
 `.punt-labs/oo-ratchet/rings.toml` and `tests/layer_map.json`.
 
 ## Cases
@@ -168,8 +190,8 @@ Each row names its test. Rows 1–34 are tier 2 unit tests in
 `tests/test_post_tool_hooks.py`. Rows 35–37 run the real `plugin/hooks/*.sh`
 with the project's `biff-hook` and are marked `@pytest.mark.subprocess`, which
 `addopts` excludes: `make check` does not run them; `make test-subprocess` (or
-`-m subprocess`) does, and the test stage records that run. Rows 38–40 are
-tier 2 and read `hooks.json` or use a stub `biff-hook`, as
+`-m subprocess`) does, and the test stage records that run. Rows 38–40,
+52 and 53 are tier 2 and read `hooks.json` or use a stub `biff-hook`, as
 `tests/test_session_init_hook.py` does, so enablement and registration stay
 under `make check`. Every unit payload
 carries `hook_event_name` unless the row says otherwise.
@@ -213,9 +235,17 @@ carries `hook_event_name` unless the row says otherwise.
 | 35 | `test_post_bash_script_reminds` | PostToolUse | Bash | row 1 through `post-bash.sh`, biff enabled | stdout JSON `hookSpecificOutput.additionalContext` carries the beads reminder |
 | 36 | `test_post_claim_script_reminds` | PostToolUse | Linear | row 22 through `post-claim.sh`, biff enabled | `additionalContext` carries the Linear reminder |
 | 37 | `test_post_claim_script_failure_silent` | PostToolUseFailure | Linear | row 22's input through `post-claim.sh`, biff enabled | empty stdout, exit 0 |
-| 38 | `test_post_claim_script_disabled_repo` | PostToolUse | Linear | `post-claim.sh` in a repo without the enabled marker, stub `biff-hook` | stub not called |
-| 39 | `test_hooks_json_matcher_equals_rules` | — | — | `hooks.json` matcher vs `ClaimReminder.default().mcp_rules()` | equal strings; and as an unanchored search it matches the seven Tool names entries and not `mcp__notion__save_issue`, `mcp__plugin_biff_tty__plan`, `mcp__github__create_pull_request`, `Bash` |
+| 38 | `test_post_claim_script_disabled_repo` | — | — | `post-claim.sh` with stdin `{}` in a repo without the enabled marker, stub `biff-hook` | stub not called |
+| 39 | `test_hooks_json_matcher_equals_each_scripts_rules`; `test_hooks_json_matcher_names_the_tracker_tools` | — | — | each script's `hooks.json` matcher vs `ClaimReminder.default().rules_for(script)` | equal strings; the `post-claim.sh` matcher, as an unanchored search, matches the seven Tool names entries and not `mcp__notion__save_issue`, `mcp__plugin_biff_tty__plan`, `mcp__github__create_pull_request`, `Bash` |
 | 40 | `test_claim_hooks_not_on_failure_event` | — | — | `hooks.json` | `post-claim.sh` and `post-bash.sh` appear under `PostToolUse` only |
+| 41–49 | `test_bd_claim_in_other_shell_forms` (parametrized) | PostToolUse | Bash | `sleep 1 & bd update x --claim`; `(bd update x --claim)`; `echo $(bd update x --claim)`; ``echo `bd update x --claim` ``; `if true; then bd update x --claim; fi`; `sudo bd update x --claim`; `bd update x --claim  # it's mine`; `bd update x -s=in_progress`; `bd update x -sin_progress` | beads reminder |
+| 50 | `test_bd_claim_inside_a_comment` | PostToolUse | Bash | `git log  # ; bd update x --claim` | silent |
+| 51 | `test_bd_last_status_flag_wins` | PostToolUse | Bash | `bd update x --status in_progress --status open` | silent |
+| 52 | `test_post_bash_matcher_is_only_bash` | — | — | `post-bash.sh` matcher in `hooks.json` | matches `Bash`, not `BashOutput` |
+| 53 | `test_script_passes_on_a_biff_hook_error_without_failing` (both scripts) | — | — | stub `biff-hook` that prints `Unknown claude-code event: x` to stderr and exits 1, biff enabled | script exits 0; the message reaches stderr |
+| 54 | `test_bd_claim_text_in_a_heredoc` | PostToolUse | Bash | `cat <<'EOF' > notes.md` / `bd update x --claim` / `EOF` (three lines) | silent |
+| 55 | `test_bd_claim_flag_after_a_comment_mark` | PostToolUse | Bash | `bd update x --title foo # --claim` | silent |
+| 56 | `test_bd_claim_as_an_if_condition` | PostToolUse | Bash | `if bd update x --status in_progress; then echo done; fi` | beads reminder |
 
 `tests/test_hook.py` tests that call `handle_post_bash` move to the new API or
 are deleted with a reason: `TestHandlePostBash` maps onto rows 1–21;

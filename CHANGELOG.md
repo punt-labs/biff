@@ -144,7 +144,8 @@
 ### Fixed
 
 - `bd update <ID> --claim` and `bd update <ID> -s in_progress` now bring the
-  plan reminder; before, only `--status in_progress` did. Quoted text such as
+  plan reminder; before, only `--status in_progress` did. A claim after `&`,
+  inside `( )`, `$( )` or an `if ... then` body, or after `sudo`, is seen too. Quoted text such as
   `git commit -m "bd update x --claim"` no longer brings it, because biff reads
   the command's words, not a pattern over its text.
 - `biff write` splits a long message into chunks of up to 512 characters. A

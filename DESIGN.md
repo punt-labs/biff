@@ -12132,9 +12132,11 @@ text. The full design, with its 40 cases, is `docs/design/claim-reminder.md`.
    never reminds. A failure hidden by the command itself (`bd update x --claim ||
    true`) exits 0 and does remind: one unneeded line of advice, accepted.
 2. **Beads is decided on the command's words.** `BdCommand` splits the command at
-   `;`, `&&`, `||`, `|` and newlines outside quotes, tokenizes each part with
-   `shlex`, skips `NAME=value` prefixes and `bd`'s global flags, and claims when
-   `bd update` carries `--claim` or `--status`/`-s` `in_progress`.
+   `;`, `&&`, `||`, `&`, `|`, newlines, subshell and command-substitution edges
+   outside quotes and comments, tokenizes each part with `shlex`, skips
+   `NAME=value` prefixes, keywords such as `then` and `sudo`, and `bd`'s global
+   flags, and claims when `bd update` carries `--claim` or its last status flag
+   sets `in_progress`.
 3. **Linear is classified by state name.** `save_issue` takes `state` as "State
    type, name, or ID"; the rule reminds on the type `started` or a name matching
    `in progress`. A team's own started names and a state given by ID do not.
@@ -12153,4 +12155,7 @@ what broke the old `/plan` expansion (DES-135).
 and `PostToolHooks`; `biff.claude_code.bd_command` holds `BdCommand`.
 `plugin/hooks/post-claim.sh` runs under the PostToolUse matcher
 `^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$|^mcp__.*__transitionJiraIssue$`,
-which a test holds equal to the table's MCP rules.
+which a test holds equal to the patterns of the rules whose `hook` is
+`post-claim.sh`; `post-bash.sh` runs under `^Bash$`. Both scripts keep
+`biff-hook`'s stderr, so a binary older than the plugin says which event it
+does not know.

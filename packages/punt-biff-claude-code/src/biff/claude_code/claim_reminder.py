@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Self, cast, final
+from typing import Literal, Self, cast, final
 
 from biff.claude_code.bd_command import BdCommand
 from biff.claude_code.hints import check_plan_hint, check_wall_hint
 
-__all__ = ["ClaimReminder", "ClaimRule", "PostToolHooks"]
+__all__ = ["ClaimReminder", "ClaimRule", "HookScript", "PostToolHooks"]
+
+# The plugin hook script that receives a rule's tool calls (plugin/hooks/).
+type HookScript = Literal["post-bash.sh", "post-claim.sh"]
 
 _LINEAR_IN_PROGRESS = re.compile(
     r"^\s*(started|.*\bin[ _-]?progress\b.*)\s*$", re.IGNORECASE
@@ -22,6 +25,7 @@ class ClaimRule:
     """One tracker: the tool that moves its issues and the input that says how."""
 
     tracker: str
+    hook: HookScript
     tool: re.Pattern[str]
     field: str  # empty when the call alone says the issue moved
     accepts: Callable[[str], bool]
@@ -79,6 +83,7 @@ class ClaimReminder:
             (
                 ClaimRule(
                     tracker="beads",
+                    hook="post-bash.sh",
                     tool=re.compile(r"^Bash$"),
                     field="command",
                     accepts=BdCommand.claimed_by,
@@ -86,6 +91,7 @@ class ClaimReminder:
                 ),
                 ClaimRule(
                     tracker="Linear",
+                    hook="post-claim.sh",
                     tool=re.compile(r"^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$"),
                     field="state",
                     accepts=lambda state: _LINEAR_IN_PROGRESS.search(state) is not None,
@@ -93,6 +99,7 @@ class ClaimReminder:
                 ),
                 ClaimRule(
                     tracker="Jira",
+                    hook="post-claim.sh",
                     tool=re.compile(r"^mcp__.*__transitionJiraIssue$"),
                     field="",
                     accepts=lambda _: True,
@@ -102,9 +109,9 @@ class ClaimReminder:
             )
         )
 
-    def mcp_rules(self) -> tuple[ClaimRule, ...]:
-        """Return the rules for MCP tools, which the hook matcher must cover."""
-        return tuple(r for r in self._rules if r.tool.pattern.startswith("^mcp__"))
+    def rules_for(self, hook: HookScript) -> tuple[ClaimRule, ...]:
+        """Return the rules whose calls *hook* receives; its matcher must cover them."""
+        return tuple(rule for rule in self._rules if rule.hook == hook)
 
     # None: absence is the contract; callers chain handlers with ``or``.
     # dict[str, object]: the hook's JSON wire boundary.

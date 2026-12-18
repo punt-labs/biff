@@ -13,7 +13,7 @@ from typing import cast
 import pytest
 
 from biff.claude_code.bd_command import BdCommand
-from biff.claude_code.claim_reminder import ClaimReminder
+from biff.claude_code.claim_reminder import ClaimReminder, HookScript
 
 _HOOKS_JSON = Path(__file__).resolve().parents[1] / "plugin" / "hooks" / "hooks.json"
 
@@ -53,44 +53,48 @@ def _says(reminder: str | None, tracker: str, title_from: str) -> bool:
     return reminder is not None and tracker in reminder and title_from in reminder
 
 
+def _beads(command: str) -> bool:
+    return _says(_reminder(_bash(command)), "beads", "bd show")
+
+
 # -- Rows 1-9: beads claims ---------------------------------------------------
 
 
 def test_bd_claim_flag() -> None:
-    assert _says(_reminder(_bash("bd update probe-otl --claim")), "beads", "bd show")
+    assert _beads("bd update probe-otl --claim")
 
 
 def test_bd_status_space() -> None:
-    assert _reminder(_bash("bd update probe-otl --status in_progress")) is not None
+    assert _beads("bd update probe-otl --status in_progress")
 
 
 def test_bd_status_equals() -> None:
-    assert _reminder(_bash("bd update probe-otl --status=in_progress")) is not None
+    assert _beads("bd update probe-otl --status=in_progress")
 
 
 def test_bd_status_short() -> None:
-    assert _reminder(_bash("bd update probe-otl -s in_progress")) is not None
+    assert _beads("bd update probe-otl -s in_progress")
 
 
 def test_bd_status_quoted() -> None:
-    assert _reminder(_bash('bd update probe-otl --status "in_progress"')) is not None
+    assert _beads('bd update probe-otl --status "in_progress"')
 
 
 def test_bd_global_flags_and_two_ids() -> None:
-    assert _reminder(_bash("bd --db p --sandbox update a b --claim")) is not None
+    assert _beads("bd --db p --sandbox update a b --claim")
 
 
 def test_bd_after_cd() -> None:
-    assert _reminder(_bash("cd /x && bd update probe-otl --claim")) is not None
+    assert _beads("cd /x && bd update probe-otl --claim")
 
 
 def test_bd_by_path() -> None:
     command = "/usr/local/bin/bd update probe-otl --claim"
-    assert _reminder(_bash(command)) is not None
+    assert _beads(command)
 
 
 def test_bd_with_env_prefix() -> None:
-    assert _reminder(_bash("BEADS_DB=x bd update probe-otl --claim")) is not None
+    assert _beads("BEADS_DB=x bd update probe-otl --claim")
 
 
 # -- Row 10: a masked failure still arrives as PostToolUse --------------------
@@ -105,7 +109,53 @@ def test_bd_with_env_prefix() -> None:
     ],
 )
 def test_bd_masked_failure_reminds(command: str) -> None:
-    assert _says(_reminder(_bash(command)), "beads", "bd show")
+    assert _beads(command)
+
+
+# -- Rows 41-49: shell forms that still run ``bd update`` ---------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sleep 1 & bd update x --claim",
+        "(bd update x --claim)",
+        "echo $(bd update x --claim)",
+        "echo `bd update x --claim`",
+        "if true; then bd update x --claim; fi",
+        "sudo bd update x --claim",
+        "bd update x --claim  # it's mine",
+        "bd update x -s=in_progress",
+        "bd update x -sin_progress",
+    ],
+)
+def test_bd_claim_in_other_shell_forms(command: str) -> None:
+    assert _beads(command)
+
+
+# -- Rows 50-51: text that looks like a claim but is not one -----------------
+
+
+def test_bd_claim_inside_a_comment() -> None:
+    assert _reminder(_bash("git log  # ; bd update x --claim")) is None
+
+
+def test_bd_claim_text_in_a_heredoc() -> None:
+    command = "cat <<'EOF' > notes.md\nbd update x --claim\nEOF"
+    assert _reminder(_bash(command)) is None
+
+
+def test_bd_claim_flag_after_a_comment_mark() -> None:
+    assert _reminder(_bash("bd update x --title foo # --claim")) is None
+
+
+def test_bd_claim_as_an_if_condition() -> None:
+    assert _beads("if bd update x --status in_progress; then echo done; fi")
+
+
+def test_bd_last_status_flag_wins() -> None:
+    command = "bd update x --status in_progress --status open"
+    assert _reminder(_bash(command)) is None
 
 
 # -- Rows 11-21: beads, silent ------------------------------------------------
@@ -271,17 +321,33 @@ def _commands(entry: dict[str, object]) -> list[str]:
     return [h["command"] for h in hooks]
 
 
-def test_hooks_json_matcher_equals_rules() -> None:
+def _matcher(script: str) -> str:
     entries = [
         e
         for e in _post_tool_use_entries("PostToolUse")
-        if any(c.endswith("/post-claim.sh") for c in _commands(e))
+        if any(c.endswith(f"/{script}") for c in _commands(e))
     ]
     assert len(entries) == 1
     matcher = entries[0]["matcher"]
     assert isinstance(matcher, str)
-    rules = ClaimReminder.default().mcp_rules()
-    assert matcher == "|".join(rule.tool.pattern for rule in rules)
+    return matcher
+
+
+@pytest.mark.parametrize("script", ["post-bash.sh", "post-claim.sh"])
+def test_hooks_json_matcher_equals_each_scripts_rules(script: HookScript) -> None:
+    rules = ClaimReminder.default().rules_for(script)
+    assert rules
+    assert _matcher(script) == "|".join(rule.tool.pattern for rule in rules)
+
+
+def test_post_bash_matcher_is_only_bash() -> None:
+    matcher = _matcher("post-bash.sh")
+    assert re.search(matcher, "Bash")
+    assert not re.search(matcher, "BashOutput")
+
+
+def test_hooks_json_matcher_names_the_tracker_tools() -> None:
+    matcher = _matcher("post-claim.sh")
     for tool in [*_LINEAR_NAMES, *_JIRA_NAMES]:
         assert re.search(matcher, tool)
     for tool in [
