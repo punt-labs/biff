@@ -154,6 +154,8 @@
 
 ### Removed
 
+- `plugin/hooks/git-post-commit.sh` and `plugin/hooks/git-pre-push.sh`: nothing
+  ran them; `biff enable --scope project` writes the git hook dispatchers itself.
 - The hint to refresh a Lux beads board after a `bd` command. It named
   `/lux:beads`, a slash command Lux no longer ships, and biff no longer points
   agents at a beads board.
