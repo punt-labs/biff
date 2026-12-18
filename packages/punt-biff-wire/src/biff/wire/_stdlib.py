@@ -11,10 +11,8 @@ Adding a third-party import here defeats the entire purpose.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,7 +20,6 @@ from pathlib import Path
 from biff.wire import git_repo
 from biff.wire._entry import Entry
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
-from biff.wire.process_run import ProcessRun
 
 _logger = logging.getLogger(__name__)
 
@@ -152,54 +149,6 @@ def write_enabled_marker(repo_root: Path) -> Path:
     if not Entry(marker).is_file:
         marker.touch()
     return marker
-
-
-# ── Bead helpers ─────────────────────────────────────────────────────
-
-_BEAD_ID_RE = re.compile(r"^[a-z]+-[a-z0-9]{2,4}$")
-
-type _Json = dict[str, object] | list[object] | str | int | float | bool | None
-"""Any value ``json.loads`` can return; ``None`` is JSON ``null``."""
-
-
-def expand_bead_id(message: str) -> str:
-    """Expand a bare bead ID to ``<id>: <title>`` if possible.
-
-    If the message matches the bead ID pattern and ``bd`` can resolve
-    the title, returns the expanded form.  Otherwise returns the
-    original message unchanged.
-    """
-    if not _BEAD_ID_RE.fullmatch(message):
-        return message
-    try:
-        result = ProcessRun(
-            ["bd", "show", message, "--json", "-q"], timeout=5
-        ).capture_text()
-        if result.returncode != 0:
-            return message  # bd does not know this ID
-        title = _title_of(json.loads(result.stdout))
-    except FileNotFoundError:
-        return message  # bd is not installed
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        _logger.warning("bd could not expand %s: %s", message, exc)
-        return message
-    return f"{message}: {title}" if title else message
-
-
-def _title_of(records: _Json) -> str:
-    """Return the title in ``bd show --json`` records; ``""`` if there are none.
-
-    Raises:
-        ValueError: The records carry no title.
-    """
-    match records:
-        case [{"title": str(title)}, *_] if title:
-            return title
-        case []:
-            return ""  # bd has no record by this ID
-        case _:
-            msg = f"no title in {records!r:.200}"
-            raise ValueError(msg)
 
 
 # ── Data directory ──────────────────────────────────────────────────

@@ -6,7 +6,6 @@ import os
 from typing import final
 
 from biff.client.markers import clear_plan_marker, write_plan_marker
-from biff.wire._stdlib import expand_bead_id
 from biff.wire.git_repo import get_repo_common_root
 from biff.wire.session_routing import ID_RE
 
@@ -18,16 +17,9 @@ class PlanMarker:
     """What the process that runs ``plan`` does to the filesystem.
 
     The marker is keyed on the harness session (an identified caller's marker
-    carries no repository), and a bead id expands against the caller's
-    repository, so only the calling process can do either; a daemon that runs
-    the engine's ``plan`` cannot.
-    Callers expand a bead id with :meth:`expanded` first.
+    carries no repository), so only the calling process can write it; a daemon
+    that runs the engine's ``plan`` cannot.
     """
-
-    @staticmethod
-    def expanded(message: str) -> str:
-        """Return *message*, a bare bead id expanded to its title when known."""
-        return expand_bead_id(message)
 
     @staticmethod
     def declared_session() -> str | None:

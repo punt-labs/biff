@@ -105,6 +105,17 @@ async def test_plan_syncs_the_marker_in_the_calling_repository(
 
 
 @pytest.mark.usefixtures("repo")
+async def test_a_bare_issue_id_reaches_biffd_as_written_and_bd_never_runs(
+    harness: Harness, bd_sentinel: Path
+) -> None:
+    shown: list[str] = []
+    answer = await _command(harness).plan("biff-ka4")
+    await answer.deliver(lambda result: shown.append(result.text))
+
+    assert (shown, bd_sentinel.exists()) == (["Plan:\n   biff-ka4"], False)
+
+
+@pytest.mark.usefixtures("repo")
 async def test_a_plan_whose_marker_cannot_be_written_fails_the_command_clearly(
     harness: Harness,
 ) -> None:
