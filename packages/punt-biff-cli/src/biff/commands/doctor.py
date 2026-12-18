@@ -270,7 +270,9 @@ def _check_git_hooks(deployments: CheckoutDeployments) -> CheckResult:
     return CheckResult(
         "Git hooks",
         passed=False,
-        message=f"missing: {', '.join(missing)} (run 'biff enable --scope project')",
+        message=(
+            f"out of date: {', '.join(missing)} (run 'biff enable --scope project')"
+        ),
         required=False,
     )
 

@@ -164,6 +164,10 @@
   `✓ <subject>` hint, or the reminder after a bead claim. The next
   `biff enable --scope project` or `biff uninstall` removes biff's post-checkout dispatcher from
   `.git/hooks/post-checkout`, keeping any other hook content in that file.
+  `biff doctor` reports a post-checkout hook that still calls biff. A hook
+  biff cannot safely edit (one whose biff block has no end marker, or one that
+  is not text) is left untouched and named as `<hook> (left: <reason>)`
+  instead of being rewritten or stopping `biff enable` halfway.
 
 ## [1.28.1] - 2026-12-11
 

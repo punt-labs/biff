@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from biff.wire._stdlib import ensure_real_dir, is_regular_file
 from biff.wire.git_repo import git_query
 from biff.wire.git_root import find_git_root
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +62,7 @@ def resolve_hooks_dir(repo_root: Path) -> Path | None:
 # ``2>/dev/null || true`` is a deliberate total suppression: a git hook must
 # never break the developer's git command. If ``biff hook`` is missing, errors,
 # or the repo is not biff-enabled, the dispatcher stays silent and exits 0 so
-# the commit/checkout/push proceeds unimpeded (biff gates on the marker inside).
+# the commit/push proceeds unimpeded (biff gates on the marker inside).
 GIT_HOOKS: dict[str, str] = {
     "post-commit": "biff hook git post-commit 2>/dev/null || true",
     "pre-push": 'biff hook git pre-push "$1" 2>/dev/null || true',
@@ -65,7 +70,11 @@ GIT_HOOKS: dict[str, str] = {
 
 # Hooks earlier releases deployed and biff no longer handles.  Enable and remove
 # strip biff's block from them, so no hook is left calling a command that is gone.
-RETIRED_GIT_HOOKS: tuple[str, ...] = ("post-checkout",)
+_RETIRED_GIT_HOOKS: tuple[str, ...] = ("post-checkout",)
+
+
+class _UneditableHookError(Exception):
+    """A hook biff will not rewrite; the message says why it is left as it is."""
 
 
 def _biff_block(command: str) -> str:
@@ -79,7 +88,12 @@ def _has_biff_block(content: str) -> bool:
 
 
 def _remove_biff_block(content: str) -> str:
-    """Remove the biff block from hook file content."""
+    """Remove the biff block from hook file content.
+
+    Raises:
+        _UneditableHookError: the block has a start marker but no end marker, so the
+            lines after it may be the user's and none can be removed safely.
+    """
     lines = content.splitlines(keepends=True)
     result: list[str] = []
     in_block = False
@@ -92,7 +106,46 @@ def _remove_biff_block(content: str) -> str:
             continue
         if not in_block:
             result.append(line)
+    if in_block:
+        raise _UneditableHookError("biff block has no end marker")
     return "".join(result)
+
+
+def _read_hook(hook_path: Path) -> str:
+    """Return a hook's text, or raise :class:`_UneditableHookError` saying why not."""
+    try:
+        return hook_path.read_text()
+    except UnicodeDecodeError as exc:
+        raise _UneditableHookError("not UTF-8 text") from exc
+    except OSError as exc:
+        raise _UneditableHookError(f"unreadable: {exc.strerror}") from exc
+
+
+def _holds_biff_block(hook_path: Path) -> bool:
+    """Return whether *hook_path* is a regular, readable file with a biff block.
+
+    A hook biff cannot read is reported as not holding one: doctor then names
+    it, which is the only place the user would learn of it.
+    """
+    if not is_regular_file(hook_path):
+        return False
+    try:
+        return _has_biff_block(_read_hook(hook_path))
+    except _UneditableHookError:
+        return False
+
+
+def _outcome(name: str, label: str, change: Callable[[], bool]) -> list[str]:
+    """Run one hook *change*; report *label* if it changed, or why it was left.
+
+    A hook biff will not touch is logged and reported, never fatal, so one odd
+    hook cannot stop the others from being written.
+    """
+    try:
+        return [label] if change() else []
+    except _UneditableHookError as exc:
+        logger.warning("left git hook %s as it is: %s", name, exc)
+        return [f"{name} (left: {exc})"]
 
 
 def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
@@ -103,11 +156,13 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
     - If the file exists but has no biff block, appends the block.
     - If the file already has a biff block, replaces it (idempotent).
 
-    Each hook in :data:`RETIRED_GIT_HOOKS` loses its biff block; other content
+    Each hook in :data:`_RETIRED_GIT_HOOKS` loses its biff block; other content
     in it is kept, and a file left empty is deleted.
 
     Returns the names of the hooks created or updated, then each retired hook
     cleaned up as ``"<name> (removed)"``, so a report never shows it as installed.
+    A hook biff will not rewrite (unreadable, or a biff block with no end
+    marker) is left untouched and reported as ``"<name> (left: <reason>)"``.
     """
     root = repo_root or find_git_root()
     if root is None:
@@ -118,14 +173,20 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
         return []
 
     deployed = [
-        name
+        entry
         for name, command in GIT_HOOKS.items()
-        if _deploy_one_hook(hooks_dir / name, _biff_block(command))
+        for entry in _outcome(
+            name,
+            name,
+            partial(_deploy_one_hook, hooks_dir / name, _biff_block(command)),
+        )
     ]
     cleaned = [
-        f"{name} (removed)"
-        for name in RETIRED_GIT_HOOKS
-        if _strip_biff_block(hooks_dir / name)
+        entry
+        for name in _RETIRED_GIT_HOOKS
+        for entry in _outcome(
+            name, f"{name} (removed)", partial(_strip_biff_block, hooks_dir / name)
+        )
     ]
     return deployed + cleaned
 
@@ -164,7 +225,7 @@ def _refresh_existing_hook(hook_path: Path, block: str) -> bool:
     Replaces an existing biff block idempotently, or appends one to a foreign
     hook (coexistence). Always ensures the file stays executable.
     """
-    content = hook_path.read_text()
+    content = _read_hook(hook_path)
     if _has_biff_block(content):
         new_content = _remove_biff_block(content) + block
         changed = new_content != content
@@ -198,12 +259,13 @@ def _deploy_one_hook(hook_path: Path, block: str) -> bool:
 def remove_git_hooks(repo_root: Path | None = None) -> list[str]:
     """Remove biff dispatch lines from ``.git/hooks/``.
 
-    For each hook in :data:`GIT_HOOKS` and :data:`RETIRED_GIT_HOOKS`:
+    For each hook in :data:`GIT_HOOKS` and :data:`_RETIRED_GIT_HOOKS`:
     - If the file has a biff block, removes it.
     - If the file becomes empty (only shebang + whitespace), deletes it.
     - If the file has other content, leaves it intact.
 
-    Returns a list of hook names that were cleaned up.
+    Returns the names of the hooks cleaned up, and ``"<name> (left: <reason>)"``
+    for a hook biff will not rewrite.
     """
     root = repo_root or find_git_root()
     if root is None:
@@ -214,9 +276,9 @@ def remove_git_hooks(repo_root: Path | None = None) -> list[str]:
         return []
 
     return [
-        name
-        for name in (*GIT_HOOKS, *RETIRED_GIT_HOOKS)
-        if _strip_biff_block(hooks_dir / name)
+        entry
+        for name in (*GIT_HOOKS, *_RETIRED_GIT_HOOKS)
+        for entry in _outcome(name, name, partial(_strip_biff_block, hooks_dir / name))
     ]
 
 
@@ -229,7 +291,7 @@ def _strip_biff_block(hook_path: Path) -> bool:
     """
     if not is_regular_file(hook_path):
         return False
-    content = hook_path.read_text()
+    content = _read_hook(hook_path)
     if not _has_biff_block(content):
         return False
     cleaned = _remove_biff_block(content)
@@ -241,9 +303,12 @@ def _strip_biff_block(hook_path: Path) -> bool:
 
 
 def check_git_hooks(repo_root: Path | None = None) -> list[str]:
-    """Check which biff git hooks are missing.
+    """Return the git hooks that need ``biff enable --scope project``.
 
-    Returns a list of hook names that should be installed but aren't.
+    That is each hook biff should own but does not, then each retired hook that
+    still holds biff's dispatcher, named ``"<name> (retired)"``.  A retired hook
+    calls a ``biff hook`` command that no longer exists on every run, and its
+    ``|| true`` hides the failure, so doctor is the only place it shows.
     """
     root = repo_root or find_git_root()
     if root is None:
@@ -253,13 +318,17 @@ def check_git_hooks(repo_root: Path | None = None) -> list[str]:
     if hooks_dir is None or not hooks_dir.is_dir():
         return list(GIT_HOOKS)
 
-    missing: list[str] = []
-    for name in GIT_HOOKS:
-        hook_path = hooks_dir / name
-        # Regular files only: a symlinked hook path is not ours and must not be
-        # followed to read an arbitrary target, so treat it (and any missing or
-        # non-file path) as "not deployed".
-        if not is_regular_file(hook_path) or not _has_biff_block(hook_path.read_text()):
-            missing.append(name)
+    # Regular files only: a symlinked hook path is not ours and must not be
+    # followed to read an arbitrary target, so treat it (and any missing or
+    # non-file path) as "not deployed".
+    missing = [name for name in GIT_HOOKS if not _holds_biff_block(hooks_dir / name)]
+    return missing + _retired_still_deployed(hooks_dir)
 
-    return missing
+
+def _retired_still_deployed(hooks_dir: Path) -> list[str]:
+    """Name each retired hook in *hooks_dir* that still holds biff's block."""
+    return [
+        f"{name} (retired)"
+        for name in _RETIRED_GIT_HOOKS
+        if _holds_biff_block(hooks_dir / name)
+    ]

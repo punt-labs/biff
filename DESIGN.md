@@ -1223,7 +1223,7 @@ Installed by `biff install` into `.git/hooks/`. Each hook calls `biff hook git <
 
 | Git Hook | Command | Biff Action |
 |----------|---------|-------------|
-| **post-checkout** | `biff hook git post-checkout "$1" "$2" "$3"` | Update `/plan` with new branch name. If switching from a feature branch to main, clear the plan. If switching to a feature branch, set plan to branch name (which often contains the bead ID). |
+| **post-checkout** (removed, DES-134) | `biff hook git post-checkout "$1" "$2" "$3"` | Removed: biff no longer deploys this hook and sets no plan from a branch. Originally: update `/plan` with new branch name. If switching from a feature branch to main, clear the plan. If switching to a feature branch, set plan to branch name (which often contains the bead ID). |
 | **post-commit** | `biff hook git post-commit` | Update `/plan` with commit subject line (shows progress). Optionally suggest `/wall` for significant commits (merge commits, version bumps). |
 | **pre-push** | `biff hook git pre-push "$1"` | Suggest `/wall` announcement for pushes to main/default branch. Silent for pushes to feature branches. |
 | **post-merge** | (leave existing beads hook, add biff dispatch) | After `bd sync` runs, refresh `/plan` from current branch. |
@@ -12030,12 +12030,21 @@ plan from the current branch name (biff-ka4). Both are removed. This amends the
    something the agent or git recorded as having happened. A branch name is
    neither.
 3. **An existing `post-checkout` dispatcher is removed by the next `biff
-   enable --scope project`, and by `biff uninstall`.** `git_hooks.RETIRED_GIT_HOOKS` names
+   enable --scope project`, and by `biff uninstall`.** `git_hooks._RETIRED_GIT_HOOKS` names
    hooks biff no longer deploys. For each, biff strips its marked block, deletes
    the file when nothing else is left, and leaves every other line, such as a
    beads post-checkout, as it was. No hook is left calling a command that is
-   gone. `check_git_hooks` does not list a retired hook as missing.
-4. **An empty plan hint is consumed and gives no nudge.** The empty hint existed
+   gone. `check_git_hooks` lists a retired hook only while it still holds
+   biff's block, as `<hook> (retired)`, and `biff doctor` reports it with the
+   advice to run `biff enable --scope project`; the hook's `|| true` hides every
+   failed call, so doctor is the only place the user sees it.
+4. **A hook biff cannot safely rewrite is left as it is and named.** A biff
+   block with a start marker but no end marker gives no way to tell where biff's
+   lines stop, so stripping it could delete the user's lines; a hook that is not
+   UTF-8 text cannot be edited as text. Enable and uninstall leave either file
+   untouched, log a warning, report `<hook> (left: <reason>)`, and carry on with
+   the other hooks.
+5. **An empty plan hint is consumed and gives no nudge.** The empty hint existed
    only to clear the plan on a switch to main; nothing writes one now.
 
 **Why.** The branch pattern `[a-z]+-[a-z0-9]{2,4}` read any two-word branch as a

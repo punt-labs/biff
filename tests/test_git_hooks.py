@@ -21,6 +21,7 @@ from biff.commands.git_hooks import (
     GIT_HOOKS,
     _has_biff_block,
     _remove_biff_block,
+    _UneditableHookError,
     check_git_hooks,
     deploy_git_hooks,
     remove_git_hooks,
@@ -292,6 +293,55 @@ class TestDeployGitHooks:
         for name in GIT_HOOKS:
             assert not (outside / name).exists()
 
+    def test_leaves_a_retired_hook_whose_block_has_no_end_marker(
+        self, tmp_path: Path
+    ) -> None:
+        # Without the end marker there is no telling where biff's lines stop,
+        # so everything after the start marker could be the user's.
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        original = (
+            f"#!/bin/sh\n{_MARKER_START}\n"
+            "biff hook git post-checkout\nmy-own-tool --sync\n"
+        )
+        hook.write_text(original)
+
+        updated = deploy_git_hooks(repo)
+
+        assert hook.read_text() == original
+        assert "post-checkout (left: biff block has no end marker)" in updated
+
+    def test_leaves_a_current_hook_whose_block_has_no_end_marker(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "pre-push"
+        original = f"#!/bin/sh\n{_MARKER_START}\nbiff hook git pre-push\nmy-check\n"
+        hook.write_text(original)
+
+        updated = deploy_git_hooks(repo)
+
+        assert hook.read_text() == original
+        assert "pre-push (left: biff block has no end marker)" in updated
+        assert "post-commit" in updated
+
+    def test_an_unreadable_retired_hook_does_not_stop_enable(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        binary = b"\x7fELF\x02\x01\x01\x00\xff\xfe"
+        hook.write_bytes(binary)
+
+        updated = deploy_git_hooks(repo)
+
+        assert hook.read_bytes() == binary
+        assert updated == [
+            "post-commit",
+            "pre-push",
+            "post-checkout (left: not UTF-8 text)",
+        ]
+
 
 # ── remove_git_hooks ──────────────────────────────────────────────
 
@@ -332,6 +382,17 @@ class TestRemoveGitHooks:
         assert removed == ["post-checkout"]
         assert "bd import" in hook.read_text()
         assert _MARKER_START not in hook.read_text()
+
+    def test_leaves_a_hook_whose_block_has_no_end_marker(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        hook = _hooks_dir(repo) / "post-checkout"
+        original = f"#!/bin/sh\n{_MARKER_START}\nbiff hook git post-checkout\nmine\n"
+        hook.write_text(original)
+
+        removed = remove_git_hooks(repo)
+
+        assert hook.read_text() == original
+        assert removed == ["post-checkout (left: biff block has no end marker)"]
 
     def test_no_hooks_returns_empty(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
@@ -412,6 +473,30 @@ class TestCheckGitHooks:
         assert check_git_hooks(wt) == []
 
 
+class TestCheckRetiredGitHooks:
+    """Doctor's view of retired hooks that still call biff."""
+
+    def test_reports_a_retired_dispatcher(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        (_hooks_dir(repo) / "post-checkout").write_text(
+            f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}"
+        )
+        assert check_git_hooks(repo) == [*GIT_HOOKS, "post-checkout (retired)"]
+
+    def test_clean_after_enable(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        (_hooks_dir(repo) / "post-checkout").write_text(
+            f"{_BEADS_POST_CHECKOUT}\n{_RETIRED_POST_CHECKOUT_BLOCK}"
+        )
+        deploy_git_hooks(repo)
+        assert check_git_hooks(repo) == []
+
+    def test_foreign_post_checkout_is_not_stale(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        (_hooks_dir(repo) / "post-checkout").write_text(_BEADS_POST_CHECKOUT)
+        assert "post-checkout (retired)" not in check_git_hooks(repo)
+
+
 # ── _has_biff_block / _remove_biff_block ──────────────────────────
 
 
@@ -434,6 +519,11 @@ class TestBlockHelpers:
         assert "echo after" in result
         assert _MARKER_START not in result
         assert "cmd" not in result
+
+    def test_remove_unterminated_block_refuses(self) -> None:
+        content = f"#!/bin/sh\n{_MARKER_START}\ncmd\nmine\n"
+        with pytest.raises(_UneditableHookError, match="no end marker"):
+            _remove_biff_block(content)
 
     def test_remove_no_block(self) -> None:
         content = "#!/bin/sh\necho hello\n"
