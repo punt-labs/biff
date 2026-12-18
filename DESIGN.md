@@ -12041,9 +12041,13 @@ plan from the current branch name (biff-ka4). Both are removed. This amends the
 4. **A hook biff cannot safely rewrite is left as it is and named.** A biff
    block with a start marker but no end marker gives no way to tell where biff's
    lines stop, so stripping it could delete the user's lines; a hook that is not
-   UTF-8 text cannot be edited as text. Enable and uninstall leave either file
-   untouched, log a warning, report `<hook> (left: <reason>)`, and carry on with
-   the other hooks.
+   UTF-8 text cannot be edited as text; a hook biff cannot write raises
+   `OSError`; a retired hook that is a symlink is never rewritten, because its
+   target may be shared by other repositories. Enable and uninstall leave each
+   such file untouched, log a warning, report `<hook> (left: <reason>)`, and
+   carry on with the other hooks. Doctor lists a retired hook that cannot be
+   fixed by enable as `<hook> (retired; <reason>; enable cannot fix this, edit
+   it by hand)`, so it never repeats advice that cannot work.
 5. **An empty plan hint is consumed and gives no nudge.** The empty hint existed
    only to clear the plan on a switch to main; nothing writes one now.
 

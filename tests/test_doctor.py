@@ -180,24 +180,6 @@ class TestCheckGitHooks:
         assert result.passed is True
         assert "skipped" in result.message
 
-    def test_retired_dispatcher_directs_to_enable(self, tmp_path: Path) -> None:
-        # A repo enabled before post-checkout was retired still runs biff's old
-        # dispatcher on every checkout; the call fails silently, so only doctor
-        # can tell the user.
-        with (
-            patch("biff.commands.doctor.find_git_root", return_value=tmp_path),
-            patch("biff.commands.enablement_artifacts.is_enabled", return_value=True),
-            patch.object(
-                GitCheckoutDeployments,
-                "missing_hooks",
-                return_value=("post-checkout (retired)",),
-            ),
-        ):
-            result = _check_git_hooks(GitCheckoutDeployments())
-        assert result.passed is False
-        assert "post-checkout (retired)" in result.message
-        assert "biff enable --scope project" in result.message
-
 
 class TestResolveRelayConfig:
     def test_defaults_to_local_relay(self) -> None:

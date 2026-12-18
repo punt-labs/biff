@@ -741,10 +741,10 @@
   },
   "packages/punt-biff-cli/src/biff/commands/git_hooks.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.28,
     "max_complexity": 8.0,
-    "avg_complexity": 4.0,
-    "module_size": 168.0,
+    "avg_complexity": 4.22,
+    "module_size": 194.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -124,8 +124,8 @@ def _read_hook(hook_path: Path) -> str:
 def _holds_biff_block(hook_path: Path) -> bool:
     """Return whether *hook_path* is a regular, readable file with a biff block.
 
-    A hook biff cannot read is reported as not holding one: doctor then names
-    it, which is the only place the user would learn of it.
+    A current hook biff cannot read is reported as not holding one, so doctor
+    lists it as out of date, which is the only place the user would learn of it.
     """
     if not is_regular_file(hook_path):
         return False
@@ -144,8 +144,26 @@ def _outcome(name: str, label: str, change: Callable[[], bool]) -> list[str]:
     try:
         return [label] if change() else []
     except _UneditableHookError as exc:
-        logger.warning("left git hook %s as it is: %s", name, exc)
-        return [f"{name} (left: {exc})"]
+        reason = str(exc)
+    except OSError as exc:
+        reason = exc.strerror or type(exc).__name__
+    logger.warning("left git hook %s as it is: %s", name, reason)
+    return [f"{name} (left: {reason})"]
+
+
+def _refuse_symlink_holding_block(hook_path: Path) -> None:
+    """Raise when the symlink *hook_path* leads to a hook holding biff's block.
+
+    Git follows the link and runs the dispatcher, but biff never rewrites
+    through a link: its target may be shared by other repositories.  Reading
+    it to check for the marker changes nothing.
+    """
+    try:
+        held = _has_biff_block(_read_hook(hook_path))
+    except _UneditableHookError:
+        return  # nothing readable to strip; doctor reports the retired case
+    if held:
+        raise _UneditableHookError("a symlink; remove biff's lines from its target")
 
 
 def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
@@ -289,6 +307,9 @@ def _strip_biff_block(hook_path: Path) -> bool:
     read/rewrite/delete its target; a missing or non-file path has nothing of
     ours to remove.  A file left holding only a shebang is deleted.
     """
+    if hook_path.is_symlink():
+        _refuse_symlink_holding_block(hook_path)
+        return False
     if not is_regular_file(hook_path):
         return False
     content = _read_hook(hook_path)
@@ -326,9 +347,30 @@ def check_git_hooks(repo_root: Path | None = None) -> list[str]:
 
 
 def _retired_still_deployed(hooks_dir: Path) -> list[str]:
-    """Name each retired hook in *hooks_dir* that still holds biff's block."""
+    """Name each retired hook in *hooks_dir* that may still call biff."""
     return [
-        f"{name} (retired)"
+        finding
         for name in _RETIRED_GIT_HOOKS
-        if _holds_biff_block(hooks_dir / name)
+        for finding in _retired_finding(name, hooks_dir / name)
     ]
+
+
+def _retired_finding(name: str, hook_path: Path) -> list[str]:
+    """Describe retired hook *name* if it may still run biff's dispatcher.
+
+    ``"<name> (retired)"`` is fixed by ``biff enable``.  A hook enable will not
+    rewrite (a symlink, a block with no end marker) or cannot read says so and
+    asks for a hand edit, so doctor never repeats advice that cannot work.
+    """
+    if not (hook_path.is_symlink() or is_regular_file(hook_path)):
+        return []
+    try:
+        if hook_path.is_symlink():
+            _refuse_symlink_holding_block(hook_path)
+            return []
+        if not _has_biff_block(content := _read_hook(hook_path)):
+            return []
+        _remove_biff_block(content)
+    except _UneditableHookError as exc:
+        return [f"{name} (retired; {exc}; enable cannot fix this, edit it by hand)"]
+    return [f"{name} (retired)"]

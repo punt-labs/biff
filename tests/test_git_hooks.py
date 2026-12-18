@@ -15,9 +15,12 @@ from unittest.mock import patch
 
 import pytest
 
+from biff.commands.checkout_deployments import GitCheckoutDeployments
+from biff.commands.doctor import _check_git_hooks
 from biff.commands.git_hooks import (
     _MARKER_END,
     _MARKER_START,
+    _RETIRED_GIT_HOOKS,
     GIT_HOOKS,
     _has_biff_block,
     _remove_biff_block,
@@ -325,6 +328,25 @@ class TestDeployGitHooks:
         assert "pre-push (left: biff block has no end marker)" in updated
         assert "post-commit" in updated
 
+    def test_an_unwritable_hook_does_not_stop_enable(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        hooks = _hooks_dir(repo)
+        post_commit = hooks / "post-commit"
+        post_commit.write_text("#!/bin/sh\necho mine\n")
+        post_commit.chmod(0o555)
+        (hooks / "post-checkout").write_text(
+            f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}"
+        )
+
+        updated = deploy_git_hooks(repo)
+
+        assert updated == [
+            "post-commit (left: Permission denied)",
+            "pre-push",
+            "post-checkout (removed)",
+        ]
+        assert post_commit.read_text() == "#!/bin/sh\necho mine\n"
+
     def test_an_unreadable_retired_hook_does_not_stop_enable(
         self, tmp_path: Path
     ) -> None:
@@ -495,6 +517,69 @@ class TestCheckRetiredGitHooks:
         repo = _make_repo(tmp_path)
         (_hooks_dir(repo) / "post-checkout").write_text(_BEADS_POST_CHECKOUT)
         assert "post-checkout (retired)" not in check_git_hooks(repo)
+
+    def test_unterminated_retired_block_asks_for_a_hand_edit(
+        self, tmp_path: Path
+    ) -> None:
+        # Enable leaves this hook alone, so advising enable alone would repeat
+        # forever; the finding must say enable cannot fix it.
+        repo = _make_repo(tmp_path)
+        (_hooks_dir(repo) / "post-checkout").write_text(
+            f"#!/bin/sh\n{_MARKER_START}\nbiff hook git post-checkout\nmine\n"
+        )
+        (retired,) = [h for h in check_git_hooks(repo) if "post-checkout" in h]
+        assert "no end marker" in retired
+        assert "by hand" in retired
+
+    def test_symlinked_retired_dispatcher_is_reported(self, tmp_path: Path) -> None:
+        # Git follows the link and runs biff's dead dispatcher; biff never
+        # rewrites through a link, so it must at least say so.
+        repo = _make_repo(tmp_path)
+        target = tmp_path / "shared-post-checkout"
+        target.write_text(f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}")
+        (_hooks_dir(repo) / "post-checkout").symlink_to(target)
+
+        updated = deploy_git_hooks(repo)
+
+        assert any(e.startswith("post-checkout (left: a symlink") for e in updated)
+        assert target.read_text() == f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}"
+        (retired,) = [h for h in check_git_hooks(repo) if "post-checkout" in h]
+        assert "symlink" in retired
+        assert "by hand" in retired
+
+    def test_symlink_to_a_foreign_hook_is_not_reported(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        target = tmp_path / "lefthook-post-checkout"
+        target.write_text(_BEADS_POST_CHECKOUT)
+        (_hooks_dir(repo) / "post-checkout").symlink_to(target)
+
+        assert deploy_git_hooks(repo) == ["post-commit", "pre-push"]
+        assert check_git_hooks(repo) == []
+
+
+def test_doctor_reports_a_retired_dispatcher(tmp_path: Path) -> None:
+    # A repo enabled before post-checkout was retired still runs biff's old
+    # dispatcher on every checkout; the call fails silently, so only doctor can
+    # tell the user, and it must name the hook and the command that fixes it.
+    repo = _make_repo(tmp_path)
+    deploy_git_hooks(repo)
+    (_hooks_dir(repo) / "post-checkout").write_text(
+        f"#!/bin/sh\n{_RETIRED_POST_CHECKOUT_BLOCK}"
+    )
+    with (
+        patch("biff.commands.doctor.find_git_root", return_value=repo),
+        patch("biff.commands.enablement_artifacts.is_enabled", return_value=True),
+    ):
+        result = _check_git_hooks(GitCheckoutDeployments())
+    assert result.passed is False
+    assert "post-checkout (retired)" in result.message
+    assert "biff enable --scope project" in result.message
+
+
+def test_current_and_retired_hooks_share_no_name() -> None:
+    # A name in both lists would be deployed and then stripped by one enable,
+    # and doctor would call it both missing and retired.
+    assert not set(GIT_HOOKS) & set(_RETIRED_GIT_HOOKS)
 
 
 # ── _has_biff_block / _remove_biff_block ──────────────────────────
