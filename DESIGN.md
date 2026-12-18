@@ -5874,6 +5874,12 @@ The `_lux_beads_nudge` PostToolUse consumer (refreshes a lux beads board when a
 `/plan` message) are unaffected — they are soft, optional integrations, not gate
 dependencies.
 
+**Later amendment (2026-12-17):** the `_lux_beads_nudge` consumer is removed. It
+named `/lux:beads`, which Lux no longer ships, and biff no longer points agents
+at a beads board. The PostToolUse Bash hook keeps only the `/plan` reminder after
+a bead claim. Rejected: rewording the hint to name the `lux beads` CLI command,
+because the hint only existed to serve a beads board biff has stopped promoting.
+
 ---
 
 ## DES-052: Enablement Is Committed Repo Policy — the `.punt-labs/biff/enabled` Marker

@@ -10,7 +10,10 @@ import io
 import json
 import logging
 import os
+import subprocess
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -57,6 +60,11 @@ def _hint_mocks(tmp_path: Path):
     )
 
 
+def _bash_result(stdout: str) -> dict[str, object]:
+    """Return a Bash ``tool_response`` in the shape Claude Code sends hooks."""
+    return {"stdout": stdout, "stderr": "", "interrupted": False, "isImage": False}
+
+
 # ── handle_post_bash ─────────────────────────────────────────────────
 
 
@@ -67,7 +75,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         result = handle_post_bash(data)
         assert result is not None
@@ -77,7 +85,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         result = handle_post_bash(data)
         assert result is not None
@@ -89,7 +97,7 @@ class TestHandlePostBash:
             "tool_input": {
                 "command": "cd /tmp && bd update biff-7vp --status=in_progress"
             },
-            "tool_response": "\u2713 Updated issue: biff-7vp",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-7vp"),
         }
         assert handle_post_bash(data) is not None
 
@@ -97,7 +105,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "ls -la"},
-            "tool_response": "total 42\n...",
+            "tool_response": _bash_result("total 42\n..."),
         }
         assert handle_post_bash(data) is None
 
@@ -105,7 +113,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "git status"},
-            "tool_response": "On branch main\n...",
+            "tool_response": _bash_result("On branch main\n..."),
         }
         assert handle_post_bash(data) is None
 
@@ -113,7 +121,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd list --status=open"},
-            "tool_response": "\u2713 some output",
+            "tool_response": _bash_result("\u2713 some output"),
         }
         assert handle_post_bash(data) is None
 
@@ -121,7 +129,7 @@ class TestHandlePostBash:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-999 --status=in_progress"},
-            "tool_response": "Error: issue not found",
+            "tool_response": _bash_result("Error: issue not found"),
         }
         assert handle_post_bash(data) is None
 
@@ -136,13 +144,33 @@ class TestHandlePostBash:
         data: dict[str, object] = {"tool_input": {}}
         assert handle_post_bash(data) is None
 
-    def test_non_string_response(self) -> None:
+    @pytest.mark.parametrize(
+        "response", [{"unexpected": "dict"}, "\u2713 Updated issue: biff-7vp", None]
+    )
+    def test_claim_result_without_stdout_is_logged(
+        self, response: object, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A claim whose result carries no stdout says so, since the hint is lost."""
+        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-7vp --status=in_progress"},
-            "tool_response": {"unexpected": "dict"},
+            "tool_response": response,
         }
         assert handle_post_bash(data) is None
+        assert "no stdout" in caplog.text
+
+    def test_other_command_without_stdout_is_silent(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.WARNING, logger="biff.claude_code.hook")
+        data: dict[str, object] = {
+            "tool_name": "Bash",
+            "tool_input": {"command": "git status"},
+            "tool_response": "On branch main",
+        }
+        assert handle_post_bash(data) is None
+        assert not caplog.records
 
 
 # ── handle_post_pr ───────────────────────────────────────────────────
@@ -1010,111 +1038,52 @@ class TestZSpecSessionEndCleanup:
 # ── Lux consumer hooks ─────────────────────────────────────────────────
 
 
-def _lux_mocks(*, beads: bool = True, lux: bool = True):
-    """Patch beads + lux detection for consumer hook tests."""
-    return (
-        patch("biff.claude_code.hook.has_beads", return_value=beads),
-        patch("biff.claude_code.hook.is_lux_enabled", return_value=lux),
+@contextmanager
+def _beads_and_lux_on(root: Path) -> Generator[None]:
+    """Make the checkout at *root* have ``.beads/`` and Lux display on."""
+    (root / ".beads").mkdir()
+    with (
+        patch("biff.wire.git_root.find_git_root", return_value=root),
+        patch("biff.wire._stdlib.is_lux_enabled", return_value=True),
+    ):
+        yield
+
+
+class TestNoBeadsBoardHint:
+    """No hint names a Lux beads board, which biff no longer points agents at."""
+
+    @pytest.mark.parametrize(
+        ("command", "stdout"),
+        [
+            ("bd create --title='Fix bug'", "\u2713 Created issue: biff-xyz"),
+            ("bd close biff-abc", "\u2713 Closed biff-abc"),
+            ("bd dep add biff-a biff-b", "\u2713 Dependency added"),
+        ],
     )
-
-
-class TestLuxBeadsBoardRefresh:
-    """Refresh lux beads board on bd state changes."""
-
-    def test_bd_create_with_lux_nudges_refresh(self) -> None:
+    def test_bd_change_with_lux_says_nothing(
+        self, tmp_path: Path, command: str, stdout: str
+    ) -> None:
         data: dict[str, object] = {
             "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
+            "tool_input": {"command": command},
+            "tool_response": _bash_result(stdout),
         }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "/lux:beads" in result
+        with _beads_and_lux_on(tmp_path):
+            assert handle_post_bash(data) is None
 
-    def test_bd_close_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd close biff-abc"},
-            "tool_response": "\u2713 Closed biff-abc",
-        }
-        m_beads, m_lux = _lux_mocks()
-        m_home, m_wt = _hint_mocks(tmp_path)
-        with m_beads, m_lux, m_home, m_wt:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "/lux:beads" in result
-
-    def test_bd_update_status_with_lux_nudges_refresh(self, tmp_path: Path) -> None:
+    def test_bead_claim_with_lux_names_only_plan(self, tmp_path: Path) -> None:
         data: dict[str, object] = {
             "tool_name": "Bash",
             "tool_input": {"command": "bd update biff-xyz --status=in_progress"},
-            "tool_response": "\u2713 Updated issue: biff-xyz",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-xyz"),
         }
-        m_beads, m_lux = _lux_mocks()
+        (repo := tmp_path / "repo").mkdir()
         m_home, m_wt = _hint_mocks(tmp_path)
-        with m_beads, m_lux, m_home, m_wt:
+        with _beads_and_lux_on(repo), m_home, m_wt:
             result = handle_post_bash(data)
         assert result is not None
-        assert "/plan" in result  # claim nudge
-        assert "/lux:beads" in result  # lux refresh
-
-    def test_bd_dep_with_lux_nudges_refresh(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd dep add biff-a biff-b"},
-            "tool_response": "\u2713 Dependency added",
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is not None
-        assert "/lux:beads" in result
-
-    def test_no_lux_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
-        }
-        m_beads, m_lux = _lux_mocks(lux=False)
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_no_beads_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "\u2713 Created issue: biff-xyz",
-        }
-        m_beads, m_lux = _lux_mocks(beads=False)
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_failed_bd_command_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "bd create --title='Fix bug'"},
-            "tool_response": "Error: failed to create",
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
-
-    def test_non_bd_command_no_nudge(self) -> None:
-        data: dict[str, object] = {
-            "tool_name": "Bash",
-            "tool_input": {"command": "git status"},
-            "tool_response": "On branch main",
-        }
-        m_beads, m_lux = _lux_mocks()
-        with m_beads, m_lux:
-            result = handle_post_bash(data)
-        assert result is None
+        assert "/plan" in result
+        assert "lux" not in result.lower()
 
 
 class TestLuxPrDashboard:
@@ -1184,17 +1153,24 @@ class TestIsLuxEnabled:
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
 
-    def test_lux_no_config_file(self, tmp_path: Path) -> None:
-        """No display.local.md means lux is off."""
+    def test_lux_no_config_file(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """No display.local.md means lux is off, and that is not worth a warning."""
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
+        assert not caplog.records
 
-    def test_lux_config_is_directory(self, tmp_path: Path) -> None:
-        (tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md").mkdir(
-            parents=True
-        )
+    def test_lux_config_is_directory(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config = tmp_path / ".punt-labs" / "local" / "lux" / "display.local.md"
+        config.mkdir(parents=True)
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
+        assert str(config) in caplog.text
 
     def test_lux_no_frontmatter(self, tmp_path: Path) -> None:
         """Config file without --- frontmatter delimiters."""
@@ -1241,15 +1217,89 @@ class TestIsLuxEnabled:
         with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
             assert is_lux_enabled() is False
 
-    def test_lux_unreadable_config(self, tmp_path: Path) -> None:
+    def test_lux_unreadable_config(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
         lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
         lux_dir.mkdir(parents=True)
-        (lux_dir / "display.local.md").write_text('---\ndisplay: "y"\n---\n')
+        config = lux_dir / "display.local.md"
+        config.write_text('---\ndisplay: "y"\n---\n')
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
         with (
             patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
-            patch.object(Path, "read_text", side_effect=OSError("unreadable")),
+            patch.object(Path, "read_text", side_effect=PermissionError("denied")),
         ):
             assert is_lux_enabled() is False
+        assert str(config) in caplog.text
+
+    def test_lux_undecodable_config(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        config = lux_dir / "display.local.md"
+        config.write_bytes(b'---\ndisplay: "\xff"\n---\n')
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is False
+        assert str(config) in caplog.text
+
+    def test_worktree_lookup_failure_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A worktree with no findable main checkout logs why, then reads its root."""
+        (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/wt\n")
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with (
+            patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
+            patch(
+                "biff.wire._stdlib.git_repo.git_query",
+                side_effect=OSError("git missing"),
+            ),
+        ):
+            assert is_lux_enabled() is False
+        assert "git missing" in caplog.text
+
+    def test_worktree_git_failure_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """git refusing the worktree list logs its exit status and complaint."""
+        (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/wt\n")
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        failed = subprocess.CompletedProcess(
+            args=["git"], returncode=128, stdout=b"", stderr=b"fatal: not a git repo"
+        )
+        with (
+            patch("biff.wire.git_root.find_git_root", return_value=tmp_path),
+            patch("biff.wire._stdlib.git_repo.git_query", return_value=failed),
+        ):
+            assert is_lux_enabled() is False
+        assert "128" in caplog.text
+        assert "not a git repo" in caplog.text
+
+    @pytest.mark.parametrize(
+        "text",
+        ['---\ndisplay: "y"\n', "---\ntheme: dark\n---\n", 'display: "y"\n'],
+    )
+    def test_malformed_config_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+    ) -> None:
+        """A preference file with no readable display setting reads as off, said."""
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        (lux_dir / "display.local.md").write_text(text)
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is False
+        assert "display.local.md" in caplog.text
+
+    def test_bare_display_word_is_not_the_setting(self, tmp_path: Path) -> None:
+        """Only a ``display:`` line sets display; a bare word above it is prose."""
+        lux_dir = tmp_path / ".punt-labs" / "local" / "lux"
+        lux_dir.mkdir(parents=True)
+        (lux_dir / "display.local.md").write_text('---\ndisplay\ndisplay: "y"\n---\n')
+        with patch("biff.wire.git_root.find_git_root", return_value=tmp_path):
+            assert is_lux_enabled() is True
 
 
 class TestIsErrorFlag:
@@ -1262,7 +1312,7 @@ class TestIsErrorFlag:
             "tool_input": {
                 "command": "bd update biff-abc --status=in_progress",
             },
-            "tool_response": "\u2713 Updated issue: biff-abc",
+            "tool_response": _bash_result("\u2713 Updated issue: biff-abc"),
             "is_error": True,
         }
         m_home, m_wt = _hint_mocks(tmp_path)

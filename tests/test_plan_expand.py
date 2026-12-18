@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -122,6 +124,55 @@ class TestExpandBeadId:
     )
     def test_non_matching_patterns(self, message: str) -> None:
         assert expand_bead_id(message) == message
+
+
+class TestExpandBeadIdFailures:
+    """bd missing or not knowing the ID is quiet; anything else is logged."""
+
+    @pytest.fixture(autouse=True)
+    def _capture(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.WARNING, logger="biff.wire._stdlib")
+
+    def test_bd_missing_is_silent(self, caplog: pytest.LogCaptureFixture) -> None:
+        with patch("biff.wire._stdlib.subprocess.run", side_effect=FileNotFoundError):
+            assert expand_bead_id("biff-ka4") == "biff-ka4"
+        assert not caplog.records
+
+    @pytest.mark.parametrize(("returncode", "stdout"), [(1, ""), (0, "[]")])
+    def test_unknown_id_is_silent(
+        self, returncode: int, stdout: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """bd says it has no such record by failing or by printing no records."""
+        with patch("biff.wire._stdlib.subprocess.run") as mock_run:
+            mock_run.return_value.returncode = returncode
+            mock_run.return_value.stdout = stdout
+            assert expand_bead_id("biff-ka4") == "biff-ka4"
+        assert not caplog.records
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            subprocess.TimeoutExpired(["bd"], 5),
+            PermissionError("bd not executable"),
+            UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+        ],
+    )
+    def test_run_failure_is_logged(
+        self, error: Exception, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("biff.wire._stdlib.subprocess.run", side_effect=error):
+            assert expand_bead_id("biff-ka4") == "biff-ka4"
+        assert "biff-ka4" in caplog.text
+
+    @pytest.mark.parametrize("stdout", ["not json", "{}", "[1]", '[{"title": 3}]'])
+    def test_unexpected_output_is_logged(
+        self, stdout: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("biff.wire._stdlib.subprocess.run") as mock_run:
+            mock_run.return_value.returncode = 0
+            mock_run.return_value.stdout = stdout
+            assert expand_bead_id("biff-ka4") == "biff-ka4"
+        assert "biff-ka4" in caplog.text
 
 
 def test_plan_marker_expands_a_bead_id_to_its_title() -> None:

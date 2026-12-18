@@ -12,17 +12,19 @@ Adding a third-party import here defeats the entire purpose.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import cast
 
 from biff.wire import git_repo
 from biff.wire._entry import Entry
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 from biff.wire.process_run import ProcessRun
+
+_logger = logging.getLogger(__name__)
 
 # ── Config helpers ───────────────────────────────────────────────────
 
@@ -156,6 +158,9 @@ def write_enabled_marker(repo_root: Path) -> Path:
 
 _BEAD_ID_RE = re.compile(r"^[a-z]+-[a-z0-9]{2,4}$")
 
+type _Json = dict[str, object] | list[object] | str | int | float | bool | None
+"""Any value ``json.loads`` can return; ``None`` is JSON ``null``."""
+
 
 def expand_bead_id(message: str) -> str:
     """Expand a bare bead ID to ``<id>: <title>`` if possible.
@@ -171,24 +176,30 @@ def expand_bead_id(message: str) -> str:
             ["bd", "show", message, "--json", "-q"], timeout=5
         ).capture_text()
         if result.returncode != 0:
-            return message
-        data = json.loads(result.stdout)
-        if isinstance(data, list) and data:
-            items = cast("list[object]", data)
-            first = items[0]
-            if isinstance(first, dict):
-                rec = cast("dict[str, object]", first)
-                title = rec.get("title", "")
-                if isinstance(title, str) and title:
-                    return f"{message}: {title}"
-    except (
-        FileNotFoundError,
-        json.JSONDecodeError,
-        subprocess.TimeoutExpired,
-        OSError,
-    ):
-        pass
-    return message
+            return message  # bd does not know this ID
+        title = _title_of(json.loads(result.stdout))
+    except FileNotFoundError:
+        return message  # bd is not installed
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        _logger.warning("bd could not expand %s: %s", message, exc)
+        return message
+    return f"{message}: {title}" if title else message
+
+
+def _title_of(records: _Json) -> str:
+    """Return the title in ``bd show --json`` records; ``""`` if there are none.
+
+    Raises:
+        ValueError: The records carry no title.
+    """
+    match records:
+        case [{"title": str(title)}, *_] if title:
+            return title
+        case []:
+            return ""  # bd has no record by this ID
+        case _:
+            msg = f"no title in {records!r:.200}"
+            raise ValueError(msg)
 
 
 # ── Data directory ──────────────────────────────────────────────────
@@ -242,15 +253,21 @@ def _main_checkout(repo_root: Path) -> Path:
         return repo_root
     try:
         result = git_repo.git_query(repo_root, "worktree", "list", "--porcelain", "-z")
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        # Falling back to the worktree root usually reads Lux as off; say why.
+        _logger.warning("cannot find the main checkout of %s: %s", repo_root, exc)
         return repo_root
     head, _, attributes = os.fsdecode(result.stdout).partition("\0")
-    if (
-        result.returncode != 0
-        or not head.startswith("worktree ")
-        or attributes.startswith("bare\0")
-    ):
+    if result.returncode != 0 or not head.startswith("worktree "):
+        _logger.warning(
+            "cannot find the main checkout of %s: git exited %d: %s",
+            repo_root,
+            result.returncode,
+            os.fsdecode(result.stderr).strip(),
+        )
         return repo_root
+    if attributes.startswith("bare\0"):
+        return repo_root  # a bare main repository has no checkout to read
     return Path(head.removeprefix("worktree "))
 
 
@@ -258,26 +275,36 @@ def is_lux_enabled(repo_root: Path) -> bool:
     """Check whether lux display mode is enabled in the checkout at *repo_root*.
 
     Reads Lux's personal preference in the main checkout.
-    Returns ``False`` if the file is absent, malformed, or display is off.
+    Returns ``False`` if the file is absent, malformed, unreadable, or
+    display is off. A file that exists but cannot be read or sets no display
+    is logged, since from outside it looks like "off".
 
     Uses only stdlib — safe for hook entry points and lightweight callers.
     """
     main = _main_checkout(repo_root)
     config = main / ".punt-labs" / "local" / "lux" / "display.local.md"
     try:
-        text = config.read_text()
-        # Parse YAML frontmatter: ---\ndisplay: "y"\n---
-        if not text.startswith("---"):
-            return False
-        end = text.find("---", 3)
-        if end == -1:
-            return False
-        frontmatter = text[3:end]
-        for line in frontmatter.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("display:"):
-                value = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-                return value == "y"
-    except (OSError, UnicodeError):
-        pass
-    return False
+        text = config.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeError) as exc:
+        _logger.warning("cannot read the Lux display preference %s: %s", config, exc)
+        return False
+    if (setting := _display_setting(text)) is None:
+        _logger.warning("the Lux display preference %s sets no display", config)
+        return False
+    return setting == "y"
+
+
+def _display_setting(text: str) -> str | None:
+    """Return the ``display`` value of YAML frontmatter; ``None`` if it sets none.
+
+    The frontmatter sits between two ``---`` lines and holds a ``display: "y"`` line.
+    """
+    if not text.startswith("---") or (end := text.find("---", 3)) == -1:
+        return None
+    for line in text[3:end].splitlines():
+        key, colon, value = line.partition(":")
+        if colon and key.strip() == "display":
+            return value.strip().strip("\"'")
+    return None
