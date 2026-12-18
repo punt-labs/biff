@@ -21,15 +21,13 @@ import sys
 from collections.abc import Callable
 from typing import cast
 
+from biff.claude_code.claim_reminder import PostToolHooks
 from biff.claude_code.hints import (
-    check_plan_hint,
-    check_wall_hint,
     handle_post_commit,
     handle_pre_push,
     read_pre_push_refs,
 )
 from biff.claude_code.hook import (
-    handle_post_bash,
     handle_post_pr,
     handle_pre_compact,
     run_pre_tool_use,
@@ -108,8 +106,13 @@ def _cc_pre_tool_stamp() -> None:
 
 
 def _cc_post_bash() -> None:
-    data = read_hook_input()
-    result = handle_post_bash(data) or check_plan_hint(data) or check_wall_hint(data)
+    result = PostToolHooks.default().bash(read_hook_input())
+    if result is not None:
+        emit(post_tool_use_context(result))
+
+
+def _cc_post_claim() -> None:
+    result = PostToolHooks.default().claim(read_hook_input())
     if result is not None:
         emit(post_tool_use_context(result))
 
@@ -133,6 +136,7 @@ _CC_HANDLERS: dict[str, Callable[[], None]] = {
     "pre-tool-use": _cc_pre_tool_use,
     "pre-tool-stamp": _cc_pre_tool_stamp,
     "post-bash": _cc_post_bash,
+    "post-claim": _cc_post_claim,
     "post-pr": _cc_post_pr,
     "pre-compact": _cc_pre_compact,
 }

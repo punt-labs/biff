@@ -1205,6 +1205,9 @@ Both layers call `biff hook <event>` — the biff CLI binary is the single dispa
 | **Stop** | — | `hooks/stop.sh` | Refresh presence heartbeat (proves session is alive to remote observers) | Silent |
 | **PreCompact** | — | `hooks/pre-compact.sh` | Snapshot current plan to `additionalContext` so it survives compaction | `additionalContext` |
 
+**Superseded by DES-136:** the claim reminder covers beads, Linear and Jira
+through one rule table; `hooks/post-claim.sh` handles the MCP trackers.
+
 **Not hooked (and why):**
 
 | Event | Why Not |
@@ -12109,3 +12112,50 @@ clients inside a messaging tool.
 **Outcome.** `/plan PL-2211` stores `PL-2211`, and `/plan "PL-2211: remove the
 Lux beads hint"` stores that text. `README.md` and `docs/guides/AGENT_WORKFLOW.md`
 show `ID: title`.
+
+## DES-136: One Rule Table Reminds Every Tracker's Claim; It Reads Only the Call
+
+**Date:** 2026-12-18
+**Status:** SETTLED
+**Topic:** The PostToolUse reminder to set `/plan` after claiming an issue covers
+beads, Linear and Jira through one table of rules. Each rule names a tool, the
+input field it reads, and the test that field must pass. It replaces the
+beads-only `_BEAD_CLAIM_RE`, which missed `bd update --claim` and fired on quoted
+text. The full design, with its 40 cases, is `docs/design/claim-reminder.md`.
+
+**Decisions.**
+
+1. **The hook reads the call, never its result.** `hook_event_name`, `tool_name`
+   and `tool_input` decide; `tool_response` is not parsed, because an MCP tool's
+   result shape is not documented. Claude Code sends a failed call to
+   `PostToolUseFailure`, and no claim hook is registered there, so a failed claim
+   never reminds. A failure hidden by the command itself (`bd update x --claim ||
+   true`) exits 0 and does remind: one unneeded line of advice, accepted.
+2. **Beads is decided on the command's words.** `BdCommand` splits the command at
+   `;`, `&&`, `||`, `&`, `|`, newlines, subshell and command-substitution edges
+   outside quotes and comments, tokenizes each part with `shlex`, skips
+   `NAME=value` prefixes, keywords such as `then` and `sudo`, and `bd`'s global
+   flags, and claims when `bd update` carries `--claim` or its last status flag
+   sets `in_progress`.
+3. **Linear is classified by state name.** `save_issue` takes `state` as "State
+   type, name, or ID"; the rule reminds on the type `started` or a name matching
+   `in progress`. A team's own started names and a state given by ID do not.
+4. **Jira reminds on every transition, conditionally worded.**
+   `transitionJiraIssue`'s input schema is not published, and the tool also moves
+   items between sprints, so the reminder says "if it is now in progress".
+5. **GitHub Issues gets no reminder.** It has no in-progress state.
+
+**Rejected.** Parsing `tool_response` for a success marker (the old `✓` check):
+it depends on each tool's output format. Widening the beads regex: a pattern over
+the text cannot tell a command from a quoted string. Extracting issue IDs to put
+in the reminder: the agent already knows the ID it just used, and ID parsing is
+what broke the old `/plan` expansion (DES-135).
+
+**Outcome.** `biff.claude_code.claim_reminder` holds `ClaimRule`, `ClaimReminder`
+and `PostToolHooks`; `biff.claude_code.bd_command` holds `BdCommand`.
+`plugin/hooks/post-claim.sh` runs under the PostToolUse matcher
+`^mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*__save_issue$|^mcp__.*__transitionJiraIssue$`,
+which a test holds equal to the patterns of the rules whose `hook` is
+`post-claim.sh`; `post-bash.sh` runs under `^Bash$`. Both scripts keep
+`biff-hook`'s stderr, so a binary older than the plugin says which event it
+does not know.

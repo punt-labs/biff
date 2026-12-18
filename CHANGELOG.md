@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- The reminder to set your plan now covers Linear and Jira as well as beads.
+  It follows a Linear `save_issue` that moves an issue to In Progress
+  (`started`) and any Jira `transitionJiraIssue`; each reminder names the
+  tracker's own tool for the title.
+
 ### Changed
 
 - Biff no longer runs `bd show` to expand a bare beads issue ID in `/plan`. The
@@ -136,24 +143,21 @@
 
 ### Fixed
 
+- `bd update <ID> --claim` and `bd update <ID> -s in_progress` now bring the
+  plan reminder; before, only `--status in_progress` did. A claim after `&`,
+  inside `( )`, `$( )` or an `if ... then` body, or after `sudo`, is seen too. Quoted text such as
+  `git commit -m "bd update x --claim"` no longer brings it, because biff reads
+  the command's words, not a pattern over its text.
 - `biff write` splits a long message into chunks of up to 512 characters. A
   chunk that began after a split stopped at 511; it now fills to 512.
-- The `/plan` reminder after a bead claim reaches the agent. Claude Code hands
-  the hook a Bash result as a record with `stdout`, `stderr`, `interrupted` and
-  `isImage`; the hook read it as plain text, found no check mark, and stayed
-  silent.
 - Hints that stop for a reason now say why in `~/.punt-labs/biff/logs/biff.log`;
   before, each fell silent. Logged:
   - a Lux display preference (`.punt-labs/local/lux/display.local.md`) that
     cannot be opened, is not UTF-8, or sets no `display:` value;
   - a worktree whose main checkout git cannot report, with git's exit status
-    and message;
-  - a bead claim whose Bash result carries no `stdout`;
-  - `bd show` timing out, failing to run, or printing no title for a bead ID
-    given to `/plan`.
+    and message.
 
-  A missing preference file, a missing `bd`, and an ID `bd` does not know stay
-  silent. A bare `display` line with no colon no longer hides a later
+  A missing preference file stays silent. A bare `display` line with no colon no longer hides a later
   `display:` setting.
 
 ### Removed

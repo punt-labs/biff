@@ -31,10 +31,10 @@
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.18,
+    "avg_params": 0.17,
     "max_complexity": 5.0,
-    "avg_complexity": 2.64,
-    "module_size": 110.0,
+    "avg_complexity": 2.42,
+    "module_size": 112.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -65,6 +65,16 @@
     "max_complexity": 2.0,
     "avg_complexity": 1.33,
     "module_size": 36.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-claude-code/src/biff/claude_code/bd_command.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.88,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.25,
+    "module_size": 81.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -105,6 +115,16 @@
     "max_complexity": 7.0,
     "avg_complexity": 2.4,
     "module_size": 79.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-claude-code/src/biff/claude_code/claim_reminder.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.73,
+    "max_complexity": 6.0,
+    "avg_complexity": 2.18,
+    "module_size": 115.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -212,19 +232,19 @@
   "packages/punt-biff-claude-code/src/biff/claude_code/hook.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.89,
-    "max_complexity": 7.0,
-    "avg_complexity": 3.89,
-    "module_size": 255.0,
+    "max_complexity": 6.0,
+    "avg_complexity": 3.72,
+    "module_size": 232.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/hook_commands.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.11,
-    "max_complexity": 5.0,
-    "avg_complexity": 2.11,
-    "module_size": 77.0,
+    "avg_params": 0.1,
+    "max_complexity": 3.0,
+    "avg_complexity": 2.0,
+    "module_size": 81.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
