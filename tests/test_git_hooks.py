@@ -200,7 +200,9 @@ class TestDeployGitHooks:
 
         updated = deploy_git_hooks(repo)
 
-        assert "post-checkout" in updated
+        # Enable prints this list as the hooks it changed; a removed hook must
+        # not read as one it installed.
+        assert updated == ["post-commit", "pre-push", "post-checkout (removed)"]
         assert not hook.exists()
 
     def test_removes_the_retired_dispatcher_and_keeps_other_content(

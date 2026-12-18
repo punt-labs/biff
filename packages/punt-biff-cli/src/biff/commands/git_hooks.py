@@ -106,7 +106,8 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
     Each hook in :data:`RETIRED_GIT_HOOKS` loses its biff block; other content
     in it is kept, and a file left empty is deleted.
 
-    Returns a list of hook names that were created, updated or cleaned up.
+    Returns the names of the hooks created or updated, then each retired hook
+    cleaned up as ``"<name> (removed)"``, so a report never shows it as installed.
     """
     root = repo_root or find_git_root()
     if root is None:
@@ -122,7 +123,9 @@ def deploy_git_hooks(repo_root: Path | None = None) -> list[str]:
         if _deploy_one_hook(hooks_dir / name, _biff_block(command))
     ]
     cleaned = [
-        name for name in RETIRED_GIT_HOOKS if _strip_biff_block(hooks_dir / name)
+        f"{name} (removed)"
+        for name in RETIRED_GIT_HOOKS
+        if _strip_biff_block(hooks_dir / name)
     ]
     return deployed + cleaned
 
