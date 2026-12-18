@@ -206,6 +206,12 @@ For an issue in beads, Linear, Jira or GitHub Issues, write the ID and its title
 Plan: PL-2211: remove the Lux beads hint
 ```
 
+When the agent moves an issue to in progress, biff reminds it to set that plan:
+after `bd update <ID> --claim` (or `--status in_progress`), after a Linear
+`save_issue` whose `state` is In Progress or `started`, and after any Jira
+`transitionJiraIssue`, worded "if it is now in progress". The reminder names
+the tracker's tool that gives the title. A failed call never reminds.
+
 ### Session History
 
 ```text

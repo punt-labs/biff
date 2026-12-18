@@ -36,6 +36,10 @@ Here, `tty1` is the human, `tty2` and `tty3` are agents. Each has a distinct TTY
 > /plan "biff-ka4: fix relay reconnect after sleep"
 ```
 
+Biff reminds the agent to set this plan when it claims an issue: a `bd update`
+with `--claim` or `--status in_progress`, a Linear `save_issue` that moves the
+issue to In Progress, or a Jira `transitionJiraIssue`.
+
 ### Physical Plane (Same-Machine)
 
 **Problem:** Two agents edit the same files and create merge conflicts.
