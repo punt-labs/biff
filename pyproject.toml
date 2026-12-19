@@ -518,6 +518,8 @@ imports = []
 
 [tool.oo-ratchet.layers.daemon_adapters]
 prefixes = [
+    "daemon.events",
+    "daemon.rest",
     "daemon.stores._nats_connection",
     "daemon.stores.channel_check_pending",
     "daemon.stores.channel_check_wire",
@@ -698,6 +700,8 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_entry]
 prefixes = [
+    "daemon.app.interfaces",
+    "daemon.mcp",
     "daemon.app.cli_direct_wall",
     "daemon.app.app",
     "daemon.app.cli",
@@ -711,10 +715,20 @@ imports = [
     "daemon_adapters",
     "daemon_application",
     "daemon_domain",
+    "link_application",
+    "link_domain",
+    "mcp_adapters",
+    "mcp_application",
+    "mcp_domain",
+    "plugins_claude_code",
+    "setup_adapters",
+    "setup_application",
 ]
 
 [tool.oo-ratchet.layers.link_adapters]
 prefixes = [
+    "client.notices",
+    "client.rest",
     "client.connection",
     "client.host_link",
 ]
@@ -785,6 +799,8 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_application]
 prefixes = [
+    "mcp.configuration",
+    "mcp.tool_state",
     "mcp.checkout",
     "mcp.checkout_reading",
     "mcp.app",
@@ -793,6 +809,7 @@ prefixes = [
     "mcp.channel_emitter",
     "mcp.channel_gate",
     "mcp.channel_reading",
+    "mcp.channel_receipts",
     "mcp.daemon_arrivals",
     "mcp.daemon_channel",
     "mcp.dormant_guard",

@@ -84,8 +84,8 @@ def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
     every ``link``, ``setup`` and ``core`` layer.  ``cli_entry`` also imports
     every plugin layer, since the ``biff`` command fills the plugin registry,
     ``mcp_entry``, since ``biff mcp`` is a ``biff`` subcommand, and
-    ``daemon_entry``, since ``biff daemon`` is one too.  So only
-    ``cli_entry`` (and ``testing``) import a plugin, and sibling plugins never
+    ``daemon_entry``, since ``biff daemon`` is one too. The daemon entry
+    wires the MCP tools and Claude hook handlers. Sibling plugins never
     import each other.  No production layer imports ``testing``; ``testing``
     imports every production layer.
     """
@@ -114,6 +114,19 @@ def derive_imports(layers: Iterable[str]) -> dict[str, frozenset[str]]:
                 for n in names
                 if n.startswith(ADAPTER_PREFIX) or n in ("mcp_entry", "daemon_entry")
             }
+        if name == "daemon_entry":
+            allowed |= set(names).intersection(
+                {
+                    "link_application",
+                    "link_domain",
+                    "mcp_adapters",
+                    "mcp_application",
+                    "mcp_domain",
+                    "plugins_claude_code",
+                    "setup_adapters",
+                    "setup_application",
+                }
+            )
         derived[name] = frozenset(allowed)
     return derived
 
@@ -312,8 +325,8 @@ def test_a_submodule_claimed_by_a_siblings_prefix_is_caught() -> None:
     assert misplaced == {"biff.codex.sender": "plugins_claude_code"}
 
 
-def test_only_cli_entry_and_testing_import_a_plugin_adapter() -> None:
-    """Adapters depend on biff and never the reverse: only `cli_entry` wires them."""
+def test_only_program_entries_and_testing_import_a_plugin_adapter() -> None:
+    """Only program entry points may wire a Claude hook adapter."""
     derived = derive_imports(
         [
             "setup_domain",
@@ -321,6 +334,7 @@ def test_only_cli_entry_and_testing_import_a_plugin_adapter() -> None:
             "setup_adapters",
             "plugins_claude_code",
             "mcp_entry",
+            "daemon_entry",
             "cli_entry",
             "testing",
         ]
@@ -328,7 +342,7 @@ def test_only_cli_entry_and_testing_import_a_plugin_adapter() -> None:
     importers = {
         name for name, allowed in derived.items() if "plugins_claude_code" in allowed
     }
-    assert importers == {"cli_entry", "testing"}
+    assert importers == {"cli_entry", "daemon_entry", "testing"}
 
 
 def test_sibling_plugin_adapters_cannot_import_each_other() -> None:
@@ -406,15 +420,31 @@ def test_only_the_daemon_imports_the_daemon() -> None:
     assert importers == []
 
 
-def test_the_daemon_imports_only_itself_and_core() -> None:
+def test_only_the_daemon_entry_point_can_wire_mcp_and_hooks() -> None:
     derived = derive_imports(_specs())
     reached = {
         _cell(other)[0]
         for name, allowed in derived.items()
-        if name.startswith("daemon_")
+        if name.startswith("daemon_") and name != "daemon_entry"
         for other in allowed
     }
     assert reached == {"daemon", "core"}
+    assert derived["daemon_entry"] == {
+        "core_adapters",
+        "core_application",
+        "core_domain",
+        "daemon_adapters",
+        "daemon_application",
+        "daemon_domain",
+        "link_application",
+        "link_domain",
+        "mcp_adapters",
+        "mcp_application",
+        "mcp_domain",
+        "plugins_claude_code",
+        "setup_adapters",
+        "setup_application",
+    }
 
 
 def _biff_imports(

@@ -136,6 +136,8 @@ domain = [
     "biff.wire.who_columns",
 ]
 application = [
+    "biff.mcp.configuration",
+    "biff.mcp.tool_state",
     "biff.commands.enablement_plugins",
     "biff.mcp.checkout",
     "biff.mcp.checkout_reading",
@@ -240,6 +242,7 @@ application = [
     "biff.mcp.channel_emitter",
     "biff.mcp.channel_gate",
     "biff.mcp.channel_reading",
+    "biff.mcp.channel_receipts",
     "biff.mcp.daemon_arrivals",
     "biff.mcp.daemon_channel",
     "biff.mcp.dormant_guard",
@@ -268,6 +271,10 @@ application = [
     "biff.daemon.operations.talk_subscription",
 ]
 adapters = [
+    "biff.client.notices",
+    "biff.daemon.rest",
+    "biff.daemon.events",
+    "biff.client.rest",
     "biff.commands.enablement_artifacts",
     "biff.harness.rollback",
     "biff.harness.rollback.undo",
@@ -432,6 +439,8 @@ adapters = [
     "biff.daemon.stores.wtmp_reader",
 ]
 entry = [
+    "biff.daemon.mcp",
+    "biff.daemon.app.interfaces",
     "biff.__main__",
     "biff.cli.runtime",
     "biff.cli.admin",

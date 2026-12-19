@@ -79,9 +79,11 @@ biff.client.host_link,link,adapters,punt-biff-client,link,,no,
 biff.client.identity,link,domain,punt-biff-client,link,,no,
 biff.client.markers,core,adapters,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.mcp_invocation,core,adapters,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
+biff.client.notices,link,adapters,punt-biff-client,link,,no,
 biff.client.nudge,link,application,punt-biff-client,link,,no,
 biff.client.plan_marker,core,adapters,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.repo_toggle_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
+biff.client.rest,link,adapters,punt-biff-client,link,,no,
 biff.client.run_dir_port,core,application,punt-biff-client,link,L,no,
 biff.client.secret_text,link,domain,punt-biff-client,link,,no,
 biff.client.session_handle,setup,adapters,punt-biff-client,link,,yes,"used by the Claude Code harness and the command line, so it lives with the client"
@@ -141,6 +143,7 @@ biff.daemon.app.app,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.cli,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.cli_direct_wall,daemon,entry,punt-biff-daemon,app,,yes,"posts the CI wall to the relay directly and the command line imports it, so it cannot sit in the daemon distribution; it stays a daemon module only once the CI wall goes through a remote biffd (PL-2074)"
 biff.daemon.app.foreground,daemon,entry,punt-biff-daemon,app,,no,
+biff.daemon.app.interfaces,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.service_cli,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.domain,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.activation_source,core,domain,punt-biff-daemon,domain,D,no,
@@ -173,6 +176,8 @@ biff.daemon.domain.talk_peer,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.talk_queue,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.tasks,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.wakes,daemon,domain,punt-biff-daemon,domain,,no,
+biff.daemon.events,daemon,adapters,punt-biff-daemon,events,,no,
+biff.daemon.mcp,daemon,entry,punt-biff-daemon,mcp,,no,
 biff.daemon.operations,daemon,domain,punt-biff-daemon,operations,,no,
 biff.daemon.operations._messaging,daemon,application,punt-biff-daemon,operations,,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.daemon.operations._relay_counters,daemon,application,punt-biff-daemon,operations,,no,
@@ -264,6 +269,7 @@ biff.daemon.operations.wire,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.write,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.write_routing,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.write_target,daemon,application,punt-biff-daemon,operations,,no,
+biff.daemon.rest,daemon,adapters,punt-biff-daemon,rest,,no,
 biff.daemon.stores,daemon,domain,punt-biff-daemon,stores,,no,
 biff.daemon.stores._nats_connection,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.activity_stamp,daemon,adapters,punt-biff-daemon,stores,,yes,writes per-session files through the stdlib helpers
@@ -366,6 +372,9 @@ biff.mcp.tools.biff_toggle,mcp,application,punt-biff-mcp,mcp,,yes,transitional d
 biff.mcp.tools.poll_config,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.mcp.transport_runtime,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
 biff.mcp.wall_description,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
+biff.mcp.channel_receipts,mcp,application,punt-biff-mcp,mcp,,no,
+biff.mcp.configuration,mcp,application,punt-biff-mcp,mcp,,no,
+biff.mcp.tool_state,mcp,application,punt-biff-mcp,mcp,,no,
 biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,"the NatsRelay that composes the concern mixins in `biff.daemon.stores.nats_*`; it keeps its name, which callers and the design ratchet use"
 biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay that composes the mixins in `biff.daemon.stores.local_*`; keeps its name for the same reason as nats_relay
 biff.testing,testing,,punt-biff-testing,testing,,no,
