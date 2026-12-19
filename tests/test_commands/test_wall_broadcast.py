@@ -47,7 +47,7 @@ class TestBroadcastToEach:
             failed = await _broadcast_to_each(relay, ["a"], None)
         assert set(failed) == {"a"}
         (record,) = caplog.records
-        assert record.exc_info is not None
+        assert record.exc_info
         assert isinstance(record.exc_info[1], RuntimeError)
 
 

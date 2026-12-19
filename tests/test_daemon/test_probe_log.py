@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import socket
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 import pytest
 
 from biff.daemon.domain.environment import scrub_session_settings
+from biff.daemon.domain.handshake_log import HandshakeLog
 from biff.wire.run_dir import RunDir
 
 if TYPE_CHECKING:
@@ -21,6 +23,20 @@ if TYPE_CHECKING:
 
 _PATIENCE_SECONDS: Final = 60.0
 _HANDSHAKE: Final = "Invalid HTTP request received"
+
+
+def test_explicitly_disabled_traceback_passes_through(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    logger = logging.getLogger("test.handshake")
+    guard = HandshakeLog()
+    logger.addFilter(guard)
+    try:
+        logger.error("opening handshake failed", exc_info=False)
+    finally:
+        logger.removeFilter(guard)
+    expected = (logger.name, logging.ERROR, "opening handshake failed")
+    assert expected in caplog.record_tuples
 
 
 class Biffd(NamedTuple):
