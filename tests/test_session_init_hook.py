@@ -21,6 +21,29 @@ _HOOKS = Path(__file__).resolve().parents[1] / "plugin" / "hooks"
 _SESSION_START = ["session-init.sh", "session-resume.sh"]
 
 
+@pytest.mark.parametrize("missing", [False, True])
+def test_guard_blocks_when_proxy_unavailable(tmp_path: Path, *, missing: bool) -> None:
+    repo, markers = _repo(tmp_path)
+    (markers / "enabled").touch()
+    if not missing:
+        stub = tmp_path / "mcp-proxy"
+        stub.write_text("#!/bin/sh\ncat\ncat >&2\nexit 42\n")
+        stub.chmod(0o700)
+    gate = ProcessRun(
+        [str(_HOOKS / "pre-tool-gate.sh")],
+        cwd=repo,
+        stdin="private",
+        env={"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin"},
+        timeout=5,
+    )
+    result = gate.capture_text()
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "biff doctor" in result.stderr and "private" not in result.stderr
+    (markers / "enabled").unlink()
+    assert gate.capture_text().returncode == 0
+
+
 @pytest.mark.parametrize("script", _SESSION_START)
 def test_failed_startup_warns_without_exposing_payload(
     tmp_path: Path, script: str

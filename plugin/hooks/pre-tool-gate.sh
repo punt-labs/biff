@@ -3,5 +3,11 @@
 # PreToolUse Edit|Write — thin dispatcher (DES-017).
 # shellcheck source=plugin/hooks/repo-enabled.sh
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
-biff_checkout_enabled || exit 0
-mcp-proxy --config biff --hook pre-tool-use || true
+biff_checkout_selected || exit 0
+# Claude Code treats exit 2 as a blocking hook failure. Discard partial output.
+# A trailing sentinel preserves the daemon's exact final newline, if any.
+if ! reply=$(mcp-proxy --config biff --hook pre-tool-use 2>/dev/null && printf .); then
+  printf '%s\n' 'Biff could not verify the edit. Run biff doctor.' >&2
+  exit 2
+fi
+printf '%s' "${reply%.}"
