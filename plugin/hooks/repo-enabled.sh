@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-biff_checkout_enabled() {
+biff_checkout_selected() {
   local root shared personal
   root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
   shared="$root/.punt-labs/biff"
@@ -10,7 +10,11 @@ biff_checkout_enabled() {
   if [[ ! -f "$shared/enabled" || -L "$shared/enabled" ]]; then
     [[ -f "$personal/enabled" && ! -L "$personal/enabled" ]] || return 1
   fi
-  command -v mcp-proxy >/dev/null 2>&1
+  return 0
+}
+
+biff_checkout_enabled() {
+  biff_checkout_selected && command -v mcp-proxy >/dev/null 2>&1
 }
 
 # Succeeds when a marker directory exists that this shell cannot search, so
