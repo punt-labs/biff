@@ -711,6 +711,14 @@ imports = [
     "daemon_adapters",
     "daemon_application",
     "daemon_domain",
+    "link_application",
+    "link_domain",
+    "mcp_adapters",
+    "mcp_application",
+    "mcp_domain",
+    "plugins_claude_code",
+    "setup_adapters",
+    "setup_application",
 ]
 
 [tool.oo-ratchet.layers.link_adapters]
