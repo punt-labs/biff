@@ -1,0 +1,10 @@
+id: d-2026-12-18-035
+tier: B
+mission: m-2026-12-18-034
+parent_session: 27e3d5b2-996d-4ff7-ad55-920722b2e971
+agent_type: kwb
+created_at: "2026-12-18T20:43:48Z"
+closed_at: "2026-12-18T21:04:22Z"
+verdict: pass
+prompt_hash: ac4cc19a583f77e9830f3aa5f6995872939ec51cfcc839f00fb54ca854fa8005
+bound_via: active_mission_sidecar_dispatch

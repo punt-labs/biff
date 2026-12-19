@@ -1,0 +1,62 @@
+mission_id: m-2026-12-18-032
+status: closed
+type: implement
+created_at: "2026-12-18T16:27:38Z"
+updated_at: "2026-12-18T20:43:25Z"
+closed_at: "2026-12-18T20:43:25Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-18T16:27:38Z"
+    hash: 3fff55e346b8e5936ee75abdeb76cfe907ea8e529903abc9ab90dfef72191015
+inputs:
+    ticket: PL-2241
+    files:
+        - docs/design/claim-reminder.md
+        - packages/punt-biff-claude-code/src/biff/claude_code/hook.py
+        - packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py
+        - packages/punt-biff-claude-code/src/biff/claude_code/hook_commands.py
+        - plugin/hooks/hooks.json
+write_set:
+    - packages/punt-biff-claude-code/src/biff/claude_code/
+    - plugin/hooks/hooks.json
+    - plugin/hooks/post-claim.sh
+    - tests/test_hook.py
+    - tests/test_claim_reminder.py
+    - tests/test_post_tool_hooks.py
+    - tests/layer_map.json
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - Case rows 1-34, 38, 39 and 40 of docs/design/claim-reminder.md each have the named tier-2 test; rows 1, 8, 13, 22 and 31 were run against main first and failed, and pass after, with both outputs in the commit message
+    - handle_post_bash and _BEAD_CLAIM_RE are deleted; _hook_entry and hook_commands call PostToolHooks.bash and PostToolHooks.claim and hold no handler chain of their own; post-claim is not in UNGATED_CC_EVENTS
+    - plugin/hooks/post-claim.sh exists and hooks.json registers it under PostToolUse with exactly the matcher in the design; nothing claim-related is under PostToolUseFailure
+    - BdCommand in bd_command.py; ClaimRule, ClaimReminder, PostToolHooks in claim_reminder.py, as the design specifies; both modules registered in rings.toml and tests/layer_map.json
+    - 'make check passes with no new noqa or type: ignore; make update-oo run and its files committed with the code'
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: ccd0360b34984c5ca0b68a51dda25a7b
+          round: 1
+          created_at: "2026-12-18T20:43:25Z"
+          author: claude
+          recommendation: stop
+context: |
+    Implement docs/design/claim-reminder.md (read it first; it is the spec) on branch
+    feat/claim-reminder in worktree <repo>/.claude/worktrees/claim-reminder.
+    The real-hook tests (rows 35-37) belong to the test stage, not this one.
+    Time box 90 minutes; first commit within 30 minutes (the failing tests for rows 1, 8, 13,
+    22, 31 are a fine first commit). Branch feat/plan-issue-titles (part A) touches
+    .punt-labs/oo-ratchet/ too: if it merges first, rebase onto origin/main and re-run
+    make update-oo. Push the branch; do not open a PR.
+    Every test in tests/test_hook.py that calls handle_post_bash moves to the new API or is
+    deleted with a reason: TestHandlePostBash, test_bd_change_with_lux_says_nothing,
+    test_bead_claim_with_lux_names_only_plan, test_is_error_prevents_claim_nudge (is_error is
+    not a documented hook field; case row 24 replaces it).
+pipeline: pl-2241-b
+depends_on:
+    - m-2026-12-18-030

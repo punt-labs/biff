@@ -1,0 +1,41 @@
+results:
+    - mission: m-2026-12-18-030
+      round: 1
+      created_at: "2026-12-18T16:01:00Z"
+      author: claude
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/design/claim-reminder.md
+          added: 156
+          removed: 0
+      evidence:
+        - name: bd exit codes probed in a scratch database (failed claim and bad status exit 1; claim and repeat claim exit 0)
+          status: pass
+        - name: 'Claude Code hook docs read: failed calls and MCP error results go to PostToolUseFailure; matchers are unanchored regexes'
+          status: pass
+        - name: hooks.json matcher and the Linear and Jira rule patterns run against 12 tool names; results match the doc
+          status: pass
+        - name: Jira transitionJiraIssue input schema
+          status: skip
+        - name: markdownlint on the design doc
+          status: pass
+      open_questions:
+        - Jira transitionJiraIssue schema is unpublished; the design reminds on every transition with conditional wording. Is that noise acceptable?
+    - mission: m-2026-12-18-030
+      round: 2
+      created_at: "2026-12-18T16:06:51Z"
+      author: claude
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/design/claim-reminder.md
+          added: 216
+          removed: 156
+      evidence:
+        - name: 'scratch prototype of the BdCommand steps and the Linear state regex run against rows 1-18 and 22-26: zero mismatches'
+          status: pass
+        - name: 'all nine round-1 findings addressed: rule values in two modules (3 classes max), shlex tokenizer, masked-failure and Jira sprint rows, exact matcher with equality test, named entry points and gating, test name and tier per row'
+          status: pass
+        - name: Jira transitionJiraIssue input schema
+          status: skip

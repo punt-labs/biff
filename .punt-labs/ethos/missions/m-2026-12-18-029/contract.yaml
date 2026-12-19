@@ -1,0 +1,45 @@
+mission_id: m-2026-12-18-029
+status: closed
+type: report
+created_at: "2026-12-18T15:55:09Z"
+updated_at: "2026-12-18T16:29:22Z"
+closed_at: "2026-12-18T16:29:22Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: djb
+    pinned_at: "2026-12-18T15:55:09Z"
+    hash: b6aab7c602d3e6a10bcb231958d2e5153b92917b59eacbc0b9be0ce9f6d44601
+inputs:
+    ticket: PL-2241
+    files:
+        - packages/punt-biff-mcp/src/biff/mcp/daemon_write_tools.py
+        - packages/punt-biff-client/src/biff/client/plan_marker.py
+        - packages/punt-biff-cli/src/biff/cli/daemon.py
+        - packages/punt-biff-wire/src/biff/wire/_stdlib.py
+write_set:
+    - .tmp/review-plan-issue-titles.md
+success_criteria:
+    - 'Every case-table row of m-2026-12-18-019 (plan stored verbatim via MCP and CLI with bd never run; PL-style plan stored verbatim; plan tool description names beads, Linear, Jira, GitHub Issues and ID: title; clear unchanged) has a test that failed before the change and passes after, confirmed by re-running it'
+    - No remaining caller, import, docstring or doc line refers to bead-ID expansion (git grep over packages, docs, README, plugin)
+    - Findings reported with severity and file:line references; zero HIGH or MEDIUM findings open
+budget:
+    rounds: 1
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 4a92ac5ffa76a5c7e2ebe99897c1f8d8
+          round: 1
+          created_at: "2026-12-18T16:29:21Z"
+          author: claude
+          recommendation: stop
+context: |
+    Review PL-2241 part A on branch feat/plan-issue-titles: biff stops running bd show to
+    expand a bare beads ID in /plan, and the plan tool description tells the agent to write
+    ID: title for beads, Linear, Jira and GitHub Issues. Read the implement mission's result
+    (ethos mission show m-2026-12-18-019) for the commits and test evidence.
+pipeline: pl-2241-a
+depends_on:
+    - m-2026-12-18-019

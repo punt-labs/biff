@@ -1,0 +1,63 @@
+results:
+    - mission: m-2026-12-18-032
+      round: 1
+      created_at: "2026-12-18T20:42:55Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: packages/punt-biff-claude-code/src/biff/claude_code/bd_command.py
+          added: 82
+          removed: 0
+        - path: packages/punt-biff-claude-code/src/biff/claude_code/claim_reminder.py
+          added: 161
+          removed: 0
+        - path: packages/punt-biff-claude-code/src/biff/claude_code/hook.py
+          added: 0
+          removed: 39
+        - path: packages/punt-biff-claude-code/src/biff/claude_code/_hook_entry.py
+          added: 8
+          removed: 6
+        - path: packages/punt-biff-claude-code/src/biff/claude_code/hook_commands.py
+          added: 9
+          removed: 8
+        - path: plugin/hooks/post-claim.sh
+          added: 7
+          removed: 0
+        - path: plugin/hooks/hooks.json
+          added: 9
+          removed: 0
+        - path: tests/test_claim_reminder.py
+          added: 303
+          removed: 0
+        - path: tests/test_post_tool_hooks.py
+          added: 95
+          removed: 0
+        - path: tests/test_hook.py
+          added: 10
+          removed: 145
+        - path: tests/layer_map.json
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/
+          added: 44
+          removed: 0
+      evidence:
+        - name: 'failing before, unchanged handle_post_bash on the row payloads: rows 1, 8, 22, 31 got=None where a reminder was expected (FAIL); row 13 silent on old code too (PASS)'
+          status: pass
+        - name: 'targeted pytest on the six touched test files: 193 passed (my tree, before coordinator edits)'
+          status: pass
+        - name: ruff check, ruff format --check, mypy, pyright on touched files
+          status: pass
+        - name: 'make check in claim-reminder worktree, run by coordinator after final edits: 7798 passed, one unrelated daemon flake test_schemeless_relay_url that passes alone'
+          status: pass
+        - name: make update-oo, run by coordinator; baseline and audit committed
+          status: pass
+      prose: |
+        Commits on feat/claim-reminder: ec107657 (code, tests, oo files) and
+        0b4ec6f2 (design doc). I could not run make in the worktree (make -C denied
+        in auto mode), so the coordinator ran make check and make update-oo and made
+        these edits on my tree: rows in grid-map.csv and module-split.csv; BdCommand
+        now stateful (claimed_by classmethod); PostToolHooks holds a ClaimReminder
+        (PostToolHooks.default().bash/claim); post-claim.sh shellcheck directive
+        with the plugin/hooks source path. Rows 35-37 are left to the test stage.
