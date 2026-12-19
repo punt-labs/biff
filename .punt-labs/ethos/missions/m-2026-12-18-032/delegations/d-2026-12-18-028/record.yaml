@@ -1,0 +1,10 @@
+id: d-2026-12-18-028
+tier: B
+mission: m-2026-12-18-032
+parent_session: 27e3d5b2-996d-4ff7-ad55-920722b2e971
+agent_type: rmh
+created_at: "2026-12-18T16:27:49Z"
+closed_at: "2026-12-18T20:43:25Z"
+verdict: pass
+prompt_hash: a308c53e60cf0768f038dfa83bc0a6540b6234a6b8fc9941fad0775b55ee4b9d
+bound_via: active_mission_sidecar_dispatch

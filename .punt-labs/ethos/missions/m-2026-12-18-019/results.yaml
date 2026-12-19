@@ -1,0 +1,70 @@
+results:
+    - mission: m-2026-12-18-019
+      round: 1
+      created_at: "2026-12-18T16:19:20Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 7
+          removed: 7
+        - path: CHANGELOG.md
+          added: 4
+          removed: 0
+        - path: README.md
+          added: 3
+          removed: 3
+        - path: docs/guides/AGENT_WORKFLOW.md
+          added: 0
+          removed: 2
+        - path: packages/punt-biff-cli/src/biff/cli/daemon.py
+          added: 2
+          removed: 4
+        - path: packages/punt-biff-client/src/biff/client/plan_marker.py
+          added: 2
+          removed: 10
+        - path: packages/punt-biff-mcp/src/biff/mcp/daemon_write_tools.py
+          added: 10
+          removed: 8
+        - path: packages/punt-biff-wire/src/biff/wire/_stdlib.py
+          added: 0
+          removed: 51
+        - path: tests/conftest.py
+          added: 20
+          removed: 0
+        - path: tests/test_daemon/test_cli_daemon.py
+          added: 11
+          removed: 0
+        - path: tests/test_integration/test_plan_issue_titles.py
+          added: 75
+          removed: 0
+        - path: tests/test_plan_expand.py
+          added: 0
+          removed: 187
+      evidence:
+        - name: 'rows 1, 2, 4 on unfixed code: 13 failed, 5 passed (MCP plan stored ''biff-ka4: a title only bd knows''; sentinel present; description lacked all 10 guidance strings)'
+          status: pass
+        - name: 'same tests on fixed code: 19 passed (17 in test_plan_issue_titles.py, 1 in test_cli_daemon.py, 1 golden test with the empty-message clear step)'
+          status: pass
+        - name: 'make check exit 0: 7729 passed, 296 deselected; ruff, mypy, pyright, mdlint, OO ratchet, coupling, suppressions, layers all pass'
+          status: pass
+        - name: git grep -n 'expand_bead_id|PlanMarker.expanded|"bd"' -- packages prints nothing
+          status: pass
+        - name: 'entry point after: biff plan biff-ka4 printed ''Plan: biff-ka4'', no bd-ran sentinel; biff plan --clear printed ''Plan:'''
+          status: pass
+        - name: 'entry point before (origin/main): biff plan biff-ka4 printed ''Plan: biff-ka4: a title only bd knows'' and the bd-ran sentinel existed'
+          status: pass
+        - name: branch feat/plan-issue-titles pushed to origin, commits 3b47c371 and bec1b66b
+          status: pass
+      open_questions:
+        - 'Stale bead-expansion text outside the write set: DESIGN.md (biff-5zq section, DES-099 item 3, DES-101 text), docs/design/biffd.md line 372, plan_source.py docstring (daemon package), prfaq.tex lines 738 and 1129-1130. A patch for DESIGN.md (new DES-135), biffd.md and plan_source.py is ready.'
+        - 'Row 3 passed on unfixed code: its message never matched the old pattern, so it is a guard, not a failing-first test.'
+      prose: |
+        The plan tool stores the message as written; expand_bead_id and
+        PlanMarker.expanded are deleted. PLAN_DESCRIPTION names the four trackers
+        and the command that returns a title in each. biff plan "" is refused with
+        usage in unchanged code; the clear form is biff plan --clear.

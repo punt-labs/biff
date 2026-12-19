@@ -1,0 +1,48 @@
+mission_id: m-2026-12-18-030
+status: closed
+type: design
+created_at: "2026-12-18T15:55:24Z"
+updated_at: "2026-12-18T16:07:36Z"
+closed_at: "2026-12-18T16:07:36Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-18T15:55:24Z"
+    hash: 3fff55e346b8e5936ee75abdeb76cfe907ea8e529903abc9ab90dfef72191015
+inputs:
+    ticket: PL-2241
+    files:
+        - packages/punt-biff-claude-code/src/biff/claude_code/hook.py
+        - plugin/hooks/hooks.json
+write_set:
+    - docs/design/claim-reminder.md
+success_criteria:
+    - A case table lists every input that must fire the reminder (beads --claim, beads --status in_progress and --status=in_progress, Linear save_issue to an in-progress state, Jira transitionJiraIssue) and every input that must not (other bd update flags, Linear save_issue with no state or a non-started state, failed calls, GitHub issue tools, unrelated tools); each row names its test
+    - 'Each tracker''s input shape is cited from a source that was read: bd update --help, the Linear save_issue schema, the Atlassian transitionJiraIssue schema; anything unverified is stated as unverified with the chosen behavior'
+    - The hooks.json matcher regex is given and shown to match every MCP tool-name form for Linear and Jira (claude.ai connector and plugin) and nothing else
+    - The rule table is one data structure read by one matcher; the doc names the class, its module and the hook entry point that calls it
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 259cd4fcd0af33ac8490bd92aa589f74
+          round: 1
+          created_at: "2026-12-18T16:05:17Z"
+          author: claude
+          recommendation: continue
+        - id: a5cc73f4c490617f1258801547ca09f2
+          round: 2
+          created_at: "2026-12-18T16:07:34Z"
+          author: claude
+          recommendation: stop
+context: |
+    PL-2241 part B: when an agent moves an issue to in progress in beads, Linear or Jira, biff's
+    PostToolUse hook reminds it to set /plan ID: title. One rule table, input-only (the hook never
+    parses tool responses), never fires on a failed call. GitHub Issues has no in-progress state
+    and gets no reminder. Today only beads is covered, by _BEAD_CLAIM_RE in
+    packages/punt-biff-claude-code/src/biff/claude_code/hook.py, which misses --claim.
+pipeline: pl-2241-b

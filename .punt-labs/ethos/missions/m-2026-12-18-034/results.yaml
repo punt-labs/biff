@@ -1,0 +1,22 @@
+results:
+    - mission: m-2026-12-18-034
+      round: 1
+      created_at: "2026-12-18T20:51:02Z"
+      author: kwb
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: tests/test_claim_hook_scripts.py
+          added: 96
+          removed: 0
+      evidence:
+        - name: pytest -m subprocess tests/test_claim_hook_scripts.py (3 passed)
+          status: pass
+        - name: 'stub biff-hook printing nothing: rows 35, 36 fail (JSONDecodeError)'
+          status: pass
+        - name: 'stub biff-hook always printing the reminder: row 37 fails (stdout not empty)'
+          status: pass
+        - name: ruff check, ruff format --check, mypy, pyright on the test file
+          status: pass
+      open_questions:
+        - 'make check in this worktree currently fails check-oo: bd_command.py max_complexity 11 (regression) and baseline out of date for bd_command.py and claim_reminder.py. Not in my write set.'
