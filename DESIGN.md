@@ -12159,3 +12159,18 @@ which a test holds equal to the patterns of the rules whose `hook` is
 `post-claim.sh`; `post-bash.sh` runs under `^Bash$`. Both scripts keep
 `biff-hook`'s stderr, so a binary older than the plugin says which event it
 does not know.
+
+## DES-137: The Daemon Entry Point Wires MCP and Claude Hooks
+
+**Decision.** The daemon entry point connects the MCP tools and Claude
+hook handlers to the command registry. REST and event transports belong to
+the daemon adapters. The client owns its REST and event connections.
+
+**Alternatives.** Letting operations import Claude or MCP code would tie
+mail and talk to a particular harness. Keeping a Python MCP process per
+session would duplicate the server and require a second command dispatch.
+
+**Outcome.** Only `daemon_entry` gains permission to compose the link,
+setup, MCP and Claude adapters. The import tests keep those dependencies
+out of the daemon's operations and domain. Module declarations reserve the
+transport names so the policy can be checked before their implementations.

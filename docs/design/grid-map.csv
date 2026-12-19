@@ -79,9 +79,11 @@ biff.client.host_link,link,adapters,no,
 biff.client.identity,link,domain,no,
 biff.client.markers,core,adapters,no,
 biff.client.mcp_invocation,core,adapters,yes,"what the root CLI hands the MCP entry: user, usage pipeline, toggle, display"
+biff.client.notices,link,adapters,no,
 biff.client.nudge,link,application,no,
 biff.client.plan_marker,core,adapters,no,
 biff.client.repo_toggle_port,core,domain,no,
+biff.client.rest,link,adapters,no,
 biff.client.run_dir_port,core,application,yes,"what the client asks of the files a running biffd leaves in its run directory, so it does not import the filesystem adapter"
 biff.client.secret_text,link,domain,no,
 biff.client.session_handle,setup,adapters,yes,a per-session file only the Claude Code hooks read and write
@@ -141,6 +143,7 @@ biff.daemon.app.app,daemon,entry,no,
 biff.daemon.app.cli,daemon,entry,no,
 biff.daemon.app.cli_direct_wall,daemon,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.daemon.app.foreground,daemon,entry,no,
+biff.daemon.app.interfaces,daemon,entry,no,
 biff.daemon.app.service_cli,daemon,entry,no,
 biff.daemon.domain,daemon,domain,no,
 biff.daemon.domain.activation_source,core,domain,no,
@@ -173,6 +176,8 @@ biff.daemon.domain.talk_peer,daemon,domain,no,
 biff.daemon.domain.talk_queue,daemon,domain,no,
 biff.daemon.domain.tasks,daemon,domain,no,
 biff.daemon.domain.wakes,daemon,domain,no,
+biff.daemon.events,daemon,adapters,no,
+biff.daemon.mcp,daemon,entry,no,
 biff.daemon.operations,daemon,domain,no,
 biff.daemon.operations._messaging,daemon,application,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.daemon.operations._relay_counters,daemon,application,no,
@@ -264,6 +269,7 @@ biff.daemon.operations.wire,daemon,application,no,
 biff.daemon.operations.write,daemon,application,no,
 biff.daemon.operations.write_routing,daemon,application,no,
 biff.daemon.operations.write_target,daemon,application,no,
+biff.daemon.rest,daemon,adapters,no,
 biff.daemon.stores,daemon,domain,no,
 biff.daemon.stores._nats_connection,daemon,adapters,no,
 biff.daemon.stores.activity_stamp,daemon,adapters,yes,writes per-session files through the stdlib helpers
@@ -327,12 +333,14 @@ biff.mcp.channel_handshake,mcp,adapters,no,
 biff.mcp.channel_instructions,mcp,domain,no,
 biff.mcp.channel_rate,mcp,domain,no,
 biff.mcp.channel_reading,mcp,application,no,
+biff.mcp.channel_receipts,mcp,application,no,
 biff.mcp.channel_server,mcp,adapters,no,
 biff.mcp.channel_timer,core,domain,no,
 biff.mcp.channel_unavailable,mcp,domain,no,
 biff.mcp.checkout,mcp,application,yes,whether biff is off in the checkout the `biff mcp` process serves; only that process's state and state factory import it
 biff.mcp.checkout_reading,mcp,application,yes,"one marker reading for `checkout`, which only `biff mcp` uses"
 biff.mcp.client_summary,mcp,domain,no,
+biff.mcp.configuration,mcp,application,no,
 biff.mcp.daemon_arrivals,mcp,application,no,
 biff.mcp.daemon_calls,mcp,adapters,no,
 biff.mcp.daemon_channel,mcp,application,no,
@@ -360,6 +368,7 @@ biff.mcp.state,mcp,application,yes,"code the `biff mcp` process runs, which DES-
 biff.mcp.state_factory,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: builds the MCP process's state from configuration"
 biff.mcp.talk_description,mcp,application,no,
 biff.mcp.tool_list_send,mcp,adapters,no,
+biff.mcp.tool_state,mcp,application,no,
 biff.mcp.tools,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: registers the three modules of tools the MCP process answers itself (relay; toggle; poll interval); biffd answers the rest"
 biff.mcp.tools.biff_relay,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the biff_relay tool: writes the relay choice to the checkout's config file"
 biff.mcp.tools.biff_toggle,mcp,application,yes,"code the `biff mcp` process runs, which DES-109 filed under daemon; biffd never imports it: the scoped enable and status tools: edit this checkout's enablement files"
