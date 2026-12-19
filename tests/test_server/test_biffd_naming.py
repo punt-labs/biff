@@ -155,6 +155,6 @@ async def test_a_local_failure_raised_while_a_refusal_unwound_logs_no_words_of_b
     printed = "".join(
         "".join(traceback.format_exception(record.exc_info[1]))
         for record in caplog.records
-        if record.exc_info is not None and record.exc_info[1] is not None
+        if record.exc_info and record.exc_info[1] is not None
     )
     assert "private-login" not in printed + caplog.text

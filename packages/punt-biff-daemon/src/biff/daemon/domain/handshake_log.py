@@ -48,7 +48,7 @@ class HandshakeLog(logging.Filter):
     @override
     def filter(self, record: logging.LogRecord) -> bool:
         """Rewrite a handshake failure's level and drop its traceback; keep the rest."""
-        if record.getMessage() != self._MESSAGE or record.exc_info is None:
+        if record.getMessage() != self._MESSAGE or not record.exc_info:
             return True
         error = record.exc_info[1]
         cause = None if error is None else error.__cause__
