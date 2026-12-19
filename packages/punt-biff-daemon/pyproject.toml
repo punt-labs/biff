@@ -8,6 +8,13 @@ authors = [
     { name = "Punt Labs" },
 ]
 dependencies = [
+    "anyio>=4,<5",
+    "fastmcp>=4.2.0,<4.3",
+    "mcp>=2.3.0,<3",
+    "mcp-types>=2,<3",
+    "punt-biff-claude-code",
+    "starlette>=1.0,<2",
+    "uvicorn>=0.40,<1",
     "pydantic>=2.0.0,<3",
     "typer>=0.15.0,<1",
     "nats-py[nkeys]>=2.13.1,<3",
@@ -22,9 +29,20 @@ requires = ["uv_build==0.13.9"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["biff.daemon", "biff.relay", "biff.nats_relay"]
+module-name = ["biff.daemon", "biff.relay", "biff.nats_relay", "biff.mcp"]
 namespace = true
+# Only the protocol regression fixtures still use the former stdio launcher.
+source-exclude = [
+    "src/biff/mcp/app.py", "src/biff/mcp/daemon_descriptions.py",
+    "src/biff/mcp/background_work.py", "src/biff/mcp/handshake_delivery.py",
+    "src/biff/mcp/tool_list_send.py",
+    "src/biff/mcp/entrypoints.py", "src/biff/mcp/launch.py",
+    "src/biff/mcp/mcp_assembly.py", "src/biff/mcp/relay_lifecycle.py",
+    "src/biff/mcp/server_factory.py", "src/biff/mcp/session_capture.py",
+    "src/biff/mcp/state_factory.py", "src/biff/mcp/transport_runtime.py",
+]
 
 [tool.uv.sources]
+punt-biff-claude-code = { workspace = true }
 punt-biff-wire = { workspace = true }
 punt-biff-client = { workspace = true }

@@ -12174,3 +12174,24 @@ session would duplicate the server and require a second command dispatch.
 setup, MCP and Claude adapters. The import tests keep those dependencies
 out of the daemon's operations and domain. Module declarations reserve the
 transport names so the policy can be checked before their implementations.
+
+## DES-138: One Loopback Listener Serves Commands, Events and MCP
+
+**Decision.** The session WebSocket establishes identity and owns a REST
+binding. Commands use HTTP, and watchers receive numbered notices on
+`/events`. Claude Code connects through `mcp-proxy`. The daemon proves its
+listening port before the proxy sends a hook or opens the MCP connection.
+Each proxy binding is valid once for five seconds.
+
+**Alternatives.** A bearer token from the run directory would expose a
+reusable credential to any process listening on a stale port. Treating an
+enqueue as delivery would lose notices on disconnect. Keeping completed
+responses indefinitely would retain their contents for the daemon's lifetime.
+
+**Outcome.** A hook or command retry reuses its original result. An expired
+key returns 410 without another dispatch. A disconnected watcher retains
+its pending notice for an hour. Claude confirms a notice by reading the
+corresponding content. Streamable HTTP defers settlement of a completed
+read until the next tool call from that run. See [the protocol](docs/design/biffd.md),
+[REST reservations](docs/specs/biffd-rest.tex) and
+[event delivery](docs/specs/notification-events.tex).

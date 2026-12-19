@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from biff.claude_code._hook_entry import main as _dispatch
 
@@ -16,6 +19,24 @@ class ForegroundHook:
     def invoke() -> None:
         """Run the hook entry point; callers own outcome logging."""
         _dispatch()
+
+    @classmethod
+    @contextmanager
+    def session_cleanup(cls) -> Generator[None]:
+        """Log cleanup outcomes without writing exception text or caller data."""
+        pid = os.getpid()
+        logger.info("Starting session cleanup: pid=%d", pid)
+        try:
+            yield
+        except Exception as exc:
+            logger.error(
+                "Session cleanup failed: pid=%d error=%s at %s",
+                pid,
+                type(exc).__name__,
+                cls.failure_location(exc),
+            )
+            raise
+        logger.info("Session cleanup finished: pid=%d", pid)
 
     @classmethod
     def run(cls) -> None:

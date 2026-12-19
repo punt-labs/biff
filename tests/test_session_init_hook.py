@@ -1,10 +1,10 @@
 """SessionStart hands biff a checkout whose markers the shell cannot read.
 
 The shell gate cannot tell an unreadable marker from an absent one, and only
-``biff-hook`` can tell the session which path it cannot read, so the two
-SessionStart scripts run ``biff-hook`` then.  Every other hook treats such a
+the daemon can tell the session which path it cannot read, so the two
+SessionStart scripts run ``mcp-proxy`` then.  Every other hook treats such a
 checkout as off and starts nothing.  These tests run the real scripts under a
-temporary ``PATH`` whose ``biff-hook`` records its call.
+temporary ``PATH`` whose ``mcp-proxy`` records its call.
 """
 
 from __future__ import annotations
@@ -15,8 +15,30 @@ from pathlib import Path
 
 import pytest
 
+from biff.wire.process_run import ProcessRun
+
 _HOOKS = Path(__file__).resolve().parents[1] / "plugin" / "hooks"
 _SESSION_START = ["session-init.sh", "session-resume.sh"]
+
+
+@pytest.mark.parametrize("script", _SESSION_START)
+def test_failed_startup_warns_without_exposing_payload(
+    tmp_path: Path, script: str
+) -> None:
+    repo, markers = _repo(tmp_path)
+    (markers / "enabled").touch()
+    stub = tmp_path / "mcp-proxy"
+    stub.write_text("#!/bin/sh\ncat >&2\nexit 42\n")
+    stub.chmod(0o700)
+    result = ProcessRun(
+        [str(_HOOKS / script)],
+        cwd=repo,
+        stdin="private",
+        env={"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin"},
+        timeout=5,
+    ).capture_text()
+    assert result.returncode == 0
+    assert "biff doctor" in result.stderr and "private" not in result.stderr
 
 
 def _repo(tmp_path: Path) -> tuple[Path, Path]:
@@ -32,8 +54,8 @@ def _ran_hook(tmp_path: Path, repo: Path, script: str) -> bool:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     record = tmp_path / "called"
-    stub = bin_dir / "biff-hook"
-    stub.write_text(f'#!/usr/bin/env bash\ntouch "{record}"\n')
+    stub = bin_dir / "mcp-proxy"
+    stub.write_text(f'#!/usr/bin/env bash\necho "$@" > "{record}"\n')
     stub.chmod(0o755)
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
@@ -41,12 +63,18 @@ def _ran_hook(tmp_path: Path, repo: Path, script: str) -> bool:
     subprocess.run(  # noqa: S603
         [str(_HOOKS / script)], cwd=repo, env=env, input="{}", text=True, check=True
     )
-    return record.exists()
+    if not record.exists():
+        return False
+    event = (
+        "session-start" if script == "session-init.sh" else script.removesuffix(".sh")
+    )
+    assert record.read_text().strip() == f"--config biff --hook {event}"
+    return True
 
 
 @pytest.mark.parametrize("script", _SESSION_START)
 @pytest.mark.parametrize("unsearchable", [".punt-labs", ".punt-labs/biff"])
-def test_an_unsearchable_marker_directory_reaches_biff_hook(
+def test_an_unsearchable_marker_directory_reaches_proxy(
     tmp_path: Path, script: str, unsearchable: str
 ) -> None:
     repo, biff = _repo(tmp_path)
@@ -80,7 +108,7 @@ def test_a_file_where_a_marker_directory_goes_is_not_unreadable(
 
 
 @pytest.mark.parametrize("script", _SESSION_START)
-def test_a_checkout_without_markers_never_reaches_biff_hook(
+def test_a_checkout_without_markers_never_reaches_proxy(
     tmp_path: Path, script: str
 ) -> None:
     repo = _repo(tmp_path)[0]
@@ -89,7 +117,7 @@ def test_a_checkout_without_markers_never_reaches_biff_hook(
 
 
 @pytest.mark.parametrize("script", _SESSION_START)
-def test_an_enabled_checkout_reaches_biff_hook(tmp_path: Path, script: str) -> None:
+def test_an_enabled_checkout_reaches_proxy(tmp_path: Path, script: str) -> None:
     repo, biff = _repo(tmp_path)
     (biff / "enabled").write_text("")
 

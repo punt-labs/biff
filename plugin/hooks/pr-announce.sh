@@ -4,4 +4,4 @@
 # shellcheck source=plugin/hooks/repo-enabled.sh
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
 biff_checkout_enabled || exit 0
-biff-hook claude-code post-pr 2>/dev/null || true
+mcp-proxy --config biff --hook post-pr 2>/dev/null || true

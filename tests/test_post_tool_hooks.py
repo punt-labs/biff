@@ -1,7 +1,7 @@
 """PostToolUse handlers: the claim reminder first, then the git hints.
 
 Cases 38 and 53 of ``docs/design/claim-reminder.md`` run the real hook scripts
-under a stub ``biff-hook``.
+under a stub ``mcp-proxy``.
 """
 
 from __future__ import annotations
@@ -98,15 +98,15 @@ def test_post_claim_script_enabled_repo(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("script", ["post-claim.sh", "post-bash.sh"])
-def test_script_passes_on_a_biff_hook_error_without_failing(
+def test_script_passes_on_a_proxy_error_without_failing(
     tmp_path: Path, script: str
 ) -> None:
-    """A biff-hook too old to know the event says so; the tool call still succeeds."""
+    """An unknown event remains visible on stderr; the tool call still succeeds."""
     repo, biff = _repo(tmp_path)
     (biff / "enabled").write_text("")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    stub = bin_dir / "biff-hook"
+    stub = bin_dir / "mcp-proxy"
     stub.write_text(
         "#!/usr/bin/env bash\necho 'Unknown claude-code event: x' >&2\nexit 1\n"
     )

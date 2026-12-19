@@ -1,16 +1,8 @@
 # biffd: the Per-User Daemon
 
-Status: proposed design (DES-095). Migration step 1 is built: `biff daemon
-serve`, the frames and the session records below. Step 2 is in progress
-(DES-099): the `biff` product commands (`who`, `finger`, `write`, `read`,
-`plan`, `last`, `wall`, `mesg`, `tty`, `status`) route through the daemon;
-`watch`, the `session` verbs, `talk` and the REPL, `biff mcp` and the hooks
-do not yet.
-
 `biffd` is one long-running process per operating-system user. It owns every
 connection and every piece of state that biff's clients would otherwise
-duplicate. The `biff` command, the `biff mcp` server, the hooks and the
-harness plugins become thin clients that talk to it over a local connection.
+duplicate. The `biff` command, hooks and harness plugins reach it on loopback.
 
 This document owns biffd's design. Keys, signing and message trust are in
 [trust-model.md](trust-model.md) and are not restated here. Package placement
@@ -18,7 +10,7 @@ follows [package-structure.md](package-structure.md) (DES-088).
 
 Terms used below:
 
-- **Client**: any process that talks to biffd: `biff mcp`, the `biff` command,
+- **Client**: any process that talks to biffd: `mcp-proxy`, the `biff` command,
   a hook, a harness plugin.
 - **Harness**: the AI coding tool a session runs in: Claude Code, Codex,
   opencode, pi, Devin.
@@ -32,7 +24,7 @@ Terms used below:
 
 | State or duty | Why it is in the daemon |
 |---------------|-------------------------|
-| The relay connections and their reconnect lifecycle | One connection per relay target (server, credentials and repository), however many sessions use it. Today every `biff mcp` process opens its own. |
+| The relay connections and their reconnect lifecycle | One connection per relay target (server, credentials and repository), however many sessions use it. |
 | Inbox and unread state | Several clients read and mark the same unread set; read-once semantics need one writer. |
 | Presence and `.plan` | One heartbeat per session, sent by the daemon, not by each client. |
 | Talk sessions | A talk has two ends and a queue (`docs/specs/talk.tex`); one owner keeps the queue bounded. |
@@ -61,22 +53,19 @@ receives replies and events, and renders them.
 
 | Client | Role |
 |--------|------|
-| `biff mcp` | A per-session stdio MCP server, as `vox mcp` and `quarry mcp` are. It translates each tool call into a daemon request. It sends Claude Code's channel events (DES-087), because only this process holds the stdio pipe to that session. |
+| `mcp-proxy --config biff` | Bridges Claude Code's stdio stream to `/mcp` over WebSocket. The daemon owns the tools and pushes Claude channel notices. |
 | `biff` command and `biff watch` | One request per invocation. `biff watch` subscribes and prints one JSON line per arrival summary (PL-235). |
-| Hooks (`biff-hook`) | Short requests: register a session, read unread counts, end a session. Each must finish within the hook's time limit, so each uses the daemon-absent rules below. |
+| Hooks | The proxy posts hook input to `/hooks/{event}` with `X-Request-ID` and returns the response to Claude Code. |
 | Harness plugins | The TypeScript plugins for opencode and pi subscribe through `biff watch` or the client protocol and call their host's API. |
 
-The MCP server stays a client and is not served from inside the daemon. luxd
-serves MCP over HTTP inside its process; biff cannot, because MCP caller
-identity (`_caller`, stamped by a Claude Code hook) is per session and arrives
-on that session's own stdio connection. The target design
-([tool-architecture.md](tool-architecture.md), DES-113) has biffd serve MCP
-itself, with the session carried on every call.
+MCP requires `X-Biff-Session` and an absolute `X-Biff-Cwd`. An optional
+`X-Biff-Run` identifies a particular run. A Claude proxy omits inherited
+PIDs on MCP connections. The stamping hook can identify a subagent within
+the bound session. Claude auto mode leaves a validated main call unchanged.
 
 ## Connection and protocol
 
-Decision: **a WebSocket on `127.0.0.1:8424` carrying JSON frames, with a bearer
-token read from a file.** This is voxd's transport.
+The listener serves HTTP and WebSocket clients on the same port.
 
 | Fact | Value |
 |------|-------|
@@ -86,13 +75,29 @@ token read from a file.** This is voxd's transport.
 | Health | `GET /health` on the same listener, unauthenticated, returns the daemon version and uptime only |
 | Paths | Under `~/.punt-labs/biff/` per filesystem standard FS-1; `biff install` creates `run/` at mode 0700 (DES-091) |
 
-**Why a port, a token and a WebSocket.** The three sibling daemons settled
-this: voxd uses a WebSocket on 8421 with `serve.token`; quarryd uses REST on
-8420 and requires its token on loopback; luxd serves on 8430. A loopback port
-lets `punt-service` guard it, probe it and report it in `doctor` with the code
-the siblings already use. A WebSocket carries requests, replies and server
-pushes on one connection, so the arrival subscription needs no second
-channel. Quarry's REST has no push, which is why biff follows voxd.
+**Commands.** The `/session` WebSocket authenticates the client and keeps its
+binding alive. Send that binding as a bearer credential on `POST /commands/{method}`.
+Writes require `Idempotency-Key`. Reuse it only for the same operation and run.
+`write` and `channel_check` return 202 with `job_id` and the original `request_id`.
+Poll `GET /jobs/{job_id}` for completion. Other commands return 200 directly.
+Confirm a delivered read with `POST /acks/{id}`. A failed confirmation returns
+503 and can be retried. Completed replies expire five minutes after dispatch;
+reusing an expired key returns 410. Restarting the daemon clears retry history.
+
+**Events.** `biff watch` opens `/events`. Reuse the same watcher ID across
+reconnects for an hour after disconnect. The initial snapshot does not acknowledge
+a notice. The daemon retries the outstanding number until acknowledged. A Claude
+channel notice names the read tool and carries a kind and sequence number.
+Reading the corresponding content confirms it. Tool descriptions stay fixed.
+
+**MCP and hooks.** Exchange the proofs below via `POST /auth/challenge` and
+`POST /auth/bind`. For the HTTP challenge, prefix the client nonce in the
+daemon proof with `127.0.0.1:PORT:` using the actual listening port. The
+client checks against the port it dialed. The client proof uses the original
+nonce. Use the resulting bearer binding once, within five seconds,
+for one HTTP request or WebSocket upgrade. Streamable HTTP retains an attachment
+for five minutes of inactivity. The same run's next identified tool call confirms
+its previous read. An observed disconnect during delivery leaves the mail unread.
 
 **Why 8424.** 8420, 8421 and 8430 belong to quarryd, voxd and luxd. Quarry's
 wheel test and vox's tests bind 8422 as a scratch port, so a developer running

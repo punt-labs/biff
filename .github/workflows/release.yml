@@ -172,11 +172,10 @@ jobs:
         # The verifier checks every file in its dist directory against one
         # TestPyPI project, so each distribution gets its own directory.
         run: |
-          mkdir -p split/punt-biff split/punt-biff-wire split/punt-biff-client split/punt-biff-daemon split/punt-biff-mcp split/punt-biff-claude-code split/punt-biff-harness split/punt-biff-cli split/punt-biff-testing verified
+          mkdir -p split/punt-biff split/punt-biff-wire split/punt-biff-client split/punt-biff-daemon split/punt-biff-claude-code split/punt-biff-harness split/punt-biff-cli split/punt-biff-testing verified
           mv dist/punt_biff_wire-* split/punt-biff-wire/
           mv dist/punt_biff_client-* split/punt-biff-client/
           mv dist/punt_biff_daemon-* split/punt-biff-daemon/
-          mv dist/punt_biff_mcp-* split/punt-biff-mcp/
           mv dist/punt_biff_claude_code-* split/punt-biff-claude-code/
           mv dist/punt_biff_harness-* split/punt-biff-harness/
           mv dist/punt_biff_cli-* split/punt-biff-cli/
@@ -186,7 +185,6 @@ jobs:
           python tools/verify_testpypi.py punt-biff-wire "${GITHUB_REF_NAME#v}" split/punt-biff-wire verified/punt-biff-wire
           python tools/verify_testpypi.py punt-biff-client "${GITHUB_REF_NAME#v}" split/punt-biff-client verified/punt-biff-client
           python tools/verify_testpypi.py punt-biff-daemon "${GITHUB_REF_NAME#v}" split/punt-biff-daemon verified/punt-biff-daemon
-          python tools/verify_testpypi.py punt-biff-mcp "${GITHUB_REF_NAME#v}" split/punt-biff-mcp verified/punt-biff-mcp
           python tools/verify_testpypi.py punt-biff-claude-code "${GITHUB_REF_NAME#v}" split/punt-biff-claude-code verified/punt-biff-claude-code
           python tools/verify_testpypi.py punt-biff-harness "${GITHUB_REF_NAME#v}" split/punt-biff-harness verified/punt-biff-harness
           python tools/verify_testpypi.py punt-biff-cli "${GITHUB_REF_NAME#v}" split/punt-biff-cli verified/punt-biff-cli

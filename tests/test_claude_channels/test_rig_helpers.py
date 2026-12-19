@@ -56,6 +56,16 @@ class TestInvalidSelection:
 
 
 class TestChannelRigCleanup:
+    def test_private_environment(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "ambient")
+        rig = ChannelRig(tmp_path, LAUNCHES["inline"], "nats://127.0.0.1:1")
+        env = rig._env(rig.receiver)
+        assert env.get("HOME") == str(tmp_path / "home")
+        assert "ANTHROPIC_API_KEY" not in env
+        assert env["BIFF_RELAY_URL"] == "nats://127.0.0.1:1"
+
     def test_strays_are_noted_on_a_setup_failure_and_the_root_is_removed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

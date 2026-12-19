@@ -132,9 +132,7 @@ class TestSurfaceIsSelfContained:
 class TestChannelModeIsPluginDefinition:
     """The plugin turns channel mode on; nothing else does (DES-087).
 
-    biff 1.24.2 exits 2 on an unknown option, so the mode travels as an
-    environment variable (an older binary ignores it) and the command line
-    stays exactly ``biff mcp``.
+    The local proxy carries the session identity to biffd.
     """
 
     @staticmethod
@@ -153,10 +151,10 @@ class TestChannelModeIsPluginDefinition:
 
         assert all("BIFF_CHANNEL_MODE" not in s.get("env", {}) for s in others)
 
-    def test_command_line_carries_no_new_argument(self) -> None:
+    def test_tty_uses_the_biff_proxy_profile(self) -> None:
         tty = self._servers()["tty"]
 
-        assert (tty["command"], tty["args"]) == ("biff", ["mcp"])
+        assert (tty["command"], tty["args"]) == ("mcp-proxy", ["--config", "biff"])
 
     def test_the_name_matches_the_build(self) -> None:
         """``biff-dev`` with its ``-dev`` commands on main; ``biff`` without them.

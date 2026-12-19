@@ -1,4 +1,4 @@
-"""A second ``biff mcp`` attaching to biffd leaves the first one's session as it was."""
+"""A second stdio host attaching to biffd leaves the first one's session as it was."""
 
 from __future__ import annotations
 

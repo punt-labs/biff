@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
@@ -30,15 +30,24 @@ INTERNAL_ERROR: Final = 1011
 _MAX_CLOSE_REASON_BYTES: Final = 120
 
 
+class Socket(Protocol):
+    """The transport needed to exchange session frames."""
+
+    def __aiter__(self) -> AsyncIterator[str | bytes]: ...
+    async def recv(self) -> str | bytes: ...
+    async def send(self, message: str) -> None: ...
+    async def close(self, code: int, reason: str) -> None: ...
+
+
 @final
 class Wire:
     """The daemon's end of one client's connection."""
 
     __slots__ = ("_ws",)
 
-    _ws: ServerConnection
+    _ws: Socket
 
-    def __new__(cls, ws: ServerConnection) -> Self:
+    def __new__(cls, ws: Socket) -> Self:
         """Wrap the connection *ws*."""
         self = super().__new__(cls)
         self._ws = ws

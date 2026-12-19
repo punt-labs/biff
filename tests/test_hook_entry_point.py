@@ -1,12 +1,10 @@
-"""The ``biff-hook`` console script resolves to the hook runtime's ``main``."""
+"""Hook events no longer require a Python console script."""
 
 from __future__ import annotations
 
-from importlib.metadata import entry_points
-
-from biff.claude_code._hook_runtime import main
+from importlib.metadata import distribution
 
 
-def test_biff_hook_console_script_is_hook_runtime_main() -> None:
-    scripts = entry_points(group="console_scripts")
-    assert scripts["biff-hook"].load() is main
+def test_biff_hook_is_not_installed() -> None:
+    scripts = distribution("punt-biff").entry_points.select(group="console_scripts")
+    assert "biff-hook" not in scripts.names

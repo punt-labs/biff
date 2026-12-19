@@ -11,8 +11,6 @@ import typer
 from fastmcp.exceptions import ToolError
 from typer.testing import CliRunner
 
-from biff.__main__ import app
-from biff.cli.runtime import CliInvocation
 from biff.client.caller_identity import CallerIdentity
 from biff.client.unread_dir import UNREAD_DIR
 from biff.commands.cli_display import status_display
@@ -21,6 +19,7 @@ from biff.mcp.caller_policy import CallerPolicy
 from biff.mcp.entrypoints import McpServerOptions
 from biff.wire.models import BiffConfig
 from tests._daemon_rig import REPO, DaemonRig, config, rig
+from tests._stdio import repo_toggle, stdio_app
 
 __all__ = ["config", "rig"]
 
@@ -29,7 +28,7 @@ __all__ = ["config", "rig"]
 def test_factory_creates_an_unbound_state_with_the_unread_directory() -> None:
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
+            repo_toggle(), YamlConfigFiles(), status_display()
         )
     state = server.call_args.args[0]
     assert state.bound_session_id is None
@@ -39,7 +38,7 @@ def test_factory_creates_an_unbound_state_with_the_unread_directory() -> None:
 
 @pytest.mark.usefixtures("tmp_path")
 def test_factory_hands_the_cli_toggle_to_the_server_state() -> None:
-    toggle = CliInvocation.repo_toggle()
+    toggle = repo_toggle()
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
             toggle, YamlConfigFiles(), status_display()
@@ -52,14 +51,14 @@ def test_factory_hands_the_cli_display_to_the_server_state() -> None:
     display = status_display()
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), display
+            repo_toggle(), YamlConfigFiles(), display
         )
     assert server.call_args.args[0].display is display
 
 
 def test_removed_pin_flags_are_rejected() -> None:
     for flag in ("--ethos-session", "--ethos-agent-id"):
-        result = CliRunner().invoke(app, ["mcp", flag, "ses_1"])
+        result = CliRunner().invoke(stdio_app, [flag, "ses_1"])
         assert result.exit_code != 0
         assert "No such option" in result.output
 
@@ -71,7 +70,7 @@ def test_default_caller_uses_startup_session_and_explicit_user(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "startup-session")
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="devin").create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
+            repo_toggle(), YamlConfigFiles(), status_display()
         )
     assert server.call_args.kwargs["default_caller"] == CallerIdentity(
         "startup-session", "devin"
@@ -86,17 +85,17 @@ def test_default_caller_requires_valid_startup_session(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     with pytest.raises(typer.BadParameter, match="CLAUDE_CODE_SESSION_ID"):
         McpServerOptions(user="devin").create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
+            repo_toggle(), YamlConfigFiles(), status_display()
         )
 
 
 def test_default_caller_has_no_new_flag() -> None:
     runner = CliRunner()
     with patch.object(McpServerOptions, "_observed_server") as observed:
-        result = runner.invoke(app, ["mcp", "--user", "devin"])
+        result = runner.invoke(stdio_app, ["--user", "devin"])
     assert result.exit_code == 0
     observed.return_value.run_stdio.assert_called_once_with(channel=False)
-    result = runner.invoke(app, ["mcp", "--default-caller"])
+    result = runner.invoke(stdio_app, ["--default-caller"])
     assert result.exit_code != 0
     assert "No such option" in result.output
 
@@ -105,13 +104,9 @@ def test_default_caller_has_no_new_flag() -> None:
 def test_explicit_user_gets_fresh_session_without_environment() -> None:
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         options = McpServerOptions(user="devin")
-        options.create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
-        )
+        options.create_server(repo_toggle(), YamlConfigFiles(), status_display())
         first = server.call_args.kwargs["default_caller"]
-        options.create_server(
-            CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()
-        )
+        options.create_server(repo_toggle(), YamlConfigFiles(), status_display())
         second = server.call_args.kwargs["default_caller"]
     assert isinstance(first, CallerIdentity) and isinstance(second, CallerIdentity)
     assert first.agent_id == second.agent_id == "devin"
@@ -122,7 +117,7 @@ def test_explicit_user_gets_fresh_session_without_environment() -> None:
 def test_inferred_default_user_does_not_enable_unstamped_calls() -> None:
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user=None).create_server(
-            CliInvocation.repo_toggle(),
+            repo_toggle(),
             YamlConfigFiles(),
             status_display(),
             default_user="devin",
@@ -201,6 +196,6 @@ def test_factory_hands_the_cli_config_files_to_the_server_state() -> None:
     config_files = YamlConfigFiles()
     with patch("biff.mcp.mcp_assembly.ServerFactory.create_server") as server:
         McpServerOptions(user="rmh").create_server(
-            CliInvocation.repo_toggle(), config_files, status_display()
+            repo_toggle(), config_files, status_display()
         )
     assert server.call_args.args[0].config_files is config_files

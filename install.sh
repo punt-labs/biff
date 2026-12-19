@@ -87,6 +87,10 @@ if [ "$SKIP_PLUGIN_REQUESTED" = "1" ] || [ "$HAVE_CLAUDE" = "0" ] || [ "$HAVE_GI
   SKIP_PLUGIN=1
 fi
 
+if [ "$SKIP_PLUGIN" = "0" ] && ! command -v mcp-proxy >/dev/null 2>&1; then
+  fail "Claude Code needs mcp-proxy with Biff support. Install it from https://github.com/punt-labs/mcp-proxy or use --no-plugin."
+fi
+
 # --- Step 2: uv ---
 
 info "Checking uv..."
@@ -265,7 +269,7 @@ if [ "$SKIP_PLUGIN" = "1" ]; then
   printf '  biff install  # register the Claude Code plugin (machine scope)\n'
   printf '  biff enable   # enable biff in this checkout only\n'
   printf '  biff enable --scope project   # enable biff for the team: shared marker, CI workflow, and this clone'\''s git hooks\n'
-  printf '  biff mcp      # stdio MCP server to register with your harness\n\n'
+  printf '  biff daemon status  # check the local MCP and command service\n\n'
   printf 'To add the Claude Code plugin later:\n'
   printf '  claude plugin marketplace add %s\n' "$MARKETPLACE_REPO"
   printf '  claude plugin install %s@%s\n\n' "$PLUGIN_NAME" "$MARKETPLACE_NAME"

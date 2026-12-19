@@ -1,0 +1,156 @@
+\documentclass{article}
+\usepackage{fuzz}
+\begin{document}
+\section{Biffd REST requests (PL-2067)}
+
+Each authenticated route names one operation. Its declaration fixes the
+response mode for every caller, including hooks. A run identifies a session
+incarnation, independent of the connection. Two runs can reuse both client
+request IDs. A job ID is represented by its unique key; a client need only
+see an opaque handle. Authentication and decoding precede these transitions.
+
+\begin{zed}
+  Run ::= firstRun | secondRun \\
+  Request ::= one | two \\
+  Key == Run \cross Request \\
+  Operation ::= observe | change | background \\
+  Response ::= ok200 | accepted202 | gone410 \\
+  Job ::= pending | succeeded | failed
+\end{zed}
+\begin{axdef}
+  mode : Operation \fun Response
+\where
+  mode = \{observe \mapsto ok200, change \mapsto ok200, \\
+  \t1 background \mapsto accepted202\}
+\end{axdef}
+
+\begin{schema}{RestState}
+  recorded : Key \pfun Operation \\
+  expired : \power Key \\
+  jobs : Key \pfun Job \\
+  starts : \nat
+\end{schema}
+\begin{schema}{Invariant}
+  RestState
+\where
+  starts = \# (\dom recorded) \\
+  expired \subseteq \dom recorded \\
+  expired \cap \dom (jobs \rres \{pending\}) = \emptyset \\
+  \ran recorded \subseteq \{change, background\} \\
+  \dom jobs = \dom (recorded \rres \{background\})
+\end{schema}
+\begin{schema}{Init}
+  RestState~'
+\where
+  recorded' = \emptyset \\
+  expired' = \emptyset \\
+  jobs' = \emptyset \\
+  starts' = 0
+\end{schema}
+
+\section{Dispatch}
+Read-only operations need no request ID. A write without one is rejected
+before execution. The model counts dispatches, including enqueueing a job.
+The first caller reserves the key atomically with respect to all retries;
+concurrent duplicates wait for that caller's receipt. The synchronous result
+is represented by a stable reference to the stored response at that key.
+The model abstracts from payload bytes, scheduling and daemon crashes.
+
+\begin{schema}{ReadOnly}
+  \Xi RestState \\
+  status! : Response
+\where
+  status! = mode~observe
+\end{schema}
+\begin{schema}{MissingId}
+  \Xi RestState \\
+  op? : Operation
+\where
+  op? \neq observe
+\end{schema}
+\begin{schema}{Dispatch}
+  \Delta RestState \\
+  run? : Run \\
+  id? : Request \\
+  op? : Operation \\
+  status! : Response \\
+  receipt! : Key
+\where
+  op? \neq observe \\
+  receipt! = (run?, id?) \\
+  receipt! \notin \dom recorded \\
+  recorded' = recorded \oplus \{receipt! \mapsto op?\} \\
+  expired' = expired \\
+  starts' = starts + 1 \\
+  status! = mode~op? \\
+  (status! = ok200 \land jobs' = jobs) \lor \\
+  \t1 (status! = accepted202 \land jobs' = jobs \oplus \{receipt! \mapsto pending\})
+\end{schema}
+
+A lost HTTP reply leaves the reservation intact. A retry within the retention
+window returns the original result or 202 and job ID. After five minutes from
+dispatch the daemon can discard a completed response, retaining its key until
+shutdown. An expired key returns 410 and never dispatches another operation.
+This model abstracts elapsed time and the distinction between a retained
+key and its original payload digest.
+This ProB CTL check asks whether replay remains available once any write
+has started, including when all jobs have completed:
+\begin{verbatim}
+AG({starts > 0} => EX[Replay] true)
+\end{verbatim}
+
+\begin{schema}{Replay}
+  \Xi RestState \\
+  run? : Run \\
+  id? : Request \\
+  status! : Response \\
+  receipt! : Key
+\where
+  receipt! = (run?, id?) \\
+  receipt! \in \dom recorded \\
+  (receipt! \in expired \land status! = gone410) \lor \\
+  \t1 (receipt! \notin expired \land status! = mode~(recorded~receipt!))
+\end{schema}
+\begin{schema}{Expire}
+  \Delta RestState \\
+  handle? : Key
+\where
+  handle? \in \dom recorded \setminus expired \\
+  handle? \notin \dom (jobs \rres \{pending\}) \\
+  expired' = expired \cup \{handle?\} \\
+  recorded' = recorded \land jobs' = jobs \land starts' = starts
+\end{schema}
+\begin{schema}{Complete}
+  \Delta RestState \\
+  handle? : Key \\
+  outcome? : Job
+\where
+  handle? \in \dom jobs \\
+  jobs~handle? = pending \\
+  outcome? \neq pending \\
+  jobs' = jobs \oplus \{handle? \mapsto outcome?\} \\
+  expired' = expired \\
+  recorded' = recorded \\
+  starts' = starts
+\end{schema}
+
+\texttt{GET /jobs/id} observes the job without consuming its result.
+An unknown handle or one owned by a different run yields no result.
+\begin{schema}{GetJob}
+  \Xi RestState \\
+  run? : Run \\
+  handle? : Key \\
+  result! : Job
+\where
+  handle? \in \dom jobs \setminus expired \\
+  handle? \in (\{run?\} \cross Request) \\
+  result! = jobs~handle?
+\end{schema}
+\begin{schema}{NoJob}
+  \Xi RestState \\
+  run? : Run \\
+  handle? : Key
+\where
+  handle? \notin \dom jobs \setminus expired \lor handle? \notin (\{run?\} \cross Request)
+\end{schema}
+\end{document}

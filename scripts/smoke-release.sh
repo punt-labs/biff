@@ -41,7 +41,6 @@ case "${1:-}:$#" in
       "punt-biff-wire==$version"
       "punt-biff-client==$version"
       "punt-biff-daemon==$version"
-      "punt-biff-mcp==$version"
       "punt-biff-claude-code==$version"
       "punt-biff-harness==$version"
       "punt-biff-cli==$version"
@@ -87,7 +86,7 @@ fi
 # A fresh HOME and git repo with no relay configured, so the CLI and the MCP
 # server resolve the same default relay: the local relay, with no network.
 mkdir "$work/home" "$work/repo"
-isolated=(env -i "PATH=$work/venv/bin:/usr/bin:/bin" "HOME=$work/home" "PUNT_TELEMETRY=off"
+isolated=(env -i "PATH=$work/venv/bin:/usr/bin:/bin" "HOME=$work/home" "USER=bob" "PUNT_TELEMETRY=off"
   "GIT_CONFIG_GLOBAL=/dev/null" "GIT_CONFIG_SYSTEM=/dev/null")
 cd "$work/repo"
 "${isolated[@]}" git init --quiet
@@ -99,11 +98,12 @@ biff=("${isolated[@]}" "$work/venv/bin/biff")
 "${biff[@]}" daemon serve --port 0 >"$work/biffd.log" 2>&1 &
 daemon_pid=$!
 port_file="$work/home/.punt-labs/biff/run/serve.port"
-for _ in $(seq 1 100); do
+for _ in $(seq 1 600); do
   [[ -f "$port_file" ]] && break
+  kill -0 "$daemon_pid" 2>/dev/null || fail "biffd exited during startup: $(cat "$work/biffd.log")"
   sleep 0.1
 done
-[[ -f "$port_file" ]] || fail "biffd did not start: $(cat "$work/biffd.log")"
+[[ -f "$port_file" ]] || fail "biffd did not publish its port in 60 seconds: $(cat "$work/biffd.log")"
 
 actual=$("${biff[@]}" version) || fail "Installed biff version command failed"
 actual=${actual#biff }
@@ -112,6 +112,26 @@ actual=${actual#biff }
 
 cli_body="The release canary lives in the blue observatory."
 "${biff[@]}" --user alice write bob "$cli_body" >/dev/null || fail "Installed CLI could not send a message"
+"${isolated[@]}" "$python" -I - >"$work/library.json" <<'PY' || fail "Installed library could not read the inbox"
+import asyncio
+import json
+from pathlib import Path
+from biff.client.connection import DaemonClient
+from biff.client.identity import ClientIdentity
+from biff.wire.run_dir import RunDir
+
+async def preview():
+    identity = ClientIdentity(client="cli", session_id="wheel-preview", cwd=str(Path.cwd()), user="bob")
+    client = await DaemonClient.connect(run_dir=RunDir.default(), identity=identity)
+    try:
+        held = await client.request_held("read")
+        print(json.dumps(held.result["data"]))
+    finally:
+        # Leave delivery unconfirmed so the executable reads the same batch.
+        await client.close()
+
+asyncio.run(preview())
+PY
 "${biff[@]}" --json --user bob read >"$work/inbox.json" || fail "Installed CLI could not read the inbox"
 "$python" -I - "$work/inbox.json" "$cli_body" <<'PY' || fail "CLI read did not return the message alice sent"
 import json
@@ -120,6 +140,8 @@ from pathlib import Path
 
 path, body = sys.argv[1:]
 messages = json.loads(Path(path).read_text())
+if messages != json.loads(Path(path).with_name("library.json").read_text()):
+    sys.exit("Installed CLI and library disagree on the same mail batch")
 sys.exit(0 if any(m["from_user"] == "alice" and m["body"] == body for m in messages) else 1)
 PY
 printf 'PASS: punt-biff %s from %s (installed CLI write → read)\n' "$version" "$channel"
@@ -127,20 +149,48 @@ printf 'PASS: punt-biff %s from %s (installed CLI write → read)\n' "$version" 
 "${biff[@]}" enable --scope project >/dev/null || fail "Installed CLI could not enable biff in the repo"
 mcp_body="The MCP canary lives in the red lighthouse."
 "${biff[@]}" --user alice write bob "$mcp_body" >/dev/null || fail "Installed CLI could not send the MCP message"
-"${isolated[@]}" "$python" -I - "$work/venv/bin/biff" "$mcp_body" <<'PY' ||
+"${isolated[@]}" "$python" -I - "$mcp_body" <<'PY' ||
 import asyncio
-import os
+from importlib.util import find_spec
 import sys
+from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from biff.wire.run_dir import RunDir
+from biff.wire.frame_proof import Challenge, Handshake, Proof
 
-biff, body = sys.argv[1:]
+body = sys.argv[1]
+for module in ("daemon_descriptions", "handshake_delivery", "tool_list_send", "mcp_assembly"):
+    if find_spec("biff.mcp." + module) is not None:
+        sys.exit(f"Unexpected legacy stdio module in daemon wheel: {module}")
 
 
 async def main() -> None:
-    server = StdioServerParameters(command=biff, args=["mcp", "--user", "bob"], env=dict(os.environ))
-    async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+    run = RunDir.default()
+    headers = {"X-Biff-Cwd": str(Path.cwd()), "X-Biff-Session": "wheel-test"}
+    base = f"http://127.0.0.1:{run.read_port()}"
+    url = base + "/mcp"
+    async def authorize(request):
+        if str(request.url) != url:
+            raise ValueError("unexpected MCP destination")
+        challenge = Challenge.fresh()
+        token = run.read_token()
+        async with httpx2.AsyncClient(base_url=base, trust_env=False) as auth:
+            response = await auth.post("/auth/challenge", json=challenge.model_dump())
+            proof = Proof.model_validate_json(response.raise_for_status().content)
+            scoped = f"127.0.0.1:{run.read_port()}:{challenge.client_nonce}"
+            if not Handshake.matches(proof.mac, Handshake.daemon_mac(token, scoped, proof.daemon_nonce)):
+                raise ValueError("invalid daemon proof")
+            mac = Handshake.client_mac(token, proof.daemon_nonce, challenge.client_nonce)
+            reply = await auth.post("/auth/bind", json={"daemon_nonce": proof.daemon_nonce, "mac": mac})
+            request.headers["Authorization"] = "Bearer " + reply.raise_for_status().json()["binding"]
+    async with (
+        httpx2.AsyncClient(headers=headers, trust_env=False, event_hooks={"request": [authorize]}) as http,
+        streamable_http_client(url, http_client=http) as (read, write),
+        ClientSession(read, write) as session,
+    ):
         await session.initialize()
         names = {tool.name for tool in (await session.list_tools()).tools}
         if "read_messages" not in names:
@@ -153,5 +203,5 @@ async def main() -> None:
 
 asyncio.run(asyncio.wait_for(main(), timeout=60))
 PY
-  fail "Installed MCP server could not read the message over stdio"
-printf 'PASS: punt-biff %s from %s (installed MCP stdio read_messages)\n' "$version" "$channel"
+  fail "Installed daemon could not read the message over MCP HTTP"
+printf 'PASS: punt-biff %s from %s (installed MCP HTTP read_messages)\n' "$version" "$channel"

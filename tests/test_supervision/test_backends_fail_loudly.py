@@ -760,6 +760,14 @@ class TestInstallScript:
     def test_the_cli_install_then_the_service_then_the_plugin(self) -> None:
         assert self.order_is_right(self.SCRIPT.read_text())
 
+    def test_plugin_requires_proxy_before_registration(self) -> None:
+        script = self.SCRIPT.read_text().split("# --- Step 2: uv")[0]
+        program = "PATH=/nonexistent\nclaude() { :; }\ngit() { :; }\n" + script
+        missing = Supervisor.run("/bin/sh", "-c", program)
+        assert missing.returncode != 0 and "mcp-proxy" in missing.stdout
+        cli = Supervisor.run("/bin/sh", "-c", "BIFF_NO_PLUGIN=1\n" + program)
+        assert cli.returncode == 0
+
     def test_the_order_check_fails_when_the_service_moves_after_the_plugin(
         self,
     ) -> None:

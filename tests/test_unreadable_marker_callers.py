@@ -88,7 +88,7 @@ def test_the_selector_picks_a_local_relay_without_a_relay_url(tmp_path: Path) ->
 
 @pytest.fixture(params=["entry", "handler"])
 def plan_gate(request: pytest.FixtureRequest) -> Callable[[], None]:
-    """Both ways the plan gate is run: the ``biff-hook`` dispatcher and directly."""
+    """Run the plan gate through the Python dispatcher or directly."""
     if request.param == "entry":
         return partial(_hook_entry._dispatch_cc, "pre-tool-use")
     return run_pre_tool_use

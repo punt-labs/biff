@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
@@ -47,13 +48,14 @@ FLOOR_SECONDS: Final = 1.0
 class HookDaemon:
     """The way one session hook reaches biffd and where it keeps its files."""
 
-    __slots__ = ("_connect", "_deadline", "_handles", "_started", "_unread_dir")
+    __slots__ = ("_connect", "_deadline", "_handles", "_run", "_started", "_unread_dir")
 
     _connect: Callable[[ClientIdentity], Awaitable[DaemonConnection]]
     _unread_dir: Path
     _handles: SessionHandleStore
     _deadline: float
     _started: float
+    _run: Callable[[], str]
 
     def __new__(
         cls,
@@ -75,20 +77,29 @@ class HookDaemon:
         self._handles = handles
         self._deadline = deadline
         self._started = time.time() if started is None else started
+        self._run = lambda: cls.run_of(os.environ)
         return self
 
     @classmethod
-    def for_host(cls, *, start: bool = True) -> Self:
-        """Return the hook's access to this host's biffd."""
+    def for_host(cls, *, start: bool = True, run: str | None = None) -> Self:
+        """Use the request's run and deadline inside biffd, process defaults in CLI."""
         data_root = biff_data_dir()
         connector = HostLink.connector(RunDir.default())
-        return cls(
+        daemon = cls(
             connect=connector.connect if start else connector.connect_running,
             unread_dir=data_root / "unread",
             handles=SessionHandleStore(data_root / "sessions"),
             deadline=DEADLINE_SECONDS,
-            started=psutil.Process().create_time(),
+            started=psutil.Process().create_time() if run is None else None,
         )
+        if run is not None:
+            daemon._run = lambda: run
+        return daemon
+
+    def save_handle(self, routing: SessionRouting, key: str) -> None:
+        """Record both the session key and the run that owns this handle."""
+        self._handles.write(routing, key)
+        self._handles.write_run(routing, self._run())
 
     @property
     def unread_dir(self) -> Path:
@@ -115,14 +126,13 @@ class HookDaemon:
         cwd: str,
         *,
         ends: bool = False,
-        run: str = "",
     ) -> DaemonConnection:
         """Say hello to biffd as a hook of *routing*'s session, working in *cwd*."""
         identity = ClientIdentity(
             client="hook",
             session_id=routing.session_id,
             cwd=cwd,
-            main_agent_id=run,
+            main_agent_id=self._run(),
             ends=ends,
         )
         return await self._connect(identity)
@@ -141,7 +151,7 @@ class HookDaemon:
             stem.with_name(stem.name + suffix).unlink(missing_ok=True)
         self._handles.remove(routing)
 
-    def newer_run_holds(self, routing: SessionRouting, run: str) -> bool:
+    def newer_run_holds(self, routing: SessionRouting) -> bool:
         """Return whether another run of the session wrote *routing*'s handle.
 
         ``claude --resume`` reuses the session id, so the files an ending hook
@@ -151,7 +161,7 @@ class HookDaemon:
         start decides, with some slack for a start time the kernel reports early.
         """
         stored = self._handles.read_run(routing)
-        if stored and run:
+        if stored and (run := self._run()):
             return stored != run
         try:
             written = self._handles.path(routing).stat().st_mtime

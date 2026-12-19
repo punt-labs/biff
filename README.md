@@ -308,13 +308,12 @@ Setup and maintenance commands:
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
 | `biff doctor` | Check the installation |
-| `biff daemon serve` | Run biffd, the per-user daemon, in the foreground (`biff install` runs it as a service; `biff mcp` and the hooks use it by default). It serves the `BIFF_RELAY_*` settings of the environment it is started in, and refuses a client whose own differ (see [Environment-variable relay overrides](docs/guides/INSTALLING.md#environment-variable-relay-overrides-ci-containers-systemd)) |
+| `biff daemon serve` | Run biffd, the per-user daemon, in the foreground. It serves commands, hooks, MCP and notifications on one loopback port. See [environment-variable relay overrides](docs/guides/INSTALLING.md#environment-variable-relay-overrides-ci-containers-systemd). |
 | `biff daemon install`, `uninstall` | Install or remove biffd's user service alone (systemd user unit, macOS LaunchAgent) |
 | `biff daemon start`, `stop`, `restart`, `status` | Control the service; `status` shows whether it is installed and running, and its version. `install`, `start` and `restart` wait up to 30 seconds for biffd to answer `/health` (set `BIFF_DAEMON_HEALTH_WAIT` to a number of seconds up to 600) and print one line to stderr when the wait passes 3 seconds; a biffd that is running but not yet answering exits 4 with `still starting`, not a failure; `status` also prints biffd's pid |
 | `biff install-statusline` | Add biff to your Claude Code status line |
 | `biff uninstall-statusline` | Restore your original status line |
 | `biff uninstall` | Remove the plugin, biffd's service and this clone's biff git hooks |
-| `biff mcp` | Start the MCP server over stdio (the plugin runs this) |
 | `biff version` | Print the package version, and the plugin version if installed |
 
 The MCP server remains available for initialization and tool discovery when the
@@ -480,21 +479,15 @@ Run `biff status` or `biff doctor` to see which marker decided activation.
 
 ### Devin
 
-An organization admin can install the Devin plugin from
-<https://github.com/punt-labs/biff/tree/main/devin-plugin>, binding its
-MCP installation environment to
-`MCP_BIFF_RELAY_TOKEN: secret:org:MCP_BIFF_RELAY_TOKEN`. The MCP config maps
-that secret placeholder to `BIFF_RELAY_TOKEN`; empty or unexpanded values
-are unset rather than sent to the relay. Never put a token value in files.
-After installing the plugin, open **Customize > MCPs > From plugins > biff >
-Connect** and save the relay token as `MCP_BIFF_RELAY_TOKEN`. Devin fills
-plugin MCP placeholders only from values saved on that plugin installation.
-The launcher uses installed biff 1.24.0 or newer, otherwise requests
-`punt-biff>=1.24.0` through `uvx` (or `uv tool run`), falling back to plain
-`biff` only when neither runner exists. Install uv or a current biff first.
-It supplies a fresh session ID when absent so startup can register presence.
-Explicit `biff mcp --user devin` binds unstamped tool calls to that same session;
-stamped calls keep their declared caller and malformed stamps are refused.
+The [Devin plugin](https://github.com/punt-labs/biff/tree/main/devin-plugin)
+uses Streamable HTTP at `http://127.0.0.1:8424/mcp`. Run biffd on the
+session machine. A cloud worker's loopback address belongs to that worker.
+Use **Customize > MCPs > From plugins > biff > Connect**. The header script
+must run for each HTTP request under the same account as biffd. It verifies
+the daemon locally and sends a one-use binding. Keep `serve.token` local.
+Provide `MCP_BIFF_SESSION` (unique session ID), `MCP_BIFF_CWD` (absolute
+checkout path) and, when available, `MCP_BIFF_RUN` to the session's
+header script. Each session needs its own values.
 
 The plugin provides a long-lived MCP server, who/read/write/wall skills,
 and an always-on five-minute mail polling rule. Its self-contained SessionStart
@@ -504,32 +497,18 @@ creates missing local team configuration and Devin identity records in
 created files from Git without overwriting existing configuration. It
 does not run `biff enable` or change repository enablement policy.
 
-### Codex, OpenCode and other MCP clients
+### Other clients
 
-Biff identifies the caller of every tool call from a `_caller` argument that
-Claude Code's PreToolUse hook stamps. A client with no such hook (Codex,
-OpenCode) has nothing to stamp, so `biff mcp` refuses its calls as unidentified.
-Launch the server with `--user` (biff 1.24.0 or newer) to bind calls that carry
-no `_caller` to that identity; a call that carries a valid `_caller` keeps it,
-and a malformed one is still refused:
+For Codex or another shell-capable agent, use `biff who`, `biff write`
+and `biff read`. Remove old `biff mcp` entries. A host integrating directly
+over HTTP must send its own session ID and checkout on each call. Never
+assign one fixed session ID to a shared OpenCode server.
 
-```toml
-# ~/.codex/config.toml
-[mcp_servers.biff]
-command = "biff"
-args = ["mcp", "--user", "codex"]
-```
-
-The OpenCode form below needs OpenCode 1.19.0 or newer: 1.18.0 rejects the
-`mcp.servers` layout.
-
-```json
-{"mcp": {"servers": {"biff": {"type": "local", "command": ["biff", "mcp", "--user", "opencode"]}}}}
-```
-
-Only an explicit `--user` on a stdio launch relaxes the refusal. The Claude
-Code plugin passes none, so its server still refuses an unstamped call.
-`--user` names the biff identity, so pick a handle that no other agent uses.
+The Claude Code plugin runs `mcp-proxy --config biff`. Install a proxy build
+with Biff discovery and one-use authentication tickets before enabling the
+plugin. Start the updated daemon first. The proxy reads the private run
+directory at `~/.punt-labs/biff/run/`. Check `biff daemon status` if the
+plugin cannot connect. See [daemon interfaces](docs/design/tool-architecture.md).
 
 ## Channels (Claude Code)
 

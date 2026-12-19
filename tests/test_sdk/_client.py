@@ -36,6 +36,7 @@ from claude_agent_sdk import (
 )
 
 from biff.testing import Transcript
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from claude_agent_sdk import Message
@@ -89,7 +90,7 @@ def _make_options(
 ) -> ClaudeAgentOptions:
     """Build ClaudeAgentOptions with biff as an MCP server.
 
-    Every user shares *home* and *repo*, so every ``biff mcp`` reaches the one
+    Every user shares *home* and *repo*, so every stdio host reaches the one
     biffd that runs under *home*.
     """
 
@@ -100,7 +101,7 @@ def _make_options(
                 # The server gets only the environment named here, so the
                 # provider key (for Claude only, never biff) stays out of it.
                 "command": sys.executable,
-                "args": ["-m", "biff", "mcp", "--user", user],
+                "args": [STDIO_SCRIPT, "--user", user],
                 "env": {"HOME": str(home), "PUNT_TELEMETRY": "off"},
             },
         },

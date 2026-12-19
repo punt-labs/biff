@@ -37,7 +37,7 @@ now** (section C).
 ### A. `/biff-dev:read-dev <duration>` — start polling every `<duration>`
 
 1. Call `mcp__plugin_biff-dev_tty__set_poll_interval` with `interval` set to
-   `<duration>` — this sets the server-side poll cadence.
+   `<duration>` to save the requested interval. The cron job runs the checks.
 2. Delete every existing `/biff-dev:read-dev` auto-poll cron job (see "Managing
    the cron job" below). This must happen **before** creating the new job, so two
    back-to-back `/biff-dev:read-dev 10m` calls leave exactly one cron job, not
@@ -69,7 +69,7 @@ now** (section C).
 Trigger when `$ARGUMENTS` is `n`, `off`, or `stop`.
 
 1. Call `mcp__plugin_biff-dev_tty__set_poll_interval` with `interval` set to
-   `n` — this disables the server-side poll cadence.
+   `n` to turn off mail nudges immediately.
 2. Delete every existing `/biff-dev:read-dev` auto-poll cron job (see "Managing
    the cron job" below).
 3. Confirm in one line: polling disabled and the loop job removed. Do NOT fall

@@ -1,4 +1,4 @@
-"""``biff doctor``'s channel check against a real channel-mode ``biff mcp`` (DES-087).
+"""``biff doctor``'s channel check against a channel-mode stdio host (DES-087).
 
 The server runs as a subprocess over a real NATS server.  Doctor's check sends
 its request, the server sends one channel event, the test plays the model by

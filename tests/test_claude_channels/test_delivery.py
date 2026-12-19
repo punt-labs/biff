@@ -8,15 +8,19 @@ and ``biff.log`` must record it.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
+import subprocess
+import tempfile
+import time
 from collections.abc import Iterator
 
 import pytest
 
 from tests.test_claude_channels.launches import LAUNCHES, select_launches
-from tests.test_claude_channels.rig import SENDER, ChannelRig, channel_rig
+from tests.test_claude_channels.rig import SENDER, ChannelRig, Launch, channel_rig
 
 pytestmark = pytest.mark.claude_channels
 
@@ -34,18 +38,79 @@ def _requested_launches() -> list[object]:
     return list(names)
 
 
+@pytest.fixture
+def private_nats() -> Iterator[str]:
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as log:
+        proc = subprocess.Popen(  # noqa: S603
+            [  # noqa: S607
+                "nats-server",
+                "-a",
+                "127.0.0.1",
+                "-p",
+                "-1",
+                "-js",
+                "-sd",
+                directory,
+            ],
+            cwd=directory,
+            env={"HOME": directory, "PATH": os.environ["PATH"]},
+            stderr=log,
+        )
+        try:
+            for _ in range(100):
+                text = os.pread(log.fileno(), 65536, 0).decode()
+                match = re.search(
+                    r"Listening for client connections on 127.0.0.1:(\d+)", text
+                )
+                if match and "Server is ready" in text:
+                    yield f"nats://127.0.0.1:{match[1]}"
+                    return
+                time.sleep(0.05)
+            pytest.fail("NATS startup failed")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
 @pytest.fixture(scope="module", params=_requested_launches())
-def rig(request: pytest.FixtureRequest) -> Iterator[ChannelRig]:
-    """A Claude Code session started with one launch, past its handshake."""
+def launch(request: pytest.FixtureRequest) -> Launch:
     if request.param not in LAUNCHES:
         pytest.fail(str(request.param), pytrace=False)
-    for tool in ("tmux", "claude"):
+    for tool in ("tmux", "claude", "mcp-proxy", "nats-server"):
         if shutil.which(tool) is None:
             pytest.skip(f"{tool} is not on PATH")
-    nats_url: str = request.getfixturevalue("nats_server")
-    with channel_rig(LAUNCHES[request.param], nats_url) as rig:
+    return LAUNCHES[request.param]
+
+
+@pytest.fixture
+def rig(launch: Launch, private_nats: str) -> Iterator[ChannelRig]:
+    """An unacknowledged notice in one test must not block the next test."""
+    with channel_rig(launch, private_nats) as rig:
         rig.start_receiver()
         yield rig
+
+
+@pytest.mark.parametrize("declare_pid", [False, True], ids=["native", "declared-pid"])
+def test_two_sessions(
+    launch: Launch,
+    private_nats: str,
+    *,
+    declare_pid: bool,
+) -> None:
+    with channel_rig(launch, private_nats) as pair:
+        expected: dict[str, str] = {}
+        for name in ("first", "second"):
+            pair.start_receiver(name, declare_pid=declare_pid)
+            active = pair.connections()
+            (session,) = active.keys() - expected.keys()
+            expected[session] = pair.pane_pid()
+        logging.getLogger(__name__).info("X-Biff-Session to X-Biff-Run: %s", active)
+        assert active.keys() == expected.keys()
+        assert len(active) == 2
+        assert pair.log_text().count("client=claude-code/") >= 2
+        # Only a hook declares the run. The MCP process can inherit the
+        # outer Claude's PID, which must never replace this session's run.
+        assert all(run is None for run in active.values())
 
 
 def _logged(rig: ChannelRig, kind: str) -> bool:
@@ -63,18 +128,22 @@ class TestChannelDelivery:
     def test_mail_event_shows_in_the_pane(self, rig: ChannelRig) -> None:
         rig.send_mail("channel mail probe")
 
-        pane = rig.wait_for_pane(r"Call read_messages: \d+ unread")
+        pane = rig.wait_for_pane(r"Call read_messages: new biff mail")
+        assert "channel mail probe" not in pane
         assert "call read_messages now" not in pane, "the nudge hook was not silenced"
         assert _logged(rig, "mail"), rig.log_text()
 
     def test_wall_event_shows_in_the_pane(self, rig: ChannelRig) -> None:
         rig.post_wall("channel wall probe")
 
-        rig.wait_for_pane(rf"Call wall: new wall from {SENDER}")
+        pane = rig.wait_for_pane(r"Call wall: new wall")
+        assert f"new wall from {SENDER}" not in pane
+        assert "channel wall probe" not in pane
         assert _logged(rig, "wall"), rig.log_text()
 
     def test_talk_invite_event_shows_in_the_pane(self, rig: ChannelRig) -> None:
         rig.invite_to_talk("channel talk probe")
 
-        rig.wait_for_pane(rf"Call talk_read: talk invite from {SENDER}")
+        pane = rig.wait_for_pane(r"Call talk_read: talk invite")
+        assert f"invite from {SENDER}" not in pane and "channel talk probe" not in pane
         assert _logged(rig, "talk_invite"), rig.log_text()

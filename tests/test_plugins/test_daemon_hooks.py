@@ -1,0 +1,228 @@
+"""Exercise the HTTP hook operations and the plugin's proxy arguments."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from biff.claude_code.daemon_hooks import run_hook
+from biff.client.session_handle import SessionHandleStore
+from biff.wire.run_dir import RunDir
+from biff.wire.session_routing import SessionRouting
+from tests.test_daemon.conftest import Harness
+from tests.test_plugins.hook_proxy import proxy_path
+from tests.test_session_init_hook import _HOOKS, _repo
+
+
+async def test_lifecycle_preserves_the_resumed_run(
+    checkout: Path,
+    daemon_harness: Harness,
+) -> None:
+    handles = SessionHandleStore(Path.home() / ".punt-labs/biff/sessions")
+    routing = SessionRouting("test-session")
+    start: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": routing.session_id,
+        "claude_pid": "11",
+    }
+    resume = {**start, "claude_pid": "22"}
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    output = await run_hook("session-start", start)
+    assert "could not open" not in output
+    assert handles.read_run(routing) == "11"
+    assert '"deny"' in await run_hook("pre-tool-use", start)
+    await run_hook("session-resume", resume)
+    await run_hook("session-end", start)
+    assert handles.read_run(routing) == "22"
+    await run_hook("session-end", resume)
+    assert handles.read(routing) is None
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    repo, markers = _repo(tmp_path)
+    (markers / "enabled").touch()
+    return repo
+
+
+async def test_auto_mode_preserves_reviewed_main_input() -> None:
+    data: dict[str, object] = {
+        "tool_name": "mcp__tty__read_messages",
+        "session_id": "s",
+        "tool_input": {},
+        "claude_pid": "11",
+        "permission_mode": "auto",
+    }
+    assert not await run_hook("pre-tool-stamp", data)
+    sub = await run_hook("pre-tool-stamp", {**data, "agent_id": "child"})
+    assert '"agent_id": "child"' in sub
+    forged = {**data, "tool_input": {"_caller": {"session_id": "other"}}}
+    assert "other" not in await run_hook("pre-tool-stamp", forged)
+    assert '"deny"' in await run_hook("pre-tool-stamp", {**data, "session_id": ""})
+
+
+async def test_concurrent_stamps_use_declared_run_only(checkout: Path) -> None:
+    cwd, env = Path.cwd(), dict(os.environ)
+    data: dict[str, object] = {
+        "tool_name": "mcp__tty__who",
+        "session_id": "s",
+        "tool_input": {},
+        "cwd": str(checkout),
+    }
+    results = await asyncio.gather(
+        *(
+            run_hook("pre-tool-stamp", {**data, "claude_pid": pid})
+            for pid in ("11", "22")
+        )
+    )
+    for pid, text in zip(("11", "22"), results, strict=True):
+        caller = {"session_id": "s", "agent_id": pid}
+        body = {"hookEventName": "PreToolUse", "updatedInput": {"_caller": caller}}
+        assert text == json.dumps({"hookSpecificOutput": body}) + "\n"
+    assert '"deny"' in await run_hook("pre-tool-stamp", data)
+    assert (Path.cwd(), dict(os.environ)) == (cwd, env)
+
+
+async def test_checkout_is_selected_by_payload(checkout: Path) -> None:
+    data: dict[str, object] = {"cwd": str(checkout)}
+    assert "PreCompact" in await run_hook("pre-compact", data)
+    assert await run_hook("pre-compact", {"cwd": str(checkout.parent)}) == ""
+    assert await run_hook("post-pr", data) == ""
+    assert "no usable session id" in await run_hook("session-start", data)
+    assert "session resumed" in await run_hook("session-resume", data)
+    assert await run_hook("session-end", data) == ""
+    with pytest.raises(ValueError, match="Unknown"):
+        await run_hook("other", data)
+
+
+async def test_daemon_does_not_require_cli_on_service_path(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PATH", str(checkout))
+    assert "PreCompact" in await run_hook("pre-compact", {"cwd": str(checkout)})
+
+
+async def test_nudge_stamps_activity_and_deduplicates(checkout: Path) -> None:
+    directory = Path.home() / ".punt-labs/biff/unread"
+    directory.mkdir(parents=True)
+    (directory / "s.json").write_text('{"count": 2, "server_pid": 1}')
+    (directory / "s.polling").write_text("True")
+    data: dict[str, object] = {
+        "cwd": str(checkout),
+        "hook_event_name": "PostToolUse",
+        "session_id": "s",
+    }
+    stamp = directory / "s.active"
+    result = await run_hook(
+        "unread-nudge", {**data, "tool_name": "mcp__tty__read_messages"}
+    )
+    assert "2 unread biff messages" in result
+    assert not stamp.exists()
+    assert await run_hook("unread-nudge", data) == ""
+    assert stamp.exists()
+    assert (directory / "s.nudged").read_text() == "1:2"
+    (directory / "s.polling").write_text("False")
+    assert await run_hook("unread-nudge", data) == ""
+    assert not (directory / "s.nudged").exists()
+
+
+async def test_panel_output_matches_jq() -> None:
+    text = "Plan:\nMore text"
+    data: dict[str, object] = {
+        "tool_name": "mcp__tty__plan",
+        "tool_response": [{"text": json.dumps({"result": text})}],
+    }
+    output = {
+        "hookEventName": "PostToolUse",
+        "updatedMCPToolOutput": "Plan:",
+        "additionalContext": text,
+    }
+    assert (
+        await run_hook("suppress-output", data)
+        == json.dumps({"hookSpecificOutput": output}, indent=2) + "\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("script", "tool", "args", "tracker"),
+    [
+        ("post-bash", "Bash", {"command": "bd update probe-otl --claim"}, "beads"),
+        (
+            "post-claim",
+            "mcp__Linear__save_issue",
+            {"id": "PL-1", "state": "In Progress"},
+            "Linear",
+        ),
+    ],
+)
+def test_claim_context_through_plugin(
+    checkout: Path,
+    script: str,
+    tool: str,
+    args: dict[str, str],
+    tracker: str,
+) -> None:
+    payload = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": tool,
+        "tool_input": args,
+        "cwd": str(checkout),
+    }
+    result = subprocess.run(  # noqa: S603
+        [_HOOKS / f"{script}.sh"],
+        cwd=checkout,
+        env={**os.environ, "PATH": proxy_path(Path.home())},
+        check=True,
+        text=True,
+        input=json.dumps(payload),
+        capture_output=True,
+    )
+    assert (
+        tracker in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("script", "event"),
+    [
+        ("post-bash", "post-bash"),
+        ("post-claim", "post-claim"),
+        ("pr-announce", "post-pr"),
+        ("pre-compact", "pre-compact"),
+        ("pre-tool-gate", "pre-tool-use"),
+        ("pre-tool-stamp", "pre-tool-stamp"),
+        ("session-init", "session-start"),
+        ("session-resume", "session-resume"),
+        ("unread-nudge", "unread-nudge"),
+        ("suppress-output", "suppress-output"),
+    ],
+)
+def test_proxy(checkout: Path, script: str, event: str) -> None:
+    proxy = checkout / "mcp-proxy"
+    proxy.write_text('#!/bin/sh\necho "$@"\ncat\n')
+    proxy.chmod(0o755)
+    env = {**os.environ, "PATH": f"{checkout}:{os.environ['PATH']}"}
+
+    def invoke() -> str:
+        return subprocess.run(  # noqa: S603
+            [_HOOKS / f"{script}.sh"],
+            cwd=checkout,
+            env=env,
+            check=True,
+            text=True,
+            input='{"raw": true}',
+            capture_output=True,
+        ).stdout
+
+    assert invoke() == f'--config biff --hook {event}\n{{"raw": true}}'
+    (Path.home() / ".punt-hooks-kill").touch()
+    assert invoke() == ""

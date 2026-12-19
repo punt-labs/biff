@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
@@ -32,7 +33,8 @@ class Acknowledgements:
     unread (or held in the session's outbox), to be served again.
     """
 
-    __slots__ = ("_pending",)
+    __slots__ = ("_lock", "_pending")
+    _lock: asyncio.Lock
 
     _pending: dict[int, Acknowledge]
 
@@ -40,6 +42,7 @@ class Acknowledgements:
         """Create a connection's empty set of unconfirmed replies."""
         self = super().__new__(cls)
         self._pending = {}
+        self._lock = asyncio.Lock()
         return self
 
     def __len__(self) -> int:
@@ -67,8 +70,11 @@ class Acknowledgements:
 
     async def confirm(self, request_id: int) -> None:
         """Run the acknowledgement of *request_id*, once; an unknown id is logged."""
-        acknowledge = self._pending.pop(request_id, None)
-        if acknowledge is None:
-            logger.warning("ack for request %d, which waits for none", request_id)
-            return
-        await acknowledge()
+        async with self._lock:
+            acknowledge = self._pending.get(request_id)
+            if acknowledge is None:
+                logger.warning("ack for request %d, which waits for none", request_id)
+                return
+            await acknowledge()
+            if self._pending.get(request_id) is acknowledge:
+                self.forget(request_id)

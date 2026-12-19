@@ -11,22 +11,22 @@ import asyncio
 from typing import TYPE_CHECKING, cast, override
 
 import pytest
+from starlette.responses import Response
 
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError, RequestTimeoutError
 from biff.client.identity import ClientIdentity
-from biff.daemon.operations.wire import Wire
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import Reply
-from biff.wire.frames import Frames
 from tests.test_daemon.consuming import ConsumingRelay
+from tests.test_daemon.lost_response import drop_read_reply
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.wire.frame_proof import Proof
-    from biff.wire.frames import AnyFrame, Event
+    from starlette.types import Receive, Scope, Send
+
     from biff.wire.models import Message, UnreadSummary
     from tests.test_daemon.conftest import Harness
 
@@ -120,11 +120,8 @@ async def test_mail_held_in_the_outbox_is_in_a_reconnecting_clients_unread_count
     for n in range(3):
         await eric.request("write", to="kai", message=f"held {n}")
 
-    async def failing_send(_wire: object, _frame: object) -> bool:
-        return False  # the connection went away before the reply left
-
     with monkeypatch.context() as patch:
-        patch.setattr(Wire, "send", failing_send)
+        drop_read_reply(patch)
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(kai.request("read"), 0.3)
     reconnected = await harness.connect("s-kai", "kai")
@@ -155,40 +152,33 @@ async def test_a_reply_the_client_gave_up_on_does_not_consume_the_mail(
     harness.factory.relay_type = relay_type
     carried: list[Reply] = []
     written = asyncio.Event()
-    send = Wire.send
+    send_response = Response.__call__
+    confirmations: list[str] = []
 
-    async def recording_send(wire: Wire, frame: Reply | Event | Proof) -> bool:
-        sent = await send(wire, frame)
-        if sent and isinstance(frame, Reply) and frame.needs_ack:
-            carried.append(frame)  # a success reply that carries mail
+    async def recording_send(
+        response: Response, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        await send_response(response, scope, receive, send)
+        if scope["path"].startswith("/acks/"):
+            confirmations.append(scope["path"])
+        if scope["path"] == "/commands/read":
+            carried.append(Reply.model_validate_json(bytes(response.body)))
             written.set()
-        return sent
-
-    decode = Frames.decode
-    reader_took = asyncio.Event()
-
-    def recording_decode(text: str) -> AnyFrame:
-        frame = decode(text)
-        if isinstance(frame, Reply) and carried and frame.id == carried[0].id:
-            reader_took.set()  # the client reader has this frame in hand
-        return frame
 
     kai = await _short_patience_client(harness, 0.1)
     eric = await harness.connect("s-eric", "eric")
     await eric.request("write", to="kai", message="do not lose me")
     monkeypatch.setattr(relay_type, "delay", 0.25)
-    monkeypatch.setattr(Wire, "send", recording_send)
-    monkeypatch.setattr(Frames, "decode", staticmethod(recording_decode))
+    monkeypatch.setattr(Response, "__call__", recording_send)
     with pytest.raises(RequestTimeoutError):
         await kai.request("read")  # the daemon replies after the client left
     await asyncio.wait_for(written.wait(), _WAIT)  # the late reply was written
     assert _bodies(carried[0].result) == ["do not lose me"]
-    await asyncio.wait_for(reader_took.wait(), _WAIT)
+    assert carried[0].needs_ack
+    assert confirmations == []
     monkeypatch.setattr(relay_type, "delay", 0.0)
-    # The daemon finishes an ack before it dispatches the next frame of the
-    # connection, so an ack the reader sent for the abandoned reply is handled
-    # before this read runs.
     assert _bodies(await kai.request("read")) == ["do not lose me"]
+    assert len(confirmations) == 1
 
 
 @pytest.mark.parametrize("harness", [0.5], indirect=True)

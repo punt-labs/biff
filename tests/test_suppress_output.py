@@ -23,6 +23,7 @@ from biff.relay import LocalRelay
 from biff.wire.formatting import format_talk_echo, format_who
 from biff.wire.models import BiffConfig, UserSession, WallPost
 from biff.wire.wall_format import format_wall_confirmation
+from tests.test_plugins.hook_proxy import proxy_path
 
 HOOK = str(
     Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "suppress-output.sh"
@@ -48,7 +49,7 @@ def _run_hook(tool_name: str, tool_response: str) -> dict[str, object]:
             capture_output=True,
             text=True,
             timeout=5,
-            env={**os.environ, "HOME": home},
+            env={**os.environ, "HOME": home, "PATH": proxy_path(Path(home))},
         )
     assert result.returncode == 0, f"Hook failed: {result.stderr}"
     return json.loads(result.stdout)  # type: ignore[no-any-return]

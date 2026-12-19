@@ -76,16 +76,20 @@ class StartupWarning:
 
     @classmethod
     def add_to(
-        cls, output: dict[str, object], data: dict[str, object]
+        cls,
+        output: dict[str, object],
+        data: dict[str, object],
+        env: Mapping[str, str] | None = None,
     ) -> dict[str, object]:
         """Return SessionStart *output* with this machine's warning added."""
         once: Callable[[], bool] | None = None
         try:
-            once = WarningClaim.for_hook(os.environ, data).take
+            once = WarningClaim.for_hook(os.environ if env is None else env, data).take
         except (OSError, RuntimeError):
             # RuntimeError: Path.home() cannot find a home directory.
             logger.warning("warning claim unavailable", exc_info=True)
-        return cls.for_machine().apply(output, data, once)
+        warning = cls.for_machine() if env is None else cls.for_machine(env)
+        return warning.apply(output, data, once)
 
     def apply(
         self,

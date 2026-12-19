@@ -1,38 +1,38 @@
-"""The biffd listener: a loopback WebSocket plus an unauthenticated ``/health``."""
+"""The per-user Biff service and its loopback listener."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import signal
 import time
 from dataclasses import dataclass
-from http import HTTPStatus
 from importlib.metadata import version as pkg_version
 from itertools import count
 from typing import TYPE_CHECKING, Self, final
 
+from starlette.responses import JSONResponse
+
 from biff.daemon.domain.tasks import spawn_supervised
-from biff.daemon.operations.connection import ConnectionHandler
 from biff.daemon.operations.core import DaemonCore
 from biff.daemon.operations.handback import Handback
 from biff.daemon.operations.methods import Methods
 from biff.daemon.operations.periodic_sweep import PeriodicSweep
 from biff.daemon.operations.session_registrar import SessionRegistrar
 from biff.daemon.operations.session_restore import SessionRestore
+from biff.daemon.rest.listener import Listener
 from biff.daemon.stores.relay_wiring import RelayWiring
 from biff.wire.relay_seed import NO_RELAY_SETTINGS, RelaySeed
 
 if TYPE_CHECKING:
-    from websockets.asyncio.server import Server, ServerConnection
-    from websockets.http11 import Request, Response
+    from starlette.requests import Request
 
     from biff.daemon.operations.relays import RelayFactory
     from biff.daemon.operations.resolver import SessionResolver
     from biff.daemon.operations.sessions import SessionStatus
     from biff.daemon.operations.spill import Spill
+    from biff.daemon.rest.listener import Extensions
     from biff.wire.run_dir import RunDir
     from biff.wire.session_store import CliSessionStore
 
@@ -91,6 +91,12 @@ class BiffDaemon:
         org_refresh_interval: float = ORG_REFRESH_SECONDS
         session_sweep_interval: float = SESSION_SWEEP_SECONDS
 
+        def pace(self) -> SessionRegistrar.Pace:
+            """Select the two intervals used by live sessions."""
+            return SessionRegistrar.Pace(
+                heartbeat=self.heartbeat_interval, org_refresh=self.org_refresh_interval
+            )
+
     __slots__ = (
         "_core",
         "_port",
@@ -112,7 +118,7 @@ class BiffDaemon:
     _spill: Spill
     _spill_task: asyncio.Task[None] | None
     _seed_note: str
-    _server: Server | None
+    _server: Listener | None
     _started: float
     _sweeper: PeriodicSweep
     _wiring: RelayWiring
@@ -137,20 +143,13 @@ class BiffDaemon:
         self = super().__new__(cls)
         self._run_dir = run_dir
         self._port = port
-        relay_seed = relays.relay_seed
-        wiring = RelayWiring(relays.resolver, relays.relay_factory, relay_seed)
+        wiring = RelayWiring(relays.resolver, relays.relay_factory, relays.relay_seed)
         self._wiring = wiring
         resolver = wiring.resolver()
         pool = wiring.pool()
         records = wiring.records(sessions.root.parent / "harness-sessions")
         spill = wiring.spill(sessions.root.parent, run_dir.path)
-        live = SessionRegistrar.table(
-            SessionRegistrar.Pace(
-                heartbeat=timings.heartbeat_interval,
-                org_refresh=timings.org_refresh_interval,
-            ),
-            records,
-        )
+        live = SessionRegistrar.table(timings.pace(), records)
         self._core = DaemonCore(
             resolver=resolver,
             pool=pool,
@@ -165,7 +164,7 @@ class BiffDaemon:
             poll_interval=timings.poll_interval,
             attach_timeout=timings.attach_timeout,
             request_timeout=timings.request_timeout,
-            relay_seed=relay_seed,
+            relay_seed=relays.relay_seed,
         )
         self._restore = SessionRestore(records, self._core)
         self._spill = spill
@@ -193,14 +192,14 @@ class BiffDaemon:
             set_aside=self._spill.set_aside(),
         )
 
-    async def start(self) -> None:
+    async def start(self, extensions: Extensions | None = None) -> None:
         """Create the token, bind the loopback listener and record its port."""
         await self._spill.resume(self._core)  # mail the last stop could not file
         self._spill_task = spawn_supervised(
             self._spill.keep_filing(self._core), "spill retry"
         )
         try:
-            await self._listen()
+            await self._listen(extensions)
         except BaseException:
             # A start that fails leaves nothing running: stop() is not called.
             refiling, self._spill_task = self._spill_task, None
@@ -208,17 +207,15 @@ class BiffDaemon:
             await asyncio.gather(refiling, return_exceptions=True)
             raise
 
-    async def _listen(self) -> None:
+    async def _listen(self, extensions: Extensions | None) -> None:
         """Restore the sessions, bind the listener and record its port."""
         await self._restore.run()
-        handler = ConnectionHandler(self._run_dir.ensure_token(), self._core)
+        listener = Listener(self._core, self._run_dir.ensure_token(), extensions)
         self._seed_note = self._wiring.note_seed(self._run_dir.path / "relay-seed")
         if self._seed_note:
             logger.warning("biffd %s", self._seed_note)
-        self._server = await ConnectionHandler.listen(
-            handler, _LOOPBACK, self._port, self._process_request
-        )
-        self._port = self._server.sockets[0].getsockname()[1]
+        self._port = await listener.start(self._port, self._health)
+        self._server = listener
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
         self._sweeper.start()
@@ -249,7 +246,7 @@ class BiffDaemon:
                 self._run_dir.remove_port(owned_by=self._port)
 
     @staticmethod
-    async def _wait_closed(server: Server) -> None:
+    async def _wait_closed(server: Listener) -> None:
         """Wait for the listener's connections to close, for a bounded time.
 
         A request in flight can hold the listener for its own timeout; the
@@ -264,7 +261,7 @@ class BiffDaemon:
                 Handback.CLOSE_SECONDS,
             )
 
-    async def run_foreground(self) -> None:
+    async def run_foreground(self, extensions: Extensions | None = None) -> None:
         """Serve until SIGINT or SIGTERM, then shut down cleanly.
 
         A clean stop removes the port file; a crash leaves it, and the next
@@ -274,7 +271,7 @@ class BiffDaemon:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, self._request_stop, sig, stop)
-        await self.start()
+        await self.start(extensions)
         try:
             await stop.wait()
         finally:
@@ -286,23 +283,14 @@ class BiffDaemon:
         logger.info("biffd stopping: signal=%s pid=%d", sig.name, os.getpid())
         stop.set()
 
-    def _process_request(
-        self, connection: ServerConnection, request: Request
-    ) -> Response | None:
-        """Answer ``/health``; refuse every other path but the WebSocket root."""
-        if request.path == "/health":
-            body = {
+    async def _health(self, _request: Request) -> JSONResponse:
+        """Report service health without opening a session."""
+        return JSONResponse(
+            {
                 "version": pkg_version("punt-biff-daemon"),
                 "uptime_seconds": round(time.monotonic() - self._started, 3),
                 "pid": os.getpid(),
                 "relay_seed": self._core.relay_seed.describe(),
                 "relay_seed_note": self._seed_note,
             }
-            response = connection.respond(HTTPStatus.OK, json.dumps(body))
-            # respond() stamps text/plain; setting would add a second header.
-            del response.headers["Content-Type"]
-            response.headers["Content-Type"] = "application/json"
-            return response
-        if request.path != "/":
-            return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-        return None
+        )

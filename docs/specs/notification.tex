@@ -34,6 +34,13 @@
 \section{Introduction}
 %%----------------------------------------------------------------------
 
+\paragraph{Daemon protocol (PL-2068).}
+Section~\ref{sec:daemon-events} governs the events WebSocket and supersedes
+the description-change delivery path throughout this document. The earlier
+transport model below preserves the failure traces for that path. The
+arrival, talk and status file models still describe their respective state.
+
+\paragraph{Legacy delivery.}
 Biff's push notification system delivers real-time updates (wall
 broadcasts and talk messages) to Claude~Code's status bar through two
 independent channels: the MCP protocol (fast, tool-list-changed
@@ -6635,5 +6642,48 @@ no capture has happened, and the second fails because nothing has
 connected yet.  A \emph{mid-session} loss of $session$, by contrast,
 does not block a repeat $EnsureConnected$---the second disjunct now
 holds, correctly, since the connection itself was never the problem.
+
+\section{Daemon events and REST reads}
+\label{sec:daemon-events}
+
+Biffd sends a snapshot on subscription, then a numbered notice for each
+observable change for the retained watcher. A notice identifies the kind of
+arrival and its sequence number. A watcher idle for an hour starts from a new
+snapshot. Offline arrivals are inferred from unread count and high-water mark.
+No sender, message text, wall body or talk content is representable in
+the notice. The number identifies one change within a session run. A
+resend uses the same number and kind. Zero is reserved for the initial
+empty snapshot. The snapshot revision below abstracts the read-only
+arrivals view of \texttt{notification-mail-event.tex}.
+
+\begin{zed}
+  Notice == \nat_1 \cross EventKind \\
+  SnapshotRevision == \nat
+\end{zed}
+
+\begin{zed}
+  EventCursor == \{ revision : SnapshotRevision; lastAck, lastSent : \nat; \\
+  \t1 outstanding : \finset Notice | \\
+  \t1 lastAck \leq lastSent \land lastSent \leq revision \land \\
+  \t1 lastSent \leq lastAck + 1 \land \\
+  \t1 \# outstanding = lastSent - lastAck \land \\
+  \t1 \dom outstanding \subseteq \{lastSent\} \\
+  \t1 @ (revision, lastAck, lastSent, outstanding) \}
+\end{zed}
+
+The executable projection in \texttt{notification-events.tex} checks
+the cursor independently of the legacy transport state space. For each
+client, $revision$ is the length of $history$, $lastAck$ is $acknowledged$
+and $lastSent$ is $sent$. The outstanding set is empty when both cursors
+agree; otherwise it contains $(sent, history~sent)$. The four kinds in
+order correspond to $kMail$, $kWall$, $kTalkInvite$ and $kTalkMsg$.
+
+Biffd checks the session's acceptance setting and rate budget on every
+send, including retries. Acknowledging a notice only advances that
+client's cursor; it never marks messages read. The client retrieves
+content via REST (\texttt{biffd-rest.tex}). Claude Code receives a channel
+notification. A client without push polls the same arrivals view. Neither
+path edits tool descriptions or signals arrivals with
+\texttt{tools/list\_changed}.
 
 \end{document}

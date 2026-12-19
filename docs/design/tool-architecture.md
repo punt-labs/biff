@@ -6,9 +6,9 @@ This document applies the Punt Labs tool architecture
 (`punt-kit/docs/designs/tool-architecture.md`) to biff. It says how biff runs
 and how its code is laid out once biff follows that design.
 [package-structure.md](package-structure.md) describes the layout the checks
-enforce until the code is split. [biffd.md](biffd.md) describes biffd as it is
-built: `biff mcp` is still the per-session MCP client there, and biffd does not
-yet serve MCP itself.
+enforce. [biffd.md](biffd.md) describes the implemented loopback interfaces.
+Biffd hosts MCP, commands, hooks and events. The Rust client, remote
+connections and mutual TLS below are targets.
 
 ## 1. Terms
 

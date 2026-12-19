@@ -1,6 +1,6 @@
 """Closing one daemon-transport MCP server leaves the session biffd holds.
 
-Two real ``biff mcp`` servers share a repository and a real biffd.  A server that
+Two stdio hosts share a repository and a real biffd.  A server that
 exits must not delete the presence row of its session, and must not leave a
 sentinel behind for another process to turn into a delete.
 """
@@ -24,6 +24,7 @@ from biff.wire.models import WallPost
 from biff.wire.session_routing import SessionRouting
 from biff.wire.unread import read_session_unread
 from tests._biffd_guard import with_token
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -60,7 +61,7 @@ def _server(home: Path, repo: Path, relay_url: str) -> StdioTransport:
     # the default.
     return StdioTransport(
         command=sys.executable,
-        args=["-m", "biff", "mcp", "--user", "kai"],
+        args=[STDIO_SCRIPT, "--user", "kai"],
         env=with_token(
             {
                 "HOME": str(home),
@@ -97,13 +98,13 @@ class _Exiting(Protocol):
 
 
 def _servers() -> set[psutil.Process]:
-    """The ``biff mcp`` processes this test started."""
+    """The stdio hosts this test started."""
     mine = psutil.Process().children(recursive=True)
-    return {p for p in mine if "mcp" in p.cmdline() and "biff" in p.cmdline()}
+    return {p for p in mine if STDIO_SCRIPT in p.cmdline()}
 
 
 def _the_new_server(others: set[psutil.Process]) -> _Exiting:
-    """The one ``biff mcp`` process started since *others* was listed."""
+    """The one stdio host started since *others* was listed."""
     (found,) = _servers() - others
     return found
 

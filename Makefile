@@ -115,7 +115,7 @@ coverage-ci: ## Test line and branch coverage with a CI XML report
 
 # The docstring scan names every distribution source tree, so a removed or renamed package fails
 # the scan instead of dropping out of a glob.
-PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src packages/punt-biff-client/src packages/punt-biff-daemon/src packages/punt-biff-harness/src packages/punt-biff-mcp/src packages/punt-biff-testing/src packages/punt-biff-wire/src
+PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src packages/punt-biff-client/src packages/punt-biff-daemon/src packages/punt-biff-harness/src packages/punt-biff-testing/src packages/punt-biff-wire/src
 
 lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .

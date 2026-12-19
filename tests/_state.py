@@ -6,7 +6,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict, Unpack
 
-from biff.cli.runtime import CliInvocation
 from biff.commands.cli_display import status_display
 from biff.commands.yaml_config_files import YamlConfigFiles
 from biff.mcp.channel_emitter import ChannelEmitter
@@ -15,6 +14,7 @@ from biff.mcp.state import ServerState
 from biff.mcp.state_factory import StateBlueprint
 from biff.wire.models import BiffConfig
 from biff.wire.tty import build_session_key
+from tests._stdio import repo_toggle
 
 
 class StateFields(TypedDict, total=False):
@@ -41,7 +41,7 @@ def create_state(config: BiffConfig, **fields: Unpack[StateFields]) -> ServerSta
     """
     state = StateBlueprint(
         config,
-        CliInvocation.repo_toggle(),
+        repo_toggle(),
         YamlConfigFiles(),
         status_display(),
         **fields,

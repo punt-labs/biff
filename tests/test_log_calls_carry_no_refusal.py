@@ -220,9 +220,9 @@ _ALLOWED: dict[_Key, str] = {
         "message: ForegroundHook.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
     (
-        "claude_code/_hook_dispatch.py",
-        "_run_detached",
-        "message: ForegroundHook.failure_location(exc)",
+        "claude_code/_hook_foreground.py",
+        "ForegroundHook.session_cleanup",
+        "message: cls.failure_location(exc)",
     ): ("failure_location gives the place, never the text"),
     (
         "claude_code/_hook_foreground.py",

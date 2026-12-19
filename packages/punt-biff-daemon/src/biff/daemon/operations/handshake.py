@@ -54,7 +54,7 @@ class ServerHandshake:
         self._core = core
         return self
 
-    async def authenticate(self, wire: Wire) -> Attachment:
+    async def authenticate(self, wire: Wire, *, binding: str = "") -> Attachment:
         """Prove the token, read the hello; return the attachment.
 
         The daemon nonce is made here and lives only in this call, so a MAC is
@@ -89,7 +89,14 @@ class ServerHandshake:
             "session_key": attachment.session.context.session_key,
             "relay_seed": self._core.relay_seed.describe(),
         }
-        await wire.send(Reply(id=_HELLO_ID, result=result))
+        if binding:
+            result["binding"] = binding
+        try:
+            if not await wire.send(Reply(id=_HELLO_ID, result=result)):
+                raise HandshakeRefusedError("client left before the hello reply")
+        except BaseException:
+            self._core.sessions.release(attachment)
+            raise
         return attachment
 
     @staticmethod

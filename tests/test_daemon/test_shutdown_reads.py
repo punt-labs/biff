@@ -411,7 +411,7 @@ async def test_a_listener_that_never_closes_does_not_hold_back_the_hand_back(
     async def never(_self: object) -> None:
         await asyncio.Event().wait()
 
-    monkeypatch.setattr("websockets.asyncio.server.Server.wait_closed", never)
+    monkeypatch.setattr("biff.daemon.rest.listener.Listener.wait_closed", never)
     monkeypatch.setattr(Handback, "CLOSE_SECONDS", 0.1, raising=False)
     harness.factory.relay_type = ConsumingRelay
     kai = await harness.connect("s-kai", "kai")

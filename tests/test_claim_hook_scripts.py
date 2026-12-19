@@ -1,6 +1,6 @@
 """The claim reminder reaches the model through the real hook scripts.
 
-``post-bash.sh`` and ``post-claim.sh`` run the project's own ``biff-hook`` in a
+``post-bash.sh`` and ``post-claim.sh`` invoke the daemon operation via a test proxy in a
 temporary git checkout where biff is enabled.  These tests assert on the JSON
 the script prints, the bytes Claude Code reads.
 """
@@ -10,13 +10,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+from tests.test_plugins.hook_proxy import proxy_path
+
 _HOOKS = Path(__file__).resolve().parents[1] / "plugin" / "hooks"
-_BIN = Path(sys.executable).parent
 _LINEAR = "mcp__claude_ai_Linear__save_issue"
 
 
@@ -35,13 +35,13 @@ def _run_script(
 ) -> subprocess.CompletedProcess[str]:
     repo = _enabled_repo(tmp_path)
     env = dict(os.environ)
-    env["PATH"] = f"{_BIN}{os.pathsep}{env['PATH']}"
+    env["PATH"] = proxy_path(tmp_path)
     env["HOME"] = str(tmp_path)
     return subprocess.run(  # noqa: S603
         [str(_HOOKS / script)],
         cwd=repo,
         env=env,
-        input=json.dumps(payload),
+        input=json.dumps({**payload, "cwd": str(repo)}),
         text=True,
         capture_output=True,
         check=True,

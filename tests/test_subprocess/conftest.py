@@ -1,7 +1,7 @@
 """Fixtures for multi-process subprocess tests.
 
-Each fixture spawns a real ``biff`` subprocess connected via stdio,
-exercising the full wire protocol, CLI argument parsing, and process lifecycle.
+Each fixture spawns the test stdio host to exercise the wire protocol and
+process lifecycle against a real biffd.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from biff.testing.caller import StampedClient, caller_for
 from biff.wire.run_dir import RunDir
 from tests._biffd_guard import with_token
 from tests._biffd_process import Biffd, enabled_repo, running_biffd
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -30,14 +31,14 @@ _TRANSCRIPT_DIR = Path(__file__).parent.parent / "transcripts"
 
 
 def _make_transport(user: str, home: Path, repo: Path) -> StdioTransport:
-    """Build a StdioTransport that spawns ``biff mcp`` for *user*, through biffd.
+    """Build a StdioTransport that spawns the test host for *user*, through biffd.
 
     The process runs in *repo* with *home* as its home directory, so it finds the
     biffd the ``run_dir`` fixture started there, as a person's first run does.
     """
     return StdioTransport(
         command=sys.executable,
-        args=["-m", "biff", "mcp", "--user", user],
+        args=[STDIO_SCRIPT, "--user", user],
         env=with_token({"HOME": str(home), "PUNT_TELEMETRY": "off"}),
         cwd=str(repo),
     )

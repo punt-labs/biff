@@ -71,5 +71,5 @@ class ReadSteps:
     @staticmethod
     async def delivered(session: Session, inbox: Inbox, batch: list[Message]) -> None:
         """Forget the batch and mark it read, once the reply that carried it left."""
-        session.outbox.forget(batch)
         await inbox.mark_read(batch)
+        session.outbox.forget(batch)

@@ -84,7 +84,7 @@ def main(ctx: typer.Context, **values: object) -> None:
     options = GlobalOptions.from_values(values)
     options.store(ctx)
 
-    CliInvocation(options.verbose, options.no_telemetry, options.user).configure(ctx)
+    CliInvocation(options.verbose, options.no_telemetry).configure(ctx)
     _suppress_nats_noise()
 
     if ctx.invoked_subcommand is None:
