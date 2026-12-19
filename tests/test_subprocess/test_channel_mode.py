@@ -1,4 +1,4 @@
-"""Channel mode through the real ``biff mcp`` stdio process (DES-087).
+"""Channel mode through the test stdio host (DES-087).
 
 A raw JSON-RPC driver, not an SDK client: Claude Code opens with a 2026-07-28
 ``server/discover`` probe and falls back to ``initialize``, and an SDK client
@@ -27,6 +27,8 @@ from mcp.types import (
     JSONRPCResponse,
 )
 
+from tests._stdio import STDIO_SCRIPT
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -49,7 +51,7 @@ _INITIALIZE: dict[str, object] = {
 
 
 class _Server:
-    """A ``biff mcp`` subprocess speaking newline-delimited JSON-RPC."""
+    """A stdio subprocess speaking newline-delimited JSON-RPC."""
 
     def __init__(
         self,
@@ -73,14 +75,7 @@ class _Server:
             env["BIFF_CHANNEL_MODE"] = "1"
         self.log = home / ".punt-labs" / "biff" / "logs" / "biff.log"
         self._proc = subprocess.Popen(  # noqa: S603
-            [
-                sys.executable,
-                "-m",
-                "biff",
-                "mcp",
-                "--user",
-                self.user,
-            ],
+            [sys.executable, STDIO_SCRIPT, "--user", self.user],
             cwd=repo,
             env=env,
             stdin=subprocess.PIPE,
@@ -170,11 +165,11 @@ class _Server:
 
     @property
     def pid(self) -> int:
-        """The process id of the ``biff mcp`` child."""
+        """The process id of the stdio child."""
         return self._proc.pid
 
     def send_signal(self, number: int) -> None:
-        """Deliver signal *number* to the ``biff mcp`` child."""
+        """Deliver signal *number* to the stdio child."""
         self._proc.send_signal(number)
 
     def kill(self) -> None:

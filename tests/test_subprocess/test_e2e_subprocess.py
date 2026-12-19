@@ -1,8 +1,7 @@
 """End-to-end presence tests over real subprocesses.
 
-Mirrors test_integration/test_e2e_presence.py but with actual ``biff mcp``
-subprocesses communicating over stdio pipes. Exercises the full stack:
-CLI -> Typer -> FastMCP -> tool -> LocalRelay -> filesystem <- other process.
+Mirrors test_integration/test_e2e_presence.py with separate stdio hosts
+communicating with the same biffd.
 """
 
 from __future__ import annotations

@@ -4,12 +4,22 @@
 
 ### Added
 
+- Biffd serves authenticated commands, hook operations, MCP over HTTP and
+  WebSocket, and a numbered notification stream on its local port. Retrying
+  a recent write with the same request key returns its original receipt.
+
 - The reminder to set your plan now covers Linear and Jira as well as beads.
   It follows a Linear `save_issue` that moves an issue to In Progress
   (`started`) and any Jira `transitionJiraIssue`; each reminder names the
   tracker's own tool for the title.
 
 ### Changed
+
+- Claude Code now needs `mcp-proxy` with the Biff profile. Upgrade the proxy
+  and restart biffd before switching plugins. Devin uses the daemon HTTP
+  endpoint and requires session-specific headers. Remove old `biff mcp`
+  and `biff-hook` invocations. `biff watch` exposes the initial unread count
+  and notice kinds. Use `biff wall` to fetch wall text.
 
 - Biff no longer runs `bd show` to expand a bare beads issue ID in `/plan`. The
   `plan` tool's description now asks the agent to write `ID: title` for an issue

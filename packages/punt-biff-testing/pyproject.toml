@@ -12,7 +12,7 @@ dependencies = [
     "mcp>=2.3.0,<3",
     "punt-biff-wire",
     "punt-biff-client",
-    "punt-biff-mcp",
+    "punt-biff-daemon",
 ]
 
 [build-system]
@@ -26,4 +26,4 @@ namespace = true
 [tool.uv.sources]
 punt-biff-wire = { workspace = true }
 punt-biff-client = { workspace = true }
-punt-biff-mcp = { workspace = true }
+punt-biff-daemon = { workspace = true }

@@ -4,5 +4,4 @@
 # shellcheck source=plugin/hooks/repo-enabled.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
 biff_checkout_enabled || exit 0
-# stderr is kept: a biff-hook too old to know this event says so.
-biff-hook claude-code post-claim || true
+mcp-proxy --config biff --hook post-claim || true

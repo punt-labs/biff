@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -13,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import yaml
 
-from biff.wire.session_routing import ID_RE
+from biff.wire.session_routing import MAX_ID_LENGTH
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -59,6 +58,7 @@ def _run_hook(
             "DEVIN_PROJECT_DIR": str(project) if project else "",
             "CLAUDE_PLUGIN_ROOT": "",
             "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
+            "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
         },
@@ -75,10 +75,18 @@ def _server() -> dict[str, object]:
     )
 
 
-def _launch(home: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def session_headers(
+    bindings: dict[str, str], port: int = 8424
+) -> subprocess.CompletedProcess[str]:
+    script = cast("str", _server()["headerScript"]).replace("8424", str(port))
     return subprocess.run(  # noqa: S603
-        ["/bin/sh", *cast("list[str]", _server()["args"])],
-        env={**os.environ, "HOME": str(home), **env},
+        ["/bin/bash", "-c", script],
+        env={
+            "PATH": os.environ["PATH"],
+            "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
+            **bindings,
+        },
+        timeout=10,
         capture_output=True,
         text=True,
         check=False,
@@ -86,21 +94,16 @@ def _launch(home: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]
 
 
 def test_manifest_and_server() -> None:
-    """The installed surface launches the named stdio server without secrets."""
+    """Devin infers Streamable HTTP from the URL on the session machine."""
     manifest = json.loads((_SURFACE / ".devin-plugin/plugin.json").read_text())
     assert manifest["name"] == "biff"
     assert manifest["author"]["name"] == "Punt Labs"
     server = _server()
-    assert server["type"] == "stdio"
-    assert server["command"] == "sh"
-    args = cast("list[str]", server["args"])
-    assert args[0] == "-c"
-    assert "exec biff mcp --user devin" in args[1]
-    assert server["env"] == {
-        "BIFF_RELAY_TOKEN": "${MCP_BIFF_RELAY_TOKEN}",
-        "BIFF_RELAY_URL": "tls://biff-relay.punt-labs.com:4222",
-        "BIFF_RELAY_TLS_HANDSHAKE_FIRST": "true",
-    }
+    assert "mcpServers" not in manifest
+    assert server.keys() == {"url", "executionLocation", "headerScript"}
+    assert server["url"] == "http://127.0.0.1:8424/mcp"
+    assert server["executionLocation"] == "remote"
+    assert "MCP_BIFF_DAEMON_TOKEN" not in json.dumps(server)
     assert "TOKEN" not in json.dumps(manifest).upper()
 
 
@@ -134,6 +137,8 @@ def test_poll_rule() -> None:
     assert yaml.safe_load(text.split("---", 2)[1])["trigger"] == "always_on"
     assert "five minutes" in text
     assert "read_messages" in text
+    assert "serve.token" in text
+    assert "MCP_BIFF_RELAY_TOKEN" not in text
 
 
 def test_bootstrap_and_deduplication(tmp_path: Path) -> None:
@@ -161,6 +166,7 @@ def test_bootstrap_and_deduplication(tmp_path: Path) -> None:
     for path in tmp_path.rglob("*"):
         if path.is_file():
             assert b"test-sensitive-relay-value" not in path.read_bytes()
+            assert b"test-sensitive-daemon-value" not in path.read_bytes()
 
 
 def test_preserves_existing_files(tmp_path: Path) -> None:
@@ -302,110 +308,39 @@ def test_symlinked_parents_are_skipped(tmp_path: Path, parent: str) -> None:
     assert list(outside.iterdir()) == []
 
 
-@pytest.mark.parametrize("choice", ["project", "preferred", "fallback", "empty"])
-def test_launcher_repo_selection(tmp_path: Path, choice: str) -> None:
-    """The launcher honors priority and execs the CLI inside the selected repo."""
-    project = tmp_path / "project"
-    preferred = tmp_path / "repos/punt-labs"
-    fallback = _repo(tmp_path / "repos/another repo") if choice != "empty" else None
-    if choice in {"project", "preferred"}:
-        _repo(preferred)
-    if choice == "project":
-        _repo(project)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    binary = bin_dir / "biff"
-    binary.write_text(
-        '#!/bin/sh\nif [ "$1" = version ]; then echo "biff 1.24.0"; exit; fi\n'
-        'pwd\nprintf "%s\\n" "$@"\n'
-    )
-    binary.chmod(0o755)
-    result = _launch(
-        tmp_path,
-        {
-            "DEVIN_PROJECT_DIR": str(project),
-            "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
-        },
-    )
-    if choice == "empty":
-        assert result.returncode == 1
-        assert "no git repository found" in result.stderr
-    else:
-        expected = {"project": project, "preferred": preferred, "fallback": fallback}
-        assert result.returncode == 0
-        assert result.stdout.splitlines() == [
-            str(expected[choice]),
-            "mcp",
-            "--user",
-            "devin",
-        ]
-
-
 @pytest.mark.parametrize(
-    ("version", "runner", "prefix"),
+    ("key", "value"),
     [
-        ("1.24.0", "uvx", []),
-        ("2.0.0", "uvx", []),
-        ("1.23.0", "uvx", ["--from", "punt-biff>=1.24.0", "biff"]),
-        ("1.19.0", "uv", ["tool", "run", "--from", "punt-biff>=1.24.0", "biff"]),
-        ("unavailable", "", []),
+        ("MCP_BIFF_SESSION", None),
+        ("MCP_BIFF_SESSION", ""),
+        ("MCP_BIFF_SESSION", "${MCP_BIFF_SESSION}"),
+        ("MCP_BIFF_SESSION", "s" * (MAX_ID_LENGTH + 1)),
+        ("MCP_BIFF_SESSION", "bad\r\nAuthorization: invalid"),
+        ("MCP_BIFF_CWD", None),
+        ("MCP_BIFF_CWD", ""),
+        ("MCP_BIFF_CWD", "../repo"),
+        ("MCP_BIFF_CWD", "${MCP_BIFF_CWD}"),
+        ("MCP_BIFF_CWD", "/repo\nX-Biff-Run: other"),
+        ("MCP_BIFF_RUN", "${MCP_BIFF_RUN}"),
+        ("MCP_BIFF_RUN", "bad\r\n"),
     ],
 )
-@pytest.mark.parametrize("token", ["", "${MCP_BIFF_RELAY_TOKEN}", "test-only-input"])
-@pytest.mark.parametrize("session", ["", "existing-session"])
-def test_launcher_environment_and_version(
-    tmp_path: Path,
-    version: str,
-    runner: str,
-    prefix: list[str],
-    token: str,
-    session: str,
-) -> None:
-    """Launchers select compatible binaries, sanitize auth, and supply presence IDs."""
-    repo = _repo(tmp_path / "repos/project")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    awk = shutil.which("awk")
-    date = shutil.which("date")
-    assert awk is not None and date is not None
-    (bin_dir / "awk").symlink_to(awk)
-    (bin_dir / "date").symlink_to(date)
-    body = (
-        '#!/bin/sh\nprintf "%s\\n" "$CLAUDE_CODE_SESSION_ID" '
-        '"${BIFF_RELAY_TOKEN+bound}" "$@"\n'
-    )
-    binary = bin_dir / "biff"
-    binary.write_text(
-        '#!/bin/sh\nif [ "$1" = version ]; then '
-        f'printf "biff %s\\n" "{version}"; exit; fi\n' + body
-    )
-    binary.chmod(0o755)
-    if runner:
-        executable = bin_dir / runner
-        executable.write_text(body)
-        executable.chmod(0o755)
-    result = _launch(
-        tmp_path,
-        {
-            "DEVIN_PROJECT_DIR": str(repo),
-            "PATH": str(bin_dir),
-            "BIFF_RELAY_TOKEN": token,
-            "CLAUDE_CODE_SESSION_ID": session,
-        },
-    )
-    assert result.returncode == 0, result.stderr
-    lines = result.stdout.splitlines()
-    assert ID_RE.fullmatch(lines[0])
-    if session:
-        assert lines[0] == session
-    bound_input = "test-only-input"
-    assert lines[1] == ("bound" if token == bound_input else "")
-    assert lines[2:] == [*prefix, "mcp", "--user", "devin"]
-    assert result.stderr == ""
+def test_invalid_scope_aborts_connection(key: str, value: str | None) -> None:
+    """Devin stops connecting on nonzero exit. Never emit partial headers."""
+    bindings = {"MCP_BIFF_SESSION": "devin-42", "MCP_BIFF_CWD": "/repo"}
+    if value is None:
+        del bindings[key]
+    else:
+        bindings[key] = value
+    result = session_headers(bindings)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "test-sensitive-daemon-value" not in result.stderr
 
 
 _PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 _SECRET_VARIABLES = (
+    "MCP_BIFF_DAEMON_TOKEN",
     "BIFF_RELAY_TOKEN",
     "BIFF_RELAY_NKEYS_SEED",
     "BIFF_RELAY_USER_CREDENTIALS",

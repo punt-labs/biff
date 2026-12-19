@@ -9,9 +9,10 @@
   "mcpServers": {
     "tty": {
       "type": "stdio",
-      "command": "biff",
+      "command": "mcp-proxy",
       "args": [
-        "mcp"
+        "--config",
+        "biff"
       ],
       "env": {
         "BIFF_CHANNEL_MODE": "1"

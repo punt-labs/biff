@@ -1,8 +1,6 @@
 """Tests for the MCP server receive/poll guidance and the /biff:read command.
 
-The server teaches the agent biff's passive/pull receive model; the read
-command and the mutated tool descriptions must name the same markers
-(``[TALK]`` for talk, ``unread)`` for mail) so they never drift apart.
+The server tells clients when to poll and which tools to call directly.
 """
 
 from __future__ import annotations
@@ -43,9 +41,10 @@ class TestServerInstructions:
         assert "/biff:read 5m" in text
         assert "/biff:read 1m" in text
 
-    def test_names_the_exact_markers(self, kai: DaemonCaller) -> None:
+    def test_checks_directly_without_markers(self, kai: DaemonCaller) -> None:
         text = kai.server.instructions or ""
-        assert "[TALK]" in text
+        assert "[TALK]" not in text
+        assert "tools/list_changed" not in text
         assert "unread" in text
 
     def test_names_receive_tools(self, kai: DaemonCaller) -> None:

@@ -1,0 +1,65 @@
+{
+  "specification": "docs/specs/notification-events.tex",
+  "testDirectory": "tests/",
+  "timestamp": "2026-12-19T18:49:02.427400+00:00",
+  "summary": {
+    "covered": 6,
+    "total": 6,
+    "percentage": 100
+  },
+  "byCategory": {
+    "effect": {
+      "covered": 5,
+      "total": 5
+    },
+    "invariant": {
+      "covered": 1,
+      "total": 1
+    }
+  },
+  "constraints": [
+    {
+      "text": "The first frame on every connection is a snapshot. REST polling observes the same revision without acknowledging a notice.",
+      "category": "effect",
+      "source": "Subscribe",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_notices_match_rest_without_marking_mail_read; tests/test_daemon/test_events.py::test_reconnect_retries_old_number_before_next_mail",
+      "confidence": "high"
+    },
+    {
+      "text": "Two changes, including two of the same kind, produce consecutive distinct notice numbers.",
+      "category": "effect",
+      "source": "Change",
+      "coveredBy": "tests/test_daemon/test_events.py::test_two_live_inbox_changes_have_consecutive_numbers",
+      "confidence": "high"
+    },
+    {
+      "text": "After a lost acknowledgement, resend the same number and kind, including on reconnect with a later change queued.",
+      "category": "effect",
+      "source": "SendOrResend",
+      "coveredBy": "tests/test_daemon/test_events.py::test_reconnect_retries_old_number_before_next_mail",
+      "confidence": "high"
+    },
+    {
+      "text": "Only the matching client and number retire a notice. Stale, duplicate and future acknowledgements do nothing.",
+      "category": "effect",
+      "source": "Acknowledge",
+      "coveredBy": "tests/test_daemon/test_events.py::test_other_client_cannot_ack_and_reconnect_cannot_reset_rate; tests/test_daemon/test_events.py::test_rate_charges_every_retry_and_future_ack_cannot_retire_unsent",
+      "confidence": "high"
+    },
+    {
+      "text": "Biffd gates initial sends and retries on both rate budget and acceptance. Reconnecting cannot bypass the budget.",
+      "category": "effect",
+      "source": "Window",
+      "coveredBy": "tests/test_daemon/test_events.py::test_mesg_off_holds_first_send_and_retries; tests/test_daemon/test_events.py::test_rate_charges_every_retry_and_future_ack_cannot_retire_unsent",
+      "confidence": "high"
+    },
+    {
+      "text": "No arrival edits descriptions. The channel receives a content-free notice and the client retrieves content over REST.",
+      "category": "invariant",
+      "source": "Invariant",
+      "coveredBy": "tests/test_server/test_hosted_mcp.py::test_channel_arrival_keeps_tool_list_fixed; tests/test_daemon/test_rest_interface.py::test_notices_match_rest_without_marking_mail_read",
+      "confidence": "high"
+    }
+  ],
+  "uncovered": []
+}

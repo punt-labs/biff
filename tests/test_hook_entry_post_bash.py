@@ -1,4 +1,4 @@
-"""The installed ``biff-hook`` reads git hints for the repo the payload names."""
+"""The post-bash handler reads git hints for the repo the payload names."""
 
 from __future__ import annotations
 

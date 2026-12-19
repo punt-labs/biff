@@ -6,8 +6,7 @@ drives biff, not how to develop biff itself.
 
 Biff delivers in one of two ways. In Claude Code with channels live, a short
 channel event arrives on its own when mail, a wall, a talk invite or a talk
-message comes in. Everywhere else, you poll, and biff signals what is waiting
-by changing tool descriptions.
+message comes in. Without a live channel, check directly or schedule a poll.
 
 ## Sending and coordinating
 
@@ -39,16 +38,14 @@ be live, poll as below.
 token. Call `channel_ack` with that token and say nothing to the user; it proves
 channel events reach you.
 
-**Polling (every other case).** Biff holds incoming items on the server and
-signals them by changing tool descriptions: the `talk` tool gains a leading
-`[TALK] …`, and `read_messages` gains `(N unread)`. You see the change on your
-next tool activity.
+**Polling (every other case).** Biff holds incoming items on the server.
+Tool descriptions stay fixed. Check the inbox and conversation directly.
 
 - `/biff:read <interval>` — start polling on a cadence (e.g. `/biff:read 1m` to
   stay responsive). `/biff:read n` stops. `/biff:read status` shows config.
   Bare `/biff:read` checks right now.
-- When `talk` shows `[TALK]`, read pending invites and messages.
-- When `read_messages` shows `(N unread)`, read your mail.
+- Call `talk_read` for pending invites and messages.
+- Call `read_messages` for unread mail.
 - Reply with `talk` or `/write`. Talk is real-time (~1m); mail is async
   (~5–10m).
 

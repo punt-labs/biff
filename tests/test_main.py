@@ -32,6 +32,7 @@ from biff.wire.logging_config import configure_logging
 from biff.wire.models import BiffConfig
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
+from tests._stdio import stdio_app
 
 runner = CliRunner()
 
@@ -208,21 +209,26 @@ class TestInstalledPluginVersion:
         assert installed_plugin_version() is None
 
 
-def test_serve_is_not_a_command() -> None:
-    result = runner.invoke(app, ["serve"])
+@pytest.mark.parametrize(
+    "args", [["serve"], ["mcp"], ["mcp", "--help"], ["mcp", "--user", "kai"]]
+)
+def test_stdio_commands_are_unavailable(args: list[str]) -> None:
+    result = runner.invoke(app, args)
     assert result.exit_code == 2
     assert "No such command" in result.output
 
 
-def test_help_lists_mcp_but_not_serve() -> None:
+def test_help_omits_stdio_commands() -> None:
     result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
     commands = [line.split()[1] for line in result.output.splitlines() if "│" in line]
-    assert "mcp" in commands
+    assert "daemon" in commands
+    assert "mcp" not in commands
     assert "serve" not in commands
 
 
-class TestMcpCommand:
-    """``biff mcp`` starts the MCP server with stdio transport."""
+class TestStdioHost:
+    """The isolated host starts the MCP server with stdio transport."""
 
     @patch("biff.mcp.mcp_assembly.ServerFactory.create_server")
     @patch("biff.mcp.launch.StateBlueprint.build", return_value=_STATE)
@@ -235,7 +241,7 @@ class TestMcpCommand:
     ) -> None:
         mock_mcp = MagicMock()
         mock_server.return_value = mock_mcp
-        result = runner.invoke(app, ["mcp", "--user", "kai"])
+        result = runner.invoke(stdio_app, ["--user", "kai"])
         assert result.exit_code == 0
         mock_mcp.run_stdio.assert_called_once_with(channel=False)
 
@@ -249,7 +255,7 @@ class TestMcpCommand:
         mock_server: MagicMock,
     ) -> None:
         mock_server.return_value = MagicMock()
-        runner.invoke(app, ["mcp", "--user", "kai"])
+        assert runner.invoke(stdio_app, ["--user", "kai"]).exit_code == 0
         mock_config.assert_called_once()
         assert mock_config.call_args.kwargs["user_override"] == "kai"
 
@@ -264,7 +270,7 @@ class TestMcpCommand:
     ) -> None:
         """When --user is omitted, load_mcp_config gets user_override=None."""
         mock_server.return_value = MagicMock()
-        runner.invoke(app, ["mcp"])
+        assert runner.invoke(stdio_app, []).exit_code == 0
         call_kwargs = mock_config.call_args.kwargs
         assert call_kwargs["user_override"] is None
 

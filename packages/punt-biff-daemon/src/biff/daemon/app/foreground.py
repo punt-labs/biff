@@ -57,6 +57,8 @@ class Foreground:
         # Only CRITICAL goes to stderr: under a LaunchAgent stderr is biff.log, and
         # every WARNING the file handler wrote was written a second time.
         configure_logging(Role.DAEMON, stderr_level="CRITICAL")
+        # FastMCP validation logs can include raw message and credential fields.
+        logging.getLogger("fastmcp.server.server").disabled = True
         HandshakeLog.install()
         run_dir = RunDir.default()
         # The first line biffd writes: under a service manager nothing else says
@@ -89,6 +91,7 @@ class Foreground:
         # Loaded here, after the line above: the relay stack is most of biffd's
         # start-up time, and a daemon that is still importing it has said so.
         server = import_module("biff.daemon.stores.server")
+        interfaces = import_module("biff.daemon.app.interfaces.routes")
         daemon = cast(
             "BiffDaemon",
             server.BiffDaemon(
@@ -99,7 +102,7 @@ class Foreground:
             ),
         )
         try:
-            asyncio.run(daemon.run_foreground())
+            asyncio.run(daemon.run_foreground(interfaces.routes))
         except PermissionError as exc:
             self._fail(str(exc))
         except OSError as exc:

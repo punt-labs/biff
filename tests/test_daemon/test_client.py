@@ -21,12 +21,13 @@ from biff.client.errors import (
 )
 from biff.client.identity import ClientIdentity
 from biff.wire.frame_base import PROTOCOL_VERSION
-from biff.wire.frame_client import Hello
+from biff.wire.frame_client import Hello, Request
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import ErrorCode, Reply
 from biff.wire.frames import Frames
 from biff.wire.log_hint import LOG_HINT
 from biff.wire.run_dir import RunDir
+from tests.test_daemon.test_rest_client import scripted_client
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -54,7 +55,7 @@ class ScriptedDaemon:
         await ws.send(Frames.encode(Proof(daemon_nonce=nonce, mac=mac)))
         assert isinstance(Frames.decode(str(await ws.recv())), Hello)
         if self._reply_to_hello:
-            await ws.send(Frames.encode(Reply(id=0, result={})))
+            await ws.send(Frames.encode(Reply(id=0, result={"binding": "test"})))
         await self._script(ws)
 
 
@@ -226,7 +227,8 @@ async def test_a_hello_reply_sent_as_bytes_is_accepted(run_dir: RunDir) -> None:
         mac = Handshake.daemon_mac(run_dir.read_token(), challenge.client_nonce, nonce)
         await ws.send(Frames.encode(Proof(daemon_nonce=nonce, mac=mac)).encode())
         await ws.recv()
-        await ws.send(Frames.encode(Reply(id=0, result={})).encode())
+        reply = Reply(id=0, result={"binding": "test"})
+        await ws.send(Frames.encode(reply).encode())
         await ws.wait_closed()
 
     run_dir.ensure_token()
@@ -347,13 +349,16 @@ async def test_a_close_during_hello_names_its_code_and_reason(
             await DaemonClient.connect(run_dir=run_dir, identity=_identity(), port=port)
 
 
+async def _silent(request: Request) -> Reply:
+    await asyncio.sleep(0.5)
+    return Reply(id=request.id)
+
+
 async def test_a_request_that_is_never_answered_times_out_naming_the_method(
     run_dir: RunDir,
 ) -> None:
-    async def script(ws: ServerConnection) -> None:
-        await ws.wait_closed()
-
-    async for client in _client_of(run_dir, script, request_timeout=0.2):
+    async with scripted_client(run_dir, 0.2) as (client, script):
+        script.handler = _silent
         with pytest.raises(RequestTimeoutError, match="who"):
             await client.request("who")
         assert client._pending == {}
@@ -362,17 +367,13 @@ async def test_a_request_that_is_never_answered_times_out_naming_the_method(
 async def test_a_late_reply_after_a_timeout_does_not_break_the_connection(
     run_dir: RunDir,
 ) -> None:
-    async def script(ws: ServerConnection) -> None:
-        first = json.loads(str(await ws.recv()))
-        await asyncio.sleep(0.4)
-        await ws.send(json.dumps({"type": "reply", "version": 1, "id": first["id"]}))
-        second = json.loads(str(await ws.recv()))
-        result = {"ok": True}
-        reply = {"type": "reply", "version": 1, "id": second["id"], "result": result}
-        await ws.send(json.dumps(reply))
-        await ws.wait_closed()
+    async def late(request: Request) -> Reply:
+        if request.id == 1:
+            return await _silent(request)
+        return Reply(id=request.id, result={"ok": True})
 
-    async for client in _client_of(run_dir, script, request_timeout=0.2):
+    async with scripted_client(run_dir, 0.2) as (client, script):
+        script.handler = late
         with pytest.raises(RequestTimeoutError):
             await client.request("who")
         await asyncio.sleep(0.4)
@@ -522,27 +523,22 @@ async def test_an_identity_the_hello_rejects_closes_the_socket_it_opened(
 async def test_a_request_timeout_names_the_log_the_daemon_writes(
     run_dir: RunDir,
 ) -> None:
-    async def silent(ws: ServerConnection) -> None:
-        await ws.wait_closed()
-
-    async for client in _client_of(run_dir, silent, request_timeout=0.1):
+    async with scripted_client(run_dir, 0.1) as (client, script):
+        script.handler = _silent
         with pytest.raises(RequestTimeoutError, match=re.escape(LOG_HINT)):
             await client.request("who")
 
 
-async def _answers_after_a_wait(ws: ServerConnection) -> None:
-    request = json.loads(str(await ws.recv()))
+async def _answers_after_a_wait(request: Request) -> Reply:
     await asyncio.sleep(0.3)
-    result = {"confirmed": True}
-    reply = {"type": "reply", "version": 1, "id": request["id"], "result": result}
-    await ws.send(json.dumps(reply))
-    await ws.wait_closed()
+    return Reply(id=request.id, result={"confirmed": True})
 
 
 async def test_a_request_within_a_longer_deadline_outwaits_the_request_timeout(
     run_dir: RunDir,
 ) -> None:
-    async for client in _client_of(run_dir, _answers_after_a_wait, request_timeout=0.1):
+    async with scripted_client(run_dir, 0.1) as (client, script):
+        script.handler = _answers_after_a_wait
         assert await client.request_within(_WAIT, "channel_check") == {
             "confirmed": True
         }
@@ -551,18 +547,11 @@ async def test_a_request_within_a_longer_deadline_outwaits_the_request_timeout(
 async def test_a_request_within_forwards_a_seconds_parameter_to_the_method(
     run_dir: RunDir,
 ) -> None:
-    async def echo(ws: ServerConnection) -> None:
-        request = json.loads(str(await ws.recv()))
-        reply = {
-            "type": "reply",
-            "version": PROTOCOL_VERSION,
-            "id": request["id"],
-            "result": request["params"],
-        }
-        await ws.send(json.dumps(reply))
-        await ws.wait_closed()
+    async def echo(request: Request) -> Reply:
+        return Reply(id=request.id, result=request.params)
 
-    async for client in _client_of(run_dir, echo):
+    async with scripted_client(run_dir) as (client, script):
+        script.handler = echo
         result = await client.request_within(5.0, "channel_check", to="a", seconds=7)
         assert result == {"to": "a", "seconds": 7}
 
@@ -570,7 +559,8 @@ async def test_a_request_within_forwards_a_seconds_parameter_to_the_method(
 async def test_a_plain_request_gives_up_before_a_slow_answer(
     run_dir: RunDir,
 ) -> None:
-    async for client in _client_of(run_dir, _answers_after_a_wait, request_timeout=0.1):
+    async with scripted_client(run_dir, 0.1) as (client, script):
+        script.handler = _answers_after_a_wait
         with pytest.raises(RequestTimeoutError, match="channel_check"):
             await client.request("channel_check")
 
@@ -578,9 +568,7 @@ async def test_a_plain_request_gives_up_before_a_slow_answer(
 async def test_a_request_within_still_times_out_at_its_own_deadline(
     run_dir: RunDir,
 ) -> None:
-    async def silent(ws: ServerConnection) -> None:
-        await ws.wait_closed()
-
-    async for client in _client_of(run_dir, silent, request_timeout=5.0):
+    async with scripted_client(run_dir, 5.0) as (client, script):
+        script.handler = _silent
         with pytest.raises(RequestTimeoutError, match=r"within 0\.1s"):
             await client.request_within(0.1, "channel_check")

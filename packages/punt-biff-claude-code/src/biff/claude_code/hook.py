@@ -1,8 +1,6 @@
 """Hook handlers for biff lifecycle events (DES-017).
 
-All hook shell scripts delegate to ``biff hook <layer> <event>``.
-Business logic lives here in versioned Python; shell scripts are
-thin dispatchers with only a fast ``config.local.yaml`` existence gate.
+The daemon operations and the standalone CLI share these handlers.
 
 Layer 1: Claude Code hooks — capture agent lifecycle events.
 Layer 2: Git hooks — capture code lifecycle events.
@@ -16,7 +14,8 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-from typing import TYPE_CHECKING, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, cast, overload
 
 from biff.claude_code.collisions import detect_collisions
 from biff.claude_code.hints import repo_common_root
@@ -39,6 +38,20 @@ from biff.wire.unloggable import UnloggableError
 
 if TYPE_CHECKING:
     from biff.claude_code.session_lifecycle import SessionLifecycle
+
+__all__ = [
+    "clear_session_plan",
+    "handle_post_pr",
+    "handle_pre_compact",
+    "handle_pre_tool_use",
+    "handle_session_end",
+    "handle_session_resume",
+    "handle_session_start",
+    "open_failure",
+    "run_pre_tool_use",
+    "run_session_end",
+    "session_gate",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -237,13 +250,18 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
         parts.append(f'Consider announcing to the team: /wall "{escaped_msg}" 10m')
 
     # Lux PR dashboard.
-    if is_lux_enabled() and bare == "create_pull_request":
+    if is_lux_enabled(_cwd(data)) and bare == "create_pull_request":
         parts.append(
             "Lux is active — render a PR dashboard with /lux:dashboard "
             f"showing PR #{pr_num} status, CI checks, and review state."
         )
 
     return " ".join(parts) if parts else None
+
+
+def _cwd(data: dict[str, object]) -> Path | None:
+    cwd = data.get("cwd")
+    return Path(cwd) if isinstance(cwd, str) and cwd else None
 
 
 def _lifecycle(data: dict[str, object]) -> SessionLifecycle:
@@ -274,10 +292,15 @@ def _open_session(data: dict[str, object]) -> str:
             UnloggableError.loggable(exc),
             exc_info=UnloggableError.traceable(exc),
         )
-        return (
-            f"biff could not open this session ({type(exc).__name__}: {exc}). "
-            "Run biff doctor; biff install installs and starts biffd."
-        )
+        return open_failure(exc)
+
+
+def open_failure(exc: Exception) -> str:
+    """Report a failed session registration to the model."""
+    return (
+        f"biff could not open this session ({type(exc).__name__}: {exc}). "
+        "Run biff doctor; biff install installs and starts biffd."
+    )
 
 
 def handle_session_start(data: dict[str, object] | None = None) -> str:
@@ -369,14 +392,31 @@ def handle_session_end(data: dict[str, object] | None = None) -> int:
     """
     data = data or {}
     if ended := _lifecycle(data).end():
-        markers.PlanGate.clear(repo_common_root(data), _resolve_identity(data))
+        clear_session_plan(data)
     return ended
+
+
+def clear_session_plan(data: dict[str, object]) -> None:
+    """Clear only the plan of the session whose end was confirmed."""
+    markers.PlanGate.clear(repo_common_root(data), _resolve_identity(data))
 
 
 # ── Claude Code hook runs ────────────────────────────────────────────
 
 
-def run_pre_tool_use() -> None:
+@overload
+def run_pre_tool_use() -> None: ...
+
+
+@overload
+def run_pre_tool_use(
+    data: dict[str, object], cwd: Path
+) -> dict[str, object] | None: ...
+
+
+def run_pre_tool_use(
+    data: dict[str, object] | None = None, cwd: Path | None = None
+) -> dict[str, object] | None:
     """PreToolUse Edit|Write — gate on a set plan.
 
     Fails *closed*: if the gate cannot evaluate its condition (an
@@ -386,28 +426,33 @@ def run_pre_tool_use() -> None:
     control at all (DES-051).
     """
     try:
-        enabled = biff_enablement()
-    except OSError as exc:
-        logger.warning("Plan gate cannot read %s: %s", exc.filename, exc.strerror)
-        emit(
-            _pre_tool_use_deny(
-                f"Blocked: biff cannot read {exc.filename}: {exc.strerror}. "
-                "Fix its permissions, then retry the edit."
-            )
-        )
-        return
-    if not enabled:
-        return
-    try:
-        result = handle_pre_tool_use(read_hook_input())
+        result = _evaluate_edit(data, cwd)
     except Exception:
         logger.warning("Plan gate evaluation failed; denying", exc_info=True)
         result = _pre_tool_use_deny(
             "Blocked: could not verify plan state. "
             "Run /plan <what you're working on>, then retry the edit."
         )
-    if result is not None:
+    if data is None and result is not None:
         emit(result)
+        return None
+    return result
+
+
+def _evaluate_edit(
+    data: dict[str, object] | None, cwd: Path | None
+) -> dict[str, object] | None:
+    try:
+        enabled = biff_enablement(cwd)
+    except OSError as exc:
+        logger.warning("Plan gate cannot read %s: %s", exc.filename, exc.strerror)
+        return _pre_tool_use_deny(
+            f"Blocked: biff cannot read {exc.filename}: {exc.strerror}. "
+            "Fix its permissions, then retry the edit."
+        )
+    if not enabled:
+        return None
+    return handle_pre_tool_use(read_hook_input() if data is None else data)
 
 
 def _run_session_start(*, resume: bool) -> None:

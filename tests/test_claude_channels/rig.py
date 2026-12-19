@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,8 +20,10 @@ from pathlib import Path
 
 import nats
 
+from biff.wire.session_routing import SessionRouting
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_DIR = REPO_ROOT / "plugin"
+PLUGIN_DIR = Path(os.environ.get("BIFF_CHANNEL_PLUGIN", REPO_ROOT / "plugin")).resolve()
 SENDER = "bob"
 
 _PANE_COLUMNS = 220
@@ -29,29 +32,14 @@ _POLL_SECONDS = 0.5
 _STARTUP_SECONDS = 60.0
 _DELIVERY_SECONDS = 45.0
 
-# Prompts Claude Code puts up in a directory it has not seen before, and for the
-# development-channels flag, each with the keys that choose "yes".  The trust
-# prompt highlights "No, exit", so it needs a Down first.
-_PROMPTS: dict[str, tuple[str, ...]] = {
-    "Yes, I trust this folder": ("Down", "Enter"),
-    "I am using this for local development": ("Enter",),
-    "Teach auto mode about your environment": ("Down", "Enter"),
-}
-_SESSION_READY = re.compile(r"Session ready: (\w+) \(tty\d+\)")
 _SPACES = re.compile(r"\s+")
 _ISOLATION = ("--setting-sources", "project,local")
-_FORWARDED = ("PATH", "BIFF_USER", "PUNT_TELEMETRY")
-# Ambient variables that would steer the rig: Claude Code's own marker (a nested
-# claude refuses to start), and git's repository and config selection.
-_AMBIENT_PREFIXES = ("BIFF_", "CLAUDECODE", "CLAUDE_CODE_", "GIT_")
 
 
 def find_strays(biff_home: Path, since: float, markers: tuple[str, ...]) -> list[Path]:
     """Return files under *biff_home* written since *since* that name a marker.
 
-    A marker is something only the rig knows (its temp root, its receiver's name);
-    other sessions on the machine write under the same directory but never name
-    these, so a hit is the rig's session reaching the operator's real biff home.
+    A marker is something only the rig knows (its temp root or receiver's name).
     """
     if not biff_home.is_dir():
         return []
@@ -85,10 +73,10 @@ def channel_rig(launch: Launch, nats_url: str) -> Generator[ChannelRig]:
     finally:
         if rig is not None:
             rig.close()
-        shutil.rmtree(root, ignore_errors=True)
         strays = rig.strays() if rig is not None else []
+        shutil.rmtree(root, ignore_errors=True)
         if strays:
-            note = f"the rig wrote to the real biff home: {strays}"
+            note = f"the rig wrote outside the private biff home: {strays}"
             failure = sys.exc_info()[1]
             if failure is None:
                 raise AssertionError(note)
@@ -127,21 +115,22 @@ class PaneTimeoutError(AssertionError):
 class ChannelRig:
     """A throwaway biff repo with a receiving Claude Code and a sending CLI.
 
-    Everything biff writes goes under a private ``HOME``: a shim named ``biff``
-    first on ``PATH`` sets it, so Claude Code keeps the operator's real home (and
-    login) while the plugin's ``biff mcp``, its hooks and the sending CLI all
-    share one relay directory and one ``biff.log`` that the operator never sees.
+    Claude, its hooks and the proxy share the daemon's private HOME. Only the
+    temporary repository is trusted. No account or model endpoint is required.
     """
 
     def __init__(self, root: Path, launch: Launch, nats_url: str) -> None:
-        """Lay out the repo, the private home and the ``biff`` shim under *root*.
+        """Lay out the repo and the private home under *root*.
 
         Both users reach each other through the NATS server at *nats_url*; talk
         has no local relay, so the invite can only arrive over NATS.
         """
+        if not re.fullmatch(r"nats://127\.0\.0\.1:\d+", nats_url):
+            raise ValueError("expected a private loopback NATS server")
         self._nats_url = nats_url
         self._root = root
-        self._real_biff_home = Path.home() / ".punt-labs" / "biff"
+        self._daemon: subprocess.Popen[bytes] | None = None
+        self._sessions: dict[str, str] = {}
         self._started = time.time()
         # One name per rig: a name shared through the NATS server would carry the
         # last rig's unread mail into this one.
@@ -151,12 +140,36 @@ class ChannelRig:
         self._repo = root / "repo"
         self._bin = root / "bin"
         self._plugin = root / "plugin"
-        self._socket = f"biff-channels-{uuid.uuid4().hex[:8]}"
+        self._socket = str(root / "tmux.sock")
         self._session = "recv"
         for path in (self._home, self._repo, self._bin):
             path.mkdir(parents=True)
-        self._write_shims()
-        self._copy_plugin()
+        # The daemon discards BIFF_USER and resolves a GitHub identity itself.
+        gh = self._bin / "gh"
+        gh.write_text(f"#!/bin/sh\nprintf '{self.receiver}\\tAlice\\n'\n")
+        gh.chmod(0o700)
+        # Claude may use its usual login, but its proxy, hook and CLI children
+        # must always use this test's private daemon and checkout.
+        for name in ("mcp-proxy", "biff"):
+            target = (
+                shutil.which(name)
+                if name == "mcp-proxy"
+                else str(Path(sys.executable).with_name(name))
+            )
+            if target is None:
+                continue
+            wrapper = self._bin / name
+            wrapper.write_text(
+                f"#!/bin/sh\nexport HOME={shlex.quote(str(self._home))}\n"
+                f'exec {shlex.quote(target)} "$@"\n'
+            )
+            wrapper.chmod(0o700)
+        settings = {
+            "hasCompletedOnboarding": True,
+            "theme": "dark",
+            "projects": {str(self._repo): {"hasTrustDialogAccepted": True}},
+        }
+        (self._home / ".claude.json").write_text(json.dumps(settings))
         self._init_repo()
 
     @property
@@ -170,15 +183,25 @@ class ChannelRig:
         return " ".join(self._launch.argv(self._plugin))
 
     def strays(self) -> list[Path]:
-        """Return files the rig's session wrote into the operator's real biff home."""
+        """Check for Biff state under the temporary root outside HOME."""
         return find_strays(
-            self._real_biff_home, self._started, (str(self._root), self.receiver)
+            self._root / ".punt-labs/biff",
+            self._started,
+            (str(self._root), self.receiver),
         )
 
-    def start_receiver(self) -> None:
+    def start_receiver(self, name: str = "recv", *, declare_pid: bool = False) -> None:
         """Start Claude Code in a detached tmux session and wait for the handshake."""
-        env = self._env(self.receiver)
-        flags = [arg for key in _FORWARDED for arg in ("-e", f"{key}={env[key]}")]
+        if self._daemon is None:
+            self._copy_plugin()
+            self._start_daemon()
+        self._session = name
+        self._sessions[name] = str(uuid.uuid4())
+        # exec preserves the PID that tmux reports for this pane. Some versions
+        # of Claude expose only the session UUID to their MCP subprocesses.
+        prefix = ["/bin/sh", "-c", 'exec env CLAUDE_PID=$$ "$@"', "rig"]
+        auth_home = os.environ.get("BIFF_CHANNEL_AUTH_HOME")
+        login = ["env", f"HOME={auth_home}"] if auth_home else []
         self._tmux(
             "new-session",
             "-d",
@@ -190,8 +213,11 @@ class ChannelRig:
             str(_PANE_ROWS),
             "-c",
             str(self._repo),
-            *flags,
+            *login,
+            *(prefix if declare_pid else []),
             *self._launch.argv(self._plugin),
+            "--session-id",
+            self._sessions[name],
         )
         self._tmux("set-option", "-t", self._session, "remain-on-exit", "on")
         self._answer_prompts_until(self._handshake_logged, _STARTUP_SECONDS)
@@ -249,16 +275,12 @@ class ChannelRig:
 
     def _receiver_key(self) -> str:
         """Return the receiver's session key, ``alice:<session id>``."""
-        ready = _SESSION_READY.search(self.log_text())
-        if ready is None:
-            msg = f"no 'Session ready' line in biff.log:\n{self.log_text()}"
-            raise PaneTimeoutError(msg)
-        return f"{self.receiver}:{ready.group(1)}"
+        return SessionRouting(self._sessions[self._session]).session_key(self.receiver)
 
     def pane(self) -> str:
         """Return the receiver's pane with its scrollback, wrapped lines joined."""
         return self._tmux(
-            "capture-pane", "-p", "-J", "-S", "-300", "-t", "recv:"
+            "capture-pane", "-p", "-J", "-S", "-300", "-t", f"{self._session}:"
         ).stdout
 
     def log_text(self) -> str:
@@ -268,36 +290,44 @@ class ChannelRig:
     def close(self) -> None:
         """Kill the tmux server this rig started."""
         subprocess.run(  # noqa: S603
-            ["tmux", "-L", self._socket, "kill-server"],  # noqa: S607
+            ["tmux", "-S", self._socket, "kill-server"],  # noqa: S607
+            env=self._env(self.receiver),
             check=False,
             capture_output=True,
         )
 
-    @property
-    def _shim(self) -> str:
-        return str(self._bin / "biff")
+        if self._daemon is not None:
+            self._daemon.terminate()
+            try:
+                self._daemon.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self._daemon.kill()
+                self._daemon.wait(timeout=10)
 
-    def _write_shims(self) -> None:
-        """Write ``biff`` and ``biff-hook`` shims that run with the private home.
-
-        Claude Code's hooks call ``biff-hook`` from ``PATH``; without its own shim
-        that is the operator's installed one, with the operator's real ``HOME``.
-        """
-        for name in ("biff", "biff-hook"):
-            target = Path(sys.executable).parent / name
-            shim = self._bin / name
-            shim.write_text(
-                f'#!/bin/sh\nexport HOME="{self._home}"\nexec "{target}" "$@"\n'
+    def _start_daemon(self) -> None:
+        port = self._home / ".punt-labs/biff/run/serve.port"
+        with (self._root / "daemon.log").open("w") as log:
+            self._daemon = subprocess.Popen(  # noqa: S603
+                [
+                    sys.executable,
+                    Path(__file__).with_name("observe.py"),
+                    Path(sys.executable).with_name("biffd"),
+                    "--port",
+                    "0",
+                ],
+                env=self._env(self.receiver),
+                cwd=self._repo,
+                stdout=log,
+                stderr=subprocess.STDOUT,
             )
-            shim.chmod(0o755)
+        deadline = time.monotonic() + 15
+        while not port.exists():
+            if self._daemon.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError((self._root / "daemon.log").read_text())
+            time.sleep(0.05)
 
     def _copy_plugin(self) -> None:
-        """Copy ``plugin/``, pointing its server command at the checkout's ``biff``.
-
-        Claude Code starts a plugin's server with its own idea of ``PATH``, so the
-        shim cannot be relied on to be found; everything else in the manifest, the
-        environment included, is the shipped one.
-        """
+        """Use the shipped proxy arguments and a pinned executable."""
         shutil.copytree(PLUGIN_DIR, self._plugin)
         # The nudge hook injects "You have N unread biff messages" and would tell
         # the model about mail even when no channel event arrives; silence it so
@@ -306,7 +336,12 @@ class ChannelRig:
         nudge.write_text("#!/bin/sh\nexit 0\n")
         manifest = self._plugin / ".claude-plugin" / "plugin.json"
         data = json.loads(manifest.read_text())
-        data["mcpServers"]["tty"]["command"] = self._shim
+        server = data["mcpServers"]["tty"]
+        assert server["command"] == "mcp-proxy" and server["args"] == [
+            "--config",
+            "biff",
+        ]
+        server["command"] = str(self._bin / "mcp-proxy")
         manifest.write_text(json.dumps(data, indent=2) + "\n")
 
     def _init_repo(self) -> None:
@@ -317,13 +352,14 @@ class ChannelRig:
             # A local hooks path, so project enable never reads or writes a global one.
             ["git", "config", "--local", "core.hooksPath", str(hooks)],
             ["git", "commit", "-q", "--allow-empty", "-m", "init"],
-            [self._shim, "--user", SENDER, "enable", "--scope", "project"],
         )
         for argv in steps:
             subprocess.run(  # noqa: S603
                 argv, cwd=self._repo, env=env, check=True, capture_output=True
             )
         config = self._repo / ".punt-labs" / "biff" / "config.local.yaml"
+        config.parent.mkdir(parents=True)
+        config.with_name("enabled").touch()
         config.write_text(f"relay:\n  url: {self._nats_url}\n")
 
     def _env(self, user: str) -> dict[str, str]:
@@ -333,12 +369,32 @@ class ChannelRig:
         markers and ``GIT_*`` are dropped, and git reads no global or system config.
         """
         env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith(_AMBIENT_PREFIXES)
+            "PATH": os.pathsep.join(
+                (str(self._bin), str(Path(sys.executable).parent), os.environ["PATH"])
+            ),
+            "USER": user,
+            "LOGNAME": user,
+            "HOME": str(self._home),
+            "TMPDIR": str(self._root),
+            "LANG": "C.UTF-8",
+            "SHELL": "/bin/sh",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "BIFF_RELAY_URL": self._nats_url,
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
+            "ANTHROPIC_AUTH_TOKEN": "test-only",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "DISABLE_AUTOUPDATER": "1",
         }
-        env["PATH"] = f"{self._bin}{os.pathsep}{env['PATH']}"
         env["BIFF_USER"] = user
+        # Channel delivery uses the operator's normal Claude login only on
+        # explicit request. Biff always keeps a private home and local relay.
+        if os.environ.get("BIFF_CHANNEL_AUTH_HOME"):
+            for key in (
+                "ANTHROPIC_BASE_URL",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+            ):
+                env.pop(key)
         env["PUNT_TELEMETRY"] = "off"
         env["GIT_CONFIG_GLOBAL"] = os.devnull
         env["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -348,7 +404,7 @@ class ChannelRig:
 
     def _biff(self, *args: str) -> None:
         subprocess.run(  # noqa: S603
-            [self._shim, "--user", SENDER, *args],
+            [Path(sys.executable).with_name("biff"), "--user", SENDER, *args],
             cwd=self._repo,
             env=self._env(SENDER),
             check=True,
@@ -358,7 +414,7 @@ class ChannelRig:
 
     def _tmux(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
-            ["tmux", "-L", self._socket, *args],  # noqa: S607
+            ["tmux", "-f", os.devnull, "-S", self._socket, *args],  # noqa: S607
             # The first call starts the tmux server, whose environment every pane
             # inherits, so it gets the cleaned one, not the operator's shell's.
             env=self._env(self.receiver),
@@ -367,8 +423,28 @@ class ChannelRig:
             text=True,
         )
 
+    def pane_pid(self) -> str:
+        """Return the process ID of the current Claude Code pane."""
+        return self._tmux(
+            "display-message", "-p", "-t", f"{self._session}:", "#{pane_pid}"
+        ).stdout.strip()
+
+    def connections(self) -> dict[str, str | None]:
+        """Map initialized proxy sessions to their optional X-Biff-Run values."""
+        path = self._repo / "connections.jsonl"
+        active: dict[str, str | None] = {}
+        if path.exists():
+            for line in path.read_text().splitlines():
+                event, session, run, cwd = json.loads(line)
+                if event == "tools/list":
+                    assert cwd == str(self._repo)
+                    active[session] = run
+                elif event == "websocket.disconnect":
+                    active.pop(session, None)
+        return active
+
     def _handshake_logged(self) -> bool:
-        return "MCP handshake" in self.log_text()
+        return self._sessions[self._session] in self.connections()
 
     def _answer_prompts_until(self, done: Callable[[], bool], seconds: float) -> None:
         deadline = time.monotonic() + seconds
@@ -379,13 +455,18 @@ class ChannelRig:
             time.sleep(_POLL_SECONDS)
         msg = (
             f"{self._launch.name}: no MCP handshake in {seconds:.0f}s\n"
-            f"--- pane ---\n{self.pane()}\n--- end pane ---"
+            f"--- pane ---\n{self.pane()}\n--- end pane ---\n"
+            f"{self.connections()} {(self._root / 'daemon.log').read_text()[-1500:]}"
         )
         raise PaneTimeoutError(msg)
 
     def _answer_prompts(self) -> None:
-        pane = self._tmux("capture-pane", "-p", "-J", "-t", "recv:").stdout
-        for prompt, keys in _PROMPTS.items():
-            if prompt in pane:
-                self._tmux("send-keys", "-t", "recv:", *keys)
-                time.sleep(1)
+        target = f"{self._session}:"
+        pane = self._tmux("capture-pane", "-p", "-J", "-t", target).stdout
+        if "Yes, I trust this folder" in pane and str(self._repo) in pane:
+            self._tmux("send-keys", "-t", target, "Down", "Enter")
+            time.sleep(1)
+            return
+        if "I am using this for local development" in pane:
+            self._tmux("send-keys", "-t", target, "Enter")
+            time.sleep(1)

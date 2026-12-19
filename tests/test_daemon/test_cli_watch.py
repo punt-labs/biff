@@ -76,6 +76,19 @@ async def test_a_wall_arrives_as_a_wall_line(harness: Harness, repo: Path) -> No
     assert kinds == ["unread", "wall"]
 
 
+async def test_watch_never_prints_wall_content(harness: Harness, repo: Path) -> None:
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    await eric.request("wall", message="private wall", duration="1h")
+    lines = Lines()
+    task = asyncio.create_task(_watcher(harness, lines).run())
+    try:
+        await lines.next()
+        assert await lines.next() == {"seq": 1, "kind": "wall", "data": None}
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 @pytest.mark.usefixtures("repo")
 async def test_each_line_is_seq_kind_and_data_only(harness: Harness) -> None:
     lines = Lines()

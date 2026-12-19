@@ -1,7 +1,6 @@
 """Transport-level tests over real stdio subprocesses.
 
-Verifies the wire protocol: CLI starts, JSON-RPC over stdin/stdout works,
-and multiple subprocesses share state through the filesystem.
+Verifies JSON-RPC over stdin/stdout and shared state through biffd.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ from mcp.types import TextContent
 
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from tests._biffd_guard import with_token
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -142,7 +142,7 @@ class TestToolCallOverStdio:
         assert run_dir.port_path.exists()  # biffd is up in this home directory
         transport = StdioTransport(
             command=sys.executable,
-            args=["-m", "biff", "--no-telemetry", "mcp", "--user", "kai"],
+            args=[STDIO_SCRIPT, "--user", "kai"],
             env=with_token({"HOME": str(tmp_path)}),
             cwd=str(repo),
         )

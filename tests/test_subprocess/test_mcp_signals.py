@@ -1,4 +1,4 @@
-"""A signalled ``biff mcp`` exits promptly and leaves its session to biffd."""
+"""A signalled stdio host exits promptly and leaves its session to biffd."""
 
 from __future__ import annotations
 

@@ -1,0 +1,72 @@
+{
+  "specification": "docs/specs/biffd-rest.tex",
+  "testDirectory": "tests/",
+  "timestamp": "2026-12-19T18:49:02.188819+00:00",
+  "summary": {
+    "covered": 7,
+    "total": 7,
+    "percentage": 100
+  },
+  "byCategory": {
+    "effect": {
+      "covered": 6,
+      "total": 6
+    },
+    "invariant": {
+      "covered": 1,
+      "total": 1
+    }
+  },
+  "constraints": [
+    {
+      "text": "A read succeeds with 200 and no request ID. A synchronous write returns 200 and its result.",
+      "category": "effect",
+      "source": "ReadOnly",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_library_and_cli_show_the_same_status; tests/test_daemon/test_rest_interface.py::test_replay_scope_is_one_run",
+      "confidence": "high"
+    },
+    {
+      "text": "A write without an ID produces no dispatch or job.",
+      "category": "effect",
+      "source": "MissingId",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_wrong_route_and_malformed_calls_do_not_run; tests/test_daemon/test_rest_interface.py::test_job_pending_and_terminal_replies_are_repeatable",
+      "confidence": "high"
+    },
+    {
+      "text": "Concurrent duplicates and lost replies cause one dispatch per run and ID. A new session run reusing that ID dispatches independently.",
+      "category": "invariant",
+      "source": "Invariant",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_rest_write_retries_once_and_isolates_jobs; tests/test_daemon/test_rest_interface.py::test_retry_key_survives_reconnect_but_rejects_new_intent; tests/test_daemon/test_rest_interface.py::test_replay_scope_is_one_run",
+      "confidence": "high"
+    },
+    {
+      "text": "An expired reservation rejects retries with 410 without executing another write.",
+      "category": "effect",
+      "source": "Expire",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_retry_after_history_expiry_never_dispatches_twice",
+      "confidence": "high"
+    },
+    {
+      "text": "Within retention, retry returns the original result or 202 and the same job ID, even after completion.",
+      "category": "effect",
+      "source": "Replay",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_replay_scope_is_one_run; tests/test_daemon/test_rest_interface.py::test_job_pending_and_terminal_replies_are_repeatable",
+      "confidence": "high"
+    },
+    {
+      "text": "GET observes pending then success or failure repeatedly without consuming the result.",
+      "category": "effect",
+      "source": "GetJob",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_job_pending_and_terminal_replies_are_repeatable",
+      "confidence": "high"
+    },
+    {
+      "text": "A foreign or unknown handle exposes no job result.",
+      "category": "effect",
+      "source": "NoJob",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_rest_write_retries_once_and_isolates_jobs; tests/test_daemon/test_rest_interface.py::test_replay_scope_is_one_run",
+      "confidence": "high"
+    }
+  ],
+  "uncovered": []
+}

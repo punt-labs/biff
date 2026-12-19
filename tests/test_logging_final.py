@@ -20,6 +20,7 @@ from biff.mcp.entrypoints import McpServerOptions
 from biff.nats_relay import NatsRelay
 from biff.wire.logging_config import configure_logging
 from biff.wire.marker_paths import Scope
+from tests._stdio import stdio_app
 
 
 @pytest.mark.parametrize(
@@ -244,7 +245,7 @@ def test_cli_outcomes_reach_durable_file(
 def test_stdio_shutdown_is_durable(durable_log: Path) -> None:
     """A normal return records one fixed stop outcome, even without tool calls."""
     with patch.object(McpServerOptions, "_observed_server") as observed:
-        result = CliRunner().invoke(app, ["mcp", "--user", "private-user"])
+        result = CliRunner().invoke(stdio_app, ["--user", "private-user"])
     assert result.exit_code == 0
     observed.return_value.run_stdio.assert_called_once_with(channel=False)
     lines = durable_log.read_text().splitlines()
@@ -264,7 +265,7 @@ def test_stdio_failure_does_not_report_completion(
     """Crashes and abnormal exits propagate without a false success record."""
     with patch.object(McpServerOptions, "_observed_server") as observed:
         observed.return_value.run_stdio.side_effect = error
-        result = CliRunner().invoke(app, ["mcp", "--user", "private-user"])
+        result = CliRunner().invoke(stdio_app, ["--user", "private-user"])
     assert result.exit_code != 0
     assert result.exception is error
     assert "shutdown outcome=completed" not in durable_log.read_text()

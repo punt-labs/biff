@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.core import DaemonCore
     from biff.daemon.operations.read_method import Acknowledge
-    from biff.daemon.operations.wire import Wire
     from biff.wire.frame_ack import Ack
     from biff.wire.frame_client import Request
 
@@ -38,33 +37,47 @@ class RequestAnswerer:
     runs only on the client's ack of that reply.
     """
 
-    __slots__ = ("_acks", "_attachment", "_core", "_wire")
+    __slots__ = ("_acks", "_attachment", "_core", "_ending")
+    _ending: set[asyncio.Task[Reply]]
 
-    _wire: Wire
     _attachment: Attachment
     _core: DaemonCore
     _acks: Acknowledgements
 
-    def __new__(cls, wire: Wire, attachment: Attachment, core: DaemonCore) -> Self:
-        """Answer requests from *attachment*'s client over *wire*."""
+    def __new__(cls, attachment: Attachment, core: DaemonCore) -> Self:
+        """Answer only the requests of the authenticated attachment."""
         self = super().__new__(cls)
-        self._wire = wire
         self._attachment = attachment
         self._core = core
         self._acks = Acknowledgements()
+        self._ending = set()
         return self
 
-    @property
-    def unconfirmed(self) -> int:
-        """How many replies the client has not yet acknowledged."""
-        return len(self._acks)
+    def submit(self, request: Request) -> asyncio.Task[Reply]:
+        """Tie an end waiting for other operations to the lifetime of the caller."""
+        session = self._attachment.session.session_id
+        task = asyncio.create_task(
+            self.prepare(request), name=f"biffd {session}: {request.method}"
+        )
+        if request.method == "end":
+            self._ending.add(task)
+            task.add_done_callback(self._ending.discard)
+        return task
 
-    async def reply(self, request: Request) -> None:
-        """Answer *request*; what the answer carries is acknowledged on the ack.
+    def detach(self) -> None:
+        """Cancel a waiting end. An end already forwarding mail owns its task."""
+        for task in self._ending:
+            task.cancel()
 
-        Mail marked read once the reply was written would be lost with a reply
-        the client gave up on, so acknowledgement waits for the client's ack.
-        """
+        if self._acks:
+            logger.info(
+                "session %s detached with %d unconfirmed replies; mail stays unread",
+                self._attachment.session.session_id,
+                len(self._acks),
+            )
+
+    async def prepare(self, request: Request) -> Reply:
+        """Build a bounded reply and hold its receipt until the client confirms."""
         reply, acknowledge = await self._answer(request)
         if (size := len(Frames.encode(reply).encode())) > MAX_FRAME_BYTES:
             msg = (
@@ -79,16 +92,19 @@ class RequestAnswerer:
         if acknowledge is not None:
             # Before the send: the ack races it.
             self._acks.expect(request.id, acknowledge)
-        if not await self._wire.send(reply):
-            self._acks.forget(request.id)
+        return reply
 
-    async def confirm(self, ack: Ack) -> None:
-        """Run what the client's receipt of reply *ack* releases; log a failure."""
+    async def confirm(self, ack: Ack) -> bool:
+        """Report whether the client's receipt completed the held operation."""
+        if not self._attachment.is_current:
+            return False
         try:
             async with asyncio.timeout(self._core.request_timeout):
                 await self._acks.confirm(ack.id)
         except Exception:
             logger.exception("acknowledging request %d failed", ack.id)
+            return False
+        return True
 
     async def _answer(self, request: Request) -> tuple[Reply, Acknowledge | None]:
         """Run one request; no failure escapes this method.

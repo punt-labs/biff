@@ -26,7 +26,7 @@ Do not grade PR titles, PR descriptions, commit messages, or CHANGELOG wording.
 Do not grade agent process rules from CLAUDE.md, AGENTS.md, or WORKFLOW.md (missions, tickets, review cycles, delegation).
 """
 smart_router_extra_instructions = """
-High risk: packages/punt-biff-daemon/src/biff/nats_relay/ and packages/punt-biff-daemon/src/biff/relay/ (relay connect/reconnect and wire protocol), packages/punt-biff-mcp/ (MCP server state and tools),
+High risk: packages/punt-biff-daemon/src/biff/nats_relay/ and packages/punt-biff-daemon/src/biff/relay/ (relay connect/reconnect and wire protocol), packages/punt-biff-daemon/src/biff/mcp/ (MCP server state and tools),
 packages/punt-biff-daemon/ (session identity and locking), src/biff/git_hooks.py,
 plugin/hooks/*.sh, install.sh, and scripts/release-plugin.sh.
 Low risk: docs-only diffs (*.md, docs/) and test-only diffs (tests/).

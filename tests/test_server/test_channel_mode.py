@@ -3,7 +3,7 @@
 Streams here are the SDK's real ones (a ``JSONRPCDispatcher`` over memory
 streams), because the SDK swallows a write onto a closed stream and a fake
 that raises would prove nothing.  The wire behavior through the real
-``biff mcp`` process lives in ``tests/test_subprocess/test_channel_mode.py``.
+stdio process lives in ``tests/test_subprocess/test_channel_mode.py``.
 """
 
 from __future__ import annotations
@@ -39,7 +39,6 @@ from mcp.types import (
 )
 from typer.testing import CliRunner
 
-from biff.__main__ import app
 from biff.mcp import channel, channel_server, handshake_delivery
 from biff.mcp.channel import (
     CHANNEL_METHOD,
@@ -52,10 +51,11 @@ from biff.mcp.channel_instructions import INSTRUCTIONS
 from biff.mcp.channel_server import ChannelServer, _HandshakeOnly
 from biff.mcp.channel_unavailable import ChannelUnavailableError
 from biff.mcp.handshake_delivery import HandshakeDelivery
-from biff.mcp.session_capture import SessionCaptureMiddleware
+from biff.mcp.session_capture import SessionCaptureMiddleware, StdioServer
 from biff.wire import failure_log
 from tests._daemon_rig import DaemonCaller, kai, rig
 from tests._session_reset import reset_session
+from tests._stdio import stdio_app
 from tests._trust_phrases import assert_no_trust_phrase
 from tests._unused import unused
 
@@ -119,7 +119,7 @@ async def _wire(buffer: int = 10) -> AsyncGenerator[_Wire]:
 
 
 class TestTakeChannelMode:
-    """``biff mcp`` reads the variable once and removes it."""
+    """The stdio host reads the variable once and removes it."""
 
     def test_one_turns_the_mode_on_and_removes_the_variable(self) -> None:
         environ = {CHANNEL_MODE_VARIABLE: "1", "HOME": "/h"}
@@ -561,7 +561,7 @@ class TestServeChannelStdio:
             "stdio_server",
             lambda: self._stdio(from_client, to_client_send),
         )
-        server = ChannelServer[object]("biff")
+        server = StdioServer[object]("biff")
         seen: list[bool] = []
 
         async def serve() -> None:
@@ -585,11 +585,11 @@ class TestServeChannelStdio:
         assert server.channel_link is server.channel_link
 
 
-_SERVER_ARGS = ["mcp", "--user", "kai"]
+_SERVER_ARGS = ["--user", "kai"]
 
 
 class TestMcpEntry:
-    """``biff mcp`` chooses the runner from the variable, once."""
+    """The stdio host chooses the runner from the variable, once."""
 
     @pytest.fixture(autouse=True)
     def _clean_variable(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -621,7 +621,7 @@ class TestMcpEntry:
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
             patch.object(ChannelServer, "run", run),
         ):
-            return runner.invoke(app, _SERVER_ARGS).exit_code
+            return runner.invoke(stdio_app, _SERVER_ARGS).exit_code
 
     def test_variable_selects_the_channel_runner_and_is_gone_inside_it(
         self, monkeypatch: pytest.MonkeyPatch
@@ -694,7 +694,7 @@ async def _served(
         yield from_client, server_end
 
     monkeypatch.setattr(channel_server, "stdio_server", stdio)
-    server = ChannelServer[object]("biff")
+    server = StdioServer[object]("biff")
     server.add_middleware(SessionCaptureMiddleware())
     register(server)
     client = _Client(server, to_server, from_server)
@@ -1154,7 +1154,7 @@ class TestTheFlagDoesNotLeakIntoConfigLoadSubprocesses:
             patch("biff.mcp.entrypoints.load_mcp_config", side_effect=load_config),
             patch.object(ChannelServer, "serve_channel_stdio", serve_channel),
         ):
-            assert runner.invoke(app, _SERVER_ARGS).exit_code == 0
+            assert runner.invoke(stdio_app, _SERVER_ARGS).exit_code == 0
 
         assert seen == ["None"]
 

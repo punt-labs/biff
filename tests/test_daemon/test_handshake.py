@@ -18,7 +18,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.typing import Origin
 
 from biff.client.connection import DaemonClient
-from biff.client.errors import DaemonError, UnprovenDaemonError
+from biff.client.errors import ConnectionLostError, DaemonError, UnprovenDaemonError
 from biff.client.identity import ClientIdentity
 from biff.daemon.domain.refusal import HandshakeRefusedError
 from biff.daemon.operations.handshake import ServerHandshake
@@ -354,6 +354,36 @@ def _run_dir_with_token(tmp_path: Path) -> RunDir:
 
 def _identity() -> ClientIdentity:
     return ClientIdentity(client="cli", session_id="s-kai", cwd="/work/repo")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        Reply(id=0, result={}),
+        Reply(id=0, result={"binding": "http://example.org"}),
+        Reply(id=1, result={"binding": "ticket"}),
+    ],
+)
+async def test_client_requires_binding_on_hello(tmp_path: Path, reply: Reply) -> None:
+    run_dir = _run_dir_with_token(tmp_path)
+
+    async def handler(ws: ServerConnection) -> None:
+        challenge = Frames.decode(str(await ws.recv()))
+        assert isinstance(challenge, Challenge)
+        nonce = Handshake.fresh_nonce()
+        mac = Handshake.daemon_mac(run_dir.read_token(), challenge.client_nonce, nonce)
+        await ws.send(Frames.encode(Proof(daemon_nonce=nonce, mac=mac)))
+        assert isinstance(Frames.decode(str(await ws.recv())), Hello)
+        await ws.send(Frames.encode(reply))
+        await ws.wait_closed()
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        with pytest.raises(ConnectionLostError):
+            client = await DaemonClient.connect(
+                run_dir=run_dir, identity=_identity(), port=port
+            )
+            await client.close()
 
 
 async def test_an_impostor_with_a_wrong_proof_never_receives_a_hello(

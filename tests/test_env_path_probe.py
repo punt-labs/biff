@@ -16,6 +16,8 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from tests._run import run
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,7 +60,7 @@ def test_a_cli_command_never_prints_a_credential_given_as_a_path(
 
 
 @pytest.mark.parametrize("variable", _VARIABLES)
-def test_biff_mcp_never_prints_a_credential_given_as_a_path(
+def test_stdio_host_never_prints_a_credential_given_as_a_path(
     variable: str, tmp_path: Path
 ) -> None:
     repo = _repo(tmp_path)
@@ -70,13 +72,11 @@ def test_biff_mcp_never_prints_a_credential_given_as_a_path(
         variable: _VALUE,
     }
 
-    done = subprocess.run(
-        [sys.executable, "-m", "biff", "mcp", "--user", "kai"],
+    done = run(
+        [sys.executable, STDIO_SCRIPT, "--user", "kai"],
         env=env,
         cwd=repo,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
+        stdin="",
         timeout=60,
         check=False,
     )

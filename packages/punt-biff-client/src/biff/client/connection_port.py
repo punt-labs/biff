@@ -19,11 +19,15 @@ class DaemonConnection(Protocol):
     ``DaemonClient`` is the real one; the MCP server's link depends only on this.
     """
 
-    async def request(self, method: str, **params: JsonValue) -> JsonValue:
+    async def request(
+        self, method: str, *, idempotency_key: JsonValue = None, **params: JsonValue
+    ) -> JsonValue:
         """Run *method*, confirm its result at once, and return it."""
         ...
 
-    async def request_held(self, method: str, **params: JsonValue) -> HeldReply:
+    async def request_held(
+        self, method: str, *, idempotency_key: JsonValue = None, **params: JsonValue
+    ) -> HeldReply:
         """Run *method* and hold its reply for the caller to confirm."""
         ...
 

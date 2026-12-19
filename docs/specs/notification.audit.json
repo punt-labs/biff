@@ -1,0 +1,37 @@
+{
+  "specification": "docs/specs/notification.tex",
+  "testDirectory": "tests/",
+  "timestamp": "2026-12-19T18:49:02.634759+00:00",
+  "summary": {
+    "covered": 2,
+    "total": 2,
+    "percentage": 100
+  },
+  "byCategory": {
+    "invariant": {
+      "covered": 1,
+      "total": 1
+    },
+    "effect": {
+      "covered": 1,
+      "total": 1
+    }
+  },
+  "constraints": [
+    {
+      "text": "Daemon events only: each client has at most one outstanding number, above its acknowledgement and no higher than the snapshot revision.",
+      "category": "invariant",
+      "source": "EventCursor",
+      "coveredBy": "tests/test_daemon/test_events.py::test_other_client_cannot_ack_and_reconnect_cannot_reset_rate; tests/test_daemon/test_events.py::test_reconnect_retries_old_number_before_next_mail",
+      "confidence": "high"
+    },
+    {
+      "text": "Daemon events only: a notice contains a positive number and kind, no content. See notification-events.audit.json for the delivery transitions.",
+      "category": "effect",
+      "source": "Notice",
+      "coveredBy": "tests/test_daemon/test_rest_interface.py::test_notices_match_rest_without_marking_mail_read; tests/test_daemon/test_events.py::test_snapshot_and_content_free_retry_until_matching_ack",
+      "confidence": "high"
+    }
+  ],
+  "uncovered": []
+}

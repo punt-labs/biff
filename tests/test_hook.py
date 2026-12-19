@@ -1220,7 +1220,7 @@ class TestReadHookInput:
 
 
 class TestPreToolStampDispatch:
-    """``biff-hook claude-code pre-tool-stamp`` emits the stamped input."""
+    """The pre-tool-stamp handler emits the stamped input."""
 
     def test_stamps_a_biff_tool_call_from_stdin(
         self,

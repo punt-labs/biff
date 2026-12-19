@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import sys
 from typing import TYPE_CHECKING, Literal, Self, final
 
@@ -89,7 +88,6 @@ class DaemonSessionCloser:
                     routing,
                     daemon.cwd_of(data),
                     ends=True,
-                    run=daemon.run_of(os.environ),
                 )
                 try:
                     sent = True
@@ -161,7 +159,7 @@ class DaemonSessionCloser:
                 routing, f"biffd refused to end it ({cause}); nothing was removed"
             )
             return "refused"
-        keeps = self._daemon.newer_run_holds(routing, self._daemon.run_of(os.environ))
+        keeps = self._daemon.newer_run_holds(routing)
         if tidy and not keeps:
             self._forget(routing)
             self._tell(

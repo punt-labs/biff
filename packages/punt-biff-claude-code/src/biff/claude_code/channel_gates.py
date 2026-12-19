@@ -84,6 +84,12 @@ class EnvGate:
         self._fix = fix
         return self
 
+    @staticmethod
+    def from_flags(flags: str) -> dict[str, str]:
+        """Accept only the boolean channel settings a proxy may forward."""
+        enabled = set(flags.split(","))
+        return {name: "1" for name in (*_OPT_OUTS, *_PROVIDERS) if name in enabled}
+
     @classmethod
     def opt_outs(cls, env: Mapping[str, str]) -> tuple[Self, ...]:
         """Return one gate per feature-flag opt-out variable, reading *env*."""

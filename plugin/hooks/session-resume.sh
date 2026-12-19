@@ -4,4 +4,5 @@
 # shellcheck source=plugin/hooks/repo-enabled.sh
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
 biff_checkout_enabled || biff_checkout_unreadable || exit 0
-biff-hook claude-code session-resume 2>/dev/null || true
+mcp-proxy --config biff --hook session-resume 2>/dev/null ||
+  printf '%s\n' 'Biff session-resume failed. Run biff doctor.' >&2

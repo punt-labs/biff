@@ -1,4 +1,4 @@
-"""The channel check through the real ``biff mcp`` stdio process (DES-087).
+"""The channel check through the test stdio host (DES-087).
 
 A doctor-side relay sends a request over a real NATS server.  The server process
 answers with exactly one ``notifications/claude/channel`` frame, and the model's

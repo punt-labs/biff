@@ -164,7 +164,7 @@ class TestCallerStampingHook:
 
     def test_script_dispatches_to_the_stamping_event(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()
-        assert "biff-hook claude-code pre-tool-stamp" in text
+        assert "mcp-proxy --config biff --hook pre-tool-stamp" in text
 
     def test_script_does_not_swallow_a_hook_failure(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()
@@ -182,7 +182,7 @@ class TestEditGateKillSwitch:
     """The edit gate honors ``~/.punt-hooks-kill`` like every other punt hook.
 
     Runs the real ``pre-tool-gate.sh`` in an enabled repo with an active biff
-    session, against a stub ``biff-hook`` that always denies, so the only thing
+    session, against a stub ``mcp-proxy`` that always denies, so the only thing
     that can silence the deny is the kill file.
     """
 
@@ -200,7 +200,7 @@ class TestEditGateKillSwitch:
         run([git, "init", "-q", str(repo)])
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
-        stub = bin_dir / "biff-hook"
+        stub = bin_dir / "mcp-proxy"
         stub.write_text(f"#!/usr/bin/env bash\necho '{_DENY}'\n")
         stub.chmod(0o755)
         env = {

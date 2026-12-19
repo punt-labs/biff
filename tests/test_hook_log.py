@@ -1,4 +1,4 @@
-"""Gate diagnostics from the real hook entry point reach the durable log."""
+"""Gate diagnostics from the Python hook runtime reach the durable log."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def test_gate_info_line_lands_in_the_log_file(
     monkeypatch.delenv("CLAUDE_PID", raising=False)
     monkeypatch.setattr(hook, "biff_enablement", lambda: True)
     monkeypatch.setattr(hook, "_open_session", _no_session)
-    monkeypatch.setattr(sys, "argv", ["biff-hook", "claude-code", "session-start"])
+    monkeypatch.setattr(sys, "argv", ["-c", "claude-code", "session-start"])
     _hook_runtime.main()
     log = (tmp_path / ".punt-labs" / "biff" / "logs" / "biff.log").read_text()
     assert "launch_flag_unknown" in log

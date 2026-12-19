@@ -17,8 +17,7 @@ from biff.commands.safe_lines import SafeLines
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from biff.client.connection import DaemonClient
-    from biff.wire.frames import Event
+    from biff.client.notices.stream import Notice, NoticeStream
 
 __all__ = ["WatchCommand"]
 
@@ -36,8 +35,8 @@ def _always_present() -> bool:
 class WatchCommand:
     """Subscribes to biffd as this invocation's session and prints each event.
 
-    A line is ``{"seq", "kind", "data"}``: counts and the active wall, never a
-    message body.  The watch ends on SIGINT or SIGTERM, when stdout closes,
+    A line is ``{"seq", "kind", "data"}``: an initial count then notice kinds.
+    The watch ends on SIGINT or SIGTERM, when stdout closes,
     and when the connection is lost.
     """
 
@@ -85,7 +84,7 @@ class WatchCommand:
             return self._failed(f"Error: {exc}")
         try:
             try:
-                await client.subscribe()
+                stream = await client.watch()
             except DaemonCommand.FAILURES as exc:
                 return self._failed(f"Error: {exc}")
             stop = asyncio.Event()
@@ -94,16 +93,17 @@ class WatchCommand:
                 loop.add_signal_handler(sig, stop.set)
             stopped = asyncio.create_task(stop.wait())
             try:
-                return await self._print_until(client, stopped)
+                return await self._print_until(stream, stopped)
             finally:
                 for sig in _STOP_SIGNALS:
                     loop.remove_signal_handler(sig)
                 stopped.cancel()
+                await stream.close()
         finally:
             await client.close()
 
     async def _print_until(
-        self, client: DaemonClient, stopped: asyncio.Task[bool]
+        self, client: NoticeStream, stopped: asyncio.Task[bool]
     ) -> int:
         arrival = asyncio.create_task(client.next_event())
         try:
@@ -128,7 +128,7 @@ class WatchCommand:
             arrival.cancel()
 
     @staticmethod
-    def _line(event: Event) -> str:
+    def _line(event: Notice) -> str:
         return json.dumps({"seq": event.seq, "kind": event.kind, "data": event.data})
 
     @staticmethod

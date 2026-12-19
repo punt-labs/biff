@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from biff.wire import _stdlib, git_root
 
@@ -16,13 +17,20 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
-def biff_enablement() -> bool:
+def _root(cwd: Path | None) -> Path | None:
+    return git_root.find_git_root() if cwd is None else git_root.find_git_root(cwd)
+
+
+def biff_enablement(cwd: Path | None = None) -> bool:
     """Check the enablement markers.
 
     Raises:
         OSError: A marker's directory cannot be searched.
     """
-    return (root := git_root.find_git_root()) is not None and _stdlib.is_enabled(root)
+    if cwd is None:
+        return _stdlib.is_enabled(git_root.find_git_root())
+    # A service's PATH says nothing about the invoking harness's install.
+    return (root := _root(cwd)) is not None and _stdlib.effective_marker(root)[0]
 
 
 def is_biff_enabled() -> bool:
@@ -34,11 +42,9 @@ def is_biff_enabled() -> bool:
         return False
 
 
-def is_lux_enabled() -> bool:
+def is_lux_enabled(cwd: Path | None = None) -> bool:
     """Check whether lux display mode is enabled (delegates to _stdlib)."""
-    return (root := git_root.find_git_root()) is not None and _stdlib.is_lux_enabled(
-        root
-    )
+    return (root := _root(cwd)) is not None and _stdlib.is_lux_enabled(root)
 
 
 def has_active_session() -> bool:

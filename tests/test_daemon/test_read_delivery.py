@@ -21,13 +21,13 @@ from biff.daemon.operations import request_answerer as answerer_module
 from biff.daemon.operations.inbox import Inbox
 from biff.daemon.operations.read_steps import ReadSteps
 from biff.daemon.operations.session_drain import InboxDrain
-from biff.daemon.operations.wire import Wire
 from biff.relay import LocalRelay
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.models import Message
 from biff.wire.session_id import CLI_ROLE
 from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.consuming import ConsumingRelay
+from tests.test_daemon.lost_response import drop_read_reply
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,11 +84,8 @@ async def _lose_replies(
     """Make *client_reads* reads whose replies never leave the daemon."""
     kai = harness.clients[0]
 
-    async def failing_send(_wire: object, _frame: object) -> bool:
-        return False  # the connection went away before the reply left
-
     with monkeypatch.context() as patch:
-        patch.setattr(Wire, "send", failing_send)
+        drop_read_reply(patch)
         for _ in range(client_reads):
             with pytest.raises(TimeoutError):
                 await asyncio.wait_for(kai.request("read"), 0.3)

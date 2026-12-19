@@ -1,4 +1,5 @@
 module,component,ring,distribution,subpackage,users,judgement,reason
+biff.__main__,cli,entry,punt-biff,__main__,,no,the entry module of the biff command stays in the root distribution that installs the command
 biff.claude_code,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code._hook_cli,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code._hook_dispatch,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
@@ -18,6 +19,7 @@ biff.claude_code.claude_md,plugins,adapters,punt-biff-claude-code,claude_code,,y
 biff.claude_code.claude_md_lines,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.claude_permissions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.collisions,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.daemon_hooks,plugins,adapters,punt-biff-claude-code,claude_code,,no,
 biff.claude_code.daemon_session,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.daemon_session_end,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.doctor_checks,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
@@ -35,15 +37,17 @@ biff.claude_code.marker_note,plugins,adapters,punt-biff-claude-code,claude_code,
 biff.claude_code.permission_change,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.plugin_root,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.poll_command,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.registry,plugins,adapters,punt-biff-claude-code,claude_code,,no,
 biff.claude_code.session_errors,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.session_lifecycle,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.session_output,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.settings_rules,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.startup_warning,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.statusline,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
+biff.claude_code.tool_panel,plugins,adapters,punt-biff-claude-code,claude_code,,no,
+biff.claude_code.unread_nudge,plugins,adapters,punt-biff-claude-code,claude_code,,no,
 biff.claude_code.warning_claim,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
 biff.claude_code.warning_wording,plugins,adapters,punt-biff-claude-code,claude_code,,yes,harness distribution; hook logic becomes daemon operations (PL-2069)
-biff.__main__,cli,entry,punt-biff,__main__,,no,the entry module of the biff command stays in the root distribution that installs the command
 biff.cli.admin,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.app,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.daemon,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
@@ -80,10 +84,12 @@ biff.client.identity,link,domain,punt-biff-client,link,,no,
 biff.client.markers,core,adapters,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.mcp_invocation,core,adapters,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.notices,link,adapters,punt-biff-client,link,,no,
+biff.client.notices.stream,link,adapters,punt-biff-client,link,,no,
 biff.client.nudge,link,application,punt-biff-client,link,,no,
 biff.client.plan_marker,core,adapters,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.repo_toggle_port,core,domain,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.rest,link,adapters,punt-biff-client,link,,no,
+biff.client.rest.session,link,adapters,punt-biff-client,link,,no,
 biff.client.run_dir_port,core,application,punt-biff-client,link,L,no,
 biff.client.secret_text,link,domain,punt-biff-client,link,,no,
 biff.client.session_handle,setup,adapters,punt-biff-client,link,,yes,"used by the Claude Code harness and the command line, so it lives with the client"
@@ -95,8 +101,8 @@ biff.client.unread_file,core,adapters,punt-biff-client,link,CP,yes,"used by more
 biff.client.unread_status,core,domain,punt-biff-client,link,CMP,yes,"used by more than one client program, so it sits where they all may import it"
 biff.client.usage,core,adapters,punt-biff-client,link,CM,yes,"used by more than one client program, so it sits where they all may import it"
 biff.commands.attestation_verdict,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.checkout_deployments,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.ci_workflow,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.checkout_deployments,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.ci_workflow,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.cli_console,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.commands.cli_daemon_wire,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.commands.cli_display,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
@@ -105,12 +111,12 @@ biff.commands.cli_talk_view,cli,domain,punt-biff-cli,commands,,yes,a pure termin
 biff.commands.deferred_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.dispatch,cli,application,punt-biff-cli,commands,,yes,parses a REPL line and runs it in-process through the commands
 biff.commands.doctor,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.enablement,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.enablement_artifacts,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.enablement_plugins,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.gh_cli,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.git_hooks,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.hooks_notice,core,domain,punt-biff-cli,commands,CS,no,
+biff.commands.enablement,setup,application,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.enablement_artifacts,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.enablement_plugins,setup,application,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.gh_cli,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.git_hooks,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.hooks_notice,core,domain,punt-biff-harness,commands,CS,no,
 biff.commands.integration,cli,adapters,punt-biff-cli,commands,,yes,the vox integration shells out to a voice daemon
 biff.commands.integration.vox,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.commands.integration.wall_voice,cli,application,punt-biff-cli,commands,,no,
@@ -125,18 +131,18 @@ biff.commands.key_wiring,setup,adapters,punt-biff-cli,commands,,yes,"stays on th
 biff.commands.keychain_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.owner_records,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.passphrase_vault,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.personal_targets,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.personal_targets,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.prob_gate,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.relay_check,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.relay_reach,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.relay_check,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.relay_reach,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.repl_display,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.commands.repl_notify,cli,domain,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
 biff.commands.repl_readline,cli,adapters,punt-biff-cli,commands,,yes,the command line has subpackages cli (entry) and commands (application) only
-biff.commands.repo_toggle,setup,application,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.repo_toggle,setup,application,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
 biff.commands.safe_lines,core,domain,punt-biff-cli,commands,C,no,
 biff.commands.session_selector_factory,core,adapters,punt-biff-cli,commands,C,no,
-biff.commands.vendored_guide,setup,adapters,punt-biff-cli,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
-biff.commands.yaml_config_files,core,adapters,punt-biff-cli,commands,C,no,
+biff.commands.vendored_guide,setup,adapters,punt-biff-harness,commands,,yes,"stays on the client side until enable goes through biffd (PL-2073); install, start and stop leave for punt-service, keys for the daemon stores"
+biff.commands.yaml_config_files,core,adapters,punt-biff-harness,commands,C,no,
 biff.daemon,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.app,daemon,domain,punt-biff-daemon,app,,no,
 biff.daemon.app.app,daemon,entry,punt-biff-daemon,app,,no,
@@ -144,6 +150,7 @@ biff.daemon.app.cli,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.cli_direct_wall,daemon,entry,punt-biff-daemon,app,,yes,"posts the CI wall to the relay directly and the command line imports it, so it cannot sit in the daemon distribution; it stays a daemon module only once the CI wall goes through a remote biffd (PL-2074)"
 biff.daemon.app.foreground,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.interfaces,daemon,entry,punt-biff-daemon,app,,no,
+biff.daemon.app.interfaces.routes,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.app.service_cli,daemon,entry,punt-biff-daemon,app,,no,
 biff.daemon.domain,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.activation_source,core,domain,punt-biff-daemon,domain,D,no,
@@ -177,7 +184,14 @@ biff.daemon.domain.talk_queue,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.tasks,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.wakes,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.events,daemon,adapters,punt-biff-daemon,events,,no,
+biff.daemon.events.delivery,daemon,adapters,punt-biff-daemon,events,,no,
+biff.daemon.events.router,daemon,adapters,punt-biff-daemon,events,,no,
 biff.daemon.mcp,daemon,entry,punt-biff-daemon,mcp,,no,
+biff.daemon.mcp.connection,daemon,entry,punt-biff-daemon,mcp,,no,
+biff.daemon.mcp.host,daemon,entry,punt-biff-daemon,mcp,,no,
+biff.daemon.mcp.http_lease,daemon,entry,punt-biff-daemon,mcp,,no,
+biff.daemon.mcp.settings,daemon,entry,punt-biff-daemon,mcp,,no,
+biff.daemon.mcp.transport,daemon,entry,punt-biff-daemon,mcp,,no,
 biff.daemon.operations,daemon,domain,punt-biff-daemon,operations,,no,
 biff.daemon.operations._messaging,daemon,application,punt-biff-daemon,operations,,yes,imports nats only to catch its exception types; the module orchestrates message sends
 biff.daemon.operations._relay_counters,daemon,application,punt-biff-daemon,operations,,no,
@@ -270,6 +284,10 @@ biff.daemon.operations.write,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.write_routing,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.write_target,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.rest,daemon,adapters,punt-biff-daemon,rest,,no,
+biff.daemon.rest.api,daemon,adapters,punt-biff-daemon,rest,,no,
+biff.daemon.rest.jobs,daemon,adapters,punt-biff-daemon,rest,,no,
+biff.daemon.rest.listener,daemon,adapters,punt-biff-daemon,rest,,no,
+biff.daemon.rest.proxy_auth,daemon,adapters,punt-biff-daemon,rest,,no,
 biff.daemon.stores,daemon,domain,punt-biff-daemon,stores,,no,
 biff.daemon.stores._nats_connection,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.daemon.stores.activity_stamp,daemon,adapters,punt-biff-daemon,stores,,yes,writes per-session files through the stdlib helpers
@@ -317,64 +335,64 @@ biff.harness.deployments_port,setup,domain,punt-biff-harness,harness,,yes,"The c
 biff.harness.incomplete_restores,setup,domain,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
 biff.harness.rollback,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
 biff.harness.rollback.undo,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
-biff.mcp,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.app,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.arrivals_snapshot,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.background_work,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.biffd_refused,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.caller_middleware,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.caller_policy,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_check,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_content,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_emitter,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_gate,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_handshake,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_instructions,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_rate,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_reading,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_server,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_timer,core,domain,punt-biff-mcp,mcp,M,no,
-biff.mcp.channel_unavailable,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.checkout,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.checkout_reading,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.client_summary,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_arrivals,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_calls,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_channel,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_channel_tools,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_descriptions,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_talk_tools,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_tools,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.daemon_write_tools,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.dormant_guard,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.entrypoints,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.handshake_delivery,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.invite_clock,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.launch,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.marker_error,core,domain,punt-biff-mcp,mcp,M,no,
-biff.mcp.mcp_assembly,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.mcp_link,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.mcp_looks,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.mcp_protocol,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.process_session,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.relay_lifecycle,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.server_factory,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.server_instructions,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.session_capture,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.state,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.state_factory,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.talk_description,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.tool_list_send,mcp,adapters,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.tools,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.tools.biff_relay,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.tools.biff_toggle,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.tools.poll_config,mcp,application,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.transport_runtime,mcp,entry,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.wall_description,mcp,domain,punt-biff-mcp,mcp,,yes,transitional distribution; deleted when the plugin uses mcp-proxy (PL-2069)
-biff.mcp.channel_receipts,mcp,application,punt-biff-mcp,mcp,,no,
-biff.mcp.configuration,mcp,application,punt-biff-mcp,mcp,,no,
-biff.mcp.tool_state,mcp,application,punt-biff-mcp,mcp,,no,
+biff.mcp,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.app,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.arrivals_snapshot,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.background_work,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.biffd_refused,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.caller_middleware,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.caller_policy,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_check,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_content,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_emitter,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_gate,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_handshake,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_instructions,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_rate,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_reading,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_receipts,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_server,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.channel_timer,core,domain,punt-biff-daemon,mcp,M,no,
+biff.mcp.channel_unavailable,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.checkout,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.checkout_reading,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.client_summary,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.configuration,mcp,application,punt-biff-daemon,mcp,,no,
+biff.mcp.daemon_arrivals,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_calls,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_channel,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_channel_tools,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_descriptions,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_talk_tools,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_tools,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.daemon_write_tools,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.dormant_guard,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.entrypoints,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.handshake_delivery,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.invite_clock,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.launch,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.marker_error,core,domain,punt-biff-daemon,mcp,M,no,
+biff.mcp.mcp_assembly,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.mcp_link,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.mcp_looks,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.mcp_protocol,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.process_session,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.relay_lifecycle,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.server_factory,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.server_instructions,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.session_capture,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.state,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.state_factory,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.talk_description,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.tool_list_send,mcp,adapters,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.tool_state,mcp,application,punt-biff-daemon,mcp,,no,
+biff.mcp.tools,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.tools.biff_relay,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.tools.biff_toggle,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.tools.poll_config,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.transport_runtime,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
+biff.mcp.wall_description,mcp,domain,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
 biff.nats_relay,daemon,adapters,punt-biff-daemon,stores,,no,"the NatsRelay that composes the concern mixins in `biff.daemon.stores.nats_*`; it keeps its name, which callers and the design ratchet use"
 biff.relay,daemon,adapters,punt-biff-daemon,stores,,yes,the file-backed LocalRelay that composes the mixins in `biff.daemon.stores.local_*`; keeps its name for the same reason as nats_relay
 biff.testing,testing,,punt-biff-testing,testing,,no,

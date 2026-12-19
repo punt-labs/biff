@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -72,9 +71,7 @@ class DaemonSessionOpener:
             async with daemon.deadline():
                 # The run is recorded now, so a late end from an older process is
                 # refused.
-                client = await daemon.client(
-                    routing, where, run=daemon.run_of(os.environ)
-                )
+                client = await daemon.client(routing, where)
                 started = True  # biffd has the session from the hello on
                 status = await self._status(client)
             key = str(status["session_key"])
@@ -97,8 +94,7 @@ class DaemonSessionOpener:
         repo_name = sanitize_repo_name(get_repo_slug(root) or root.name)
         # The handle and its run come first: an ending hook that finds the marker
         # must find the handle that says which run wrote it.
-        daemon.handles.write(routing, key)
-        daemon.handles.write_run(routing, daemon.run_of(os.environ))
+        daemon.save_handle(routing, key)
         ActiveMarker(repo_name, key, get_repo_common_root(where)).write_logged()
         write_unread_file(
             routing.unread_path(daemon.unread_dir),

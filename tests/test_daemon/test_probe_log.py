@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _PATIENCE_SECONDS: Final = 60.0
-_HANDSHAKE: Final = "opening handshake failed"
+_HANDSHAKE: Final = "Invalid HTTP request received"
 
 
 class Biffd(NamedTuple):

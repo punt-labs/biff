@@ -2,14 +2,9 @@
 
 from __future__ import annotations
 
-import logging
-import os
-
 from biff.claude_code._hook_foreground import ForegroundHook
 
 __all__ = ["run_hook"]
-
-logger = logging.getLogger(__name__)
 
 
 def run_hook(*, detached: bool) -> None:
@@ -24,16 +19,5 @@ def run_hook(*, detached: bool) -> None:
 
 
 def _run_detached() -> None:
-    pid = os.getpid()
-    logger.info("Starting session cleanup: pid=%d", pid)
-    try:
+    with ForegroundHook.session_cleanup():
         ForegroundHook.invoke()
-    except Exception as exc:
-        logger.error(
-            "Session cleanup failed: pid=%d error=%s at %s",
-            pid,
-            type(exc).__name__,
-            ForegroundHook.failure_location(exc),
-        )
-        raise
-    logger.info("Session cleanup finished: pid=%d", pid)

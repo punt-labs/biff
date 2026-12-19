@@ -11,6 +11,7 @@ import pytest
 
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
+from biff.daemon.app.interfaces.routes import routes
 from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.operations.resolver import ResolveError
 from biff.daemon.stores.server import BiffDaemon
@@ -191,7 +192,7 @@ async def harness(
             org_refresh_interval=0.05,
         ),
     )
-    await daemon.start()
+    await daemon.start(routes)
     env = Harness(
         daemon=daemon,
         run_dir=run_dir,

@@ -16,6 +16,7 @@ import pytest
 from fastmcp.client.transports import StdioTransport
 
 from biff.testing.caller import StampedClient, caller_for
+from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -52,7 +53,7 @@ class TestSDKCanCallBiffTools:
 
         transport = StdioTransport(
             command=sys.executable,
-            args=["-m", "biff", "mcp", "--user", "kai"],
+            args=[STDIO_SCRIPT, "--user", "kai"],
             env={"HOME": str(biffd.home), "PUNT_TELEMETRY": "off"},
             cwd=str(repo),
         )

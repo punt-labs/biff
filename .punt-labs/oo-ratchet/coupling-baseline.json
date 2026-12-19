@@ -132,6 +132,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-claude-code/src/biff/claude_code/daemon_hooks.py": {
+    "efferent_coupling": 15.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-claude-code/src/biff/claude_code/daemon_session.py": {
     "efferent_coupling": 10.0,
     "public_names": 1.0,
@@ -178,12 +185,12 @@
     "efferent_coupling": 7.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.476,
-    "avg_lcom": 0.476
+    "max_lcom": 0.393,
+    "avg_lcom": 0.393
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/hook_enablement.py": {
     "efferent_coupling": 3.0,
-    "public_names": 5.0,
+    "public_names": 4.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -251,6 +258,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-claude-code/src/biff/claude_code/registry.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-claude-code/src/biff/claude_code/session_errors.py": {
     "efferent_coupling": 0.0,
     "public_names": 1.0,
@@ -293,6 +307,20 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-claude-code/src/biff/claude_code/tool_panel.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-claude-code/src/biff/claude_code/unread_nudge.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-claude-code/src/biff/claude_code/warning_claim.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
@@ -315,7 +343,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/cli/app.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -406,7 +434,7 @@
     "avg_lcom": 0.389
   },
   "packages/punt-biff-cli/src/biff/cli/runtime.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -432,20 +460,6 @@
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/checkout_deployments.py": {
-    "efferent_coupling": 10.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/ci_workflow.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.5,
-    "avg_lcom": 0.5
   },
   "packages/punt-biff-cli/src/biff/commands/cli_console.py": {
     "efferent_coupling": 0.0,
@@ -499,48 +513,6 @@
   "packages/punt-biff-cli/src/biff/commands/doctor.py": {
     "efferent_coupling": 5.0,
     "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/enablement.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 4.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.156,
-    "avg_lcom": 0.156
-  },
-  "packages/punt-biff-cli/src/biff/commands/enablement_artifacts.py": {
-    "efferent_coupling": 6.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/enablement_plugins.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/gh_cli.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/git_hooks.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/hooks_notice.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -643,30 +615,9 @@
     "max_lcom": 0.238,
     "avg_lcom": 0.238
   },
-  "packages/punt-biff-cli/src/biff/commands/personal_targets.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "packages/punt-biff-cli/src/biff/commands/prob_gate.py": {
     "efferent_coupling": 1.0,
     "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/relay_check.py": {
-    "efferent_coupling": 7.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/relay_reach.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -692,13 +643,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "packages/punt-biff-cli/src/biff/commands/repo_toggle.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "packages/punt-biff-cli/src/biff/commands/safe_lines.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
@@ -708,20 +652,6 @@
   },
   "packages/punt-biff-cli/src/biff/commands/session_selector_factory.py": {
     "efferent_coupling": 5.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/vendored_guide.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-cli/src/biff/commands/yaml_config_files.py": {
-    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -759,8 +689,8 @@
     "efferent_coupling": 10.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.743,
-    "avg_lcom": 0.371
+    "max_lcom": 0.647,
+    "avg_lcom": 0.324
   },
   "packages/punt-biff-client/src/biff/client/connection_port.py": {
     "efferent_coupling": 0.0,
@@ -853,9 +783,16 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "packages/punt-biff-client/src/biff/client/notices.py": {
+  "packages/punt-biff-client/src/biff/client/notices/__init__.py": {
     "efferent_coupling": 0.0,
     "public_names": 0.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-client/src/biff/client/notices/stream.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -881,12 +818,19 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "packages/punt-biff-client/src/biff/client/rest.py": {
+  "packages/punt-biff-client/src/biff/client/rest/__init__.py": {
     "efferent_coupling": 0.0,
     "public_names": 0.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
+  },
+  "packages/punt-biff-client/src/biff/client/rest/session.py": {
+    "efferent_coupling": 5.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.75,
+    "avg_lcom": 0.75
   },
   "packages/punt-biff-client/src/biff/client/run_dir_port.py": {
     "efferent_coupling": 0.0,
@@ -1000,9 +944,16 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "packages/punt-biff-daemon/src/biff/daemon/app/interfaces.py": {
+  "packages/punt-biff-daemon/src/biff/daemon/app/interfaces/__init__.py": {
     "efferent_coupling": 0.0,
     "public_names": 0.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/app/interfaces/routes.py": {
+    "efferent_coupling": 5.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -1238,9 +1189,58 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/events/delivery.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.782,
+    "avg_lcom": 0.782
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/events/router.py": {
+    "efferent_coupling": 11.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.167
+  },
   "packages/punt-biff-daemon/src/biff/daemon/mcp/__init__.py": {
     "efferent_coupling": 0.0,
     "public_names": 0.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/connection.py": {
+    "efferent_coupling": 7.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/host.py": {
+    "efferent_coupling": 23.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.4,
+    "avg_lcom": 0.343
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/http_lease.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/settings.py": {
+    "efferent_coupling": 9.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/transport.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -1379,7 +1379,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/connection.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1578,8 +1578,8 @@
     "efferent_coupling": 7.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.2,
-    "avg_lcom": 0.2
+    "max_lcom": 0.133,
+    "avg_lcom": 0.133
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/resolver.py": {
     "efferent_coupling": 0.0,
@@ -1889,6 +1889,34 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/rest/api.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.709,
+    "avg_lcom": 0.709
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/rest/jobs.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/rest/listener.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.4,
+    "avg_lcom": 0.133
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/rest/proxy_auth.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
+  },
   "packages/punt-biff-daemon/src/biff/daemon/stores/__init__.py": {
     "efferent_coupling": 0.0,
     "public_names": 0.0,
@@ -2162,6 +2190,412 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-daemon/src/biff/mcp/__init__.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 0.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/app.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.357,
+    "avg_lcom": 0.357
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/arrivals_snapshot.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/background_work.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.2,
+    "avg_lcom": 0.2
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/biffd_refused.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/caller_middleware.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/caller_policy.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 11.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.773,
+    "avg_lcom": 0.369
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_check.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.476,
+    "avg_lcom": 0.476
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_content.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 6.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_emitter.py": {
+    "efferent_coupling": 8.0,
+    "public_names": 5.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.541,
+    "avg_lcom": 0.485
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_gate.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_handshake.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 4.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_instructions.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_rate.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 5.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_reading.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_receipts.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.429,
+    "avg_lcom": 0.429
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_server.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.733,
+    "avg_lcom": 0.366
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_timer.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.381,
+    "avg_lcom": 0.381
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/channel_unavailable.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/checkout.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/checkout_reading.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.133,
+    "avg_lcom": 0.133
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/client_summary.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/configuration.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_arrivals.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.517,
+    "avg_lcom": 0.259
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_calls.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.3,
+    "avg_lcom": 0.3
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_channel.py": {
+    "efferent_coupling": 8.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.484,
+    "avg_lcom": 0.484
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_channel_tools.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_descriptions.py": {
+    "efferent_coupling": 10.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.673,
+    "avg_lcom": 0.268
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_talk_tools.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.238,
+    "avg_lcom": 0.238
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_tools.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.179,
+    "avg_lcom": 0.179
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/daemon_write_tools.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.278,
+    "avg_lcom": 0.278
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/dormant_guard.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/entrypoints.py": {
+    "efferent_coupling": 5.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/handshake_delivery.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/invite_clock.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/launch.py": {
+    "efferent_coupling": 10.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/marker_error.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/mcp_assembly.py": {
+    "efferent_coupling": 10.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/mcp_link.py": {
+    "efferent_coupling": 7.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.444,
+    "avg_lcom": 0.372
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/mcp_looks.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.1,
+    "avg_lcom": 0.1
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/mcp_protocol.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/process_session.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/relay_lifecycle.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/server_factory.py": {
+    "efferent_coupling": 9.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/server_instructions.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/session_capture.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/state.py": {
+    "efferent_coupling": 8.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/state_factory.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/talk_description.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tool_list_send.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tool_state.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tools/__init__.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tools/biff_relay.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tools/biff_toggle.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/tools/poll_config.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/transport_runtime.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/mcp/wall_description.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-daemon/src/biff/nats_relay/__init__.py": {
     "efferent_coupling": 10.0,
     "public_names": 1.0,
@@ -2175,6 +2609,104 @@
     "circular_imports": 0.0,
     "max_lcom": 0.5,
     "avg_lcom": 0.5
+  },
+  "packages/punt-biff-harness/src/biff/commands/checkout_deployments.py": {
+    "efferent_coupling": 10.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/ci_workflow.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 5.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
+  },
+  "packages/punt-biff-harness/src/biff/commands/enablement.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 4.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.156,
+    "avg_lcom": 0.156
+  },
+  "packages/punt-biff-harness/src/biff/commands/enablement_artifacts.py": {
+    "efferent_coupling": 6.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/enablement_plugins.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/gh_cli.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/git_hooks.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 5.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/hooks_notice.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/personal_targets.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/relay_check.py": {
+    "efferent_coupling": 7.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/relay_reach.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/repo_toggle.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/vendored_guide.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-harness/src/biff/commands/yaml_config_files.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "packages/punt-biff-harness/src/biff/harness/__init__.py": {
     "efferent_coupling": 0.0,
@@ -2228,412 +2760,6 @@
   "packages/punt-biff-harness/src/biff/harness/rollback/undo.py": {
     "efferent_coupling": 0.0,
     "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/__init__.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 0.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/app.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.357,
-    "avg_lcom": 0.357
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/arrivals_snapshot.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/background_work.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.2,
-    "avg_lcom": 0.2
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/biffd_refused.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/caller_middleware.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/caller_policy.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 11.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.773,
-    "avg_lcom": 0.369
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_check.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.476,
-    "avg_lcom": 0.476
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_content.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 6.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_emitter.py": {
-    "efferent_coupling": 8.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.552,
-    "avg_lcom": 0.491
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_gate.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_handshake.py": {
-    "efferent_coupling": 4.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_instructions.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_rate.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_reading.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_receipts.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 0.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_server.py": {
-    "efferent_coupling": 6.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.8,
-    "avg_lcom": 0.4
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_timer.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.381,
-    "avg_lcom": 0.381
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/channel_unavailable.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/checkout.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/checkout_reading.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.133,
-    "avg_lcom": 0.133
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/client_summary.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/configuration.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 0.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_arrivals.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.517,
-    "avg_lcom": 0.259
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_calls.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.3,
-    "avg_lcom": 0.3
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_channel.py": {
-    "efferent_coupling": 7.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.484,
-    "avg_lcom": 0.484
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_channel_tools.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.333,
-    "avg_lcom": 0.333
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_descriptions.py": {
-    "efferent_coupling": 10.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.673,
-    "avg_lcom": 0.268
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_talk_tools.py": {
-    "efferent_coupling": 4.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.238,
-    "avg_lcom": 0.238
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_tools.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.179,
-    "avg_lcom": 0.179
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/daemon_write_tools.py": {
-    "efferent_coupling": 6.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.278,
-    "avg_lcom": 0.278
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/dormant_guard.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/entrypoints.py": {
-    "efferent_coupling": 5.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/handshake_delivery.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/invite_clock.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/launch.py": {
-    "efferent_coupling": 10.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/marker_error.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/mcp_assembly.py": {
-    "efferent_coupling": 10.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/mcp_link.py": {
-    "efferent_coupling": 7.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.444,
-    "avg_lcom": 0.372
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/mcp_looks.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.1,
-    "avg_lcom": 0.1
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/mcp_protocol.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/process_session.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/relay_lifecycle.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/server_factory.py": {
-    "efferent_coupling": 9.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/server_instructions.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/session_capture.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/state.py": {
-    "efferent_coupling": 8.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/state_factory.py": {
-    "efferent_coupling": 6.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/talk_description.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tool_list_send.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 3.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tool_state.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 0.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tools/__init__.py": {
-    "efferent_coupling": 4.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tools/biff_relay.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tools/biff_toggle.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/tools/poll_config.py": {
-    "efferent_coupling": 0.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/transport_runtime.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 2.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
-  "packages/punt-biff-mcp/src/biff/mcp/wall_description.py": {
-    "efferent_coupling": 3.0,
-    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

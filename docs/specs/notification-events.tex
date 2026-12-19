@@ -1,0 +1,186 @@
+\documentclass{article}
+\usepackage{fuzz}
+\begin{document}
+\section{Biffd event delivery (PL-2068)}
+
+This is the per-client projection of the events WebSocket in
+\texttt{notification.tex}. Biffd retains a separate cursor and rate budget
+for each client of a session run. The durable state is shared. Two changes
+suffice to put a second notice behind a lost first acknowledgement.
+Numbers start at one; zero describes the empty snapshot. Bounds limit
+exploration only. A revision stands for a read-only view of arrivals;
+changing the contents without changing the revision is excluded.
+
+\begin{zed}
+  Link ::= offline | subscribed \\
+  Gate ::= opened | closed \\
+  Description ::= fixed | edited \\
+  Kind ::= inbox | wall | invite | line
+\end{zed}
+
+\begin{schema}{Delivery}
+  link : Link \\
+  accepts, budget : Gate \\
+  descriptions : Description \\
+  history : \seq Kind \\
+  acknowledged, sent : \nat
+\end{schema}
+\begin{schema}{Invariant}
+  Delivery
+\where
+  descriptions = fixed \\
+  acknowledged \leq sent \\
+  sent \leq \# history \\
+  sent \leq acknowledged + 1
+\end{schema}
+\begin{schema}{Init}
+  Delivery~'
+\where
+  link' = offline \\
+  accepts' = opened \\
+  budget' = opened \\
+  descriptions' = fixed \\
+  history' = \langle \rangle \\
+  acknowledged' = 0 \\
+  sent' = 0
+\end{schema}
+
+\section{Snapshot and polling}
+Subscribing sends the snapshot before any notice on that connection.
+Polling and fetching content via REST use the same revision. Neither a
+snapshot nor reconnecting acknowledges a send. The trace begins with a
+known client; observable changes while disconnected remain due. Reconciliation
+uses the increase in unread count, with a rising high-water mark establishing
+at least one arrival. Changes invisible to both counters cannot be recovered.
+After an hour idle, a new subscription starts a fresh trace from its snapshot.
+
+\begin{schema}{Subscribe}
+  \Delta Delivery \\
+  snapshot! : \nat
+\where
+  link = offline \\
+  link' = subscribed \\
+  snapshot! = \# history \\
+  history' = history \\
+  sent' = sent \\
+  acknowledged' = acknowledged \\
+  accepts' = accepts \\
+  budget' = budget \\
+  descriptions' = descriptions
+\end{schema}
+\begin{schema}{Disconnect}
+  \Delta Delivery
+\where
+  link = subscribed \\
+  link' = offline \\
+  history' = history \\
+  sent' = sent \\
+  acknowledged' = acknowledged \\
+  accepts' = accepts \\
+  budget' = budget \\
+  descriptions' = descriptions
+\end{schema}
+\begin{schema}{Poll}
+  \Xi Delivery \\
+  snapshot! : \nat
+\where
+  snapshot! = \# history
+\end{schema}
+\begin{schema}{Change}
+  \Delta Delivery \\
+  kind? : Kind
+\where
+  \# history < 2 \\
+  history' = history \cat \langle kind? \rangle \\
+  link' = link \\
+  sent' = sent \\
+  acknowledged' = acknowledged \\
+  accepts' = accepts \\
+  budget' = budget \\
+  descriptions' = descriptions
+\end{schema}
+
+\section{Notice and resend}
+The only notice fields are a number and a kind. Claude Code receives a
+channel notification; content comes from REST. The daemon selects the
+oldest unacknowledged change. If the number equals $sent$, the same
+transition resends exactly the same frame. A failed send or lost reply
+leaves that number outstanding. A retry requires a rate window and a
+session that accepts delivery. Eventual receipt also requires progress
+by the scheduler and transport, which a safety invariant cannot guarantee.
+The following ProB CTL check asks whether a resend is enabled in every
+connected state with an outstanding notice and both gates open:
+\begin{verbatim}
+AG({sent > acknowledged & link = subscribed & budget = opened &
+    accepts = opened} => EX[SendOrResend] true)
+\end{verbatim}
+
+\begin{schema}{SendOrResend}
+  \Delta Delivery \\
+  number! : \nat_1 \\
+  kind! : Kind
+\where
+  link = subscribed \\
+  accepts = opened \\
+  budget = opened \\
+  acknowledged < \# history \\
+  number! = acknowledged + 1 \\
+  kind! = history~number! \\
+  sent' = number! \\
+  budget' = closed \\
+  acknowledged' = acknowledged \\
+  history' = history \\
+  link' = link \\
+  accepts' = accepts \\
+  descriptions' = descriptions
+\end{schema}
+\begin{schema}{Acknowledge}
+  \Delta Delivery \\
+  number? : 0 \upto 3
+\where
+  link = subscribed \\
+  number? = sent \\
+  acknowledged < sent \\
+  acknowledged' = sent \\
+  sent' = sent \\
+  budget' = budget \\
+  history' = history \\
+  link' = link \\
+  accepts' = accepts \\
+  descriptions' = descriptions
+\end{schema}
+\begin{schema}{IgnoreAck}
+  \Xi Delivery \\
+  number? : 0 \upto 3
+\where
+  link = subscribed \\
+  number? \neq sent \lor acknowledged = sent
+\end{schema}
+
+A rate window can open without changing the session preference. A
+preference change alone cannot replenish the budget.
+\begin{schema}{Window}
+  \Delta Delivery
+\where
+  budget = closed \\
+  budget' = opened \\
+  accepts' = accepts \\
+  history' = history \\
+  link' = link \\
+  sent' = sent \\
+  acknowledged' = acknowledged \\
+  descriptions' = descriptions
+\end{schema}
+\begin{schema}{Preference}
+  \Delta Delivery \\
+  setting? : Gate
+\where
+  accepts' = setting? \\
+  budget' = budget \\
+  history' = history \\
+  link' = link \\
+  sent' = sent \\
+  acknowledged' = acknowledged \\
+  descriptions' = descriptions
+\end{schema}
+\end{document}

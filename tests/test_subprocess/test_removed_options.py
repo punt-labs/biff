@@ -1,15 +1,18 @@
-"""``biff mcp`` takes no relay flags: biffd is the only way."""
+"""The stdio host takes no relay flags: biffd is the only way."""
 
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
+from tests._run import run
+from tests._stdio import STDIO_SCRIPT
+
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
     from tests._biffd_process import Biffd
@@ -22,16 +25,14 @@ def _run(
     repo: Path,
     *args: str,
 ) -> subprocess.CompletedProcess[str]:
-    """Run ``biff mcp --user kai`` with *args*; closed standard input ends a server."""
+    """Run the stdio host with *args*; closed standard input ends a server."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("BIFF_RELAY_")}
     base |= {"HOME": str(biffd.home), "PUNT_TELEMETRY": "off"}
-    return subprocess.run(  # noqa: S603
-        [sys.executable, "-m", "biff", "mcp", "--user", "kai", *args],
+    return run(
+        [sys.executable, STDIO_SCRIPT, "--user", "kai", *args],
         env=base,
         cwd=repo,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
+        stdin="",
         timeout=60,
         check=False,
     )

@@ -495,7 +495,7 @@ def _start_context(_data: dict[str, object] | None = None) -> str:
 
 
 class _Run(Protocol):
-    """Drive ``biff-hook claude-code <event>`` and return the hook's JSON."""
+    """Drive the Python event dispatcher and return the hook's JSON."""
 
     def __call__(
         self,
@@ -563,7 +563,7 @@ def run(
         monkeypatch.setattr(LaunchFlagGate, "_process_argv", staticmethod(read_argv))
         monkeypatch.setattr(ManagedSources, "for_platform", staticmethod(sources))
         monkeypatch.setattr(hook, "read_hook_input", read_input)
-        monkeypatch.setattr(sys, "argv", ["biff-hook", "claude-code", event])
+        monkeypatch.setattr(sys, "argv", ["-c", "claude-code", event])
         _hook_entry.main()
         return cast("dict[str, object]", json.loads(capsys.readouterr().out))
 
@@ -571,7 +571,7 @@ def run(
 
 
 class TestEntryPoint:
-    """The real biff-hook entry point, with real gates."""
+    """Exercise the Python dispatcher with real gates."""
 
     def test_dev_flag_all_open_adds_nothing(self, run: _Run) -> None:
         out = run(["claude", DEV, BIFF])

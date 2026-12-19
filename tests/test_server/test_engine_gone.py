@@ -2,7 +2,7 @@
 
 ``DELETED`` names every module the engine removal deleted.  Two fresh
 interpreters report what they load: one that only imports the command line
-(``biff.__main__``), and one that also builds the server ``biff mcp`` serves.
+(``biff.__main__``), and one that also builds the test stdio server.
 Only the second runs the imports that sit inside the server's construction, so
 a revived engine module wired in there passes the first and fails the second.
 """
@@ -77,20 +77,18 @@ TOOLS = frozenset(
 
 _REPORT = "print(json.dumps(sorted(sys.modules)))"
 
-# ``biff mcp`` is ``McpServerOptions.mcp``: parse options, then
-# ``McpServerOptions.create_server``, then serve over stdio.  The script runs the
-# construction and stops short of serving, so nothing connects to biffd.
+# Build the stdio server without serving so nothing connects to biffd.
 _SCENARIOS = {
     "import": f"import json, sys; import biff.__main__; {_REPORT}",
     "build": (
         "import json, sys\n"
         "import biff.__main__\n"
-        "from biff.cli.runtime import CliInvocation\n"
+        "from tests._stdio import repo_toggle\n"
         "from biff.commands.cli_display import status_display\n"
         "from biff.mcp.entrypoints import McpServerOptions\n"
         "from biff.commands.yaml_config_files import YamlConfigFiles\n"
         "McpServerOptions(user='rmh').create_server(\n"
-        "    CliInvocation.repo_toggle(), YamlConfigFiles(), status_display()\n"
+        "    repo_toggle(), YamlConfigFiles(), status_display()\n"
         ")\n"
         f"{_REPORT}\n"
     ),

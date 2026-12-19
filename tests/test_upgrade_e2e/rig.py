@@ -20,6 +20,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import TextContent
 
+from tests._stdio import STDIO_SCRIPT
+from tests.test_plugins.hook_proxy import proxy_path
+
 if TYPE_CHECKING:
     from tests.test_upgrade_e2e.service import ServiceLaunch
 
@@ -56,7 +59,7 @@ class UpgradeRig:
     """Everything a user's machine holds, under one temp root and its own ``HOME``.
 
     The daemon runs with exactly the environment of its service file.  The hooks
-    and ``biff mcp`` run with the environment Claude Code gives them: a ``PATH``
+    and stdio host run with the environment Claude Code gives them: a ``PATH``
     that also holds *gh_dir*, standing in for ``/opt/homebrew/bin``, where a stub
     ``gh`` answers with a GitHub login.
     """
@@ -74,6 +77,8 @@ class UpgradeRig:
         self._daemon: asyncio.subprocess.Process | None = None
         for path in (self.home, self.repo):
             path.mkdir(parents=True, exist_ok=True)
+        # Keep only the test proxy directory, never the operator's PATH.
+        self._proxy_dir = proxy_path(self.home).partition(os.pathsep)[0]
 
     @property
     def login(self) -> str:
@@ -100,10 +105,10 @@ class UpgradeRig:
         )
 
     def client_env(self) -> dict[str, str]:
-        """Return the environment of a hook or ``biff mcp`` Claude Code starts."""
+        """Return the environment Claude Code gives a hook or MCP server."""
         return {
             "PATH": os.pathsep.join(
-                (str(self._gh_dir), str(_VENV_BIN), "/usr/bin", "/bin")
+                (str(self._gh_dir), self._proxy_dir, str(_VENV_BIN), "/usr/bin", "/bin")
             ),
             "HOME": str(self.home),
             "USER": self._launch.env["USER"],
@@ -229,13 +234,19 @@ class UpgradeRig:
         )
 
     async def start_session_directly(self, session_id: str, cwd: Path) -> HookRun:
-        """Run ``biff-hook claude-code session-start``, without the script around it.
+        """Run the session-start proxy directly, without the script around it.
 
         The plugin's script ends in ``|| true``, so a hook that fails there is
         invisible; this shows its exit status and what it said.
         """
         return await self._run(
-            [str(_VENV_BIN / "biff-hook"), "claude-code", "session-start"],
+            [
+                str(Path(self._proxy_dir) / "mcp-proxy"),
+                "--config",
+                "biff",
+                "--hook",
+                "session-start",
+            ],
             cwd=cwd,
             env=self.client_env(),
             stdin=json.dumps(self._start_payload(session_id, cwd)),
@@ -329,10 +340,10 @@ class UpgradeRig:
     async def call_tools(
         self, session_id: str, cwd: Path, calls: list[tuple[str, dict[str, object]]]
     ) -> list[ToolAnswer]:
-        """Start ``biff mcp`` in the repository root and make *calls* through it."""
+        """Start the stdio host in the repository root and make *calls* through it."""
         server = StdioServerParameters(
-            command=str(_VENV_BIN / "biff"),
-            args=["mcp"],
+            command=sys.executable,
+            args=[STDIO_SCRIPT],
             env=self.client_env(),
             cwd=self.repo,
         )

@@ -8,7 +8,6 @@ only while its ``.polling`` marker exists (``/biff:read Xm``).
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -16,9 +15,20 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_plugins.hook_proxy import proxy_path
+from tests.test_session_init_hook import _repo
+
 _HOOK = Path(__file__).resolve().parents[1] / "plugin" / "hooks" / "unread-nudge.sh"
 _SESSION = "abc123"
 _BASH = shutil.which("bash") or "/bin/bash"
+
+
+def _enabled_checkout(home: Path) -> Path:
+    repo = home / "repo"
+    if not repo.exists():
+        repo, markers = _repo(home)
+        (markers / "enabled").touch()
+    return repo
 
 
 def _run(
@@ -35,18 +45,21 @@ def _run(
     (unread_dir / f"{_SESSION}.json").write_text(json.dumps(unread))
     if polling:
         (unread_dir / f"{_SESSION}.polling").write_text("True")
-    fields = {"session_id": _SESSION, "hook_event_name": event}
+    repo = _enabled_checkout(home)
+    fields = {"session_id": _SESSION, "hook_event_name": event, "cwd": str(repo)}
     if tool is not None:
         fields["tool_name"] = tool
-    env = {"HOME": str(home), "PATH": path or os.environ["PATH"]}
+    env = {"HOME": str(home), "PATH": path or proxy_path(home)}
     done = subprocess.run(  # noqa: S603 - runs the repo's own hook script
         [_BASH, str(_HOOK)],
+        cwd=repo,
         input=json.dumps(fields),
         capture_output=True,
         text=True,
         env=env,
         check=True,
     )
+    assert not done.stderr
     return done.stdout
 
 
@@ -113,11 +126,11 @@ def test_a_prompt_does_not_stamp(tmp_path: Path) -> None:
 
 def test_stamping_needs_no_jq(tmp_path: Path) -> None:
     tools = tmp_path / "bin"
-    tools.mkdir()
-    for name in ("cat", "touch", "rm"):
-        found = shutil.which(name)
-        assert found is not None
-        (tools / name).symlink_to(found)
+    proxy_path(tmp_path)
+    git = shutil.which("git")
+    assert git is not None
+    (tools / "git").symlink_to(git)
+    assert shutil.which("jq", path=str(tools)) is None
     _run(
         tmp_path,
         _QUIET,
@@ -131,28 +144,32 @@ def test_stamping_needs_no_jq(tmp_path: Path) -> None:
 
 def test_a_session_biff_never_served_gets_no_stamp(tmp_path: Path) -> None:
     (tmp_path / ".punt-labs" / "biff" / "unread").mkdir(parents=True)
+    repo = _enabled_checkout(tmp_path)
     done = subprocess.run(  # noqa: S603 - runs the repo's own hook script
         [_BASH, str(_HOOK)],
+        cwd=repo,
         input=json.dumps(
             {
                 "hook_event_name": "PostToolUse",
+                "cwd": str(repo),
                 "session_id": _SESSION,
                 "tool_name": _BASH_TOOL,
             }
         ),
         capture_output=True,
         text=True,
-        env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]},
+        env={"HOME": str(tmp_path), "PATH": proxy_path(tmp_path)},
         check=True,
     )
-    assert (done.stdout, _stamp(tmp_path).exists()) == ("", False)
+    assert (done.stdout, done.stderr, _stamp(tmp_path).exists()) == ("", "", False)
 
 
 @pytest.mark.parametrize("name", ["read.md", "read-dev.md"])
 def test_read_command_does_not_read_the_status_line(name: str) -> None:
     manifest = _HOOK.parents[1] / ".claude-plugin" / "plugin.json"
     plugin = json.loads(manifest.read_text())
-    if name == "read-dev.md" and plugin["name"] != "biff-dev":
-        pytest.skip("release-plugin.sh removes dev commands from the prod build")
     command = _HOOK.parents[1] / "commands" / name
-    assert "biff statusline" not in command.read_text()
+    if name == "read-dev.md" and plugin["name"] != "biff-dev":
+        assert not command.exists(), "release-plugin.sh must remove dev commands"
+    else:
+        assert "biff statusline" not in command.read_text()

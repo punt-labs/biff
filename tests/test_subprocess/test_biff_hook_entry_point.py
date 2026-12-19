@@ -1,8 +1,4 @@
-"""The installed ``biff-hook`` script runs the hook dispatcher.
-
-Every hook script runs ``biff-hook ... 2>/dev/null || true``, so a console
-script that points at a wrong module would make the hooks silently do nothing.
-"""
+"""Exercise the Python hook runtime directly, without a console script."""
 
 from __future__ import annotations
 
@@ -17,11 +13,16 @@ pytestmark = pytest.mark.subprocess
 
 
 def _run_unknown_event(home: Path) -> subprocess.CompletedProcess[str]:
-    """Run the installed ``biff-hook`` on an unknown event with HOME sandboxed."""
+    """Run an unknown event with HOME sandboxed."""
     home.mkdir()
-    script = Path(sys.executable).parent / "biff-hook"
-    return subprocess.run(  # noqa: S603
-        [str(script), "claude-code", "no-such-event"],
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from biff.claude_code._hook_runtime import main; main()",
+            "claude-code",
+            "no-such-event",
+        ],
         capture_output=True,
         text=True,
         check=False,

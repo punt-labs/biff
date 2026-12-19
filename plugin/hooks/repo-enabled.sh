@@ -10,11 +10,11 @@ biff_checkout_enabled() {
   if [[ ! -f "$shared/enabled" || -L "$shared/enabled" ]]; then
     [[ -f "$personal/enabled" && ! -L "$personal/enabled" ]] || return 1
   fi
-  command -v biff-hook >/dev/null 2>&1
+  command -v mcp-proxy >/dev/null 2>&1
 }
 
 # Succeeds when a marker directory exists that this shell cannot search, so
-# biff's state here is unknown.  Only SessionStart asks: biff-hook then tells
+# biff's state here is unknown.  Only SessionStart asks: biffd then tells
 # the session which path it cannot read.  Every other hook treats it as off.
 biff_checkout_unreadable() {
   local root dir
@@ -22,7 +22,7 @@ biff_checkout_unreadable() {
   for dir in "$root/.punt-labs" "$root/.punt-labs/biff" \
     "$root/.punt-labs/local" "$root/.punt-labs/local/biff"; do
     if [[ -d "$dir" && ! -x "$dir" ]]; then
-      command -v biff-hook >/dev/null 2>&1
+      command -v mcp-proxy >/dev/null 2>&1
       return
     fi
   done

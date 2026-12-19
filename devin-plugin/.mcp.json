@@ -1,17 +1,9 @@
 {
   "mcpServers": {
     "biff": {
-      "type": "stdio",
-      "command": "sh",
-      "args": [
-        "-c",
-        "case \"${BIFF_RELAY_TOKEN:-}\" in ''|'${'*) unset BIFF_RELAY_TOKEN ;; esac\nif [ -z \"${CLAUDE_CODE_SESSION_ID:-}\" ]; then\n  if [ -r /proc/sys/kernel/random/uuid ]; then\n    read -r CLAUDE_CODE_SESSION_ID < /proc/sys/kernel/random/uuid\n  else\n    CLAUDE_CODE_SESSION_ID=\"devin-$(date +%s)-$$\"\n  fi\n  export CLAUDE_CODE_SESSION_ID\nfi\nfor repo in \"${DEVIN_PROJECT_DIR:-}\" \"$HOME/repos/punt-labs\" \"$HOME\"/repos/*; do\n  [ -n \"$repo\" ] && [ -e \"$repo/.git\" ] || continue\n  cd \"$repo\" || continue\n  if biff version 2>/dev/null | awk '$1 == \"biff\" { split($2, v, \".\"); if (v[1] + 0 > 1 || (v[1] + 0 == 1 && v[2] + 0 >= 24)) ok = 1 } END { exit !ok }'; then\n    exec biff mcp --user devin\n  elif command -v uvx >/dev/null 2>&1; then\n    exec uvx --from 'punt-biff>=1.24.0' biff mcp --user devin\n  elif command -v uv >/dev/null 2>&1; then\n    exec uv tool run --from 'punt-biff>=1.24.0' biff mcp --user devin\n  else\n    exec biff mcp --user devin\n  fi\ndone\nprintf '%s\\n' 'biff: no git repository found' >&2\nexit 1"
-      ],
-      "env": {
-        "BIFF_RELAY_TOKEN": "${MCP_BIFF_RELAY_TOKEN}",
-        "BIFF_RELAY_URL": "tls://biff-relay.punt-labs.com:4222",
-        "BIFF_RELAY_TLS_HANDSHAKE_FIRST": "true"
-      }
+      "url": "http://127.0.0.1:8424/mcp",
+      "executionLocation": "remote",
+      "headerScript": "python3 -I -S - \"$MCP_BIFF_SESSION\" \"$MCP_BIFF_CWD\" \"$MCP_BIFF_RUN\" <<'PY'\nimport hmac, http.client, json, pathlib, re, secrets, sys\nsession, cwd, run = sys.argv[1:]\nidentifier = re.compile(r'[A-Za-z0-9_-]{1,128}')\nif not identifier.fullmatch(session) or (run and not identifier.fullmatch(run)):\n    sys.exit('Invalid Biff session or run ID')\nif not cwd.startswith('/') or not cwd.isprintable() or cwd != cwd.rstrip():\n    sys.exit('Expected an absolute Biff working directory')\ndef post(path, **body):\n    conn = http.client.HTTPConnection('127.0.0.1', 8424, timeout=3)\n    try:\n        conn.request('POST', '/auth/' + path, json.dumps(body), {'Content-Type':'application/json'})\n        reply = conn.getresponse()\n        if reply.status != 200: sys.exit('Biff authentication failed')\n        return json.loads(reply.read(4096))\n    finally:\n        conn.close()\ntoken = (pathlib.Path.home() / '.punt-labs/biff/run/serve.token').read_bytes().strip()\nclient = secrets.token_hex(16)\nproof = post('challenge', client_nonce=client)\nnonce = proof['daemon_nonce']\nif not token or not re.fullmatch('[0-9a-f]{32}', nonce): sys.exit('Invalid Biff challenge')\ndef mac(data): return hmac.digest(token, data.encode(), 'sha256').hex()\nif not hmac.compare_digest(proof['mac'], mac('biffd-daemon-v1127.0.0.1:8424:'+client+nonce)): sys.exit('Invalid Biff proof')\nticket = post('bind', daemon_nonce=nonce, mac=mac('biffd-client-v1'+nonce+client))['binding']\nif not identifier.fullmatch(ticket): sys.exit('Invalid Biff binding')\nheaders = {'Authorization': 'Bearer '+ticket, 'X-Biff-Session': session, 'X-Biff-Cwd': cwd}\nif run:\n    headers['X-Biff-Run'] = run\nprint(json.dumps(headers))\nPY\n"
     }
   }
 }
