@@ -1,0 +1,47 @@
+import { createSignal } from 'solid-js'
+import { z } from 'zod'
+import { address } from './mail.ts'
+
+const snapshot = z.object({
+  address, unread: z.int().nonnegative(), enabled: z.boolean(), talk: z.boolean(), wall: z.boolean(),
+  manager: z.string().max(129).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u).optional(),
+})
+
+export function footer(text: string): string {
+  try {
+    const state = snapshot.parse(JSON.parse(text))
+    return [`Biff ${state.address}`, `${state.unread} unread`, `mesg ${state.enabled ? 'y' : 'n'}`,
+      state.talk && 'talk', state.wall && 'wall', state.manager && `manager ${state.manager}`]
+      .filter(Boolean).join(' · ')
+  } catch {
+    return 'Biff unavailable'
+  }
+}
+
+export function observe(identity: () => string | undefined, fetch: () => Promise<string>) {
+  const [last, setLast] = createSignal<{ key: string, text: string }>()
+  let active: { key: string } | undefined
+  return {
+    text() {
+      const key = identity()
+      if (!key) return 'Biff · /biff connect'
+      const value = last()
+      return value?.key === key ? value.text : 'Biff …'
+    },
+    async refresh() {
+      const key = identity()
+      if (!key || key === active?.key) return
+      const pending = { key }
+      active = pending
+      let text: string
+      try {
+        text = footer(await fetch())
+      } catch {
+        text = 'Biff unavailable'
+      }
+      if (active !== pending) return
+      active = undefined
+      if (identity() === key) setLast({ key, text })
+    },
+  }
+}

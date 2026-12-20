@@ -1,7 +1,11 @@
 import { Plugin } from '@opencode/plugin/tui'
-import { address, request } from './mail.ts'
+import { request } from './mail.ts'
+import { actions, prepare } from './actions.ts'
 import { Biff } from './rpc.ts'
-import { mount, panelName } from './panel.ts'
+import { observe } from './footer.ts'
+import { mount } from './panel.ts'
+
+const panelName = 'biff.mail'
 
 export default Plugin.define({
   id: 'biff.tui',
@@ -13,40 +17,42 @@ export default Plugin.define({
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
     }
-    async function run(input?: string): Promise<void> {
+    const status = observe(() => {
+      const id = current()
+      return id && tokens[id] ? `${id}:${tokens[id]}` : undefined
+    }, async () => {
+      const sessionID = current()!
+      const action = request.parse({ sessionID, verb: 'snapshot' })
+      const { text } = await rpc.run({ action, token: tokens[sessionID] },
+        { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
+      return text
+    })
+    async function run(input?: string, show?: (text: string) => void): Promise<void> {
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
       const verb = input?.trim() || await dialog.select({
-        title: 'Biff', options: ['panel', 'connect', 'status', 'who', 'write', 'read', 'detach']
-          .map(value => ({ title: value, value })),
+        title: 'Biff', options: [{ title: 'panel', value: 'panel', description: 'Open keyboard panel' },
+          ...actions.map(([, value, description]) => ({ title: value, value, description }))],
       })
       if (!verb || current() !== sessionID) return
       if (verb === 'panel') {
         ctx.ui.panel.open(panelName)
         return
       }
-      let action: unknown = { sessionID, verb }
-      if (verb === 'write') {
-        const to = await dialog.prompt({ title: 'Recipient (user:tty)', placeholder: 'kai:tty2' })
-        if (!to) return
-        if (!address.safeParse(to).success) return dialog.alert({ title: 'Biff', message: 'Use user:tty from /biff who.' })
-        const message = await dialog.prompt({ title: `Message to ${to}` })
-        if (!message || !await dialog.confirm({ title: 'Biff', message: `Send to ${to}?` })) return
-        action = { sessionID, verb, to, message }
-      }
-      const warning = verb === 'connect' ? 'Create or reuse a mailbox? Creation changes this repository’s default Biff CLI session.'
-        : verb === 'read' ? 'Read and mark all messages as read, even if display fails?'
-        : verb === 'detach' ? 'End this mailbox and move unread mail to your user inbox?' : undefined
-      if (warning && !await dialog.confirm({ title: 'Biff', message: warning })) return
-      const parsed = request.safeParse(action)
+      const action = await prepare(verb, dialog)
+      if (!action || current() !== sessionID) return
+      const parsed = request.safeParse({ sessionID, ...action })
       if (!parsed.success) return dialog.alert({ title: 'Biff', message: 'Use /biff to select an action. Messages must fit in 8192 characters.' })
-      if (current() !== sessionID) return
       try {
         if (!tokens[sessionID]) await update(draft => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
           { location: ctx.location ?? ctx.data.location.default() })
-        if (current() === sessionID) await dialog.alert({ title: `Biff: ${verb}`, message: text })
+        if (current() === sessionID) {
+          if (typeof ctx.ui.slot === 'function') void status.refresh()
+          if (show) show(text)
+          else await dialog.alert({ title: `Biff: ${verb}`, message: text })
+        }
       } catch {
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
@@ -54,11 +60,13 @@ export default Plugin.define({
     }
     ctx.keymap.layer(() => ({ mode: 'global', commands: [{
       id: 'biff.open', title: 'Open Biff', group: 'Biff', palette: true,
-      slash: { name: 'biff', arguments: true }, run,
+      slash: { name: 'biff', arguments: true }, run: input => run(input),
     }, {
       id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
       bind: 'ctrl+shift+b', run: () => run('panel'),
     }], bindings: ['biff.panel'] }))
-    if (typeof ctx.ui.slot === 'function') return mount(ctx, current, run)
+    if (typeof ctx.ui.slot === 'function') {
+      return import('./renderer.ts').then(({ textNode }) => mount(ctx, current, run, status, panelName, textNode))
+    }
   },
 })

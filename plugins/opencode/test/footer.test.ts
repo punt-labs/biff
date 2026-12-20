@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { footer, observe } from '../src/footer.ts'
+
+const status = JSON.stringify({ address: 'kai:tty3', unread: 4, talk: true, wall: true,
+  enabled: false, manager: 'jane' })
+
+test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
+  assert.equal(footer(status), 'Biff kai:tty3 · 4 unread · mesg n · talk · wall · manager jane')
+  assert.match(footer(status.replace('jane', 'Jane Doe')), /manager Jane Doe/)
+  for (const text of ['Access denied', '{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
+    assert.equal(footer(text), 'Biff unavailable')
+  }
+})
+
+test('returning to a session never lets an older refresh overwrite its new count', async () => {
+  let key = 'a'
+  const replies: ((text: string) => void)[] = []
+  const watch = observe(() => key, () => new Promise(resolve => replies.push(resolve)))
+  const old = watch.refresh()
+  key = 'b'
+  const other = watch.refresh()
+  key = 'a'
+  const recent = watch.refresh()
+  replies[2](status)
+  await recent
+  replies[0]('Access denied')
+  replies[1]('Access denied')
+  await Promise.all([old, other])
+  assert.match(watch.text(), /4 unread/)
+})
+
+test('no token means no request; overlapping refreshes coalesce and obsolete responses stay hidden', async () => {
+  let token: string | undefined
+  const replies: ((text: string) => void)[] = []
+  const watch = observe(() => token, () => new Promise(resolve => replies.push(resolve)))
+  await watch.refresh()
+  assert.equal(replies.length, 0)
+  assert.match(watch.text(), /connect/)
+  token = 'first'
+  const first = watch.refresh()
+  void watch.refresh()
+  assert.equal(replies.length, 1)
+  token = 'second'
+  replies[0](status)
+  await first
+  assert.doesNotMatch(watch.text(), /kai/)
+  const second = watch.refresh()
+  replies[1](status)
+  await second
+  assert.match(watch.text(), /kai/)
+  token = undefined
+  assert.doesNotMatch(watch.text(), /kai/)
+})

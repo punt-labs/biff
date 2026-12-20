@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Context, KeymapLayer } from '@opencode/plugin/tui/context'
+import { mount } from '../src/panel.ts'
+
+test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
+  const slots = new Map<string, (props: object) => () => { text(): string } | null>()
+  const called: string[] = []
+  let layer!: KeymapLayer
+  const ctx = {
+    ui: { slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
+      slots.set(append, render)
+      return () => slots.delete(append)
+    } },
+    keymap: { layer: (factory: () => KeymapLayer) => { layer = factory() } },
+  } as unknown as Context
+  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {} }
+  let active = 's1'
+  const dispose = mount(ctx, () => active, async (verb, show) => {
+    called.push(verb)
+    show?.('first private line\nsecond private line')
+  }, status, 'biff.mail',
+    text => ({ text }))
+  try {
+    const footer = slots.get('prompt.footer.status')!
+    const panel = slots.get('session.panel')!
+    assert.equal(footer({ sessionID: 's2' })(), null)
+    assert.match(footer({ sessionID: 's1' })()!.text(), /2 unread/)
+    const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
+      close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
+    assert.equal(panel({ ...props, name: 'other' })(), null)
+    const view = panel(props)()!
+    assert.match(view.text(), /Inspect inbox without marking read/)
+    const key = (bind: string) => layer.commands!.find(item => item.bind === bind)!.run()
+    await key('r')
+    assert.deepEqual(called, [])
+    props.focused = true
+    await key('i')
+    assert.match(view.text(), /first private line/)
+    await key('down')
+    assert.doesNotMatch(view.text(), /first private line/)
+    assert.match(view.text(), /second private line/)
+    await key('escape')
+    assert.doesNotMatch(view.text(), /private/)
+    for (const bind of ['w', 'f', 'escape', 'escape']) await key(bind)
+    active = 's2'
+    await key('r')
+    assert.deepEqual(called, ['inbox', 'who', 'fullscreen', 'closed'])
+  } finally {
+    dispose()
+  }
+  assert.equal(slots.size, 0)
+})

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { prepare } from '../src/actions.ts'
+
+function dialogs(answers: string[], allow = false) {
+  return {
+    prompt: async () => answers.shift(), confirm: async () => allow,
+    alert: async () => {}, select: async () => undefined,
+  }
+}
+
+test('inspection is distinct from read; changes and talk invitations require consent', async () => {
+  assert.deepEqual(await prepare('inbox', dialogs([])), { verb: 'inbox' })
+  for (const verb of ['read', 'detach', 'connect', 'talk', 'plan', 'write']) {
+    assert.equal(await prepare(verb, dialogs(['kai:tty1', 'hello'])), undefined)
+  }
+  assert.deepEqual(await prepare('talk', dialogs(['kai:tty1'], true)), { verb: 'talk', to: 'kai:tty1' })
+  assert.deepEqual(await prepare('finger', dialogs(['kai:tty1'])), { verb: 'finger', to: 'kai:tty1' })
+  assert.deepEqual(await prepare('plan', dialogs(['repair'], true)), { verb: 'plan', message: 'repair' })
+  assert.deepEqual(await prepare('write', dialogs(['kai:tty1', 'hello'], true)),
+    { verb: 'write', to: 'kai:tty1', message: 'hello' })
+  assert.equal(await prepare('write', dialogs(['bad', 'hello'], true)), undefined)
+})
