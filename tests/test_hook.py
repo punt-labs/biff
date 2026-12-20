@@ -230,7 +230,7 @@ class TestHandlePostPr:
             result = handle_post_pr(data)
         assert result is not None
         assert "/wall" not in result
-        assert "/lux:dashboard" in result
+        assert "/lux:scene-dashboard" in result
 
     def test_no_wall_includes_wall_suggestion(self) -> None:
         """When no wall is active, suggest /wall with 10m TTL."""
@@ -951,7 +951,7 @@ class TestLuxPrDashboard:
         ):
             result = handle_post_pr(data)
         assert result is not None
-        assert "/lux:dashboard" in result
+        assert "/lux:scene-dashboard" in result
         assert "PR #42" in result
 
     def test_create_pr_no_lux_no_dashboard(self) -> None:
@@ -966,7 +966,7 @@ class TestLuxPrDashboard:
         ):
             result = handle_post_pr(data)
         assert result is not None
-        assert "/lux:dashboard" not in result
+        assert "/lux:scene-dashboard" not in result
 
     def test_merge_pr_no_dashboard(self) -> None:
         """Dashboard is only for PR creation, not merge."""
@@ -981,7 +981,7 @@ class TestLuxPrDashboard:
         ):
             result = handle_post_pr(data)
         assert result is not None
-        assert "/lux:dashboard" not in result
+        assert "/lux:scene-dashboard" not in result
 
 
 class TestIsLuxEnabled:
