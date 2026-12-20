@@ -10,12 +10,9 @@ PLUGIN_JSON="${REPO_ROOT}/plugin/.claude-plugin/plugin.json"
 PYPROJECT="${REPO_ROOT}/pyproject.toml"
 COMMANDS_DIR="${REPO_ROOT}/plugin/commands"
 
-# Preflight: the commands directory must exist. The `find` below runs inside a
-# process substitution, so `set -e` does not see its failure — a missing or
-# wrong COMMANDS_DIR would silently yield zero `*-dev.md` matches, take the
-# "name swap only" branch, and ship a release-prep commit that never stripped
-# the dev commands.
-if [[ ! -d "$COMMANDS_DIR" ]]; then
+# Discover commands once, including ignored files. Check find's exit status
+# before relying on an empty result or touching any release input.
+if [[ ! -d "$COMMANDS_DIR" || -L "$COMMANDS_DIR" ]]; then
   echo "Error: commands directory not found: $COMMANDS_DIR" >&2
   exit 1
 fi
@@ -27,6 +24,26 @@ if [[ -n "$changes" ]]; then
   echo "Error: repository has uncommitted changes. Commit or stash before running $(basename "$0")." >&2
   exit 1
 fi
+
+# `status -uno` intentionally ignores unrelated files. Every input to the
+# release itself must be tracked, including commands git rm will remove.
+release_paths=("$PLUGIN_JSON" "$REPO_ROOT"/plugins/{pi,opencode}/{package,package-lock}.json)
+inputs=("$PYPROJECT" "${release_paths[@]}")
+dev_files=()
+listing=$(mktemp)
+trap 'rm -f -- "$listing"' EXIT
+find "$COMMANDS_DIR" -name '*-dev.md' -print0 > "$listing"
+while IFS= read -r -d '' f; do
+  dev_files+=("$f")
+  inputs+=("$f")
+done < "$listing"
+for path in "${inputs[@]}"; do
+  if [[ ! -f "$path" || -L "$path" ]]; then
+    echo "Error: expected a regular release file: $path" >&2
+    exit 1
+  fi
+done
+git -C "$REPO_ROOT" --literal-pathspecs ls-files --error-unmatch -- "${inputs[@]}" >/dev/null
 
 # Swap plugin name from *-dev to prod
 current_name="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["name"])' "$PLUGIN_JSON")"
@@ -96,22 +113,16 @@ PY
 )"
 echo "Synced plugin versions to pyproject.toml: ${pyproject_version}"
 
-# Remove -dev commands
-dev_files=()
-while IFS= read -r -d '' f; do
-  dev_files+=("$f")
-done < <(find "$COMMANDS_DIR" -name '*-dev.md' -print0)
-
+# Remove only the commands checked above.
 if [[ ${#dev_files[@]} -eq 0 ]]; then
   echo "No -dev commands found — name swap only"
 else
   for f in "${dev_files[@]}"; do
     echo "Removing: $(basename "$f")"
   done
-  git -C "$REPO_ROOT" rm "${dev_files[@]}"
+  git -C "$REPO_ROOT" --literal-pathspecs rm -- "${dev_files[@]}"
 fi
 
-release_paths=("$PLUGIN_JSON" plugins/{pi,opencode}/{package,package-lock}.json)
 git -C "$REPO_ROOT" add -- "${release_paths[@]}"
 if [[ ${#dev_files[@]} -gt 0 ]]; then
   release_paths+=("${dev_files[@]}")
@@ -129,12 +140,12 @@ git -C "$REPO_ROOT" commit -m "chore: prepare plugin for release" || {
     exit "$status"
   fi
   for path in "${release_paths[@]}"; do
-    git -C "$REPO_ROOT" diff --quiet "$base" "$prepared" -- "$path" && continue
+    git -C "$REPO_ROOT" --literal-pathspecs diff --quiet "$base" "$prepared" -- "$path" && continue
     # Require both copies to match the snapshot. apply --index also refuses
     # to recreate a deleted command over a new, untracked file.
-    if ! git -C "$REPO_ROOT" diff --cached --quiet "$prepared" -- "$path" ||
-       ! git -C "$REPO_ROOT" diff --quiet -- "$path" ||
-       ! git -C "$REPO_ROOT" diff --binary --no-ext-diff --no-textconv --no-renames \
+    if ! git -C "$REPO_ROOT" --literal-pathspecs diff --cached --quiet "$prepared" -- "$path" ||
+       ! git -C "$REPO_ROOT" --literal-pathspecs diff --quiet -- "$path" ||
+       ! git -C "$REPO_ROOT" --literal-pathspecs diff --binary --no-ext-diff --no-textconv --no-renames \
          --src-prefix=a/ --dst-prefix=b/ "$prepared" "$base" -- "$path" |
          git -C "$REPO_ROOT" apply --index --whitespace=nowarn; then
       echo "Release rollback skipped $path; inspect before retrying." >&2

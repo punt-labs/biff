@@ -64,12 +64,15 @@ async function checkTerminal(sessionID) {
 }
 
 try {
+  const source = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const [pack] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', root]))
-  assert.equal(pack.version, '1.28.1')
+  assert.equal(pack.name, source.name)
+  assert.equal(pack.version, source.version)
   execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', root,
     join(root, pack.filename)], { cwd: root })
   const plugin = join(root, 'node_modules', pack.name)
   const manifest = JSON.parse(readFileSync(join(plugin, 'package.json')))
+  assert.equal(manifest.version, source.version)
   for (const part of ['.', './tui', './rpc']) readFileSync(join(plugin, manifest.exports[part]))
   readFileSync(join(plugin, 'LICENSE'))
   mkdirSync(join(env.HOME, '.config/opencode'), { recursive: true })

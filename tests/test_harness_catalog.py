@@ -504,6 +504,45 @@ def bumped_repo(release: Path, tmp_path: Path) -> Path:
     return repo
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "plugin/commands/local-dev.md",
+        "plugin/commands/ignored [local]-dev.md",
+        "pyproject.toml",
+        "plugin/.claude-plugin/plugin.json",
+        "plugins/pi/package.json",
+        "plugins/pi/package-lock.json",
+        "plugins/opencode/package.json",
+        "plugins/opencode/package-lock.json",
+    ],
+)
+def test_untracked_release_input_fails_before_mutation(
+    bumped_repo: Path, name: str
+) -> None:
+    repo = bumped_repo
+    path = repo / name
+    if path.exists():
+        _run(repo, "git", "rm", "--cached", "--", name)
+        _run(repo, "git", "commit", "-qm", "untrack release input")
+    else:
+        path.write_text("local command\n")
+    if "ignored" in name:
+        (repo / ".git/info/exclude").write_text("/plugin/commands/ignored*\n")
+        _run(repo, "git", "check-ignore", name)
+    before = _run(repo, "git", "rev-parse", "HEAD")
+    original = path.read_bytes()
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(repo, "scripts/release-plugin.sh")
+    assert path.read_bytes() == original
+    assert _run(repo, "git", "rev-parse", "HEAD") == before
+    assert not _run(repo, "git", "status", "--porcelain", "-uno")
+    _run(repo, "git", "add", "-f", "--", name)
+    _run(repo, "git", "commit", "-qm", "track release input")
+    _run(repo, "scripts/release-plugin.sh")
+    assert not _run(repo, "git", "status", "--porcelain")
+
+
 def _reject(repo: Path, edits: str = "") -> Path:
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text("#!/bin/sh\nset -eu\n" + edits + "\nexit 1\n")
