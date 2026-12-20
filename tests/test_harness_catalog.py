@@ -138,7 +138,12 @@ def test_catalog(host: str) -> None:
         assert entry["features"] and entry["tested_capabilities"] == (
             ["release-archive", "proxy-launch"]
             if host == "claude"
-            else ["release-archive", "session-bootstrap", "session-attribution"]
+            else [
+                "release-archive",
+                "session-bootstrap",
+                "session-attribution",
+                "lifecycle-hooks",
+            ]
         )
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
             ROOT / "LICENSE"
@@ -384,6 +389,7 @@ def _devin(root: Path, version: str) -> None:
             "hooks.json",
             "profile/devin.toml",
             "rules/biff-mail-poll.md",
+            "scripts/biff-hook.sh",
             *(f"skills/{name}/SKILL.md" for name in skills),
         },
     )
@@ -411,6 +417,17 @@ def _devin(root: Path, version: str) -> None:
     profile = tomllib.loads(_text(root / "profile/devin.toml"))["devin"]
     assert profile["transport"] == "websocket" and profile["url"] == "/mcp"
     events = json.loads(_text(root / "hooks.json"))
+    assert {
+        name: hook["command"].rsplit(" ", 1)[-1]
+        for name, entries in events.items()
+        for entry in entries
+        for hook in entry["hooks"]
+        if "biff-hook.sh" in hook["command"]
+    } == {
+        "SessionStart": "session-start",
+        "UserPromptSubmit": "unread-nudge",
+        "SessionEnd": "session-end",
+    }
     command = events["SessionStart"][0]["hooks"][0]["command"]
     consumer = root.parent / "consumer"
     consumer.mkdir()
