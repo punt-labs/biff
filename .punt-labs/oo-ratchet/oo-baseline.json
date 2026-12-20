@@ -549,6 +549,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.6,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.72,
+    "module_size": 238.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.05,
