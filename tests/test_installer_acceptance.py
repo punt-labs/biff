@@ -13,7 +13,7 @@ import pytest
 
 from biff.wire.process_run import ProcessRun
 from tools.installer_acceptance.adapter import reset_logs
-from tools.installer_acceptance.audit import Audit, mutations, tracer
+from tools.installer_acceptance.audit import Audit, mutations, paths, tracer
 from tools.installer_acceptance.manager import query, uv
 from tools.installer_acceptance.native import ROOT, Catalog
 from tools.installer_acceptance.observe import (
@@ -53,6 +53,11 @@ def test_transient_write(tmp_path: Path) -> None:
         f'12 unlink("{target}") = 0'
     )
     assert list(mutations(tmp_path, trace)) == ["home/.claude/settings.json"] * 2
+
+
+def test_delete_paths_with_and_without_directory_descriptor() -> None:
+    assert paths('12 unlink("policy") = 0') == ["policy"]
+    assert paths('12 unlinkat(4</home/test>, "policy", 0) = 0') == ["/home/test/policy"]
 
 
 def test_overlap() -> None:
