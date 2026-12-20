@@ -564,3 +564,111 @@ def test_irrelevant_host_scope_change(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/unused")
     installer("pi").remove()
     assert not hosts.installed
+
+
+@pytest.mark.parametrize("host", ["pi", "opencode"])
+@pytest.mark.parametrize("kind", ["directory", "entrypoint", "file_url"])
+def test_local_package_conflict(
+    hosts: Hosts, tmp_path: Path, host: str, kind: str
+) -> None:
+    package = tmp_path / "private checkout"
+    (package / "dist").mkdir(parents=True)
+    entry = package / "dist/index.js"
+    entry.write_text("// local")
+    manifest = package / "package.json"
+    metadata = json.dumps({"name": f"@punt-labs/biff-{host}", "version": "1.2.3"})
+    manifest.write_text(metadata)
+    source = {
+        "directory": str(package),
+        "entrypoint": str(entry),
+        "file_url": entry.as_uri(),
+    }[kind]
+    if host == "opencode":
+        hosts.configured = [[source, {"private": "private-data"}]]
+    else:
+        hosts.installed[host] = source
+    with pytest.raises(RuntimeError, match="preserve user installation") as exc:
+        installer("claude", host).install()
+    assert "private" not in str(exc.value)
+    installer(host).remove()
+    assert not hosts.mutations
+    assert not (tmp_path / ".punt-labs").exists()
+    assert manifest.read_text() == metadata
+
+
+@pytest.mark.parametrize("host", ["pi", "opencode"])
+def test_local_package_replaces_owned(hosts: Hosts, tmp_path: Path, host: str) -> None:
+    installer(host).install()
+    hosts.mutations.clear()
+    (tmp_path / "package.json").write_text(
+        json.dumps({"name": f"@punt-labs/biff-{host}"})
+    )
+    hosts.installed[host] = str(tmp_path)
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer(host).remove()
+    assert not hosts.mutations
+    assert (tmp_path / f".punt-labs/biff/plugins/{host}.json").exists()
+
+
+def test_pi_resolved_path_is_not_a_second_source(hosts: Hosts) -> None:
+    installer("pi").install()
+    hosts.package.write_text(
+        json.dumps({"name": "@punt-labs/biff-pi", "version": "1.2.3"})
+    )
+    hosts.installed["pi"] = f"{PI}\n    {hosts.package.parent}"
+    hosts.mutations.clear()
+    installer("pi").install()
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize(
+    "source", ["npm:@punt-labs/pi-tools", "git:github.com/punt-labs/pi-tools", "local"]
+)
+def test_pi_tools_default_bridge(hosts: Hosts, tmp_path: Path, source: str) -> None:
+    root = tmp_path / "tools"
+    root.mkdir()
+    manifest = {
+        "name": "@punt-labs/pi-tools",
+        "pi": {"extensions": ["./extensions/biff-bridge.ts", "./extensions/other.ts"]},
+    }
+    (root / "package.json").write_text(json.dumps(manifest))
+    source = str(root) if source == "local" else source
+    settings = tmp_path / ".pi/agent/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"packages": [source], "other": "private-data"}))
+    hosts.installed["pi"] = source
+    before = settings.read_bytes()
+    with pytest.raises(RuntimeError, match=r"pi config.*biff-bridge") as exc:
+        installer("claude", "pi").install()
+    assert "private" not in str(exc.value)
+    assert settings.read_bytes() == before
+    assert not hosts.mutations
+    settings.write_text(
+        json.dumps(
+            {
+                "packages": [
+                    {"source": source, "extensions": ["-extensions/biff-bridge.ts"]}
+                ]
+            }
+        )
+    )
+    hosts.installed["pi"] += " (filtered)"
+    filtered = settings.read_bytes()
+    installer("pi").install()
+    assert settings.read_bytes() == filtered
+    assert hosts.mutations == [f"pi install {PI} --no-approve"]
+
+
+def test_pi_bridge_symlink_after_verification(hosts: Hosts, tmp_path: Path) -> None:
+    link = tmp_path / ".pi/agent/extensions/biff-bridge.ts"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path / "pi-tools/extensions/biff-bridge.ts")
+    hosts.fail = "pi install"
+    with pytest.raises(RuntimeError, match="offline"):
+        installer("pi").install()
+    assert link.is_symlink()
+    hosts.fail = ""
+    installer("pi").install()
+    assert not link.is_symlink()
+    installer("pi").remove()
+    assert link.is_symlink()

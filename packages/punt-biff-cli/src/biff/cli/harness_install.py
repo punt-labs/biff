@@ -30,6 +30,36 @@ _VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
 
 
 @final
+class _LocalPackage:
+    """Read package identity from a checkout or one of its entry points."""
+
+    @staticmethod
+    def metadata(path: Path) -> dict[str, JsonValue]:
+        try:
+            return TypeAdapter(dict[str, JsonValue]).validate_json(path.read_bytes())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            raise RuntimeError("Cannot verify local plugin metadata") from None
+
+    @staticmethod
+    def name(source: str) -> str:
+        if not source.startswith(("/", "file:/")):
+            return ""
+        try:
+            path = Path.from_uri(source) if source.startswith("file:") else Path(source)
+            path = path.resolve()
+            candidates = path.parents if path.is_file() else (path,)
+            for root in candidates:
+                manifest = root / "package.json"
+                if manifest.is_file():
+                    return str(_LocalPackage.metadata(manifest).get("name", ""))
+        except (OSError, ValueError):
+            raise RuntimeError("Cannot verify local plugin package metadata") from None
+        return ""
+
+
+@final
 class _Pi:
     """Inspect only the global Pi directory, never a project's extensions."""
 
@@ -45,17 +75,11 @@ class _Pi:
     def available(self, target: str) -> bool:
         """Pi list includes settings entries even when npm failed."""
         path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
-        if not path.is_file():
-            return False
-        try:
-            data = TypeAdapter(dict[str, object]).validate_json(path.read_bytes())
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid Pi package metadata: {path}") from exc
-        return data.get("version") == target.rsplit("@", 1)[1]
+        return _LocalPackage.metadata(path).get("version") == target.rsplit("@", 1)[1]
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
-        for name in ("biff.ts", "biff.js", "biff"):
+        for name in ("biff.ts", "biff.js", "biff", "biff-bridge.ts"):
             active = self._root / "extensions" / name
             parked = active.with_name(f".{name}.biff-disabled")
             src, dst = (parked, active) if restore else (active, parked)
@@ -69,6 +93,30 @@ class _Pi:
         if dst.exists() or dst.is_symlink() or not src.is_symlink():
             raise RuntimeError(f"pi: restore {src} to {dst} manually")
         src.rename(dst)
+
+    def check_bridge(self, source: str, name: str) -> None:
+        """Require a confirmed per-extension exclusion for an existing pi-tools."""
+        if name not in ("pi-tools", "@punt-labs/pi-tools") and not re.search(
+            r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source
+        ):
+            return
+        packages = _LocalPackage.metadata(self._root / "settings.json").get("packages")
+        if isinstance(packages, list) and any(
+            self._disabled(p, source) for p in packages
+        ):
+            return
+        raise RuntimeError(
+            "pi: use pi config to disable only pi-tools' biff-bridge.ts, then retry"
+        )
+
+    @staticmethod
+    def _disabled(item: JsonValue, source: str) -> bool:
+        if not isinstance(item, dict) or item.get("source") != source:
+            return False
+        filters = item.get("extensions")
+        return isinstance(filters, list) and (
+            not filters or "-extensions/biff-bridge.ts" in filters
+        )
 
 
 @final
@@ -186,7 +234,10 @@ class _Native:
             return self._devin()
         if self._name == "pi":
             text = self.run("list", "--no-approve").split("Project packages:")[0]
-            return self._pin(text)
+            text = "\n".join(
+                line for line in text.splitlines() if not line.startswith("    ")
+            )
+            return self._pin(text, preflight=preflight)
         configured = self._opencode(preflight=preflight)
         listed = self._pin(self.run("plugin", "list", "--standalone"))
         if configured and configured != listed:
@@ -195,8 +246,17 @@ class _Native:
             )
         return listed
 
-    def _pin(self, text: str) -> str:
+    def _pin(self, text: str, *, preflight: bool = False) -> str:
         package = self._target.rsplit("@", 1)[0]
+        for line in text.splitlines():
+            source = line.strip().removesuffix(" (filtered)")
+            name = _LocalPackage.name(source)
+            if name == package.removeprefix("npm:"):
+                raise RuntimeError(
+                    f"{self._name}: preserve user installation of local {name}"
+                )
+            if preflight:
+                _Pi().check_bridge(source, name)
         hits: list[str] = re.findall(
             rf"(?<![\w/]){re.escape(package)}(?![\w.-])[^\r\n]*", text
         )
