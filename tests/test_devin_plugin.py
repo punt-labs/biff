@@ -466,6 +466,22 @@ def test_hook_prunes_stale_session_records(tmp_path: Path) -> None:
     assert (stale_dir / _SEGMENT).read_text().strip() == "test-session-id"
 
 
+def test_symlinked_sessions_ancestor_never_prunes_outside(tmp_path: Path) -> None:
+    """A symlinked .punt-labs ancestor must not redirect the prune outside."""
+    repo = _repo(tmp_path / "project")
+    outside = tmp_path / "outside"
+    sessions = outside / "biff/sessions"
+    sessions.mkdir(parents=True)
+    old_file = sessions / "0123456789abcdef"
+    old_file.write_text("victim\n")
+    old_time = old_file.stat().st_mtime - (2 * 86400)
+    os.utime(old_file, (old_time, old_time))
+    (repo / ".punt-labs").symlink_to(outside, target_is_directory=True)
+    assert _run_hook(tmp_path, repo).returncode == 0
+    assert old_file.read_text() == "victim\n"
+    assert not (sessions / _SEGMENT).exists()
+
+
 def test_concurrent_sessions_get_separate_records(tmp_path: Path) -> None:
     """Two sessions in one checkout never share a session file."""
     repo = _repo(tmp_path / "project")
