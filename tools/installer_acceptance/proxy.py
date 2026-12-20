@@ -12,21 +12,25 @@ PROFILE = ".punt-labs/mcp-proxy/biff.toml"
 type Delivery = tuple[int, int, str, str, str, str]
 
 
-def attributed(rows: list[Delivery]) -> bool:
+def overlap(rows: list[Delivery]) -> bool:
     if len(rows) < 2 or len(rows) % 2:
         return False
     ordered = sorted(rows)
     for first, second in zip(ordered[::2], ordered[1::2], strict=True):
         if first[1] <= second[0] or first[2] == second[2] or first[3] == second[3]:
             return False
-    return all(
+    return True
+
+
+def attributed(rows: list[Delivery]) -> bool:
+    return overlap(rows) and all(
         s == actual and pid == agent and s and pid
         for _, _, s, pid, actual, agent in rows
     )
 
 
 def validate(profile: Path) -> None:
-    data = tomllib.loads(profile.read_text())["biff"]
+    doc = tomllib.loads(profile.read_text())
     required = {
         "auth": "challenge-response",
         "transport": "websocket",
@@ -43,9 +47,17 @@ def validate(profile: Path) -> None:
         "bind_path": "/auth/bind",
         "hook_path": "/hooks/{event}",
         "session_header": "X-Biff-Session",
+        "run_header": "X-Biff-Run",
+        "cwd_header": "X-Biff-Cwd",
+        "plugin_root_header": "X-Biff-Plugin-Root",
+        "channel_flags_header": "X-Biff-Channel-Flags",
+        "health_path": "/health",
+        "hook_mode": "wait",
     }
     if (
-        any(data.get(k) != v for k, v in required.items())
+        doc != {"biff": required}
+        or type(doc["biff"]["version"]) is not int
+        or profile.is_symlink()
         or profile.stat().st_mode & 0o077
     ):
         raise ValueError("invalid profile")
@@ -72,20 +84,17 @@ def hook(root: Path, *, misroute: bool) -> None:
     agent = os.environ["CLAUDE_PID"]
     pending = root / "pending"
     pending.mkdir(exist_ok=True)
-    ticket = pending / str(os.getpid())
-    ticket.write_text(json.dumps([session, agent]))
-    try:
-        (root / "leader").touch(exist_ok=False)
-        leader = True
-    except FileExistsError:
-        leader = False
+    ticket = pending / f"{start}-{os.getpid()}"
+    staged = root / ticket.name
+    staged.write_text(json.dumps([session, agent]))
+    staged.rename(ticket)
     while len(list(pending.iterdir())) < 2:
         if time.monotonic_ns() - start > 2_000_000_000:
             raise TimeoutError("hook calls did not overlap")
         time.sleep(0.005)
     actual, delivered = session, agent
-    if misroute and not leader:
-        (peer,) = (path for path in pending.iterdir() if path != ticket)
+    peer = min(pending.iterdir())
+    if misroute and peer != ticket:
         actual, delivered = json.loads(peer.read_text())
     caller = {"session_id": actual, "agent_id": delivered}
     result = {"hookSpecificOutput": {"updatedInput": {"_caller": caller}}}

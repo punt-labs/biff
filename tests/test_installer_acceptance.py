@@ -15,7 +15,7 @@ from tools.installer_acceptance.audit import Audit, mutations, tracer
 from tools.installer_acceptance.manager import query, uv
 from tools.installer_acceptance.native import ROOT, Catalog
 from tools.installer_acceptance.observe import deliveries, injected, preview, transport
-from tools.installer_acceptance.proxy import PROFILE, attributed
+from tools.installer_acceptance.proxy import PROFILE, attributed, validate
 from tools.installer_acceptance.sandbox import Case, Sandbox
 
 
@@ -54,6 +54,21 @@ def test_overlap() -> None:
     assert not attributed(rows)
     rows[1] = (2, 5, "b", "2", "b", "2")
     assert attributed(rows)
+
+
+def test_incomplete_routing_is_not_an_injected_failure(tmp_path: Path) -> None:
+    (tmp_path / "deliveries").write_text(json.dumps([1, 3, "a", "1", "b", "2"]))
+    assert injected(tmp_path, "attribution failed", "") is None
+
+
+@pytest.mark.parametrize("replacement", ["version = true", "version = 1\nunknown = 1"])
+def test_reject_invalid_v1_profile(tmp_path: Path, replacement: str) -> None:
+    source = ROOT / "packages/punt-biff-cli/src/biff/cli/biff.toml"
+    profile = tmp_path / "biff.toml"
+    profile.write_text(source.read_text().replace("version = 1", replacement))
+    profile.chmod(0o600)
+    with pytest.raises(ValueError):
+        validate(profile)
 
 
 def test_concurrent_edit_rewritten_then_restored(tmp_path: Path) -> None:

@@ -27,6 +27,7 @@ def tracer(trace: Path) -> list[str]:
         "-q",
         "-y",
         "--seccomp-bpf",
+        "--kill-on-exit",
         "-s",
         "4096",
         "-e",

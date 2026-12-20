@@ -7,7 +7,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    checkout = Path(__file__).resolve().parents[2]
+    interpreter = checkout / ".tmp/installer-acceptance/bin/python"
+    if not interpreter.exists():
+        raise SystemExit("Run make installer-wheels before invoking this adapter")
+    (site,) = (interpreter.parents[1] / "lib").glob("python*/site-packages")
+    sys.path.insert(0, str(site))
+    sys.path.insert(0, str(checkout))
+
+    from biff.wire.process_run import ProcessRun
+
+    if Path(sys.executable) != interpreter or not sys.flags.isolated:
+        command = [str(interpreter), "-I", "-B", __file__]
+        raise SystemExit(ProcessRun(command, timeout=119).exit_status())
 
 from tools.installer_acceptance.native import ROOT
 from tools.installer_acceptance.observe import (
@@ -25,7 +37,7 @@ from tools.installer_acceptance.sandbox import Case, Sandbox
 
 
 def reset_logs(root: Path) -> None:
-    for name in ("trace", "operations", "deliveries", "leader", "version", "validated"):
+    for name in ("trace", "operations", "deliveries", "version", "validated"):
         (root / name).unlink(missing_ok=True)
     if (root / "pending").exists():
         shutil.rmtree(root / "pending")

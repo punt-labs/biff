@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from tools.installer_acceptance.native import HOSTS
-from tools.installer_acceptance.proxy import PROFILE, Delivery, attributed
+from tools.installer_acceptance.proxy import PROFILE, Delivery, attributed, overlap
 from tools.installer_acceptance.sandbox import Case, Sandbox
 
 type Report = dict[str, object]
@@ -141,10 +141,11 @@ def injected(root: Path, output: str, trace: str) -> str | None:
             if (root / "edited").exists()
             else "doctor"
         )
-    if "attribution" in output.lower() and any(
-        a != s or p != b for _, _, s, p, a, b in deliveries(root)
-    ):
-        return "second-session-misattributed"
+    rows = sorted(deliveries(root))
+    if "attribution" in output.lower() and overlap(rows):
+        first, second = rows[:2]
+        if first[2:4] == first[4:] == second[4:]:
+            return "second-session-misattributed"
     return None
 
 
