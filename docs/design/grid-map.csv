@@ -56,6 +56,7 @@ biff.cli.enablement_report,cli,entry,no,
 biff.cli.events,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.global_options,cli,entry,no,
 biff.cli.harness_install,cli,entry,yes,"install and verify selected plugins through native host commands"
+biff.cli.harness_receipt,cli,entry,yes,"store native host ownership receipts"
 biff.cli.install,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"

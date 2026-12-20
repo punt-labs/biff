@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import stat
 import subprocess
 from collections.abc import Callable, Mapping
 from functools import partial
@@ -14,7 +12,7 @@ from typing import Self, final
 
 from pydantic import JsonValue, TypeAdapter
 
-from biff.wire.atomic_file import AtomicFile
+from biff.cli.harness_receipt import HarnessReceipt
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.runner import Supervisor
 
@@ -40,7 +38,8 @@ class _Pi:
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
-        self._root = Path(os.getenv("PI_CODING_AGENT_DIR", Path.home() / ".pi/agent"))
+        root = Path(os.getenv("PI_CODING_AGENT_DIR", ".pi/agent"))
+        self._root = Path.home() / root.expanduser()
         return self
 
     def available(self, target: str) -> bool:
@@ -74,25 +73,25 @@ class _Pi:
 
 @final
 class _Native:
-    """One user-scoped package and its receipt, independent of the shared service."""
+    """One user-scoped package, independent of the shared service."""
 
     __slots__ = ("_executable", "_name", "_receipt", "_target")
-
     _name: str
     _executable: str
     _target: str
-    _receipt: Path
+    _receipt: HarnessReceipt
 
     def __new__(cls, name: str, target: str, executable: str) -> Self:
         self = super().__new__(cls)
         self._name = name
         self._executable = executable
         self._target = target
-        self._receipt = Path.home() / ".punt-labs/biff/plugins" / f"{name}.json"
+        self._receipt = HarnessReceipt(name)
         return self
 
     def run(self, *args: str) -> str:
         """Avoid inheriting the caller's project scope or interactive input."""
+        self._receipt.check_scope()
         argv = (self._executable, *args)
         try:
             return ProcessRun(
@@ -141,26 +140,45 @@ class _Native:
                 return _DEVIN
         return ""
 
-    def _opencode(self) -> None:
+    @staticmethod
+    def _check_legacy(mcp: JsonValue) -> None:
+        servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
+        entry = servers.get("biff") if isinstance(servers, dict) else None
+        if isinstance(entry, dict) and not entry.get("disabled"):
+            raise RuntimeError(
+                "OpenCode: check legacy fixed-user mcp.biff; "
+                "disable the old server before installing the plugin"
+            )
+
+    @staticmethod
+    def _specs(plugins: JsonValue) -> list[str]:
+        specs: list[str] = []
+        if isinstance(plugins, list):
+            for item in plugins:
+                spec = item[0] if isinstance(item, list) and item else item
+                if isinstance(spec, str):
+                    specs.append(spec)
+        return specs
+
+    def _opencode(self, *, preflight: bool) -> str:
         # The host normalizes both JSONC and JSON to the V2 servers table.
         raw = self.run("debug", "config", "--standalone")
         try:
             sources = TypeAdapter(list[dict[str, JsonValue]]).validate_json(raw)
-        except ValueError as exc:
+        except ValueError:
             # Validation errors contain excerpts of the host's private config.
-            raise RuntimeError("Invalid OpenCode configuration") from exc
+            raise RuntimeError("Invalid OpenCode configuration") from None
+        configured: list[str] = []
         for source in sources:
             info = source.get("info")
-            mcp = info.get("mcp") if isinstance(info, dict) else None
-            servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
-            entry = servers.get("biff") if isinstance(servers, dict) else None
-            if isinstance(entry, dict) and not entry.get("disabled"):
-                raise RuntimeError(
-                    "OpenCode: check legacy fixed-user mcp.biff; "
-                    "disable the old server before installing the plugin"
-                )
+            if not isinstance(info, dict):
+                continue
+            configured.extend(self._specs(info.get("plugins")))
+            if preflight:
+                self._check_legacy(info.get("mcp"))
+        return self._pin("\n".join(configured))
 
-    def current(self) -> str:
+    def current(self, *, preflight: bool = False) -> str:
         """Read the host inventory; match whole package names and exact pins."""
         if self._name == "claude":
             return self._claude()
@@ -168,15 +186,28 @@ class _Native:
             return self._devin()
         if self._name == "pi":
             text = self.run("list", "--no-approve").split("Project packages:")[0]
-        else:
-            text = self.run("plugin", "list", "--standalone")
+            return self._pin(text)
+        configured = self._opencode(preflight=preflight)
+        listed = self._pin(self.run("plugin", "list", "--standalone"))
+        if configured and configured != listed:
+            raise RuntimeError(
+                "opencode: preserve user installation; inventory differs"
+            )
+        return listed
+
+    def _pin(self, text: str) -> str:
         package = self._target.rsplit("@", 1)[0]
-        hits = re.findall(
-            rf"(?<![\w/]){re.escape(package)}(?:@{_VERSION})?(?![\w.@-])", text
+        hits: list[str] = re.findall(
+            rf"(?<![\w/]){re.escape(package)}(?![\w.-])[^\r\n]*", text
         )
         if len(hits) > 1:
             raise RuntimeError(f"{self._name}: multiple registrations for {package}")
-        return hits[0] if hits else ""
+        if not hits:
+            return ""
+        pin = hits[0].strip()
+        if not re.fullmatch(rf"{re.escape(package)}@{_VERSION}", pin):
+            raise RuntimeError(f"{self._name}: preserve user installation of {package}")
+        return pin
 
     def check(self, expected: str) -> None:
         """Require the host to confirm the requested version or absence."""
@@ -187,11 +218,10 @@ class _Native:
                 f"found {actual or 'absent'}"
             )
 
-    def add(self, target: str, *, update: bool) -> None:
+    def add(self, target: str) -> None:
         """Let each host edit its own settings, including comments and MCP entries."""
-        action = "update" if update else "install"
         commands = {
-            "claude": ("plugin", action, _CLAUDE, "--scope", "user"),
+            "claude": ("plugin", "install", _CLAUDE, "--scope", "user"),
             "devin": ("plugins", "install", _DEVIN, "--local", "--yes"),
             "pi": ("install", target, "--no-approve"),
             "opencode": ("plugin", "add", target),
@@ -200,66 +230,29 @@ class _Native:
 
     def discard(self, target: str) -> None:
         """Unregister only Biff; retain shared resources and Claude data."""
+        claude = ("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
         commands = {
-            "claude": (
-                "plugin",
-                "uninstall",
-                _CLAUDE,
-                "--scope",
-                "user",
-                "--keep-data",
-            ),
+            "claude": claude,
             "devin": ("plugins", "remove", "biff", "--local"),
             "pi": ("remove", target, "--no-approve"),
             "opencode": ("plugin", "remove", target),
         }
         self.run(*commands[self._name])
 
-    def owned(self) -> str:
-        """Match only receipts written for this package and user scope."""
-        if self._receipt.parent.is_symlink():
-            raise RuntimeError(f"Unsafe receipt directory: {self._receipt.parent}")
-        try:
-            info = self._receipt.lstat()
-        except FileNotFoundError:
-            return ""
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
-            raise RuntimeError(f"Unsafe receipt: {self._receipt}")
-        try:
-            data = TypeAdapter(dict[str, str]).validate_json(self._receipt.read_bytes())
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid receipt: {self._receipt}") from exc
-        target = data.get("target", "")
-        if data != {"host": self._name, "target": target} or not target:
-            raise RuntimeError(f"Invalid receipt: {self._receipt}")
-        return target
-
-    def record(self, target: str) -> None:
-        """Persist ownership separately for each selected host."""
-        if target:
-            data = {"host": self._name, "target": target}
-            AtomicFile(self._receipt).write_if_changed(json.dumps(data))
-        else:
-            self._receipt.unlink(missing_ok=True)
-
     def restore(self, before: str, owned: str) -> None:
         """Undo a command even when it failed after changing host state."""
         now = self.current()
         if now != before:
-            if now and now != self._target:
+            if now and (now != self._target or (before and self._name == "claude")):
                 raise RuntimeError(
                     f"{self._name}: unexpected {now}; restore {before or 'absence'}"
                 )
             if before:
-                if self._name == "claude" and now:
-                    raise RuntimeError(
-                        f"Restore {_CLAUDE} version {before} in user scope"
-                    )
-                self.add(before, update=bool(now))
+                self.add(before)
             else:
                 self.discard(now)
             self.check(before)
-        self.record(owned)
+        self._receipt.record(owned)
 
     def undo_market(self) -> None:
         """Undo registration only when no plugin still uses this marketplace."""
@@ -273,12 +266,15 @@ class _Native:
         """Do not adopt an installation made outside this installer."""
         if self._name == "claude":
             self.marketplace()
-        if self._name == "opencode":
-            self._opencode()
-        owned = self.owned()
-        current = self.current()
+        owned = self._receipt.owned()
+        current = self.current(preflight=True)
+        self._check_upgrade(current)
         if current and current not in (self._target, owned):
             raise RuntimeError(f"{self._name}: preserve user installation {current}")
+
+    def _check_upgrade(self, current: str) -> None:
+        if self._name == "claude" and current and current != self._target:
+            raise RuntimeError("Claude: cannot change versions without pinned rollback")
 
     def verify(self) -> None:
         """Check the selected release."""
@@ -288,31 +284,32 @@ class _Native:
 
     def install(self, undo: list[Callable[[], None]]) -> None:
         """Register each inverse before starting a native command."""
-        owned = self.owned()
+        owned = self._receipt.owned()
         before = self.current()
         missing = self._name == "pi" and not _Pi().available(self._target)
         if before != self._target or missing:
             self._install(undo, before, owned)
-        if self._name == "pi" and self.owned() == self._target:
+        if self._name == "pi" and self._receipt.owned() == self._target:
             _Pi().migrate(undo, restore=False)
 
     def _install(self, undo: list[Callable[[], None]], before: str, owned: str) -> None:
+        self._check_upgrade(before)
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
         if self._name == "claude" and not self.marketplace():
             undo.append(self.undo_market)
             self.run("plugin", "marketplace", "add", _MARKET)
         undo.append(partial(self.restore, before, owned))
-        self.add(self._target, update=bool(before))
+        self.add(self._target)
         if self._name == "claude" and not before:
             installed = _Native(self._name, self.current(), self._executable)
             undo[-1] = partial(installed.restore, before, owned)
         self.verify()
-        self.record(self._target)
+        self._receipt.record(self._target)
 
     def removal_state(self) -> tuple[str, str]:
         """Refuse changes to a host whose package differs from the receipt."""
-        owned = self.owned()
+        owned = self._receipt.owned()
         if not owned:
             return "", ""
         before = self.current()
@@ -331,7 +328,7 @@ class _Native:
         self.check("")
         if self._name == "pi":
             _Pi().migrate(undo, restore=True)
-        self.record("")
+        self._receipt.record("")
 
 
 @final
@@ -394,19 +391,19 @@ class HarnessInstall:
 
     def install(self) -> None:
         """Install or repair selected plugins and roll back on failure."""
+        self._undo.clear()
+        self.preflight()
         self._apply(remove=False)
 
     def remove(self) -> None:
         """Remove only selected installations with matching ownership records."""
+        self._undo.clear()
         for host in self._hosts:
             host.removal_state()
         self._apply(remove=True)
 
     def _apply(self, *, remove: bool) -> None:
-        self._undo.clear()
         try:
-            if not remove:
-                self.preflight()
             for host in self._hosts:
                 if remove:
                     host.remove(self._undo)

@@ -59,6 +59,7 @@ class Hosts:
         self.interrupt = ""
         self.scope = "user"
         self.mcp: dict[str, object] = {}
+        self.configured: list[object] = []
 
     def run(self, argv: tuple[str, ...]) -> str:
         host = argv[0]
@@ -68,7 +69,14 @@ class Hosts:
             return self.auth
         if cmd == "opencode debug config --standalone":
             return json.dumps(
-                [{"info": {"mcp": {"servers": self.mcp}, "plugins": [value]}}]
+                [
+                    {
+                        "info": {
+                            "mcp": {"servers": self.mcp},
+                            "plugins": self.configured or [value],
+                        }
+                    }
+                ]
             )
         if cmd == "claude plugin marketplace list --json":
             return json.dumps(
@@ -127,6 +135,13 @@ def hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hosts:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+    for name in (
+        "CLAUDE_CONFIG_DIR",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CONFIG",
+        "XDG_DATA_HOME",
+    ):
+        monkeypatch.delenv(name, raising=False)
     hosts = Hosts()
 
     def run(self: ProcessRun) -> str:
@@ -382,3 +397,170 @@ def test_duplicate_native_request(hosts: Hosts) -> None:
     with pytest.raises(RuntimeError, match="Duplicate"):
         installer("devin", "devin").install()
     assert not hosts.mutations
+
+
+@pytest.mark.parametrize(("host", "spec"), [("pi", PI), ("opencode", OC)])
+@pytest.mark.parametrize(
+    "version",
+    [
+        "latest",
+        "^1.2.3",
+        "~1.2",
+        "1.x",
+        ">=1.2.3",
+        "1.2.3 || 2.0.0",
+        "1.2.3/private-data",
+        "",
+    ],
+)
+def test_foreign_npm_spec(hosts: Hosts, host: str, spec: str, version: str) -> None:
+    original = spec.rsplit("@", 1)[0] + "@" + version
+    hosts.installed[host] = original
+    change = installer("claude", host)
+    with pytest.raises(RuntimeError, match="preserve user installation") as raised:
+        change.preflight()
+    assert "private-data" not in str(raised.value)
+    with pytest.raises(RuntimeError):
+        change.install()
+    assert hosts.installed == {host: original}
+    assert not hosts.mutations
+    assert not (Path.home() / ".punt-labs").exists()
+
+
+def test_foreign_spec_after_install(hosts: Hosts) -> None:
+    installer("pi").install()
+    hosts.installed["pi"] = PI.rsplit("@", 1)[0] + "@latest"
+    hosts.mutations.clear()
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer("pi").remove()
+    assert not hosts.mutations
+    assert (Path.home() / ".punt-labs/biff/plugins/pi.json").exists()
+
+
+def test_claude_upgrade_is_rejected_before_any_mutation(hosts: Hosts) -> None:
+    installer("claude").install()
+    hosts.mutations.clear()
+    hosts.claude_version = "4.5.7"
+    change = HarnessInstall(("pi", "claude"), version="1.2.4", claude_version="4.5.7")
+    with pytest.raises(RuntimeError, match="rollback"):
+        change.preflight()
+    with pytest.raises(RuntimeError, match="rollback"):
+        change.install()
+    assert hosts.installed == {"claude": "4.5.6"}
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize(
+    ("host", "variable"),
+    [
+        ("pi", "PI_CODING_AGENT_DIR"),
+        ("claude", "CLAUDE_CONFIG_DIR"),
+        ("opencode", "XDG_CONFIG_HOME"),
+        ("opencode", "OPENCODE_CONFIG_DIR"),
+        ("opencode", "OPENCODE_CONFIG"),
+        ("devin", "XDG_DATA_HOME"),
+        ("devin", "XDG_CONFIG_HOME"),
+    ],
+)
+def test_receipt_scope(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, host: str, variable: str
+) -> None:
+    selection = installer(host)
+    selection.install()
+    receipt = Path.home() / f".punt-labs/biff/plugins/{host}.json"
+    original = receipt.read_bytes()
+    hosts.mutations.clear()
+    monkeypatch.setenv(variable, str(Path.home() / "private-directory"))
+    with pytest.raises(RuntimeError, match="configuration") as raised:
+        installer(host).remove()
+    assert "private-directory" not in str(raised.value)
+    upgrade = HarnessInstall((host,), version="1.2.4", claude_version="4.5.7")
+    with pytest.raises(RuntimeError, match="configuration"):
+        upgrade.install()
+    with pytest.raises(RuntimeError, match="configuration"):
+        selection.rollback()
+    assert not hosts.mutations
+    assert receipt.read_bytes() == original
+    monkeypatch.delenv(variable)
+    installer(host).remove()
+    assert not hosts.installed
+
+
+def test_receipt_tracks_resolved_root(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    alias = tmp_path / "link"
+    original = tmp_path / "private-root"
+    original.mkdir()
+    alias.symlink_to(original)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(alias))
+    installer("claude").install()
+    receipt = tmp_path / ".punt-labs/biff/plugins/claude.json"
+    assert "private-root" not in receipt.read_text()
+    alias.unlink()
+    alias.symlink_to(tmp_path / "other")
+    hosts.mutations.clear()
+    with pytest.raises(RuntimeError, match="configuration"):
+        installer("claude").remove()
+    assert not hosts.mutations
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(original))
+    installer("claude").remove()
+    assert not hosts.installed
+
+
+def test_unbound_receipt_is_not_proof_of_ownership(
+    hosts: Hosts, tmp_path: Path
+) -> None:
+    hosts.installed["opencode"] = OC
+    receipt = tmp_path / ".punt-labs/biff/plugins/opencode.json"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text(json.dumps({"host": "opencode", "target": OC}))
+    with pytest.raises(RuntimeError, match="configuration"):
+        installer("opencode").remove()
+    assert not hosts.mutations
+    assert receipt.exists()
+
+
+@pytest.mark.parametrize("version", ["latest", "^1.2.3", "1.2.4"])
+def test_configured_opencode_spec_conflicts_with_inventory(
+    hosts: Hosts, version: str
+) -> None:
+    installer("opencode").install()
+    hosts.configured = [f"@punt-labs/biff-opencode@{version}"]
+    hosts.mutations.clear()
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer("opencode").preflight()
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer("opencode").remove()
+    assert not hosts.mutations
+
+
+def test_configured_opencode_not_yet_loaded(hosts: Hosts) -> None:
+    hosts.configured = ["@punt-labs/biff-opencode@latest"]
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer("opencode").install()
+    assert not hosts.mutations
+
+
+def test_opencode_package_with_options(hosts: Hosts) -> None:
+    hosts.configured = [["@punt-labs/biff-opencode@^1.0", {"private": "private-data"}]]
+    with pytest.raises(RuntimeError, match="preserve user installation") as raised:
+        installer("opencode").install()
+    assert "private-data" not in str(raised.value)
+    assert not hosts.mutations
+
+
+def test_legacy_server_does_not_block_selective_removal(hosts: Hosts) -> None:
+    installer("opencode").install()
+    hosts.mcp["biff"] = {"command": ["biff", "mcp", "--user", "alice"]}
+    installer("opencode").remove()
+    assert not hosts.installed
+
+
+def test_irrelevant_host_scope_change(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installer("pi").install()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/unused")
+    installer("pi").remove()
+    assert not hosts.installed

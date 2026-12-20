@@ -355,6 +355,7 @@ prefixes = [
     "cli.events",
     "cli.global_options",
     "cli.harness_install",
+    "cli.harness_receipt",
     "cli.pump_task",
     "cli.install",
     "cli.proxy_install",

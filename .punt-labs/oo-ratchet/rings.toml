@@ -471,6 +471,7 @@ entry = [
     "biff.cli.global_options",
     "biff.cli.pump_task",
     "biff.cli.harness_install",
+    "biff.cli.harness_receipt",
     "biff.cli.install",
     "biff.cli.proxy_install",
     "biff.cli.key",
