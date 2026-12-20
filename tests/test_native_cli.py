@@ -178,6 +178,18 @@ def test_repeated_claude_selection_preserves_profile_metadata(native: Path) -> N
     assert [path.stat().st_ctime_ns for path in paths] == before
 
 
+def test_machine_doctor_does_not_probe_an_untrusted_checkout(
+    native: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = native / "untrusted"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PATH", f"{native}/bin:/usr/bin:/bin")
+    ProcessRun(("git", "init", "-q"), timeout=10).require_text()
+    assert "All required checks passed" in cli("install", "--plugins", "none")
+    assert not (repo / ".punt-labs").exists()
+
+
 @pytest.mark.parametrize("failure", ["fail", "bad-doctor"])
 @pytest.mark.parametrize("prior", [True, False])
 def test_rollback(native: Path, failure: str, *, prior: bool) -> None:

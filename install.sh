@@ -120,8 +120,15 @@ PACKAGE="punt-biff"
 BINARY="biff"
 
 info "Plan: install $PACKAGE==$VERSION and the user service; plugins: ${PLUGINS:-automatic}; verify with biff doctor."
+set --
+if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
+if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi
+if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
 if [ "$DRY_RUN" = 1 ]; then
-  info 'Dry run: no changes. Host eligibility is checked by the installed CLI.'
+  if command -v biff >/dev/null 2>&1 && NO_COLOR=1 biff install --help </dev/null | grep -q -- '--plugins'; then
+    exec biff install "$@" --dry-run </dev/null
+  fi
+  info 'Dry run: no changes. Host eligibility requires a compatible installed CLI.'
   exit 0
 fi
 if [ "$NONINTERACTIVE" = 1 ]; then
@@ -191,12 +198,9 @@ info "Using $BINARY"
 HELP=$(NO_COLOR=1 "$BINARY" install --help </dev/null) || fail 'The installed CLI could not start'
 case "$HELP" in
   *--plugins*)
-    set --
-    if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
-    if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi
-    if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
+    # The CLI runs doctor inside the transaction, before it commits. A second
+    # invocation would test the caller's repository and already excluded hosts.
     "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
-    "$BINARY" doctor </dev/null || fail 'Biff doctor failed; run biff doctor for recovery.'
     ok 'Biff installation verified.'
     exit 0 ;;
 esac

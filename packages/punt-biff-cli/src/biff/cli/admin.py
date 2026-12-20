@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, chdir
 from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -143,7 +143,10 @@ class _BiffInstall:
             self._verify_routing(bridges)
             native.install()
             self._verify(native)
-            AdminCommands.diagnose(None, claude=claude)
+            # Install checks the machine. Running doctor in the caller's checkout
+            # would write a relay probe there, even without repository activation.
+            with chdir(Path.home().anchor):
+                AdminCommands.diagnose(None, claude=claude)
             self._finish(failed=failed)
             record.commit()
             undo.pop_all()
