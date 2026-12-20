@@ -1,162 +1,197 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mailbox, request } from '../src/mail.ts'
 import { randomUUID } from 'node:crypto'
+import { sessions } from '../src/sessions.ts'
+import { request, type Action } from '../src/mail.ts'
+import type { Identity } from '../src/daemon.ts'
 
-function fixture(): {
-  run: (action: Parameters<ReturnType<typeof mailbox>>[0], token?: string) => Promise<{ text: string }>
-  calls: string[][]
-  allowed: string[]
-} {
+function fixture() {
   const store = new Map<string, unknown>()
-  const calls: string[][] = []
-  const allowed: string[] = []
-  const invoke = mailbox({
-    get: async key => store.get(key),
-    set: async (key, value) => { store.set(key, value) },
-    authorize: async (id, verb) => {
-      if (id === 'blocked') throw Error('denied')
-      allowed.push(`${id}:${verb}`)
+  const commands: [string, object][] = []
+  const attached: Identity[] = []
+  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0, failAck: false }
+  const stop = new AbortController()
+  const host: Parameters<typeof sessions>[0] = {
+    cwd: '/repo', user: 'opencode', stop: stop.signal,
+    notices: { watch() {}, unwatch() {}, status: () => ({ mode: 'push', seq: 1 }) },
+    async authorize(id) { if (id === 'blocked') throw Error('denied') },
+    get: async id => store.get(id),
+    async set(id, record) {
+      if (record) store.set(id, record)
+      else if (state.removal) throw Error('storage offline')
+      else store.delete(id)
     },
-    cli: async args => {
-      calls.push(args)
-      if (args.includes('new')) return JSON.stringify({ id: `cli-${String(calls.length).padStart(16, '0')}` })
-      if (args.includes('write')) throw Error('private text')
-      return '\x1b[31mresult\x1b[0m\x07'
+    async attach(identity) {
+      attached.push(identity)
+      if (state.fail) throw Error('connection lost')
+      const cancel = new AbortController()
+      return {
+        signal: cancel.signal, close: () => { state.closed++; cancel.abort() }, host: '127.0.0.1:8424', binding: 'local',
+        async snapshot() { return { address: 'opencode:tty1', unread: 1, enabled: true, wall: false, talk: false, manager: 'kai' } },
+        async call() { return { content: [] } },
+        async command(method, params = {}) {
+          commands.push([method, params])
+          if (state.failEnd && method === 'end') throw Error('failed end')
+          if (method === 'write') throw Error('private text')
+          return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: null, confirm: async () => {
+            state.confirmed++
+            if (state.failAck) throw Error('private detail')
+          } }
+        },
+      }
     },
-  })
-  const secret = randomUUID()
-  const run = (action: Parameters<typeof invoke>[0], token: string = secret) => invoke(action, undefined, token)
-  return { run, calls, allowed }
+  }
+  const service = sessions(host)
+  const key = randomUUID()
+  const run = (action: Action, token: string = key) => service.run(action, stop.signal, token)
+  return { store, host, run, key, state, attached, commands, service }
 }
 
+const connect = { sessionID: 'a', verb: 'connect' } as const
+test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
+  const { state, run, commands } = fixture()
+  await run(connect)
+  state.failAck = true
+  const { text } = await run({ ...connect, verb: 'read' })
+  assert.match(text, /result/)
+  assert.match(text, /unconfirmed/i)
+  assert.doesNotMatch(text, /private detail/)
+  assert.equal(commands.filter(([verb]) => verb === 'read').length, 1)
+})
 test('knowing another session ID never authorizes its mailbox', async () => {
-  const { run, calls } = fixture()
-  await run({ sessionID: 'a', verb: 'connect' })
-  const count = calls.length
-  for (const verb of ['connect', 'read', 'detach'] as const) {
+  const { run, commands } = fixture()
+  await run(connect)
+  for (const verb of ['connect', 'read', 'snapshot', 'detach'] as const) {
     assert.match((await run({ sessionID: 'a', verb }, randomUUID())).text, /denied/i)
   }
-  assert.equal(calls.length, count)
+  assert.equal(commands.length, 1)
 })
 
-test('two sessions use different daemon IDs; concurrent connects are idempotent', async () => {
-  const { run, calls, allowed } = fixture()
+test('two sessions have distinct daemon identities and simultaneous connects are idempotent', async () => {
+  const { run, attached } = fixture()
   await Promise.all(['a', 'b', 'a'].map(sessionID => run({ sessionID, verb: 'connect' })))
-  assert.equal(calls.filter(args => args.includes('new')).length, 2)
-  for (const sessionID of ['a', 'b', 'a']) {
-    assert.deepEqual(await run({ sessionID, verb: 'who' }), { text: 'result' })
-  }
-  const ids = calls.slice(-3).map(args => args[1])
-  assert.equal(ids[0], ids[2])
-  assert.notEqual(ids[0], ids[1])
-  assert.deepEqual(allowed.slice(-3), ['a:who', 'b:who', 'a:who'])
+  assert.equal(attached.length, 2)
+  assert.notEqual(attached[0].id, attached[1].id)
+  assert.deepEqual(await run({ sessionID: 'a', verb: 'who' }), { text: 'result' })
 })
 
 test('no default mailbox, no command on denied permission or forged identity', async () => {
-  const { run, calls } = fixture()
+  const { run, attached } = fixture()
   assert.match((await run({ sessionID: 'blocked', verb: 'connect' })).text, /denied/i)
   assert.match((await run({ sessionID: 'b', verb: 'read' })).text, /connect/i)
   assert.equal(request.safeParse({ sessionID: 'b', verb: 'who', user: 'bob' }).success, false)
   assert.equal(request.safeParse({ sessionID: 'b', verb: 'write', to: '--help', message: 'x' }).success, false)
-  assert.equal(calls.length, 0)
+  assert.equal(attached.length, 0)
 })
 
-test('literal write arguments, no automatic retry or leaked errors', async () => {
-  const { run, calls } = fixture()
+test('literal writes never retry or leak errors', async () => {
+  const { run, commands } = fixture()
+  await run(connect)
   const message = '--help $(echo unsafe)'
-  await run({ sessionID: 'a', verb: 'connect' })
   const result = await run({ sessionID: 'a', verb: 'write', to: 'kai:tty2', message })
-  assert.deepEqual(calls.filter(args => args.includes('write')), [
-    ['--session', 'cli-0000000000000001', 'write', '--', 'kai:tty2', message],
-  ])
+  assert.deepEqual(commands.slice(1), [['write', { to: 'kai:tty2', message }]])
   assert.match(result.text, /Delivery unknown/)
   assert.doesNotMatch(result.text, /private/)
 })
 
-test('an interrupted creation never creates another session on retry', async () => {
-  let stored: unknown
-  let creations = 0
-  const run = mailbox({
-    authorize: async () => {},
-    get: async () => stored,
-    set: async (_, value) => { stored = value },
-    cli: async () => { creations++; throw Error('timeout') },
-  })
-  const token = randomUUID()
-  const action = { sessionID: 'a', verb: 'connect' } as const
-  await run(action, undefined, token)
-  assert.match((await run(action, undefined, token)).text, /uncertain/)
-  assert.equal(creations, 1)
+test('a failed attachment retries with the same identity and run', async () => {
+  const { run, state, attached } = fixture()
+  state.fail = true
+  await run(connect)
+  state.fail = false
+  await run(connect)
+  assert.equal(attached.length, 2)
+  assert.deepEqual(attached[1], attached[0])
 })
 
-test('a transient storage failure after detach does not strand the next connect', async () => {
-  let stored: unknown
-  let fail = true
-  let creations = 0
-  const run = mailbox({
-    authorize: async () => {},
-    get: async () => stored,
-    set: async (_, value) => {
-      if (!value && fail) { fail = false; throw Error('storage failed') }
-      stored = value
-    },
-    cli: async args => {
-      if (args.includes('new')) {
-        creations++
-        return JSON.stringify({ id: `cli-${String(creations).padStart(16, '0')}` })
-      }
-      return 'done'
-    },
-  })
-  const token = randomUUID()
-  for (const verb of ['connect', 'detach', 'connect'] as const) {
-    await run({ sessionID: 'a', verb }, undefined, token)
-  }
-  assert.equal(creations, 2)
+test('reloading never reopens a session from a passive snapshot', async () => {
+  const { run, attached, key, host } = fixture()
+  await run(connect)
+  const next = sessions(host)
+  await next.run({ ...connect, verb: 'snapshot' }, host.stop, key)
+  assert.equal(attached.length, 1)
+  await next.run(connect, host.stop, key)
+  assert.deepEqual(attached[1], attached[0])
 })
 
-test('after both removals fail, a reloaded plugin verifies the end before reconnecting', async () => {
-  let stored: unknown
-  let removals = 0
-  let creations = 0
-  let ends = 0
-  let state = 'unknown'
-  const first = 'cli-0000000000000001'
-  const second = 'cli-0000000000000002'
-  const statuses: string[] = []
-  const host: Parameters<typeof mailbox>[0] = {
-    authorize: async () => {},
-    get: async () => stored,
-    set: async (_, value) => {
-      if (!value && ++removals <= 2) throw Error('storage offline')
-      stored = value
-    },
-    cli: async args => {
-      if (args.includes('new')) return JSON.stringify({ id: ++creations === 1 ? first : second })
-      if (args.includes('end')) { ends++; return 'ended tty1' }
-      if (args.includes('ls')) {
-        assert.deepEqual(args, ['--json', 'session', 'ls', '--all'])
-        return JSON.stringify([{ id: first, state }])
-      }
-      statuses.push(args[1])
-      return args[1]
-    },
+test('an interrupted detach retains ownership and never transfers a mailbox', async () => {
+  const { run, state, attached, host } = fixture()
+  await run(connect)
+  state.removal = true
+  assert.match((await run({ ...connect, verb: 'detach' })).text, /Detach uncertain/)
+  assert.match((await sessions(host).run(connect, host.stop, randomUUID())).text, /denied/)
+  assert.equal(attached.length, 1)
+})
+
+test('deletion after a reload retires the recorded session without creating a new one', async () => {
+  const { run, host, attached, store, commands } = fixture()
+  await run(connect)
+  await sessions(host).remove('a')
+  assert.equal(store.size, 0)
+  assert.equal(commands.at(-1)?.[0], 'end')
+  assert.deepEqual(attached[1], attached[0])
+})
+
+test('failed session retirement closes the connection and can be retried', async () => {
+  const { run, service, state, store } = fixture()
+  await run(connect)
+  state.failEnd = true
+  await assert.rejects(service.remove('a'))
+  assert.equal(state.closed, 1)
+  state.failEnd = false
+  await service.remove('a')
+  assert.equal(store.size, 0)
+})
+
+test('inspect users and initiate talk without allowing a bare mail destination', () => {
+  for (const verb of ['finger', 'talk']) assert.ok(request.safeParse({ sessionID: 'a', verb, to: 'kai' }).success)
+  assert.ok(!request.safeParse({ sessionID: 'a', verb: 'write', to: 'kai', message: 'hello' }).success)
+})
+
+test('a cancelled queue entry never starts an approval', async () => {
+  const { host, run } = fixture()
+  let calls = 0
+  host.authorize = async () => { calls++ }
+  const cancel = new AbortController()
+  const client = sessions(host)
+  const first = run(connect)
+  const second = client.run(connect, cancel.signal, randomUUID())
+  cancel.abort()
+  await Promise.all([first, second])
+  assert.equal(calls, 1)
+})
+
+test('an agent-created mailbox requires separate pairing permission for a new client', async () => {
+  const { host, service, run } = fixture()
+  host.authorize = async (_, verb) => { if (verb === 'pair') throw Error('unverified client') }
+  await service.call('a', 'who', {}, new AbortController().signal)
+  assert.match((await run(connect)).text, /denied/)
+})
+
+test('recipient grants apply to both accepted spellings', async () => {
+  const { service, host } = fixture()
+  host.authorize = async (_, verb, to) => { if (to === 'kai:tty2') throw Error(`blocked ${verb}`) }
+  for (const name of ['write', 'talk', 'finger']) {
+    for (const to of ['kai:tty2', '@kai:tty2']) {
+      const input = name === 'finger' ? { user: to } : { to, message: 'hello' }
+      await assert.rejects(service.call('a', name, input, host.stop), /blocked/)
+    }
   }
-  const token = randomUUID()
-  const connect = { sessionID: 'a', verb: 'connect' } as const
-  const run = mailbox(host)
-  await run(connect, undefined, token)
-  await run({ sessionID: 'a', verb: 'detach' }, undefined, token)
-  assert.equal(removals, 2)
-  const retry = mailbox(host)
-  assert.match((await retry(connect, undefined, randomUUID())).text, /denied/)
-  await retry(connect, undefined, token)
-  assert.deepEqual(statuses, [first])
-  assert.equal(creations, 1)
-  state = 'ended'
-  assert.equal((await retry(connect, undefined, token)).text, second)
-  assert.deepEqual(statuses, [first, second])
-  assert.equal(ends, 1)
-  assert.equal(creations, 2)
+})
+
+test('disconnect invalidates the current generation until a newer binding replaces it', async () => {
+  const { run, host, service, attached } = fixture()
+  let close = () => {}
+  const attach = host.attach!
+  host.attach = async (...args) => {
+    const connection = await attach(...args)
+    close = connection.close
+    return connection
+  }
+  await run(connect)
+  close()
+  assert.ok(service.current('a', attached[0].id))
+  assert.match((await run({ ...connect, verb: 'snapshot' })).text, /unavailable/i)
+  await service.remove('a')
+  assert.equal(service.current('a', attached[0].id), false)
 })

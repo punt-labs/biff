@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Context, KeymapLayer } from '@opencode/plugin/tui/context'
+import { mount } from '../src/panel.ts'
+
+test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
+  const slots = new Map<string, (props: object) => () => { text(): string } | null>()
+  const called: string[] = []
+  let finish!: () => void
+  let layer!: KeymapLayer
+  const ctx = {
+    ui: { dialog: { alert: ({ message }: { message: string }) => called.push(message) },
+      panel: { current: () => ({ name: 'biff.mail' }) },
+      slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
+      slots.set(append, render)
+      return () => slots.delete(append)
+    } },
+    keymap: { layer: (factory: () => KeymapLayer) => { layer = factory() } },
+  } as unknown as Context
+  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {} }
+  let active = 's1'
+  const dispose = mount(ctx, () => active, async (verb, show) => {
+    called.push(verb)
+    if (verb === 'talk_read') await new Promise<void>(resolve => { finish = resolve })
+    show?.('first private line\nsecond private line')
+  }, status, 'biff.mail',
+    text => ({ text }))
+  try {
+    const footer = slots.get('prompt.footer.status')!
+    const panel = slots.get('session.panel')!
+    assert.equal(footer({ sessionID: 's2' })(), null)
+    assert.equal(footer({ sessionID: 's1' })()!.text(), 'Biff · 2 unread')
+    const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
+      close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
+    assert.equal(panel({ ...props, name: 'other' })(), null)
+    const view = panel(props)()!
+    assert.match(view.text(), /Inspect inbox without marking read/)
+    const key = (bind: string) => layer.commands!.find(item => item.bind === bind)!.run()
+    const enabled = () => typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled
+    assert.equal(enabled(), false)
+    for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)
+    assert.deepEqual(called, [])
+    props.focused = true
+    const waiting = key('v')
+    await key('escape')
+    await key('w')
+    finish()
+    await waiting
+    assert.deepEqual(called, ['talk_read', 'closed', 'first private line\nsecond private line'])
+    assert.doesNotMatch(view.text(), /talk_read ·/)
+    called.length = 0
+    assert.equal(enabled(), true)
+    await key('i')
+    assert.match(view.text(), /first private line/)
+    await key('down')
+    assert.doesNotMatch(view.text(), /first private line/)
+    assert.match(view.text(), /second private line/)
+    await key('escape')
+    assert.doesNotMatch(view.text(), /private/)
+    for (const bind of ['w', 'f', 'escape', 'escape']) await key(bind)
+    active = 's2'
+    assert.equal(enabled(), false)
+    assert.equal(await key('r'), false)
+    assert.deepEqual(called, ['inbox', 'who', 'fullscreen', 'closed'])
+  } finally {
+    dispose()
+  }
+  assert.equal(slots.size, 0)
+})

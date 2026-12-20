@@ -512,6 +512,15 @@ creates missing local team configuration and Devin identity records in
 created files from Git without overwriting existing configuration. It
 does not run `biff enable` or change repository enablement policy.
 
+### OpenCode
+
+The [OpenCode plugin](plugins/opencode/README.md) gives each agent session
+its own Biff address. The model calls Biff through MCP. The manager can join
+the same mailbox with `/biff connect` and open `/biff panel` to inspect mail,
+people, talk, wall and session settings without spending a model turn.
+The footer shows the agent address, unread count and connection state.
+Notices reach the model on its next turn. Automatic idle wake is disabled.
+
 ### Other clients
 
 For Codex or another shell-capable agent, use `biff who`, `biff write`

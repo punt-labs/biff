@@ -148,7 +148,11 @@ def test_catalog(host: str) -> None:
         assert entry["install"] == ("pi-package" if host == "pi" else "npm")
         assert entry["version_source"] == "package.json#version"
         assert entry["artifact_check"]
-        assert entry["profile"] is None and entry["transport"] == "native-cli"
+        assert entry["profile"] is None
+        assert entry["transport"] == ("native-cli" if host == "pi" else "native-mcp")
+        if host == "opencode":
+            assert "per-call-session" in catalog["required_capabilities"]["native-mcp"]
+            assert "agent-tools" in entry["features"]
         assert entry["tested_capabilities"] == ["npm-pack", "entry-points"]
         assert entry["node_minimum"] == ("22.19.0" if host == "pi" else "22.23.0")
         assert set(catalog["required_capabilities"]["native-cli"]) == {
@@ -469,7 +473,22 @@ def test_native_package(release: Path, tmp_path: Path, host: str) -> None:
             "./rpc": "./src/rpc.ts",
         }
         assert manifest["dependencies"]["@opencode/plugin"] == entry["host_target"]
-        sources = {"src/index.ts", "src/mail.ts", "src/rpc.ts", "src/tui.ts"}
+        sources = {
+            "src/index.ts",
+            "src/mail.ts",
+            "src/rpc.ts",
+            "src/tui.ts",
+            "src/daemon.ts",
+            "src/sessions.ts",
+            "src/stdio.mjs",
+            "src/mcp.ts",
+            "src/notices.ts",
+            "src/actions.ts",
+            "src/footer.ts",
+            "src/opentui.d.ts",
+            "src/panel.ts",
+            "src/renderer.ts",
+        }
     _inventory(root, {"package.json", "README.md", *sources})
     imports = set(manifest.get("dependencies", {})) | set(
         manifest.get("peerDependencies", {})

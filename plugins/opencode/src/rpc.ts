@@ -8,5 +8,5 @@ export const Biff = Rpc.define({
     input: z.strictObject({ action: request, token: z.uuidv4() }),
     output: z.strictObject({ text: z.string() }),
   } },
-  events: {},
+  events: { changed: { schema: z.strictObject({ sessionID: z.string() }) } },
 })

@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OpenCode } from '@opencode/client'
 import { Biff } from '../src/rpc.ts'
@@ -15,6 +17,27 @@ const location = { directory }
 const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai', PUNT_TELEMETRY: 'off',
   OPENCODE_DISABLE_MODELS_FETCH: '1' }
 const services = []
+const tasks = new Map()
+const model = createServer(async (req, res) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  const { messages, tools } = JSON.parse(raw)
+  const at = messages.findLastIndex(m => m.role === 'user')
+  const key = messages[at]?.content
+  const task = tools?.length && tasks.get(key)
+  const results = messages.slice(at).filter(m => m.role === 'tool')
+  if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
+  const code = task?.commands[results.length]
+  if (task && !code) task.results = results.map(r => r.content)
+  const delta = code ? { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${results.length}`,
+    function: { name: 'execute', arguments: JSON.stringify({ code }) } }] } : { role: 'assistant', content: 'done' }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+  for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: code ? 'tool_calls' : 'stop' }]) {
+    res.write(`data: ${JSON.stringify({ id: 'local', object: 'chat.completion.chunk', created: 1,
+      model: 'test', choices: [{ index: 0, ...choice }] })}\n\n`)
+  }
+  res.end('data: [DONE]\n\n')
+})
 function start(command, args) {
   const child = spawn(command, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] })
   services.push(child)
@@ -48,13 +71,48 @@ async function checkTerminal(sessionID) {
     await until(() => !screen().includes('Open Biff'))
     key('Enter')
     await until(() => screen().includes('detach'))
-    key('connect')
+    key('panel')
     await until(() => !screen().includes('detach'))
     key('Enter')
+    await until(() => screen().includes('fullscreen'))
+    key('c')
     await until(() => screen().includes('Create or reuse'))
     key('Enter')
     await until(() => screen().includes('session: tty'))
-    console.log('Standalone terminal /biff connect opened a new mailbox')
+    await until(() => screen().includes('0 unread'))
+    const to = screen().match(/opencode:tty\d+/)[0]
+    key('Escape')
+    await until(() => screen().includes('Inspect inbox'))
+    key('m')
+    await until(() => screen().includes('Recipient'))
+    key(to)
+    key('Enter')
+    await until(() => screen().includes('Message to'))
+    key('panel greeting')
+    key('Enter')
+    await until(() => screen().includes('Send to'))
+    key('Enter')
+    await until(() => screen().includes('write ·') && screen().includes('1 unread'))
+    key('Escape')
+    await until(() => screen().includes('Inspect inbox'))
+    key('i')
+    await until(() => screen().includes('panel greeting') && screen().includes('1 unread'))
+    key('Escape')
+    await until(() => screen().includes('Inspect inbox'))
+    key('r')
+    await until(() => screen().includes('mark this batch'))
+    key('Escape')
+    await until(() => !screen().includes('mark this batch'))
+    assert.match(screen(), /1 unread/)
+    key('r')
+    await until(() => screen().includes('mark this batch'))
+    key('Enter')
+    await until(() => screen().includes('0 unread') && screen().includes('panel greeting'))
+    key('Escape')
+    await until(() => screen().includes('Inspect inbox'))
+    key('Escape')
+    await until(() => !screen().includes('Inspect inbox'))
+    console.log('Installed terminal panel: 0 → 1 unread, inspect and cancel preserved 1, explicit read → 0')
   } catch (error) {
     console.error(screen())
     throw error
@@ -76,11 +134,22 @@ try {
   for (const part of ['.', './tui', './rpc']) readFileSync(join(plugin, manifest.exports[part]))
   readFileSync(join(plugin, 'LICENSE'))
   mkdirSync(join(env.HOME, '.config/opencode'), { recursive: true })
-  writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin] }))
+  model.listen(0, '127.0.0.1')
+  await once(model, 'listening')
+  env.TEST_KEY = 'fixture'
+  writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin],
+    model: 'fixture/test', providers: { fixture: { name: 'Local', package: '@opencode/ai/providers/openai-compatible',
+      env: ['TEST_KEY'], settings: { baseURL: `http://127.0.0.1:${model.address().port}/v1` }, models: { test: { name: 'Test' } } } } }))
   mkdirSync(directory, { recursive: true })
   execFileSync('git', ['init', '-q'], { cwd: repo, env })
+  execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
+  mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
+  writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
+  writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
+  writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: devin\n')
+  delete env.BIFF_USER
   start('biffd', ['--port', '0'])
-  await until(() => {
+  const port = await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
     catch { return false }
   })
@@ -99,6 +168,7 @@ try {
   const create = async () => (await client.session.create({ location, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' },
     { action: 'biff', resource: 'who', effect: 'ask' },
+    { action: 'biff', resource: 'read', effect: 'deny' },
   ] })).id
   const [a, b] = await Promise.all([create(), create()])
   tokens.set(a, randomUUID())
@@ -108,12 +178,30 @@ try {
   mkdirSync(join(repo, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
+  await until(async () => (await client.mcp.list({ location })).data.some(s => s.name === 'biff' && s.status.status === 'connected'))
   const tty = text => {
+    assert.match(text, /user: opencode\b/)
     assert.match(text, /session: tty\d+/)
     return text.match(/session: (tty\d+)/)[1]
   }
   assert.notEqual(tty(first), tty(second))
+  await until(async () => JSON.parse(await run(a, 'snapshot')).delivery === 'push')
   console.log('Distinct addresses', tty(first), tty(second))
+  await client.session.update({ sessionID: b, permissions: [
+    { action: 'biff', resource: '*', effect: 'allow' },
+    { action: 'biff', resource: 'read', effect: 'deny' },
+    { action: 'biff', resource: 'snapshot', effect: 'ask' },
+  ] })
+  const passive = run(b, 'snapshot')
+  const prompted = await Promise.race([passive.then(() => false), delay(1000).then(() => true)])
+  assert.equal(prompted, false, 'passive footer request prompted for permission')
+  assert.match(await passive, /denied/)
+  assert.match(await run(b, 'inbox'), /denied/)
+  for (const sessionID of [a,b]) await client.session.update({ sessionID, permissions: [
+    { action: 'biff', resource: '*', effect: 'allow' }, { action: 'biff', resource: 'who', effect: 'ask' },
+    { action: 'biff', resource: 'write', effect: 'deny' },
+    { action: 'biff', resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`, effect: 'allow' },
+  ] })
   for (const decision of ['reject', 'once']) {
     const response = run(a, 'who')
     const prompt = await until(async () => (await client.permission.list({ sessionID: a }))[0])
@@ -121,13 +209,30 @@ try {
     const result = await response
     console.log('Permission', decision)
     if (decision === 'reject') assert.match(result, /denied/)
-    else assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
+    else {
+      assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
+      assert.match(result, /opencode:tty\d+\s+\[A\]\s+manager/)
+    }
   }
-  await run(a, 'write', { to: `kai:${tty(second)}`, message: 'isolated greeting' })
+  const received = []
+  const stop = new AbortController()
+  const events = (async () => {
+    for await (const event of rpc.events.subscribe('changed', { signal: stop.signal })) received.push(event.data)
+  })()
+  try {
+    assert.doesNotMatch(await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' }), /denied/)
+    await until(() => received.some(e => e.sessionID === b))
+  } finally {
+    stop.abort()
+    await events.catch(error => { if (error.name !== 'AbortError') throw error })
+  }
+  assert.ok(received.every(e => Object.keys(e).join(',') === 'sessionID'))
+  assert.match(await run(b, 'inbox'), /isolated greeting/)
+  assert.equal(JSON.parse(await run(b, 'snapshot')).unread, 1)
   assert.match(await run(b, 'read', {}, tokens.get(a)), /denied/)
   assert.doesNotMatch(await run(a, 'read'), /isolated greeting/)
   assert.match(await run(b, 'read'), /isolated greeting/)
-  await run(b, 'write', { to: `kai:${tty(first)}`, message: 'private reply' })
+  await run(b, 'write', { to: `opencode:${tty(first)}`, message: 'private reply' })
   assert.doesNotMatch(await run(b, 'read'), /private reply/)
   assert.match(await run(a, 'read'), /private reply/)
   for (const sessionID of [a, b]) {
@@ -136,6 +241,60 @@ try {
     assert.equal(session.time.busy, undefined)
     assert.deepEqual((await client.message.list({ sessionID })).data, [])
   }
+  async function exercise(key, commands, existing) {
+    const id = existing ?? (await client.session.create({ title: key, location, permissions: [{ action: '*', resource: '*', effect: 'allow' }] })).id
+    const task = { commands }
+    tasks.set(key, task)
+    const signal = AbortSignal.timeout(45000)
+    await client.session.prompt({ sessionID: id, text: key }, { signal })
+    await client.experimental.session.wait({ sessionID: id }, { signal })
+    assert.ok(task.results, `No model output for ${key}`)
+    return { id, results: task.results, notified: task.notified }
+  }
+  const peers = await Promise.all(['alpha', 'beta'].map(key => exercise(key, [
+    `return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})',
+  ])))
+  for (const [i, peer] of peers.entries()) {
+    const name = ['alpha', 'beta'][i]
+    assert.match(peer.results[1], new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
+    tokens.set(peer.id, randomUUID())
+    const joinMailbox = run(peer.id, 'connect')
+    const permission = await until(async () => (await client.permission.list({ sessionID: peer.id })).find(p => p.resources.includes('pair')))
+    await client.permission.reply({ sessionID: peer.id, requestID: permission.id, decision: 'once' })
+    assert.match(await joinMailbox, new RegExp(`session: ${name} `))
+  }
+  if (process.env.BIFF_TEST_PEER) {
+    // Exercise the Devin package's real per-request header script against the private daemon.
+    const config = JSON.parse(readFileSync(new URL('../../../devin-plugin/.mcp.json', import.meta.url))).mcpServers.biff
+    const script = config.headerScript.replaceAll('8424', String(port))
+    const peer = async (name, args = {}) => {
+      const headers = JSON.parse(execFileSync('sh', ['-c', script], { cwd: directory, timeout: 10000,
+        env: { ...env, MCP_BIFF_CWD: directory, MCP_BIFF_SESSION: 'peer', MCP_BIFF_RUN: 'local' } }))
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', redirect: 'error',
+        headers: { ...headers, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+      assert.equal(res.status, 200)
+      const { result } = await res.json()
+      assert.ok(!result.isError)
+      return result.content[0].text
+    }
+    await peer('tty', { name: 'peer' })
+    assert.match(await peer('who'), /devin:peer\s+\[A\]\s+manager/)
+    await peer('write', { to: 'opencode:alpha', message: 'peer greeting' })
+    await until(async () => JSON.parse(await run(peers[0].id, 'snapshot')).unread === 1)
+    assert.equal(JSON.parse(await run(peers[1].id, 'snapshot')).unread, 0)
+    assert.match(await run(peers[0].id, 'inbox'), /peer greeting/)
+    await delay(2000)
+    const next = await exercise('agent-mail', ['return await tools.biff.read_messages({})',
+      `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], peers[0].id)
+    assert.ok(next.notified, 'no content-free model notice')
+    assert.match(next.results[0], /peer greeting/)
+    assert.match(await peer('read_messages'), /agent reply/)
+    assert.equal(JSON.parse(await run(peers[0].id, 'snapshot')).unread, 0)
+    console.log('Devin header script → OpenCode next-turn notice, MCP read and reply → Devin inbox')
+  }
+  for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
+  console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
     const server = services[1]
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
@@ -143,6 +302,8 @@ try {
   }
   console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
 } finally {
+  model.close()
+  model.closeAllConnections()
   await Promise.all(services.map(child => new Promise(resolve => {
     if (child.exitCode !== null || child.signalCode) return resolve()
     child.once('exit', resolve)

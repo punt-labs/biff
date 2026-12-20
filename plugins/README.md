@@ -11,11 +11,12 @@ host capabilities. `host_target` identifies the native SDK version and
 `profiles` points to the CLI distribution's managed resource. Only Claude
 requires MCP Proxy. Devin authenticates directly on the session machine.
 `required_capabilities` lists the minimum for each transport. `auth` describes
-daemon authentication. [Pi](pi/README.md) and [OpenCode](opencode/README.md)
-delegate it to the native CLI. Each connection creates a Biff session and
-passes its ID explicitly on subsequent calls. Neither package configures MCP
-or assumes a fixed user. OpenCode also binds each mailbox to a terminal
-credential and requires a trusted single-user server.
+daemon authentication. [Pi](pi/README.md) delegates it to the native CLI.
+[OpenCode](opencode/README.md) registers an MCP server for agent tools and
+routes each call by the OpenCode session supplied by the host. Its native
+plugin authenticates to the daemon, subscribes to notices and serves terminal
+actions. Pairing binds one terminal profile to that agent mailbox. Use a
+trusted single-user server.
 
 `target_tier` is a goal: 1 means CLI and skills, 2 adds integrated tools and
 delivery, and 3 adds native interactive controls. `verified_tier: null` means

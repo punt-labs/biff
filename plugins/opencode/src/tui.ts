@@ -1,55 +1,130 @@
 import { Plugin } from '@opencode/plugin/tui'
-import { address, request } from './mail.ts'
+import type { KeymapLayer } from '@opencode/plugin/tui/context'
+import { request } from './mail.ts'
+import { actions, prepare } from './actions.ts'
 import { Biff } from './rpc.ts'
+import { listen, observe } from './footer.ts'
+import { mount } from './panel.ts'
+
+const panelName = 'biff.mail'
 
 export default Plugin.define({
   id: 'biff.tui',
-  setup(ctx) {
+  setup(ctx): Promise<() => void> | void {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
+    // Reads may already be consumed on the server. Keep late results only in
+    // this terminal until the operator returns to the originating session.
+    type Pending = { title: string, message: string, verb: string }
+    const pending = new Map<string, Pending[]>()
+    const inFlight = new Set<{ id: string }>()
+    const forget = ({ data }: { data: { sessionID: string } }): void => {
+      pending.delete(data.sessionID)
+      for (const call of inFlight) if (call.id === data.sessionID) inFlight.delete(call)
+    }
+    const listeners = [ctx.data.on('session.deleted', forget), ctx.data.on('session.moved', forget),
+      ctx.data.on('session.archived', forget)]
+    function retain(id: string, result: Pending): void {
+      pending.set(id, [...pending.get(id) ?? [], result])
+    }
     const current = (): string | undefined => {
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
     }
-    async function run(input?: string): Promise<void> {
+    const status = observe((): string | undefined => {
+      const id = current()
+      return id && tokens[id] ? `${id}:${tokens[id]}` : undefined
+    }, async (): Promise<string> => {
+      const sessionID = current()!
+      const action = request.parse({ sessionID, verb: 'snapshot' })
+      const { text } = await rpc.run({ action, token: tokens[sessionID] },
+        { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
+      return text
+    })
+    async function run(input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
+      const waiting = pending.get(sessionID)
+      if (waiting?.length) {
+        const item = waiting[0]
+        await dialog.alert({ title: item.title, message: item.message })
+        if (current() === sessionID && pending.get(sessionID)?.[0] === item) {
+          const remaining = pending.get(sessionID)!.slice(1)
+          if (remaining.length) pending.set(sessionID, remaining)
+          else pending.delete(sessionID)
+        }
+        // A repeat read gets the original batch; other actions still run.
+        if (current() !== sessionID || input?.trim() === item.verb) return
+      }
       const verb = input?.trim() || await dialog.select({
-        title: 'Biff', options: ['connect', 'status', 'who', 'write', 'read', 'detach']
-          .map(value => ({ title: value, value })),
+        title: 'Biff', options: [{ title: 'panel', value: 'panel', description: 'Open keyboard panel' },
+          ...actions.map(([, value, description]): { title: string, value: string, description: string } =>
+            ({ title: value, value, description }))],
       })
-      if (!verb) return
-      let action: unknown = { sessionID, verb }
-      if (verb === 'write') {
-        const to = await dialog.prompt({ title: 'Recipient (user:tty)', placeholder: 'kai:tty2' })
-        if (!to) return
-        if (!address.safeParse(to).success) return dialog.alert({ title: 'Biff', message: 'Use user:tty from /biff who.' })
-        const message = await dialog.prompt({ title: `Message to ${to}` })
-        if (!message || !await dialog.confirm({ title: 'Biff', message: `Send to ${to}?` })) return
-        action = { sessionID, verb, to, message }
+      if (!verb || current() !== sessionID) return
+      if (verb === 'panel') {
+        ctx.ui.panel.open(panelName)
+        return
       }
-      const warning = verb === 'connect' ? 'Create or reuse a mailbox? Creation changes this repository’s default Biff CLI session.'
-        : verb === 'read' ? 'Read and mark all messages as read, even if display fails?'
-        : verb === 'detach' ? 'End this mailbox and move unread mail to your user inbox?' : undefined
-      if (warning && !await dialog.confirm({ title: 'Biff', message: warning })) return
-      const parsed = request.safeParse(action)
-      if (!parsed.success) return dialog.alert({ title: 'Biff', message: 'Use /biff to select an action. Messages must fit in 8192 characters.' })
-      if (current() !== sessionID) return
+      if (!tokens[sessionID] && verb !== 'connect') {
+        return dialog.alert({ title: 'Biff', message: 'Run /biff connect first.' })
+      }
+      const action = await prepare(verb, dialog)
+      if (!action || current() !== sessionID) return
+      const parsed = request.safeParse({ sessionID, ...action })
+      if (!parsed.success) return dialog.alert({ title: 'Biff', message: verb === 'plan'
+        ? 'Plans must fit in 512 characters.' : 'Check the action and message length (8192 characters maximum).' })
+      const call = { id: sessionID }
+      inFlight.add(call)
       try {
-        if (!tokens[sessionID]) await update(draft => { draft[sessionID] ??= crypto.randomUUID() })
+        if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
+        const deadline = AbortSignal.timeout(60000)
+        const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
-          { location: ctx.location ?? ctx.data.location.default() })
-        if (current() === sessionID) await dialog.alert({ title: `Biff: ${verb}`, message: text })
+          { location: ctx.location ?? ctx.data.location.default(), signal })
+        if (!inFlight.has(call)) return
+        if (current() === sessionID) {
+          if (typeof ctx.ui.slot === 'function') void status.refresh(true)
+          if (show) show(text)
+          else await dialog.alert({ title: `Biff: ${verb}`, message: text })
+        } else if (verb === 'read' || verb === 'talk_read' || verb === 'connect') {
+          retain(sessionID, { verb, title: `Biff: ${verb}`, message: text })
+        }
       } catch {
-        if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write'
+        if (!inFlight.has(call)) return
+        if (verb === 'connect') {
+          const result = { title: 'Biff', message: 'Connection uncertain. Run /biff status before reconnecting.' }
+          if (current() === sessionID) await dialog.alert(result)
+          else retain(sessionID, { ...result, verb })
+          return
+        }
+        if (cancel?.aborted && !['write', 'talk', 'wall', 'plan', 'mesg', 'detach', 'talk_end'].includes(verb)) return
+        if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write' || verb === 'talk'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
-      }
+      } finally { inFlight.delete(call) }
     }
-    ctx.keymap.layer(() => ({ mode: 'global', commands: [{
+    ctx.keymap.layer((): KeymapLayer => ({ mode: 'global', commands: [{
       id: 'biff.open', title: 'Open Biff', group: 'Biff', palette: true,
-      slash: { name: 'biff', arguments: true }, run,
+      slash: { name: 'biff', arguments: true }, run: (input): Promise<void> => run(input),
+    }, {
+      id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
+      run: (): Promise<void> => run('panel'),
     }] }))
+    if (typeof ctx.ui.slot === 'function') {
+      return import('./renderer.ts').then(({ textNode }): () => void => {
+        const dispose = mount(ctx, current, run, status, panelName, textNode)
+        const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
+        const unsubscribe = listen(events, current, status.refresh)
+        return (): void => {
+          for (const remove of listeners) remove()
+          inFlight.clear()
+          pending.clear()
+          unsubscribe()
+          dispose()
+        }
+      })
+    }
   },
 })
