@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import test from "node:test";
+import biff from "./index.ts";
+
+function host(t) {
+  const cwd = mkdtempSync(`${process.cwd()}/.smoke-`);
+  t.after(() => rmSync(cwd, { recursive: true }));
+  t.mock.property(process, "env", { ...process.env, PATH: `${cwd}:${process.env.PATH}`,
+    BIFF_SESSION: "someone-else", CLAUDE_CODE_SESSION_ID: "inherited" });
+  const hooks = {};
+  const tools = {};
+  const notices = [];
+  biff({
+    on: (name, handler) => { hooks[name] = handler; },
+    registerCommand: (name, spec) => { hooks[name] = spec.handler; },
+    registerTool: tool => { tools[tool.name] = tool; },
+  });
+  function session(id) {
+    const ctx = { cwd, sessionManager: { getSessionId: () => id }, ui: {
+      notify: (message, severity) => notices.push({ message, severity }),
+    } };
+    hooks.session_start({}, ctx);
+    return {
+      command: input => hooks.biff(input, ctx),
+      shutdown: () => hooks.session_shutdown({}, ctx),
+      who: signal => tools.biff_who.execute("call", { command: "write" }, signal, null, ctx),
+    };
+  }
+  writeFileSync(`${cwd}/log`, "");
+  writeFileSync(`${cwd}/biff`, `#!/usr/bin/env node
+import fs from 'node:fs';
+if (process.env.BIFF_SESSION || process.env.CLAUDE_CODE_SESSION_ID) process.exit(1);
+const args = process.argv.slice(2);
+fs.appendFileSync('log', JSON.stringify(args) + '\\n');
+if (fs.existsSync('fail')) process.exit(1);
+if (args[0] === '--json' && !fs.existsSync('invalid')) {
+  const n = fs.readFileSync('log','utf8').trim().split('\\n').length;
+  console.log(JSON.stringify({id:'cli-'+String(n).padStart(16,'0'),state:'live'}));
+} else console.log('\\x1b[31mdata\\x1b[0m');
+`, { mode: 0o700 });
+  const calls = () => readFileSync(`${cwd}/log`, "utf8").split("\n").filter(Boolean).map(JSON.parse);
+  return { session, calls, tools, notices, cwd };
+}
+
+test("two Pi sessions share a process but never a Biff identity", async t => {
+  const { session, calls, tools } = host(t);
+  const a = session("a"), b = session("b");
+  assert.deepEqual(Object.keys(tools), ["biff_who"]);
+  await assert.rejects(a.who(), /connect/);
+  assert.deepEqual(calls(), []);
+  await Promise.all([a.command("connect"), a.command("connect")]);
+  await b.command("connect");
+  assert.equal((await a.who()).content[0].text, "data");
+  await b.command("read");
+  await a.command("write kai:tty2 --help ; $(touch bad)");
+  await a.shutdown();
+  await assert.rejects(a.who(), /matching/);
+  await b.command("status");
+  await b.shutdown();
+  const one = "cli-0000000000000001", two = "cli-0000000000000002";
+  assert.deepEqual(calls(), [
+    ["--json", "session", "new"], ["--json", "session", "new"],
+    ["--session", one, "who"], ["--session", two, "read"],
+    ["--session", one, "write", "--", "kai:tty2", "--help ; $(touch bad)"],
+    ["--session", one, "session", "end", one], ["--session", two, "status"],
+    ["--session", two, "session", "end", two],
+  ]);
+});
+
+test("reject invalid bindings and unsafe verbs, redact errors, cancel and drain on shutdown", async t => {
+  const { session, calls, notices, cwd } = host(t);
+  const a = session("a");
+  writeFileSync(`${cwd}/invalid`, "");
+  await a.command("connect");
+  assert.match(notices.at(-1).message, /Invalid/);
+  await assert.rejects(a.who(), /connect/);
+  rmSync(`${cwd}/invalid`);
+  await a.command("connect");
+  for (const input of ["enable", "session end tty1", "write --user x", "who --help"]) {
+    await a.command(input);
+    assert.equal(notices.at(-1).severity, "error");
+  }
+  await assert.rejects(a.who(AbortSignal.abort()), /abort/i);
+  assert.equal(calls().length, 2);
+  writeFileSync(`${cwd}/fail`, "");
+  await a.command("write kai confidential");
+  assert.doesNotMatch(notices.at(-1).message, /confidential/);
+  rmSync(`${cwd}/fail`);
+  await a.command("disconnect");
+  await Promise.all([a.command("connect"), a.shutdown()]);
+  assert.equal(calls().at(-1)[3], "end");
+});

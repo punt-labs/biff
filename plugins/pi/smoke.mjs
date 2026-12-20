@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createInterface } from "node:readline";
+import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+test("install the tarball contents in Pi, exchange local mail and end only Pi's session", { timeout: 120000 }, async t => {
+  const home = mkdtempSync(`${process.cwd()}/.smoke-`);
+  const cwd = `${home}/pilot`;
+  const pkg = `${home}/package`;
+  mkdirSync(cwd);
+  const env = { HOME: home, USER: "tester", PATH: process.env.PATH, PI_SKIP_VERSION_CHECK: "1",
+    GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "tester" };
+  const options = { cwd, env, encoding: "utf8", timeout: 20000 };
+  const call = (file, ...args) => execFileSync(file, args, options).trim();
+  const biff = (...args) => JSON.parse(call("biff", "--no-telemetry", "--json", ...args));
+  const children = [];
+  t.after(async () => {
+    for (const child of children.reverse()) {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+        await once(child, "exit");
+      }
+    }
+    rmSync(home, { recursive: true });
+  });
+  const tar = call("npm", "pack", process.cwd(), "--silent", "--ignore-scripts");
+  const files = call("tar", "tzf", tar).split("\n").sort();
+  assert.deepEqual(files, ["package/LICENSE", "package/README.md", "package/index.ts", "package/package.json"]);
+  call("tar", "xzf", tar, "-C", home);
+  call("git", "init", "-q");
+  t.diagnostic(`Pi ${call("pi", "--version")}, ${call("biff", "--version")}, ${tar}`);
+  call("pi", "install", pkg);
+  assert.ok(call("pi", "list").includes("package"));
+  const daemon = spawn("biff", ["--no-telemetry", "daemon", "serve", "--port", "0"], { cwd, env, stdio: "inherit" });
+  children.push(daemon);
+  const port = `${home}/.punt-labs/biff/run/serve.port`;
+  for (let i = 0; i < 100 && !existsSync(port); i++) await delay(100);
+  assert.ok(existsSync(port));
+  const peer = biff("session", "new");
+  const pi = spawn("pi", ["--mode", "rpc", "--no-session"], { cwd, env, stdio: ["pipe", "pipe", "inherit"] });
+  children.push(pi);
+  const lines = createInterface({ input: pi.stdout })[Symbol.asyncIterator]();
+  async function request(type, message) {
+    pi.stdin.write(JSON.stringify({ type, message }) + "\n");
+    while (true) {
+      const { value, done } = await lines.next();
+      assert.ok(!done, "Pi exited early");
+      const event = JSON.parse(value);
+      if (event.type === "response") {
+        assert.ok(event.success, JSON.stringify(event));
+        if (event.command === type && type !== "prompt") return event.data;
+      }
+      if (event.method === "notify") {
+        assert.notEqual(event.notifyType, "error", event.message);
+        return event.message;
+      }
+    }
+  }
+  const command = args => request("prompt", `/biff ${args}`);
+  assert.ok((await request("get_commands")).commands.some(c => c.name === "biff"));
+  const connected = await command("connect");
+  assert.match(connected, /Connected: cli-/);
+  const sessions = biff("session", "ls");
+  assert.equal(sessions.length, 2);
+  const own = sessions.find(s => s.id !== peer.id);
+  assert.ok(connected.includes(own.id));
+  assert.ok((await command("status")).includes(own.name));
+  await command("plan pilot-plan");
+  assert.match(await command("who"), /pilot-plan/);
+  await command(`write ${peer.user}:${peer.name} --hello peer`);
+  assert.match(JSON.stringify(biff("--session", peer.id, "read")), /--hello peer/);
+  biff("--session", peer.id, "write", `${own.user}:${own.name}`, "hello Pi");
+  assert.match(await command("read"), /hello Pi/);
+  pi.stdin.end();
+  assert.equal((await once(pi, "exit"))[0], 0);
+  assert.deepEqual(biff("session", "ls").map(s => s.id), [peer.id]);
+  daemon.kill();
+  await once(daemon, "exit");
+});
