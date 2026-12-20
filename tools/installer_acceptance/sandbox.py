@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import stat
 import sys
 from dataclasses import dataclass, field
 from importlib.metadata import version
@@ -99,7 +100,7 @@ class Sandbox:
         )
         path.chmod(0o700)
 
-    def prepare(self) -> None:
+    def prepare_paths(self) -> None:
         for name in ("home", "repo", "bin", "override", "temp", "runtime"):
             (self.root / name).mkdir(mode=0o700)
         for name in (
@@ -124,6 +125,30 @@ class Sandbox:
         ):
             (self.bin / name).symlink_to(executable(name))
         (self.bin / "python3").symlink_to(sys.executable)
+
+    def core_healthy(self, output: str) -> bool:
+        """Check the offline doctor's relay and service results and actual home."""
+        lines = [line.strip() for line in output.splitlines()]
+        data = self.home / ".punt-labs/biff"
+        required = ("", "active", "current", "logs", "sessions", "unread")
+        return (
+            "All required checks passed." in lines
+            and any(
+                line.startswith("✓ Relay: local filesystem relay") for line in lines
+            )
+            and any(
+                line.startswith("✓ biffd unit: no service manager here")
+                for line in lines
+            )
+            and not (self.home / ".punt-labs").is_symlink()
+            and all(
+                path.is_dir() and path.lstat().st_mode == stat.S_IFDIR | 0o700
+                for path in (data / name for name in required)
+            )
+        )
+
+    def prepare(self) -> None:
+        self.prepare_paths()
         installed = Path(sys.executable).parent
         (self.bin / "biff").symlink_to(installed / "biff")
         # Doctor may try to start the detached daemon. Never launch a listener.

@@ -18,6 +18,7 @@ complete product, MCP tools are projections of CLI functionality.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -466,8 +467,8 @@ def install_cmd(
     plugins: _Plugins = None,
     dry_run: _Preview = False,
     recover: _Recover = False,
-    _non_interactive: _NonInteractive = False,
     no_plugin: _NoPlugin = False,
+    **_compatibility: bool,
 ) -> None:
     """Install core and detected plugins. Explicit lists replace saved exclusions."""
     choices = (["none"] if no_plugin else []) + (plugins or [])
@@ -480,6 +481,22 @@ def install_cmd(
         dry_run=dry_run,
         devin_scope=devin_scope,
     )
+
+
+# Like the root flags, expose the compatibility flag to Typer. Native commands
+# always run without prompts, so the installer has no interactive mode to set.
+_install_args = inspect.signature(install_cmd, eval_str=True)
+install_cmd.__dict__["__signature__"] = _install_args.replace(
+    parameters=[
+        *list(_install_args.parameters.values())[:-1],
+        inspect.Parameter(
+            "non_interactive",
+            inspect.Parameter.KEYWORD_ONLY,
+            default=False,
+            annotation=_NonInteractive,
+        ),
+    ]
+)
 
 
 def _check_recovery(choices: list[str], *, dry_run: bool) -> None:
