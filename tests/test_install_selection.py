@@ -23,9 +23,6 @@ VERSIONS = {
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.delenv("BIFF_PLUGINS", raising=False)
-    for name in VERSIONS:
-        monkeypatch.delenv(f"BIFF_{name.upper()}_BIN", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path))
     return tmp_path
