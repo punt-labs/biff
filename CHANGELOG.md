@@ -4,6 +4,14 @@
 
 ### Added
 
+- [Pi](plugins/pi/README.md) and [OpenCode](plugins/opencode/README.md) offer
+  manual `/biff` mail and presence through separate CLI sessions. Pi also
+  supports plans. OpenCode requires a trusted single-user server.
+
+- The [harness catalog](plugins/README.md) lists package roots, authentication
+  requirements and support targets. Claude and Devin include standalone MIT
+  notices and undergo isolated packaging checks in CI.
+
 - `biff install` registers the packaged MCP Proxy profile before Claude Code.
   Use `biff proxy-profile install` to repair it with MCP Proxy 0.7.0 or newer.
   `check`, `rollback` and `remove` manage that profile independently.
