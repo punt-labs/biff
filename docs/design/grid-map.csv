@@ -61,6 +61,7 @@ biff.cli.install,cli,entry,yes,"a `biff` subcommand implementation that wires th
 biff.cli.key,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.native_package,cli,entry,yes,"verify installed native harness package metadata"
+biff.cli.bridge_policy,cli,entry,yes,"select required bridges and verify concurrent caller attribution"
 biff.cli.proxy_install,cli,entry,yes,"verify and install the shared mcp-proxy executable for selected bridges"
 biff.cli.pump_task,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.repl,cli,entry,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
