@@ -707,3 +707,23 @@ Embedding Biff defaults in the shared binary would require a proxy release
 for a product routing change. Instead, missing profiles stop the launcher.
 Reinstall repairs a managed file and preserves the previous version for
 rollback. Uninstall leaves foreign files and the shared executable alone.
+
+## INS-014: Select integrations independently of repository activation
+
+The installer validates executable identity and version, reports the plan,
+then asks each host to manage its own packages. Biff stores ownership receipts
+bound to the configuration directory. It records exclusions separately so a
+later upgrade cannot silently undo a deliberate opt-out. A receipt keeps an
+installed integration visible to doctor even after exclusion.
+
+Directory discovery alone mistakes leftover settings for an installed host.
+Editing shared settings directly can discard comments or unrelated plugins.
+The installer uses native inventory and package operations instead. Explicit
+requests fail on an unavailable host. Automatic discovery can skip a host
+whose policy or sign-in prevents installation.
+
+Only an integration requiring the bridge provisions MCP Proxy. Partial
+uninstall leaves the service, credentials and shared executable intact.
+Rollback reverses recorded native operations and checks for intervening
+changes. A process crash can require manual recovery. Repository activation
+and permission grants remain explicit `biff enable` operations.

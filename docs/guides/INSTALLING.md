@@ -4,7 +4,7 @@
 
 - **Python 3.13+**
 - **macOS or Linux** (Windows is not supported)
-- **Claude Code** CLI (`claude` on PATH)
+- Optional: Claude Code, Devin, Pi or OpenCode on PATH for the selected integrations
 - **GitHub CLI** (`gh auth login` completed --- biff resolves your identity from GitHub)
 
 ## One-Line Install
@@ -60,9 +60,42 @@ biff doctor
 
 ## What `biff install` Does
 
-1. Registers the biff MCP server with Claude Code
-2. Installs slash commands (`/who`, `/write`, `/read`, etc.)
-3. Installs hooks (SessionStart, PostToolUse, SessionEnd)
+The commands below apply to the installer pilot. Check `biff install --help`
+for `--plugins` before using them. The published 1.28.1 CLI predates this
+interface. Pi and OpenCode require matching npm releases. To try their
+standalone packages locally, follow the [harness catalog](../../plugins/README.md).
+
+```sh
+biff install --dry-run
+biff install --plugins none --non-interactive
+BIFF_PLUGINS=claude,devin biff install --dry-run
+biff uninstall --plugins pi,opencode
+```
+
+1. Biff verifies host identities, versions and native inventories. With no
+   list it detects eligible tools and honors saved exclusions. The explicit
+   flag overrides `BIFF_PLUGINS`. `--no-plugin` and the bootstrap's
+   `BIFF_NO_PLUGIN=1` remain transition aliases for `--plugins none`.
+2. The installer previews the selection. The shell bootstrap's `--dry-run`
+   shows the package plan; the installed CLI also probes host eligibility.
+   No command grants trust or enables a checkout during installation.
+3. Claude uses the HTTPS marketplace, slash commands, hooks and a Biff-owned
+   profile. An absent proxy is installed with Homebrew or, on Linux without
+   Homebrew, from a checksum-pinned release into `~/.local/bin` on PATH.
+   An incompatible independent proxy requires manual upgrade. Devin requires
+   sign-in and an allowed local plugin. Pi and OpenCode use native packages.
+4. Biff verifies the selected integrations and runs doctor. It saves omitted
+   hosts in `~/.punt-labs/biff/excluded-plugins` after a successful explicit
+   selection. Exclusion leaves existing integrations installed. `biff doctor`
+   still checks managed installations and requires an exact CLI/daemon version.
+
+Re-run the same selection to repair an installation. A failed native step
+or final verification triggers rollback of the changes recorded in that run.
+An abrupt process kill can interrupt rollback. Inspect the host inventory
+and `~/.punt-labs/biff/plugins/` before retrying. If a host is missing,
+restore it before retrying removal. Changes to the native configuration
+directory require restoring the original path. A Claude version change
+without a recoverable previous package requires a manual marketplace upgrade.
 
 The status bar is opt-in: run `biff install-statusline` to wrap your existing
 status line (`biff uninstall-statusline` restores it). Neither `biff install`
@@ -70,7 +103,7 @@ nor the SessionStart hook touches it, and SessionStart grants no permissions --
 `biff enable` grants permissions in `.claude/settings.local.json`; project scope
 uses `.claude/settings.json`.
 
-All files are deployed to `~/.claude/plugins/biff/`. The MCP server runs automatically when Claude Code starts.
+Each host manages its own files. Claude Code starts the MCP server when it loads the plugin.
 
 ## Enabling Biff in a Repo
 
