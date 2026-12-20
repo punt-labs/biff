@@ -47,7 +47,7 @@ elif args == ["plugin", "list", "--json"]:
 elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in")
 elif args[0] == "debug":
-    print("[]")
+    print('{"secret":"PRIVATE_VALUE"}' if (home / "bad-config").exists() else "[]")
 elif "list" in args:
     print(value)
 elif "remove" in args or "uninstall" in args:
@@ -232,3 +232,17 @@ def test_preflight_protects_existing_profile(native: Path) -> None:
     assert "unmanaged" in cli("install", "--plugins", "claude", code=1)
     assert profile.read_text() == "# my configuration"
     assert not (native / ".punt-labs/biff").exists()
+
+
+def test_malformed_host_config_is_not_printed(native: Path) -> None:
+    (native / "bad-config").touch()
+    output = cli("install", "--plugins", "opencode", code=1)
+    assert "PRIVATE_VALUE" not in output
+    assert "Invalid OpenCode configuration" in output
+    assert not (native / ".punt-labs").exists()
+
+
+def test_legacy_uninstall_refuses_wrong_binary(native: Path) -> None:
+    binary(native / "bin/custom-claude", "unrelated app")
+    cli("uninstall", code=1)
+    assert not (native / "actions").exists()

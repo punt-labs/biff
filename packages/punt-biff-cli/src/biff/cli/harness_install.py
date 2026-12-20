@@ -43,7 +43,10 @@ class _Pi:
         path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
         if not path.is_file():
             return False
-        data = TypeAdapter(dict[str, object]).validate_json(path.read_bytes())
+        try:
+            data = TypeAdapter(dict[str, object]).validate_json(path.read_bytes())
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid Pi package metadata: {path}") from exc
         return data.get("version") == target.rsplit("@", 1)[1]
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
@@ -136,7 +139,12 @@ class _Native:
     def _opencode(self) -> None:
         # The host normalizes both JSONC and JSON to the V2 servers table.
         raw = self.run("debug", "config", "--standalone")
-        for source in TypeAdapter(list[dict[str, JsonValue]]).validate_json(raw):
+        try:
+            sources = TypeAdapter(list[dict[str, JsonValue]]).validate_json(raw)
+        except ValueError as exc:
+            # Validation errors contain excerpts of the host's private config.
+            raise RuntimeError("Invalid OpenCode configuration") from exc
+        for source in sources:
             info = source.get("info")
             mcp = info.get("mcp") if isinstance(info, dict) else None
             servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
@@ -212,7 +220,10 @@ class _Native:
             return ""
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
             raise RuntimeError(f"Unsafe receipt: {self._receipt}")
-        data = TypeAdapter(dict[str, str]).validate_json(self._receipt.read_bytes())
+        try:
+            data = TypeAdapter(dict[str, str]).validate_json(self._receipt.read_bytes())
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid receipt: {self._receipt}") from exc
         target = data.get("target", "")
         if data != {"host": self._name, "target": target} or not target:
             raise RuntimeError(f"Invalid receipt: {self._receipt}")

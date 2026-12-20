@@ -264,15 +264,14 @@ class AdminCommands:
 
     @staticmethod
     def _full_cleanup(saved: Path, recorded: str) -> None:
-        claude = Host.find("claude")
+        claude = Host.detect("claude")
         legacy = not recorded and not saved.exists()
         plugin_failed = AdminCommands._remove_plugin(claude) if legacy else False
         AdminCommands._finish_cleanup(claude, plugin_failed=plugin_failed)
         saved.unlink(missing_ok=True)
 
     @staticmethod
-    def _finish_cleanup(claude: str | None, *, plugin_failed: bool) -> None:
-
+    def _finish_cleanup(claude: Host, *, plugin_failed: bool) -> None:
         # Per-clone git hooks (deployed by `biff enable --scope project`) are
         # local machinery, so uninstall removes them for this clone. The committed
         # marker/CI workflow are repo policy — left untouched. Project disable
@@ -285,7 +284,7 @@ class AdminCommands:
             # Surface the plugin failure — but only after the cleanup above ran.
             typer.echo("Warning: a removal step failed (see above).")
             raise typer.Exit(code=1)
-        if claude is None:
+        if claude.reason == "missing":
             # Mirror install's CLI-only messaging: never imply the plugin was
             # removed when there was no `claude` to remove it.
             typer.echo(
@@ -295,11 +294,14 @@ class AdminCommands:
             typer.echo("Uninstalled.")
 
     @staticmethod
-    def _remove_plugin(claude: str | None) -> bool:
-        if not claude:
+    def _remove_plugin(claude: Host) -> bool:
+        if claude.reason == "missing":
             typer.echo("claude CLI not found; skipping plugin uninstall.")
             return False
-        return HarnessInstall.remove_legacy_claude(claude)
+        if claude.reason:
+            typer.echo(f"claude: {claude.reason}; refusing legacy removal.", err=True)
+            return True
+        return HarnessInstall.remove_legacy_claude(claude.executable)
 
     @staticmethod
     def doctor(user: str | None) -> None:
