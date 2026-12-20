@@ -78,7 +78,7 @@ def measure(
         if n in inventory and box.catalog.rows(n)[0]["enabled"]
     ]
     report.update(
-        core="All required checks passed." in output,
+        core=box.core_healthy(output),
         plugins=selected,
         inventory=inventory,
     )
