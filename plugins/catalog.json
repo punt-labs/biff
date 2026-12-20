@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "product": "punt-biff",
+  "repository": "https://github.com/punt-labs/biff.git",
+  "auth": "challenge-response",
+  "profiles": {
+    "biff": {
+      "distribution": "punt-biff-cli",
+      "resource": "packages/punt-biff-cli/src/biff/cli/biff.toml",
+      "schema_versions": [1],
+      "minimum_proxy_version": "0.7.0"
+    }
+  },
+  "required_capabilities": {
+    "stdio-websocket": ["run-directory", "daemon-proof", "one-use-binding", "session", "cwd", "http-hooks"],
+    "streamable-http": ["loopback", "daemon-proof", "one-use-binding", "session", "cwd"]
+  },
+  "harnesses": {
+    "claude": {
+      "source": "plugin",
+      "published_root": "plugin",
+      "install": "git-subdir",
+      "version_source": "pyproject.toml#project.version",
+      "host_minimum": ["plugins", "stdio-mcp", "hooks"],
+      "dependencies": ["punt-biff", "mcp-proxy", "bash"],
+      "profile": "biff",
+      "transport": "stdio-websocket",
+      "features": ["commands", "hooks", "channels"],
+      "target_tier": 3,
+      "verified_tier": null,
+      "artifact_check": true,
+      "tested_capabilities": ["release-archive", "proxy-launch"]
+    },
+    "devin": {
+      "source": "devin-plugin",
+      "published_root": "devin-plugin",
+      "install": "git-subdir",
+      "version_source": "pyproject.toml#project.version",
+      "host_minimum": ["plugins", "per-request-header-script", "SessionStart"],
+      "dependencies": ["punt-biff", "python3", "git", "sh"],
+      "profile": null,
+      "transport": "streamable-http",
+      "features": ["skills", "mail-poll", "session-bootstrap"],
+      "target_tier": 2,
+      "verified_tier": null,
+      "artifact_check": true,
+      "tested_capabilities": ["release-archive", "session-bootstrap"]
+    },
+    "pi": {
+      "source": "plugins/pi",
+      "published_root": "plugins/pi",
+      "install": "pi-package",
+      "version_source": "package.json#version",
+      "host_minimum": ["extensions"],
+      "dependencies": ["punt-biff"],
+      "profile": null,
+      "transport": null,
+      "features": [],
+      "target_tier": 3,
+      "verified_tier": null,
+      "artifact_check": false,
+      "tested_capabilities": []
+    },
+    "opencode": {
+      "source": "plugins/opencode",
+      "published_root": "plugins/opencode",
+      "install": "npm",
+      "version_source": "package.json#version",
+      "host_minimum": ["server", "tui", "rpc"],
+      "dependencies": ["punt-biff"],
+      "profile": null,
+      "transport": null,
+      "features": [],
+      "target_tier": 3,
+      "verified_tier": null,
+      "artifact_check": false,
+      "tested_capabilities": []
+    }
+  }
+}

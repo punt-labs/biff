@@ -1,0 +1,489 @@
+"""Check standalone artifacts from the same tracked roots consumers install."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import subprocess
+import tarfile
+import tomllib
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+ROOTS = {
+    "claude": "plugin",
+    "devin": "devin-plugin",
+    "pi": "plugins/pi",
+    "opencode": "plugins/opencode",
+}
+PROFILE = "packages/punt-biff-cli/src/biff/cli/biff.toml"
+COMMANDS = [
+    "biff",
+    "finger",
+    "last",
+    "mesg",
+    "plan",
+    "read",
+    "talk",
+    "tty",
+    "wall",
+    "who",
+    "write",
+]
+SCRIPTS = [
+    "post-bash",
+    "post-claim",
+    "pr-announce",
+    "pre-compact",
+    "pre-tool-gate",
+    "pre-tool-stamp",
+    "session-end",
+    "session-init",
+    "session-resume",
+    "session-start",
+    "suppress-output",
+    "unread-nudge",
+]
+SECRET = re.compile(
+    r"(?i)-----BEGIN .*?(?:PRIVATE KEY|NKEY SEED|NATS USER JWT)|"
+    r"\bBearer\s+[a-z0-9._~-]+|://[^/\s]+@|\b(?:ghp_|github_pat_|sk-)[\w-]{12,}|"
+    r"(?:token|password|secret|api[_-]?key|credentials?|seed|authorization)"
+    r"[\"']?\s*[:=]\s*[\"']?(?!Bearer '\+ticket)[^\s\"'$(]"
+)
+
+
+def _text(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    if not text.strip() or SECRET.search(text):
+        pytest.fail(f"empty file or possible credential: {path.name}")
+    return text
+
+
+def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    assert len(dict(pairs)) == len(pairs), "duplicate JSON key"
+    return dict(pairs)
+
+
+def _version(value: object) -> None:
+    assert isinstance(value, str)
+    assert re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", value)
+
+
+def _inside(root: Path, relative: str) -> Path:
+    assert re.fullmatch(r"[a-zA-Z0-9_.@/-]+", relative)
+    assert not {"", ".", ".."}.intersection(relative.split("/"))
+    path = root / relative
+    assert path.resolve(strict=True) == path
+    return path
+
+
+@pytest.mark.parametrize("host", ["claude", "devin", "pi", "opencode"])
+def test_catalog(host: str) -> None:
+    catalog = json.loads(
+        _text(ROOT / "plugins/catalog.json"), object_pairs_hook=_unique
+    )
+    assert type(catalog["schema_version"]) is int and catalog["schema_version"] == 1
+    assert catalog["repository"] == "https://github.com/punt-labs/biff.git"
+    assert catalog["product"] == "punt-biff"
+    assert catalog["auth"] == "challenge-response"
+    assert set(catalog) == {
+        "schema_version",
+        "repository",
+        "product",
+        "auth",
+        "profiles",
+        "required_capabilities",
+        "harnesses",
+    }
+    assert catalog["harnesses"].keys() == ROOTS.keys()
+    entry = catalog["harnesses"][host]
+    assert entry["source"] == entry["published_root"] == ROOTS[host]
+    assert set(entry) == {
+        "source",
+        "published_root",
+        "install",
+        "version_source",
+        "host_minimum",
+        "dependencies",
+        "profile",
+        "transport",
+        "features",
+        "target_tier",
+        "verified_tier",
+        "artifact_check",
+        "tested_capabilities",
+    }
+    for key in ("host_minimum", "dependencies", "features", "tested_capabilities"):
+        assert isinstance(entry[key], list)
+        assert all(re.fullmatch("[A-Za-z0-9-]+", item) for item in entry[key])
+    assert entry["host_minimum"] and "punt-biff" in entry["dependencies"]
+    assert entry["target_tier"] == (2 if host == "devin" else 3)
+    assert entry["verified_tier"] is None
+    assert type(entry["artifact_check"]) is bool
+    if host in {"claude", "devin"}:
+        assert entry["artifact_check"] and entry["install"] == "git-subdir"
+        assert entry["version_source"] == "pyproject.toml#project.version"
+        assert entry["profile"] == ("biff" if host == "claude" else None)
+        assert entry["transport"] == (
+            "stdio-websocket" if host == "claude" else "streamable-http"
+        )
+        assert entry["features"] and entry["tested_capabilities"] == [
+            "release-archive",
+            "proxy-launch" if host == "claude" else "session-bootstrap",
+        ]
+        assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
+            ROOT / "LICENSE"
+        ).read_bytes()
+    else:
+        assert entry["install"] == ("pi-package" if host == "pi" else "npm")
+        assert entry["version_source"] == "package.json#version"
+        if not entry["artifact_check"]:
+            assert entry["profile"] is None and entry["transport"] is None
+            assert entry["tested_capabilities"] == entry["features"] == []
+    if entry["artifact_check"]:
+        assert _inside(ROOT, ROOTS[host]).is_dir()
+
+
+def test_product_profile() -> None:
+    catalog = json.loads(_text(ROOT / "plugins/catalog.json"))
+    assert catalog["profiles"] == {
+        "biff": {
+            "distribution": "punt-biff-cli",
+            "resource": PROFILE,
+            "schema_versions": [1],
+            "minimum_proxy_version": "0.7.0",
+        }
+    }
+    for transport, extra in [
+        ("stdio-websocket", {"run-directory", "http-hooks"}),
+        ("streamable-http", {"loopback"}),
+    ]:
+        assert set(catalog["required_capabilities"][transport]) == extra | {
+            "daemon-proof",
+            "one-use-binding",
+            "session",
+            "cwd",
+        }
+    assert tomllib.loads(_text(_inside(ROOT, PROFILE))) == {
+        "biff": {
+            "version": 1,
+            "auth": catalog["auth"],
+            "discovery": "run-directory",
+            "run_directory": ".punt-labs/biff/run",
+            "token_file": "serve.token",
+            "port_file": "serve.port",
+            "proof_namespace": "biffd",
+            "challenge_path": "/auth/challenge",
+            "bind_path": "/auth/bind",
+            "health_path": "/health",
+            "transport": "websocket",
+            "url": "/mcp",
+            "harness": "claude",
+            "session_header": "X-Biff-Session",
+            "run_header": "X-Biff-Run",
+            "cwd_header": "X-Biff-Cwd",
+            "plugin_root_header": "X-Biff-Plugin-Root",
+            "channel_flags_header": "X-Biff-Channel-Flags",
+            "hooks": "http",
+            "hook_path": "/hooks/{event}",
+            "hook_mode": "wait",
+        }
+    }
+
+
+def _run(cwd: Path, *args: str, **env: str) -> bytes:
+    return subprocess.run(  # noqa: S603
+        args,
+        cwd=cwd,
+        check=True,
+        timeout=30,
+        stdout=subprocess.PIPE,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(cwd),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            **env,
+        },
+    ).stdout
+
+
+def _extract(data: bytes, destination: Path) -> None:
+    destination.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        for member in archive:
+            assert member.isfile() or member.isdir(), "no links or special files"
+            assert not {"", ".", ".."}.intersection(member.name.split("/"))
+        archive.extractall(destination, filter="data")
+
+
+@pytest.fixture(scope="module")
+def release(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Run the real release script in a disposable checkout of tracked inputs."""
+    repo = tmp_path_factory.mktemp("staging") / "repo"
+    inputs = [
+        "plugin",
+        "devin-plugin",
+        "plugins",
+        "scripts/release-plugin.sh",
+        "scripts/restore-dev-plugin.sh",
+        "pyproject.toml",
+    ]
+    _run(ROOT, "git", "diff", "--exit-code", "--quiet", "--", *inputs)
+    tree = _run(ROOT, "git", "write-tree").decode().strip()
+    _extract(
+        _run(
+            ROOT,
+            "git",
+            "archive",
+            tree,
+            *inputs,
+        ),
+        repo,
+    )
+    _run(repo, "git", "init", "-q")
+    _run(repo, "git", "config", "user.name", "Packaging Test")
+    _run(repo, "git", "config", "user.email", "test@example.org")
+    _run(repo, "git", "add", ".")
+    _run(repo, "git", "commit", "-qm", "snapshot")
+    manifest = repo / "plugin/.claude-plugin/plugin.json"
+    plugin = json.loads(_text(manifest), object_pairs_hook=_unique)
+    _version(plugin["version"])
+    if plugin["name"] == "biff-dev":
+        _commands(repo / "plugin", dev=True)
+        _run(repo, "scripts/release-plugin.sh")
+        _run(repo, "scripts/restore-dev-plugin.sh", "HEAD")
+        assert json.loads(_text(manifest))["name"] == "biff-dev"
+        _commands(repo / "plugin", dev=True)
+    return repo
+
+
+def _commands(root: Path, *, dev: bool) -> None:
+    suffixes = ["", "-dev"] if dev else [""]
+    commands = {f"{cmd}{suffix}" for cmd in COMMANDS for suffix in suffixes}
+    assert {p.stem for p in (root / "commands").glob("*.md")} == commands
+    for name in commands:
+        text = _text(root / f"commands/{name}.md")
+        prefix, meta, body = text.split("---", 2)
+        assert not prefix and body.strip()
+        namespace = "biff-dev" if name.endswith("-dev") else "biff"
+        assert any(
+            tool.startswith(f"mcp__plugin_{namespace}_tty__")
+            for tool in yaml.safe_load(meta)["allowed-tools"]
+        )
+
+
+def _inventory(root: Path, expected: set[str]) -> None:
+    files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    assert files == expected | {"LICENSE"}
+    assert (root / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    for name in files:
+        path = _inside(root, name)
+        text = _text(path)
+        if path.suffix == ".json":
+            assert json.loads(text, object_pairs_hook=_unique)
+        if path.suffix == ".sh":
+            _run(root, "bash", "-n", name)
+        if path.suffix != ".jsonc":
+            assert "../" not in text
+
+
+def _claude(root: Path, version: str) -> None:
+    manifest = ".claude-plugin/plugin.json"
+    _inventory(
+        root,
+        {
+            manifest,
+            ".claude-plugin/agents/.markdownlint.jsonc",
+            ".claude-plugin/agents/distributed-test-engineer.md",
+            ".claude-plugin/agents/leak-hunter.md",
+            "hooks/hooks.json",
+            "hooks/repo-enabled.sh",
+            "hooks/proxy-launch.sh",
+            *(f"commands/{name}.md" for name in COMMANDS),
+            *(f"hooks/{name}.sh" for name in SCRIPTS),
+        },
+    )
+    _commands(root, dev=False)
+    plugin = json.loads(_text(root / manifest))
+    assert set(plugin) == {"name", "description", "version", "author", "mcpServers"}
+    assert plugin["name"] == "biff" and plugin["version"] == version
+    launcher = "${CLAUDE_PLUGIN_ROOT}/hooks/proxy-launch.sh"
+    assert plugin["mcpServers"] == {
+        "tty": {
+            "command": launcher,
+            "type": "stdio",
+            "env": {"BIFF_CHANNEL_MODE": "1"},
+            "args": [
+                "--config",
+                "${BIFF_PROXY_PROFILE:-biff}",
+                "--profile-version",
+                "1",
+            ],
+        }
+    }
+    events = json.loads(_text(root / "hooks/hooks.json"))["hooks"]
+    commands = [
+        hook["command"]
+        for groups in events.values()
+        for group in groups
+        for hook in group["hooks"]
+    ]
+    assert set(commands) == {f"${{CLAUDE_PLUGIN_ROOT}}/hooks/{s}.sh" for s in SCRIPTS}
+    for command in [launcher, *commands]:
+        path = _inside(root, command.removeprefix("${CLAUDE_PLUGIN_ROOT}/"))
+        assert os.access(path, os.X_OK), path.name
+    proxy = root.parent / "mcp-proxy"
+    proxy.write_text('#!/bin/sh\necho "$@"\n')
+    proxy.chmod(0o700)
+    output = _run(
+        root,
+        "hooks/proxy-launch.sh",
+        "--config",
+        "biff-dev-test",
+        "--profile-version",
+        "1",
+        PATH=str(proxy.parent),
+    )
+    assert output.strip() == b"--config biff-dev-test --profile-version 1"
+
+
+def _devin(root: Path, version: str) -> None:
+    manifest = ".devin-plugin/plugin.json"
+    skills = ["who", "read", "write", "wall"]
+    _inventory(
+        root,
+        {
+            manifest,
+            ".mcp.json",
+            "hooks.json",
+            "rules/biff-mail-poll.md",
+            *(f"skills/{name}/SKILL.md" for name in skills),
+        },
+    )
+    plugin = json.loads(_text(root / manifest))
+    assert set(plugin) - {"version"} == {"name", "description", "author"}
+    assert plugin["name"] == "biff" and plugin.get("version", version) == version
+    prefix, meta, body = _text(root / "rules/biff-mail-poll.md").split("---", 2)
+    assert (
+        not prefix and body.strip() and yaml.safe_load(meta)["trigger"] == "always_on"
+    )
+    for name in skills:
+        text = _text(root / f"skills/{name}/SKILL.md")
+        prefix, meta, body = text.split("---", 2)
+        assert not prefix and body.strip() and yaml.safe_load(meta)["name"] == name
+    servers = json.loads(_text(root / ".mcp.json"))["mcpServers"]
+    assert set(servers) == {"biff"}
+    server = servers["biff"]
+    assert set(server) == {"url", "executionLocation", "headerScript"}
+    assert server["url"] == "http://127.0.0.1:8424/mcp"
+    assert server["executionLocation"] == "remote"
+    header = server["headerScript"]
+    assert "MCP_BIFF_SESSION" in header and "MCP_BIFF_CWD" in header
+    compile(header.split("<<'PY'\n")[1].removesuffix("PY\n"), "header", "exec")
+    events = json.loads(_text(root / "hooks.json"))
+    command = events["SessionStart"][0]["hooks"][0]["command"]
+    consumer = root.parent / "consumer"
+    consumer.mkdir()
+    _run(consumer, "git", "init", "-q")
+    _run(consumer, "sh", "-ec", command, DEVIN_PROJECT_DIR=str(consumer))
+    assert (consumer / ".punt-labs/biff/config.local.yaml").is_file()
+    assert (consumer / ".punt-labs/ethos/identities/devin.yaml").is_file()
+
+
+@pytest.mark.parametrize("host", ["claude", "devin"])
+def test_isolated_release(release: Path, tmp_path: Path, host: str) -> None:
+    version = tomllib.loads((release / "pyproject.toml").read_text())["project"][
+        "version"
+    ]
+    _version(version)
+    root = tmp_path / "installed"
+    _extract(_run(release, "git", "archive", f"HEAD:{ROOTS[host]}"), root)
+    if host == "claude":
+        _claude(root, version)
+    else:
+        _devin(root, version)
+
+
+@pytest.mark.parametrize("host", ["pi", "opencode"])
+def test_optional_package(release: Path, tmp_path: Path, host: str) -> None:
+    entry = json.loads(_text(ROOT / "plugins/catalog.json"))["harnesses"][host]
+    if not entry["artifact_check"]:
+        assert entry["tested_capabilities"] == []
+        return
+    package = _inside(release, ROOTS[host])
+    _run(
+        package,
+        "npm",
+        "pack",
+        "--ignore-scripts",
+        "--offline",
+        "--pack-destination",
+        str(tmp_path),
+        HOME=str(tmp_path),
+    )
+    (archive,) = tmp_path.glob("*.tgz")
+    _extract(archive.read_bytes(), tmp_path / "installed")
+    root = tmp_path / "installed/package"
+    manifest = json.loads(_text(root / "package.json"))
+    _version(manifest["version"])
+    assert (root / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    for path in root.rglob("*"):
+        if path.is_file():
+            _text(path)
+    paths = (
+        manifest["pi"]["extensions"]
+        if host == "pi"
+        else [manifest["exports"][key] for key in ("./server", "./tui", "./rpc")]
+    )
+    assert paths
+    for path in paths:
+        assert _inside(root, path.removeprefix("./")).is_file()
+
+
+@pytest.mark.parametrize("value", ["dev", "1.0", "1.2.03", "1.2.3\n", "v1.2.3", 1])
+def test_invalid_versions(value: object) -> None:
+    with pytest.raises(AssertionError):
+        _version(value)
+
+
+@pytest.mark.parametrize("value", ["/etc/passwd", "../src", "a/../b", "a\\b"])
+def test_unsafe_paths(tmp_path: Path, value: str) -> None:
+    with pytest.raises(AssertionError):
+        _inside(tmp_path, value)
+
+
+@pytest.mark.parametrize("value", ['{"token": "example"}', "Bearer abc", "seed=x"])
+def test_credentials(tmp_path: Path, value: str) -> None:
+    path = tmp_path / "profile"
+    path.write_text(value)
+    with pytest.raises(pytest.fail.Exception, match="credential"):
+        _text(path)
+
+
+@pytest.mark.parametrize(
+    ("file", "replacement"),
+    [
+        ("skills/read/SKILL.md", None),
+        ("rules/biff-mail-poll.md", "invalid rule"),
+        (".mcp.json", "{"),
+        (".devin-plugin/plugin.json", '{"name":"biff","version":"invalid"}'),
+        (".devin-plugin/plugin.json", '{"name":"biff","path":"/tmp/external"}'),
+    ],
+)
+def test_invalid_artifact(
+    release: Path, tmp_path: Path, file: str, replacement: str | None
+) -> None:
+    root = tmp_path / "broken"
+    _extract(_run(release, "git", "archive", "HEAD:devin-plugin"), root)
+    if replacement is None:
+        (root / file).unlink()
+    else:
+        (root / file).write_text(replacement)
+    with pytest.raises((AssertionError, ValueError)):
+        _devin(root, "1.0.0")
