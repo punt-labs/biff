@@ -207,16 +207,24 @@ Without `allow_env_override: true`, a committed `relay.url` always wins — an a
 
 ## Updating
 
+For Claude Code, upgrade MCP Proxy to 0.7.0 or newer first. Install the
+matching CLI and profile before updating the marketplace plugin. An update
+of the plugin alone cannot install the machine profile. CLI-only users
+can omit the proxy and marketplace steps.
+
 ```bash
 uv tool install --force punt-biff
 biff install
 ```
 
-Or if installed via the plugin marketplace:
+For an existing marketplace install, verify the profile before switching:
 
 ```bash
-claude plugin update biff@punt-labs
+biff proxy-profile check && claude plugin update biff@punt-labs
 ```
+
+If the plugin updated first, run `biff proxy-profile install` with the
+updated CLI and proxy. Restart Claude Code after the profile check passes.
 
 ## Uninstalling
 

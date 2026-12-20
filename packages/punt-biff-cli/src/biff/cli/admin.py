@@ -153,12 +153,12 @@ class AdminCommands:
         # removes those as well as this clone's hooks.
         AdminCommands._remove_repo_git_hooks()
         plugin_failed |= MachineScope.deprovision()
+        MachineScope.profile("remove")
 
         if plugin_failed:
             # Surface the plugin failure — but only after the cleanup above ran.
             typer.echo("Warning: a removal step failed (see above).")
             raise typer.Exit(code=1)
-        MachineScope.profile("remove")
         if claude is None:
             # Mirror install's CLI-only messaging: never imply the plugin was
             # removed when there was no `claude` to remove it.

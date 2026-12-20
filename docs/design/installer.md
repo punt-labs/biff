@@ -48,10 +48,11 @@ removes an installed one.
 **What the plugin carries.** The marketplace fetches only `plugin/` from
 `punt-labs/biff` through a `git-subdir` source (DES-055). That directory
 holds `plugin/.claude-plugin/plugin.json` (including the `mcpServers` entry
-that runs `biff mcp`), `plugin/commands/` and `plugin/hooks/`. There is no
+that runs `mcp-proxy`), `plugin/commands/` and `plugin/hooks/`. There is no
 bundled plugin in the wheel, no `claude mcp add` step, and no write to
 `~/.claude.json`. `claude plugin update` is the upgrade path for prompts and
-hooks; PyPI carries the CLI and server.
+hooks after `biff proxy-profile check` succeeds. PyPI carries the CLI,
+profile template and server.
 
 **Top-level commands.** `plugin/hooks/session-start.sh` copies each
 `plugin/commands/*.md` into `~/.claude/commands/` when the destination is
@@ -172,8 +173,8 @@ step. Since DES-055, the plugin surface lives at `plugin/` in this repo's
 root (`plugin/.claude-plugin/`, `plugin/commands/`, `plugin/hooks/`) and is
 installed straight from GitHub via `claude plugin install biff@punt-labs`,
 which the marketplace resolves through a `git-subdir` source
-(`punt-labs/claude-plugins`). Upgrades are `claude plugin update`, not a
-new PyPI release plus a re-copy. See DES-055 for the full rationale
+(`punt-labs/claude-plugins`). Run `biff proxy-profile install` with the
+compatible CLI before `claude plugin update`. See DES-055 for the rationale
 (single source of truth for prompts/hooks, no drift between the wheel's
 bundled copy and what ships).
 

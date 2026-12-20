@@ -106,6 +106,17 @@ def test_rejected_upgrade_restores_profile(profile: Path, tmp_path: Path) -> Non
     assert profile.read_bytes() == previous
 
 
+def test_uninstall_attempts_profile_cleanup_after_service_failure(
+    profile: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("biff.cli.install.MachineScope.deprovision", lambda: True)
+    runner = CliRunner()
+    assert runner.invoke(app, ["proxy-profile", "install"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall"]).exit_code == 1
+    assert not profile.exists()
+
+
 def test_symlink_is_never_followed(profile: Path, tmp_path: Path) -> None:
     profile.parent.mkdir(parents=True)
     target = tmp_path / "personal"
