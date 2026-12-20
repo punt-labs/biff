@@ -133,14 +133,13 @@ def test_catalog(host: str) -> None:
     if host in {"claude", "devin"}:
         assert entry["artifact_check"] and entry["install"] == "git-subdir"
         assert entry["version_source"] == "pyproject.toml#project.version"
-        assert entry["profile"] == ("biff" if host == "claude" else None)
-        assert entry["transport"] == (
-            "stdio-websocket" if host == "claude" else "streamable-http"
+        assert entry["profile"] == ("biff" if host == "claude" else "devin")
+        assert entry["transport"] == "stdio-websocket"
+        assert entry["features"] and entry["tested_capabilities"] == (
+            ["release-archive", "proxy-launch"]
+            if host == "claude"
+            else ["release-archive", "session-bootstrap", "session-attribution"]
         )
-        assert entry["features"] and entry["tested_capabilities"] == [
-            "release-archive",
-            "proxy-launch" if host == "claude" else "session-bootstrap",
-        ]
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
             ROOT / "LICENSE"
         ).read_bytes()
@@ -173,7 +172,12 @@ def test_product_profile() -> None:
             "resource": PROFILE,
             "schema_versions": [1],
             "minimum_proxy_version": "0.7.0",
-        }
+        },
+        "devin": {
+            "distribution": "devin-plugin",
+            "resource": "devin-plugin/profile/devin.toml",
+            "schema_versions": [1],
+        },
     }
     for transport, extra in [
         ("stdio-websocket", {"run-directory", "http-hooks"}),
@@ -378,6 +382,7 @@ def _devin(root: Path, version: str) -> None:
             manifest,
             ".mcp.json",
             "hooks.json",
+            "profile/devin.toml",
             "rules/biff-mail-poll.md",
             *(f"skills/{name}/SKILL.md" for name in skills),
         },
@@ -396,20 +401,49 @@ def _devin(root: Path, version: str) -> None:
     servers = json.loads(_text(root / ".mcp.json"))["mcpServers"]
     assert set(servers) == {"biff"}
     server = servers["biff"]
-    assert set(server) == {"url", "executionLocation", "headerScript"}
-    assert server["url"] == "http://127.0.0.1:8424/mcp"
-    assert server["executionLocation"] == "remote"
-    header = server["headerScript"]
-    assert "MCP_BIFF_SESSION" in header and "MCP_BIFF_CWD" in header
-    compile(header.split("<<'PY'\n")[1].removesuffix("PY\n"), "header", "exec")
+    assert set(server) == {"command", "args"}
+    assert server["command"] == "sh"
+    wrapper = server["args"][-1]
+    assert "mcp-proxy --config devin" in wrapper
+    assert "DEVIN_TRACEPARENT" in wrapper
+    assert "CLAUDE_CODE_SESSION_ID" in wrapper
+    assert "url" not in server and "headerScript" not in server
+    profile = tomllib.loads(_text(root / "profile/devin.toml"))["devin"]
+    assert profile["transport"] == "websocket" and profile["url"] == "/mcp"
     events = json.loads(_text(root / "hooks.json"))
     command = events["SessionStart"][0]["hooks"][0]["command"]
     consumer = root.parent / "consumer"
     consumer.mkdir()
     _run(consumer, "git", "init", "-q")
-    _run(consumer, "sh", "-ec", command, DEVIN_PROJECT_DIR=str(consumer))
+    subprocess.run(  # noqa: S603
+        ["/bin/sh", "-ec", command],
+        cwd=consumer,
+        check=True,
+        timeout=30,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(consumer),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "DEVIN_PROJECT_DIR": str(consumer),
+            "DEVIN_PLUGIN_ROOT": str(root),
+            "DEVIN_TRACEPARENT": (
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+            ),
+        },
+        input=json.dumps(
+            {"hook_event_name": "SessionStart", "session_id": "release-check"}
+        ),
+        capture_output=True,
+        text=True,
+    )
     assert (consumer / ".punt-labs/biff/config.local.yaml").is_file()
     assert (consumer / ".punt-labs/ethos/identities/devin.yaml").is_file()
+    recorded = consumer / ".punt-labs/biff/sessions/00f067aa0ba902b7"
+    assert recorded.read_text().strip() == "release-check"
+    installed = consumer / ".punt-labs/mcp-proxy/devin.toml"
+    assert installed.read_bytes() == (root / "profile/devin.toml").read_bytes()
+    assert installed.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize("host", ["claude", "devin"])

@@ -9,6 +9,11 @@
       "resource": "packages/punt-biff-cli/src/biff/cli/biff.toml",
       "schema_versions": [1],
       "minimum_proxy_version": "0.7.0"
+    },
+    "devin": {
+      "distribution": "devin-plugin",
+      "resource": "devin-plugin/profile/devin.toml",
+      "schema_versions": [1]
     }
   },
   "required_capabilities": {
@@ -38,15 +43,15 @@
       "published_root": "devin-plugin",
       "install": "git-subdir",
       "version_source": "pyproject.toml#project.version",
-      "host_minimum": ["plugins", "per-request-header-script", "SessionStart"],
-      "dependencies": ["punt-biff", "python3", "git", "sh"],
-      "profile": null,
-      "transport": "streamable-http",
+      "host_minimum": ["plugins", "stdio-mcp", "SessionStart"],
+      "dependencies": ["punt-biff", "mcp-proxy", "git", "sh"],
+      "profile": "devin",
+      "transport": "stdio-websocket",
       "features": ["skills", "mail-poll", "session-bootstrap"],
       "target_tier": 2,
       "verified_tier": null,
       "artifact_check": true,
-      "tested_capabilities": ["release-archive", "session-bootstrap"]
+      "tested_capabilities": ["release-archive", "session-bootstrap", "session-attribution"]
     },
     "pi": {
       "source": "plugins/pi",
