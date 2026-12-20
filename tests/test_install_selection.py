@@ -38,6 +38,10 @@ def binary(path: Path, version: str, help_text: str = "") -> None:
 
 @pytest.fixture
 def managers(home: Path, monkeypatch: pytest.MonkeyPatch) -> Hosts:
+    def verified(_plan: object) -> None:
+        pass
+
+    monkeypatch.setattr("biff.cli.bridge_policy.BridgePlan.verify", verified)
     hosts = Hosts(pkg_version("punt-biff-claude-code"))
     monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
 

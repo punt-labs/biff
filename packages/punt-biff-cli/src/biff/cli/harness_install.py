@@ -12,6 +12,7 @@ from typing import Self, final
 
 from pydantic import JsonValue, TypeAdapter
 
+from biff.cli.devin_install import DevinRegistration
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
 from biff.wire.process_run import ProcessRun
@@ -26,7 +27,6 @@ class _HostUnavailableError(RuntimeError):
 
 _MARKET = "https://github.com/punt-labs/claude-plugins.git"
 _CLAUDE = "biff@punt-labs"
-_DEVIN = "punt-labs/biff#devin-plugin"
 _VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
 
 
@@ -144,18 +144,11 @@ class _Native:
                 return str(row.get("version"))
         return ""
 
-    def _devin(self) -> str:
-        status = self.run("auth", "status")
-        if not re.search(r"(?im)^logged in\b", status):
-            raise _HostUnavailableError("Devin unauthenticated: run devin auth login")
-        line = self._receipt.devin_entry(self.run("plugins", "list"), _DEVIN)
-        if not line:
-            return ""
-        if re.search(r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line):
-            raise _HostUnavailableError("Devin: blocked or managed Biff plugin")
-        if not re.search(r"(?i)\blocal\b", line):
-            raise RuntimeError("Devin: cannot confirm local Biff scope")
-        return _DEVIN
+    def _devin(self, *, preflight: bool) -> str:
+        try:
+            return DevinRegistration(self._target).current(self.run, preview=preflight)
+        except PermissionError as exc:
+            raise _HostUnavailableError(str(exc)) from exc
 
     @staticmethod
     def _check_legacy(mcp: JsonValue) -> None:
@@ -200,7 +193,7 @@ class _Native:
         if self._name == "claude":
             return self._claude()
         if self._name == "devin":
-            return self._devin()
+            return self._devin(preflight=preflight)
         if self._name == "pi":
             text = self.run("list", "--no-approve").split("Project packages:")[0]
             text = "\n".join(
@@ -249,7 +242,13 @@ class _Native:
         """Let each host edit its own settings, including comments and MCP entries."""
         commands = {
             "claude": ("plugin", "install", _CLAUDE, "--scope", "user"),
-            "devin": ("plugins", "install", _DEVIN, "--local", "--yes"),
+            "devin": (
+                "plugins",
+                "install",
+                DevinRegistration.SOURCE,
+                DevinRegistration(target).flag(),
+                "--yes",
+            ),
             "pi": ("install", target, "--no-approve"),
             "opencode": ("plugin", "add", target),
         }
@@ -260,15 +259,21 @@ class _Native:
         claude = ("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
         commands = {
             "claude": claude,
-            "devin": ("plugins", "remove", "biff", "--local"),
+            "devin": ("plugins", "remove", "biff", DevinRegistration(target).flag()),
             "pi": ("remove", target, "--no-approve"),
             "opencode": ("plugin", "remove", target),
         }
         self.run(*commands[self._name])
 
+    def _cleanup_target(self, *, rollback: bool = False) -> str:
+        if self._name == "devin":
+            registration = DevinRegistration(self._target)
+            return self._target if registration.inventory(self.run) else ""
+        return self.current(rollback=rollback)
+
     def restore(self, before: str, owned: str) -> None:
         """Undo a command even when it failed after changing host state."""
-        now = self.current(rollback=True)
+        now = self._cleanup_target(rollback=True)
         if now != before:
             if now and (now != self._target or (before and self._name == "claude")):
                 raise RuntimeError(
@@ -289,12 +294,12 @@ class _Native:
         ):
             self.run("plugin", "marketplace", "remove", "punt-labs")
 
-    def preflight(self) -> None:
+    def preflight(self, *, dry_run: bool) -> None:
         """Do not adopt an installation made outside this installer."""
         if self._name == "claude":
             self.marketplace()
         owned = self._receipt.owned()
-        current = self.current(preflight=True)
+        current = self.current(preflight=dry_run or self._name != "devin")
         self._check_upgrade(current)
         if current and current not in (self._target, owned):
             raise RuntimeError(f"{self._name}: preserve user installation {current}")
@@ -330,6 +335,7 @@ class _Native:
         self.add(self._target)
         if self._name == "claude" and not before:
             installed = _Native(self._name, self.current(), self._executable)
+            installed._receipt = self._receipt
             undo[-1] = partial(installed.restore, before, owned)
         self.verify()
         self._receipt.record(self._target)
@@ -339,6 +345,7 @@ class _Native:
         owned = self._receipt.owned()
         if not owned:
             return "", ""
+        # A native reinstall cannot restore an inactive Devin registration.
         before = self.current()
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
@@ -374,11 +381,12 @@ class HarnessInstall:
         version: str,
         claude_version: str,
         executables: Mapping[str, str] | None = None,
+        devin_scope: str | None = "local",
     ) -> Self:
-        """Pin npm packages to Biff and Claude to its independent release."""
+        """Use the recorded Devin scope only for doctor and removal (None)."""
         targets = {
             "claude": claude_version,
-            "devin": _DEVIN,
+            "devin": DevinRegistration.resolve(devin_scope, selected),
             "pi": f"npm:@punt-labs/biff-pi@{version}",
             "opencode": f"@punt-labs/biff-opencode@{version}",
         }
@@ -400,11 +408,11 @@ class HarnessInstall:
         args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
 
-    def preflight(self, *, automatic: bool = False) -> str:
+    def preflight(self, *, automatic: bool = False, dry_run: bool = False) -> str:
         """Report login and policy exclusions only for automatic selection."""
         try:
             for host in self._hosts:
-                host.preflight()
+                host.preflight(dry_run=dry_run)
         except _HostUnavailableError as exc:
             if automatic:
                 return str(exc)

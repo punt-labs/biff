@@ -96,7 +96,24 @@ smoke-release: ## Build a wheel and smoke-test it installed in a clean environme
 	uv build --all-packages --wheel --out-dir .tmp/smoke-dist
 	bash scripts/smoke-release.sh candidate "$$(uv version --short)" .tmp/smoke-dist/*.whl
 
-.PHONY: smoke-release
+PUNT_KIT ?= $(dir $(abspath $(shell git rev-parse --git-common-dir)))../punt-kit
+INSTALLER_ENV := .tmp/installer-acceptance
+
+installer-wheels: ## Build and install the acceptance CLI once (warm uv cache required)
+	rm -rf .tmp/smoke-dist
+	uv build --offline --all-packages --wheel --out-dir .tmp/smoke-dist
+	uv venv --offline --clear --python 3.13 $(INSTALLER_ENV)
+	UV_PROJECT_ENVIRONMENT=$(INSTALLER_ENV) uv sync --offline --frozen --no-dev --no-install-workspace
+	uv pip install --offline --no-deps --compile-bytecode --python $(INSTALLER_ENV)/bin/python .tmp/smoke-dist/*.whl
+	uv pip check --offline --python $(INSTALLER_ENV)/bin/python
+
+test-installer-acceptance: installer-wheels ## Run Punt Kit installer fixtures on Linux with strace
+	$(INSTALLER_ENV)/bin/python "$(PUNT_KIT)/tools/check_installer.py" -- $(INSTALLER_ENV)/bin/python tools/installer_acceptance/adapter.py
+
+test-installer-core: installer-wheels ## Bootstrap with real offline uv and probe a private biffd on Linux
+	$(INSTALLER_ENV)/bin/python -I -B tests/installer_core_smoke.py
+
+.PHONY: smoke-release installer-wheels test-installer-acceptance test-installer-core
 
 test-wheel: smoke-release ## Run the installed CLI and MCP round-trip against a freshly built wheel
 

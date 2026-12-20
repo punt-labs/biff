@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from importlib.metadata import version
@@ -14,10 +15,13 @@ from tests.test_install_selection import VERSIONS, binary
 
 _MANAGER = """
 import json
+import os
 import sys
 from pathlib import Path
 
 home = Path.home()
+if (home / "check-prompts").exists():
+    assert os.environ["GIT_TERMINAL_PROMPT"] == "0"
 name = Path(sys.argv[0]).name.removeprefix("custom-")
 args = sys.argv[1:]
 if args[0] == "--version":
@@ -46,11 +50,15 @@ elif args == ["plugin", "list", "--json"]:
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in")
+elif args == ["plugins", "install", "--help"]:
+    print("--local --cloud")
 elif args[0] == "debug":
     print('{"secret":"PRIVATE_VALUE"}' if (home / "bad-config").exists() else "[]")
 elif "list" in args:
     print(value)
 elif "remove" in args or "uninstall" in args:
+    if name == "devin":
+        assert args == ["plugins", "remove", "biff", "--" + value.split()[1][1:-1]]
     installed.unlink()
     if name == "pi":
         pkg.unlink()
@@ -63,7 +71,8 @@ elif name == "claude":
         row = {"plugins": {"biff@punt-labs": [{"version": release}]}}
         registry.write_text(json.dumps(row))
 elif name == "devin":
-    installed.write_text("biff (local) punt-labs/biff#devin-plugin")
+    state = " inactive" if (home / "inactive").exists() else ""
+    installed.write_text("biff (local) punt-labs/biff#devin-plugin" + state)
 elif name == "pi":
     installed.write_text(args[1])
     pkg.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +99,18 @@ def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         )
         path.chmod(0o700)
         monkeypatch.setenv(f"BIFF_{name.upper()}_BIN", str(path))
-    binary(folder / "mcp-proxy", "mcp-proxy 0.7.0")
+    proxy = folder / "mcp-proxy"
+    proxy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "if '--hook' not in sys.argv:\n"
+        "    print('mcp-proxy 0.7.0'); sys.exit()\n"
+        "caller = dict(session_id=json.load(sys.stdin)['session_id'],\n"
+        "              agent_id=os.environ['CLAUDE_PID'])\n"
+        "update = {'updatedInput':{'_caller':caller}}\n"
+        "print(json.dumps({'hookSpecificOutput':update}))\n"
+    )
+    proxy.chmod(0o700)
     return tmp_path
 
 
@@ -119,6 +139,111 @@ def test_subsets(native: Path, mask: int) -> None:
     assert (native / ".punt-labs/mcp-proxy/biff.toml").exists() == (
         "claude" in selected
     )
+
+
+def test_inactive_devin_is_installed_but_not_active(native: Path) -> None:
+    (native / "devin").write_text("biff (local) punt-labs/biff#devin-plugin disabled")
+    text = cli("install", "--plugins", "devin", "--dry-run")
+    assert "present=true installable=true installed=true" in text
+    assert "active=false authenticated=true" in text
+    assert not (native / ".punt-labs").exists()
+
+
+def test_cloud_requires_policy_before_mutation(native: Path) -> None:
+    result = cli("install", "--plugins", "devin", "--devin-scope", "cloud", code=1)
+    assert "blocked" in result.lower()
+    assert not (native / "devin").exists()
+    assert not (native / ".punt-labs").exists()
+
+
+def test_noninteractive_disables_git_prompts(native: Path) -> None:
+    (native / "check-prompts").touch()
+    cli("install", "--plugins", "devin", "--non-interactive")
+
+
+@pytest.mark.parametrize("command", ["install", "doctor"])
+def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
+    cli("install", "--plugins", "devin")
+    row = "biff (local) punt-labs/biff#devin-plugin disabled"
+    (native / "devin").write_text(row)
+    args = ("--plugins", "devin") if command == "install" else ()
+    assert "disabled" in cli(command, *args, code=1).lower()
+    assert (native / "devin").read_text() == row
+    assert "disabled" in cli("uninstall", "--plugins", "devin", code=1).lower()
+    assert (native / "devin").read_text() == row
+
+
+def test_inactive_devin_after_install_rolls_back(native: Path) -> None:
+    (native / "inactive").touch()
+    assert "inactive" in cli("install", "--plugins", "devin", code=1).lower()
+    assert not (native / "devin").exists()
+    assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+
+
+@pytest.mark.parametrize("command", ["doctor", "uninstall"])
+def test_devin_cloud_receipt(native: Path, command: str) -> None:
+    cli("install", "--plugins", "devin")
+    receipt = native / ".punt-labs/biff/plugins/devin.json"
+    data = json.loads(receipt.read_text())
+    data["target"] = "cloud:" + data["target"]
+    receipt.write_text(json.dumps(data))
+    installed = native / "devin"
+    installed.write_text("biff (cloud) punt-labs/biff#devin-plugin active")
+    if command == "doctor":
+        assert "All required checks passed" in cli("doctor")
+        installed.write_text("biff (local) punt-labs/biff#devin-plugin active")
+        assert "cloud" in cli("doctor", code=1)
+        assert "cloud" in cli("uninstall", "--plugins", "devin", code=1)
+        assert installed.exists() and receipt.exists()
+    else:
+        cli("uninstall", "--plugins", "devin")
+        assert not installed.exists()
+        assert not receipt.exists()
+
+
+def test_misrouted_second_session_prevents_commit(native: Path) -> None:
+    proxy = native / "bin/mcp-proxy"
+    proxy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "if '--hook' not in sys.argv:\n"
+        "    print('mcp-proxy 0.7.0'); sys.exit()\n"
+        "caller = dict(session_id='wrong',agent_id=os.environ['CLAUDE_PID'])\n"
+        "update = {'updatedInput':{'_caller':caller}}\n"
+        "print(json.dumps({'hookSpecificOutput':update}))\n"
+    )
+    assert "attribution" in cli("install", "--plugins", "claude", code=1)
+    assert not (native / "claude").exists()
+    assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
+
+
+def test_repeat_selection_preserves_preferences(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    saved = native / ".punt-labs/biff/excluded-plugins"
+    first = saved.stat()
+    cli("install", "--plugins", "pi")
+    assert saved.stat().st_ino == first.st_ino
+    assert saved.stat().st_mtime_ns == first.st_mtime_ns
+
+
+def test_repeated_claude_selection_preserves_profile_metadata(native: Path) -> None:
+    cli("install", "--plugins", "claude")
+    paths = [native / ".punt-labs/mcp-proxy/biff.toml", native / ".punt-labs/biff/logs"]
+    before = [path.stat().st_ctime_ns for path in paths]
+    cli("install", "--plugins", "claude")
+    assert [path.stat().st_ctime_ns for path in paths] == before
+
+
+def test_machine_doctor_does_not_probe_an_untrusted_checkout(
+    native: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = native / "untrusted"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PATH", f"{native}/bin:/usr/bin:/bin")
+    ProcessRun(("git", "init", "-q"), timeout=10).require_text()
+    assert "All required checks passed" in cli("install", "--plugins", "none")
+    assert not (repo / ".punt-labs").exists()
 
 
 @pytest.mark.parametrize("failure", ["fail", "bad-doctor"])

@@ -1,0 +1,95 @@
+"""Verify the selected Devin destination before invoking its native manager."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar
+
+import typer
+
+from biff.cli.harness_receipt import HarnessReceipt
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+@dataclass(frozen=True, slots=True)
+class DevinRegistration:
+    """Keep the host's scope in the receipt as well as the install command."""
+
+    SOURCE: ClassVar[str] = "punt-labs/biff#devin-plugin"
+    _INACTIVE: ClassVar[re.Pattern[str]] = re.compile(r"(?i)\b(disabled|inactive)\b")
+    target: str
+
+    @classmethod
+    def select(cls, scope: str) -> str:
+        """Return the receipt value for an explicitly authorized scope."""
+        if scope == "local":
+            return cls.SOURCE
+        if scope == "cloud":
+            return f"cloud:{cls.SOURCE}"
+        raise ValueError("Expected local or cloud for --devin-scope")
+
+    @classmethod
+    def resolve(cls, scope: str | None, hosts: tuple[str, ...]) -> str:
+        """Read the receipt only for a managed Devin check or removal."""
+        if scope is not None:
+            return cls.select(scope)
+        if "devin" not in hosts:
+            return cls.SOURCE
+        target = HarnessReceipt("devin").owned()
+        if target and target not in (cls.SOURCE, cls.select("cloud")):
+            raise RuntimeError("Devin: invalid receipt target")
+        return target or cls.SOURCE
+
+    def flag(self) -> str:
+        """Return a native flag; never use an implicit personal scope."""
+        return "--cloud" if self.target == self.select("cloud") else "--local"
+
+    def inventory(self, run: Callable[..., str]) -> str:
+        """Check sign-in, manager support, scope, policy and source independently."""
+        if not re.search(r"(?im)^logged in\b", run("auth", "status")):
+            raise PermissionError("Devin unauthenticated: run devin auth login")
+        if self.flag() == "--cloud":
+            self._check_cloud(run)
+        line = HarnessReceipt.devin_entry(run("plugins", "list"), self.SOURCE)
+        if line:
+            self._verify(line)
+        return line
+
+    def current(self, run: Callable[..., str], *, preview: bool) -> str:
+        """Report inactive registrations in previews and reject them on install."""
+        line = self.inventory(run)
+        if preview:
+            self._describe(line)
+        elif self._INACTIVE.search(line):
+            raise PermissionError("Devin: Biff plugin is disabled or inactive")
+        return self.target if line else ""
+
+    @staticmethod
+    def _check_cloud(run: Callable[..., str]) -> None:
+        help_text = run("plugins", "install", "--help")
+        if "--cloud" not in help_text.split():
+            raise PermissionError("Devin: blocked; manager lacks explicit cloud scope")
+
+    def _verify(self, line: str) -> None:
+        if re.search(r"(?i)blocked|forbidden|managed|personal|org\b", line):
+            raise PermissionError("Devin: blocked or managed Biff plugin")
+        scopes = re.findall(r"(?i)\b(local|cloud)\b", line.lower())
+        if scopes != [self.flag().removeprefix("--")]:
+            raise RuntimeError(f"Devin: cannot confirm {self.flag()[2:]} Biff scope")
+        if self.SOURCE not in line.split():
+            raise RuntimeError("Devin: cannot confirm Biff source")
+
+    def _describe(self, line: str) -> None:
+        installed = str(bool(line)).lower()
+        active = "unknown"
+        if not line or self._INACTIVE.search(line):
+            active = "false"
+        elif re.search(r"(?i)\bactive\b", line):
+            active = "true"
+        typer.echo(
+            f"devin: present=true installable=true installed={installed} "
+            f"active={active} authenticated=true"
+        )

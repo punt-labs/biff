@@ -1,0 +1,344 @@
+"""Write-ahead recovery for the files owned by machine installation."""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import stat
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from biff.cli.proxy_install import ProxyInstaller
+from biff.wire import _stdlib
+
+_PROFILE = Path("mcp-proxy/biff.toml")
+_BACKUP = _PROFILE.with_suffix(".previous")
+_PREFERENCES = Path("biff/excluded-plugins")
+_JOURNAL = Path("biff/install-recovery.json")
+_HEADER = b"# Managed by biff proxy-profile\n"
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        strict=True,
+        ser_json_bytes="base64",
+        val_json_bytes="base64",
+    )
+
+
+class _File(_Record):
+    content: bytes
+    mode: int = Field(default=0o600, ge=0, le=0o777)
+
+    @classmethod
+    def read(cls, path: Path) -> Self | None:
+        try:
+            ProxyInstaller.verify_directory(path.parent.parent)
+            ProxyInstaller.verify_directory(path.parent)
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            if not cls.owned(info):
+                msg = f"unsafe install file: {path}"
+                raise OSError(msg)
+            return cls(content=stream.read(), mode=stat.S_IMODE(info.st_mode))
+
+    @staticmethod
+    def owned(info: os.stat_result) -> bool:
+        return all(
+            (stat.S_ISREG(info.st_mode), info.st_uid == os.getuid(), info.st_nlink == 1)
+        )
+
+    @staticmethod
+    def sync(directory: Path) -> None:
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    @classmethod
+    def require(cls, path: Path, expected: _File | None) -> None:
+        if cls.read(path) != expected:
+            msg = f"changed file: {path}"
+            raise OSError(msg)
+
+    def publish(self, path: Path, prior: _File | None) -> None:
+        self.require(path, prior)
+        if self == prior:
+            return
+        with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as staged:
+            staged.write(self.content)
+            staged.flush()
+            os.fchmod(staged.fileno(), self.mode)
+            os.fsync(staged.fileno())
+            self.require(path, prior)
+            Path(staged.name).replace(path)
+        self.sync(path.parent)
+
+    def remove(self, path: Path, *, journal: bool = False) -> None:
+        self.require(path, self)
+        path.unlink()
+        try:
+            self.sync(path.parent)
+        except OSError:
+            # The unlink is visible even though it may not survive a crash.
+            # Rollback needs the journal to check for edits and restore files.
+            if journal:
+                self.publish(path, None)
+            raise
+
+
+class _Change(_Record):
+    prior: _File | None
+    expected: _File | None
+
+    def check(self, path: Path) -> None:
+        if _File.read(path) not in (self.prior, self.expected):
+            msg = f"changed file: {path}"
+            raise OSError(msg)
+
+    def apply(self, path: Path) -> None:
+        if self.expected is not None:
+            self.expected.publish(path, self.prior)
+        else:
+            _File.require(path, None)
+
+    def restore(self, path: Path) -> None:
+        if _File.read(path) == self.prior:
+            return
+        if self.prior is not None:
+            self.prior.publish(path, self.expected)
+        elif self.expected is not None:
+            self.expected.remove(path)
+
+
+class InstallRecovery(_Record):
+    """Keep both sides of every write until the entire install succeeds."""
+
+    version: Literal[1]
+    profile: _Change | None
+    backup: _Change | None
+    preferences: _Change | None
+
+    @staticmethod
+    def _path(relative: Path) -> Path:
+        return Path.home() / ".punt-labs" / relative
+
+    @staticmethod
+    def owned_file(path: Path, kind: str) -> os.stat_result | None:
+        """Accept absent paths or regular files owned solely by this user."""
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if not _File.owned(info):
+            msg = f"unsafe {kind}: {path}"
+            raise OSError(msg)
+        return info
+
+    @staticmethod
+    def _directory(path: Path) -> None:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            msg = f"unsafe or symlinked installation directory: {path}"
+            raise OSError(msg)
+
+    @classmethod
+    def _pending(cls, path: Path) -> bool:
+        try:
+            cls._directory(path.parent.parent)
+            cls._directory(path.parent)
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    @staticmethod
+    def provision() -> None:
+        """Create and validate the journal directory before service registration."""
+        root = Path.home() / ".punt-labs"
+        root.mkdir(mode=0o700, exist_ok=True)
+        InstallRecovery._directory(root)
+        _stdlib.provision_home()
+        ProxyInstaller.verify_directory(root / "biff")
+
+    @staticmethod
+    @contextmanager
+    def locked() -> Generator[None]:
+        """Serialize writers without creating files before preflight."""
+        Path.home().mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(Path.home(), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                msg = "Wait for another Biff installation to finish, then retry."
+                raise RuntimeError(msg) from exc
+            yield
+        finally:
+            os.close(fd)
+
+    @classmethod
+    def prepare(cls, candidate: bytes | None, preferences: bytes | None) -> Self:
+        """Persist all prior and intended states before publishing any file."""
+        saved = cls._change(_PREFERENCES, preferences)
+        profile = cls._change(_PROFILE, candidate)
+        backup = cls._backup(profile)
+        record = cls(version=1, profile=profile, backup=backup, preferences=saved)
+        record._validate()
+        if record._changed():
+            path = cls._path(_JOURNAL)
+            ProxyInstaller.verify_directory(path.parent.parent)
+            ProxyInstaller.verify_directory(path.parent)
+            record._encoded().publish(path, None)
+            _File.sync(path.parent.parent)
+            _File.sync(Path.home())
+        return record
+
+    @classmethod
+    def _change(cls, relative: Path, content: bytes | None) -> _Change | None:
+        if content is None:
+            return None
+        return _Change(
+            prior=_File.read(cls._path(relative)), expected=_File(content=content)
+        )
+
+    @classmethod
+    def _backup(cls, profile: _Change | None) -> _Change | None:
+        if profile is None:
+            return None
+        prior = _File.read(cls._path(_BACKUP))
+        source = prior
+        if (
+            profile.prior
+            and profile.expected
+            and profile.prior.content != profile.expected.content
+        ):
+            source = profile.prior
+        expected = _File(content=source.content) if source else None
+        return _Change(prior=prior, expected=expected)
+
+    def _validate(self) -> None:
+        if (self.profile is None) != (self.backup is None):
+            raise ValueError
+        for change in (self.profile, self.backup):
+            if change is not None:
+                self._managed(change)
+
+    @staticmethod
+    def _managed(change: _Change) -> None:
+        for state in (change.prior, change.expected):
+            if state and not state.content.startswith(_HEADER):
+                msg = "refusing to change unmanaged proxy profile"
+                raise ValueError(msg)
+
+    def _entries(self) -> Iterator[tuple[Path, _Change]]:
+        for name, change in (
+            (_PROFILE, self.profile),
+            (_BACKUP, self.backup),
+            (_PREFERENCES, self.preferences),
+        ):
+            if change is not None:
+                yield self._path(name), change
+
+    def _changed(self) -> bool:
+        return any(c.prior != c.expected for _, c in self._entries())
+
+    def _encoded(self) -> _File:
+        return _File(content=self.model_dump_json().encode())
+
+    def _require_journal(self) -> None:
+        if self._changed():
+            _File.require(self._path(_JOURNAL), self._encoded())
+
+    def publish_profile(self) -> None:
+        """Replace the profile before invoking the proxy for verification."""
+        self._require_journal()
+        if self.profile:
+            self.profile.apply(self._path(_PROFILE))
+
+    def publish_backup(self) -> None:
+        """Rotate the backup only after the proxy accepts the new profile."""
+        self._require_journal()
+        if self.profile:
+            _File.require(self._path(_PROFILE), self.profile.expected)
+        if self.backup:
+            self.backup.apply(self._path(_BACKUP))
+
+    def commit(self) -> None:
+        """Publish exclusions and discard evidence only for verified files."""
+        self._require_journal()
+        for path, change in self._entries():
+            if path != self._path(_PREFERENCES):
+                _File.require(path, change.expected)
+        if self.preferences:
+            self.preferences.apply(self._path(_PREFERENCES))
+        for path, change in self._entries():
+            _File.require(path, change.expected)
+        if self._changed():
+            self._finish_journal()
+
+    def _finish_journal(self) -> None:
+        path = self._path(_JOURNAL)
+        try:
+            self._encoded().remove(path, journal=True)
+        except OSError:
+            # Directory sync and republishing can both fail. The in-memory
+            # record still has the checked prior state for this transaction.
+            if not self._pending(path):
+                self._restore()
+            raise
+
+    @classmethod
+    def recover(cls) -> bool:
+        """Restore an interrupted installation without calling external tools."""
+        path = cls._path(_JOURNAL)
+        try:
+            if not cls._pending(path):
+                return False
+            file = _File.read(path)
+            if file is None:
+                msg = "recovery journal disappeared"
+                raise OSError(msg)
+            cls._decode(file)._restore()
+            file.remove(path, journal=True)
+        except (OSError, ValueError) as exc:
+            msg = (
+                f"Recovery conflict ({exc}). Back up {cls._path(_PROFILE)}, "
+                f"biff.previous and excluded-plugins separately. Inspect {path} "
+                "(URL-safe base64 content, decimal mode). Restore the conflicting "
+                "file to its prior or expected bytes and mode, or move it aside "
+                "if prior is null. Run biff install --recover, then reapply edits."
+            )
+            raise RuntimeError(msg) from exc
+        return True
+
+    @classmethod
+    def _decode(cls, file: _File) -> Self:
+        try:
+            record = cls.model_validate_json(file.content)
+            record._validate()
+            if file != record._encoded():
+                raise ValueError
+        except ValueError as exc:
+            msg = "invalid or unsafe recovery journal"
+            raise ValueError(msg) from exc
+        return record
+
+    def _restore(self) -> None:
+        for path, change in self._entries():
+            change.check(path)
+        for path, change in self._entries():
+            change.restore(path)
+        for path, change in self._entries():
+            _File.require(path, change.prior)

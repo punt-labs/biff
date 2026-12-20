@@ -18,6 +18,7 @@ Options:
   --plugins LIST      Comma-separated claude,devin,pi,opencode or none.
                       Omit for automatic selection by the installed CLI.
   --no-plugin         Legacy spelling for --plugins none.
+  --devin-scope NAME  Local by default. Cloud requires explicit policy approval.
   --dry-run           Show the bootstrap plan without installing anything.
   --non-interactive   Do not prompt during installation.
   -h, --help    Show this help and exit.
@@ -32,6 +33,7 @@ EOF
 
 invalid() { printf 'install.sh: %s\n' "$1" >&2; exit 2; }
 PLUGINS=''
+DEVIN_SCOPE=''
 LEGACY=0
 DRY_RUN=0
 NONINTERACTIVE=0
@@ -46,6 +48,16 @@ while [ "$#" -gt 0 ]; do
   arg=$1
   shift
   case "$arg" in
+    --devin-scope|--devin-scope=*)
+      [ -z "$DEVIN_SCOPE" ] || invalid 'Specify --devin-scope only once'
+      if [ "$arg" = --devin-scope ]; then
+        [ "$#" -gt 0 ] || invalid 'Expected a Devin scope'
+        DEVIN_SCOPE=$1
+        shift
+      else
+        DEVIN_SCOPE=${arg#--devin-scope=}
+      fi
+      case "$DEVIN_SCOPE" in local|cloud) ;; *) invalid 'Expected local or cloud' ;; esac ;;
     --plugins|--plugins=*)
       [ -z "$PLUGINS" ] || invalid 'Specify --plugins only once'
       if [ "$arg" = --plugins ]; then
@@ -86,6 +98,9 @@ if [ "${BIFF_NO_PLUGIN:-}" = 1 ] || [ "$LEGACY" = 1 ]; then
 fi
 
 # --- Colors (disabled when not a terminal) ---
+if [ -n "$DEVIN_SCOPE" ]; then
+  case ",$PLUGINS," in *,devin,*) ;; *) invalid 'Select devin explicitly to set its scope' ;; esac
+fi
 if [ -t 1 ]; then
   BOLD='\033[1m' GREEN='\033[32m' YELLOW='\033[33m' NC='\033[0m'
 else
@@ -105,8 +120,19 @@ PACKAGE="punt-biff"
 BINARY="biff"
 
 info "Plan: install $PACKAGE==$VERSION and the user service; plugins: ${PLUGINS:-automatic}; verify with biff doctor."
+set --
+if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
+if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi
+if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
 if [ "$DRY_RUN" = 1 ]; then
-  info 'Dry run: no changes. Host eligibility is checked by the installed CLI.'
+  if command -v biff >/dev/null 2>&1 && HELP=$(NO_COLOR=1 biff install --help </dev/null); then
+    case "$HELP" in *--plugins*)
+      case "$DEVIN_SCOPE:$HELP" in
+        :*|*:*--devin-scope*) exec biff install "$@" --dry-run </dev/null ;;
+      esac ;;
+    esac
+  fi
+  info 'Dry run: no changes. Host eligibility requires a compatible installed CLI.'
   exit 0
 fi
 if [ "$NONINTERACTIVE" = 1 ]; then
@@ -160,25 +186,25 @@ fi
 
 # --- Step 4: Install biff CLI ---
 
-info "Installing $PACKAGE..."
-
-# shellcheck disable=SC2086
-uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
-ok "$PACKAGE installed"
-
 BIN_DIR=$(uv tool dir --bin) || fail 'Cannot locate uv tool executables'
 case "$BIN_DIR" in /*) ;; *) fail 'Expected an absolute uv tool directory' ;; esac
 BINARY=$BIN_DIR/biff
+if [ -x "$BINARY" ] && uv tool list </dev/null | grep -Fxq "$PACKAGE v$VERSION"; then
+  ok "$PACKAGE==$VERSION already installed"
+else
+  info "Installing $PACKAGE..."
+  # shellcheck disable=SC2086
+  uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
+  ok "$PACKAGE installed"
+fi
 [ -x "$BINARY" ] || fail "No executable at $BINARY"
 info "Using $BINARY"
 HELP=$(NO_COLOR=1 "$BINARY" install --help </dev/null) || fail 'The installed CLI could not start'
 case "$HELP" in
   *--plugins*)
-    set --
-    if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
-    if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
+    # The CLI runs doctor inside the transaction, before it commits. A second
+    # invocation would test the caller's repository and already excluded hosts.
     "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
-    "$BINARY" doctor </dev/null || fail 'Biff doctor failed; run biff doctor for recovery.'
     ok 'Biff installation verified.'
     exit 0 ;;
 esac

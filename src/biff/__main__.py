@@ -18,6 +18,7 @@ complete product, MCP tools are projections of CLI functionality.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -428,36 +429,98 @@ def _proxy_profile(
     worktree: Annotated[Path | None, typer.Option(file_okay=False)] = None,
 ) -> None:
     """Install, check, rollback or remove a machine or worktree proxy profile."""
-    MachineScope.profile(action, worktree)
+    if action == "check":
+        MachineScope.profile(action, worktree)
+        return
+    try:
+        with MachineScope.transaction():
+            MachineScope.profile(action, worktree)
+    except (OSError, RuntimeError) as exc:
+        typer.echo(f"Biff proxy profile: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+_NonInteractive = Annotated[
+    bool,
+    typer.Option(
+        "--non-interactive", help="Disable terminal prompts in Git subprocesses."
+    ),
+]
+_Recover = Annotated[
+    bool, typer.Option("--recover", help="Restore interrupted install files and exit.")
+]
+_DevinScope = Annotated[
+    str, typer.Option(help="Devin scope: local or explicitly permitted cloud.")
+]
+_Plugins = Annotated[
+    list[str] | None,
+    typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
+]
+_Preview = Annotated[bool, typer.Option("--dry-run", help="Only show the plan.")]
+_NoPlugin = Annotated[bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")]
 
 
 @app.command("install")
 def install_cmd(
     *,
-    plugins: Annotated[
-        list[str] | None,
-        typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
-    ] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Only show the plan.")
-    ] = False,
-    _non_interactive: Annotated[
-        bool,
-        typer.Option(
-            "--non-interactive", help="Native installers always run without prompts."
-        ),
-    ] = False,
-    no_plugin: Annotated[
-        bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")
-    ] = False,
+    devin_scope: _DevinScope = "local",
+    plugins: _Plugins = None,
+    dry_run: _Preview = False,
+    recover: _Recover = False,
+    no_plugin: _NoPlugin = False,
+    **options: bool,
 ) -> None:
     """Install core and detected plugins. Explicit lists replace saved exclusions."""
-    choices = ["none"] if no_plugin else []
-    choices.extend(plugins or [])
-    AdminCommands.install_plugin(
-        _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
-        dry_run=dry_run,
-    )
+    choices = (["none"] if no_plugin else []) + (plugins or [])
+    if recover:
+        _check_recovery(choices, dry_run=dry_run)
+        AdminCommands.recover_install()
+        return
+    _install_selected(choices, devin_scope, dry_run=dry_run, **options)
+
+
+def _install_selected(
+    choices: list[str], devin_scope: str, *, dry_run: bool, non_interactive: bool
+) -> None:
+    previous = os.environ.get("GIT_TERMINAL_PROMPT")
+    if non_interactive:
+        os.environ["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        AdminCommands.install_plugin(
+            _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
+            dry_run=dry_run,
+            devin_scope=devin_scope,
+        )
+    finally:
+        if non_interactive:
+            _restore_prompt(previous)
+
+
+def _restore_prompt(previous: str | None) -> None:
+    if previous is None:
+        os.environ.pop("GIT_TERMINAL_PROMPT", None)
+    else:
+        os.environ["GIT_TERMINAL_PROMPT"] = previous
+
+
+# Like the root flags, expose the additional option to Typer by name.
+_install_args = inspect.signature(install_cmd, eval_str=True)
+install_cmd.__dict__["__signature__"] = _install_args.replace(
+    parameters=[
+        *list(_install_args.parameters.values())[:-1],
+        inspect.Parameter(
+            "non_interactive",
+            inspect.Parameter.KEYWORD_ONLY,
+            default=False,
+            annotation=_NonInteractive,
+        ),
+    ]
+)
+
+
+def _check_recovery(choices: list[str], *, dry_run: bool) -> None:
+    if dry_run or choices:
+        raise typer.BadParameter("Use --recover without --dry-run or plugin options.")
 
 
 def _plugin_list(choices: list[str], fallback: str | None = None) -> str | None:

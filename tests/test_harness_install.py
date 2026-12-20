@@ -21,6 +21,11 @@ OC = "@punt-labs/biff-opencode@1.2.3"
 def stub_current_claude(monkeypatch: pytest.MonkeyPatch) -> None:
     """Simulate a current user installation for machine filesystem tests."""
     hosts = Hosts()
+
+    def verified(_plan: object) -> None:
+        pass
+
+    monkeypatch.setattr("biff.cli.bridge_policy.BridgePlan.verify", verified)
     hosts.market = True
     hosts.installed["claude"] = pkg_version("punt-biff-claude-code")
 

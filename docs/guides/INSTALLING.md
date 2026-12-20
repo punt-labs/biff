@@ -77,7 +77,8 @@ biff uninstall --plugins pi,opencode
    flag overrides `BIFF_PLUGINS`. `--no-plugin` and the bootstrap's
    `BIFF_NO_PLUGIN=1` remain transition aliases for `--plugins none`.
 2. The installer previews the selection. The shell bootstrap's `--dry-run`
-   shows the package plan; the installed CLI also probes host eligibility.
+   shows the package plan and calls a compatible installed CLI, when available,
+   to check host eligibility.
    No command grants trust or enables a checkout during installation.
 3. Claude uses the HTTPS marketplace, slash commands, hooks and a Biff-owned
    profile. An absent proxy is installed with Homebrew or, on Linux without
@@ -89,9 +90,19 @@ biff uninstall --plugins pi,opencode
    selection. Exclusion leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
+Remove disabled Devin registrations through Devin itself. Biff refuses to
+remove them because a rollback could reactivate the plugin.
+
 Re-run the same selection to repair an installation. A failed native step
 or final verification triggers rollback of the changes recorded in that run.
-An abrupt process kill can interrupt rollback. Inspect the host inventory
+After an interruption, run `biff install --recover` to restore the managed
+proxy profile, its backup and saved exclusions. Install and uninstall also
+attempt recovery automatically. If Biff detects a concurrent edit, compare
+the named file against your intended configuration before retrying. Keep
+`~/.punt-labs/biff/install-recovery.json` until recovery succeeds.
+
+Recovery does not reverse native package or service changes after a crash.
+Inspect the host inventory
 and `~/.punt-labs/biff/plugins/` before retrying. If a host is missing,
 restore it before retrying removal. Changes to the native configuration
 directory require restoring the original path. A Claude version change

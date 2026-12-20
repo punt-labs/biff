@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, chdir
 from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -12,13 +12,13 @@ from typing import final
 import typer
 
 from biff.claude_code.statusline import install, run_statusline, uninstall
+from biff.cli.bridge_policy import BridgePlan
 from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.enablement_report import EnablementReport
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.install import Host, InstallPlan, MachineScope
 from biff.cli.runtime import CliInvocation
 from biff.commands.doctor import installed_plugin_version
-from biff.commands.git_hooks import remove_git_hooks
 from biff.wire.git_root import find_git_root
 from biff.wire.marker_paths import Scope
 
@@ -29,20 +29,34 @@ class _BiffInstall:
 
     plan: InstallPlan
     saved: Path
+    devin_scope: str = "local"
 
     @classmethod
-    def select(cls, plugins: str | None) -> _BiffInstall:
+    def select(cls, plugins: str | None, devin_scope: str = "local") -> _BiffInstall:
         """Resolve the request before creating files or starting the daemon."""
         saved = MachineScope.preferences()
-        return cls(InstallPlan.select(plugins, saved), saved)
+        plan = InstallPlan.select(plugins, saved)
+        if devin_scope != "local":
+            cls._check_scope(plan, devin_scope)
+        return cls(plan, saved, devin_scope)
 
-    def _native(self) -> HarnessInstall:
+    @staticmethod
+    def _check_scope(plan: InstallPlan, scope: str) -> None:
+        if not all((plan.explicit, "devin" in plan.executables())):
+            raise ValueError("Select devin explicitly to set its scope")
+        if scope != "cloud":
+            raise ValueError("Expected local or cloud for --devin-scope")
+        if not BridgePlan.resolve(("devin",)).devin_cloud:
+            raise RuntimeError("Devin cloud installation blocked by release policy")
+
+    def _native(self, *, recorded: bool = False) -> HarnessInstall:
         paths = self.plan.executables()
         return HarnessInstall(
             tuple(paths),
             executables=paths,
             version=pkg_version("punt-biff"),
             claude_version=pkg_version("punt-biff-claude-code"),
+            devin_scope=None if recorded else self.devin_scope,
         )
 
     @classmethod
@@ -53,7 +67,7 @@ class _BiffInstall:
         if names:
             selected = cls.select(",".join(sorted(names)))
             selected._preview("verify managed plugins")
-            selected._verify(selected._native())
+            selected._verify(selected._native(recorded=True))
         if "claude" in names:
             return True
         return cls._legacy_checks(excluded)
@@ -64,40 +78,49 @@ class _BiffInstall:
 
     def _verify(self, native: HarnessInstall) -> None:
         native.verify()
-        if "claude" in self.plan.executables():
+        if BridgePlan.resolve(tuple(self.plan.executables())).bridges:
             MachineScope.profile("check")
 
     def apply(self, *, dry_run: bool) -> None:
         """Show the plan and reject unmet requirements before provisioning."""
         if not self.plan.explicit:
-            hosts = tuple(self._eligible(host) for host in self.plan.hosts)
+            hosts = tuple(self._eligible(h, dry_run=dry_run) for h in self.plan.hosts)
             selected = replace(self, plan=InstallPlan(hosts, explicit=False))
             selected._apply(dry_run=dry_run)
             return
         self._apply(dry_run=dry_run)
 
-    def _eligible(self, host: Host) -> Host:
+    def _eligible(self, host: Host, *, dry_run: bool) -> Host:
         if host.reason:
             return host
         selected = replace(self, plan=InstallPlan((host,), explicit=False))
-        if reason := selected._native().preflight(automatic=True):
+        if reason := selected._native().preflight(automatic=True, dry_run=dry_run):
             return replace(host, reason=f"skipped ({reason})")
         return host
 
     def _apply(self, *, dry_run: bool) -> None:
         self._preview("provision Biff home and biffd service; install plugins")
-        self._proxy_check()
+        bridges = self._proxy_check()
         native = self._native()
-        native.preflight()
+        native.preflight(dry_run=dry_run)
         if dry_run:
             return
-        if "claude" in self.plan.executables():
+        if bridges.bridges:
             MachineScope.ensure_proxy()
-        self._install(native)
+        self._install(native, bridges)
 
-    def _proxy_check(self) -> None:
+    def _proxy_check(self) -> BridgePlan:
+        bridges = BridgePlan.resolve(tuple(self.plan.executables()))
+        try:
+            bridges.preflight()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        self._check_profile(bridges)
+        return bridges
+
+    def _check_profile(self, bridges: BridgePlan) -> None:
         for host in self.plan.hosts:
-            if host.name == "claude":
+            if host.name in bridges.bridges:
                 self._require_proxy(host)
 
     @staticmethod
@@ -106,37 +129,45 @@ class _BiffInstall:
             return
         refusal = MachineScope.proxy_check(host)
         if refusal:
-            raise RuntimeError(f"claude: {refusal}")
+            raise RuntimeError(f"{host.name}: {refusal}")
 
-    def _install(self, native: HarnessInstall) -> None:
+    def _install(self, native: HarnessInstall, bridges: BridgePlan) -> None:
         claude = "claude" in self.plan.executables()
         with ExitStack() as undo:
             failed = MachineScope.provision(undo)
-            if claude:
-                undo.callback(MachineScope.install_profile())
+            record = MachineScope.prepare(self.plan, undo, bridge=bool(bridges.bridges))
             undo.callback(native.rollback)
             undo.callback(
                 typer.echo, "Installation failed; starting rollback.", err=True
             )
+            self._verify_routing(bridges)
             native.install()
             self._verify(native)
-            AdminCommands.diagnose(None, claude=claude)
+            # Install checks the machine. Running doctor in the caller's checkout
+            # would write a relay probe there, even without repository activation.
+            with chdir(Path.home().anchor):
+                AdminCommands.diagnose(None, claude=claude)
             self._finish(failed=failed)
+            record.commit()
             undo.pop_all()
         if claude:
             typer.echo("Installed. Restart Claude Code to activate.")
+
+    @staticmethod
+    def _verify_routing(bridges: BridgePlan) -> None:
+        if not bridges.bridges:
+            return
+        try:
+            bridges.verify()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        typer.echo(f"Verified bridges: {','.join(sorted(bridges.bridges))}")
 
     def _finish(self, *, failed: bool) -> None:
         if not self.plan.executables():
             typer.echo("Installed (CLI-only).")
         if failed:
             raise typer.Exit(code=1)
-        self._save()
-
-    def _save(self) -> None:
-        preferences = self.plan.preferences()
-        if preferences is not None:
-            MachineScope.write(self.saved, preferences)
 
     def _preview(self, action: str) -> None:
         names = ",".join(self.plan.executables()) or "none"
@@ -157,7 +188,7 @@ class _BiffInstall:
         if not self.plan.executables():
             return
         preferences = self.plan.after_removal(self.saved)
-        native = self._native()
+        native = self._native(recorded=True)
         with ExitStack() as undo:
             undo.callback(native.rollback)
             native.remove()
@@ -248,10 +279,27 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin(plugins: str | None, *, dry_run: bool) -> None:
+    def recover_install() -> None:
+        """Restore interrupted writes without selecting or provisioning hosts."""
+        try:
+            if Path.home().exists():
+                with MachineScope.transaction():
+                    return
+        except (OSError, RuntimeError) as exc:
+            typer.echo(f"Biff install: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+    @staticmethod
+    def install_plugin(
+        plugins: str | None, *, dry_run: bool, devin_scope: str = "local"
+    ) -> None:
         """Install Biff for the selected local hosts."""
         try:
-            _BiffInstall.select(plugins).apply(dry_run=dry_run)
+            if dry_run:
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=True)
+                return
+            with MachineScope.transaction():
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=False)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -262,7 +310,8 @@ class AdminCommands:
     def uninstall_plugin(plugins: str | None) -> None:
         """Remove selected plugins or all resources, including legacy installs."""
         try:
-            AdminCommands._uninstall(plugins)
+            with MachineScope.transaction():
+                AdminCommands._uninstall(plugins)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -371,6 +420,4 @@ class AdminCommands:
         repo_root = find_git_root()
         if repo_root is None:
             return
-        hooks = remove_git_hooks(repo_root)
-        if hooks:
-            typer.echo(f"Git hooks removed: {', '.join(hooks)}")
+        EnablementReport.remove_hooks(repo_root)

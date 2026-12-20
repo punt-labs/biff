@@ -9,6 +9,7 @@ import typer
 
 from biff.cli.runtime import CliInvocation
 from biff.commands.enablement import RepoEnablement
+from biff.commands.git_hooks import remove_git_hooks
 from biff.commands.hooks_notice import HOOKS_DIR_UNRESOLVED_NOTICE
 from biff.commands.relay_check import LocalRelayCheck
 
@@ -38,6 +39,13 @@ class EnablementReport:
         self._change = change
         self._enabling = enabling
         return self
+
+    @staticmethod
+    def remove_hooks(root: Path) -> None:
+        """Remove the managed hooks for this checkout and report their names."""
+        hooks = remove_git_hooks(root)
+        if hooks:
+            typer.echo(f"Git hooks removed: {', '.join(hooks)}")
 
     @classmethod
     def enable(
