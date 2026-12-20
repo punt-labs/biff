@@ -561,10 +561,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.93,
+    "avg_params": 0.92,
     "max_complexity": 3.0,
-    "avg_complexity": 2.48,
-    "module_size": 329.0,
+    "avg_complexity": 2.45,
+    "module_size": 319.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -585,6 +585,16 @@
     "max_complexity": 2.0,
     "avg_complexity": 1.36,
     "module_size": 79.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/proxy_install.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.79,
+    "max_complexity": 3.0,
+    "avg_complexity": 2.5,
+    "module_size": 137.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

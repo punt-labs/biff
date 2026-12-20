@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
-from biff.cli.install import _ProxyProfile
+from biff.cli.proxy_install import ProxyInstaller
 from biff.wire.process_run import ProcessRun
 
 
@@ -18,7 +18,7 @@ from biff.wire.process_run import ProcessRun
     [("0.6.99", False), ("v0.7.0", True), ("1.0.0", True), ("dev", True), ("", False)],
 )
 def test_version_floor(version: str, *, supported: bool) -> None:
-    assert _ProxyProfile._compatible(f"mcp-proxy {version}") is supported
+    assert ProxyInstaller._compatible(f"mcp-proxy {version}") is supported
 
 
 @pytest.fixture
