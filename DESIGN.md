@@ -12214,3 +12214,36 @@ default, so other callers should select their session explicitly. The release
 script synchronizes both packages with the product version before tagging.
 The [catalog](plugins/README.md) separates packaging checks from evidence of
 installed release support.
+
+## DES-140: Route OpenCode calls by the invoking session
+
+**Decision.** This supersedes the OpenCode portion of DES-139 and amends the
+shared-connection assumption in DES-095. The model uses MCP as in DES-113.
+The server plugin checks the OpenCode session, location, checkout markers
+and permission for each operation. It maps the session to a persisted Biff
+session and run. The daemon selects the Ethos agent and supplies its roster
+row. The owner label does not establish authority under DES-094.
+
+Keep a WebSocket attachment for authenticated commands and events. Use
+fresh one-use tickets for HTTP MCP calls on the same run. A Node stdio
+adapter forwards the host's per-call metadata to the plugin over a private
+Unix socket. Discovery needs no mailbox. The TUI uses typed RPC and a local
+profile credential. Operator inspection leaves delivery unconfirmed.
+
+**Alternatives.** A human CLI session changed the checkout default. A fixed
+transport identity conflated simultaneous callers. Static HTTP headers cannot
+obtain a fresh daemon ticket on each request. Rewriting model arguments would
+depend on hook coverage. We reject caller stamps in tool arguments instead.
+
+**Evidence.** OpenCode 2.6.4 sent `ai.opencode/sessionID` inside `_meta` for
+eight calls: two sessions, direct and Code Mode, over shared HTTP and stdio.
+The installed package test used a private daemon and a local scripted model.
+The Devin header script delivered mail to one agent, which received a fixed
+notice on its next turn, read via MCP and replied. The other inbox stayed
+empty. This did not exercise a signed-in Devin client.
+
+The host emitted execution events. No `session.idle` event was observed.
+Queued synthetic input with `resume: true` started an idle turn in the
+controlled test. The production adapter supplies no wake grant: the daemon
+does not yet expose a verified sender decision. Direct mutual TLS remains
+unverified. See [test commands and limits](plugins/opencode/README.md).

@@ -1,10 +1,13 @@
 # Biff for OpenCode V2
 
-Use `/biff` inside an existing session to exchange mail through the Biff CLI
-on the OpenCode server. This package targets OpenCode 2.6.4 and Biff 1.28.1.
-It requires a trusted, single-user server, `biff` on its PATH, and `biffd`.
-Use a checkout where you have already enabled Biff. The plugin leaves
-activation, permissions and MCP configuration unchanged.
+The OpenCode agent sends and receives Biff mail. The manager can inspect
+the same mailbox in the terminal. Use OpenCode 2.6.4, Node 22.23 or newer,
+and a local Biff daemon with `/session`, `/events`, `/commands` and `/mcp`.
+Older 1.28.1 releases lack these interfaces. Use a trusted single-user
+server on Linux or macOS and a Biff-enabled Git checkout. The checkout
+must include `.punt-labs/ethos/identities/opencode.yaml` with `kind: agent`.
+The plugin never enables a checkout, grants access or changes the shell's
+default mailbox.
 
 ## Install from a local package
 
@@ -15,20 +18,35 @@ Append the absolute path of `node_modules/@punt-labs/biff-opencode` there to
 loads both parts. Keep your other entries. Remove that entry to uninstall.
 The package also exports its typed RPC contract at `./rpc`.
 
-## Send and receive
+## Agent tools
 
-1. Run `/biff connect` and confirm. Each top-level session gets a separate
-   daemon-issued ID. Creating a mailbox changes this checkout's default Biff
-   CLI session. Keep using `biff --session ID` for other shell sessions.
+The plugin contributes `biff` to the running MCP configuration and respects
+an existing entry of that name. Remove conflicting legacy entries separately.
+The first authorized tool call binds this top-level session. Two sessions
+have distinct addresses even when they share the same server. Use `who`,
+`finger`, `last`, `write`, `read_messages`, `plan`, `mesg`, `tty`, `wall`,
+`talk`, `talk_read`, `talk_end` and `status`. In Code Mode, for example,
+`return await tools.biff.who({})` lists the roster. The model cannot choose
+its caller identity. An HTTP read is confirmed on the next identified tool
+call from the same run. Always check delivery before retrying a write.
+
+## Terminal controls
+
+1. Run `/biff connect` and confirm. Joining an existing agent mailbox also
+   requires a pairing approval. Approve only a request you just initiated.
+   A mailbox from the earlier CLI-based plugin stays a separate human session.
 2. `/biff status` shows your user, terminal name and unread count.
    `/biff who` lists teammates. Use a full address such as `kai:tty2`.
 3. `/biff write` prompts for the address and message. Check the destination
    before confirming. On uncertain delivery, check with the recipient before
    sending again. The Biff CLI takes the message as a process argument.
-4. `/biff read` asks before marking all mail read. The CLI acknowledges mail
-   before the terminal displays it. Large results may exceed the dialog.
-5. `/biff detach` ends the session and moves unread mail to your user mailbox.
-   Detach before deleting an OpenCode session. Closing a tab keeps the binding.
+4. `/biff panel` opens the keyboard panel. Use `i` to inspect without marking
+   mail read, `w` for people, `t` for talk, `a` for wall and `p` for plan.
+   Use arrows to scroll, `f` for full screen and Escape to go back. Explicit
+   read asks before acknowledging the batch. Large results may exceed a dialog.
+5. `/biff detach` ends the agent session. Biff forwards unread mail to the
+   shared agent account on end or expiry. Check pending mail before detaching.
+   Closing a tab keeps the binding.
 
 OpenCode evaluates the `biff` action for each request. Resources are the verb
 or `write user:tty`. Use only trusted clients on a private server. OpenCode
@@ -38,22 +56,22 @@ its digest with the Biff session ID. A session ID alone cannot reopen mail.
 Other profiles cannot reuse the binding. Protect local OpenCode data and use
 an encrypted connection for remote access. An authorized client can claim an
 unbound session, so this package is unsuitable for multi-user servers.
-No agent tools, model turns, MCP transport, proxy or automatic replies are used.
+Terminal controls do not submit model prompts. The footer shows unread,
+messaging, talk, wall and delivery state. The server subscribes to notices
+and can add a fixed unread reminder to the next model request. It never puts
+message bodies in the footer or reminder. Automatic wake and replies are off.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.
-An expired or externally ended binding fails closed. After an interrupted
-creation, check `biff session ls` for an orphan before creating another.
-End it with `biff session end NAME` if needed. Use a new OpenCode
-session to reconnect. To restore a previous shell default use
-`biff session use NAME`.
+Use `biff who` for agent presence and `biff session ls` for CLI sessions.
+After a reload use `/biff connect` or an agent tool to resume the binding.
 
 ## Evidence and limits
 
-Release target: Tier 3 (full native). This local artifact provides manual
-mail and presence. Release tier remains unverified pending the installed
-cross-harness checks. No push, idle wake, automatic deletion cleanup, plan,
-talk, wall, live footer or panel. Use `/biff status` to check for arrivals.
+Release target: Tier 3 (full native). Release tier remains unverified.
+Child sessions and remote workspaces are refused. The local transport uses
+daemon proof and one-use tickets. Client certificates, signed sender grants,
+live cross-host delivery and production idle wake remain separate checks.
 
 With Node 22.23 or newer, `npm run check` checks types and `npm test` runs
 unit tests. `npm run test:installed` packs and installs in a temporary home,
@@ -61,6 +79,9 @@ starts isolated `opencode serve` and `biffd` processes, then checks activation,
 permission prompts, two mailboxes, delivery, detach and session execution.
 It requires Git, npm registry access and the host binaries on PATH.
 Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.
+Set `BIFF_TEST_PEER=1` to exercise the Devin package's header script against
+the same private daemon. Run `node test/probe.mjs` for per-call routing and
+`node test/notice-host.mjs` for controlled wake and interruption cases.
 
 ## Dependency advisory
 
