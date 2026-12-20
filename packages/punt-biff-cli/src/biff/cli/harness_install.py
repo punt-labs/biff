@@ -70,23 +70,19 @@ class _Pi:
 
 
 @final
-class _Native:
-    """One user-scoped package and its receipt, independent of the shared service."""
+class _Receipt:
+    """Evidence of ownership for one user configuration."""
 
-    __slots__ = ("_executable", "_name", "_receipt", "_scope", "_target")
+    __slots__ = ("_name", "_path", "_scope")
 
     _name: str
-    _executable: str
-    _target: str
-    _receipt: Path
+    _path: Path
     _scope: str
 
-    def __new__(cls, name: str, target: str, executable: str) -> Self:
+    def __new__(cls, name: str) -> Self:
         self = super().__new__(cls)
         self._name = name
-        self._executable = executable
-        self._target = target
-        self._receipt = Path.home() / ".punt-labs/biff/plugins" / f"{name}.json"
+        self._path = Path.home() / ".punt-labs/biff/plugins" / f"{name}.json"
         self._scope = self._configuration()
         return self
 
@@ -110,13 +106,63 @@ class _Native:
         ]
         return sha256(json.dumps(paths).encode()).hexdigest()
 
-    def _check_scope(self) -> None:
+    def check_scope(self) -> None:
+        """Refuse to operate on a different configuration during rollback."""
         if self._configuration() != self._scope:
             raise RuntimeError(f"{self._name}: configuration changed; restore it first")
 
+    def owned(self) -> str:
+        """Match only receipts written for this package and user scope."""
+        self.check_scope()
+        if self._path.parent.is_symlink():
+            raise RuntimeError(f"Unsafe receipt directory: {self._path.parent}")
+        try:
+            info = self._path.lstat()
+        except FileNotFoundError:
+            return ""
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            raise RuntimeError(f"Unsafe receipt: {self._path}")
+        try:
+            data = TypeAdapter(dict[str, str]).validate_json(self._path.read_bytes())
+        except ValueError:
+            raise RuntimeError(f"Invalid receipt: {self._path}") from None
+        target = data.get("target", "")
+        if not target or data != self._entry(target):
+            raise RuntimeError(f"{self._name}: invalid receipt for this configuration")
+        return target
+
+    def _entry(self, target: str) -> dict[str, str]:
+        return {"host": self._name, "target": target, "configuration": self._scope}
+
+    def record(self, target: str) -> None:
+        """Persist ownership separately for each selected host."""
+        if target:
+            AtomicFile(self._path).write_if_changed(json.dumps(self._entry(target)))
+        else:
+            self._path.unlink(missing_ok=True)
+
+
+@final
+class _Native:
+    """One user-scoped package, independent of the shared service."""
+
+    __slots__ = ("_executable", "_name", "_receipt", "_target")
+    _name: str
+    _executable: str
+    _target: str
+    _receipt: _Receipt
+
+    def __new__(cls, name: str, target: str, executable: str) -> Self:
+        self = super().__new__(cls)
+        self._name = name
+        self._executable = executable
+        self._target = target
+        self._receipt = _Receipt(name)
+        return self
+
     def run(self, *args: str) -> str:
         """Avoid inheriting the caller's project scope or interactive input."""
-        self._check_scope()
+        self._receipt.check_scope()
         argv = (self._executable, *args)
         try:
             return ProcessRun(
@@ -264,54 +310,20 @@ class _Native:
         }
         self.run(*commands[self._name])
 
-    def owned(self) -> str:
-        """Match only receipts written for this package and user scope."""
-        self._check_scope()
-        if self._receipt.parent.is_symlink():
-            raise RuntimeError(f"Unsafe receipt directory: {self._receipt.parent}")
-        try:
-            info = self._receipt.lstat()
-        except FileNotFoundError:
-            return ""
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
-            raise RuntimeError(f"Unsafe receipt: {self._receipt}")
-        try:
-            data = TypeAdapter(dict[str, str]).validate_json(self._receipt.read_bytes())
-        except ValueError:
-            raise RuntimeError(f"Invalid receipt: {self._receipt}") from None
-        target = data.get("target", "")
-        if not target or data != self._entry(target):
-            raise RuntimeError(f"{self._name}: invalid receipt for this configuration")
-        return target
-
-    def _entry(self, target: str) -> dict[str, str]:
-        return {"host": self._name, "target": target, "configuration": self._scope}
-
-    def record(self, target: str) -> None:
-        """Persist ownership separately for each selected host."""
-        if target:
-            AtomicFile(self._receipt).write_if_changed(json.dumps(self._entry(target)))
-        else:
-            self._receipt.unlink(missing_ok=True)
-
     def restore(self, before: str, owned: str) -> None:
         """Undo a command even when it failed after changing host state."""
         now = self.current()
         if now != before:
-            if now and now != self._target:
+            if now and (now != self._target or (before and self._name == "claude")):
                 raise RuntimeError(
                     f"{self._name}: unexpected {now}; restore {before or 'absence'}"
                 )
             if before:
-                if self._name == "claude" and now:
-                    raise RuntimeError(
-                        f"Restore {_CLAUDE} version {before} in user scope"
-                    )
                 self.add(before)
             else:
                 self.discard(now)
             self.check(before)
-        self.record(owned)
+        self._receipt.record(owned)
 
     def undo_market(self) -> None:
         """Undo registration only when no plugin still uses this marketplace."""
@@ -325,7 +337,7 @@ class _Native:
         """Do not adopt an installation made outside this installer."""
         if self._name == "claude":
             self.marketplace()
-        owned = self.owned()
+        owned = self._receipt.owned()
         current = self.current(preflight=True)
         self._check_upgrade(current)
         if current and current not in (self._target, owned):
@@ -343,12 +355,12 @@ class _Native:
 
     def install(self, undo: list[Callable[[], None]]) -> None:
         """Register each inverse before starting a native command."""
-        owned = self.owned()
+        owned = self._receipt.owned()
         before = self.current()
         missing = self._name == "pi" and not _Pi().available(self._target)
         if before != self._target or missing:
             self._install(undo, before, owned)
-        if self._name == "pi" and self.owned() == self._target:
+        if self._name == "pi" and self._receipt.owned() == self._target:
             _Pi().migrate(undo, restore=False)
 
     def _install(self, undo: list[Callable[[], None]], before: str, owned: str) -> None:
@@ -364,11 +376,11 @@ class _Native:
             installed = _Native(self._name, self.current(), self._executable)
             undo[-1] = partial(installed.restore, before, owned)
         self.verify()
-        self.record(self._target)
+        self._receipt.record(self._target)
 
     def removal_state(self) -> tuple[str, str]:
         """Refuse changes to a host whose package differs from the receipt."""
-        owned = self.owned()
+        owned = self._receipt.owned()
         if not owned:
             return "", ""
         before = self.current()
@@ -387,7 +399,7 @@ class _Native:
         self.check("")
         if self._name == "pi":
             _Pi().migrate(undo, restore=True)
-        self.record("")
+        self._receipt.record("")
 
 
 @final
