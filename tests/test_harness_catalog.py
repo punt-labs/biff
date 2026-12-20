@@ -143,6 +143,7 @@ def test_catalog(host: str) -> None:
                 "session-bootstrap",
                 "session-attribution",
                 "lifecycle-hooks",
+                "output-carry",
             ]
         )
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
@@ -395,6 +396,7 @@ def _devin(root: Path, version: str) -> None:
             "profile/devin.toml",
             "rules/biff-mail-poll.md",
             "scripts/biff-hook.sh",
+            "scripts/biff-tool-output.sh",
             *(f"skills/{name}/SKILL.md" for name in skills),
         },
     )

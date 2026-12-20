@@ -36,6 +36,11 @@
   `DEVIN_TRACEPARENT`, and a stdio wrapper reads it back to launch
   `mcp-proxy --config devin` — no operator-supplied environment values.
   The hook also installs the plugin's own `devin` proxy profile.
+  `SessionStart`/`SessionEnd` hooks register and release the session, a
+  `UserPromptSubmit` hook nudges on unread mail, and a `PostToolUse` hook
+  re-injects multi-line tool output into context — Devin has no
+  `updatedMCPToolOutput`, so the agent's verbatim emission is the only
+  display path.
 
 ### Changed
 

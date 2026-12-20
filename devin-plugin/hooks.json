@@ -44,5 +44,17 @@
         }
       ]
     }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "mcp__biff__",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "\"$DEVIN_PLUGIN_ROOT/scripts/biff-tool-output.sh\"",
+          "timeout": 10
+        }
+      ]
+    }
   ]
 }

@@ -516,7 +516,16 @@ five-minute mail polling rule; Devin surfaces no push channel events, so
 incoming mail arrives through `read_messages` polling. Once a poll
 interval is set, a `UserPromptSubmit` hook also nudges the agent when the
 unread count changes, and `SessionStart`/`SessionEnd` hooks register and
-release the session on the roster. Its self-contained
+release the session on the roster.
+
+Devin has no operator-facing output channel — no `updatedMCPToolOutput`,
+no status line — and its tool card shows only the first line of a result,
+so the agent's verbatim emission is the whole display path. A
+`PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
+output into the agent's context with the emit-verbatim instruction,
+guaranteeing formatted tables reach the operator.
+
+Its self-contained
 SessionStart command is inline in `hooks.json`, requiring no plugin-root
 variable. It creates missing local team configuration and Devin identity
 records in `DEVIN_PROJECT_DIR` and repositories under `~/repos/`,

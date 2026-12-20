@@ -194,6 +194,61 @@ def test_hook_relay_tolerates_non_json(tmp_path: Path) -> None:
     assert json.loads(result.stdout) == {"cwd": str(tmp_path)}
 
 
+def _run_tool_output(payload: str) -> subprocess.CompletedProcess[str]:
+    """Run the PostToolUse output-carry script against a tool payload."""
+    return subprocess.run(  # noqa: S603
+        ["/bin/sh", str(_SURFACE / "scripts" / "biff-tool-output.sh")],
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+
+def test_tool_output_carry_wiring() -> None:
+    """PostToolUse matches every biff tool and runs the carry script."""
+    events = json.loads((_SURFACE / "hooks.json").read_text())
+    script = _SURFACE / "scripts" / "biff-tool-output.sh"
+    assert script.is_file() and os.access(script, os.X_OK)
+    entries = events["PostToolUse"]
+    assert len(entries) == 1
+    assert entries[0]["matcher"] == "mcp__biff__"
+    assert entries[0]["hooks"][0]["command"] == (
+        '"$DEVIN_PLUGIN_ROOT/scripts/biff-tool-output.sh"'
+    )
+
+
+def test_tool_output_carries_multiline() -> None:
+    """Multi-line tool output is re-injected with the verbatim instruction."""
+    output = "\\u25b6 NAME K MGR\\n   claude:tty1 jfreeman"
+    payload = (
+        '{"tool_name":"mcp__biff__who",'
+        '"tool_response":{"success":true,"output":"' + output + '"}}'
+    )
+    result = _run_tool_output(payload)
+    assert result.returncode == 0
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("\u25b6 NAME K MGR\n   claude:tty1 jfreeman")
+    assert "verbatim" in context
+
+
+def test_tool_output_skips_single_line() -> None:
+    """A one-line result needs no carry: the reply is already the output."""
+    payload = (
+        '{"tool_name":"mcp__biff__status",'
+        '"tool_response":{"success":true,"output":"Biff checkout: enabled"}}'
+    )
+    result = _run_tool_output(payload)
+    assert result.returncode == 0 and result.stdout == ""
+
+
+def test_tool_output_tolerates_non_json() -> None:
+    """A malformed payload produces no carry and no error."""
+    result = _run_tool_output("not json")
+    assert result.returncode == 0 and result.stdout == ""
+
+
 @pytest.mark.parametrize("name", ["who", "read", "write", "wall"])
 def test_skills(name: str) -> None:
     """Each skill declares its name and the shared MCP invocation interface."""
