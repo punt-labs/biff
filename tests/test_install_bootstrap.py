@@ -123,6 +123,20 @@ def test_legacy_registration_stops_on_missing_proxy(home: Path) -> None:
     assert bootstrap("--plugins", "none")[0] == 0
 
 
+@pytest.mark.parametrize(("count", "expected"), [(1, 0), (2, 1)])
+def test_legacy_core_only_accepts_only_the_missing_plugin(
+    home: Path, count: int, expected: int
+) -> None:
+    (home / "tools/biff").write_text(
+        '#!/bin/sh\nif [ "$1" = doctor ]; then\n'
+        'echo "  ✗ Plugin: not installed (run: biff install)"\n'
+        f'echo "{count} required check(s) failed."\nexit 1\nfi\n'
+    )
+    status, output = bootstrap("--plugins", "none")
+    assert status == expected, output
+    assert ("CLI is ready!" in output) == (expected == 0)
+
+
 def test_doctor_without_a_claude_host(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

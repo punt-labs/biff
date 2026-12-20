@@ -270,7 +270,20 @@ fi
 
 info "Verifying installation..."
 printf '\n'
-"$BINARY" doctor </dev/null || fail 'Biff doctor failed; run biff doctor for recovery.'
+doctor_status=0
+report=$("$BINARY" doctor </dev/null) || doctor_status=$?
+printf '%s\n' "$report"
+# The 1.28.1 doctor always requires the plugin, even on a CLI-only machine.
+# Accept exactly its single missing-plugin failure, never a second error.
+if [ "$doctor_status" != 0 ]; then
+  if [ "$SKIP_PLUGIN:$doctor_status" = 1:1 ] &&
+     printf '%s\n' "$report" | grep -Fxq '  ✗ Plugin: not installed (run: biff install)' &&
+     [ "$(printf '%s\n' "$report" | tail -n 1)" = '1 required check(s) failed.' ]; then
+    warn 'The legacy doctor requires Claude even though CLI-only was selected.'
+  else
+    fail 'Biff doctor failed; run biff doctor for recovery.'
+  fi
+fi
 printf '\n'
 
 # >>> service verdict
