@@ -504,9 +504,22 @@ and `biff read`. Remove old `biff mcp` entries. A host integrating directly
 over HTTP must send its own session ID and checkout on each call. Never
 assign one fixed session ID to a shared OpenCode server.
 
-The Claude Code plugin runs `mcp-proxy --config biff`. Install a proxy build
-with Biff discovery and one-use authentication tickets before enabling the
-plugin. Start the updated daemon first. The proxy reads the private run
+The Claude Code plugin runs `mcp-proxy --config biff --profile-version 1`.
+Install MCP Proxy 0.7.0 or newer, then run `biff install`. The installer
+checks the version and validates the Biff wheel's profile offline before
+registering the plugin. Development builds reporting `dev` must pass the
+same validation. CLI-only installations do not require a proxy.
+
+`biff proxy-profile install` repairs `~/.punt-labs/mcp-proxy/biff.toml`
+with mode `0600`. It leaves files without the Biff management marker alone.
+Use `biff proxy-profile check` to validate, `biff proxy-profile rollback`
+to restore the previous managed version, or `biff proxy-profile remove`
+to remove just this profile and its backup. None of these commands enables
+a repository. For development, add `--worktree .` to each command and set
+`BIFF_PROXY_PROFILE` to the printed `biff-dev-…` name before launching Claude.
+Checkouts have separate profile files and use the same per-user daemon.
+
+Start the updated daemon first. The proxy reads the private run
 directory at `~/.punt-labs/biff/run/`. Check `biff daemon status` if the
 plugin cannot connect. See [daemon interfaces](docs/design/tool-architecture.md).
 
