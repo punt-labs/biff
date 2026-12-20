@@ -25,7 +25,8 @@ const roster = z.array(z.object({ user: z.string(), tty: z.string(), kind: z.str
   owner_git: z.string(), launched_by: z.string() }))
 const arrivals = z.object({ user: z.string(), tty_name: z.string().min(1), unread: z.number().int().nonnegative(),
   mesg: z.boolean(), talk_pending: z.number().int(), phase: z.string(), wall: z.unknown(),
-  invites: z.array(z.object({ from: z.string() })).optional(), partner: z.string().optional() })
+  invites: z.array(z.object({ from: z.string(), tty: z.string().optional() })).optional(),
+  partner: z.string().optional(), partner_tty: z.string().optional() })
 
 async function file(dir: string, name: string): Promise<string> {
   const handle = await open(join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -192,9 +193,13 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
     async function snapshot(): Promise<Snapshot> {
       const data = arrivals.parse((await command('arrivals')).data)
       if (data.user !== identity.user) throw Error('Agent changed')
-      const peer = data.invites?.[0]?.from ?? (data.phase !== 'idle' ? data.partner : undefined)
+      const invite = data.invites?.[0]
+      const [user, tty] = data.phase !== 'idle'
+        ? [data.partner, data.partner_tty] : [invite?.from, invite?.tty]
+      const peer = user && /^[\w.][\w.-]{0,63}$/.test(user) && (!tty || /^[\w][\w.-]{0,63}$/.test(tty))
+        ? (tty ? `${user}:${tty}` : user) : undefined
       return { address: `${data.user}:${data.tty_name}`, unread: data.unread, enabled: data.mesg,
-        peer: peer && /^[\w.][\w.-]{0,63}$/.test(peer) ? peer : undefined,
+        peer,
         talk: data.talk_pending > 0 || data.phase !== 'idle', wall: data.wall != null, manager }
     }
     async function call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult> {

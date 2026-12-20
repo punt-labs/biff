@@ -17,7 +17,10 @@ export function statusNode(ctx: Context, rows: () => Rows): ReturnType<typeof cr
     const [first, second] = rows()
     return [...first, { text: '\n', tone: undefined }, ...second].map(({ text, tone }) => {
       const span = createElement('span')
-      if (tone) setProp(span, 'fg', tone === 'muted' ? ctx.theme.text.muted : ctx.theme.text.feedback[tone])
+      if (tone) {
+        const fg = tone === 'muted' ? ctx.theme.text.muted : ctx.theme.text.feedback[tone].base
+        setProp(span, 'style', { fg }, {})
+      }
       insert(span, () => text)
       return span
     })

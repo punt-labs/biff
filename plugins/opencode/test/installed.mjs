@@ -121,6 +121,8 @@ async function checkTerminal(sessionID) {
       const rows = screen().split('\n')
       const first = rows.findIndex(row => row.includes(`${to} (0)`))
       assert.match(rows[first], / · manager · ●/)
+      const painted = tmux('capture-pane', '-pe').split('\n').find(line => line.includes(to) && line.includes('●'))
+      assert.match(painted, /\x1b\[[\d;]*m●/)
       assert.match(rows[first + 1], /^\s*▶/)
       assert.match(rows[first + 2], /^\s*┃/)
       const border = rows.findIndex((row, index) => index > first && row.includes('╹'))
