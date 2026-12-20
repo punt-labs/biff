@@ -86,7 +86,7 @@ def main(ctx: typer.Context, **values: object) -> None:
     options.store(ctx)
 
     # Install must validate selection before logging or telemetry creates files.
-    if ctx.invoked_subcommand != "install":
+    if ctx.invoked_subcommand not in ("install", "uninstall"):
         CliInvocation(options.verbose, options.no_telemetry).configure(ctx)
     _suppress_nats_noise()
 
@@ -441,7 +441,12 @@ def install_cmd(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Only show the plan.")
     ] = False,
-    non_interactive: Annotated[bool, typer.Option("--non-interactive")] = False,
+    _non_interactive: Annotated[
+        bool,
+        typer.Option(
+            "--non-interactive", help="Native installers always run without prompts."
+        ),
+    ] = False,
     no_plugin: Annotated[
         bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")
     ] = False,
@@ -452,7 +457,6 @@ def install_cmd(
     AdminCommands.install_plugin(
         _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
         dry_run=dry_run,
-        stdin="" if non_interactive else None,
     )
 
 
@@ -469,9 +473,14 @@ def doctor(ctx: typer.Context) -> None:
 
 
 @app.command("uninstall")
-def uninstall_cmd() -> None:
-    """Uninstall biff: remove the plugin and this clone's git hooks."""
-    AdminCommands.uninstall_plugin()
+def uninstall_cmd(
+    plugins: Annotated[
+        list[str] | None,
+        typer.Option(help="Remove only these comma-separated plugins."),
+    ] = None,
+) -> None:
+    """Uninstall Biff or remove selected plugins while keeping shared services."""
+    AdminCommands.uninstall_plugin(_plugin_list(plugins or []))
 
 
 @app.command()

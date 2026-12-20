@@ -33,6 +33,7 @@ from biff.wire.models import BiffConfig
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 from tests._stdio import stdio_app
+from tests.test_harness_install import stub_current_claude
 
 runner = CliRunner()
 
@@ -734,15 +735,6 @@ class TestNatsErrorStaysOffTerminal:
         assert len(file_text.splitlines()) == 1
 
 
-def _plugin_ok(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-    if cmd[0] not in {"/usr/bin/claude", "mcp-proxy"}:
-        raise AssertionError(f"unexpected subprocess call: {cmd!r}")
-    version = (
-        "2.1.353 (Claude Code)" if cmd[0] == "/usr/bin/claude" else "mcp-proxy 0.7.0"
-    )
-    return subprocess.CompletedProcess(cmd, 0, stdout=version)
-
-
 class TestInstallProvisionsHome:
     """``install`` creates the home tree (FS-8) and keeps existing data."""
 
@@ -755,7 +747,7 @@ class TestInstallProvisionsHome:
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
         monkeypatch.setattr("shutil.which", which)
-        monkeypatch.setattr("subprocess.run", _plugin_ok)
+        stub_current_claude(monkeypatch)
         result = runner.invoke(app, ["install"])
         assert result.exit_code == 0, result.output
 
@@ -864,7 +856,7 @@ class TestInstallWritesNoGuide:
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
         monkeypatch.setattr("shutil.which", has_claude)
-        monkeypatch.setattr("subprocess.run", _plugin_ok)
+        stub_current_claude(monkeypatch)
 
         result = runner.invoke(app, ["install"])
 
@@ -919,7 +911,9 @@ class TestInstallLeavesRepoAlone:
 
         assert result.exit_code == 0
         assert self._hook_files(repo) == before
-        assert "Git hooks" not in result.output
+        # Doctor reports hook status; install itself must never deploy hooks.
+        assert "All required checks passed" in result.output
+        assert "Git hooks installed" not in result.output
 
     def test_plugin_install_writes_no_hooks(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -935,7 +929,7 @@ class TestInstallLeavesRepoAlone:
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
         monkeypatch.setattr("shutil.which", has_claude)
-        monkeypatch.setattr("subprocess.run", _plugin_ok)
+        stub_current_claude(monkeypatch)
         monkeypatch.setattr("biff.cli.admin.find_git_root", repo_root)
 
         result = runner.invoke(app, ["install"])

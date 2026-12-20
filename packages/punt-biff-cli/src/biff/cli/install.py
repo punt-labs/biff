@@ -7,7 +7,7 @@ import re
 import shutil
 import stat
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -90,41 +90,23 @@ class Host:
         help_text = self._probe("--help", "--no-extensions", "--no-approve")
         return "pi - AI coding assistant" in help_text
 
-    def run(self, *args: str, stdin: str | None) -> int:
-        """Run the selected executable with the adapter's arguments and input."""
-        return ProcessRun(
-            (self.executable, *args), timeout=120, stdin=stdin
-        ).exit_status()
-
-
-@dataclass(frozen=True, slots=True)
-class PluginAdapter:
-    """Check prerequisites without writing; install using the exact probed binary."""
-
-    description: str
-    preflight: Callable[[Host], str]
-    install: Callable[[Host, str | None], None]
-
 
 @dataclass(frozen=True, slots=True)
 class InstallPlan:
     """Resolve the entire request before permitting any installation step."""
 
     hosts: tuple[Host, ...]
-    adapters: Mapping[str, PluginAdapter]
     explicit: bool
 
     @classmethod
-    def select(
-        cls, plugins: str | None, adapters: Mapping[str, PluginAdapter], saved: Path
-    ) -> Self:
+    def select(cls, plugins: str | None, saved: Path) -> Self:
         """Select named hosts, or discover hosts outside the saved exclusions."""
         if plugins is None:
             names = _HOSTS.keys() - cls.excluded(saved)
         else:
             names = cls._parse(plugins)
             cls._check_path(saved)
-        return cls(cls._discover(names), adapters, plugins is not None)
+        return cls(cls._discover(names), plugins is not None)
 
     @staticmethod
     def _discover(names: set[str]) -> tuple[Host, ...]:
@@ -176,22 +158,25 @@ class InstallPlan:
             msg = f"unsafe plugin preferences: {saved}"
             raise OSError(msg)
 
-    def selected(self) -> tuple[Host, ...]:
-        """Return eligible hosts in stable order, including manual installations."""
-        return tuple(host for host in self.hosts if not host.reason)
+    def executables(self) -> dict[str, str]:
+        """Return verified host paths in stable order."""
+        return {h.name: h.executable for h in self.hosts if not h.reason}
 
-    def assess(self, host: Host) -> tuple[str, bool]:
-        """Return a printable action and whether the entire request must stop."""
-        if host.reason:
-            return host.reason, self.explicit and host.reason != "skipped"
-        return self._preflight(host)
+    def unavailable(self) -> bool:
+        """Reject any explicit request that discovery could not satisfy."""
+        return self.explicit and any(
+            h.reason not in ("", "skipped") for h in self.hosts
+        )
 
-    def _preflight(self, host: Host) -> tuple[str, bool]:
-        adapter = self.adapters.get(host.name)
-        if adapter is None:
-            return "manual (no adapter)", True
-        refusal = adapter.preflight(host)
-        return refusal or adapter.description, bool(refusal)
+    def after_removal(self, saved: Path) -> bytes:
+        """Add removed hosts to the exclusion set without dropping prior choices."""
+        excluded = self.excluded(saved).union(self.executables())
+        return ",".join(sorted(excluded)).encode()
+
+    @staticmethod
+    def recorded(folder: Path) -> set[str]:
+        """List host names with receipts, including hosts excluded from upgrades."""
+        return {name for name in _HOSTS if (folder / f"{name}.json").exists()}
 
     def preferences(self) -> bytes | None:
         """Encode deliberate exclusions; discovery leaves preferences alone."""
@@ -226,9 +211,18 @@ class MachineScope:
         """Report missing or incompatible proxy before provisioning the service."""
         try:
             _ProxyProfile.require_proxy()
+            _ProxyProfile().snapshot()
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             return f"blocked ({exc})"
         return ""
+
+    @staticmethod
+    def install_profile() -> Callable[[], None]:
+        """Install the profile and return an inverse limited to our writes."""
+        profile = _ProxyProfile()
+        before = profile.snapshot()
+        MachineScope.profile("install")
+        return partial(profile.restore, before, profile.snapshot())
 
     @staticmethod
     def profile(action: str, worktree: Path | None = None) -> None:
@@ -295,6 +289,27 @@ class _ProxyProfile:
         self._path = Path.home() / ".punt-labs/mcp-proxy" / f"{name}.toml"
         self._backup = self._path.with_suffix(".previous")
         return self
+
+    def snapshot(self) -> tuple[bytes | None, bytes | None]:
+        """Capture managed content only, refusing links and unowned files."""
+        if self._path.parent.exists():
+            self._directory("check")
+        return self._owned(self._path), self._owned(self._backup)
+
+    def restore(
+        self,
+        before: tuple[bytes | None, bytes | None],
+        installed: tuple[bytes | None, bytes | None],
+    ) -> None:
+        """Restore both files without replacing changes made after installation."""
+        if self.snapshot() != installed:
+            msg = f"Rollback incomplete: profile changed; inspect {self._path}"
+            raise RuntimeError(msg)
+        self._restore(before[0])
+        if before[1] is None:
+            self._backup.unlink(missing_ok=True)
+        else:
+            MachineScope.write(self._backup, before[1])
 
     def apply(self, action: str) -> None:
         """Run a machine operation and report failures without exposing secrets."""

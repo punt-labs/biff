@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version as pkg_version
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,8 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.cli.admin import AdminCommands
-from biff.cli.install import Host, PluginAdapter
+from biff.wire.process_run import ProcessRun
+from tests.test_harness_install import Hosts
 
 VERSIONS = {
     "claude": "2.1.353 (Claude Code)",
@@ -37,14 +39,28 @@ def binary(path: Path, version: str, help_text: str = "") -> None:
     path.chmod(0o700)
 
 
+@pytest.fixture
+def managers(home: Path, monkeypatch: pytest.MonkeyPatch) -> Hosts:
+    hosts = Hosts(pkg_version("punt-biff-claude-code"))
+    monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+
+    def run(self: ProcessRun) -> str:
+        path = Path(self._argv[0])
+        assert path.parent == home
+        assert self._stdin == ""
+        name = "claude" if path.name == "custom" else path.name
+        return hosts.run((name, *self._argv[1:]))
+
+    def healthy(_user: str | None, *, claude: bool) -> None:
+        assert claude == ("claude" in hosts.installed)
+
+    monkeypatch.setattr(ProcessRun, "require_text", run)
+    monkeypatch.setattr(AdminCommands, "diagnose", healthy)
+    return hosts
+
+
 @pytest.mark.parametrize("mask", range(16))
-def test_exact_selection(
-    home: Path, mask: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    adapter = PluginAdapter("install", lambda _: "", lambda _, _s: pytest.fail())
-    monkeypatch.setattr(
-        AdminCommands, "plugin_adapters", lambda: dict.fromkeys(VERSIONS, adapter)
-    )
+def test_exact_selection(home: Path, mask: int, managers: Hosts) -> None:
     names = [name for i, name in enumerate(VERSIONS) if mask & (1 << i)]
     for name, version in VERSIONS.items():
         binary(home / name, version, "pi - AI coding assistant with read, bash")
@@ -55,6 +71,7 @@ def test_exact_selection(
     )
     assert result.exit_code == 0, result.output
     assert f"Selected plugins: {selection}\n" in result.output
+    assert not managers.mutations
     assert not (home / "actions").exists()
     assert not (home / ".punt-labs").exists()
 
@@ -99,41 +116,34 @@ def test_cli_overrides_invalid_env(home: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.parametrize("mask", range(16))
-def test_apply_selected_adapters(
-    home: Path, monkeypatch: pytest.MonkeyPatch, mask: int
-) -> None:
+def test_apply_selected_adapters(home: Path, managers: Hosts, mask: int) -> None:
     names = [name for i, name in enumerate(VERSIONS) if mask & (1 << i)]
-    calls: list[str] = []
-
-    def apply(host: Host, stdin: str | None) -> None:
-        assert stdin == ""
-        assert host.executable == str(home / host.name)
-        calls.append(host.name)
-
-    adapter = PluginAdapter("install", lambda _: "", apply)
-    monkeypatch.setattr(
-        AdminCommands, "plugin_adapters", lambda: dict.fromkeys(VERSIONS, adapter)
-    )
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
     for name, version in VERSIONS.items():
         binary(home / name, version, "pi - AI coding assistant")
     selection = ",".join(names) or "none"
     for flags in (["--plugins", selection], []):
-        calls.clear()
+        previous = managers.mutations.copy()
         result = CliRunner().invoke(app, ["install", "--non-interactive", *flags])
         assert result.exit_code == 0, result.output
-        assert calls == names
+        assert list(managers.installed) == names
+        if not flags:
+            assert managers.mutations == previous
 
 
-@pytest.mark.parametrize("reason", ["blocked", "unauthenticated", "skipped"])
-def test_adapter_refusal(
-    home: Path, monkeypatch: pytest.MonkeyPatch, reason: str
-) -> None:
+@pytest.mark.parametrize("reason", ["blocked", "unauthenticated", "local"])
+def test_adapter_refusal(home: Path, managers: Hosts, reason: str) -> None:
     binary(home / "devin", VERSIONS["devin"])
-    adapter = PluginAdapter("install", lambda _: reason, lambda _, _s: pytest.fail())
-    monkeypatch.setattr(AdminCommands, "plugin_adapters", lambda: {"devin": adapter})
+    if reason == "unauthenticated":
+        managers.auth = "Not logged in"
+    else:
+        managers.installed["devin"] = (
+            "biff (blocked)" if reason == "blocked" else "biff (unknown)"
+        )
     result = CliRunner().invoke(app, ["install", "--plugins", "devin"])
     assert result.exit_code == 1
-    assert f"devin: {reason}" in result.output
+    assert reason in result.output
+    assert not managers.mutations
     assert not (home / ".punt-labs").exists()
 
 
@@ -188,19 +198,21 @@ def test_no_substitution(home: Path) -> None:
     assert not (home / ".punt-labs").exists()
 
 
-def test_manual_host_stops_before_claude(home: Path) -> None:
+def test_logged_out_host_stops_before_claude(home: Path, managers: Hosts) -> None:
+    managers.auth = "Not logged in"
     binary(home / "claude", VERSIONS["claude"])
     binary(home / "devin", VERSIONS["devin"])
     binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
     result = CliRunner().invoke(app, ["install", "--plugins", "claude,devin"])
     assert result.exit_code == 1
-    assert "devin: manual" in result.output
+    assert "unauthenticated" in result.output
+    assert not managers.mutations
     assert not (home / ".punt-labs").exists()
     assert not (home / "actions").exists()
 
 
 def test_override_and_saved_exclusions(
-    home: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, monkeypatch: pytest.MonkeyPatch, managers: Hosts
 ) -> None:
     binary(home / "claude", "unrelated")
     binary(home / "custom", VERSIONS["claude"])
@@ -214,9 +226,7 @@ def test_override_and_saved_exclusions(
     assert not (home / "actions").exists()
     result = runner.invoke(app, ["install", "--plugins", "claude", "--non-interactive"])
     assert result.exit_code == 0, result.output
-    assert (
-        "plugin install biff@punt-labs --scope user" in (home / "actions").read_text()
-    )
+    assert "claude plugin install biff@punt-labs --scope user" in managers.mutations
     assert (home / ".punt-labs/mcp-proxy/biff.toml").exists()
     assert (
         "Selected plugins: claude"

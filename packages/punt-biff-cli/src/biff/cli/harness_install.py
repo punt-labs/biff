@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import Self, final
@@ -15,6 +16,7 @@ from pydantic import JsonValue, TypeAdapter
 
 from biff.wire.atomic_file import AtomicFile
 from biff.wire.process_run import ProcessRun
+from biff.wire.supervision.runner import Supervisor
 
 __all__ = ["HarnessInstall"]
 
@@ -66,28 +68,30 @@ class _Pi:
 class _Native:
     """One user-scoped package and its receipt, independent of the shared service."""
 
-    __slots__ = ("_name", "_receipt", "_target")
+    __slots__ = ("_executable", "_name", "_receipt", "_target")
 
     _name: str
+    _executable: str
     _target: str
     _receipt: Path
 
-    def __new__(cls, name: str, target: str) -> Self:
+    def __new__(cls, name: str, target: str, executable: str) -> Self:
         self = super().__new__(cls)
         self._name = name
+        self._executable = executable
         self._target = target
         self._receipt = Path.home() / ".punt-labs/biff/plugins" / f"{name}.json"
         return self
 
     def run(self, *args: str) -> str:
         """Avoid inheriting the caller's project scope or interactive input."""
-        argv = (self._name, *args)
+        argv = (self._executable, *args)
         try:
             return ProcessRun(
                 argv, timeout=120, cwd=Path.home(), stdin=""
             ).require_text()
         except (OSError, subprocess.SubprocessError) as exc:
-            raise RuntimeError(f"Failed: {' '.join(argv)}: {exc}") from exc
+            raise RuntimeError(f"{self._name}: failed {' '.join(argv)}: {exc}") from exc
 
     def _list(self, *args: str) -> list[dict[str, object]]:
         try:
@@ -200,8 +204,14 @@ class _Native:
 
     def owned(self) -> str:
         """Match only receipts written for this package and user scope."""
-        if not self._receipt.exists():
+        if self._receipt.parent.is_symlink():
+            raise RuntimeError(f"Unsafe receipt directory: {self._receipt.parent}")
+        try:
+            info = self._receipt.lstat()
+        except FileNotFoundError:
             return ""
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            raise RuntimeError(f"Unsafe receipt: {self._receipt}")
         data = TypeAdapter(dict[str, str]).validate_json(self._receipt.read_bytes())
         target = data.get("target", "")
         if data != {"host": self._name, "target": target} or not target:
@@ -249,8 +259,9 @@ class _Native:
             self.marketplace()
         if self._name == "opencode":
             self._opencode()
+        owned = self.owned()
         current = self.current()
-        if current and current not in (self._target, self.owned()):
+        if current and current not in (self._target, owned):
             raise RuntimeError(f"{self._name}: preserve user installation {current}")
 
     def verify(self) -> None:
@@ -278,19 +289,26 @@ class _Native:
         undo.append(partial(self.restore, before, owned))
         self.add(self._target, update=bool(before))
         if self._name == "claude" and not before:
-            installed = _Native(self._name, self.current())
+            installed = _Native(self._name, self.current(), self._executable)
             undo[-1] = partial(installed.restore, before, owned)
         self.verify()
         self.record(self._target)
 
-    def remove(self, undo: list[Callable[[], None]]) -> None:
-        """Remove only the exact package recorded in this host's receipt."""
+    def removal_state(self) -> tuple[str, str]:
+        """Refuse changes to a host whose package differs from the receipt."""
         owned = self.owned()
         if not owned:
-            return
+            return "", ""
         before = self.current()
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
+        return before, owned
+
+    def remove(self, undo: list[Callable[[], None]]) -> None:
+        """Remove only the exact package recorded in this host's receipt."""
+        before, owned = self.removal_state()
+        if not owned:
+            return
         undo.append(partial(self.restore, before, owned))
         if before:
             self.discard(before)
@@ -310,7 +328,12 @@ class HarnessInstall:
     _undo: list[Callable[[], None]]
 
     def __new__(
-        cls, selected: tuple[str, ...], *, version: str, claude_version: str
+        cls,
+        selected: tuple[str, ...],
+        *,
+        version: str,
+        claude_version: str,
+        executables: Mapping[str, str] | None = None,
     ) -> Self:
         """Pin npm packages to Biff and Claude to its independent release."""
         targets = {
@@ -321,12 +344,21 @@ class HarnessInstall:
         }
         if set(selected).difference(targets):
             raise RuntimeError(f"Unknown plugin selection: {selected}")
+        if len(set(selected)) != len(selected):
+            raise RuntimeError(f"Duplicate plugin selection: {selected}")
         if not all(re.fullmatch(_VERSION, v) for v in (version, claude_version)):
             raise RuntimeError("Expected explicit Biff and Claude release versions")
         self = super().__new__(cls)
-        self._hosts = tuple(_Native(n, targets[n]) for n in dict.fromkeys(selected))
+        paths = {n: n for n in selected} if executables is None else executables
+        self._hosts = tuple(_Native(n, targets[n], paths[n]) for n in selected)
         self._undo = []
         return self
+
+    @staticmethod
+    def remove_legacy_claude(executable: str) -> bool:
+        """Return whether removal of a pre-receipt user plugin failed."""
+        args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
+        return Supervisor.run_visible(*args) != 0
 
     def preflight(self) -> None:
         """Check every host before changing any host."""
@@ -344,6 +376,8 @@ class HarnessInstall:
 
     def remove(self) -> None:
         """Remove only selected installations with matching ownership records."""
+        for host in self._hosts:
+            host.removal_state()
         self._apply(remove=True)
 
     def _apply(self, *, remove: bool) -> None:

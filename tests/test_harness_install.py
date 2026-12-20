@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from importlib.metadata import version as pkg_version
 from pathlib import Path
 
 import pytest
@@ -16,12 +18,39 @@ PI = "npm:@punt-labs/biff-pi@1.2.3"
 OC = "@punt-labs/biff-opencode@1.2.3"
 
 
+def stub_current_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simulate a current user installation for machine filesystem tests."""
+    hosts = Hosts()
+    hosts.market = True
+    hosts.installed["claude"] = pkg_version("punt-biff-claude-code")
+
+    def run(
+        cmd: tuple[str, ...], **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        if cmd[0] == "mcp-proxy":
+            output = "mcp-proxy 0.7.0"
+        elif cmd[0] != "/usr/bin/claude":
+            raise AssertionError(f"unexpected subprocess call: {cmd!r}")
+        elif cmd[1] == "--version":
+            output = "2.1.353 (Claude Code)"
+        else:
+            output = hosts.run(("claude", *cmd[1:]))
+        return subprocess.CompletedProcess(cmd, 0, stdout=output)
+
+    def healthy(_self: object) -> int:
+        return 0
+
+    monkeypatch.setattr("subprocess.run", run)
+    monkeypatch.setattr("biff.cli.admin.DaemonDiagnostics.run", healthy)
+
+
 def installer(*names: str) -> HarnessInstall:
     return HarnessInstall(names, version="1.2.3", claude_version="4.5.6")
 
 
 class Hosts:
-    def __init__(self) -> None:
+    def __init__(self, claude_version: str = "4.5.6") -> None:
+        self.claude_version = claude_version
         self.installed: dict[str, str] = {}
         self.market = False
         self.auth = "Logged in as tester"
@@ -70,7 +99,7 @@ class Hosts:
             if host == "pi":
                 self.package.unlink(missing_ok=True)
         elif host == "claude":
-            self.installed[host] = "4.5.6"
+            self.installed[host] = self.claude_version
         elif host == "devin":
             self.installed[host] = "biff (local)"
         else:
@@ -338,3 +367,18 @@ def test_failed_remove_restores_receipts(hosts: Hosts) -> None:
     hosts.fail = ""
     installer(*HOSTS).remove()
     assert not hosts.installed
+
+
+def test_removal_preflight_before_first_mutation(hosts: Hosts) -> None:
+    installer("claude", "pi").install()
+    hosts.mutations.clear()
+    hosts.installed["pi"] = "npm:@punt-labs/biff-pi@9.9.9"
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        installer("claude", "pi").remove()
+    assert hosts.mutations == []
+
+
+def test_duplicate_native_request(hosts: Hosts) -> None:
+    with pytest.raises(RuntimeError, match="Duplicate"):
+        installer("devin", "devin").install()
+    assert not hosts.mutations
