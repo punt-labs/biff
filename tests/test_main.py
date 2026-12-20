@@ -734,6 +734,15 @@ class TestNatsErrorStaysOffTerminal:
         assert len(file_text.splitlines()) == 1
 
 
+def _plugin_ok(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    if cmd[0] not in {"/usr/bin/claude", "mcp-proxy"}:
+        raise AssertionError(f"unexpected subprocess call: {cmd!r}")
+    version = (
+        "2.1.353 (Claude Code)" if cmd[0] == "/usr/bin/claude" else "mcp-proxy 0.7.0"
+    )
+    return subprocess.CompletedProcess(cmd, 0, stdout=version)
+
+
 class TestInstallProvisionsHome:
     """``install`` creates the home tree (FS-8) and keeps existing data."""
 
@@ -744,14 +753,9 @@ class TestInstallProvisionsHome:
         def which(_cmd: str) -> str | None:
             return "/usr/bin/claude" if claude else None
 
-        def plugin_ok(
-            cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
-
         monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
         monkeypatch.setattr("shutil.which", which)
-        monkeypatch.setattr("subprocess.run", plugin_ok)
+        monkeypatch.setattr("subprocess.run", _plugin_ok)
         result = runner.invoke(app, ["install"])
         assert result.exit_code == 0, result.output
 
@@ -788,6 +792,7 @@ class TestInstallProvisionsHome:
         home = tmp_path / ".punt-labs" / "biff"
         home.mkdir(parents=True)
         (home / "unread").symlink_to(elsewhere)
+        monkeypatch.setenv("PATH", str(tmp_path))
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
         result = runner.invoke(app, ["install"])
         assert result.exit_code == 1
@@ -857,14 +862,9 @@ class TestInstallWritesNoGuide:
         def has_claude(_cmd: str) -> str | None:
             return "/usr/bin/claude"
 
-        def plugin_ok(
-            cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
-
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
         monkeypatch.setattr("shutil.which", has_claude)
-        monkeypatch.setattr("subprocess.run", plugin_ok)
+        monkeypatch.setattr("subprocess.run", _plugin_ok)
 
         result = runner.invoke(app, ["install"])
 
@@ -930,19 +930,12 @@ class TestInstallLeavesRepoAlone:
         def has_claude(_cmd: str) -> str | None:
             return "/usr/bin/claude"
 
-        def plugin_ok(
-            cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
-            if cmd[0] not in {"/usr/bin/claude", "mcp-proxy"}:
-                raise AssertionError(f"unexpected subprocess call: {cmd!r}")
-            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
-
         def repo_root(_start: Path | None = None) -> Path:
             return repo
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
         monkeypatch.setattr("shutil.which", has_claude)
-        monkeypatch.setattr("subprocess.run", plugin_ok)
+        monkeypatch.setattr("subprocess.run", _plugin_ok)
         monkeypatch.setattr("biff.cli.admin.find_git_root", repo_root)
 
         result = runner.invoke(app, ["install"])

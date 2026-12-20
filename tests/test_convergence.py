@@ -126,6 +126,8 @@ def _run_install(
     def plugin_ok(
         cmd: list[str], **_kwargs: object
     ) -> subprocess.CompletedProcess[str]:
+        if cmd[0] == "/usr/bin/claude" and cmd[1] == "--version":
+            return subprocess.CompletedProcess(cmd, 0, stdout="2.1.353 (Claude Code)")
         return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
 
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
