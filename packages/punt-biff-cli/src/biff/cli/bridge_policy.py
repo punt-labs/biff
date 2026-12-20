@@ -1,0 +1,171 @@
+"""Resolve packaged bridge requirements and prove caller routing through biffd."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tomllib
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Self
+from uuid import uuid4
+
+import typer
+from pydantic import AliasPath, BaseModel, ConfigDict, Field
+
+from biff.cli.proxy_install import ProxyInstaller
+from biff.wire.process_run import ProcessRun
+
+__all__ = ["BridgePlan"]
+
+_FLOOR = (0, 7, 0)
+_PROFILE = {
+    "auth": "challenge-response",
+    "transport": "websocket",
+    "hooks": "http",
+    "harness": "claude",
+}
+
+
+class _Policy(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    direct: list[str]
+    minimum: str | dict[str, str]
+    profile_schema: int = Field(alias="schema")
+    capabilities: list[str]
+    offline: bool
+    devin_cloud: bool
+
+    def needs_bridge(self, host: str) -> bool:
+        return host == "claude" or (host != "pi" and host not in self.direct)
+
+    def check_profile(self) -> None:
+        with Path(__file__).with_name("biff.toml").open("rb") as stream:
+            profile = tomllib.load(stream)["biff"]
+        if self.profile_schema != 1 or profile.get("version") != 1:
+            msg = "incompatible-schema: install a Biff profile with version 1"
+            raise ValueError(msg)
+        missing = set(_PROFILE.values()).difference(self.capabilities)
+        required = {**_PROFILE, "discovery": "run-directory"}
+        missing.update(v for k, v in required.items() if profile.get(k) != v)
+        if missing:
+            msg = f"missing-capability: Biff requires {', '.join(sorted(missing))}"
+            raise ValueError(msg)
+
+    def floor(self, hosts: tuple[str, ...]) -> tuple[int, ...]:
+        minimum = self.minimum
+        versions = (
+            [minimum]
+            if isinstance(minimum, str)
+            else [minimum[name] for name in hosts if name in minimum]
+        )
+        return max([_FLOOR, *map(self._numeric, versions)])
+
+    @staticmethod
+    def _numeric(version: str) -> tuple[int, ...]:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            msg = f"invalid mcp-proxy minimum: {version}"
+            raise ValueError(msg)
+        return tuple(map(int, version.split(".")))
+
+
+class _Caller(BaseModel):
+    session_id: str
+    agent_id: str
+
+
+class _Reply(BaseModel):
+    caller: _Caller = Field(
+        validation_alias=AliasPath("hookSpecificOutput", "updatedInput", "_caller")
+    )
+
+    @classmethod
+    def probe(cls, session: str) -> str:
+        """Use the live worker's PID as the simulated harness run."""
+        pid = str(os.getpid())
+        env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": pid}
+        payload = {
+            "session_id": session,
+            "cwd": str(Path.cwd()),
+            "hook_event_name": "PreToolUse",
+            "tool_name": "mcp__tty__who",
+            "tool_input": {},
+        }
+        command = (
+            "mcp-proxy",
+            "--config",
+            "biff",
+            "--profile-version",
+            "1",
+            "--hook",
+            "pre-tool-stamp",
+        )
+        run = ProcessRun(command, timeout=10, stdin=json.dumps(payload), env=env)
+        try:
+            observed = cls.model_validate_json(run.require_text()).caller
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            msg = "no-bridge: attribution failed; check biff daemon status and profile"
+            raise ValueError(msg) from exc
+        if observed != _Caller(session_id=session, agent_id=pid):
+            msg = f"attribution mismatch: expected {session}/{pid}, got {observed}"
+            raise ValueError(msg)
+        return observed.model_dump_json()
+
+
+@dataclass(frozen=True, slots=True)
+class BridgePlan:
+    """Keep the selected hosts and their shared proxy requirements together."""
+
+    bridges: tuple[str, ...]
+    devin_cloud: bool
+    _policy: _Policy
+
+    @classmethod
+    def resolve(cls, selected: tuple[str, ...]) -> Self:
+        """Select bridges using only the policy shipped with the CLI."""
+        resource = Path(__file__).with_name("bridge_policy.json")
+        policy = _Policy.model_validate_json(resource.read_bytes())
+        hosts = tuple(filter(policy.needs_bridge, selected))
+        return cls(hosts, policy.devin_cloud, policy)
+
+    def preflight(self) -> None:
+        """Validate the profile and installed binary before any provisioning."""
+        if not self.bridges:
+            return
+        self._policy.check_profile()
+        floor = self._policy.floor(self.bridges)
+        if shutil.which("mcp-proxy"):
+            self._check_version(floor)
+        elif self._policy.offline:
+            msg = "no-bridge: install mcp-proxy before running offline"
+            raise ValueError(msg)
+        else:
+            ProxyInstaller.preflight()
+
+    @staticmethod
+    def _check_version(floor: tuple[int, ...]) -> None:
+        run = ProcessRun(("mcp-proxy", "--version"), timeout=5, stdin="")
+        result = run.capture_text()
+        match = re.fullmatch(r"mcp-proxy v?(\d+)\.(\d+)\.(\d+)", result.stdout.strip())
+        if result.returncode or not match or tuple(map(int, match.groups())) < floor:
+            minimum = ".".join(map(str, floor))
+            msg = (
+                f"proxy-too-old: install mcp-proxy >= {minimum} with profile version 1"
+            )
+            raise ValueError(msg)
+
+    def verify(self) -> None:
+        """Verify the provisioned command and two independent concurrent callers."""
+        if not self.bridges:
+            return
+        self._check_version(self._policy.floor(self.bridges))
+        for host in self.bridges:
+            sessions = (str(uuid4()), str(uuid4()))
+            with ProcessPoolExecutor(max_workers=2, max_tasks_per_child=1) as pool:
+                replies = tuple(pool.map(_Reply.probe, sessions))
+            typer.echo(f"{host} attribution: {' '.join(replies)}")

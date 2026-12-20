@@ -349,6 +349,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-cli/src/biff/cli/bridge_policy.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-cli/src/biff/cli/daemon.py": {
     "efferent_coupling": 10.0,
     "public_names": 4.0,
