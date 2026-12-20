@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import stat
 import subprocess
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import Self, final
 
 import typer
@@ -20,10 +23,195 @@ from biff.wire.process_run import ProcessRun
 
 __all__ = ["MachineScope"]
 
+_HOSTS = {
+    "claude": (r"(\d+\.\d+\.\d+) \(Claude Code\)", 2),
+    "devin": (r"devin v?(\d+\.\d+\.\d+)(?: \([0-9a-f]+\))?", 3000),
+    "pi": (r"(\d+\.\d+\.\d+)", 1),
+    "opencode": (r"opencode v?(\d+\.\d+\.\d+)", 2),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Host:
+    """A resolved executable and its observed version or reason for exclusion."""
+
+    name: str
+    executable: str = ""
+    version: str = ""
+    reason: str = ""
+
+    @classmethod
+    def detect(cls, name: str) -> Self:
+        """Probe only the configured executable, isolated from project and user data."""
+        command = os.environ.get(f"BIFF_{name.upper()}_BIN", name)
+        binary = shutil.which(command)
+        if not binary:
+            return cls(name, reason="missing")
+        try:
+            return cls(name, str(Path(binary).absolute()))._identify()
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return cls(name, binary, reason="ineligible (probe failed)")
+
+    def _probe(self, *args: str) -> str:
+        with TemporaryDirectory() as home:
+            env = {
+                "HOME": home,
+                "PATH": os.environ.get("PATH", os.defpath),
+                "PI_OFFLINE": "1",
+            }
+            result = ProcessRun(
+                (self.executable, *args), timeout=5, cwd=Path(home), stdin="", env=env
+            ).capture_text()
+            if result.returncode:
+                raise ValueError
+            return result.stdout.strip()
+
+    def _identify(self) -> Self:
+        pattern, _ = _HOSTS[self.name]
+        match = re.fullmatch(pattern, self._probe("--version"))
+        if not match or not self._identity_confirmed():
+            return type(self)(
+                self.name, self.executable, reason="ineligible (identity)"
+            )
+        return self._versioned(match[1])
+
+    def _versioned(self, version: str) -> Self:
+        _, minimum = _HOSTS[self.name]
+        reason = "unsupported" if int(version.split(".")[0]) < minimum else ""
+        return type(self)(self.name, self.executable, version, reason)
+
+    def _identity_confirmed(self) -> bool:
+        if self.name != "pi":
+            return True
+        help_text = self._probe("--help", "--no-extensions", "--no-approve")
+        return "pi - AI coding assistant" in help_text
+
+    def run(self, *args: str, stdin: str | None) -> int:
+        """Run the selected executable with the adapter's arguments and input."""
+        return ProcessRun(
+            (self.executable, *args), timeout=120, stdin=stdin
+        ).exit_status()
+
+
+@dataclass(frozen=True, slots=True)
+class PluginAdapter:
+    """Check prerequisites without writing; install using the exact probed binary."""
+
+    description: str
+    preflight: Callable[[Host], str]
+    install: Callable[[Host, str | None], None]
+
+
+@dataclass(frozen=True, slots=True)
+class InstallPlan:
+    """Resolve the entire request before permitting any installation step."""
+
+    hosts: tuple[Host, ...]
+    adapters: Mapping[str, PluginAdapter]
+    explicit: bool
+
+    @classmethod
+    def select(
+        cls, plugins: str | None, adapters: Mapping[str, PluginAdapter], saved: Path
+    ) -> Self:
+        """Select named hosts, or discover hosts outside the saved exclusions."""
+        if plugins is None:
+            names = _HOSTS.keys() - cls._excluded(saved)
+        else:
+            names = cls._parse(plugins)
+            cls._check_path(saved)
+        return cls(cls._discover(names), adapters, plugins is not None)
+
+    @staticmethod
+    def _discover(names: set[str]) -> tuple[Host, ...]:
+        return tuple(
+            Host.detect(n) if n in names else Host(n, reason="skipped") for n in _HOSTS
+        )
+
+    @staticmethod
+    def _parse(value: str) -> set[str]:
+        if value == "none":
+            return set()
+        names = set(map(str.strip, value.split(",")))
+        unknown = names - _HOSTS.keys()
+        if unknown:
+            msg = f"Unknown plugin: {sorted(unknown)!r}"
+            raise ValueError(msg)
+        return names
+
+    @classmethod
+    def _excluded(cls, saved: Path) -> set[str]:
+        cls._check_path(saved)
+        try:
+            return cls._parse(saved.read_text().strip())
+        except FileNotFoundError:
+            return set()
+
+    @staticmethod
+    def _check_path(saved: Path) -> None:
+        if any(p.is_symlink() for p in (saved.parent.parent, saved.parent, saved)):
+            msg = f"unsafe symlinked plugin preferences: {saved}"
+            raise OSError(msg)
+        InstallPlan._check_file(saved)
+
+    @staticmethod
+    def _check_file(saved: Path) -> None:
+        try:
+            info = saved.lstat()
+        except FileNotFoundError:
+            return
+        if not all((stat.S_ISREG(info.st_mode), info.st_uid == os.getuid())):
+            msg = f"unsafe plugin preferences: {saved}"
+            raise OSError(msg)
+
+    def selected(self) -> tuple[Host, ...]:
+        """Return eligible hosts in stable order, including manual installations."""
+        return tuple(host for host in self.hosts if not host.reason)
+
+    def assess(self, host: Host) -> tuple[str, bool]:
+        """Return a printable action and whether the entire request must stop."""
+        if host.reason:
+            return host.reason, self.explicit and host.reason != "skipped"
+        return self._preflight(host)
+
+    def _preflight(self, host: Host) -> tuple[str, bool]:
+        adapter = self.adapters.get(host.name)
+        if adapter is None:
+            return "manual (no adapter)", True
+        refusal = adapter.preflight(host)
+        return refusal or adapter.description, bool(refusal)
+
+    def preferences(self) -> bytes | None:
+        """Encode deliberate exclusions; discovery leaves preferences alone."""
+        if not self.explicit:
+            return None
+        return (self._exclusions() or "none").encode()
+
+    def _exclusions(self) -> str:
+        """Serialize only deliberate exclusions, never failed probes."""
+        return ",".join(h.name for h in self.hosts if h.reason == "skipped")
+
 
 @final
 class MachineScope:
     """What install and uninstall do for the machine apart from the plugin."""
+
+    @staticmethod
+    def write(path: Path, content: bytes) -> None:
+        """Replace a private file atomically in its provisioned directory."""
+        with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as staged:
+            staged.write(content)
+            staged.close()
+            Path(staged.name).replace(path)
+
+    @staticmethod
+    def proxy_check(_host: Host) -> str:
+        """Report missing or incompatible proxy before provisioning the service."""
+        try:
+            _ProxyProfile.require_proxy()
+        except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            return f"blocked ({exc})"
+        return ""
 
     @staticmethod
     def profile(action: str, worktree: Path | None = None) -> None:
@@ -44,6 +232,8 @@ class MachineScope:
             typer.Exit: The home tree could not be created.
         """
         try:
+            # parents=True on biff alone would create this with the ambient umask.
+            (Path.home() / ".punt-labs").mkdir(mode=0o700, parents=True, exist_ok=True)
             _stdlib.provision_home()
         except (OSError, RuntimeError) as exc:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
@@ -108,7 +298,7 @@ class _ProxyProfile:
         self._directory(action)
         old = self._owned(self._path)
         backup = self._owned(self._backup)
-        self._require_proxy()
+        self.require_proxy()
         if action == "check":
             self._check_permissions(backup)
             self._validate()
@@ -173,11 +363,11 @@ class _ProxyProfile:
         self._replace(old, new)
 
     def _replace(self, old: bytes | None, new: bytes) -> None:
-        self._write(self._path, new)
+        MachineScope.write(self._path, new)
         try:
             self._validate()
             if old is not None:
-                self._write(self._backup, old)
+                MachineScope.write(self._backup, old)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             self._restore(old)
             raise
@@ -186,7 +376,7 @@ class _ProxyProfile:
         if old is None:
             self._path.unlink()
         else:
-            self._write(self._path, old)
+            MachineScope.write(self._path, old)
 
     @staticmethod
     def _owned(path: Path) -> bytes | None:
@@ -208,14 +398,8 @@ class _ProxyProfile:
         raise ValueError(msg)
 
     @staticmethod
-    def _write(path: Path, content: bytes) -> None:
-        with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as staged:
-            staged.write(content)
-            staged.close()
-            Path(staged.name).replace(path)
-
-    @staticmethod
-    def _require_proxy() -> None:
+    def require_proxy() -> None:
+        """Require a proxy supporting version one profiles."""
         result = ProcessRun(("mcp-proxy", "--version"), timeout=5).capture_text()
         if result.returncode or not _ProxyProfile._compatible(result.stdout.strip()):
             msg = "requires mcp-proxy >= 0.7.0 with profile version 1"

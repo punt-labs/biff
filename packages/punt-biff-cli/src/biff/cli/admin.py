@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+from dataclasses import dataclass
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import final
@@ -12,7 +14,7 @@ import typer
 from biff.claude_code.statusline import install, run_statusline, uninstall
 from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.enablement_report import EnablementReport
-from biff.cli.install import MachineScope
+from biff.cli.install import Host, InstallPlan, MachineScope, PluginAdapter
 from biff.cli.runtime import CliInvocation
 from biff.commands.doctor import installed_plugin_version
 from biff.commands.git_hooks import remove_git_hooks
@@ -21,6 +23,70 @@ from biff.wire.marker_paths import Scope
 from biff.wire.supervision.runner import Supervisor
 
 _PLUGIN_ID = "biff@punt-labs"
+
+
+@dataclass(frozen=True, slots=True)
+class _BiffInstall:
+    """Apply a validated host selection at machine scope only."""
+
+    plan: InstallPlan
+    saved: Path
+
+    @staticmethod
+    def claude(host: Host, stdin: str | None) -> None:
+        """Install the proxy profile and Claude Code's user plugin."""
+        MachineScope.profile("install")
+        if host.run("plugin", "install", _PLUGIN_ID, "--scope", "user", stdin=stdin):
+            typer.echo(
+                "Claude plugin failed; retry biff install --plugins claude.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        typer.echo("Installed. Restart Claude Code to activate.")
+
+    def apply(self, *, dry_run: bool, stdin: str | None) -> None:
+        """Show the plan and reject unmet requirements before provisioning."""
+        if self._preview():
+            typer.echo(
+                "Cannot apply plan. Resolve the reported issues or select a subset.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        if dry_run:
+            return
+        failed = MachineScope.provision()
+        self._plugins(stdin)
+        self._finish(failed=failed)
+
+    def _plugins(self, stdin: str | None) -> None:
+        for host in self.plan.selected():
+            self.plan.adapters[host.name].install(host, stdin)
+        if not self.plan.selected():
+            typer.echo("Installed (CLI-only).")
+
+    def _finish(self, *, failed: bool) -> None:
+        if failed:
+            raise typer.Exit(code=1)
+        preferences = self.plan.preferences()
+        if preferences is not None:
+            MachineScope.write(self.saved, preferences)
+
+    def _preview(self) -> bool:
+        names = ",".join(h.name for h in self.plan.selected())
+        typer.echo(
+            "Plan: provision Biff home and biffd service.\n"
+            f"Selected plugins: {names or 'none'}"
+        )
+        return self._check_hosts()
+
+    def _check_hosts(self) -> bool:
+        refusals = [self._refused(host) for host in self.plan.hosts]
+        return any(refusals)
+
+    def _refused(self, host: Host) -> bool:
+        action, refused = self.plan.assess(host)
+        typer.echo(f"{host.name}: {action} {host.version}".rstrip())
+        return refused
 
 
 @final
@@ -104,48 +170,36 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin() -> None:
-        """Install biff via the punt-labs marketplace (machine scope)."""
-        # A failed service install must not strand the plugin: nothing uses biffd yet.
-        service_failed = MachineScope.provision()
+    def install_plugin(
+        plugins: str | None, *, dry_run: bool, stdin: str | None
+    ) -> None:
+        """Install Biff for the selected local hosts."""
+        saved = Path.home() / ".punt-labs/biff/excluded-plugins"
+        try:
+            plan = InstallPlan.select(plugins, AdminCommands.plugin_adapters(), saved)
+            _BiffInstall(plan, saved).apply(dry_run=dry_run, stdin=stdin)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            typer.echo(f"Biff install: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
 
-        claude = shutil.which("claude")
-        if not claude:
-            # CLI-only install is a SUCCESS, not a partial failure: the biff CLI
-            # and MCP server are installed; only the Claude Code plugin is skipped
-            # (install-cli-only.md, matching install.sh's --no-plugin path). No
-            # "restart Claude Code" line — there's no plugin.
-            typer.echo(
-                "Installed (CLI-only). Claude Code not found; plugin step skipped."
+    @staticmethod
+    def plugin_adapters() -> dict[str, PluginAdapter]:
+        """Return the native installers available to the machine install command."""
+        return {
+            "claude": PluginAdapter(
+                "install proxy profile and marketplace plugin (user)",
+                MachineScope.proxy_check,
+                _BiffInstall.claude,
             )
-            raise typer.Exit(code=int(service_failed))
-
-        MachineScope.profile("install")
-        code = Supervisor.run_visible(
-            claude, "plugin", "install", _PLUGIN_ID, "--scope", "user"
-        )
-        # Bitwise or: a claude killed by a signal has a negative return code.
-        if code | service_failed:
-            raise typer.Exit(code=1)
-        typer.echo("Installed. Restart Claude Code to activate.")
+        }
 
     @staticmethod
     def uninstall_plugin() -> None:
         """Remove the plugin and this clone's git hooks."""
-        plugin_failed = False
         claude = shutil.which("claude")
-        if claude:
-            uninstall_args = (
-                claude,
-                "plugin",
-                "uninstall",
-                _PLUGIN_ID,
-                "--scope",
-                "user",
-            )
-            plugin_failed = Supervisor.run_visible(*uninstall_args) != 0
-        else:
-            typer.echo("claude CLI not found; skipping plugin uninstall.")
+        plugin_failed = AdminCommands._remove_plugin(claude)
 
         # Per-clone git hooks (deployed by `biff enable --scope project`) are
         # local machinery, so uninstall removes them for this clone. The committed
@@ -167,6 +221,14 @@ class AdminCommands:
             )
         else:
             typer.echo("Uninstalled.")
+
+    @staticmethod
+    def _remove_plugin(claude: str | None) -> bool:
+        if not claude:
+            typer.echo("claude CLI not found; skipping plugin uninstall.")
+            return False
+        args = (claude, "plugin", "uninstall", _PLUGIN_ID, "--scope", "user")
+        return Supervisor.run_visible(*args) != 0
 
     @staticmethod
     def doctor(user: str | None) -> None:

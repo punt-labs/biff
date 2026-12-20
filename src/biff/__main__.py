@@ -85,7 +85,9 @@ def main(ctx: typer.Context, **values: object) -> None:
     options = GlobalOptions.from_values(values)
     options.store(ctx)
 
-    CliInvocation(options.verbose, options.no_telemetry).configure(ctx)
+    # Install must validate selection before logging or telemetry creates files.
+    if ctx.invoked_subcommand != "install":
+        CliInvocation(options.verbose, options.no_telemetry).configure(ctx)
     _suppress_nats_noise()
 
     if ctx.invoked_subcommand is None:
@@ -430,9 +432,34 @@ def _proxy_profile(
 
 
 @app.command("install")
-def install_cmd() -> None:
-    """Install biff via the punt-labs marketplace (machine scope; no repo writes)."""
-    AdminCommands.install_plugin()
+def install_cmd(
+    *,
+    plugins: Annotated[
+        list[str] | None,
+        typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Only show the plan.")
+    ] = False,
+    non_interactive: Annotated[bool, typer.Option("--non-interactive")] = False,
+    no_plugin: Annotated[
+        bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")
+    ] = False,
+) -> None:
+    """Install core and detected plugins. Explicit lists replace saved exclusions."""
+    choices = ["none"] if no_plugin else []
+    choices.extend(plugins or [])
+    AdminCommands.install_plugin(
+        _plugin_list(choices),
+        dry_run=dry_run,
+        stdin="" if non_interactive else None,
+    )
+
+
+def _plugin_list(choices: list[str]) -> str | None:
+    if len(choices) > 1:
+        raise typer.BadParameter("Supply one --plugins list or --no-plugin.")
+    return next(iter(choices), None)
 
 
 @app.command()

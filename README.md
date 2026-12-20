@@ -304,7 +304,7 @@ Setup and maintenance commands:
 
 | Command | What it does |
 |---------|--------------|
-| `biff install` | Install the Claude Code plugin and biffd's user service for your user account; changes nothing in any repo |
+| `biff install` | Install biffd's user service and selected plugins. Preview with `--dry-run`; use `--non-interactive` to close plugin installer input. Changes nothing in any repo. |
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
 | `biff doctor` | Check the installation |
@@ -450,7 +450,10 @@ Put per-user relay credentials (a token, NKeys seed or credentials file path) in
 
 What the two setup commands change:
 
-- **`biff install`** (once per machine) installs the biff Claude Code plugin for your user account. The plugin provides the MCP server, slash commands and Claude Code hooks. It changes nothing in any repo. If Claude Code is not installed, it reports a CLI-only install and stops.
+- **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible hosts, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
+  - Run `biff install --dry-run` to see detected hosts, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
+  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). A successful explicit install saves omitted hosts in `~/.punt-labs/biff/excluded-plugins`. The next automatic install skips them. Selecting a new list replaces those preferences without removing installed plugins.
+  - A missing requested host or a selected host marked `manual` or `blocked` stops installation before provisioning. Dry runs also return a nonzero exit code for these conditions. Use `biff install --plugins claude` for just Claude Code or `biff install --plugins none` for core only.
 - **`biff enable --scope project`** (once per repo, same as `/biff enable project`):
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`
