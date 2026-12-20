@@ -17,7 +17,7 @@ test('session slots isolate routes, respect keyboard focus and release resources
     } },
     keymap: { layer: (factory: () => KeymapLayer) => { layer = factory() } },
   } as unknown as Context
-  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {},
+  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {}, dispose: () => {},
     rows: (placement: string) => [[{ text: `${placement} kai:tty1 · 2 unread` }]] }
   let active = 's1'
   const dispose = mount(ctx, () => active, async (verb, show) => {

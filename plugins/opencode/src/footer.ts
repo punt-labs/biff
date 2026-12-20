@@ -93,6 +93,10 @@ export function rows(state: State | string, placement: Placement, width: number)
     if (size() > width && parts[1] !== count) parts.splice(1, 1)
     if (size() > width) parts.shift()
     while (size() > width && parts.length > 1) parts.pop()
+    if (size() > width) {
+      const label = state.enabled ? String(state.unread) : 'off'
+      return [[{ text: fit(label, width), tone: count.tone }]]
+    }
     return [[dot, ...parts.flatMap((p, i): Segment[] => i ? [{ text: ' · ', tone: 'muted' }, p] : [p])]]
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address }, count, width - 2)]]
@@ -113,25 +117,49 @@ export function rows(state: State | string, placement: Placement, width: number)
 function detail(state: State | string): string {
   if (typeof state === 'string') return state
   return [`Biff ${state.address}`, `${state.unread} unread`, `mesg ${state.enabled ? 'y' : 'n'}`,
-    state.talk && 'talk', state.wall && 'wall', state.manager && `manager ${state.manager}`, state.delivery]
+    state.talk && 'talk', state.wall && (state.expiresAt == null || state.expiresAt > Date.now()) && 'wall',
+    state.manager && `manager ${state.manager}`, state.delivery]
     .filter(Boolean).join(' · ')
 }
 
 export function footer(text: string): string { return detail(parse(text)) }
 
-export type Footer = { text(): string, rows(placement: Placement, width: number): Rows, refresh(explicit?: boolean): Promise<void> }
+export type Footer = { text(): string, rows(placement: Placement, width: number): Rows,
+  refresh(explicit?: boolean): Promise<void>, dispose(): void }
 
 export function observe(identity: () => string | undefined, fetch: () => Promise<string>): Footer {
   const [last, setLast] = createSignal<{ key: string, state: State | string }>()
   const denied = new Set<string>()
   let active: { key: string, dirty: boolean } | undefined
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  function replace(key: string, state: State | string): void {
+    clearTimeout(expiry)
+    if (typeof state !== 'string' && state.wall && state.expiresAt != null) {
+      const remaining = state.expiresAt - Date.now()
+      if (remaining <= 0) state = { ...state, wall: false, wallText: undefined }
+      else {
+        const post = state
+        expiry = setTimeout((): void => {
+          if (last()?.state === post) replace(key, post)
+        }, Math.min(remaining, 2_147_483_647))
+      }
+    }
+    setLast({ key, state })
+  }
   function current(): State | string {
     const key = identity()
     if (!key) return '/biff connect'
+    if (denied.has(key)) return 'Biff access denied'
     const value = last()
     return value?.key === key ? value.state : 'Biff …'
   }
   return {
+    dispose(): void {
+      active = undefined
+      clearTimeout(expiry)
+      denied.clear()
+      setLast(undefined)
+    },
     text: (): string => detail(current()),
     rows: (placement, width): Rows => rows(current(), placement, width),
     async refresh(explicit = false): Promise<void> {
@@ -150,10 +178,14 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
         if (active !== pending) return
         // A transport failure can recover on the next event. Only an explicit denial
         // should suppress further background requests until the user acts.
-        if (reply.startsWith('Access denied')) denied.add(key)
-        else denied.delete(key)
+        if (reply.startsWith('Access denied')) {
+          denied.add(key)
+          if (last()?.key === key || identity() === key) replace(key, 'Biff access denied')
+          break
+        }
+        denied.delete(key)
         if (identity() !== key) break
-        setLast({ key, state: parse(reply) })
+        replace(key, parse(reply))
       } while (pending.dirty && !denied.has(key))
       active = undefined
     },

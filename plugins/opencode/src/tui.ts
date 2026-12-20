@@ -123,6 +123,7 @@ export default Plugin.define({
           pending.clear()
           unsubscribe()
           dispose()
+          status.dispose()
         }
       })
     }

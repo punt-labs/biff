@@ -85,10 +85,31 @@ test('denied snapshots stop background requests until another explicit action', 
   assert.match(watch.text(), /4 unread/)
 })
 
+test('a denial while viewing another tab revokes the old preview', async () => {
+  let key = 'a'
+  let deny!: (reply: string) => void
+  let first = true
+  const watch = observe(() => key, async () => {
+    if (!first) return new Promise<string>(resolve => { deny = resolve })
+    first = false
+    return JSON.stringify({ ...JSON.parse(status), wallText: 'Old preview', online: 5, delivery: 'push' })
+  })
+  await watch.refresh()
+  assert.match(JSON.stringify(watch.rows('sidebar', 32)), /Old preview/)
+  const pending = watch.refresh()
+  key = 'b'
+  deny('Access denied')
+  await pending
+  key = 'a'
+  await watch.refresh()
+  assert.equal(watch.text(), 'Biff access denied')
+  assert.doesNotMatch(JSON.stringify(watch.rows('sidebar', 32)), /Old preview|online/)
+})
+
 test('sidebar shows only session totals, with a single compact fallback', () => {
   const state = { address: 'opencode:tty1', unread: 0, enabled: true, manager: 'jfreeman',
     talk: false, wall: false, delivery: 'push' as const, online: 8 }
-  const lines = (parts: ReturnType<typeof rows>) => parts.map(line => line.map(part => part.text).join(''))
+  const lines = (parts: ReturnType<typeof rows>): string[] => parts.map(line => line.map(part => part.text).join(''))
   const quiet = lines(rows(state, 'sidebar', 34))
   assert.equal(quiet.length, 3)
   assert.match(quiet[0], /Biff/)
@@ -104,6 +125,31 @@ test('sidebar shows only session totals, with a single compact fallback', () => 
   assert.match(lines(rows(busy, 'compact', 25))[0], /3 unread/)
   assert.doesNotMatch(lines(rows({ ...state, online: undefined }, 'sidebar', 34)).join(''), /online/)
   assert.match(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0], /offline/)
+})
+
+test('the unread count fits even the smallest fallback without wrapping', () => {
+  for (let width = 1; width <= 15; width++) {
+    const [line] = rows({ address: 'opencode:tty1', enabled: true, unread: 3, wall: true, talk: true }, 'compact', width)
+    const text = line.map(part => part.text).join('')
+    assert.ok(text.length <= width, `${text} exceeds ${width}`)
+    assert.match(text, /3/)
+  }
+})
+
+test('an idle wall expires in the sidebar and panel without fetching or polling', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
+  let calls = 0
+  const watch = observe(() => 'a', async () => {
+    calls++
+    return JSON.stringify({ ...JSON.parse(status), wallText: 'Short notice', expiresAt: 3000 })
+  })
+  await watch.refresh()
+  assert.match(watch.text(), /wall/)
+  assert.match(JSON.stringify(watch.rows('sidebar', 32)), /Short notice/)
+  t.mock.timers.tick(2001)
+  assert.doesNotMatch(watch.text(), /wall/)
+  assert.doesNotMatch(JSON.stringify(watch.rows('sidebar', 32)), /Short notice|WALL/)
+  assert.equal(calls, 1)
 })
 
 test('wall preview is two terminal lines with no control characters or split emoji', () => {
