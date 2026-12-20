@@ -219,6 +219,11 @@ def test_product_profile() -> None:
             "hook_mode": "wait",
         }
     }
+    devin_profile = tomllib.loads(
+        _text(_inside(ROOT, catalog["profiles"]["devin"]["resource"]))
+    )
+    assert devin_profile["devin"]["transport"] == "websocket"
+    assert devin_profile["devin"]["url"] == "/mcp"
 
 
 def _run(cwd: Path, *args: str, **env: str) -> bytes:

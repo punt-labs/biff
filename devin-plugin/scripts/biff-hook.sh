@@ -8,7 +8,10 @@
 # is already present the appended duplicate wins (last key wins in JSON),
 # and the hook runs from the session's own working directory.
 event=${1:-}
-[ -n "$event" ] || exit 0
+if [ -z "$event" ]; then
+    echo "biff-hook: missing event name" >&2
+    exit 0
+fi
 shift
 payload=$(cat)
 body=$(printf '%s' "$payload" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
@@ -17,7 +20,8 @@ case "$body" in
     \{*\}) inner=${body#?}; inner=${inner%?}; inner="$inner," ;;
     *) inner='' ;;
 esac
-cwd=$(pwd -P)
+cwd=$(pwd -P | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
 printf '{%s"cwd":"%s"}' "$inner" "$cwd" |
-    mcp-proxy --config devin --hook "$event" "$@" || true
+    mcp-proxy --config devin --hook "$event" "$@" ||
+    echo "biff-hook: mcp-proxy relay failed for $event" >&2
 exit 0

@@ -125,18 +125,18 @@ def test_lifecycle_hook_relay_wiring() -> None:
     events = json.loads((_SURFACE / "hooks.json").read_text())
     script = _SURFACE / "scripts" / "biff-hook.sh"
     assert script.is_file() and os.access(script, os.X_OK)
-    relays = {
-        name: hook["command"].rsplit(" ", 1)[-1]
+    relays = [
+        (name, hook["command"].rsplit(" ", 1)[-1])
         for name, entries in events.items()
         for entry in entries
         for hook in entry["hooks"]
         if "biff-hook.sh" in hook["command"]
-    }
-    assert relays == {
-        "SessionStart": "session-start",
-        "UserPromptSubmit": "unread-nudge",
-        "SessionEnd": "session-end",
-    }
+    ]
+    assert relays == [
+        ("SessionStart", "session-start"),
+        ("UserPromptSubmit", "unread-nudge"),
+        ("SessionEnd", "session-end"),
+    ]
     for entry in (
         events["SessionStart"][1],
         events["UserPromptSubmit"][0],
@@ -387,7 +387,7 @@ def _run_wrapper(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess
     """Run the stdio command Devin would launch, with a fake mcp-proxy on PATH."""
     proxy = repo / "bin" / "mcp-proxy"
     proxy.parent.mkdir(parents=True)
-    proxy.write_text("#!/bin/sh\nenv | grep -E 'CLAUDE|BIFF'\n")
+    proxy.write_text("#!/bin/sh\necho PROXY_EXECUTED\nenv | grep -E 'CLAUDE|BIFF'\n")
     proxy.chmod(0o755)
     command = cast("list[str]", _server()["args"])
     return subprocess.run(  # noqa: S603
@@ -437,8 +437,8 @@ def test_wrapper_fails_closed_without_a_session_record(
     repo = _repo(tmp_path / "project")
     result = _run_wrapper(repo, env)
     assert result.returncode != 0
-    # The stub proxy prints environment lines only when it runs; empty
-    # stdout proves the wrapper never reached the exec.
+    # The stub proxy prints a sentinel plus environment lines when it runs;
+    # empty stdout proves the wrapper never reached the exec.
     assert result.stdout == ""
 
 
@@ -451,8 +451,13 @@ def test_hook_prunes_stale_session_records(tmp_path: Path) -> None:
     stale.write_text("old-session\n")
     old_time = stale.stat().st_mtime - (2 * 86400)
     os.utime(stale, (old_time, old_time))
+    fresh = stale_dir / "ffffffffffffffff"
+    fresh.write_text("young-session\n")
+    young_time = fresh.stat().st_mtime - (23 * 3600)
+    os.utime(fresh, (young_time, young_time))
     assert _run_hook(tmp_path, repo).returncode == 0
     assert not stale.exists()
+    assert fresh.exists()
     assert (stale_dir / _SEGMENT).read_text().strip() == "test-session-id"
 
 

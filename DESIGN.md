@@ -12335,6 +12335,7 @@ would enroll unrelated sessions. Sender labels cannot prove trust (DES-094).
 exercised directed mail, Talk invitations, Talk lines and wall posts without
 a terminal. The model retrieved content through the normal Biff tools.
 
+<<<<<<< HEAD
 ## DES-145: Share Biff operations in the OpenCode session
 
 **Decision.** Supersede DES-142 and the result dialog and confirmation
@@ -12360,3 +12361,36 @@ Keep the native tool history. Read the session verbosity command title and
 render the current turn's Biff activity above the prompt. Low uses native
 grouping, medium adds summaries and high includes the tool output. Changing
 presentation never calls the daemon or adds another model message.
+
+## DES-146: Devin reaches the daemon through mcp-proxy, not headerScript
+
+**Date:** 2026-12-20
+**Status:** SETTLED
+**Topic:** The Devin plugin's transport and session attribution.
+
+**Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
+`mcp-proxy --config devin`; the proxy carries the authenticated WebSocket to
+biffd, the same transport Claude Code uses with its own profile. Attribution
+needs no operator-supplied values: the SessionStart hook writes the payload's
+`session_id` to `.punt-labs/biff/sessions/<seg>` where `<seg>` is the
+per-session segment of `DEVIN_TRACEPARENT` (the env var Devin exports to both
+hooks and spawned servers), and the wrapper reads it back into
+`CLAUDE_CODE_SESSION_ID`. Lifecycle events (`session-start`, `unread-nudge`,
+`session-end`) relay through `mcp-proxy --hook`, which lifts `session_id`
+straight out of the hook payload; a wrapper appends `cwd`, which Devin
+payloads omit. The plugin ships and installs its own `devin` proxy profile
+because other harnesses' installer tests delete the shared `biff` profile.
+
+**Alternatives.** Streamable HTTP with a per-request `headerScript` (the
+original design) is dead for the CLI: Devin never executes header scripts,
+verified on pembroke — the request goes out unauthenticated. Direct daemon
+clients would duplicate the challenge-response auth the proxy already owns.
+Operator-supplied `MCP_BIFF_*` inputs were rejected: nothing populates them.
+
+**Outcome.** End-to-end verified: `who`, `write`, `read_messages` and
+concurrent distinct registrations through real `devin -p` sessions; hook
+POSTs for start and end confirmed in the daemon log; the unread nudge
+returns `hookSpecificOutput` context. Sessions register under the profile's
+Claude identity and share its mailbox until the daemon accepts a declared
+user header (tracked separately). Devin has no push channel-event surface;
+mail arrives via `read_messages` polling and the prompt-time nudge.
