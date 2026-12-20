@@ -56,10 +56,13 @@ its digest with the Biff session ID. A session ID alone cannot reopen mail.
 Other profiles cannot reuse the binding. Protect local OpenCode data and use
 an encrypted connection for remote access. An authorized client can claim an
 unbound session, so this package is unsuitable for multi-user servers.
-Terminal controls do not submit model prompts. The footer shows unread,
-messaging, talk, wall and delivery state. The server subscribes to notices
+Terminal controls do not submit model prompts. The first row above the prompt
+shows `opencode:tty1 (2) · jfreeman · ●` for two unread messages and a live
+subscription. `(n)` means messaging is off. Stale and offline states use
+text. The second row shows `▶`, `TALK` with the peer when known, and `WALL`
+for an active broadcast. The server subscribes to notices
 and can add a fixed unread reminder to the next model request. It never puts
-message bodies in the footer or reminder. Automatic wake and replies are off.
+message bodies in these rows or reminders. Automatic wake and replies are off.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.

@@ -12258,3 +12258,17 @@ Queued synthetic input with `resume: true` started an idle turn in the
 controlled test. The production adapter supplies no wake grant: the daemon
 does not yet expose a verified sender decision. Direct mutual TLS remains
 unverified. See [test commands and limits](plugins/opencode/README.md).
+
+## DES-141: OpenCode reserves two rows above the prompt for Biff
+
+**Decision.** Use `session.composer.top` for identity and unread state on
+the first row and talk and wall indicators on the second. Keep an idle
+marker on the second row to avoid shifting the prompt when an event arrives.
+Keep the detailed delivery state in the panel. Show a pairing hint when a
+saved terminal profile has no active attachment.
+
+**Alternative.** A newline in `prompt.footer.status` adds a line inside a
+shared row. It still competes with the path, context and keyboard hints.
+
+**Evidence.** In OpenCode 2.6.4, the installed terminal test rendered both
+rows above the prompt at 135, 80 and 60 columns with the host footer intact.
