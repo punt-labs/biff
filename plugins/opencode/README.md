@@ -61,3 +61,14 @@ starts isolated `opencode serve` and `biffd` processes, then checks activation,
 permission prompts, two mailboxes, delivery, detach and session execution.
 It requires Git, npm registry access and the host binaries on PATH.
 Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.
+
+## Dependency advisory
+
+`npm audit --omit=dev` flags `tar` 7.5.24 as high severity, including
+[GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f).
+The combined advisory range extends through 8.0.1. `npm ls tar --omit=dev`
+shows `@opencode/util` pulling it through `pacote` and `node-gyp`.
+The npm manifests for OpenCode SDK 2.6.4, 2.6.5 and 2.6.6 all pin `pacote`
+21.5.1 through the matching `@opencode/util`. Its `tar` range is `^7.4.3`.
+No supported update in those releases clears the advisory. Recheck when the
+SDK supports a patched version. The package uses no dependency overrides.

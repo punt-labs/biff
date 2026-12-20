@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import tui from '../src/tui.ts'
 
-function terminal() {
+function terminal(): {
+  run: (input?: string) => Promise<void>
+  alerts: string[]
+  calls: unknown[][]
+  state: { id: string, allow: boolean, switchOnReply: boolean }
+} {
   const calls: unknown[][] = []
   const alerts: string[] = []
   let run!: (input?: string) => Promise<void>

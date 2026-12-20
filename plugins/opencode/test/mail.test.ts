@@ -3,7 +3,11 @@ import test from 'node:test'
 import { mailbox, request } from '../src/mail.ts'
 import { randomUUID } from 'node:crypto'
 
-function fixture() {
+function fixture(): {
+  run: (action: Parameters<ReturnType<typeof mailbox>>[0], token?: string) => Promise<{ text: string }>
+  calls: string[][]
+  allowed: string[]
+} {
   const store = new Map<string, unknown>()
   const calls: string[][] = []
   const allowed: string[] = []
@@ -22,7 +26,7 @@ function fixture() {
     },
   })
   const secret = randomUUID()
-  const run = (action: Parameters<typeof invoke>[0], token = secret) => invoke(action, undefined, token)
+  const run = (action: Parameters<typeof invoke>[0], token: string = secret) => invoke(action, undefined, token)
   return { run, calls, allowed }
 }
 
@@ -109,5 +113,50 @@ test('a transient storage failure after detach does not strand the next connect'
   for (const verb of ['connect', 'detach', 'connect'] as const) {
     await run({ sessionID: 'a', verb }, undefined, token)
   }
+  assert.equal(creations, 2)
+})
+
+test('after both removals fail, a reloaded plugin verifies the end before reconnecting', async () => {
+  let stored: unknown
+  let removals = 0
+  let creations = 0
+  let ends = 0
+  let state = 'unknown'
+  const first = 'cli-0000000000000001'
+  const second = 'cli-0000000000000002'
+  const statuses: string[] = []
+  const host: Parameters<typeof mailbox>[0] = {
+    authorize: async () => {},
+    get: async () => stored,
+    set: async (_, value) => {
+      if (!value && ++removals <= 2) throw Error('storage offline')
+      stored = value
+    },
+    cli: async args => {
+      if (args.includes('new')) return JSON.stringify({ id: ++creations === 1 ? first : second })
+      if (args.includes('end')) { ends++; return 'ended tty1' }
+      if (args.includes('ls')) {
+        assert.deepEqual(args, ['--json', 'session', 'ls', '--all'])
+        return JSON.stringify([{ id: first, state }])
+      }
+      statuses.push(args[1])
+      return args[1]
+    },
+  }
+  const token = randomUUID()
+  const connect = { sessionID: 'a', verb: 'connect' } as const
+  const run = mailbox(host)
+  await run(connect, undefined, token)
+  await run({ sessionID: 'a', verb: 'detach' }, undefined, token)
+  assert.equal(removals, 2)
+  const retry = mailbox(host)
+  assert.match((await retry(connect, undefined, randomUUID())).text, /denied/)
+  await retry(connect, undefined, token)
+  assert.deepEqual(statuses, [first])
+  assert.equal(creations, 1)
+  state = 'ended'
+  assert.equal((await retry(connect, undefined, token)).text, second)
+  assert.deepEqual(statuses, [first, second])
+  assert.equal(ends, 1)
   assert.equal(creations, 2)
 })
