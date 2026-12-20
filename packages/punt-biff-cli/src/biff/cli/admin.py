@@ -120,6 +120,7 @@ class AdminCommands:
             )
             raise typer.Exit(code=int(service_failed))
 
+        MachineScope.profile("install")
         code = Supervisor.run_visible(
             claude, "plugin", "install", _PLUGIN_ID, "--scope", "user"
         )
@@ -157,6 +158,7 @@ class AdminCommands:
             # Surface the plugin failure — but only after the cleanup above ran.
             typer.echo("Warning: a removal step failed (see above).")
             raise typer.Exit(code=1)
+        MachineScope.profile("remove")
         if claude is None:
             # Mirror install's CLI-only messaging: never imply the plugin was
             # removed when there was no `claude` to remove it.

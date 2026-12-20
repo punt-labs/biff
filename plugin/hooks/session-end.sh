@@ -12,6 +12,6 @@ elif command -v gtimeout >/dev/null 2>&1; then
     _BIFF_TIMEOUT=(gtimeout 20)
 fi
 exec 3<&0
-nohup "${_BIFF_TIMEOUT[@]}" mcp-proxy --config biff --hook session-end <&3 3<&- >/dev/null 2>&1 &
+nohup "${_BIFF_TIMEOUT[@]}" mcp-proxy --config "${BIFF_PROXY_PROFILE:-biff}" --profile-version 1 --hook session-end <&3 3<&- >/dev/null 2>&1 &
 disown 2>/dev/null || true
 exit 0

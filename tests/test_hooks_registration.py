@@ -164,7 +164,7 @@ class TestCallerStampingHook:
 
     def test_script_dispatches_to_the_stamping_event(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()
-        assert "mcp-proxy --config biff --hook pre-tool-stamp" in text
+        assert "--profile-version 1 --hook pre-tool-stamp" in text
 
     def test_script_does_not_swallow_a_hook_failure(self) -> None:
         text = (_HOOKS_DIR / "pre-tool-stamp.sh").read_text()

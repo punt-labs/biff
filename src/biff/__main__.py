@@ -32,6 +32,7 @@ from biff.cli.admin import AdminCommands
 from biff.cli.app import build_app
 from biff.cli.daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli.global_options import GlobalOptions
+from biff.cli.install import MachineScope
 from biff.cli.key import KeyCli
 from biff.cli.repl import ReplSession
 from biff.cli.runtime import CliInvocation
@@ -417,6 +418,15 @@ def disable(
     hooks, and CI workflow intact. Use --scope project to remove shared activation.
     """
     AdminCommands.disable(start, scope, opt_out=opt_out)
+
+
+@app.command("proxy-profile")
+def _proxy_profile(
+    action: str,
+    worktree: Annotated[Path | None, typer.Option(file_okay=False)] = None,
+) -> None:
+    """Install, check, rollback or remove a machine or worktree proxy profile."""
+    MachineScope.profile(action, worktree)
 
 
 @app.command("install")

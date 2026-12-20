@@ -125,8 +125,8 @@ def _run_install(
 
     def plugin_ok(
         cmd: list[str], **_kwargs: object
-    ) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.CompletedProcess(cmd, 0)
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
 
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     monkeypatch.setenv("HOME", str(home))
@@ -205,10 +205,11 @@ class TestInstallWritesNothingRepoLevel:
 
         _run_install(monkeypatch, home, repo, claude=claude)
 
-        # The CLI keeps a machine-scope log under HOME; that is not a guide,
-        # hook, or repo artifact.  Anything else under HOME is a violation.
+        # Only the Claude install registers a machine profile alongside CLI logs.
         home_writes = _Tree(home).written_since(home_before)
-        assert {p for p in home_writes if p.parts[:3] != _CLI_LOG_DIR} == set()
+        profile = Path(".punt-labs/mcp-proxy/biff.toml")
+        expected: set[Path] = {profile} if claude else set()
+        assert {p for p in home_writes if p.parts[:3] != _CLI_LOG_DIR} == expected
         assert _Tree(repo).written_since(repo_before) == set()
 
     @pytest.mark.parametrize("claude", [True, False], ids=["claude", "cli-only"])

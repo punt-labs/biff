@@ -339,7 +339,9 @@ class ChannelRig:
         server = data["mcpServers"]["tty"]
         assert server["command"] == "mcp-proxy" and server["args"] == [
             "--config",
-            "biff",
+            "${BIFF_PROXY_PROFILE:-biff}",
+            "--profile-version",
+            "1",
         ]
         server["command"] = str(self._bin / "mcp-proxy")
         manifest.write_text(json.dumps(data, indent=2) + "\n")
@@ -348,6 +350,7 @@ class ChannelRig:
         env = self._env(SENDER)
         hooks = self._repo / ".git" / "hooks"
         steps = (
+            [str(self._bin / "biff"), "proxy-profile", "install"],
             ["git", "init", "-q", "-b", "main"],
             # A local hooks path, so project enable never reads or writes a global one.
             ["git", "config", "--local", "core.hooksPath", str(hooks)],

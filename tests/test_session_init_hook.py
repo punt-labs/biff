@@ -91,7 +91,8 @@ def _ran_hook(tmp_path: Path, repo: Path, script: str) -> bool:
     event = (
         "session-start" if script == "session-init.sh" else script.removesuffix(".sh")
     )
-    assert record.read_text().strip() == f"--config biff --hook {event}"
+    expected = f"--config biff --profile-version 1 --hook {event}"
+    assert record.read_text().strip() == expected
     return True
 
 

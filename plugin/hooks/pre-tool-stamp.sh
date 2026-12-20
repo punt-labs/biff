@@ -5,4 +5,4 @@
 command -v mcp-proxy >/dev/null 2>&1 || exit 0
 # A real hook failure keeps its exit status, so Claude Code reports it instead
 # of the call proceeding unstamped without a trace.
-mcp-proxy --config biff --hook pre-tool-stamp
+mcp-proxy --config "${BIFF_PROXY_PROFILE:-biff}" --profile-version 1 --hook pre-tool-stamp

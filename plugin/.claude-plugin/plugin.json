@@ -12,7 +12,9 @@
       "command": "mcp-proxy",
       "args": [
         "--config",
-        "biff"
+        "${BIFF_PROXY_PROFILE:-biff}",
+        "--profile-version",
+        "1"
       ],
       "env": {
         "BIFF_CHANNEL_MODE": "1"

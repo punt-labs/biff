@@ -223,6 +223,7 @@ def test_proxy(checkout: Path, script: str, event: str) -> None:
             capture_output=True,
         ).stdout
 
-    assert invoke() == f'--config biff --hook {event}\n{{"raw": true}}'
+    args = f"--config biff --profile-version 1 --hook {event}"
+    assert invoke() == f'{args}\n{{"raw": true}}'
     (Path.home() / ".punt-hooks-kill").touch()
     assert invoke() == ""

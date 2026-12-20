@@ -1,0 +1,23 @@
+# Managed by biff proxy-profile
+[biff]
+version = 1
+auth = "challenge-response"
+discovery = "run-directory"
+run_directory = ".punt-labs/biff/run"
+token_file = "serve.token"
+port_file = "serve.port"
+proof_namespace = "biffd"
+challenge_path = "/auth/challenge"
+bind_path = "/auth/bind"
+health_path = "/health"
+transport = "websocket"
+url = "/mcp"
+harness = "claude"
+session_header = "X-Biff-Session"
+run_header = "X-Biff-Run"
+cwd_header = "X-Biff-Cwd"
+plugin_root_header = "X-Biff-Plugin-Root"
+channel_flags_header = "X-Biff-Channel-Flags"
+hooks = "http"
+hook_path = "/hooks/{event}"
+hook_mode = "wait"
