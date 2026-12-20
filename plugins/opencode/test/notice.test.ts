@@ -26,7 +26,9 @@ async function fixture(t: TestContext) {
   const calls: unknown[] = []
   const storage = new Map<string, unknown>()
   const state = { eligible: undefined as string | undefined, outcome: 'succeeded', busy: 1, idle: 2,
-    approval: false, uncertain: false, released: 0, revokeOnReserve: false }
+    approval: false, uncertain: false, released: 0, revokeOnReserve: false,
+    check: undefined as (() => Promise<string | undefined>) | undefined,
+    afterSet: undefined as (() => Promise<void>) | undefined }
   server.on('connection', (socket, req) => {
     assert.equal(req.url, '/events')
     assert.equal(req.headers.authorization, 'Session ticket')
@@ -48,6 +50,7 @@ async function fixture(t: TestContext) {
       remove: async (key: string) => storage.delete(key),
       set: async (key: string, value: unknown) => {
         storage.set(key, value)
+        await state.afterSet?.()
         if (state.revokeOnReserve) state.eligible = undefined
       },
     },
@@ -65,7 +68,7 @@ async function fixture(t: TestContext) {
   const start = () => setupNotices(ctx, {
     connect: async () => ({ port: address.port, binding: 'ticket', close: async () => { state.released++ } }),
     changed: async (id, generation) => { changes.push(`${id}:${generation}`) },
-    eligible: async () => state.eligible,
+    eligible: async () => state.check ? state.check() : state.eligible,
   }, stop.signal)
   const notices = start()
   notices.watch('one', 'g')
@@ -134,6 +137,52 @@ test('revocation during durable storage prevents admission', async t => {
   await delay(100)
   assert.equal(storage.size, 0)
   assert.equal(calls.length, 0)
+})
+
+test('a failed recheck releases its reservation and drains newer notices', async t => {
+  const { state, calls, send, storage, acks } = await fixture(t)
+  let fail!: (error: Error) => void
+  state.check = async () => storage.size === 0 ? 'first' : new Promise((_, reject) => { fail = reject })
+  send(1)
+  await until(() => Boolean(fail))
+  state.check = undefined
+  state.eligible = 'second'
+  send(2)
+  await until(() => acks.length === 2)
+  fail(Error('policy unavailable'))
+  await delay(300)
+  assert.equal(calls.length, 1)
+  assert.equal(storage.size, 2)
+})
+
+test('detach during final consent check leaves no unsubmitted wake reservation', async t => {
+  const { state, calls, send, storage, notices } = await fixture(t)
+  let resume!: (id: string) => void
+  state.check = async () => storage.size === 0 ? 'first' : new Promise(resolve => { resume = resolve })
+  send(1)
+  await until(() => Boolean(resume))
+  notices.unwatch('one')
+  resume('first')
+  await delay(100)
+  assert.equal(calls.length, 0)
+  assert.equal(storage.size, 0)
+})
+
+test('a detached watcher cannot erase a replacement watcher’s reservation', async t => {
+  const { state, calls, send, storage, notices, changes } = await fixture(t)
+  let resume!: () => void
+  state.eligible = 'first'
+  state.afterSet = () => new Promise(resolve => { resume = resolve })
+  send(1)
+  await until(() => Boolean(resume))
+  state.afterSet = undefined
+  notices.watch('one', 'g2')
+  await until(() => changes.at(-1) === 'one:g2')
+  send(1)
+  await until(() => calls.length === 1)
+  resume()
+  await delay(100)
+  assert.equal(storage.size, 2)
 })
 
 test('a deferred wake survives a brief push outage and rechecks consent after recovery', async t => {
