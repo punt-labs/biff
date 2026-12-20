@@ -24,7 +24,8 @@ const job = z.object({ job_id: capability, request_id: z.number().int() })
 const roster = z.array(z.object({ user: z.string(), tty: z.string(), kind: z.string(),
   owner_git: z.string(), launched_by: z.string() }))
 const arrivals = z.object({ user: z.string(), tty_name: z.string().min(1), unread: z.number().int().nonnegative(),
-  mesg: z.boolean(), talk_pending: z.number().int(), phase: z.string(), wall: z.unknown() })
+  mesg: z.boolean(), talk_pending: z.number().int(), phase: z.string(), wall: z.unknown(),
+  invites: z.array(z.object({ from: z.string() })).optional(), partner: z.string().optional() })
 
 async function file(dir: string, name: string): Promise<string> {
   const handle = await open(join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -96,7 +97,7 @@ function bearer(binding: string): Record<string, string> {
 }
 
 export type Identity = { id: string, run: string, cwd: string, user: string }
-export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean, manager?: string }
+export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean, manager?: string, peer?: string }
 export type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
 type Result = z.infer<typeof reply>['result'] & { confirm(): Promise<void> }
 export type Attachment = {
@@ -191,7 +192,9 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
     async function snapshot(): Promise<Snapshot> {
       const data = arrivals.parse((await command('arrivals')).data)
       if (data.user !== identity.user) throw Error('Agent changed')
+      const peer = data.invites?.[0]?.from ?? (data.phase !== 'idle' ? data.partner : undefined)
       return { address: `${data.user}:${data.tty_name}`, unread: data.unread, enabled: data.mesg,
+        peer: peer && /^[\w.][\w.-]{0,63}$/.test(peer) ? peer : undefined,
         talk: data.talk_pending > 0 || data.phase !== 'idle', wall: data.wall != null, manager }
     }
     async function call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult> {

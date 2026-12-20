@@ -1,22 +1,17 @@
 import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { createMemo, createSignal, type JSX } from 'solid-js'
 import { actions } from './actions.ts'
-import type { Footer } from './footer.ts'
+import type { Footer, Rows } from './footer.ts'
 
 export function mount(ctx: Context, current: () => string | undefined,
   run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
   status: Footer,
-  panelName: string, textNode: (text: () => string, compact?: boolean) => object): () => void {
-  const footer = ctx.ui.slot({ append: 'prompt.footer.status', render: (input): JSX.Element => createMemo((): object | null => {
+  panelName: string, textNode: (text: () => string) => object,
+  statusNode: (rows: () => Rows) => object): () => void {
+  const footer = ctx.ui.slot({ append: 'session.composer.top', render: (input): JSX.Element => createMemo((): object | null => {
     if (!input.sessionID || input.sessionID !== current()) return null
     void status.refresh()
-    const compact = ctx.ui.panel.current()?.name === panelName
-    return textNode((): string => {
-      const text = status.text()
-      if (!compact) return text
-      const unread = text.match(/\b\d+ unread\b/)
-      return unread ? `Biff · ${unread[0]}` : text.replace('Biff · /biff connect', '/biff connect')
-    }, compact)
+    return statusNode(status.rows)
   }) as unknown as JSX.Element })
   const panelSlot = ctx.ui.slot({ append: 'session.panel', render: (panel): JSX.Element => createMemo((): object | null => {
     if (panel.name !== panelName || panel.sessionID !== current()) return null

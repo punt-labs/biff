@@ -113,8 +113,8 @@ export default Plugin.define({
       run: (): Promise<void> => run('panel'),
     }] }))
     if (typeof ctx.ui.slot === 'function') {
-      return import('./renderer.ts').then(({ textNode }): () => void => {
-        const dispose = mount(ctx, current, run, status, panelName, textNode)
+      return import('./renderer.ts').then(({ textNode, statusNode }): () => void => {
+        const dispose = mount(ctx, current, run, status, panelName, textNode, rows => statusNode(ctx, rows))
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
         return (): void => {

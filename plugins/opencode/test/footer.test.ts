@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { footer, observe, listen } from '../src/footer.ts'
+import { footer, observe, listen, rows } from '../src/footer.ts'
 
 const status = JSON.stringify({ address: 'kai:tty3', unread: 4, talk: true, wall: true,
   enabled: false, manager: 'jane' })
@@ -50,7 +50,9 @@ test('footer shows mailbox metadata only, and clears denied or malformed replies
   for (const delivery of ['offline', 'stale', 'push']) {
     assert.ok(footer(JSON.stringify({ ...JSON.parse(status), delivery })).includes(delivery))
   }
-  for (const text of ['Access denied', '{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
+  assert.equal(footer('Access denied'), 'Biff access denied')
+  assert.equal(footer('Run /biff connect first.'), '/biff connect')
+  for (const text of ['{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
     assert.equal(footer(text), 'Biff unavailable')
   }
 })
@@ -78,9 +80,23 @@ test('denied snapshots stop background requests until another explicit action', 
   await watch.refresh()
   await watch.refresh()
   assert.equal(count, 1)
-  assert.equal(watch.text(), 'Biff unavailable')
+  assert.equal(watch.text(), 'Biff access denied')
   await watch.refresh(true)
   assert.match(watch.text(), /4 unread/)
+})
+
+test('two stable rows separate address, count, manager and connection from activity', () => {
+  const state = { address: 'opencode:tty1', unread: 0, enabled: true, manager: 'jfreeman',
+    talk: false, wall: false, delivery: 'push' as const }
+  const lines = (parts: ReturnType<typeof rows>) => parts.map(line => line.map(part => part.text).join(''))
+  assert.deepEqual(lines(rows(state)), ['opencode:tty1 (0) · jfreeman · ●', '▶'])
+  assert.equal(rows(state)[0].at(-1)?.tone, 'success')
+  const active = rows({ ...state, unread: 3, talk: true, peer: 'devin', wall: true })
+  assert.deepEqual(lines(active), ['opencode:tty1 (3) · jfreeman · ●', '▶ TALK: devin · WALL'])
+  assert.equal(active[0][1].tone, 'warning')
+  assert.equal(active[1].at(-1)?.tone, 'error')
+  assert.deepEqual(lines(rows({ ...state, enabled: false, delivery: 'offline' })),
+    ['opencode:tty1 (n) · jfreeman · offline', '▶'])
 })
 
 test('events during an outstanding snapshot schedule one follow-up for the latest count', async () => {

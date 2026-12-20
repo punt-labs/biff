@@ -112,6 +112,25 @@ async function checkTerminal(sessionID) {
     await until(() => screen().includes('Inspect inbox'))
     key('Escape')
     await until(() => !screen().includes('Inspect inbox'))
+    for (const width of [135, 80, 60]) {
+      tmux('resize-window', '-x', String(width))
+      await until(() => {
+        const view = screen()
+        return view.includes(`${to} (0)`) && view.split('\n').some(line => line.includes('╹') && line.length <= width)
+      })
+      const rows = screen().split('\n')
+      const first = rows.findIndex(row => row.includes(`${to} (0)`))
+      assert.match(rows[first], / · manager · ●/)
+      assert.match(rows[first + 1], /^\s*▶/)
+      assert.match(rows[first + 2], /^\s*┃/)
+      const border = rows.findIndex((row, index) => index > first && row.includes('╹'))
+      assert.ok(border > first + 2)
+      // Narrow hosts shorten the directory and can hide the shortcut hint.
+      assert.match(rows[border + 1], /\S/)
+      assert.doesNotMatch(rows[border + 1], /Biff|opencode:tty/)
+      assert.doesNotMatch(rows[first], /Biff|mesg y|push|ctrl\+p/)
+      console.log('Above prompt', width, rows[first].trim(), rows[first + 1].trim())
+    }
     console.log('Installed terminal panel: 0 → 1 unread, inspect and cancel preserved 1, explicit read → 0')
   } catch (error) {
     console.error(screen())
