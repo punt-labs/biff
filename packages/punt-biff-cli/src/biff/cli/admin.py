@@ -109,9 +109,9 @@ class _BiffInstall:
             raise RuntimeError(f"claude: {refusal}")
 
     def _install(self, native: HarnessInstall) -> None:
-        failed = MachineScope.provision()
         claude = "claude" in self.plan.executables()
         with ExitStack() as undo:
+            failed = MachineScope.provision(undo)
             if claude:
                 undo.callback(MachineScope.install_profile())
             undo.callback(native.rollback)
@@ -301,9 +301,16 @@ class AdminCommands:
     @staticmethod
     def _full_cleanup(saved: Path, recorded: set[str], *, failed: bool) -> None:
         claude = Host.detect("claude")
-        if AdminCommands._legacy(saved, recorded):
-            failed |= AdminCommands._remove_plugin(claude)
-        AdminCommands._finish_cleanup(claude, plugin_failed=failed)
+        legacy_failed = AdminCommands._legacy(
+            saved, recorded
+        ) and AdminCommands._remove_plugin(claude)
+        if failed:
+            msg = (
+                "Kept biffd and the proxy profile for retained plugins. "
+                "Resolve the host errors above and retry biff uninstall."
+            )
+            raise RuntimeError(msg)
+        AdminCommands._finish_cleanup(claude, plugin_failed=legacy_failed)
         saved.unlink(missing_ok=True)
 
     @staticmethod
