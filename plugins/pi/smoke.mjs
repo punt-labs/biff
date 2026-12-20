@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -40,10 +40,24 @@ test("install the tarball contents in Pi, exchange local mail and end only Pi's 
   for (let i = 0; i < 100 && !existsSync(port); i++) await delay(100);
   assert.ok(existsSync(port));
   const peer = biff("session", "new");
-  const pi = spawn("pi", ["--mode", "rpc", "--no-session"], { cwd, env, stdio: ["pipe", "pipe", "inherit"] });
+  // Drop one successful CLI response after the real daemon creates the session.
+  const bin = `${home}/bin`;
+  mkdirSync(bin);
+  writeFileSync(`${bin}/biff`, `#!/usr/bin/env node
+const { spawnSync } = require('node:child_process');
+const { unlinkSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[2] !== 'new') process.exit(2);
+unlinkSync(process.argv[1]);
+const result = spawnSync('biff', args, { stdio: 'ignore' });
+process.exit(result.status || 1);
+`, { mode: 0o700 });
+  writeFileSync(`${bin}/package.json`, '{"type":"commonjs"}');
+  const piEnv = { ...env, PATH: `${bin}:${env.PATH}` };
+  const pi = spawn("pi", ["--mode", "rpc", "--no-session"], { cwd, env: piEnv, stdio: ["pipe", "pipe", "inherit"] });
   children.push(pi);
   const lines = createInterface({ input: pi.stdout })[Symbol.asyncIterator]();
-  async function request(type, message) {
+  async function request(type, message, expectError = false) {
     pi.stdin.write(JSON.stringify({ type, message }) + "\n");
     while (true) {
       const { value, done } = await lines.next();
@@ -54,18 +68,29 @@ test("install the tarball contents in Pi, exchange local mail and end only Pi's 
         if (event.command === type && type !== "prompt") return event.data;
       }
       if (event.method === "notify") {
-        assert.notEqual(event.notifyType, "error", event.message);
+        assert.equal(event.notifyType === "error", expectError, event.message);
         return event.message;
       }
     }
   }
   const command = args => request("prompt", `/biff ${args}`);
   assert.ok((await request("get_commands")).commands.some(c => c.name === "biff"));
-  const connected = await command("connect");
+  const warning = await request("prompt", "/biff connect", true);
+  const created = biff("session", "ls");
+  assert.equal(created.length, 2);
+  const orphan = created.find(s => s.id !== peer.id);
+  assert.ok(warning.includes(orphan.name));
+  assert.equal(await request("prompt", "/biff connect", true), warning);
+  assert.equal(await request("prompt", "/biff retry", true), warning);
+  assert.deepEqual(biff("session", "ls").map(s => s.id).sort(), [peer.id, orphan.id].sort());
+  biff("--session", peer.id, "session", "end", orphan.id);
+  const connected = await command("retry");
   assert.match(connected, /Connected: cli-/);
   const sessions = biff("session", "ls");
   assert.equal(sessions.length, 2);
   const own = sessions.find(s => s.id !== peer.id);
+  assert.equal(own.name, orphan.name);
+  assert.notEqual(own.id, orphan.id);
   assert.ok(connected.includes(own.id));
   assert.ok((await command("status")).includes(own.name));
   assert.ok((await command("who")).includes(`${peer.user}:${peer.name}`));

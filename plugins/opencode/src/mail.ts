@@ -14,11 +14,13 @@ type Reply = { text: string }
 type Host = {
   authorize(id: string, verb: Action['verb'], to?: string): Promise<void>
   get(key: string): Promise<unknown>
-  set(key: string, value: { owner: string, id: string | null } | null): Promise<void>
+  set(key: string, value: { owner: string, id: string | null, detaching?: boolean } | null): Promise<void>
   cli(args: string[], signal?: AbortSignal): Promise<string>
 }
 
 const cliID = z.string().regex(/^cli-[a-f0-9]{16}$/)
+const binding = z.object({ owner: z.string(), id: cliID.nullable(), detaching: z.boolean().optional() })
+const sessions = z.array(z.object({ id: cliID, state: z.string() }))
 const clean = (text: string): string => stripVTControlCharacters(text)
   .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '').trim()
 
@@ -30,10 +32,10 @@ export function mailbox(host: Host): Run {
   async function execute(action: Action, signal: AbortSignal | undefined, token: string): Promise<Reply> {
     const { sessionID, verb } = action
     const owner = createHash('sha256').update(token).digest('hex')
-    let existing
+    let existing: z.infer<typeof binding> | null | undefined
     try {
-      existing = await host.get(sessionID)
-      if (existing != null && z.object({ owner: z.string() }).parse(existing).owner !== owner) {
+      existing = binding.nullish().parse(await host.get(sessionID))
+      if (existing != null && existing.owner !== owner) {
         return { text: 'Access denied. Use the original terminal profile for this mailbox.' }
       }
       await host.authorize(sessionID, verb, action.verb === 'write' ? action.to : undefined)
@@ -42,6 +44,21 @@ export function mailbox(host: Host): Run {
     }
     try {
       signal?.throwIfAborted()
+      if (existing?.detaching) {
+        // A crash or a failed removal can leave this marker after a successful end.
+        const priorID = existing.id
+        const rows = await host.cli(['--json', 'session', 'ls', '--all'], signal)
+        const state = sessions.parse(JSON.parse(rows)).find(row => row.id === priorID)?.state
+        if (state === 'ended') {
+          if (verb === 'detach') {
+            await host.set(sessionID, null)
+            return { text: 'Mailbox already ended.' }
+          }
+          existing = null
+        } else if (state !== 'live' && state !== 'dormant') {
+          return { text: 'Detach uncertain. Check biff session ls --all on the server.' }
+        }
+      }
       let id: string
       if (existing == null) {
         if (verb !== 'connect') return { text: 'Run /biff connect first.' }
@@ -51,18 +68,23 @@ export function mailbox(host: Host): Run {
         id = cliID.parse(JSON.parse(created).id)
         await host.set(sessionID, { owner, id })
       } else {
-        const bound = z.object({ id: cliID.nullable() }).parse(existing)
-        if (!bound.id) return { text: 'Creation uncertain. Check biff session ls before starting a new OpenCode session.' }
-        id = bound.id
+        if (!existing.id) return { text: 'Creation uncertain. Check biff session ls before starting a new OpenCode session.' }
+        id = existing.id
       }
       const args = ['--session', id]
       if (action.verb === 'write') args.push('write', '--', action.to, action.message)
-      else if (verb === 'detach') args.push('session', 'end', id)
-      else args.push(verb === 'connect' ? 'status' : verb)
+      else if (verb === 'detach') {
+        await host.set(sessionID, { owner, id, detaching: true })
+        args.push('session', 'end', id)
+      } else args.push(verb === 'connect' ? 'status' : verb)
       const text = await host.cli(args, signal)
       if (verb === 'detach') {
         // Retry only the idempotent storage removal, never the daemon action.
-        await host.set(sessionID, null).catch(() => host.set(sessionID, null))
+        try {
+          await host.set(sessionID, null).catch(() => host.set(sessionID, null))
+        } catch {
+          return { text: 'Mailbox ended. Retry /biff detach to clear the saved binding or /biff connect to reconnect.' }
+        }
       }
       return { text: clean(text) }
     } catch {
