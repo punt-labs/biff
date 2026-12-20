@@ -470,6 +470,7 @@ entry = [
     "biff.cli.events",
     "biff.cli.global_options",
     "biff.cli.pump_task",
+    "biff.cli.devin_install",
     "biff.cli.harness_install",
     "biff.cli.harness_receipt",
     "biff.cli.install",

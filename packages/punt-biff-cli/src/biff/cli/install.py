@@ -421,7 +421,7 @@ class _ProxyProfile:
             self._check_permissions(backup)
             self._validate()
             return
-        self._repair_backup(self._backup, backup)
+        self._repair_mode(self._backup, backup)
         self._publish(old, self._candidate(action, backup))
 
     @staticmethod
@@ -436,8 +436,8 @@ class _ProxyProfile:
             self._check_mode(self._backup)
 
     @staticmethod
-    def _repair_backup(path: Path, backup: bytes | None) -> None:
-        if backup is not None:
+    def _repair_mode(path: Path, backup: bytes | None) -> None:
+        if backup is not None and stat.S_IMODE(path.stat().st_mode) != 0o600:
             path.chmod(0o600)
 
     def _remove(self) -> None:
@@ -467,7 +467,7 @@ class _ProxyProfile:
 
     def _publish(self, old: bytes | None, new: bytes) -> None:
         if old == new:
-            self._path.chmod(0o600)
+            self._repair_mode(self._path, old)
             self._validate()
             return
         self._replace(old, new)

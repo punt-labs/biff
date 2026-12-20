@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import stat
 import subprocess
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
@@ -29,6 +30,7 @@ class _BiffInstall:
 
     plan: InstallPlan
     saved: Path
+    devin_scope: str = "local"
 
     @classmethod
     def select(cls, plugins: str | None) -> _BiffInstall:
@@ -43,6 +45,7 @@ class _BiffInstall:
             executables=paths,
             version=pkg_version("punt-biff"),
             claude_version=pkg_version("punt-biff-claude-code"),
+            devin_scope=self.devin_scope,
         )
 
     @classmethod
@@ -136,7 +139,15 @@ class _BiffInstall:
     def _save(self) -> None:
         preferences = self.plan.preferences()
         if preferences is not None:
-            MachineScope.write(self.saved, preferences)
+            self._save_preferences(preferences)
+
+    def _save_preferences(self, content: bytes) -> None:
+        info = MachineScope.owned_file(self.saved, "plugin preferences")
+        if info is not None and self.saved.read_bytes() == content:
+            if stat.S_IMODE(info.st_mode) != 0o600:
+                self.saved.chmod(0o600)
+            return
+        MachineScope.write(self.saved, content)
 
     def _preview(self, action: str) -> None:
         names = ",".join(self.plan.executables()) or "none"
@@ -163,7 +174,7 @@ class _BiffInstall:
             native.remove()
             if selective:
                 self.saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                MachineScope.write(self.saved, preferences)
+                self._save_preferences(preferences)
             undo.pop_all()
 
 
@@ -248,10 +259,15 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin(plugins: str | None, *, dry_run: bool) -> None:
+    def install_plugin(
+        plugins: str | None, *, dry_run: bool, devin_scope: str = "local"
+    ) -> None:
         """Install Biff for the selected local hosts."""
         try:
-            _BiffInstall.select(plugins).apply(dry_run=dry_run)
+            selection = _BiffInstall.select(plugins)
+            if devin_scope != "local":
+                raise RuntimeError("Devin cloud installation blocked by release policy")
+            selection.apply(dry_run=dry_run)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:

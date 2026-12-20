@@ -434,6 +434,9 @@ def _proxy_profile(
 @app.command("install")
 def install_cmd(
     *,
+    devin_scope: Annotated[
+        str, typer.Option(help="Devin scope: local or explicitly permitted cloud.")
+    ] = "local",
     plugins: Annotated[
         list[str] | None,
         typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
@@ -457,6 +460,7 @@ def install_cmd(
     AdminCommands.install_plugin(
         _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
         dry_run=dry_run,
+        devin_scope=devin_scope,
     )
 
 

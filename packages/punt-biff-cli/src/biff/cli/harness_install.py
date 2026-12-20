@@ -12,6 +12,7 @@ from typing import Self, final
 
 from pydantic import JsonValue, TypeAdapter
 
+from biff.cli.devin_install import DevinRegistration
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
 from biff.wire.process_run import ProcessRun
@@ -26,7 +27,6 @@ class _HostUnavailableError(RuntimeError):
 
 _MARKET = "https://github.com/punt-labs/claude-plugins.git"
 _CLAUDE = "biff@punt-labs"
-_DEVIN = "punt-labs/biff#devin-plugin"
 _VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
 
 
@@ -144,18 +144,11 @@ class _Native:
                 return str(row.get("version"))
         return ""
 
-    def _devin(self) -> str:
-        status = self.run("auth", "status")
-        if not re.search(r"(?im)^logged in\b", status):
-            raise _HostUnavailableError("Devin unauthenticated: run devin auth login")
-        line = self._receipt.devin_entry(self.run("plugins", "list"), _DEVIN)
-        if not line:
-            return ""
-        if re.search(r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line):
-            raise _HostUnavailableError("Devin: blocked or managed Biff plugin")
-        if not re.search(r"(?i)\blocal\b", line):
-            raise RuntimeError("Devin: cannot confirm local Biff scope")
-        return _DEVIN
+    def _devin(self, *, preflight: bool) -> str:
+        try:
+            return DevinRegistration(self._target).current(self.run, preview=preflight)
+        except PermissionError as exc:
+            raise _HostUnavailableError(str(exc)) from exc
 
     @staticmethod
     def _check_legacy(mcp: JsonValue) -> None:
@@ -200,7 +193,7 @@ class _Native:
         if self._name == "claude":
             return self._claude()
         if self._name == "devin":
-            return self._devin()
+            return self._devin(preflight=preflight)
         if self._name == "pi":
             text = self.run("list", "--no-approve").split("Project packages:")[0]
             text = "\n".join(
@@ -249,7 +242,13 @@ class _Native:
         """Let each host edit its own settings, including comments and MCP entries."""
         commands = {
             "claude": ("plugin", "install", _CLAUDE, "--scope", "user"),
-            "devin": ("plugins", "install", _DEVIN, "--local", "--yes"),
+            "devin": (
+                "plugins",
+                "install",
+                DevinRegistration.SOURCE,
+                DevinRegistration(target).flag(),
+                "--yes",
+            ),
             "pi": ("install", target, "--no-approve"),
             "opencode": ("plugin", "add", target),
         }
@@ -260,7 +259,7 @@ class _Native:
         claude = ("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
         commands = {
             "claude": claude,
-            "devin": ("plugins", "remove", "biff", "--local"),
+            "devin": ("plugins", "remove", "biff", DevinRegistration(target).flag()),
             "pi": ("remove", target, "--no-approve"),
             "opencode": ("plugin", "remove", target),
         }
@@ -374,11 +373,12 @@ class HarnessInstall:
         version: str,
         claude_version: str,
         executables: Mapping[str, str] | None = None,
+        devin_scope: str = "local",
     ) -> Self:
         """Pin npm packages to Biff and Claude to its independent release."""
         targets = {
             "claude": claude_version,
-            "devin": _DEVIN,
+            "devin": DevinRegistration.select(devin_scope),
             "pi": f"npm:@punt-labs/biff-pi@{version}",
             "opencode": f"@punt-labs/biff-opencode@{version}",
         }

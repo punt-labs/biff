@@ -55,6 +55,7 @@
   "biff.cli.enablement_report": "cli_entry",
   "biff.cli.events": "cli_entry",
   "biff.cli.global_options": "cli_entry",
+  "biff.cli.devin_install": "cli_entry",
   "biff.cli.harness_install": "cli_entry",
   "biff.cli.harness_receipt": "cli_entry",
   "biff.cli.install": "cli_entry",

@@ -354,6 +354,7 @@ prefixes = [
     "cli.enablement_report",
     "cli.events",
     "cli.global_options",
+    "cli.devin_install",
     "cli.harness_install",
     "cli.harness_receipt",
     "cli.pump_task",

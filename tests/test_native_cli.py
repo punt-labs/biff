@@ -121,6 +121,38 @@ def test_subsets(native: Path, mask: int) -> None:
     )
 
 
+def test_inactive_devin_is_installed_but_not_active(native: Path) -> None:
+    (native / "devin").write_text("biff (local) punt-labs/biff#devin-plugin disabled")
+    text = cli("install", "--plugins", "devin", "--dry-run")
+    assert "present=true installable=true installed=true" in text
+    assert "active=false authenticated=true" in text
+    assert not (native / ".punt-labs").exists()
+
+
+def test_cloud_requires_policy_before_mutation(native: Path) -> None:
+    result = cli("install", "--plugins", "devin", "--devin-scope", "cloud", code=1)
+    assert "blocked" in result.lower()
+    assert not (native / "devin").exists()
+    assert not (native / ".punt-labs").exists()
+
+
+def test_repeat_selection_preserves_preferences(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    saved = native / ".punt-labs/biff/excluded-plugins"
+    first = saved.stat()
+    cli("install", "--plugins", "pi")
+    assert saved.stat().st_ino == first.st_ino
+    assert saved.stat().st_mtime_ns == first.st_mtime_ns
+
+
+def test_repeated_claude_selection_preserves_profile_metadata(native: Path) -> None:
+    cli("install", "--plugins", "claude")
+    paths = [native / ".punt-labs/mcp-proxy/biff.toml", native / ".punt-labs/biff/logs"]
+    before = [path.stat().st_ctime_ns for path in paths]
+    cli("install", "--plugins", "claude")
+    assert [path.stat().st_ctime_ns for path in paths] == before
+
+
 @pytest.mark.parametrize("failure", ["fail", "bad-doctor"])
 @pytest.mark.parametrize("prior", [True, False])
 def test_rollback(native: Path, failure: str, *, prior: bool) -> None:

@@ -181,7 +181,8 @@ def provision_home() -> Path:
             msg = f"refusing symlinked biff home entry {path}"
             raise OSError(msg)
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.chmod(0o700)
+        if path.stat().st_mode & 0o7777 != 0o700:
+            path.chmod(0o700)
     return root
 
 

@@ -85,6 +85,25 @@ def test_validate_environment_before_install(
     assert "pi,devin" in bootstrap("--dry-run")[1]
 
 
+def test_bootstrap_forwards_explicit_devin_scope(home: Path) -> None:
+    assert bootstrap("--plugins", "devin", "--devin-scope", "cloud")[0] == 0
+    assert (
+        "biff install --plugins devin --devin-scope cloud"
+        in (home / "events").read_text()
+    )
+
+
+def test_repeat_skips_matching_uv_install(home: Path) -> None:
+    uv = home / "tools/uv"
+    version = SCRIPT.read_text().split('VERSION="', 1)[1].split('"', 1)[0]
+    uv.write_text(
+        uv.read_text()
+        + f'\nif [ "$*" = "tool list" ]; then echo "punt-biff v{version}"; fi\n'
+    )
+    assert bootstrap("--plugins", "none")[0] == 0
+    assert "uv tool install" not in (home / "events").read_text()
+
+
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
