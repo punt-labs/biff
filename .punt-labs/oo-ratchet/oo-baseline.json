@@ -484,7 +484,7 @@
     "avg_params": 1.0,
     "max_complexity": 3.0,
     "avg_complexity": 2.14,
-    "module_size": 189.0,
+    "module_size": 190.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -511,10 +511,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/daemon_doctor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.35,
+    "avg_params": 1.29,
     "max_complexity": 5.0,
-    "avg_complexity": 2.59,
-    "module_size": 237.0,
+    "avg_complexity": 2.53,
+    "module_size": 235.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -545,6 +545,16 @@
     "max_complexity": 6.0,
     "avg_complexity": 2.75,
     "module_size": 104.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.74,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.81,
+    "module_size": 300.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -621,10 +631,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/runtime.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.25,
     "max_complexity": 5.0,
-    "avg_complexity": 3.0,
-    "module_size": 37.0,
+    "avg_complexity": 3.25,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -733,8 +743,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.73,
     "max_complexity": 6.0,
-    "avg_complexity": 3.67,
-    "module_size": 254.0,
+    "avg_complexity": 3.73,
+    "module_size": 256.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

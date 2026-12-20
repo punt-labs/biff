@@ -384,6 +384,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.619,
+    "avg_lcom": 0.355
+  },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "efferent_coupling": 4.0,
     "public_names": 1.0,
@@ -434,7 +441,7 @@
     "avg_lcom": 0.389
   },
   "packages/punt-biff-cli/src/biff/cli/runtime.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

@@ -1,0 +1,340 @@
+"""Exercise native adapters without contacting registries or touching user homes."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from biff.cli.harness_install import HarnessInstall
+from biff.wire.process_run import ProcessRun
+
+HOSTS = ("claude", "devin", "pi", "opencode")
+URL = "https://github.com/punt-labs/claude-plugins.git"
+PI = "npm:@punt-labs/biff-pi@1.2.3"
+OC = "@punt-labs/biff-opencode@1.2.3"
+
+
+def installer(*names: str) -> HarnessInstall:
+    return HarnessInstall(names, version="1.2.3", claude_version="4.5.6")
+
+
+class Hosts:
+    def __init__(self) -> None:
+        self.installed: dict[str, str] = {}
+        self.market = False
+        self.auth = "Logged in as tester"
+        self.mutations: list[str] = []
+        self.fail = ""
+        self.interrupt = ""
+        self.scope = "user"
+        self.mcp: dict[str, object] = {}
+
+    def run(self, argv: tuple[str, ...]) -> str:
+        host = argv[0]
+        cmd = " ".join(argv)
+        value = self.installed.get(host, "")
+        if cmd == "devin auth status":
+            return self.auth
+        if cmd == "opencode debug config --standalone":
+            return json.dumps(
+                [{"info": {"mcp": {"servers": self.mcp}, "plugins": [value]}}]
+            )
+        if cmd == "claude plugin marketplace list --json":
+            return json.dumps(
+                [{"name": "punt-labs", "url": URL}] if self.market else []
+            )
+        if cmd == "claude plugin list --json":
+            item = {
+                "id": "biff@punt-labs",
+                "scope": self.scope,
+                "version": value,
+                "enabled": True,
+            }
+            return json.dumps([item] if value else [])
+        if cmd in {"devin plugins list", "opencode plugin list --standalone"}:
+            return value
+        if cmd == "pi list --no-approve":
+            return f"User packages:\n  {value}"
+        return self.mutate(argv)
+
+    def mutate(self, argv: tuple[str, ...]) -> str:
+        host = argv[0]
+        cmd = " ".join(argv)
+        self.mutations.append(cmd)
+        if "marketplace" in cmd:
+            self.market = "add" in argv
+        elif "remove" in argv or "uninstall" in argv:
+            del self.installed[host]
+            if host == "pi":
+                self.package.unlink(missing_ok=True)
+        elif host == "claude":
+            self.installed[host] = "4.5.6"
+        elif host == "devin":
+            self.installed[host] = "biff (local)"
+        else:
+            self.installed[host] = next(arg for arg in argv if "@punt-labs/" in arg)
+            if host == "pi":
+                self.package.parent.mkdir(parents=True, exist_ok=True)
+                version = self.installed[host].rsplit("@", 1)[1]
+                self.package.write_text(json.dumps({"version": version}))
+        if self.fail and self.fail in cmd:
+            raise RuntimeError("offline")
+        if self.interrupt and self.interrupt in cmd:
+            raise KeyboardInterrupt
+        return ""
+
+    @property
+    def package(self) -> Path:
+        return (
+            Path.home() / ".pi/agent/npm/node_modules/@punt-labs/biff-pi/package.json"
+        )
+
+
+@pytest.fixture
+def hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hosts:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+    hosts = Hosts()
+
+    def run(self: ProcessRun) -> str:
+        return hosts.run(self._argv)
+
+    monkeypatch.setattr(ProcessRun, "require_text", run)
+    return hosts
+
+
+@pytest.mark.parametrize("mask", range(16))
+def test_subsets(hosts: Hosts, mask: int) -> None:
+    names = tuple(name for i, name in enumerate(HOSTS) if (1 << i) & mask)
+    installer(*names).install()
+    installer(*names).verify()
+    changes = hosts.mutations.copy()
+    installer(*names).install()
+    assert hosts.mutations == changes
+    assert set(hosts.installed) == set(names)
+    installer(*names[:1]).remove()
+    assert set(hosts.installed) == set(names[1:])
+    installer(*names).remove()
+    assert not hosts.installed
+
+
+def test_local_and_pinned(hosts: Hosts) -> None:
+    installer(*HOSTS).install()
+    assert f"claude plugin marketplace add {URL}" in hosts.mutations
+    assert "claude plugin install biff@punt-labs --scope user" in hosts.mutations
+    assert "devin plugins install punt-labs/biff#devin-plugin --local --yes" in (
+        hosts.mutations
+    )
+    assert f"pi install {PI} --no-approve" in hosts.mutations
+    assert f"opencode plugin add {OC}" in hosts.mutations
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "marketplace add",
+        "plugin install",
+        "plugins install",
+        "pi install",
+        "plugin add",
+    ],
+)
+def test_failure_after_mutation(hosts: Hosts, step: str) -> None:
+    hosts.fail = step
+    with pytest.raises(RuntimeError, match="offline"):
+        installer(*HOSTS).install()
+    assert not hosts.installed
+    assert not hosts.market
+
+
+def test_auth_message_even_on_success(hosts: Hosts) -> None:
+    hosts.auth = "Not logged in."
+    with pytest.raises(RuntimeError, match="devin auth login"):
+        installer(*HOSTS).install()
+    assert not hosts.mutations
+
+
+def test_do_not_adopt_user_package(hosts: Hosts) -> None:
+    hosts.mutate(("pi", "install", PI))
+    hosts.mutations.clear()
+    installer("pi").install()
+    installer("pi").remove()
+    assert not hosts.mutations
+
+
+def test_repair_and_rollback(hosts: Hosts) -> None:
+    installer("pi", "opencode").install()
+    del hosts.installed["pi"]
+    change = installer("pi", "opencode")
+    change.install()
+    assert hosts.installed == {"pi": PI, "opencode": OC}
+    change.rollback()
+    assert hosts.installed == {"opencode": OC}
+
+
+def test_managed(hosts: Hosts) -> None:
+    hosts.scope = "managed"
+    hosts.installed["claude"] = "4.5.6"
+    with pytest.raises(RuntimeError, match="managed"):
+        installer("claude").install()
+    assert not hosts.mutations
+
+
+def test_blocked(hosts: Hosts) -> None:
+    hosts.installed["devin"] = "biff (blocked)"
+    with pytest.raises(RuntimeError, match="blocked"):
+        installer("devin").install()
+    assert not hosts.mutations
+
+
+def test_pi_missing_files(hosts: Hosts) -> None:
+    installer("pi").install()
+    hosts.package.unlink()
+    with pytest.raises(RuntimeError, match="pi"):
+        installer("pi").verify()
+    installer("pi").install()
+    assert hosts.package.exists()
+
+
+def test_pi_legacy_link(hosts: Hosts, tmp_path: Path) -> None:
+    root = tmp_path / ".pi/agent/extensions"
+    root.mkdir(parents=True)
+    target = tmp_path / "pi-tools/extensions/biff.ts"
+    target.parent.mkdir(parents=True)
+    target.write_text("legacy")
+    link = root / "biff.ts"
+    link.symlink_to(target)
+    other = root / "other.ts"
+    other.write_text("keep")
+    hosts.fail = "pi install"
+    with pytest.raises(RuntimeError, match="offline"):
+        installer("pi").install()
+    assert link.readlink() == target
+    hosts.fail = ""
+    installer("pi").install()
+    assert not link.is_symlink()
+    assert target.read_text() == "legacy"
+    assert other.read_text() == "keep"
+    installer("pi").remove()
+    assert link.readlink() == target
+
+
+def test_opencode_legacy_fixed_user(hosts: Hosts) -> None:
+    hosts.mcp["biff"] = {"command": ["biff", "mcp", "--user", "alice"]}
+    with pytest.raises(RuntimeError, match="fixed-user"):
+        installer("pi", "opencode").install()
+    assert not hosts.mutations
+
+
+def test_opencode_preserves_customizations(hosts: Hosts, tmp_path: Path) -> None:
+    config = tmp_path / ".config/opencode/opencode.jsonc"
+    config.parent.mkdir(parents=True)
+    content = '{ // preserve\n "mcp": {"other": {"enabled": false}},\n}'
+    config.write_text(content)
+    hosts.mcp["other"] = {"disabled": True}
+    installer("opencode").install()
+    installer("opencode").remove()
+    assert config.read_text() == content
+
+
+def test_unknown_selection(hosts: Hosts) -> None:
+    with pytest.raises(RuntimeError, match="Unknown plugin"):
+        installer("pi", "unknown").install()
+    assert not hosts.mutations
+
+
+def test_rollback_keeps_user_replacement(hosts: Hosts, tmp_path: Path) -> None:
+    link = tmp_path / ".pi/agent/extensions/biff.ts"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path / "pi-tools/extensions/biff.ts")
+    change = installer("pi")
+    change.install()
+    link.write_text("user")
+    with pytest.raises(RuntimeError, match="Rollback incomplete"):
+        change.rollback()
+    assert link.read_text() == "user"
+    assert not hosts.installed
+
+
+def test_change_after_install(hosts: Hosts) -> None:
+    change = installer("claude")
+    change.install()
+    hosts.installed["claude"] = "5.0.0"
+    with pytest.raises(RuntimeError, match="Rollback incomplete"):
+        change.rollback()
+    assert hosts.installed["claude"] == "5.0.0"
+
+
+def test_unverified_devin_scope(hosts: Hosts) -> None:
+    hosts.installed["devin"] = "biff (unknown)"
+    with pytest.raises(RuntimeError, match="local"):
+        installer("devin").install()
+    assert not hosts.mutations
+
+
+def test_wrong_marketplace_release(hosts: Hosts) -> None:
+    selection = HarnessInstall(("claude",), version="1.2.3", claude_version="4.5.7")
+    with pytest.raises(RuntimeError, match=r"expected 4\.5\.7"):
+        selection.install()
+    assert not hosts.installed
+    assert not hosts.market
+
+
+def test_pinned_upgrade_and_undo(hosts: Hosts) -> None:
+    installer("pi", "opencode").install()
+    upgrade = HarnessInstall(
+        ("pi", "opencode"), version="1.2.4", claude_version="4.5.6"
+    )
+    upgrade.install()
+    assert all(v.endswith("@1.2.4") for v in hosts.installed.values())
+    upgrade.rollback()
+    assert hosts.installed == {"pi": PI, "opencode": OC}
+    installer("pi", "opencode").remove()
+    assert not hosts.installed
+
+
+def test_native_signed_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    devin = tmp_path / "devin"
+    devin.write_text(
+        '#!/bin/sh\ntest "$*" = "auth status" || exit 1\necho Not logged in.\n'
+    )
+    devin.chmod(0o700)
+    with pytest.raises(RuntimeError, match="devin auth login"):
+        installer("devin").install()
+    assert not (tmp_path / ".punt-labs").exists()
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "marketplace add",
+        "plugin install",
+        "plugins install",
+        "pi install",
+        "plugin add",
+    ],
+)
+def test_interrupt_after_mutation(hosts: Hosts, step: str) -> None:
+    hosts.interrupt = step
+    with pytest.raises(KeyboardInterrupt):
+        installer(*HOSTS).install()
+    assert not hosts.installed
+    assert not hosts.market
+
+
+def test_failed_remove_restores_receipts(hosts: Hosts) -> None:
+    installer(*HOSTS).install()
+    original = hosts.installed.copy()
+    hosts.fail = "pi remove"
+    with pytest.raises(RuntimeError, match="offline"):
+        installer("devin", "pi").remove()
+    assert hosts.installed == original
+    hosts.fail = ""
+    installer(*HOSTS).remove()
+    assert not hosts.installed

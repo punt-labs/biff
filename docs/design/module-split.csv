@@ -55,6 +55,7 @@ biff.cli.daemon_doctor,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand imp
 biff.cli.enablement_report,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.events,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.global_options,cli,entry,punt-biff-cli,cli,,no,
+biff.cli.harness_install,cli,entry,punt-biff-cli,cli,,yes,"install and verify selected plugins through native host commands"
 biff.cli.install,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
