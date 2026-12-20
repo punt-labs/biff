@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import subprocess
 import sys
@@ -205,6 +206,53 @@ def test_corrupt_journal_is_preserved(home: Path) -> None:
     assert "invalid private record" not in result.output
     assert (home / JOURNAL).read_bytes() == b"invalid private record"
     assert (home / PROFILE).read_bytes() == NEW
+
+
+@pytest.mark.parametrize("edit", [False, True])
+def test_journal_unlink_sync_failure(
+    home: Path, monkeypatch: pytest.MonkeyPatch, *, edit: bool
+) -> None:
+    journal = home / JOURNAL
+    profile = home / PROFILE
+    saved = home / SAVED
+    backup = profile.with_suffix(".previous")
+    sync = os.fsync
+    failed = False
+
+    def fail_after_unlink(fd: int) -> None:
+        nonlocal failed
+        if (
+            not failed
+            and os.path.samestat(os.fstat(fd), journal.parent.stat())
+            and not journal.exists()
+            and saved.read_bytes() != b"pi"
+        ):
+            failed = True
+            if edit:
+                profile.write_bytes(b"external change")
+            raise OSError("journal directory sync failed")
+        sync(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("shutil.which", executable)
+        stub_current_claude(patch)
+        patch.setattr(os, "fsync", fail_after_unlink)
+        result = CliRunner().invoke(app, ["install", "--plugins", "claude"])
+    assert failed and result.exit_code == 1, result.output
+    if edit:
+        assert profile.read_bytes() == b"external change"
+        assert journal.exists()
+        assert "biff install --recover" in result.output
+        record = InstallRecovery.model_validate_json(journal.read_bytes())
+        assert record.profile and record.profile.expected
+        profile.write_bytes(record.profile.expected.content)
+        assert install(home, "--recover").returncode == 0
+    else:
+        assert "journal directory sync failed" in result.output
+    assert profile.read_bytes() == OLD
+    assert backup.read_bytes() == BACKUP
+    assert saved.read_bytes() == b"pi"
+    assert not journal.exists()
 
 
 @pytest.mark.parametrize("phase", ["validate", "commit"])

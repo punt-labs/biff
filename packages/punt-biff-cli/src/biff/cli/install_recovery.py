@@ -85,10 +85,17 @@ class _File(_Record):
             Path(staged.name).replace(path)
         self.sync(path.parent)
 
-    def remove(self, path: Path) -> None:
+    def remove(self, path: Path, *, journal: bool = False) -> None:
         self.require(path, self)
         path.unlink()
-        self.sync(path.parent)
+        try:
+            self.sync(path.parent)
+        except OSError:
+            # The unlink is visible even though it may not survive a crash.
+            # Rollback needs the journal to check for edits and restore files.
+            if journal:
+                self.publish(path, None)
+            raise
 
 
 class _Change(_Record):
@@ -279,7 +286,7 @@ class InstallRecovery(_Record):
         for path, change in self._entries():
             _File.require(path, change.expected)
         if self._changed():
-            self._encoded().remove(self._path(_JOURNAL))
+            self._encoded().remove(self._path(_JOURNAL), journal=True)
 
     @classmethod
     def recover(cls) -> bool:
@@ -293,7 +300,7 @@ class InstallRecovery(_Record):
                 msg = "recovery journal disappeared"
                 raise OSError(msg)
             cls._decode(file)._restore()
-            file.remove(path)
+            file.remove(path, journal=True)
         except (OSError, ValueError) as exc:
             msg = (
                 f"Recovery conflict ({exc}). Back up {cls._path(_PROFILE)}, "
