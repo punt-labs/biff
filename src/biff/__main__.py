@@ -428,7 +428,15 @@ def _proxy_profile(
     worktree: Annotated[Path | None, typer.Option(file_okay=False)] = None,
 ) -> None:
     """Install, check, rollback or remove a machine or worktree proxy profile."""
-    MachineScope.profile(action, worktree)
+    if action == "check":
+        MachineScope.profile(action, worktree)
+        return
+    try:
+        with MachineScope.transaction():
+            MachineScope.profile(action, worktree)
+    except (OSError, RuntimeError) as exc:
+        typer.echo(f"Biff proxy profile: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command("install")
@@ -440,6 +448,10 @@ def install_cmd(
     ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Only show the plan.")
+    ] = False,
+    recover: Annotated[
+        bool,
+        typer.Option("--recover", help="Restore interrupted install files and exit."),
     ] = False,
     _non_interactive: Annotated[
         bool,
@@ -454,10 +466,18 @@ def install_cmd(
     """Install core and detected plugins. Explicit lists replace saved exclusions."""
     choices = ["none"] if no_plugin else []
     choices.extend(plugins or [])
+    if recover:
+        _check_recovery(choices, dry_run=dry_run)
     AdminCommands.install_plugin(
         _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
         dry_run=dry_run,
+        recover=recover,
     )
+
+
+def _check_recovery(choices: list[str], *, dry_run: bool) -> None:
+    if dry_run or choices:
+        raise typer.BadParameter("Use --recover without --dry-run or plugin options.")
 
 
 def _plugin_list(choices: list[str], fallback: str | None = None) -> str | None:

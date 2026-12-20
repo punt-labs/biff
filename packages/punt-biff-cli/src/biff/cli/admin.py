@@ -46,6 +46,13 @@ class _BiffInstall:
         )
 
     @classmethod
+    def run(cls, plugins: str | None, *, recover: bool) -> None:
+        """Recover before reading preferences or probing any host."""
+        with MachineScope.transaction():
+            if not recover:
+                cls.select(plugins).apply(dry_run=False)
+
+    @classmethod
     def verify_recorded(cls, excluded: set[str]) -> bool:
         """Check managed hosts and report whether Claude diagnostics apply."""
         folder = MachineScope.preferences().parent / "plugins"
@@ -112,8 +119,7 @@ class _BiffInstall:
         claude = "claude" in self.plan.executables()
         with ExitStack() as undo:
             failed = MachineScope.provision(undo)
-            if claude:
-                undo.callback(MachineScope.install_profile())
+            record = MachineScope.prepare(self.plan, undo)
             undo.callback(native.rollback)
             undo.callback(
                 typer.echo, "Installation failed; starting rollback.", err=True
@@ -122,6 +128,7 @@ class _BiffInstall:
             self._verify(native)
             AdminCommands.diagnose(None, claude=claude)
             self._finish(failed=failed)
+            record.commit()
             undo.pop_all()
         if claude:
             typer.echo("Installed. Restart Claude Code to activate.")
@@ -131,12 +138,6 @@ class _BiffInstall:
             typer.echo("Installed (CLI-only).")
         if failed:
             raise typer.Exit(code=1)
-        self._save()
-
-    def _save(self) -> None:
-        preferences = self.plan.preferences()
-        if preferences is not None:
-            MachineScope.write(self.saved, preferences)
 
     def _preview(self, action: str) -> None:
         names = ",".join(self.plan.executables()) or "none"
@@ -248,10 +249,15 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin(plugins: str | None, *, dry_run: bool) -> None:
+    def install_plugin(
+        plugins: str | None, *, dry_run: bool, recover: bool = False
+    ) -> None:
         """Install Biff for the selected local hosts."""
         try:
-            _BiffInstall.select(plugins).apply(dry_run=dry_run)
+            if dry_run:
+                _BiffInstall.select(plugins).apply(dry_run=True)
+                return
+            _BiffInstall.run(plugins, recover=recover)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -262,7 +268,8 @@ class AdminCommands:
     def uninstall_plugin(plugins: str | None) -> None:
         """Remove selected plugins or all resources, including legacy installs."""
         try:
-            AdminCommands._uninstall(plugins)
+            with MachineScope.transaction():
+                AdminCommands._uninstall(plugins)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
