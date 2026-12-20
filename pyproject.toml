@@ -359,6 +359,7 @@ prefixes = [
     "cli.harness_receipt",
     "cli.pump_task",
     "cli.install",
+    "cli.install_recovery",
     "cli.native_package",
     "cli.proxy_install",
     "cli.key",

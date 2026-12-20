@@ -7,8 +7,8 @@ import re
 import shutil
 import stat
 import subprocess
-from collections.abc import Callable
-from contextlib import ExitStack
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -18,8 +18,8 @@ from typing import Self, final
 
 import typer
 
+from biff.cli.install_recovery import InstallRecovery
 from biff.cli.proxy_install import ProxyInstaller
-from biff.wire import _stdlib
 from biff.wire.lifecycle import BiffdService, Outcome
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.biffd import BIFFD_SPEC
@@ -153,7 +153,7 @@ class InstallPlan:
         if any(p.is_symlink() for p in (saved.parent.parent, saved.parent, saved)):
             msg = f"unsafe symlinked plugin preferences: {saved}"
             raise OSError(msg)
-        MachineScope.owned_file(saved, "plugin preferences")
+        InstallRecovery.owned_file(saved, "plugin preferences")
 
     def executables(self) -> dict[str, str]:
         """Return verified host paths in stable order."""
@@ -191,18 +191,6 @@ class MachineScope:
     """What install and uninstall do for the machine apart from the plugin."""
 
     @staticmethod
-    def owned_file(path: Path, kind: str) -> os.stat_result | None:
-        """Accept only absent paths or the current user's regular files."""
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
-            return None
-        if not all((stat.S_ISREG(info.st_mode), info.st_uid == os.getuid())):
-            msg = f"unsafe {kind}: {path}"
-            raise OSError(msg)
-        return info
-
-    @staticmethod
     def preferences() -> Path:
         """Locate this user's plugin exclusions."""
         return Path.home() / ".punt-labs/biff/excluded-plugins"
@@ -231,12 +219,22 @@ class MachineScope:
         return version is not None and _ProxyProfile().snapshot()[0] is not None
 
     @staticmethod
-    def install_profile() -> Callable[[], None]:
-        """Install the profile and return an inverse limited to our writes."""
-        profile = _ProxyProfile()
-        before = profile.snapshot()
-        MachineScope.profile("install")
-        return partial(profile.restore, before, profile.snapshot())
+    @contextmanager
+    def transaction() -> Generator[None]:
+        """Recover under the same lock held through install or uninstall."""
+        with InstallRecovery.locked():
+            if InstallRecovery.recover():
+                typer.echo("Recovered interrupted Biff installation files.")
+            yield
+
+    @staticmethod
+    def prepare(plan: InstallPlan, undo: ExitStack) -> InstallRecovery:
+        """Journal the managed files before installing the proxy profile."""
+        if "claude" in plan.executables():
+            return _ProxyProfile().install(plan, undo)
+        record = InstallRecovery.prepare(None, plan.preferences())
+        undo.callback(record.recover)
+        return record
 
     @staticmethod
     def ensure_proxy() -> None:
@@ -267,9 +265,7 @@ class MachineScope:
             typer.Exit: The home tree could not be created.
         """
         try:
-            # parents=True on biff alone would create this with the ambient umask.
-            (Path.home() / ".punt-labs").mkdir(mode=0o700, parents=True, exist_ok=True)
-            _stdlib.provision_home()
+            InstallRecovery.provision()
         except (OSError, RuntimeError) as exc:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
@@ -313,7 +309,7 @@ class _ServiceInstall:
 
     def _install(self, undo: ExitStack) -> Outcome:
         path = self.manager.backend.config_path()
-        if MachineScope.owned_file(path, "biffd registration") is None:
+        if InstallRecovery.owned_file(path, "biffd registration") is None:
             return self._fresh(path, undo)
         return self.service.install()
 
@@ -333,7 +329,7 @@ class _ServiceInstall:
 
     @staticmethod
     def _identity(path: Path) -> tuple[int, int, int]:
-        info = MachineScope.owned_file(path, "biffd registration")
+        info = InstallRecovery.owned_file(path, "biffd registration")
         if info is None:
             raise FileNotFoundError(str(path))
         return info.st_dev, info.st_ino, info.st_ctime_ns
@@ -382,20 +378,21 @@ class _ProxyProfile:
             self._directory("check")
         return self._owned(self._path), self._owned(self._backup)
 
-    def restore(
-        self,
-        before: tuple[bytes | None, bytes | None],
-        installed: tuple[bytes | None, bytes | None],
-    ) -> None:
-        """Restore both files without replacing changes made after installation."""
-        if self.snapshot() != installed:
-            msg = f"Rollback incomplete: profile changed; inspect {self._path}"
-            raise RuntimeError(msg)
-        self._restore(before[0])
-        if before[1] is None:
-            self._backup.unlink(missing_ok=True)
-        else:
-            MachineScope.write(self._backup, before[1])
+    def install(self, plan: InstallPlan, undo: ExitStack) -> InstallRecovery:
+        """Keep the journal until all selected hosts pass verification."""
+        self._directory("install")
+        candidate = self._candidate("install", None)
+        record = InstallRecovery.prepare(candidate, plan.preferences())
+        undo.callback(record.recover)
+        try:
+            ProxyInstaller.require_proxy()
+            record.publish_profile()
+            self._validate()
+            record.publish_backup()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        typer.echo(f"install: {self._path.stem}")
+        return record
 
     def apply(self, action: str) -> None:
         """Run a machine operation and report failures without exposing secrets."""
@@ -490,7 +487,7 @@ class _ProxyProfile:
 
     @staticmethod
     def _owned(path: Path) -> bytes | None:
-        if MachineScope.owned_file(path, "profile") is None:
+        if InstallRecovery.owned_file(path, "profile") is None:
             return None
         return _ProxyProfile._managed_content(path)
 

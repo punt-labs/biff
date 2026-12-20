@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import stat
 import subprocess
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
@@ -33,10 +32,12 @@ class _BiffInstall:
     devin_scope: str = "local"
 
     @classmethod
-    def select(cls, plugins: str | None) -> _BiffInstall:
+    def select(cls, plugins: str | None, devin_scope: str = "local") -> _BiffInstall:
         """Resolve the request before creating files or starting the daemon."""
         saved = MachineScope.preferences()
-        return cls(InstallPlan.select(plugins, saved), saved)
+        if devin_scope != "local":
+            raise RuntimeError("Devin cloud installation blocked by release policy")
+        return cls(InstallPlan.select(plugins, saved), saved, devin_scope)
 
     def _native(self) -> HarnessInstall:
         paths = self.plan.executables()
@@ -115,8 +116,7 @@ class _BiffInstall:
         claude = "claude" in self.plan.executables()
         with ExitStack() as undo:
             failed = MachineScope.provision(undo)
-            if claude:
-                undo.callback(MachineScope.install_profile())
+            record = MachineScope.prepare(self.plan, undo)
             undo.callback(native.rollback)
             undo.callback(
                 typer.echo, "Installation failed; starting rollback.", err=True
@@ -125,6 +125,7 @@ class _BiffInstall:
             self._verify(native)
             AdminCommands.diagnose(None, claude=claude)
             self._finish(failed=failed)
+            record.commit()
             undo.pop_all()
         if claude:
             typer.echo("Installed. Restart Claude Code to activate.")
@@ -134,20 +135,6 @@ class _BiffInstall:
             typer.echo("Installed (CLI-only).")
         if failed:
             raise typer.Exit(code=1)
-        self._save()
-
-    def _save(self) -> None:
-        preferences = self.plan.preferences()
-        if preferences is not None:
-            self._save_preferences(preferences)
-
-    def _save_preferences(self, content: bytes) -> None:
-        info = MachineScope.owned_file(self.saved, "plugin preferences")
-        if info is not None and self.saved.read_bytes() == content:
-            if stat.S_IMODE(info.st_mode) != 0o600:
-                self.saved.chmod(0o600)
-            return
-        MachineScope.write(self.saved, content)
 
     def _preview(self, action: str) -> None:
         names = ",".join(self.plan.executables()) or "none"
@@ -174,7 +161,7 @@ class _BiffInstall:
             native.remove()
             if selective:
                 self.saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                self._save_preferences(preferences)
+                MachineScope.write(self.saved, preferences)
             undo.pop_all()
 
 
@@ -259,15 +246,27 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
+    def recover_install() -> None:
+        """Restore interrupted writes without selecting or provisioning hosts."""
+        try:
+            if Path.home().exists():
+                with MachineScope.transaction():
+                    return
+        except (OSError, RuntimeError) as exc:
+            typer.echo(f"Biff install: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+    @staticmethod
     def install_plugin(
         plugins: str | None, *, dry_run: bool, devin_scope: str = "local"
     ) -> None:
         """Install Biff for the selected local hosts."""
         try:
-            selection = _BiffInstall.select(plugins)
-            if devin_scope != "local":
-                raise RuntimeError("Devin cloud installation blocked by release policy")
-            selection.apply(dry_run=dry_run)
+            if dry_run:
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=True)
+                return
+            with MachineScope.transaction():
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=False)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -278,7 +277,8 @@ class AdminCommands:
     def uninstall_plugin(plugins: str | None) -> None:
         """Remove selected plugins or all resources, including legacy installs."""
         try:
-            AdminCommands._uninstall(plugins)
+            with MachineScope.transaction():
+                AdminCommands._uninstall(plugins)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
