@@ -39,22 +39,26 @@ export default Plugin.define({
         ctx.ui.panel.open(panelName)
         return
       }
+      if (!tokens[sessionID] && verb !== 'connect') {
+        return dialog.alert({ title: 'Biff', message: 'Run /biff connect first.' })
+      }
       const action = await prepare(verb, dialog)
       if (!action || current() !== sessionID) return
       const parsed = request.safeParse({ sessionID, ...action })
-      if (!parsed.success) return dialog.alert({ title: 'Biff', message: 'Use /biff to select an action. Messages must fit in 8192 characters.' })
+      if (!parsed.success) return dialog.alert({ title: 'Biff', message: verb === 'plan'
+        ? 'Plans must fit in 512 characters.' : 'Check the action and message length (8192 characters maximum).' })
       try {
         if (!tokens[sessionID]) await update(draft => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
           { location: ctx.location ?? ctx.data.location.default() })
         if (current() === sessionID) {
-          if (typeof ctx.ui.slot === 'function') void status.refresh()
+          if (typeof ctx.ui.slot === 'function') void status.refresh(true)
           if (show) show(text)
           else await dialog.alert({ title: `Biff: ${verb}`, message: text })
         }
       } catch {
-        if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write'
+        if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write' || verb === 'talk'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
       }
     }

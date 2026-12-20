@@ -11,6 +11,8 @@ function dialogs(answers: string[], allow = false) {
 
 test('inspection is distinct from read; changes and talk invitations require consent', async () => {
   assert.deepEqual(await prepare('inbox', dialogs([])), { verb: 'inbox' })
+  assert.equal(await prepare('snapshot', dialogs([])), undefined)
+  assert.equal(await prepare('talk_end', dialogs([])), undefined)
   for (const verb of ['read', 'detach', 'connect', 'talk', 'plan', 'write']) {
     assert.equal(await prepare(verb, dialogs(['kai:tty1', 'hello'])), undefined)
   }

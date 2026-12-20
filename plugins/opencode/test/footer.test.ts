@@ -30,6 +30,17 @@ test('returning to a session never lets an older refresh overwrite its new count
   assert.match(watch.text(), /4 unread/)
 })
 
+test('denied snapshots stop background requests until another explicit action', async () => {
+  let count = 0
+  const watch = observe(() => 'bound', async () => ++count === 1 ? 'Access denied.' : status)
+  await watch.refresh()
+  await watch.refresh()
+  assert.equal(count, 1)
+  assert.equal(watch.text(), 'Biff unavailable')
+  await watch.refresh(true)
+  assert.match(watch.text(), /4 unread/)
+})
+
 test('no token means no request; overlapping refreshes coalesce and obsolete responses stay hidden', async () => {
   let token: string | undefined
   const replies: ((text: string) => void)[] = []

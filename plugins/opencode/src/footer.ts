@@ -20,17 +20,19 @@ export function footer(text: string): string {
 
 export function observe(identity: () => string | undefined, fetch: () => Promise<string>) {
   const [last, setLast] = createSignal<{ key: string, text: string }>()
+  const paused = new Set<string>()
   let active: { key: string } | undefined
   return {
     text() {
       const key = identity()
       if (!key) return 'Biff · /biff connect'
       const value = last()
+      if (paused.has(key)) return 'Biff unavailable'
       return value?.key === key ? value.text : 'Biff …'
     },
-    async refresh() {
+    async refresh(explicit = false) {
       const key = identity()
-      if (!key || key === active?.key) return
+      if (!key || (!explicit && (key === active?.key || paused.has(key)))) return
       const pending = { key }
       active = pending
       let text: string
@@ -41,6 +43,8 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       }
       if (active !== pending) return
       active = undefined
+      if (text === 'Biff unavailable') paused.add(key)
+      else paused.delete(key)
       if (identity() === key) setLast({ key, text })
     },
   }

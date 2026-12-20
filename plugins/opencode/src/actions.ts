@@ -20,6 +20,10 @@ export const actions = [
 type Dialogs = Pick<Context['ui']['dialog'], 'prompt' | 'alert' | 'confirm' | 'select'>
 
 export async function prepare(verb: string, dialog: Dialogs) {
+  if (!actions.some(([, name]) => name === verb)) {
+    await dialog.alert({ title: 'Biff', message: 'Use /biff to select an action.' })
+    return
+  }
   if (verb === 'write' || verb === 'finger' || verb === 'talk') {
     const to = await dialog.prompt({ title: 'Recipient (user:tty)', placeholder: 'kai:tty2' })
     if (!to) return

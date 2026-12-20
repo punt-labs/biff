@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import tui from '../src/tui.ts'
 
-function terminal(): {
+function terminal(connected = true): {
   run: (input?: string) => Promise<void>
   alerts: string[]
   calls: unknown[][]
@@ -17,7 +17,7 @@ function terminal(): {
   let run!: (input?: string) => Promise<void>
   const state = { id: 'session1', allow: false, switchOnReply: false }
   const context = {
-    storage: { store: () => [{ session1: 'client-key' }] },
+    storage: { store: () => [connected ? { session1: 'client-key' } : {}] },
     location: { directory: '/repo' },
     ui: {
       panel: { open: (name: string) => panels.push(name) },
@@ -42,6 +42,13 @@ function terminal(): {
   tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
   return { run, alerts, calls, state, panels, shortcut }
 }
+
+test('inspection without a saved token requires explicit connection', async () => {
+  const { alerts, calls, run } = terminal(false)
+  await run('who')
+  assert.match(alerts[0], /\/biff connect/)
+  assert.deepEqual(calls, [])
+})
 
 test('keyboard shortcut and /biff panel open the same panel without connecting or reading', async () => {
   const { run, shortcut, panels, calls, state } = terminal()
