@@ -1,0 +1,314 @@
+"""Drive the Biff console script against disposable host package managers."""
+
+from __future__ import annotations
+
+import os
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+import pytest
+
+from biff.wire.process_run import ProcessRun
+from tests.test_install_selection import VERSIONS, binary
+
+_MANAGER = """
+import json
+import sys
+from pathlib import Path
+
+home = Path.home()
+name = Path(sys.argv[0]).name.removeprefix("custom-")
+args = sys.argv[1:]
+if args[0] == "--version":
+    print(versions[name])
+    sys.exit()
+if args[0] == "--help":
+    print("pi - AI coding assistant")
+    sys.exit()
+assert sys.stdin.read() == ""
+assert Path(sys.argv[0]).name.startswith("custom-")
+installed = home / name
+market = home / "market"
+pkg = home / ".pi/agent/npm/node_modules/@punt-labs/biff-pi/package.json"
+registry = home / ".claude/plugins/installed_plugins.json"
+value = installed.read_text() if installed.exists() else ""
+if args[:2] == ["plugin", "marketplace"]:
+    if args[2] == "list":
+        row = dict(name="punt-labs", url=market.read_text()) if market.exists() else {}
+        print(json.dumps([row] if row else []))
+    elif args[2] == "add":
+        market.write_text(args[3])
+    else:
+        market.unlink()
+elif args == ["plugin", "list", "--json"]:
+    row = dict(id="biff@punt-labs", enabled=True, version=value, scope="user")
+    print(json.dumps([row] if value else []))
+elif args == ["auth", "status"]:
+    print("Not logged in" if (home / "logout").exists() else "Logged in")
+elif args[0] == "debug":
+    print('{"secret":"PRIVATE_VALUE"}' if (home / "bad-config").exists() else "[]")
+elif "list" in args:
+    print(value)
+elif "remove" in args or "uninstall" in args:
+    installed.unlink()
+    if name == "pi":
+        pkg.unlink()
+    if name == "claude":
+        registry.unlink(missing_ok=True)
+elif name == "claude":
+    installed.write_text(release)
+    if not (home / "bad-doctor").exists():
+        registry.parent.mkdir(parents=True, exist_ok=True)
+        row = {"plugins": {"biff@punt-labs": [{"version": release}]}}
+        registry.write_text(json.dumps(row))
+elif name == "devin":
+    installed.write_text("biff (local) punt-labs/biff#devin-plugin")
+elif name == "pi":
+    installed.write_text(args[1])
+    pkg.parent.mkdir(parents=True, exist_ok=True)
+    pkg.write_text(json.dumps({"version": release}))
+else:
+    installed.write_text(args[2])
+    if (home / "fail").exists():
+        sys.exit(1)
+"""
+
+
+@pytest.fixture
+def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", str(folder))
+    for name in VERSIONS:
+        path = folder / f"custom-{name}"
+        path.write_text(
+            f"#!{sys.executable}\nversions = {VERSIONS!r}\n"
+            f"release = {version('punt-biff')!r}\n" + _MANAGER
+        )
+        path.chmod(0o700)
+        monkeypatch.setenv(f"BIFF_{name.upper()}_BIN", str(path))
+    binary(folder / "mcp-proxy", "mcp-proxy 0.7.0")
+    return tmp_path
+
+
+def cli(*args: str, code: int = 0) -> str:
+    env = {
+        key: val
+        for key, val in os.environ.items()
+        if key.endswith("_BIN") and key.startswith("BIFF_")
+    }
+    env.update(HOME=str(Path.home()), PATH=os.environ["PATH"], PUNT_TELEMETRY="off")
+    biff = Path(sys.executable).with_name("biff")
+    proc = ProcessRun(
+        (str(biff), *args), env=env, timeout=40, stdin=""
+    ).capture_merged_text()
+    assert proc.returncode == code, proc.stdout
+    return proc.stdout
+
+
+@pytest.mark.parametrize("mask", range(16))
+def test_subsets(native: Path, mask: int) -> None:
+    selected = [n for i, n in enumerate(VERSIONS) if mask & (1 << i)]
+    selection = ",".join(selected) or "none"
+    output = cli("install", "--plugins", selection, "--non-interactive")
+    assert "All required checks passed" in output
+    assert [n for n in VERSIONS if (native / n).exists()] == selected
+    assert (native / ".punt-labs/mcp-proxy/biff.toml").exists() == (
+        "claude" in selected
+    )
+
+
+@pytest.mark.parametrize("failure", ["fail", "bad-doctor"])
+@pytest.mark.parametrize("prior", [True, False])
+def test_rollback(native: Path, failure: str, *, prior: bool) -> None:
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    backup = profile.with_suffix(".previous")
+    old = b"# Managed by biff proxy-profile\n# old\n"
+    if prior:
+        profile.parent.mkdir(parents=True, mode=0o700)
+        profile.parent.parent.chmod(0o700)
+        profile.write_bytes(old)
+        backup.write_bytes(old + b"# older\n")
+    (native / failure).touch()
+    output = cli("install", "--plugins", "claude,pi,opencode", code=1)
+    assert "rollback" in output.lower()
+    assert not any((native / n).exists() for n in VERSIONS)
+    assert not (native / "market").exists()
+    assert not (native / ".punt-labs/biff/excluded-plugins").exists()
+    assert profile.exists() == backup.exists() == prior
+    if prior:
+        assert profile.read_bytes() == old
+        assert backup.read_bytes() == old + b"# older\n"
+
+
+def test_selective_removal(native: Path) -> None:
+    cli("install", "--plugins", "claude,pi,devin")
+    home = native / ".punt-labs/biff"
+    shared = home / "service"
+    shared.write_text("keep")
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    original = profile.read_bytes()
+    cli("uninstall", "--plugins", "claude,devin")
+    assert shared.read_text() == "keep"
+    assert profile.read_bytes() == original
+    assert set((home / "excluded-plugins").read_text().split(",")) == {
+        "claude",
+        "devin",
+        "opencode",
+    }
+    cli("install")
+    assert [n for n in VERSIONS if (native / n).exists()] == ["pi"]
+    assert "Plugin:" not in cli("doctor")
+
+
+def test_preflight_all(native: Path) -> None:
+    (native / "logout").touch()
+    assert "unauthenticated" in cli("install", "--plugins", "claude,devin", code=1)
+    assert not (native / ".punt-labs").exists()
+    assert not (native / "market").exists()
+
+
+def test_selective_uninstall_leaves_unmanaged_files(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    (native / "devin").write_text("biff (local)")
+    cli("uninstall", "--plugins", "devin")
+    assert (native / "devin").read_text() == "biff (local)"
+    assert (native / "pi").exists()
+    cli("uninstall", "--plugins", "pi,pi", code=2)
+    assert (native / "pi").exists()
+
+
+def test_refuse_replaced_devin_source(native: Path) -> None:
+    cli("install", "--plugins", "devin")
+    replacement = "biff (local) example/other#devin-plugin"
+    (native / "devin").write_text(replacement)
+    assert "source" in cli("uninstall", "--plugins", "devin", code=1)
+    assert (native / "devin").read_text() == replacement
+    assert (native / ".punt-labs/biff/plugins/devin.json").exists()
+
+
+def test_full_uninstall_includes_excluded_receipts(native: Path) -> None:
+    cli("install", "--plugins", "claude,pi,opencode")
+    cli("install", "--plugins", "none")
+    cli("uninstall")
+    assert not any((native / n).exists() for n in VERSIONS)
+    assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
+
+
+def test_untrusted_receipt_cannot_authorize_removal(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    receipt = native / ".punt-labs/biff/plugins/pi.json"
+    external = native / "external"
+    receipt.rename(external)
+    receipt.symlink_to(external)
+    assert "unsafe" in cli("uninstall", "--plugins", "pi", code=1).lower()
+    assert (native / "pi").exists()
+    assert receipt.is_symlink()
+
+
+def test_native_doctor_reports_drift(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    (native / "pi").unlink()
+    assert "pi: expected" in cli("doctor", code=1)
+
+
+def test_doctor_checks_excluded_owned_host(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    cli("install", "--plugins", "none")
+    (native / "pi").unlink()
+    assert "pi: expected" in cli("doctor", code=1)
+
+
+def test_missing_host_does_not_prevent_other_cleanup(native: Path) -> None:
+    cli("install", "--plugins", "claude,pi")
+    executable = native / "bin/custom-claude"
+    parked = executable.rename(native / "parked")
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    original = profile.read_bytes()
+    output = cli("uninstall", code=1)
+    assert "claude" in output
+    assert "retry biff uninstall" in output
+    assert "biffd" in output and "proxy profile" in output
+    assert not (native / "pi").exists()
+    assert profile.read_bytes() == original
+    assert (native / ".punt-labs/biff/plugins/claude.json").exists()
+    parked.rename(executable)
+    cli("uninstall")
+    assert not profile.exists()
+    assert not (native / "claude").exists()
+
+
+def test_full_uninstall_continues_after_native_refusal(native: Path) -> None:
+    cli("install", "--plugins", "claude,devin,pi")
+    logout = native / "logout"
+    logout.touch()
+    output = cli("uninstall", code=1)
+    assert "unauthenticated" in output and "retry biff uninstall" in output
+    assert [name for name in VERSIONS if (native / name).exists()] == ["devin"]
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    assert profile.exists()
+    assert (native / ".punt-labs/biff/plugins/devin.json").exists()
+    logout.unlink()
+    cli("uninstall")
+    assert not profile.exists()
+    assert not (native / "devin").exists()
+
+
+def test_legacy_plugin_with_managed_profile_survives_subset_until_removal(
+    native: Path,
+) -> None:
+    legacy = native / "claude"
+    legacy.write_text(version("punt-biff-claude-code"))
+    registry = native / ".claude/plugins/installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text('{"plugins":{"biff@punt-labs":[{"version":"1.28.1"}]}}')
+    cli("proxy-profile", "install")
+    cli("install", "--plugins", "none")
+    assert legacy.exists()
+    cli("uninstall")
+    assert not legacy.exists()
+
+
+def test_legacy_uninstall_uses_override(native: Path) -> None:
+    legacy = native / "claude"
+    legacy.write_text(version("punt-biff-claude-code"))
+    cli("uninstall")
+    assert not legacy.exists()
+
+
+def test_doctor_ignores_wrong_claude_identity(native: Path) -> None:
+    binary(native / "bin/custom-claude", "unrelated app")
+    assert "Plugin:" not in cli("doctor")
+
+
+def test_doctor_checks_managed_proxy(native: Path) -> None:
+    cli("install", "--plugins", "claude")
+    (native / ".punt-labs/mcp-proxy/biff.toml").unlink()
+    assert "proxy profile" in cli("doctor", code=1)
+
+
+def test_preflight_protects_existing_profile(native: Path) -> None:
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    profile.parent.mkdir(mode=0o700, parents=True)
+    profile.parent.parent.chmod(0o700)
+    profile.write_text("# my configuration")
+    assert "unmanaged" in cli("install", "--plugins", "claude", code=1)
+    assert profile.read_text() == "# my configuration"
+    assert not (native / ".punt-labs/biff").exists()
+
+
+def test_malformed_host_config_is_not_printed(native: Path) -> None:
+    (native / "bad-config").touch()
+    output = cli("install", "--plugins", "opencode", code=1)
+    assert "PRIVATE_VALUE" not in output
+    assert "Invalid OpenCode configuration" in output
+    assert not (native / ".punt-labs").exists()
+
+
+def test_legacy_uninstall_refuses_wrong_binary(native: Path) -> None:
+    binary(native / "bin/custom-claude", "unrelated app")
+    cli("uninstall", code=1)
+    assert not (native / "actions").exists()

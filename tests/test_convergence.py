@@ -34,6 +34,7 @@ from biff.commands.ci_workflow import check_ci_workflow
 from biff.commands.enablement import RepoEnablement
 from biff.commands.git_hooks import GIT_HOOKS, resolve_hooks_dir
 from biff.wire.marker_paths import Scope
+from tests.test_harness_install import stub_current_claude
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -123,11 +124,6 @@ def _run_install(
     def which(_cmd: str) -> str | None:
         return "/usr/bin/claude" if claude else None
 
-    def plugin_ok(
-        cmd: list[str], **_kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
-
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(repo)
@@ -135,7 +131,7 @@ def _run_install(
     # assertions make afterwards (hooks-dir resolution) keep working.
     with monkeypatch.context() as stub:
         stub.setattr("shutil.which", which)
-        stub.setattr("subprocess.run", plugin_ok)
+        stub_current_claude(stub)
         result = runner.invoke(app, ["install"])
     assert result.exit_code == 0, result.output
 

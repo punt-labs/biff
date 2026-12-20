@@ -48,10 +48,8 @@ class DaemonDiagnostics(Diagnostics):
 class DaemonChecks:
     """The checks of biffd; each failure names the command that repairs it.
 
-    They are advisory while biffd is not installed, since nothing routes through
-    it by default yet.  Once its unit is installed, a version mismatch and a port
-    held by another program fail ``biff doctor``: the machine asked for a daemon
-    and does not have the right one.
+    A running daemon must match the CLI exactly, even without a service unit.
+    A port held by another program fails doctor only for an installed unit.
     """
 
     __slots__ = ("_client_version", "_host", "_run_dir", "_spec")
@@ -81,7 +79,7 @@ class DaemonChecks:
     def for_host(cls) -> Self:
         """Return the checks for this host and this biff version."""
         try:
-            client = package_version("punt-biff")
+            client = package_version("punt-biff-cli")
         except PackageNotFoundError:
             client = _UNKNOWN_VERSION
         return cls(ServiceHost.detect(BIFFD_SPEC), RunDir.default(), client)
@@ -96,8 +94,8 @@ class DaemonChecks:
                 "biffd checks",
                 passed=True,
                 message=(
-                    "advisory: biffd is not installed, so these lines never fail "
-                    "biff doctor (run: biff daemon install)"
+                    "no installed unit; checks are advisory except for a running "
+                    "daemon's version (run: biff daemon install)"
                 ),
                 required=False,
             )
@@ -110,7 +108,7 @@ class DaemonChecks:
         yield self._guard("biffd token", lambda: self._token(self._run_dir))
         yield self._guard(
             "biffd version",
-            lambda: self._version(health, self._client_version, installed=installed),
+            lambda: self._version(health, self._client_version),
         )
         yield self._guard("biffd relay", lambda: self._relay_result(health))
 
@@ -243,8 +241,6 @@ class DaemonChecks:
         cls,
         health: Health | HealthUnavailableError,
         client_version: str,
-        *,
-        installed: bool,
     ) -> CheckResult:
         name = "biffd version"
         if not isinstance(health, Health):
@@ -252,7 +248,7 @@ class DaemonChecks:
                 name,
                 f"cannot read the daemon's version: it is not answering ({_START})",
             )
-        comparable = installed and client_version != _UNKNOWN_VERSION
+        comparable = client_version != _UNKNOWN_VERSION
         if health.version == client_version:
             return cls._pass(name, health.version, required=comparable)
         return cls._fail(

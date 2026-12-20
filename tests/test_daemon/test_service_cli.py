@@ -15,6 +15,8 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.cli.admin import AdminCommands
+from biff.cli.harness_install import HarnessInstall
 from biff.wire import lifecycle, run_dir
 from biff.wire.default_port import DEFAULT_PORT
 from biff.wire.run_dir import RunDir
@@ -25,6 +27,7 @@ from biff.wire.supervision.holder import Holder
 from biff.wire.supervision.port import PortProbe
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (
+    FailingUninstall,
     FakeBackend,
     LoadedBackend,
     PiddedBackend,
@@ -506,6 +509,98 @@ class TestBiffInstall:
         runner.invoke(app, ["install"])
         result = runner.invoke(app, ["uninstall"])
         assert (result.exit_code, backend.config_path().exists()) == (0, False)
+
+    @pytest.mark.parametrize("failure", ["plugin", "doctor"])
+    @pytest.mark.parametrize("existing", [True, False])
+    def test_rollback_only_new_registration(
+        self,
+        backend: FakeBackend,
+        monkeypatch: pytest.MonkeyPatch,
+        failure: str,
+        *,
+        existing: bool,
+    ) -> None:
+        if existing:
+            backend.install()
+            backend.stop()
+            backend.calls.clear()
+
+        def fail(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError(f"{failure} failed")
+
+        if failure == "plugin":
+            monkeypatch.setattr(HarnessInstall, "install", fail)
+        else:
+            monkeypatch.setattr(AdminCommands, "diagnose", fail)
+        result = runner.invoke(app, ["install"])
+        assert result.exit_code == 1 and f"{failure} failed" in result.output
+        assert backend.config_path().exists() == existing
+        assert backend.calls == (["install"] if existing else ["install", "uninstall"])
+
+    @pytest.mark.parametrize("state", ["active", "loaded", "replaced"])
+    def test_rollback_leaves_external_service(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch, state: str
+    ) -> None:
+        path = home / "biffd.service"
+        backend = LoadedBackend(path, loaded=state == "loaded")
+        if state == "active":
+            backend.start()
+        host_has(monkeypatch, backend)
+
+        def fail(*_args: object, **_kwargs: object) -> None:
+            if state == "replaced":
+                path.write_text("external")
+            raise RuntimeError("doctor failed")
+
+        monkeypatch.setattr(AdminCommands, "diagnose", fail)
+        result = runner.invoke(app, ["install"])
+        assert result.exit_code == 1 and "doctor failed" in result.output
+        assert "uninstall" not in backend.calls
+        if state == "replaced":
+            assert path.read_text() == "external"
+        else:
+            assert not path.exists()
+
+    def test_failed_owned_removal_retains_service(
+        self, backend: FakeBackend, home: Path
+    ) -> None:
+        backend.install()
+        receipt = home / ".punt-labs/biff/plugins/pi.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text("{}")
+        result = runner.invoke(app, ["uninstall"])
+        assert result.exit_code == 1 and "retry biff uninstall" in result.output
+        assert backend.calls == ["install"]
+        assert backend.config_path().exists()
+
+    def test_rollback_failure_reports_both_errors(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        host_has(monkeypatch, FailingUninstall(home / "biffd.service"))
+
+        def fail(_self: HarnessInstall) -> None:
+            raise RuntimeError("plugin failure")
+
+        monkeypatch.setattr(HarnessInstall, "install", fail)
+        result = runner.invoke(app, ["install"])
+        assert result.exit_code == 1
+        assert "plugin failure" in result.output
+        assert "systemctl refused" in result.output
+        assert "retry biff daemon uninstall" in result.output
+
+    def test_symlinked_registration_is_not_replaced(
+        self, backend: FakeBackend, home: Path
+    ) -> None:
+        target = home / "external"
+        target.write_text("externally managed")
+        path = backend.config_path()
+        path.parent.mkdir()
+        path.symlink_to(target)
+        result = runner.invoke(app, ["install"])
+        assert result.exit_code == 1
+        assert path.is_symlink()
+        assert target.read_text() == "externally managed"
+        assert backend.calls == []
 
 
 class TestStatusNamesWhatItCannotShow:

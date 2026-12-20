@@ -139,8 +139,13 @@ def _clear_claude_session_env(  # pyright: ignore[reportUnusedFunction]
 _AMBIENT_BIFF_SETTINGS = (
     "BIFF_ATTESTATION_HOURS",
     "BIFF_CHANNEL_MODE",
+    "BIFF_CLAUDE_BIN",
     "BIFF_DAEMON_HEALTH_WAIT",
+    "BIFF_DEVIN_BIN",
+    "BIFF_OPENCODE_BIN",
     "BIFF_OWNER",
+    "BIFF_PI_BIN",
+    "BIFF_PLUGINS",
     "BIFF_USER",
     "BIFF_RELAY_NKEYS_SEED",
     "BIFF_RELAY_TLS_HANDSHAKE_FIRST",

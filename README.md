@@ -28,6 +28,15 @@ Restart Claude Code twice. Biff is off in every repo until you turn it on, so in
 
 Then type `/who` to see your team.
 
+### Choosing integrations
+
+The installer pilot supports `biff install --plugins claude,devin,pi,opencode`
+and any subset. Use `--plugins none` for core only. `BIFF_PLUGINS` supplies
+the same list when the flag is absent. Preview with `biff install --dry-run`.
+Use `biff uninstall --plugins pi` to remove just the managed Pi integration.
+See [installation and recovery](docs/guides/INSTALLING.md#what-biff-install-does)
+for prerequisites and release limitations.
+
 ### CLI Only (No Claude Code Plugin)
 
 To install the biff CLI and MCP server without the Claude Code plugin (for another AI coding tool such as Codex or Cursor, a plain terminal, or an organization that blocks plugins), pass `--no-plugin`:
@@ -304,7 +313,7 @@ Setup and maintenance commands:
 
 | Command | What it does |
 |---------|--------------|
-| `biff install` | Install the Claude Code plugin and biffd's user service for your user account; changes nothing in any repo |
+| `biff install` | Install biffd's user service and selected plugins. Preview with `--dry-run`; use `--non-interactive` to close plugin installer input. Changes nothing in any repo. |
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
 | `biff doctor` | Check the installation |
@@ -313,7 +322,7 @@ Setup and maintenance commands:
 | `biff daemon start`, `stop`, `restart`, `status` | Control the service; `status` shows whether it is installed and running, and its version. `install`, `start` and `restart` wait up to 30 seconds for biffd to answer `/health` (set `BIFF_DAEMON_HEALTH_WAIT` to a number of seconds up to 600) and print one line to stderr when the wait passes 3 seconds; a biffd that is running but not yet answering exits 4 with `still starting`, not a failure; `status` also prints biffd's pid |
 | `biff install-statusline` | Add biff to your Claude Code status line |
 | `biff uninstall-statusline` | Restore your original status line |
-| `biff uninstall` | Remove the plugin, managed profile and backup, biffd's service and this clone's biff git hooks. An unmanaged profile stays in place and causes exit 1. |
+| `biff uninstall` | Remove managed integrations, profile and backup, biffd's service and this clone's biff git hooks. `--plugins LIST` removes only the named managed integrations and preserves shared resources. |
 | `biff version` | Print the package version, and the plugin version if installed |
 
 The MCP server remains available for initialization and tool discovery when the
@@ -450,7 +459,10 @@ Put per-user relay credentials (a token, NKeys seed or credentials file path) in
 
 What the two setup commands change:
 
-- **`biff install`** (once per machine) installs the biff Claude Code plugin for your user account. The plugin provides the MCP server, slash commands and Claude Code hooks. It changes nothing in any repo. If Claude Code is not installed, it reports a CLI-only install and stops.
+- **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible hosts, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
+  - Run `biff install --dry-run` to see detected hosts, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
+  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). A successful explicit install saves omitted hosts in `~/.punt-labs/biff/excluded-plugins`. The next automatic install skips them. Selecting a new list replaces those preferences without removing installed plugins.
+  - An unavailable explicit request stops installation before service or plugin changes. Automatic discovery skips unavailable binaries, signed-out Devin and disabled or managed integrations. A conflicting installation requires manual reconciliation.
 - **`biff enable --scope project`** (once per repo, same as `/biff enable project`):
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`

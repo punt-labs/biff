@@ -7,7 +7,7 @@ set -eu
 
 usage() {
   cat <<'EOF'
-install.sh — install biff (CLI + Claude Code plugin)
+install.sh — install Biff and selected local integrations
 
 Usage:
   curl -fsSL .../install.sh | sh                    # install CLI and plugin
@@ -15,27 +15,74 @@ Usage:
   curl -fsSL .../install.sh | BIFF_NO_PLUGIN=1 sh   # install CLI only (env)
 
 Options:
-  --no-plugin   Install the biff CLI but skip the Claude Code plugin.
+  --plugins LIST      Comma-separated claude,devin,pi,opencode or none.
+                      Omit for automatic selection by the installed CLI.
+  --no-plugin         Legacy spelling for --plugins none.
+  --dry-run           Show the bootstrap plan without installing anything.
+  --non-interactive   Do not prompt during installation.
   -h, --help    Show this help and exit.
 
 Environment:
+  BIFF_PLUGINS       Plugin list when --plugins is absent.
   BIFF_NO_PLUGIN=1   Same effect as --no-plugin (only the literal 1 is honored).
 EOF
 }
 
 # --- Argument parsing (before any work) ---
 
-SKIP_PLUGIN_REQUESTED=0
-for arg in "$@"; do
+invalid() { printf 'install.sh: %s\n' "$1" >&2; exit 2; }
+PLUGINS=''
+LEGACY=0
+DRY_RUN=0
+NONINTERACTIVE=0
+if [ "${BIFF_PLUGINS+x}" = x ]; then
+  use_env=1
+  for option in "$@"; do
+    case "$option" in --plugins|--plugins=*|--no-plugin) use_env=0 ;; esac
+  done
+  if [ "$use_env" = 1 ]; then set -- "$@" --plugins "$BIFF_PLUGINS"; fi
+fi
+while [ "$#" -gt 0 ]; do
+  arg=$1
+  shift
   case "$arg" in
-    --no-plugin) SKIP_PLUGIN_REQUESTED=1 ;;
+    --plugins|--plugins=*)
+      [ -z "$PLUGINS" ] || invalid 'Specify --plugins only once'
+      if [ "$arg" = --plugins ]; then
+        [ "$#" -gt 0 ] || invalid 'Expected a plugin list'
+        PLUGINS=$1
+        shift
+      else
+        PLUGINS=${arg#--plugins=}
+      fi
+      case "$PLUGINS" in
+        none) ;;
+        ''|,*|*,|*,,*) invalid 'Expected a nonempty plugin list' ;;
+        *)
+          remaining=$PLUGINS,
+          seen=,
+          while [ -n "$remaining" ]; do
+            name=${remaining%%,*}
+            remaining=${remaining#*,}
+            case "$name" in
+              claude|devin|pi|opencode) ;;
+              *) invalid "Unknown plugin: $name" ;;
+            esac
+            case "$seen" in *",$name,"*) invalid "Duplicate plugin: $name" ;; esac
+            seen=$seen$name,
+          done ;;
+      esac ;;
+    --no-plugin) LEGACY=1 ;;
+    --dry-run) DRY_RUN=1 ;;
+    --non-interactive) NONINTERACTIVE=1 ;;
     -h|--help)   usage; exit 0 ;;
     *)           printf 'install.sh: unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
   esac
 done
 
-if [ "${BIFF_NO_PLUGIN:-}" = "1" ]; then
-  SKIP_PLUGIN_REQUESTED=1
+if [ "${BIFF_NO_PLUGIN:-}" = 1 ] || [ "$LEGACY" = 1 ]; then
+  case "$PLUGINS" in ''|none) PLUGINS=none ;; *) invalid 'Conflicting plugin selections' ;; esac
+  printf '%s\n' 'Use --plugins none for a CLI-only install.' >&2
 fi
 
 # --- Colors (disabled when not a terminal) ---
@@ -51,44 +98,19 @@ warn() { printf '  %b!%b %s\n' "$YELLOW" "$NC" "$1"; }
 fail() { printf '  %b✗%b %s\n' "$YELLOW" "$NC" "$1"; exit 1; }
 
 VERSION="1.28.1"
-MARKETPLACE_REPO="punt-labs/claude-plugins"
+MARKETPLACE_REPO="https://github.com/punt-labs/claude-plugins.git"
 MARKETPLACE_NAME="punt-labs"
 PLUGIN_NAME="biff"
 PACKAGE="punt-biff"
 BINARY="biff"
 
-# --- Step 1: Prerequisites ---
-#
-# claude and git are required only for the Claude Code plugin. Their absence
-# does not block the CLI — it auto-skips the plugin (install-cli-only.md).
-
-info "Checking prerequisites..."
-
-HAVE_CLAUDE=0
-if command -v claude >/dev/null 2>&1; then
-  ok "claude CLI found"
-  HAVE_CLAUDE=1
-else
-  warn "'claude' CLI not found — installing biff CLI only (plugin skipped)"
+info "Plan: install $PACKAGE==$VERSION and the user service; plugins: ${PLUGINS:-automatic}; verify with biff doctor."
+if [ "$DRY_RUN" = 1 ]; then
+  info 'Dry run: no changes. Host eligibility is checked by the installed CLI.'
+  exit 0
 fi
-
-HAVE_GIT=0
-if command -v git >/dev/null 2>&1; then
-  ok "git found"
-  HAVE_GIT=1
-else
-  warn "'git' not found — installing biff CLI only (plugin skipped)"
-fi
-
-# A single boolean gates the plugin steps: explicit request, env var, or a
-# missing capability. There is no counter-flag to force the plugin on.
-SKIP_PLUGIN=0
-if [ "$SKIP_PLUGIN_REQUESTED" = "1" ] || [ "$HAVE_CLAUDE" = "0" ] || [ "$HAVE_GIT" = "0" ]; then
-  SKIP_PLUGIN=1
-fi
-
-if [ "$SKIP_PLUGIN" = "0" ] && ! command -v mcp-proxy >/dev/null 2>&1; then
-  fail "Claude Code needs mcp-proxy with Biff support. Install it from https://github.com/punt-labs/mcp-proxy or use --no-plugin."
+if [ "$NONINTERACTIVE" = 1 ]; then
+  export GIT_TERMINAL_PROMPT=0 UV_NO_PROGRESS=1
 fi
 
 # --- Step 2: uv ---
@@ -144,14 +166,33 @@ info "Installing $PACKAGE..."
 uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
 ok "$PACKAGE installed"
 
-if ! command -v "$BINARY" >/dev/null 2>&1; then
-  export PATH="$HOME/.local/bin:$PATH"
-  if ! command -v "$BINARY" >/dev/null 2>&1; then
-    fail "$PACKAGE installed but '$BINARY' not found on PATH"
-  fi
-fi
+BIN_DIR=$(uv tool dir --bin) || fail 'Cannot locate uv tool executables'
+case "$BIN_DIR" in /*) ;; *) fail 'Expected an absolute uv tool directory' ;; esac
+BINARY=$BIN_DIR/biff
+[ -x "$BINARY" ] || fail "No executable at $BINARY"
+info "Using $BINARY"
+HELP=$(NO_COLOR=1 "$BINARY" install --help </dev/null) || fail 'The installed CLI could not start'
+case "$HELP" in
+  *--plugins*)
+    set --
+    if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
+    if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
+    "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
+    "$BINARY" doctor </dev/null || fail 'Biff doctor failed; run biff doctor for recovery.'
+    ok 'Biff installation verified.'
+    exit 0 ;;
+esac
 
-ok "$BINARY $(command -v "$BINARY")"
+# Older published wheels have only the original CLI and Claude integration.
+case "$PLUGINS" in
+  none) SKIP_PLUGIN=1 ;;
+  ''|claude) SKIP_PLUGIN=0 ;;
+  *) fail "Biff $VERSION does not support selecting these integrations" ;;
+esac
+if ! command -v claude >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+  [ "$PLUGINS" != claude ] || fail 'Claude Code and git are required'
+  SKIP_PLUGIN=1
+fi
 
 # --- Home directories (FS-8; biff install creates the same set) ---
 
@@ -196,7 +237,9 @@ fi
 # --- Steps 4-6: Claude Code plugin (skipped in CLI-only mode) ---
 
 if [ "$SKIP_PLUGIN" = "0" ]; then
-  biff proxy-profile install < /dev/null || fail "Install mcp-proxy >= 0.7.0 and run biff proxy-profile install before registering the plugin."
+  if "$BINARY" proxy-profile --help </dev/null >/dev/null 2>&1; then
+    "$BINARY" proxy-profile install </dev/null || fail 'Biff profile registration failed'
+  fi
   # --- Step 4: Register marketplace ---
 
   info "Registering Punt Labs marketplace..."
@@ -209,48 +252,38 @@ if [ "$SKIP_PLUGIN" = "0" ]; then
     ok "marketplace registered"
   fi
 
-  # --- Step 5: SSH fallback for plugin install ---
-
-  # claude plugin install clones via SSH (git@github.com:...).
-  # Users without SSH keys need an HTTPS fallback.
-  NEED_HTTPS_REWRITE=0
-  cleanup_https_rewrite() {
-    if [ "$NEED_HTTPS_REWRITE" = "1" ]; then
-      git config --global --unset url."https://github.com/".insteadOf 2>/dev/null || true
-      NEED_HTTPS_REWRITE=0
-    fi
-  }
-  trap cleanup_https_rewrite EXIT INT TERM
-
-  if ! ssh -n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=5 -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
-    warn "SSH auth to GitHub unavailable, using HTTPS fallback"
-    git config --global url."https://github.com/".insteadOf "git@github.com:"
-    NEED_HTTPS_REWRITE=1
-  fi
-
   # --- Step 6: Install plugin ---
 
   info "Installing $PLUGIN_NAME plugin..."
 
-  claude plugin uninstall "${PLUGIN_NAME}@${MARKETPLACE_NAME}" < /dev/null 2>/dev/null || true
   if ! claude plugin install "${PLUGIN_NAME}@${MARKETPLACE_NAME}" < /dev/null; then
-    cleanup_https_rewrite
     fail "Failed to install $PLUGIN_NAME"
   fi
   if ! claude plugin list < /dev/null 2>/dev/null | grep -q "$PLUGIN_NAME@$MARKETPLACE_NAME"; then
-    cleanup_https_rewrite
     fail "$PLUGIN_NAME install reported success but plugin not found"
   fi
   ok "$PLUGIN_NAME plugin installed"
 
-  cleanup_https_rewrite
 fi
 
 # --- Step 7: Verify ---
 
 info "Verifying installation..."
 printf '\n'
-"$BINARY" doctor || true
+doctor_status=0
+report=$("$BINARY" doctor </dev/null) || doctor_status=$?
+printf '%s\n' "$report"
+# The 1.28.1 doctor always requires the plugin, even on a CLI-only machine.
+# Accept exactly its single missing-plugin failure, never a second error.
+if [ "$doctor_status" != 0 ]; then
+  if [ "$SKIP_PLUGIN:$doctor_status" = 1:1 ] &&
+     printf '%s\n' "$report" | grep -Fxq '  ✗ Plugin: not installed (run: biff install)' &&
+     [ "$(printf '%s\n' "$report" | tail -n 1)" = '1 required check(s) failed.' ]; then
+    warn 'The legacy doctor requires Claude even though CLI-only was selected.'
+  else
+    fail 'Biff doctor failed; run biff doctor for recovery.'
+  fi
+fi
 printf '\n'
 
 # >>> service verdict

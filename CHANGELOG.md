@@ -4,6 +4,11 @@
 
 ### Added
 
+- Preview machine installation with `biff install --dry-run`. Select Claude,
+  Devin, Pi or OpenCode with `--plugins`, or choose `none`. Selective removal
+  keeps the daemon, shared proxy and other host registrations. Doctor checks
+  the CLI version against a running daemon even without a service manager.
+
 - [Pi](plugins/pi/README.md) and [OpenCode](plugins/opencode/README.md) offer
   manual `/biff` mail and presence through separate CLI sessions. Pi also
   supports plans. OpenCode requires a trusted single-user server.

@@ -302,13 +302,32 @@ class TestRequiredOnceInstalled:
         port = checks(unit, run_dir, foreign_port)["biffd port"]
         assert (port.passed, port.required) == (False, True)
 
-    def test_nothing_is_required_when_the_unit_is_not_installed(
+    def test_only_a_live_version_mismatch_fails_without_a_unit(
         self, tmp_path: Path, run_dir: RunDir, old_biffd_port: int
     ) -> None:
         results = checks(
             FakeBackend(tmp_path / "none.service"), run_dir, old_biffd_port
         )
-        assert not any(r.required for r in results.values())
+        assert [r.name for r in results.values() if r.required and not r.passed] == [
+            "biffd version"
+        ]
+
+    def test_foreground_daemon_must_match_the_cli_distribution_exactly(
+        self, tmp_path: Path, biffd_port: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        run_dir = RunDir.default()
+        run_dir.ensure_token()
+        run_dir.write_port(biffd_port)
+
+        def installed_version(name: str) -> str:
+            return "9.9.10" if name == "punt-biff-cli" else CLIENT_VERSION
+
+        monkeypatch.setattr("biff.cli.daemon_doctor.package_version", installed_version)
+        results = {r.name: r for r in DaemonChecks.for_host().checks()}
+        version = results["biffd version"]
+        assert (version.passed, version.required) == (False, True)
+        assert "daemon 9.9.9, client 9.9.10" in version.message
 
     def test_a_line_says_the_checks_are_advisory_without_a_unit(
         self, tmp_path: Path, run_dir: RunDir, biffd_port: int

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import shutil
+import subprocess
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import final
@@ -12,15 +14,157 @@ import typer
 from biff.claude_code.statusline import install, run_statusline, uninstall
 from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.enablement_report import EnablementReport
-from biff.cli.install import MachineScope
+from biff.cli.harness_install import HarnessInstall
+from biff.cli.install import Host, InstallPlan, MachineScope
 from biff.cli.runtime import CliInvocation
 from biff.commands.doctor import installed_plugin_version
 from biff.commands.git_hooks import remove_git_hooks
 from biff.wire.git_root import find_git_root
 from biff.wire.marker_paths import Scope
-from biff.wire.supervision.runner import Supervisor
 
-_PLUGIN_ID = "biff@punt-labs"
+
+@dataclass(frozen=True, slots=True)
+class _BiffInstall:
+    """Apply a validated host selection at machine scope only."""
+
+    plan: InstallPlan
+    saved: Path
+
+    @classmethod
+    def select(cls, plugins: str | None) -> _BiffInstall:
+        """Resolve the request before creating files or starting the daemon."""
+        saved = MachineScope.preferences()
+        return cls(InstallPlan.select(plugins, saved), saved)
+
+    def _native(self) -> HarnessInstall:
+        paths = self.plan.executables()
+        return HarnessInstall(
+            tuple(paths),
+            executables=paths,
+            version=pkg_version("punt-biff"),
+            claude_version=pkg_version("punt-biff-claude-code"),
+        )
+
+    @classmethod
+    def verify_recorded(cls, excluded: set[str]) -> bool:
+        """Check managed hosts and report whether Claude diagnostics apply."""
+        folder = MachineScope.preferences().parent / "plugins"
+        names = InstallPlan.recorded(folder)
+        if names:
+            selected = cls.select(",".join(sorted(names)))
+            selected._preview("verify managed plugins")
+            selected._verify(selected._native())
+        if "claude" in names:
+            return True
+        return cls._legacy_checks(excluded)
+
+    @staticmethod
+    def _legacy_checks(excluded: set[str]) -> bool:
+        return "claude" not in excluded and not Host.detect("claude").reason
+
+    def _verify(self, native: HarnessInstall) -> None:
+        native.verify()
+        if "claude" in self.plan.executables():
+            MachineScope.profile("check")
+
+    def apply(self, *, dry_run: bool) -> None:
+        """Show the plan and reject unmet requirements before provisioning."""
+        if not self.plan.explicit:
+            hosts = tuple(self._eligible(host) for host in self.plan.hosts)
+            selected = replace(self, plan=InstallPlan(hosts, explicit=False))
+            selected._apply(dry_run=dry_run)
+            return
+        self._apply(dry_run=dry_run)
+
+    def _eligible(self, host: Host) -> Host:
+        if host.reason:
+            return host
+        selected = replace(self, plan=InstallPlan((host,), explicit=False))
+        if reason := selected._native().preflight(automatic=True):
+            return replace(host, reason=f"skipped ({reason})")
+        return host
+
+    def _apply(self, *, dry_run: bool) -> None:
+        self._preview("provision Biff home and biffd service; install plugins")
+        self._proxy_check()
+        native = self._native()
+        native.preflight()
+        if dry_run:
+            return
+        if "claude" in self.plan.executables():
+            MachineScope.ensure_proxy()
+        self._install(native)
+
+    def _proxy_check(self) -> None:
+        for host in self.plan.hosts:
+            if host.name == "claude":
+                self._require_proxy(host)
+
+    @staticmethod
+    def _require_proxy(host: Host) -> None:
+        if host.reason:
+            return
+        refusal = MachineScope.proxy_check(host)
+        if refusal:
+            raise RuntimeError(f"claude: {refusal}")
+
+    def _install(self, native: HarnessInstall) -> None:
+        claude = "claude" in self.plan.executables()
+        with ExitStack() as undo:
+            failed = MachineScope.provision(undo)
+            if claude:
+                undo.callback(MachineScope.install_profile())
+            undo.callback(native.rollback)
+            undo.callback(
+                typer.echo, "Installation failed; starting rollback.", err=True
+            )
+            native.install()
+            self._verify(native)
+            AdminCommands.diagnose(None, claude=claude)
+            self._finish(failed=failed)
+            undo.pop_all()
+        if claude:
+            typer.echo("Installed. Restart Claude Code to activate.")
+
+    def _finish(self, *, failed: bool) -> None:
+        if not self.plan.executables():
+            typer.echo("Installed (CLI-only).")
+        if failed:
+            raise typer.Exit(code=1)
+        self._save()
+
+    def _save(self) -> None:
+        preferences = self.plan.preferences()
+        if preferences is not None:
+            MachineScope.write(self.saved, preferences)
+
+    def _preview(self, action: str) -> None:
+        names = ",".join(self.plan.executables()) or "none"
+        typer.echo(f"Plan: {action}.\nSelected plugins: {names}")
+        self._show_hosts()
+        if self.plan.unavailable():
+            raise RuntimeError("Requested plugin host unavailable")
+
+    def _show_hosts(self) -> None:
+        for host in self.plan.hosts:
+            typer.echo(
+                f"{host.name}: {host.reason or 'selected'} {host.version}".rstrip()
+            )
+
+    def remove(self, *, selective: bool) -> None:
+        """Remove only receipted resources and remember deliberate opt-outs."""
+        self._preview("remove owned plugins")
+        if not self.plan.executables():
+            return
+        preferences = self.plan.after_removal(self.saved)
+        native = self._native()
+        with ExitStack() as undo:
+            undo.callback(native.rollback)
+            native.remove()
+            if selective:
+                self.saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                MachineScope.write(self.saved, preferences)
+            undo.pop_all()
 
 
 @final
@@ -104,49 +248,73 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin() -> None:
-        """Install biff via the punt-labs marketplace (machine scope)."""
-        # A failed service install must not strand the plugin: nothing uses biffd yet.
-        service_failed = MachineScope.provision()
-
-        claude = shutil.which("claude")
-        if not claude:
-            # CLI-only install is a SUCCESS, not a partial failure: the biff CLI
-            # and MCP server are installed; only the Claude Code plugin is skipped
-            # (install-cli-only.md, matching install.sh's --no-plugin path). No
-            # "restart Claude Code" line — there's no plugin.
-            typer.echo(
-                "Installed (CLI-only). Claude Code not found; plugin step skipped."
-            )
-            raise typer.Exit(code=int(service_failed))
-
-        MachineScope.profile("install")
-        code = Supervisor.run_visible(
-            claude, "plugin", "install", _PLUGIN_ID, "--scope", "user"
-        )
-        # Bitwise or: a claude killed by a signal has a negative return code.
-        if code | service_failed:
-            raise typer.Exit(code=1)
-        typer.echo("Installed. Restart Claude Code to activate.")
+    def install_plugin(plugins: str | None, *, dry_run: bool) -> None:
+        """Install Biff for the selected local hosts."""
+        try:
+            _BiffInstall.select(plugins).apply(dry_run=dry_run)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            typer.echo(f"Biff install: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
 
     @staticmethod
-    def uninstall_plugin() -> None:
-        """Remove the plugin and this clone's git hooks."""
-        plugin_failed = False
-        claude = shutil.which("claude")
-        if claude:
-            uninstall_args = (
-                claude,
-                "plugin",
-                "uninstall",
-                _PLUGIN_ID,
-                "--scope",
-                "user",
-            )
-            plugin_failed = Supervisor.run_visible(*uninstall_args) != 0
-        else:
-            typer.echo("claude CLI not found; skipping plugin uninstall.")
+    def uninstall_plugin(plugins: str | None) -> None:
+        """Remove selected plugins or all resources, including legacy installs."""
+        try:
+            AdminCommands._uninstall(plugins)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            typer.echo(f"Biff uninstall: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
 
+    @staticmethod
+    def _uninstall(plugins: str | None) -> None:
+        if plugins is not None:
+            _BiffInstall.select(plugins).remove(selective=True)
+            return
+        saved = MachineScope.preferences()
+        recorded = InstallPlan.recorded(saved.parent / "plugins")
+        failed = [AdminCommands._remove_owned(name) for name in sorted(recorded)]
+        AdminCommands._full_cleanup(saved, recorded, failed=any(failed))
+
+    @staticmethod
+    def _remove_owned(name: str) -> bool:
+        try:
+            _BiffInstall.select(name).remove(selective=False)
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            typer.echo(
+                f"{name}: {exc}; restore the host and retry biff uninstall", err=True
+            )
+            return True
+        return False
+
+    @staticmethod
+    def _legacy(saved: Path, recorded: set[str]) -> bool:
+        if "claude" in recorded:
+            return False
+        if not recorded and not saved.exists():
+            return True
+        return MachineScope.has_legacy_plugin(installed_plugin_version())
+
+    @staticmethod
+    def _full_cleanup(saved: Path, recorded: set[str], *, failed: bool) -> None:
+        claude = Host.detect("claude")
+        legacy_failed = AdminCommands._legacy(
+            saved, recorded
+        ) and AdminCommands._remove_plugin(claude)
+        if failed:
+            msg = (
+                "Kept biffd and the proxy profile for retained plugins. "
+                "Resolve the host errors above and retry biff uninstall."
+            )
+            raise RuntimeError(msg)
+        AdminCommands._finish_cleanup(claude, plugin_failed=legacy_failed)
+        saved.unlink(missing_ok=True)
+
+    @staticmethod
+    def _finish_cleanup(claude: Host, *, plugin_failed: bool) -> None:
         # Per-clone git hooks (deployed by `biff enable --scope project`) are
         # local machinery, so uninstall removes them for this clone. The committed
         # marker/CI workflow are repo policy — left untouched. Project disable
@@ -159,7 +327,7 @@ class AdminCommands:
             # Surface the plugin failure — but only after the cleanup above ran.
             typer.echo("Warning: a removal step failed (see above).")
             raise typer.Exit(code=1)
-        if claude is None:
+        if claude.reason == "missing":
             # Mirror install's CLI-only messaging: never imply the plugin was
             # removed when there was no `claude` to remove it.
             typer.echo(
@@ -169,9 +337,31 @@ class AdminCommands:
             typer.echo("Uninstalled.")
 
     @staticmethod
+    def _remove_plugin(claude: Host) -> bool:
+        if claude.reason == "missing":
+            typer.echo("claude CLI not found; skipping plugin uninstall.")
+            return False
+        if claude.reason:
+            typer.echo(f"claude: {claude.reason}; refusing legacy removal.", err=True)
+            return True
+        return HarnessInstall.remove_legacy_claude(claude.executable)
+
+    @staticmethod
     def doctor(user: str | None) -> None:
         """Check biff installation health; exit with the doctor's code if not 0."""
-        code = DaemonDiagnostics(CliInvocation.plugin_registry(), user).run()
+        try:
+            excluded = InstallPlan.excluded(MachineScope.preferences())
+            claude = _BiffInstall.verify_recorded(excluded)
+        except (OSError, ValueError, RuntimeError) as exc:
+            typer.echo(f"Plugin check failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        AdminCommands.diagnose(user, claude=claude)
+
+    @staticmethod
+    def diagnose(user: str | None, *, claude: bool) -> None:
+        """Run doctor against the current selection before saving exclusions."""
+        registry = CliInvocation.plugin_registry(claude=claude)
+        code = DaemonDiagnostics(registry, user).run()
         if code != 0:
             raise typer.Exit(code=code)
 
