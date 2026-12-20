@@ -110,9 +110,27 @@ class _ProxyProfile:
         backup = self._owned(self._backup)
         self._require_proxy()
         if action == "check":
+            self._check_permissions(backup)
             self._validate()
             return
+        self._repair_backup(self._backup, backup)
         self._publish(old, self._candidate(action, backup))
+
+    @staticmethod
+    def _check_mode(path: Path) -> None:
+        if stat.S_IMODE(path.stat().st_mode) != 0o600:
+            msg = f"expected mode 0600 on {path}; run biff proxy-profile install"
+            raise ValueError(msg)
+
+    def _check_permissions(self, backup: bytes | None) -> None:
+        self._check_mode(self._path)
+        if backup is not None:
+            self._check_mode(self._backup)
+
+    @staticmethod
+    def _repair_backup(path: Path, backup: bytes | None) -> None:
+        if backup is not None:
+            path.chmod(0o600)
 
     def _remove(self) -> None:
         if not self._path.parent.exists():

@@ -689,3 +689,20 @@ spec, protocol, manager, nudge, CLI and doctor stay.
   install until its owner re-ran `biff install`.
 - *Letting a failed service install abort `biff install`.* It strands the
   plugin step for a daemon nothing uses yet.
+
+## INS-013: Biff owns its MCP Proxy profile
+
+The CLI wheel supplies `biff.toml`. Both installers register it before
+Claude Code loads the plugin. The proxy validates the profile offline.
+The file names the private run directory and credential files. It contains
+no token. Both the profile and its rollback copy require mode `0600`.
+
+The plugin uses one profile across repositories. Provisioning it during
+`enable` would let one checkout change another's settings. Development
+installations use a separate name derived from the resolved worktree path.
+CLI-only installation skips the proxy because direct clients use biffd.
+
+Embedding Biff defaults in the shared binary would require a proxy release
+for a product routing change. Instead, missing profiles stop the launcher.
+Reinstall repairs a managed file and preserves the previous version for
+rollback. Uninstall leaves foreign files and the shared executable alone.

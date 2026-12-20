@@ -9,6 +9,15 @@ import pytest
 from typer.testing import CliRunner
 
 from biff.__main__ import app
+from biff.cli.install import _ProxyProfile
+
+
+@pytest.mark.parametrize(
+    ("version", "supported"),
+    [("0.6.99", False), ("v0.7.0", True), ("1.0.0", True), ("dev", True), ("", False)],
+)
+def test_version_floor(version: str, *, supported: bool) -> None:
+    assert _ProxyProfile._compatible(f"mcp-proxy {version}") is supported
 
 
 @pytest.fixture
@@ -61,6 +70,19 @@ def test_refuse_foreign_profile(profile: Path) -> None:
     for action in ("install", "remove"):
         assert CliRunner().invoke(app, ["proxy-profile", action]).exit_code == 1
         assert profile.read_text() == "personal"
+
+
+@pytest.mark.parametrize("suffix", [".previous", ".toml"])
+def test_check_requires_private_files(profile: Path, suffix: str) -> None:
+    runner = CliRunner()
+    install = ["proxy-profile", "install"]
+    assert runner.invoke(app, install).exit_code == 0
+    exposed = profile.with_suffix(suffix)
+    exposed.write_bytes(profile.read_bytes())
+    exposed.chmod(0o644)
+    assert runner.invoke(app, ["proxy-profile", "check"]).exit_code == 1
+    assert runner.invoke(app, install).exit_code == 0
+    assert exposed.stat().st_mode & 0o777 == 0o600
 
 
 def test_reject_incompatible_proxy(profile: Path, tmp_path: Path) -> None:
