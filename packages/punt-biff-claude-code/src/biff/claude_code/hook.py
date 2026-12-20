@@ -252,7 +252,7 @@ def handle_post_pr(data: dict[str, object]) -> str | None:
     # Lux PR dashboard.
     if is_lux_enabled(_cwd(data)) and bare == "create_pull_request":
         parts.append(
-            "Lux is active — render a PR dashboard with /lux:dashboard "
+            "Lux is active — render a PR dashboard with /lux:scene-dashboard "
             f"showing PR #{pr_num} status, CI checks, and review state."
         )
 

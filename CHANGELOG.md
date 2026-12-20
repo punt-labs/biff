@@ -157,6 +157,11 @@
 
 ### Fixed
 
+- When Lux is enabled, the hint after creating a PR now names
+  `/lux:scene-dashboard`, the current name of the Lux dashboard skill. Lux
+  removed `/lux:dashboard` with no alias, so the old hint pointed at a skill
+  that no longer exists.
+
 - `bd update <ID> --claim` and `bd update <ID> -s in_progress` now bring the
   plan reminder; before, only `--status in_progress` did. A claim after `&`,
   inside `( )`, `$( )` or an `if ... then` body, or after `sudo`, is seen too. Quoted text such as
